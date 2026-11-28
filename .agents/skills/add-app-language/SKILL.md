@@ -14,7 +14,8 @@ Treat a new language as a cross-runtime compatibility feature. Define one locale
 1. Establish the current baseline and locale contract.
    - Run `git status --porcelain` and preserve unrelated work and index state.
    - Inspect `src/constants/i18n.ts`, `src/utils/i18n/`, `src/components/LanguageSwitcher.tsx`, `i18next.config.ts`, `src/locales/`, `src/public/_locales/`, `tests/utils/i18nLocaleValidation.test.ts`, and nearby language-specific tests.
-   - Search for locale-keyed runtime data and fallback resolvers outside `src/locales/`, including public JSON. Use the owning project workflow for independently managed surfaces instead of changing their translation or fallback contract incidentally.
+   - Inventory separately localized product surfaces before defining scope. Start with the [sponsor catalogs](../sponsor-catalog/SKILL.md), [product announcement feed](../../../public/product-announcements.json), and [standalone uninstall survey](../../../docs/docs/.vuepress/public/uninstall.html). Search public assets and locale resolution code for other surfaces.
+   - Compare each surface with comparable shipped app languages. Match their coverage by default and record any deliberate fallback and its visible result. Use the owning workflow for catalog or campaign changes. Keep a separate decision for full documentation-site translation.
    - Use current code, directories, and tests as the source of truth. Treat hard-coded language or namespace counts in prose as potentially stale.
    - Decide the canonical BCP 47 application tag, accepted browser or stored aliases, language-family and regional fallback behavior, Chrome underscore locale identifiers, documentation fallback, and available Day.js, date-fns, and natural-date parser support.
    - Ask only about unresolved choices that materially affect stored preferences, regional resource sharing, manifest coverage, documentation scope, or new dependencies. Reuse user decisions and established locale conventions; continue independent work while a decision is pending.
@@ -31,18 +32,19 @@ Treat a new language as a cross-runtime compatibility feature. Define one locale
    - Add the canonical runtime constant and derive supported-language types from `SUPPORTED_UI_LANGUAGES`.
    - Normalize the agreed language aliases at the language boundary; keep downstream consumers on the canonical tag.
    - Add the switcher option and its label and accessible name in every existing application locale.
-   - Create `src/locales/<app-tag>/` with every current namespace and normalized key family. Preserve interpolation tokens and markup, and implement every cardinal plural category reported by `Intl.PluralRules(<app-tag>)`.
+   - Create `src/locales/<app-tag>/` with every current namespace and normalized key family. Preserve interpolation, markup, and literal placeholders users copy into URLs or templates. Implement every cardinal plural category reported by `Intl.PluralRules(<app-tag>)` and update the [locale directory inventory](../../../src/locales/README.md).
    - Keep `src/utils/i18n/resources.ts` glob-driven unless the resource-loading contract itself must change.
    - Register the Day.js locale in each runtime that initializes i18n: extension pages, background, and content. Map the closest date-fns locale when the date picker supports the language.
    - Wire available locale support in the existing mature natural-date parser when runtime and bundle impact remain low. If support requires another dependency or a new parsing capability, report the limitation and recommend an option; implement it only when that expansion is authorized. Custom parsing is reserved for an authorized, reproduced gap the library cannot cover.
    - Create complete `src/public/_locales/<chrome_locale>/messages.json` resources. Keep application tags hyphenated and Chrome locale identifiers underscored; add regional alias directories only when the browser locale contract requires them.
    - Map documentation links to an actually shipped docs locale. Keep unsupported documentation languages on the established fallback instead of creating translated docs as part of an app-locale task.
-   - Give every discovered locale-keyed production surface the intended translation or an explicit suitable fallback. Use its project skill only when that independently owned surface actually needs changes, not merely because it exists.
+   - Update the separate surfaces in scope, including compatible served catalog versions and any standalone page language selector or browser detection.
 
 4. Validate translation and integration integrity.
    - Run the focused normalization, switcher, resource, docs, and locale-validation tests. Add the date-picker suites when date behavior changed.
    - Require passing `i18n:status` and `i18n:extract:ci` evidence for the complete new locale. Reuse these checks from an imminent commit hook; run them manually when no hook will run or earlier feedback is needed, rather than requiring a duplicate pre-handoff run.
    - Inspect the task-scoped locale diff and account for every unexpected deletion, plural rewrite, empty value, source-language copy, or key-shaped translation value.
+   - Validate separate surfaces with their own tests or a representative rendered check. Assert the resolved locale or rendered copy because a successful load can still show a fallback.
    - Run `pnpm build` when browser manifest resources or runtime locale imports changed, and verify the built extension contains the expected `_locales` directories.
    - Stage only task-scoped files and let the repository commit and push hooks select and run their owned gates. Do not manually duplicate a matching hook on an unchanged index or file tree.
 
@@ -58,7 +60,7 @@ Treat a new language as a cross-runtime compatibility feature. Define one locale
 - Every application namespace and manifest key is present, non-empty, structurally valid, and plural-complete.
 - Date formatting uses the closest verified locale behavior. Natural-language input uses verified mature parser support when available; any unsupported scope is explicit, and custom fallback covers only reproduced gaps.
 - Documentation links resolve to a shipped locale or the explicit fallback.
-- Locale-keyed runtime data outside i18next resolves to the intended language or a deliberate fallback.
+- Each separately localized feed and page has evidence of the intended language or documented fallback.
 - Focused tests, i18n status and extraction, and the production build when applicable pass on the final task-scoped diff; hook-owned gates pass when the corresponding commit or push is performed.
 
 ## Common omissions
