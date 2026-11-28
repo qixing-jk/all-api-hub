@@ -47,12 +47,7 @@ describe("DedupeAccountsConfirmDetails", () => {
     renderComponent(
       <DedupeAccountsConfirmDetails
         groups={[group]}
-        accountLabelById={
-          new Map([
-            [historical.id, "Historical account"],
-            [detected.id, "Detected account"],
-          ])
-        }
+        accountLabelById={new Map([[historical.id, "Historical account"]])}
         pinnedToDeleteCount={0}
         orderedToDeleteCount={0}
         t={t}
@@ -64,6 +59,9 @@ describe("DedupeAccountsConfirmDetails", () => {
         "https://api.example.invalid · ui:dialog.dedupeAccounts.userId",
       ),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText("ui:dialog.dedupeAccounts.keep:").parentElement,
+    ).toHaveTextContent("ui:dialog.dedupeAccounts.keep: detected")
     expect(screen.queryByText(/unknown|new-api/)).not.toBeInTheDocument()
   })
 

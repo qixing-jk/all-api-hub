@@ -525,30 +525,38 @@ describe("useKeyManagement singleton credentials and selection", () => {
     )
   })
 
-  it("keeps clipboard failures generic and ignores stale completion feedback", async () => {
-    const { result } = renderHook(() => useKeyManagement(), { wrapper })
-    act(() => result.current.setSelectedAccount(account.id))
-    await waitFor(() => expect(result.current.entries).toHaveLength(1))
-    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(
-      new Error("private-service-secret"),
-    )
-    await act(async () => {
-      await result.current.copyServiceCredential(account)
-    })
-    expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
-    const pending = deferred<void>()
-    vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(
-      pending.promise,
-    )
-    let copying!: Promise<void>
-    act(() => {
-      copying = result.current.copyServiceCredential(account)
-    })
-    act(() => result.current.setSelectedAccount(native.id))
-    await act(async () => {
-      pending.resolve()
-      await copying
-    })
-    expect(toast.success).not.toHaveBeenCalled()
-  })
+  it.each(["resolves", "rejects"])(
+    "keeps clipboard failures generic and ignores stale feedback when a copy %s",
+    async (outcome) => {
+      const { result } = renderHook(() => useKeyManagement(), { wrapper })
+      act(() => result.current.setSelectedAccount(account.id))
+      await waitFor(() => expect(result.current.entries).toHaveLength(1))
+      vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(
+        new Error("private-service-secret"),
+      )
+      await act(async () => {
+        await result.current.copyServiceCredential(account)
+      })
+      expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+      const pending = deferred<void>()
+      vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(
+        pending.promise,
+      )
+      let copying!: Promise<void>
+      act(() => {
+        copying = result.current.copyServiceCredential(account)
+      })
+      act(() => result.current.setSelectedAccount(native.id))
+      await act(async () => {
+        if (outcome === "rejects") {
+          pending.reject(new Error("clipboard unavailable"))
+        } else {
+          pending.resolve()
+        }
+        await copying
+      })
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
 })
