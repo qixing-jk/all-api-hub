@@ -548,6 +548,7 @@ describe("autoDetectSmart", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     if (originalWindow === undefined) {
       delete (globalThis as any).window
     } else {
@@ -1166,6 +1167,7 @@ describe("autoDetectSmart", () => {
   })
 
   it("detects a white-label modern New API through a temp page after an existing tab cannot receive messages", async () => {
+    vi.useFakeTimers()
     const baseUrl = "https://white-label.example.invalid"
     const transientAuth = {
       kind: NEW_API_DASHBOARD_TRANSIENT_AUTH_KIND,
@@ -1200,7 +1202,9 @@ describe("autoDetectSmart", () => {
       },
     })
 
-    const result = await autoDetectSmart(baseUrl, testExecution)
+    const detection = autoDetectSmart(baseUrl, testExecution)
+    await vi.runAllTimersAsync()
+    const result = await detection
 
     expect(result).toMatchObject({
       success: true,
