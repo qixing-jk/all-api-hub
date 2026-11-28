@@ -432,15 +432,17 @@ for (const source of ["profile", "account"] as const) {
         )
         const header = workspace.locator("[data-verification-header-identity]")
         await expect(header).toContainText("上次")
-        await page.mouse.move(0, 0)
-        await expect(
-          page.getByText("模型数据加载成功", { exact: true }),
-        ).toBeHidden()
         await captureVisualViews({
           page,
           ready: detail,
           id: `history-${source}-${outcome}-drawing`,
           extensionDir,
+          beforeCapture: async () => {
+            await page.mouse.move(0, 0)
+            await expect(
+              page.getByText("模型数据加载成功", { exact: true }),
+            ).toBeHidden()
+          },
           views:
             source === "account" &&
             outcome === DRAWING_VERIFICATION_OUTCOMES.Generated
