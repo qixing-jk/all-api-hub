@@ -136,9 +136,7 @@ describe("UsageAnalytics (settings moved)", () => {
     expect(await screen.findByText("19")).toBeInTheDocument()
     await userEvent
       .setup()
-      .click(
-        screen.getByRole("button", { name: "usageAnalytics:actions.refresh" }),
-      )
+      .click(screen.getByRole("button", { name: "common:actions.refresh" }))
     expect(
       await screen.findByText(
         "usageAnalytics:messages.error.lastLoadedDescription",

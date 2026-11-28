@@ -833,7 +833,7 @@ describe("KeyManagement native page integration", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: "keyManagement:native.editor.actions.cancel",
+        name: "common:actions.cancel",
       }),
     )
     await user.click(status)

@@ -47,6 +47,7 @@ import {
 } from "~~/tests/test-utils/kiloCodeExportGuidance"
 import {
   act,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -3123,76 +3124,100 @@ describe("KiloCodeExportDialog", () => {
     )
   })
 
-  it("shows resolver error feedback when resolving export secrets throws", async () => {
-    const user = userEvent.setup()
+  it.each([
+    {
+      failure: "the clipboard environment is missing",
+      message: "common:feedback.copyFailed",
+    },
+    { failure: "resolving export secrets throws", message: "resolve failed" },
+  ])(
+    "shows copy failure feedback when $failure",
+    async ({ failure, message }) => {
+      const user = userEvent.setup()
 
-    mockUseAccountData.mockReturnValue({
-      enabledAccounts: [],
-      enabledDisplayData: [
-        createDisplayAccount({
-          id: "b",
-          name: "Site B",
-          baseUrl: "https://b.test",
-        }),
-      ],
-    })
+      mockUseAccountData.mockReturnValue({
+        enabledAccounts: [],
+        enabledDisplayData: [
+          createDisplayAccount({
+            id: "b",
+            name: "Site B",
+            baseUrl: "https://b.test",
+          }),
+        ],
+      })
 
-    mockFetchAccountTokens.mockResolvedValueOnce([
-      { id: 1, name: "Default", key: "sk-abcd************wxyz" },
-    ])
-    mockResolveApiTokenKey.mockImplementation(
-      async (
-        requestOrPayload: unknown | { token?: { key: string } },
-        token?: { key: string },
-      ) => {
-        if (
-          requestOrPayload &&
-          typeof requestOrPayload === "object" &&
-          "token" in requestOrPayload
-        ) {
-          return (requestOrPayload as { token: { key: string } }).token.key
-        }
+      mockFetchAccountTokens.mockResolvedValueOnce([
+        { id: 1, name: "Default", key: "sk-abcd************wxyz" },
+      ])
+      mockResolveApiTokenKey.mockImplementation(
+        async (
+          requestOrPayload: unknown | { token?: { key: string } },
+          token?: { key: string },
+        ) => {
+          if (
+            requestOrPayload &&
+            typeof requestOrPayload === "object" &&
+            "token" in requestOrPayload
+          ) {
+            return (requestOrPayload as { token: { key: string } }).token.key
+          }
 
-        return token?.key
-      },
-    )
-
-    render(
-      <KiloCodeExportDialog
-        isOpen={true}
-        onClose={() => {}}
-        initialSelectedSiteIds={["b"]}
-      />,
-    )
-
-    const copyButton = await screen.findByRole("button", {
-      name: "ui:dialog.kiloCode.actions.copyKiloV7Provider",
-    })
-    await waitFor(() => expect(copyButton).toBeEnabled())
-
-    mockResolveApiTokenKey.mockRejectedValueOnce(new Error("resolve failed"))
-    await user.click(copyButton)
-
-    await waitFor(() => {
-      expect(toastErrorMock).toHaveBeenCalledWith("resolve failed")
-    })
-    expectKiloAccountExportActionStarted(
-      PRODUCT_ANALYTICS_ACTION_IDS.CopyKiloCodeAccountExportConfig,
-    )
-    expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
-      PRODUCT_ANALYTICS_RESULTS.Failure,
-      {
-        errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-        insights: {
-          itemCount: 1,
-          modelCount: 1,
-          selectedCount: 1,
-          kiloCodeExportTarget:
-            PRODUCT_ANALYTICS_KILO_CODE_EXPORT_TARGETS.KiloV7,
+          return token?.key
         },
-      },
-    )
-  })
+      )
+
+      render(
+        <KiloCodeExportDialog
+          isOpen={true}
+          onClose={() => {}}
+          initialSelectedSiteIds={["b"]}
+        />,
+      )
+
+      const copyButton = await screen.findByRole("button", {
+        name: "ui:dialog.kiloCode.actions.copyKiloV7Provider",
+      })
+      await waitFor(() => expect(copyButton).toBeEnabled())
+
+      if (failure === "the clipboard environment is missing") {
+        const previousResolutions = mockResolveApiTokenKey.mock.calls.length
+        vi.stubGlobal("navigator", undefined)
+        try {
+          fireEvent.click(copyButton)
+        } finally {
+          vi.unstubAllGlobals()
+        }
+        expect(mockResolveApiTokenKey).toHaveBeenCalledTimes(
+          previousResolutions,
+        )
+      } else {
+        mockResolveApiTokenKey.mockRejectedValueOnce(
+          new Error("resolve failed"),
+        )
+        await user.click(copyButton)
+      }
+
+      await waitFor(() => {
+        expect(toastErrorMock).toHaveBeenCalledWith(message)
+      })
+      expectKiloAccountExportActionStarted(
+        PRODUCT_ANALYTICS_ACTION_IDS.CopyKiloCodeAccountExportConfig,
+      )
+      expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Failure,
+        {
+          errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
+          insights: {
+            itemCount: 1,
+            modelCount: 1,
+            selectedCount: 1,
+            kiloCodeExportTarget:
+              PRODUCT_ANALYTICS_KILO_CODE_EXPORT_TARGETS.KiloV7,
+          },
+        },
+      )
+    },
+  )
 
   it("defaults to Kilo v7 and downloads policy output with resolved full keys", async () => {
     const user = userEvent.setup()

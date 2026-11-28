@@ -161,7 +161,6 @@
     },
     "hidePassword": "Ẩn mật khẩu",
     "manual": {
-      "confirmCancel": "Hủy",
       "confirmContinue": "Tiếp tục",
       "confirmDownloadDescription": "Dữ liệu đám mây đã chọn sẽ được ghi vào thiết bị này. Dữ liệu cục bộ hiện có trong các phần đó có thể bị thay thế; thao tác này không dùng Hợp nhất thông minh.",
       "confirmDownloadTitle": "Khôi phục dữ liệu đã chọn?",

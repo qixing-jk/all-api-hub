@@ -161,7 +161,6 @@
     },
     "hidePassword": "Ocultar senha",
     "manual": {
-      "confirmCancel": "Cancelar",
       "confirmContinue": "Continuar",
       "confirmDownloadDescription": "Os dados selecionados da nuvem serão gravados neste dispositivo. Os dados locais existentes nessas seções podem ser substituídos; esta ação não usa a mesclagem inteligente.",
       "confirmDownloadTitle": "Restaurar os dados selecionados?",

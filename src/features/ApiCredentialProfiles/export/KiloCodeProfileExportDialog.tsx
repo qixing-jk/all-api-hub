@@ -296,7 +296,7 @@ export function KiloCodeProfileExportDialog({
         insights: actionInsights,
       })
     } catch {
-      toast.error(t("ui:dialog.kiloCode.messages.copyFailed"))
+      toast.error(t("common:feedback.copyFailed"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
         insights: actionInsights,

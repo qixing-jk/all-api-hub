@@ -157,7 +157,6 @@
     "description": "Defina as configurações de integração para conectar-se a um site de administração AxonHub.",
     "fields": {
       "baseUrlDesc": "Definir a URL base do site AxonHub",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "E-mail do administrador AxonHub usado para /admin/auth/signin",
       "emailLabel": "E-mail do administrador",
@@ -190,7 +189,6 @@
       "adminTokenLabel": "Token de administrador",
       "adminTokenPlaceholder": "Insira o token de administrador",
       "baseUrlDesc": "Definir a URL base do site Claude Code Hub",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Ocultar token de administrador",
       "showAdminToken": "Mostrar token de administrador"
@@ -210,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "Chave API",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "URL base",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Configurar a conexão com a API administrativa do Claude Code Router",
     "keyDesc": "Chave API opcional para /api/config (APIKEY)",
@@ -270,7 +267,6 @@
     "description": "Defina as configurações de integração para conectar-se a serviços compatíveis com Done Hub.",
     "fields": {
       "adminTokenLabel": "Token de acesso ao sistema do administrador",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ocultar token de acesso ao sistema",
       "showToken": "Mostrar token de acesso ao sistema",
@@ -413,6 +409,9 @@
     "checking": "Verificando…",
     "conflict": "A configuração mudou em outra página. Sua entrada foi mantida. Revise as configurações atuais ou recarregue a configuração salva para substituir sua entrada.",
     "failed": "Configuração salva, mas a verificação da conexão falhou: {{reason}}",
+    "fields": {
+      "baseUrl": "URL base"
+    },
     "invalidField": "Verifique {{field}} antes de salvar",
     "reload": "Recarregar configuração salva",
     "saveError": "Não foi possível salvar a configuração. Sua entrada foi mantida. Tente novamente.",
@@ -446,7 +445,6 @@
     "description": "Defina as configurações de integração para conectar-se a serviços compatíveis com New API.",
     "fields": {
       "adminTokenLabel": "Token de acesso ao sistema do administrador",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Ocultar senha de login",
       "hideToken": "Ocultar token de acesso ao sistema",
@@ -479,7 +477,6 @@
     "description": "Definir configurações de integração para conexão com sites auto-hospedados Octopus. O sistema fará login automaticamente usando suas credenciais e gerenciará o token JWT.",
     "fields": {
       "baseUrlDesc": "Defina a URL base do site Octopus",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Ocultar senha",
       "passwordDesc": "Senha de administrador Octopus para login automático",
@@ -673,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "O navegador permaneceu em primeiro plano",
     "shieldDevFocusTransitionRemainedUnfocused": "O navegador permaneceu em segundo plano",
     "shieldDevFocusTransitionUnknown": "Não foi possível determinar",
-    "shieldDevTriggerCancel": "Cancelar",
     "shieldDevTriggerCountdown_one": "Aciona em {{count}} segundo",
     "shieldDevTriggerCountdown_many": "Aciona em {{count}} segundos",
     "shieldDevTriggerCountdown_other": "Aciona em {{count}} segundos",
@@ -1014,7 +1010,6 @@
     "description": "Defina as configurações de integração para conectar-se a serviços compatíveis com Veloera.",
     "fields": {
       "adminTokenLabel": "Token de acesso ao sistema do administrador",
-      "baseUrlLabel": "URL base",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ocultar token de acesso ao sistema",
       "showToken": "Mostrar token de acesso ao sistema",

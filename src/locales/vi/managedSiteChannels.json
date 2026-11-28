@@ -44,8 +44,6 @@
     "proxyUrl": "URL proxy"
   },
   "dialog": {
-    "cancel": "Hủy",
-    "confirm": "Xóa",
     "deleteDescription": "Hành động này không thể hoàn tác, cấu hình đã chọn sẽ bị xóa vĩnh viễn.",
     "deleteRefreshAction": "Làm mới danh sách kênh",
     "deleteRefreshRequired": "Làm mới danh sách kênh để xác nhận trạng thái mới nhất trước khi tiếp tục xóa.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Hủy tải",
         "clear": "Xóa khóa API đã lưu",
         "restore": "Giữ khóa API đã lưu",
-        "retry": "Thử lại",
         "view": "Xem khóa API đã lưu"
       },
       "createHint": "Nhập khóa API của nhà cung cấp cho kênh mới.",
@@ -435,7 +432,6 @@
       "include": "Bao gồm các mô hình khớp"
     },
     "actions": {
-      "cancel": "Hủy",
       "moveDown": "Di chuyển quy tắc xuống",
       "moveUp": "Di chuyển quy tắc lên",
       "save": "Lưu quy tắc"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Hủy",
-      "close": "Đóng",
       "refreshChannels": "Làm mới danh sách kênh",
       "refreshPreview": "Làm mới bản xem trước",
       "running": "Đang di chuyển…",
@@ -669,8 +663,6 @@
     "paginationPrev": "Trang trước",
     "paginationSummary": "{{start}} - {{end}} / Tổng {{total}}",
     "rowActions": {
-      "delete": "Xóa",
-      "edit": "Chỉnh sửa",
       "filters": "Chỉnh sửa quy tắc lọc kênh",
       "migrate": "Di chuyển đến trang web khác",
       "openSync": "Mở giao diện đồng bộ mô hình",
@@ -703,7 +695,6 @@
     "exitMigrationMode": "Thoát chế độ di chuyển",
     "migrateFiltered": "Di chuyển tất cả các kênh được lọc hiện tại",
     "migrateSelected": "Di chuyển mục đã chọn",
-    "refresh": "Làm mới",
     "searchPlaceholder": "Tìm kiếm theo tên, URL hoặc nhóm",
     "status": "Trạng thái",
     "syncSelected": "Đồng bộ mô hình kênh đã chọn",

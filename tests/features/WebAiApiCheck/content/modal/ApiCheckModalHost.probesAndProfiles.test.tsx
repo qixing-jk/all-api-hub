@@ -288,7 +288,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -354,7 +354,7 @@ describe("ApiCheckModalHost", () => {
     )
     await user.click(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     )
 
@@ -467,7 +467,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -533,7 +533,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -1694,7 +1694,7 @@ describe("ApiCheckModalHost", () => {
         name: "webAiApiCheck:modal.placeholders.tags",
       }),
     )
-    expect(screen.queryByLabelText("accountDialog:form.tagsDelete")).toBeNull()
+    expect(screen.queryByLabelText("common:actions.delete")).toBeNull()
     await user.click(await screen.findByText("Work"))
     await user.click(await screen.findByText("Expiring"))
 
@@ -1888,7 +1888,7 @@ describe("ApiCheckModalHost", () => {
       await screen.findByRole("alert", {
         name: "",
       }),
-    ).toHaveTextContent("accountDialog:messages.operationFailed")
+    ).toHaveTextContent("common:feedback.operationFailed")
   })
 
   it("renames global tags in the modal tag picker", async () => {
@@ -1918,9 +1918,7 @@ describe("ApiCheckModalHost", () => {
     ) as HTMLInputElement
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     await waitFor(() => {
       expectTypedApiCheckMessage(WebAiApiCheckMessageTypes.RenameTag, {
@@ -1970,15 +1968,13 @@ describe("ApiCheckModalHost", () => {
     const renameInput = await screen.findByDisplayValue("Work")
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     expect(
       await screen.findByRole("alert", {
         name: "",
       }),
-    ).toHaveTextContent("accountDialog:messages.operationFailed")
+    ).toHaveTextContent("common:feedback.operationFailed")
   })
 
   it("omits an invalid profile expiration date when saving metadata", async () => {

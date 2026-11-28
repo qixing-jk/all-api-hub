@@ -63,7 +63,7 @@ export function AutoCheckinPretriggerCompletionDialog({
   }
 
   const header = (
-    <div className="text-foreground text-lg font-semibold">
+    <div className="text-lg font-semibold text-foreground">
       {t("uiOpenPretrigger.dialogTitle")}
     </div>
   )
@@ -92,7 +92,7 @@ export function AutoCheckinPretriggerCompletionDialog({
         className="flex-1"
         onClick={handleClose}
       >
-        {t("uiOpenPretrigger.close")}
+        {t("common:actions.close")}
       </Button>
       <WorkflowTransitionButton
         type="button"
@@ -113,54 +113,54 @@ export function AutoCheckinPretriggerCompletionDialog({
       footer={footer}
     >
       <div className="space-y-density-4">
-        <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
           {t("uiOpenPretrigger.dialogDescription")}
         </p>
 
         {summary && (
-          <div className="dark:bg-secondary border-border bg-surface-subtle gap-y-density-3 py-density-3 grid grid-cols-2 gap-x-3 rounded-lg border px-3 text-sm">
-            <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-              <span className="dark:text-secondary-foreground text-muted-foreground">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-density-3 rounded-lg border border-border bg-surface-subtle px-3 py-density-3 text-sm dark:bg-secondary">
+            <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+              <span className="text-muted-foreground dark:text-secondary-foreground">
                 {t("status.summary.eligible")}
               </span>
-              <span className="text-foreground font-medium">
+              <span className="font-medium text-foreground">
                 {summary.totalEligible}
               </span>
             </div>
-            <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-              <span className="dark:text-secondary-foreground text-muted-foreground">
+            <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+              <span className="text-muted-foreground dark:text-secondary-foreground">
                 {t("status.summary.executed")}
               </span>
-              <span className="text-foreground font-medium">
+              <span className="font-medium text-foreground">
                 {summary.executed}
               </span>
             </div>
-            <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-              <span className="dark:text-secondary-foreground text-muted-foreground">
+            <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+              <span className="text-muted-foreground dark:text-secondary-foreground">
                 {t("status.summary.success")}
               </span>
-              <span className="text-foreground font-medium">
+              <span className="font-medium text-foreground">
                 {summary.successCount}
               </span>
             </div>
-            <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-              <span className="dark:text-secondary-foreground text-muted-foreground">
+            <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+              <span className="text-muted-foreground dark:text-secondary-foreground">
                 {t("status.summary.failed")}
               </span>
-              <span className="text-foreground font-medium">
+              <span className="font-medium text-foreground">
                 {summary.failedCount}
               </span>
             </div>
-            <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-              <span className="dark:text-secondary-foreground text-muted-foreground">
+            <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+              <span className="text-muted-foreground dark:text-secondary-foreground">
                 {t("status.summary.skipped")}
               </span>
-              <span className="text-foreground font-medium">
+              <span className="font-medium text-foreground">
                 {summary.skippedCount}
               </span>
             </div>
             {pendingRetry && (
-              <div className="text-warning-text col-span-2 text-xs">
+              <div className="col-span-2 text-xs text-warning-text">
                 {t("status.pendingRetry")}
               </div>
             )}

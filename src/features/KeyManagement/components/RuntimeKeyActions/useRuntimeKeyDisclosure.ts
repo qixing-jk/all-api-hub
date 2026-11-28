@@ -71,7 +71,7 @@ export function useRuntimeKeyDisclosure(
     setResolving(true)
 
     const failureMessage = copy
-      ? t("messages.copyFailed")
+      ? t("common:feedback.copyFailed")
       : t("messages.revealFailed")
 
     /**

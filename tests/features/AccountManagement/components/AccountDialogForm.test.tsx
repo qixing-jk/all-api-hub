@@ -30,6 +30,7 @@ import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testId
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
+import enCommon from "~/locales/en/common.json"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
 import { AuthTypeEnum, type CheckInConfig } from "~/types"
@@ -4087,6 +4088,7 @@ describe("AccountDialog AccountForm", () => {
   )
 
   it("announces redetection failures assertively", async () => {
+    testI18n.addResourceBundle("en", "common", enCommon)
     testI18n.addResourceBundle("en", "accountDialog", enAccountDialog)
     const props = createProps()
     props.draft.siteType = SITE_TYPES.NEW_API
@@ -4110,6 +4112,7 @@ describe("AccountDialog AccountForm", () => {
       ).toHaveAttribute("aria-live", "assertive")
     } finally {
       testI18n.removeResourceBundle("en", "accountDialog")
+      testI18n.removeResourceBundle("en", "common")
     }
   })
 

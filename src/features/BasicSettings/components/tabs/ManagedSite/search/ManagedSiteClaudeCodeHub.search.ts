@@ -25,7 +25,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:claude-code-hub-base-url",
     "managedSite",
     "claude-code-hub-base-url",
-    "settings:claudeCodeHub.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     676,
     {
       descriptionKey: "settings:claudeCodeHub.fields.baseUrlDesc",

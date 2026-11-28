@@ -1,9 +1,7 @@
 {
   "actions": {
     "applySettings": "應用設定",
-    "export": "匯出",
     "openAccountUsageSettings": "用量設定",
-    "refresh": "重新整理",
     "syncNow": "立即同步"
   },
   "charts": {

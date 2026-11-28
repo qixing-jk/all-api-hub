@@ -95,7 +95,6 @@
       "rowsPerPage": "Filas por página",
       "summary": "Mostrando {{start}}–{{end}} de {{total}}"
     },
-    "refresh": "Actualizar",
     "retryStatusLoad": "Volver a cargar resultados",
     "runNow": "Ejecutar ahora",
     "statistics": {
@@ -368,7 +367,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Cerrar",
     "completedToast": "Registro automático: {{success}} registrados · {{alreadyChecked}} ya registrados · {{skipped}} omitidos.",
     "dialogDescription": "La ejecución diaria programada de hoy se activó antes al abrir la UI.",
     "dialogTitle": "Check-in automático terminado",

@@ -1248,7 +1248,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.cancel",
+        name: "common:actions.cancel",
       }),
     )
 
@@ -1517,7 +1517,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("button", {
-          name: "managedSiteChannels:filters.actions.cancel",
+          name: "common:actions.cancel",
         }),
       ).toBeDisabled()
     })

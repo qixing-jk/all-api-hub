@@ -84,9 +84,8 @@ vi.mock(
       fetchDisplayAccountRuntimeKeys: async (account: any) => {
         const inventory = await fetchAccountTokensMock(account)
         if (account.siteType === SITE_TYPES.SHAREDCHAT) {
-          const { buildServiceCredentialRuntimeKey } = await import(
-            "~/services/accounts/keys/accountRuntimeKeys"
-          )
+          const { buildServiceCredentialRuntimeKey } =
+            await import("~/services/accounts/keys/accountRuntimeKeys")
           return [buildServiceCredentialRuntimeKey(account, inventory)]
         }
         if (!Array.isArray(inventory))
@@ -745,7 +744,7 @@ describe("ModelKeyDialog", () => {
       "modelList:keyDialog.createSuccess",
     )
     await user.click(
-      screen.getByRole("button", { name: "keyManagement:oneTimeKey.close" }),
+      screen.getByText("common:actions.close", { selector: "button" }),
     )
     expect(
       screen.queryByText("keyManagement:oneTimeKey.title"),

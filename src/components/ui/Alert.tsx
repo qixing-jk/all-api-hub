@@ -63,7 +63,10 @@ const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
     const getIcon = () => {
       if (!showIcon) return null
 
-      const iconClassName = cn("h-4 w-4", compact && "mt-0.5 shrink-0")
+      const iconClassName = cn(
+        "h-4 w-4 shrink-0",
+        compact && !action && "mt-0.5",
+      )
 
       const Icon =
         feedbackToneStyles[
@@ -73,29 +76,25 @@ const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
     }
 
     const icon = getIcon()
-
-    return (
-      <div
-        ref={ref}
-        role="alert"
-        data-slot="alert"
-        className={cn(
-          alertVariants({ variant, compact }),
-          showIcon
-            ? "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3"
-            : action
-              ? "grid grid-cols-1 gap-y-density-3"
-              : "block",
-          action &&
-            (showIcon
-              ? "gap-y-density-3 md:grid-cols-[auto_minmax(0,1fr)_auto]"
-              : "md:grid-cols-[minmax(0,1fr)_auto]"),
-          className,
+    const content = (
+      <>
+        {icon && action ? (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex h-[1lh] items-center",
+              title ? "text-base leading-none" : "text-sm leading-normal",
+            )}
+          >
+            {icon}
+          </span>
+        ) : (
+          icon
         )}
-        {...props}
-      >
-        {icon}
-        <div className="ml-0 min-w-0 space-y-density-1-5">
+        <div
+          data-slot="alert-content"
+          className="ml-0 min-w-0 space-y-density-1-5"
+        >
           {title && (
             <Heading5 className="leading-none tracking-tight">{title}</Heading5>
           )}
@@ -104,13 +103,43 @@ const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
           )}
           {children}
         </div>
-        {action && (
+      </>
+    )
+
+    return (
+      <div
+        ref={ref}
+        role="alert"
+        data-slot="alert"
+        className={cn(
+          alertVariants({ variant, compact }),
+          action
+            ? "grid grid-cols-1 items-center gap-x-3 gap-y-density-3 md:grid-cols-[minmax(0,1fr)_auto]"
+            : showIcon
+              ? "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3"
+              : "block",
+          className,
+        )}
+        {...props}
+      >
+        {action ? (
           <div
             className={cn(
               "min-w-0",
-              showIcon
-                ? "col-start-2 md:col-start-3 md:row-start-1"
-                : "md:col-start-2 md:row-start-1",
+              showIcon &&
+                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3",
+            )}
+          >
+            {content}
+          </div>
+        ) : (
+          content
+        )}
+        {action && (
+          <div
+            className={cn(
+              "min-w-0 md:col-start-2 md:row-start-1",
+              showIcon && "ms-7 md:ms-0",
             )}
           >
             {action}

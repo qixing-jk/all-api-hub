@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "拡張機能のセッションを削除して再試行",
-      "close": "閉じる",
       "configureTotp": "自動認証を設定",
       "openSite": "サイトを開く",
-      "retry": "再試行",
       "retryAfterPasskey": "パスキー完了後に再試行",
       "saveAndRetry": "保存して再試行",
       "submitLoginCode": "ログインコードを送信",

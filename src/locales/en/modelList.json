@@ -357,7 +357,6 @@
   "input": "Input:",
   "input1MTokens": "Input (1M tokens)",
   "keyDialog": {
-    "copyFailed": "Copy failed",
     "createAnotherKey": "Create another key",
     "createCustomKey": "Create custom key",
     "createDisabledTitle": "Key creation unavailable",
@@ -395,7 +394,6 @@
   "lowestPriceWithinAccountFilters": "Within the current account filters, this is the lowest estimate among comparable offers for the same model and billing mode.",
   "lowestPriceWithinBillingMode": "This is the lowest estimate among comparable offers for the same model and billing mode.",
   "messages": {
-    "copyFailed": "Copy failed",
     "modelNameCopied": "Model name copied",
     "modelNamesCopied": "Model names copied",
     "siteUrlCopied": "Site URL copied"

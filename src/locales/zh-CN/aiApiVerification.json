@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "测试说明",
     "actions": {
-      "close": "关闭",
       "manageModelKey": "打开模型对应密钥",
-      "retry": "重试",
       "runAll": "运行常规测试",
       "runAllHint": "仅运行常规测试；按需测试需单独启动。",
       "running": "运行中...",

@@ -27,7 +27,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:axonhub-base-url",
     "managedSite",
     "axonhub-base-url",
-    "settings:axonHub.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     671,
     {
       descriptionKey: "settings:axonHub.fields.baseUrlDesc",

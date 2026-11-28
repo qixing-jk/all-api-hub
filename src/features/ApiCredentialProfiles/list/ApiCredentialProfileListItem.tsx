@@ -573,7 +573,7 @@ export function ApiCredentialProfileListItem({
                     >
                       {isTelemetryRefreshing
                         ? t("apiCredentialProfiles:telemetry.refreshing")
-                        : t("apiCredentialProfiles:telemetry.actions.refresh")}
+                        : t("common:actions.refresh")}
                     </Button>
                   </div>
 

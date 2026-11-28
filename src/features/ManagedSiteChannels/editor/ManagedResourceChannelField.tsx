@@ -289,12 +289,12 @@ export function ManagedResourceChannelField({
   ) : mode === MANAGED_RESOURCE_EDITOR_MODES.Create ? (
     t("managedSiteChannels:editor.secret.createHint")
   ) : showLoadSavedSecretControl ? undefined : descriptor.canReplace ? (
-    presentation.resolveHelp?.(t) ?? (
+    (presentation.resolveHelp?.(t) ?? (
       <>
         {stateDescription}{" "}
         {t("managedSiteChannels:editor.secret.keepExistingHint")}
       </>
-    )
+    ))
   ) : (
     <>
       {stateDescription}
@@ -327,7 +327,7 @@ export function ManagedResourceChannelField({
       onCancelLoadRealKey={onSecretLoadCancel}
       loadRealKeyLabel={
         secretLoadFailed
-          ? t("managedSiteChannels:editor.secret.actions.retry")
+          ? t("common:actions.retry")
           : t("managedSiteChannels:editor.secret.actions.view")
       }
       realKeyLoadError={

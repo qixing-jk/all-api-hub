@@ -61,12 +61,12 @@ export function useAccountKeySecretDisclosure({
     ? normalizeSecretMaskForDisplay(maskedLabel)
     : undefined
   const secret = recoverable
-    ? disclosure.secret ?? maskedDisplay
+    ? (disclosure.secret ?? maskedDisplay)
     : associatedProfileWithSecret
       ? isSecretVisible
         ? associatedProfileWithSecret.apiKey
-        : maskedDisplay ??
-          maskSecretForDisplay(associatedProfileWithSecret.apiKey)
+        : (maskedDisplay ??
+          maskSecretForDisplay(associatedProfileWithSecret.apiKey))
       : maskedDisplay
   const copyAssociatedSecret = async () => {
     if (!associatedProfileWithSecret) return
@@ -78,7 +78,7 @@ export function useAccountKeySecretDisclosure({
         }),
       )
     } catch {
-      toast.error(t("keyManagement:messages.copyFailed"))
+      toast.error(t("common:feedback.copyFailed"))
     }
   }
   const secretControls = recoverable ? (

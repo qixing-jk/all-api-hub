@@ -139,7 +139,7 @@ const BatchVerifyRowsItem = forwardRef<
   HTMLAttributes<HTMLDivElement>
 >(function BatchVerifyRowsItem({ children, className, ...props }, ref) {
   return (
-    <div ref={ref} className={cn("py-density-2 px-2", className)} {...props}>
+    <div ref={ref} className={cn("px-2 py-density-2", className)} {...props}>
       {children}
     </div>
   )
@@ -269,9 +269,9 @@ export function BatchVerifyModelsDialog({
     return (
       <div
         data-testid={getBatchVerifyRowTestId(row.item.key)}
-        className="dark:border-border border-border-subtle py-density-3 rounded-md border px-3"
+        className="rounded-md border border-border-subtle px-3 py-density-3 dark:border-border"
       >
-        <div className="gap-y-density-3 flex items-start justify-between gap-x-3">
+        <div className="flex items-start justify-between gap-x-3 gap-y-density-3">
           <Checkbox
             checked={selectedModelKeySet.has(row.item.key)}
             onCheckedChange={() => toggleModel(row.item.key)}
@@ -283,8 +283,8 @@ export function BatchVerifyModelsDialog({
             className="mt-0.5"
           />
           <div className="min-w-0 flex-1">
-            <div className="gap-y-density-2 flex min-w-0 flex-wrap items-center gap-x-2">
-              <div className="text-foreground min-w-0 truncate text-sm font-medium">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2">
+              <div className="min-w-0 truncate text-sm font-medium text-foreground">
                 {row.item.modelId}
               </div>
               <Badge
@@ -306,15 +306,15 @@ export function BatchVerifyModelsDialog({
                         ? t("modelList:batchVerify.status.running")
                         : t("modelList:batchVerify.status.pending")}
               </Badge>
-              <span className="text-muted-foreground text-xs">
+              <span className="text-xs text-muted-foreground">
                 {formatLatency(row.latencyMs)}
               </span>
             </div>
-            <div className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
+            <div className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
               {getRowSummary(t, row)}
             </div>
             {row.runtimeKeyName ? (
-              <div className="text-muted-foreground mt-density-1 text-xs">
+              <div className="mt-density-1 text-xs text-muted-foreground">
                 {t("modelList:batchVerify.runtimeKeyUsed", {
                   name: row.runtimeKeyName,
                 })}
@@ -322,7 +322,7 @@ export function BatchVerifyModelsDialog({
             ) : null}
             {row.results.length > 0 ? (
               <div className="mt-density-2 space-y-density-1-5">
-                <div className="gap-y-density-1-5 flex flex-wrap gap-x-1.5">
+                <div className="flex flex-wrap gap-x-1.5 gap-y-density-1-5">
                   {row.results.map((result) => (
                     <Badge
                       key={result.id}
@@ -370,7 +370,7 @@ export function BatchVerifyModelsDialog({
                   .map((result) => (
                     <div
                       key={`${result.id}-summary`}
-                      className="text-destructive-text text-xs break-words"
+                      className="text-xs break-words text-destructive-text"
                     >
                       {resolveFailureSummaryText(t, result)}
                     </div>
@@ -388,7 +388,7 @@ export function BatchVerifyModelsDialog({
       <Heading5 className="truncate">
         {t("modelList:batchVerify.title")}
       </Heading5>
-      <div className="text-muted-foreground mt-density-1 truncate text-xs">
+      <div className="mt-density-1 truncate text-xs text-muted-foreground">
         {t("modelList:batchVerify.subtitle", { count: items.length })}
       </div>
     </div>
@@ -402,8 +402,8 @@ export function BatchVerifyModelsDialog({
         PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListBatchVerifyDialog
       }
     >
-      <div className="gap-y-density-2 flex flex-col gap-x-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-muted-foreground text-xs">
+      <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-xs text-muted-foreground">
           {hasStarted
             ? t("modelList:batchVerify.summary", {
                 ...summary,
@@ -413,7 +413,7 @@ export function BatchVerifyModelsDialog({
         </div>
         <ActionGroup>
           <Button variant="secondary" onClick={onClose} disabled={!canClose}>
-            {t("aiApiVerification:verifyDialog.actions.close")}
+            {t("common:actions.close")}
           </Button>
           {isRunning ? (
             <Button
@@ -460,9 +460,9 @@ export function BatchVerifyModelsDialog({
         }
       >
         <div className="space-y-density-4">
-          <div className="gap-y-density-3 grid gap-x-3 sm:grid-cols-2">
+          <div className="grid gap-x-3 gap-y-density-3 sm:grid-cols-2">
             <div className="space-y-density-1-5">
-              <div className="text-muted-foreground text-xs">
+              <div className="text-xs text-muted-foreground">
                 {t("modelList:batchVerify.apiType.label")}
               </div>
               <SearchableSelect
@@ -482,7 +482,7 @@ export function BatchVerifyModelsDialog({
               disabled={isRunning}
             />
 
-            <div className="gap-y-density-2 flex flex-wrap items-end gap-x-2 sm:col-span-2 sm:justify-end">
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-density-2 sm:col-span-2 sm:justify-end">
               <Badge variant="secondary">
                 {t("modelList:batchVerify.counts.total", {
                   value: summary.total,
@@ -507,14 +507,14 @@ export function BatchVerifyModelsDialog({
           </div>
 
           <div className="space-y-density-2">
-            <div className="text-muted-foreground text-xs">
+            <div className="text-xs text-muted-foreground">
               {t("modelList:batchVerify.probes.label")}
             </div>
-            <div className="gap-y-density-2 flex flex-wrap gap-x-2">
+            <div className="flex flex-wrap gap-x-2 gap-y-density-2">
               {probeOptions.map((probe) => (
                 <label
                   key={probe.id}
-                  className="dark:border-border border-border-subtle gap-y-density-2 py-density-1-5 flex cursor-pointer items-center gap-x-2 rounded-md border px-2 text-xs"
+                  className="flex cursor-pointer items-center gap-x-2 gap-y-density-2 rounded-md border border-border-subtle px-2 py-density-1-5 text-xs dark:border-border"
                 >
                   <Checkbox
                     checked={selectedProbeIds.includes(probe.id)}
@@ -524,7 +524,7 @@ export function BatchVerifyModelsDialog({
                   <span>{probe.label}</span>
                   {probe.id === API_VERIFICATION_PROBE_IDS.ImageGeneration ||
                   probe.id === API_VERIFICATION_PROBE_IDS.VideoGeneration ? (
-                    <span className="text-warning-text text-xs">
+                    <span className="text-xs text-warning-text">
                       (
                       {t(
                         "aiApiVerification:verifyDialog.modalityNotice.quotaCost",
@@ -539,19 +539,19 @@ export function BatchVerifyModelsDialog({
               ))}
             </div>
             {selectedProbeIds.length === 0 ? (
-              <div className="text-destructive-text text-xs">
+              <div className="text-xs text-destructive-text">
                 {t("modelList:batchVerify.probes.noneSelected")}
               </div>
             ) : null}
           </div>
 
           <div className="space-y-density-2">
-            <div className="gap-y-density-2 flex flex-wrap items-center justify-between gap-x-2">
-              <div className="text-muted-foreground text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-density-2">
+              <div className="text-xs text-muted-foreground">
                 {t("modelList:batchVerify.modelSelection.label")}
               </div>
-              <div className="gap-y-density-2 flex items-center gap-x-2">
-                <span className="text-muted-foreground text-xs">
+              <div className="flex items-center gap-x-2 gap-y-density-2">
+                <span className="text-xs text-muted-foreground">
                   {t("modelList:batchVerify.modelSelection.selectedSummary", {
                     count: selectedModelKeys.length,
                     selected: selectedModelKeys.length,
@@ -576,7 +576,7 @@ export function BatchVerifyModelsDialog({
               </div>
             </div>
             {selectedModelKeys.length === 0 ? (
-              <div className="text-destructive-text text-xs">
+              <div className="text-xs text-destructive-text">
                 {t("modelList:batchVerify.modelSelection.noneSelected")}
               </div>
             ) : null}
@@ -587,7 +587,7 @@ export function BatchVerifyModelsDialog({
           </Alert>
 
           <div
-            className="dark:border-border border-border-subtle overflow-hidden rounded-md border"
+            className="overflow-hidden rounded-md border border-border-subtle dark:border-border"
             style={{ height: listContainerHeight }}
           >
             <Virtuoso

@@ -466,7 +466,7 @@ describe("check-in presentation", () => {
       }),
     ).toEqual({
       tone: "destructive",
-      title: "messages.operationFailed:messages.checkInRedetectUnknown",
+      title: "common:feedback.operationFailed:messages.checkInRedetectUnknown",
     })
   })
 })

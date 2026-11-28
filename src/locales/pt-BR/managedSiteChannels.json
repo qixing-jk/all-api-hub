@@ -44,8 +44,6 @@
     "proxyUrl": "URL do proxy"
   },
   "dialog": {
-    "cancel": "Cancelar",
-    "confirm": "Excluir",
     "deleteDescription": "Esta ação não pode ser desfeita. Os canais selecionados serão removidos permanentemente.",
     "deleteRefreshAction": "Atualizar canais",
     "deleteRefreshRequired": "Atualize a lista de canais para confirmar o estado atual antes de excluir novamente.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Cancelar carregamento",
         "clear": "Remover chave de API salva",
         "restore": "Manter chave de API salva",
-        "retry": "Tentar novamente",
         "view": "Ver chave de API salva"
       },
       "createHint": "Insira a chave de API do provedor para o novo canal.",
@@ -435,7 +432,6 @@
       "include": "Incluir modelos correspondentes"
     },
     "actions": {
-      "cancel": "Cancelar",
       "moveDown": "Mover filtro para baixo",
       "moveUp": "Mover filtro para cima",
       "save": "Salvar filtros"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Cancelar",
-      "close": "Fechar",
       "refreshChannels": "Atualizar lista de canais",
       "refreshPreview": "Atualizar prévia",
       "running": "Migrando...",
@@ -674,8 +668,6 @@
     "paginationPrev": "Página anterior",
     "paginationSummary": "Canais exibidos: {{start}} - {{end}} de {{total}}",
     "rowActions": {
-      "delete": "Excluir",
-      "edit": "Editar",
       "filters": "Editar regras de filtro do canal",
       "migrate": "Migrar para outro site",
       "openSync": "Abrir interface de sincronização de modelos",
@@ -710,7 +702,6 @@
     "exitMigrationMode": "Sair do modo de migração",
     "migrateFiltered": "Migrar todos os canais filtrados",
     "migrateSelected": "Migrar selecionados",
-    "refresh": "Atualizar",
     "searchPlaceholder": "Pesquisar por nome, URL ou grupo",
     "status": "Status",
     "syncSelected": "Sincronizar modelos dos canais selecionados",

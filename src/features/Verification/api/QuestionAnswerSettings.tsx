@@ -164,7 +164,7 @@ export function QuestionAnswerComposer({
                 : controller.loadSettings())
             }
           >
-            {t("verifyDialog.actions.retry")}
+            {t("common:actions.retry")}
           </NoticeActionButton>
         </InlineMessage>
       ) : null}

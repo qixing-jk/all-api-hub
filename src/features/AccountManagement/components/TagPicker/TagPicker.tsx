@@ -115,7 +115,7 @@ export function TagPicker({
   const tagActionError =
     tagActionDiagnostic === null
       ? null
-      : t("messages.operationFailed", { error: tagActionDiagnostic })
+      : t("common:feedback.operationFailed", { error: tagActionDiagnostic })
   const isWorking = activeTagAction !== null
 
   const tagById = useMemo(() => {
@@ -215,7 +215,7 @@ export function TagPicker({
       )
       setQuery("")
     } catch (error) {
-      const message = t("messages.operationFailed", {
+      const message = t("common:feedback.operationFailed", {
         error: getErrorMessage(error),
       })
       logger.error("Failed to create tag", {
@@ -300,7 +300,7 @@ export function TagPicker({
       await onRenameTag(tagId, normalized.displayName)
       cancelRename()
     } catch (error) {
-      const message = t("messages.operationFailed", {
+      const message = t("common:feedback.operationFailed", {
         error: getErrorMessage(error),
       })
       logger.error("Failed to rename tag", {
@@ -325,7 +325,7 @@ export function TagPicker({
       // Ensure current selection is updated immediately in the form.
       onSelectedTagIdsChange(selectedTagIds.filter((id) => id !== target.id))
     } catch (error) {
-      const message = t("messages.operationFailed", {
+      const message = t("common:feedback.operationFailed", {
         error: getErrorMessage(error),
       })
       logger.error("Failed to delete tag", { error, tagId: target.id })
@@ -340,7 +340,7 @@ export function TagPicker({
   const triggerLabel =
     selectedTags.length > 0
       ? t("form.tagsSelectedCount", { count: selectedTags.length })
-      : placeholder ?? t("form.tagsPlaceholder")
+      : (placeholder ?? t("form.tagsPlaceholder"))
 
   return (
     <div className="space-y-density-2">
@@ -357,7 +357,7 @@ export function TagPicker({
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="py-density-3 px-3"
+          className="px-3 py-density-3"
           align="start"
           container={portalContainer ?? undefined}
         >
@@ -377,7 +377,7 @@ export function TagPicker({
             />
 
             {tagActionError && (
-              <div role="alert" className="text-destructive-text text-sm">
+              <div role="alert" className="text-sm text-destructive-text">
                 {tagActionError}
               </div>
             )}
@@ -403,10 +403,10 @@ export function TagPicker({
             <div
               id={listboxId}
               role="listbox"
-              className="space-y-density-1 max-h-64 overflow-auto"
+              className="max-h-64 space-y-density-1 overflow-auto"
             >
               {filteredTags.length === 0 ? (
-                <div className="text-muted-foreground py-density-1 px-2 text-sm">
+                <div className="px-2 py-density-1 text-sm text-muted-foreground">
                   {t("form.tagsNoResults")}
                 </div>
               ) : (
@@ -428,16 +428,16 @@ export function TagPicker({
                       aria-selected={isSelected}
                       data-active={isActive}
                       className={[
-                        "gap-y-density-2 py-density-1 flex items-center justify-between gap-x-2 rounded-md px-2",
+                        "flex items-center justify-between gap-x-2 gap-y-density-2 rounded-md px-2 py-density-1",
                         isActive ? "bg-accent" : "hover:bg-accent",
                       ].join(" ")}
                     >
                       {isEditing ? (
-                        <div className="gap-y-density-2 flex min-w-0 flex-1 items-center gap-x-2 text-left">
+                        <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-density-2 text-left">
                           <span className="flex h-4 w-4 items-center justify-center rounded-sm border">
                             {isSelected && <Check className="h-3 w-3" />}
                           </span>
-                          <span className="gap-y-density-2 flex min-w-0 flex-1 items-center gap-x-2">
+                          <span className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-density-2">
                             <Input
                               value={editingName}
                               onChange={(e) => setEditingName(e.target.value)}
@@ -457,7 +457,7 @@ export function TagPicker({
                               aria-label={
                                 isRenamingThisTag
                                   ? t("common:status.saving")
-                                  : t("form.tagsRenameSave")
+                                  : t("common:actions.save")
                               }
                               disabled={disabled || isWorking}
                               loading={isRenamingThisTag}
@@ -472,7 +472,7 @@ export function TagPicker({
                                 e.stopPropagation()
                                 cancelRename()
                               }}
-                              aria-label={t("form.tagsRenameCancel")}
+                              aria-label={t("common:actions.cancel")}
                               disabled={disabled || isWorking}
                             >
                               <X className="h-4 w-4" />
@@ -482,14 +482,14 @@ export function TagPicker({
                       ) : (
                         <button
                           type="button"
-                          className="gap-y-density-2 flex min-w-0 flex-1 items-center gap-x-2 text-left"
+                          className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-density-2 text-left"
                           onClick={() => toggleTag(tag.id)}
                           disabled={disabled || isWorking}
                         >
                           <span className="flex h-4 w-4 items-center justify-center rounded-sm border">
                             {isSelected && <Check className="h-3 w-3" />}
                           </span>
-                          <span className="gap-y-density-2 flex min-w-0 flex-1 items-center justify-between gap-x-2">
+                          <span className="flex min-w-0 flex-1 items-center justify-between gap-x-2 gap-y-density-2">
                             <span className="truncate">{tag.name}</span>
                             {count > 0 && (
                               <Badge variant="outline" className="shrink-0">
@@ -501,7 +501,7 @@ export function TagPicker({
                       )}
 
                       {!isEditing && (
-                        <span className="gap-y-density-1 flex shrink-0 items-center gap-x-1">
+                        <span className="flex shrink-0 items-center gap-x-1 gap-y-density-1">
                           <IconButton
                             type="button"
                             variant="ghost"
@@ -521,7 +521,7 @@ export function TagPicker({
                                 setIsOpen(false)
                                 setDeleteTarget(tag)
                               }}
-                              aria-label={t("form.tagsDelete")}
+                              aria-label={t("common:actions.delete")}
                               disabled={disabled || isWorking}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -539,12 +539,12 @@ export function TagPicker({
       </Popover>
 
       {selectedTags.length > 0 && (
-        <div className="gap-y-density-1 flex flex-wrap gap-x-1">
+        <div className="flex flex-wrap gap-x-1 gap-y-density-1">
           {selectedTags.map((tag) => (
             <Badge
               key={tag.id}
               variant="secondary"
-              className="gap-y-density-1 flex items-center gap-x-1"
+              className="flex items-center gap-x-1 gap-y-density-1"
             >
               <span className="max-w-40 truncate">{tag.name}</span>
               {!disabled && (
@@ -571,8 +571,8 @@ export function TagPicker({
         description={t("form.tagsDeleteDescription", {
           name: deleteTarget?.name ?? "",
         })}
-        cancelLabel={t("form.tagsDeleteCancel")}
-        confirmLabel={t("form.tagsDeleteConfirm")}
+        cancelLabel={t("common:actions.cancel")}
+        confirmLabel={t("common:actions.delete")}
         workingLabel={t("common:status.deleting")}
         onConfirm={() => {
           void confirmDelete()

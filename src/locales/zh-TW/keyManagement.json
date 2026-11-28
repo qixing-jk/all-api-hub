@@ -370,7 +370,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "已儲存所選金鑰，請在 API 憑據庫中檢查標記的關聯。",
     "batchSaveToApiProfilesFailed": "儲存所選金鑰到 API 憑據庫失敗",
     "batchSaveToApiProfilesPartialFailed": "已儲存 {{savedCount}}/{{totalCount}} 個所選金鑰，{{failedCount}} 個未能儲存。",
-    "copyFailed": "複製失敗",
     "keyCopied": "金鑰 {{name}} 已複製到剪貼簿",
     "keyDeleted": "金鑰 {{name}} 已刪除",
     "keyDeletedSimple": "金鑰已刪除",
@@ -427,7 +426,6 @@
     "detailsLoadFailed": "無法載入金鑰詳細資料。",
     "editor": {
       "actions": {
-        "cancel": "取消",
         "save": "儲存金鑰"
       },
       "aimlapi": {
@@ -747,7 +745,6 @@
   "noKeys": "暫無金鑰資料",
   "noMatchingKeys": "沒有找到匹配的金鑰",
   "oneTimeKey": {
-    "close": "關閉",
     "closeConfirm": {
       "cancel": "返回查看金鑰",
       "confirm": "仍然關閉",

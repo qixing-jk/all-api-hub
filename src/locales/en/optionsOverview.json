@@ -310,15 +310,6 @@
     }
   },
   "title": "Overview",
-  "todayMetricAvailability": {
-    "coverage": "Complete {{complete}} · Partial {{partial}} · Eligible {{eligible}}",
-    "coverageWithRefresh": "Complete {{complete}} · Partial {{partial}} · Refresh needed {{refresh}} · Eligible {{eligible}}",
-    "includesPendingRefresh": "Includes pending refresh",
-    "partial": "Partial daily statistic",
-    "pendingRefresh": "Refresh pending",
-    "pendingRefreshHelp": "Today's statistics have not been confirmed. Refresh the relevant account from the Accounts list.",
-    "unavailable": "Unavailable"
-  },
   "unifiedApiGuidance": {
     "actions": {
       "addAccount": "Add account",

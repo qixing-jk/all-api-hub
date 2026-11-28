@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "エクスポート"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -123,9 +120,6 @@
       "untitledFolder": "無題のフォルダー"
     },
     "ccswitch": {
-      "actions": {
-        "export": "エクスポート"
-      },
       "appOptions": {
         "agy": "Antigravity",
         "claude": "Claude",
@@ -215,7 +209,6 @@
       "noKeyFoundAfterCreate": "作成後にキーが見つかりませんでした。再試行してください。",
       "noKeys": "まだキーデータがありません",
       "noKeysDescription": "既定キーをすばやく作成するか、詳細設定付きのカスタムキーを作成してください。",
-      "retry": "再試行",
       "title": "キー一覧",
       "totalKeys_other": "合計 {{count}} キー"
     },
@@ -275,7 +268,6 @@
         "warningOrder": "手動並び順は調整されます。",
         "warningPinned_other": "{{count}} 件のピン留めアカウントが削除されます。"
       },
-      "delete": "削除",
       "deleting": "重複アカウントを削除中...",
       "description": "完全な重複とドメインをまたぐ重複候補を検出し、確認してから処理します。",
       "details": {
@@ -425,7 +417,6 @@
       "messages": {
         "accountNotFound": "アカウントが見つかりません。",
         "copiedExportConfig": "エクスポート設定をクリップボードにコピーしました",
-        "copyFailed": "コピーに失敗しました",
         "createTokenFailed": "トークンの作成に失敗しました。",
         "downloadedSettings": "設定ファイルをダウンロードしました",
         "downloadFailed": "設定ファイルのダウンロードに失敗しました",
@@ -625,7 +616,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "追加",
       "remove": "削除",
       "reorder": "ドラッグして並び替え"
     }

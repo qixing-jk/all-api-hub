@@ -194,7 +194,7 @@ describe("UsageAnalytics navigation", () => {
       expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(1)
 
       const refreshButton = screen.getByRole("button", {
-        name: "usageAnalytics:actions.refresh",
+        name: "common:actions.refresh",
       })
       await user.click(refreshButton)
       await waitFor(() => {
@@ -203,7 +203,7 @@ describe("UsageAnalytics navigation", () => {
 
       await user.click(
         screen.getByRole("button", {
-          name: "usageAnalytics:actions.export",
+          name: "common:actions.export",
         }),
       )
       expect(trackProductAnalyticsActionStartedMock).not.toHaveBeenCalledWith(

@@ -1,9 +1,7 @@
 {
   "actions": {
     "applySettings": "設定を適用",
-    "export": "エクスポート",
     "openAccountUsageSettings": "利用設定",
-    "refresh": "更新",
     "syncNow": "今すぐ同期"
   },
   "charts": {

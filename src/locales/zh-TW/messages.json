@@ -46,8 +46,7 @@
     "unexpectedData": "自動識別失敗，站點返回的資料不符合預期。請手動輸入資訊，或確保已登入目標站點。"
   },
   "axonhub": {
-    "configMissing": "請先在設定中配置 AxonHub 地址、管理員信箱和密碼",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 AxonHub 地址、管理員信箱和密碼"
   },
   "background": {
     "cannotCreateWindowOrTab": "無法建立視窗或獲取標籤頁",
@@ -100,8 +99,7 @@
     "sessionUnavailable": "登入狀態不可用。請重新登入同一帳號；若使用已匯入的 Cookie，請重新匯入。"
   },
   "donehub": {
-    "configMissing": "請先在設定中配置 Done Hub 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Done Hub 地址、管理員令牌和使用者 ID"
   },
   "errors": {
     "api": {
@@ -137,8 +135,7 @@
     }
   },
   "gptLoad": {
-    "configMissing": "請先在設定中設定 gpt-load 部署位址與管理金鑰",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中設定 gpt-load 部署位址與管理金鑰"
   },
   "grsai": {
     "openApiTokenRejected": "這是 Grsai 使用者資訊頁顯示的 Token，它是給平台開放介面用的，主控台並不會接受它。請用「自動識別」讀取已登入的主控台工作階段，或改為貼上主控台工作階段 token。",
@@ -153,15 +150,14 @@
     "unsupportedApiType": "此 API 協議暫時無法匯出到 Kelivo。"
   },
   "magpie": {
-    "configMissing": "請先在設定中配置 Magpie Web 位址和 Web 管理金鑰。",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Magpie Web 位址和 Web 管理金鑰。"
   },
   "managedSite": {
+    "noChannelsToSync": "沒有可同步的渠道",
     "unsupportedModelSync": "目前版本不支援 {{siteName}} 管理站點模型同步"
   },
   "newapi": {
-    "configMissing": "請先在設定中配置 New API 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 New API 地址、管理員令牌和使用者 ID"
   },
   "novita": {
     "apiKeyRequired": "請填寫完整的 Novita API Key，或登入同一帳號後取得控制台憑證。兩種憑證可以同時儲存。",
@@ -174,12 +170,10 @@
   },
   "octopus": {
     "configMissing": "請先在設定中配置 Octopus 地址、使用者名稱和密碼",
-    "corsError": "這可能是 CORS 配置問題。請在 Octopus 設定中檢查 CORS 白名單配置。",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "corsError": "這可能是 CORS 配置問題。請在 Octopus 設定中檢查 CORS 白名單配置。"
   },
   "omniroute": {
-    "configMissing": "請先在設定中設定 OmniRoute 部署位址和存取權杖",
-    "noChannelsToSync": "沒有可同步的通道"
+    "configMissing": "請先在設定中設定 OmniRoute 部署位址和存取權杖"
   },
   "openrouter": {
     "bootstrap": {
@@ -225,7 +219,6 @@
   },
   "toast": {
     "error": {
-      "copyFailed": "複製失敗",
       "duplicateCleanupFailed": "刪除重複帳號失敗：{{error}}",
       "externalCheckInNonePending": "沒有今日未開啟過的外部簽到站。",
       "externalCheckInPartialFailed_one": "{{totalCount}} 個外部簽到中有 {{failedCount}} 個開啟失敗。",
@@ -275,8 +268,7 @@
     "selectGroupTitle": "選擇金鑰分組"
   },
   "veloera": {
-    "configMissing": "請先在設定中配置 Veloera 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Veloera 地址、管理員令牌和使用者 ID"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway 需要使用擁有該閘道的團隊的 Vercel 存取權杖。"

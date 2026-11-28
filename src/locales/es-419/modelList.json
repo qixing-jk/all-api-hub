@@ -366,7 +366,6 @@
   "input": "Entrada:",
   "input1MTokens": "Entrada (1M tokens)",
   "keyDialog": {
-    "copyFailed": "Error al copiar",
     "createAnotherKey": "Crear otra clave",
     "createCustomKey": "Crear clave personalizada",
     "createDisabledTitle": "Creación de claves no disponible",
@@ -404,7 +403,6 @@
   "lowestPriceWithinAccountFilters": "Dentro de los filtros de cuenta actuales, es el menor precio estimado entre las ofertas comparables para el mismo modelo y modo de facturación.",
   "lowestPriceWithinBillingMode": "Es el menor precio estimado entre las ofertas comparables para el mismo modelo y modo de facturación.",
   "messages": {
-    "copyFailed": "Error al copiar",
     "modelNameCopied": "Nombre del modelo copiado",
     "modelNamesCopied": "Nombres de modelos copiados",
     "siteUrlCopied": "URL del sitio copiada"

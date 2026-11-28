@@ -52,7 +52,7 @@ describe("AutoCheckin ResultsTable dev actions", () => {
       }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("menuitem", { name: "account:actions.delete" }),
+      screen.queryByRole("menuitem", { name: "common:actions.delete" }),
     ).not.toBeInTheDocument()
   })
 
@@ -110,7 +110,7 @@ describe("AutoCheckin ResultsTable dev actions", () => {
       }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("menuitem", { name: "account:actions.delete" }),
+      screen.getByRole("menuitem", { name: "common:actions.delete" }),
     ).toBeInTheDocument()
   })
 })

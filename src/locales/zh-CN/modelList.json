@@ -347,7 +347,6 @@
   "input": "输入:",
   "input1MTokens": "输入(1M tokens)",
   "keyDialog": {
-    "copyFailed": "复制失败",
     "createAnotherKey": "再创建一个密钥",
     "createCustomKey": "自定义创建",
     "createDisabledTitle": "无法创建密钥",
@@ -385,7 +384,6 @@
   "lowestPriceWithinAccountFilters": "在当前账号筛选范围的可比报价中，该行是相同模型、相同计费模式下的最低预估价格。",
   "lowestPriceWithinBillingMode": "该行是当前可比报价中，相同模型、相同计费模式下的最低预估价格。",
   "messages": {
-    "copyFailed": "复制失败",
     "modelNameCopied": "模型名称已复制",
     "modelNamesCopied": "模型名称已复制",
     "siteUrlCopied": "站点 URL 已复制"
