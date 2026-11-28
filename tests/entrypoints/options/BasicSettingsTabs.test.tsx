@@ -275,7 +275,7 @@ describe("BasicSettings tab layout", () => {
     expect(adminTokenInput).toHaveAttribute("type", "text")
     expect(showUpdateToastMock).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true }),
-      "settings:newApi.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
     expect(showUpdateToastMock).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true }),

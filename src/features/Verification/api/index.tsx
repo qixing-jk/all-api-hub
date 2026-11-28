@@ -145,7 +145,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           disabled={!canClose}
           className="hidden min-[52rem]:inline-flex"
         >
-          {t("verifyDialog.actions.close")}
+          {t("common:actions.close")}
         </Button>
         <VerificationRunAllButton
           isRunning={isRunning}
@@ -195,7 +195,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                   onClick={() => void reloadRuntimeKeys()}
                   disabled={!canClose}
                 >
-                  {t("verifyDialog.actions.retry")}
+                  {t("common:actions.retry")}
                 </Button>
               </div>
             ) : (
@@ -269,7 +269,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                     children: probe.isRunning
                       ? t("verifyDialog.actions.stop")
                       : probe.attempts > 0
-                        ? t("verifyDialog.actions.retry")
+                        ? t("common:actions.retry")
                         : t("verifyDialog.actions.runOne"),
                   }}
                 />

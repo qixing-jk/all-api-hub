@@ -36,7 +36,7 @@ export default function AutoDetectSlowHintAlert({
       size="sm"
       role="status"
       actionsLayout={NOTICE_ACTION_LAYOUTS.Inline}
-      className="mb-density-1"
+      className="mb-density-1 text-xs leading-relaxed sm:text-sm"
       icon={<Info className="size-4 text-info-indicator" />}
       actions={
         <Button
@@ -56,7 +56,7 @@ export default function AutoDetectSlowHintAlert({
         </Button>
       }
     >
-      <p className="text-xs leading-relaxed text-info-soft-foreground sm:text-sm">
+      <p className="text-info-soft-foreground">
         {t("accountDialog:messages.autoDetectTakingTooLong")}
       </p>
     </Notice>

@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "Xuất"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -123,9 +120,6 @@
       "untitledFolder": "Thư mục chưa đặt tên"
     },
     "ccswitch": {
-      "actions": {
-        "export": "Xuất"
-      },
       "appOptions": {
         "agy": "Antigravity",
         "claude": "Claude",
@@ -215,7 +209,6 @@
       "noKeyFoundAfterCreate": "Tạo thành công nhưng không lấy được API Key, vui lòng thử lại.",
       "noKeys": "Chưa có dữ liệu API Key",
       "noKeysDescription": "Tài khoản này hiện không có API Key khả dụng, bạn có thể tạo nhanh API Key mặc định hoặc tạo tùy chỉnh rồi sao chép.",
-      "retry": "Thử lại",
       "title": "Danh sách API Key",
       "totalKeys_other": "Tổng cộng {{count}} API Key"
     },
@@ -275,7 +268,6 @@
         "warningOrder": "Sắp xếp tùy chỉnh sẽ được điều chỉnh tự động.",
         "warningPinned_other": "Sẽ xóa {{count}} tài khoản đã ghim."
       },
-      "delete": "Xóa",
       "deleting": "Đang xóa tài khoản trùng lặp...",
       "description": "Tìm tài khoản trùng lặp chính xác và có thể trùng giữa các tên miền, rồi kiểm tra trước khi thay đổi.",
       "details": {
@@ -425,7 +417,6 @@
       "messages": {
         "accountNotFound": "Không tìm thấy tài khoản.",
         "copiedExportConfig": "Đã sao chép cấu hình xuất vào bộ nhớ tạm",
-        "copyFailed": "Sao chép thất bại",
         "createTokenFailed": "Tạo API Key thất bại.",
         "downloadedSettings": "Đã tải xuống tệp cài đặt",
         "downloadFailed": "Tải tệp cài đặt thất bại",
@@ -625,7 +616,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "Thêm",
       "remove": "Xóa",
       "reorder": "Kéo để sắp xếp"
     }

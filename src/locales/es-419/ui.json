@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "Exportar"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -130,9 +127,6 @@
       "untitledFolder": "Carpeta sin título"
     },
     "ccswitch": {
-      "actions": {
-        "export": "Exportar"
-      },
       "appOptions": {
         "agy": "Antigravity",
         "claude": "Claude",
@@ -222,7 +216,6 @@
       "noKeyFoundAfterCreate": "No se encontró ninguna clave después de crear una. Inténtalo de nuevo.",
       "noKeys": "Aún no hay datos de claves",
       "noKeysDescription": "Crea rápidamente una clave predeterminada o crea una clave personalizada con ajustes avanzados.",
-      "retry": "Reintentar",
       "title": "Lista de claves",
       "totalKeys_one": "Total {{count}} clave",
       "totalKeys_many": "Total {{count}} claves",
@@ -287,7 +280,6 @@
         "warningPinned_many": "Se eliminarán {{count}} cuentas fijadas.",
         "warningPinned_other": "Se eliminarán {{count}} cuentas fijadas."
       },
-      "delete": "Eliminar",
       "deleting": "Eliminando cuentas duplicadas...",
       "description": "Encuentra duplicados exactos y posibles coincidencias entre dominios; revísalos antes de hacer cambios.",
       "details": {
@@ -441,7 +433,6 @@
       "messages": {
         "accountNotFound": "Cuenta no encontrada.",
         "copiedExportConfig": "Configuración de exportación copiada al portapapeles",
-        "copyFailed": "Error al copiar",
         "createTokenFailed": "No se pudo crear el token.",
         "downloadedSettings": "Archivo de ajustes descargado",
         "downloadFailed": "No se pudo descargar el archivo de ajustes",
@@ -645,7 +636,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "Agregar",
       "remove": "Quitar",
       "reorder": "Arrastrar para reordenar"
     }

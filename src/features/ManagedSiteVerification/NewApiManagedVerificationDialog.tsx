@@ -308,7 +308,7 @@ export function NewApiManagedVerificationDialog(
           {props.step ===
           NEW_API_MANAGED_VERIFICATION_STEPS.SESSION_ACTIVE_LIMIT_CLEANUP
             ? t("dialog.actions.cleanupOwnedSessionAndRetry")
-            : t("dialog.actions.retry")}
+            : t("common:actions.retry")}
         </Button>
       ) : null}
 
@@ -338,7 +338,7 @@ export function NewApiManagedVerificationDialog(
         onClick={props.onClose}
         disabled={props.isBusy}
       >
-        {t("dialog.actions.close")}
+        {t("common:actions.close")}
       </Button>
     </ActionGroup>
   )
@@ -390,7 +390,7 @@ export function NewApiManagedVerificationDialog(
                     htmlFor="new-api-quick-base-url"
                     className="block text-sm font-medium text-secondary-foreground"
                   >
-                    {t("settings:newApi.fields.baseUrlLabel")}
+                    {t("settings:managedSiteConnection.fields.baseUrl")}
                   </label>
                   <Input
                     id="new-api-quick-base-url"

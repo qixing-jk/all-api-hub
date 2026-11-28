@@ -161,7 +161,6 @@
     },
     "hidePassword": "Ocultar contraseña",
     "manual": {
-      "confirmCancel": "Cancelar",
       "confirmContinue": "Continuar",
       "confirmDownloadDescription": "Los datos seleccionados de la nube se escribirán en este dispositivo. Los datos locales existentes de esas secciones pueden reemplazarse; esta acción no usa la combinación inteligente.",
       "confirmDownloadTitle": "¿Restaurar los datos seleccionados?",

@@ -3,8 +3,6 @@
     "action": "Modellzuordnungen löschen",
     "actionDesc": "Setzt die model_mapping ausgewählter Kanäle auf ein leeres Objekt ({}). Dies kann nicht rückgängig gemacht werden.",
     "actions": {
-      "cancel": "Abbrechen",
-      "close": "Schließen",
       "confirm": "Löschen",
       "continue": "Weiter",
       "selectAll": "Alles auswählen",

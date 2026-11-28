@@ -235,22 +235,22 @@ describe("managedSite utils", () => {
 
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "donehub"),
-    ).toBe("messages:donehub.noChannelsToSync")
+    ).toBe("messages:managedSite.noChannelsToSync")
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "veloera"),
-    ).toBe("messages:veloera.noChannelsToSync")
+    ).toBe("messages:managedSite.noChannelsToSync")
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "octopus"),
-    ).toBe("messages:octopus.noChannelsToSync")
+    ).toBe("messages:managedSite.noChannelsToSync")
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "axonhub"),
-    ).toBe("messages:axonhub.noChannelsToSync")
+    ).toBe("messages:managedSite.noChannelsToSync")
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "claudecodehub"),
     ).toBe("messages:claudecodehub.noChannelsToSync")
     expect(
       getManagedSiteNoChannelsToSyncMessage(translate as any, "newapi"),
-    ).toBe("messages:newapi.noChannelsToSync")
+    ).toBe("messages:managedSite.noChannelsToSync")
 
     expect(supportsManagedSiteBaseUrlChannelLookup(SITE_TYPES.VELOERA)).toBe(
       true,

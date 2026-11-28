@@ -4,7 +4,6 @@ import { Alert, Button } from "~/components/ui"
 export function ReportPreviewNotice({ exit }: { exit: () => void }) {
   return (
     <Alert
-      className="md:items-center"
       title="Dev preview · Sample data"
       action={
         <Button size="sm" variant="outline" onClick={exit}>

@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "Exportar"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -130,9 +127,6 @@
       "untitledFolder": "Pasta sem título"
     },
     "ccswitch": {
-      "actions": {
-        "export": "Exportar"
-      },
       "appOptions": {
         "agy": "Antigravity",
         "claude": "Claude",
@@ -222,7 +216,6 @@
       "noKeyFoundAfterCreate": "Nenhuma chave foi encontrada após a criação de uma. Por favor, tente novamente.",
       "noKeys": "Ainda não há chaves",
       "noKeysDescription": "Crie uma chave padrão rapidamente ou crie uma chave personalizada com configurações avançadas.",
-      "retry": "Tentar novamente",
       "title": "Lista de chaves",
       "totalKeys_one": "{{count}} chave no total",
       "totalKeys_many": "{{count}} chaves no total",
@@ -287,7 +280,6 @@
         "warningPinned_many": "{{count}} contas fixadas serão excluídas.",
         "warningPinned_other": "{{count}} contas fixadas serão excluídas."
       },
-      "delete": "Excluir",
       "deleting": "Excluindo contas duplicadas...",
       "description": "Encontre duplicatas exatas e possíveis correspondências entre domínios e revise antes de alterar.",
       "details": {
@@ -441,7 +433,6 @@
       "messages": {
         "accountNotFound": "Conta não encontrada.",
         "copiedExportConfig": "Configuração de exportação copiada para a área de transferência",
-        "copyFailed": "Falha na cópia",
         "createTokenFailed": "Falha ao criar token.",
         "downloadedSettings": "Arquivo de configurações baixado",
         "downloadFailed": "Falha ao baixar o arquivo de configurações",
@@ -645,7 +636,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "Adicionar",
       "remove": "Remover",
       "reorder": "Arraste para reordenar"
     }

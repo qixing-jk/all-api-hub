@@ -31,7 +31,7 @@ export function ErrorDisplay({
       description={error}
     >
       <Button onClick={onRetry} variant="outline" size="sm">
-        {t("dialog.copyKey.retry")}
+        {t("common:actions.retry")}
       </Button>
       {account && authenticationFailed && (
         <AccountCredentialRecoveryGuidance

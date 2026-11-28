@@ -40,6 +40,10 @@
   "dialogErrorBoundary": {
     "description": "No se pudo mostrar este diálogo. Puedes cerrarlo y seguir usando la página. Guarda los demás cambios antes de recargar la página para volver a intentarlo."
   },
+  "feedback": {
+    "copyFailed": "Error al copiar",
+    "operationFailed": "Operación fallida: {{error}}"
+  },
   "labels": {
     "apiKey": "Clave API",
     "notAvailable": "N/D",

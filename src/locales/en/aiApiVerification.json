@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "Test information",
     "actions": {
-      "close": "Close",
       "manageModelKey": "Open model key setup",
-      "retry": "Retry",
       "runAll": "Run routine tests",
       "runAllHint": "Runs routine tests only. Start on-demand tests separately.",
       "running": "Running...",

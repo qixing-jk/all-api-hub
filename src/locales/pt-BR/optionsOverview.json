@@ -319,15 +319,6 @@
     }
   },
   "title": "Visão geral",
-  "todayMetricAvailability": {
-    "coverage": "Completo {{complete}} · Parcial {{partial}} · Elegível {{eligible}}",
-    "coverageWithRefresh": "Completo {{complete}} · Parcial {{partial}} · Atualização necessária {{refresh}} · Elegível {{eligible}}",
-    "includesPendingRefresh": "Inclui atualização pendente",
-    "partial": "Estatística diária parcial",
-    "pendingRefresh": "Atualização pendente",
-    "pendingRefreshHelp": "As estatísticas de hoje ainda não foram confirmadas. Atualize a conta correspondente na lista de Contas.",
-    "unavailable": "Indisponível"
-  },
   "unifiedApiGuidance": {
     "actions": {
       "addAccount": "Adicionar conta",

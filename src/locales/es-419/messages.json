@@ -50,8 +50,7 @@
     "unexpectedData": "La detección automática falló; el sitio devolvió datos inesperados. Ingresa la información manualmente o asegúrate de haber iniciado sesión en el sitio de destino"
   },
   "axonhub": {
-    "configMissing": "Primero configura la dirección de AxonHub, el correo de administrador y la contraseña en la configuración básica",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Primero configura la dirección de AxonHub, el correo de administrador y la contraseña en la configuración básica"
   },
   "background": {
     "cannotCreateWindowOrTab": "No se puede crear la ventana ni obtener la pestaña",
@@ -104,8 +103,7 @@
     "sessionUnavailable": "La sesión no está disponible. Inicia sesión de nuevo en la misma cuenta; si usas una cookie importada, vuelve a importarla."
   },
   "donehub": {
-    "configMissing": "Primero configura la dirección de Done Hub, el token de administrador y el ID de usuario en la configuración básica",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Primero configura la dirección de Done Hub, el token de administrador y el ID de usuario en la configuración básica"
   },
   "errors": {
     "api": {
@@ -141,8 +139,7 @@
     }
   },
   "gptLoad": {
-    "configMissing": "Configure the gpt-load deployment address and management key in settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the gpt-load deployment address and management key in settings first"
   },
   "grsai": {
     "openApiTokenRejected": "Este es el Token que aparece en la página de información del usuario de Grsai. Está pensado para las API abiertas de la plataforma y la consola no lo acepta. Usa la detección automática para leer la sesión de la consola ya iniciada, o pega el token de sesión de la consola.",
@@ -157,15 +154,14 @@
     "unsupportedApiType": "Este protocolo de API no se puede exportar a Kelivo."
   },
   "magpie": {
-    "configMissing": "Primero configura la dirección de Magpie Web y la clave de administración Web en la configuración.",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Primero configura la dirección de Magpie Web y la clave de administración Web en la configuración."
   },
   "managedSite": {
+    "noChannelsToSync": "No hay canales para sincronizar",
     "unsupportedModelSync": "{{siteName}} no admite la sincronización de modelos de sitios administrados en esta versión"
   },
   "newapi": {
-    "configMissing": "Primero configura la dirección de New API, el token de administrador y el ID de usuario en la configuración básica",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Primero configura la dirección de New API, el token de administrador y el ID de usuario en la configuración básica"
   },
   "novita": {
     "apiKeyRequired": "Ingresa una API Key completa de Novita o inicia sesión en la misma cuenta para obtener una credencial de consola. Puedes guardar ambas.",
@@ -178,12 +174,10 @@
   },
   "octopus": {
     "configMissing": "Primero configura la dirección, el nombre de usuario y la contraseña de Octopus en la configuración básica",
-    "corsError": "Esto puede deberse a la configuración de CORS. Revisa la lista de permitidos de CORS en la configuración de Octopus.",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "corsError": "Esto puede deberse a la configuración de CORS. Revisa la lista de permitidos de CORS en la configuración de Octopus."
   },
   "omniroute": {
-    "configMissing": "Configura primero la dirección y el token de acceso de OmniRoute en los ajustes",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Configura primero la dirección y el token de acceso de OmniRoute en los ajustes"
   },
   "openrouter": {
     "bootstrap": {
@@ -229,7 +223,6 @@
   },
   "toast": {
     "error": {
-      "copyFailed": "Error al copiar",
       "duplicateCleanupFailed": "No se pudieron eliminar cuentas duplicadas: {{error}}",
       "externalCheckInNonePending": "No hay estaciones externas de check-in que no se hayan abierto hoy.",
       "externalCheckInPartialFailed_one": "Falló {{failedCount}} de {{totalCount}} check-in externo.",
@@ -288,8 +281,7 @@
     "selectGroupTitle": "Elegir un grupo de claves"
   },
   "veloera": {
-    "configMissing": "Primero configura la dirección de Veloera, el token de administrador y el ID de usuario en la configuración básica",
-    "noChannelsToSync": "No hay canales para sincronizar"
+    "configMissing": "Primero configura la dirección de Veloera, el token de administrador y el ID de usuario en la configuración básica"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway requiere un token de acceso de Vercel para el equipo propietario de la puerta de enlace."

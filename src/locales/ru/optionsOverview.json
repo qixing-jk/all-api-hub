@@ -328,15 +328,6 @@
     }
   },
   "title": "Обзор",
-  "todayMetricAvailability": {
-    "coverage": "Полный {{complete}} · Частичный {{partial}} · Соответствующий {{eligible}}",
-    "coverageWithRefresh": "Полный {{complete}} · Частичный {{partial}} · Требуется обновление {{refresh}} · Соответствует требованиям {{eligible}}",
-    "includesPendingRefresh": "Включает ожидающее обновление",
-    "partial": "Частичная ежедневная статистика",
-    "pendingRefresh": "Ожидается обновление",
-    "pendingRefreshHelp": "Сегодняшняя статистика не подтвердилась. Обновите соответствующую учётную запись из списка учётных записей.",
-    "unavailable": "Недоступно"
-  },
   "unifiedApiGuidance": {
     "actions": {
       "addAccount": "Добавить аккаунт",

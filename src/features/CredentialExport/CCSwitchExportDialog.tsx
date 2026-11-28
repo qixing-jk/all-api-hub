@@ -207,8 +207,8 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
     const discoveryEndpoint = isEndpointCustomized ? endpoint : source.baseUrl
     const normalizedEndpoint = normalizeHttpUrl(discoveryEndpoint)
     return normalizedEndpoint
-      ? toProtocolRoot("openai-compatible", normalizedEndpoint) ??
-          normalizedEndpoint
+      ? (toProtocolRoot("openai-compatible", normalizedEndpoint) ??
+          normalizedEndpoint)
       : ""
   }, [endpoint, isEndpointCustomized, source.baseUrl])
 
@@ -364,13 +364,13 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
       onClose={onClose}
       panelTestId={CC_SWITCH_EXPORT_TEST_IDS.dialog}
       header={
-        <div className="gap-y-density-2 flex items-center gap-x-2">
+        <div className="flex items-center gap-x-2 gap-y-density-2">
           <CCSwitchIcon size="lg" />
           <div>
-            <div className="text-foreground text-base font-semibold">
+            <div className="text-base font-semibold text-foreground">
               {t("ui:dialog.ccswitch.title")}
             </div>
-            <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("ui:dialog.ccswitch.description")}
             </p>
           </div>
@@ -392,7 +392,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             disabled={ccSwitchRequiresModel(app) && !model.trim()}
             data-testid={CC_SWITCH_EXPORT_TEST_IDS.exportButton}
           >
-            {t("ui:dialog.ccswitch.actions.export")}
+            {t("common:actions.export")}
           </Button>
         </ActionGroup>
       }
@@ -431,7 +431,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="border-warning-border bg-warning-soft text-warning-soft-foreground py-density-2 rounded-lg border px-3 text-sm"
+            className="rounded-lg border border-warning-border bg-warning-soft px-3 py-density-2 text-sm text-warning-soft-foreground"
           >
             {limitationNotice}
           </div>
@@ -506,7 +506,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             data-testid={CC_SWITCH_EXPORT_TEST_IDS.modelPicker}
             searchInputTestId={CC_SWITCH_EXPORT_TEST_IDS.modelSearchInput}
           />
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
             {t("ui:dialog.ccswitch.descriptions.model")}
           </p>
         </div>

@@ -147,27 +147,9 @@ export function getManagedSiteNoChannelsToSyncMessage(
   t: TFunction,
   messagesKey: ManagedSiteMessagesKey,
 ) {
-  switch (messagesKey) {
-    case "donehub":
-      return t("messages:donehub.noChannelsToSync")
-    case "veloera":
-      return t("messages:veloera.noChannelsToSync")
-    case "octopus":
-      return t("messages:octopus.noChannelsToSync")
-    case "axonhub":
-      return t("messages:axonhub.noChannelsToSync")
-    case "claudecodehub":
-      return t("messages:claudecodehub.noChannelsToSync")
-    case "omniroute":
-      return t("messages:omniroute.noChannelsToSync")
-    case "magpie":
-      return t("messages:magpie.noChannelsToSync")
-    case "gptLoad":
-      return t("messages:gptLoad.noChannelsToSync")
-    case "newapi":
-    default:
-      return t("messages:newapi.noChannelsToSync")
-  }
+  return messagesKey === "claudecodehub"
+    ? t("messages:claudecodehub.noChannelsToSync")
+    : t("messages:managedSite.noChannelsToSync")
 }
 
 /**

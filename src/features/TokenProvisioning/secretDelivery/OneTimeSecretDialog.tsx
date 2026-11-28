@@ -245,14 +245,14 @@ export function OneTimeSecretDialog({
         size="lg"
         header={
           <div className="min-w-0 pr-10">
-            <h2 className="text-foreground truncate text-base font-semibold sm:text-lg">
+            <h2 className="truncate text-base font-semibold text-foreground sm:text-lg">
               {t(
                 canViewAgain
                   ? "keyManagement:createdKey.title"
                   : "keyManagement:oneTimeKey.title",
               )}
             </h2>
-            <p className="text-muted-foreground mt-density-1 text-sm">
+            <p className="mt-density-1 text-sm text-muted-foreground">
               {description ??
                 (canViewAgain
                   ? t("keyManagement:createdKey.subtitle", {
@@ -275,7 +275,7 @@ export function OneTimeSecretDialog({
               onClick={requestClose}
               data-testid={TOKEN_PROVISIONING_TEST_IDS.oneTimeKeyCloseButton}
             >
-              {t("keyManagement:oneTimeKey.close")}
+              {t("common:actions.close")}
             </Button>
             {saveAction ? (
               <Button
@@ -288,8 +288,8 @@ export function OneTimeSecretDialog({
               >
                 {isSaving
                   ? t("common:status.saving")
-                  : saveAction.label ??
-                    t("keyManagement:actions.saveToApiProfiles")}
+                  : (saveAction.label ??
+                    t("keyManagement:actions.saveToApiProfiles"))}
               </Button>
             ) : null}
             {nextAction ? (
@@ -323,7 +323,7 @@ export function OneTimeSecretDialog({
           <div>
             <label
               htmlFor={secretInputId}
-              className="text-secondary-foreground text-sm font-medium"
+              className="text-sm font-medium text-secondary-foreground"
             >
               {t("keyManagement:oneTimeKey.keyLabel")}
             </label>
@@ -339,7 +339,7 @@ export function OneTimeSecretDialog({
             <div className="mt-density-2 flex flex-wrap items-center justify-between gap-2">
               <span
                 role="status"
-                className="text-secondary-foreground flex items-center gap-2 text-sm"
+                className="flex items-center gap-2 text-sm text-secondary-foreground"
               >
                 {copied && !copyFailed ? (
                   <Check className="h-4 w-4" aria-hidden="true" />

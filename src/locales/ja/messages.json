@@ -46,8 +46,7 @@
     "unexpectedData": "自動検出に失敗しました。サイトが予期しないデータを返しました。情報を手動入力するか、対象サイトにログインしていることを確認してください"
   },
   "axonhub": {
-    "configMissing": "先に設定で AxonHub のアドレス、管理者メール、パスワードを設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で AxonHub のアドレス、管理者メール、パスワードを設定してください"
   },
   "background": {
     "cannotCreateWindowOrTab": "ウィンドウを作成できないか、タブを取得できません",
@@ -100,8 +99,7 @@
     "sessionUnavailable": "ログインセッションを利用できません。同じアカウントに再ログインしてください。インポートした Cookie を使用している場合は、再インポートしてください。"
   },
   "donehub": {
-    "configMissing": "先に設定で Done Hub のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で Done Hub のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "errors": {
     "api": {
@@ -137,8 +135,7 @@
     }
   },
   "gptLoad": {
-    "configMissing": "先に設定で gpt-load のデプロイアドレスと管理キーを設定してください",
-    "noChannelsToSync": "同期するチャンネルがありません"
+    "configMissing": "先に設定で gpt-load のデプロイアドレスと管理キーを設定してください"
   },
   "grsai": {
     "openApiTokenRejected": "これは Grsai のユーザー情報ページに表示される Token です。プラットフォームのオープン API 用であり、コンソールは受け付けません。「自動検出」でログイン済みのコンソールセッションを読み取るか、コンソールのセッショントークンを貼り付けてください。",
@@ -153,15 +150,14 @@
     "unsupportedApiType": "この API プロトコルは Kelivo にエクスポートできません。"
   },
   "magpie": {
-    "configMissing": "設定で Magpie Web URL と Web 管理キーを設定してください。",
-    "noChannelsToSync": "同期するチャンネルがありません"
+    "configMissing": "設定で Magpie Web URL と Web 管理キーを設定してください。"
   },
   "managedSite": {
+    "noChannelsToSync": "同期するチャネルがありません",
     "unsupportedModelSync": "このバージョンでは {{siteName}} の管理サイトモデル同期はサポートされていません"
   },
   "newapi": {
-    "configMissing": "先に設定で New API のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で New API のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "novita": {
     "apiKeyRequired": "完全な Novita API Key を入力するか、同じアカウントでログインしてコンソール認証情報を取得してください。両方を同時に保存できます。",
@@ -174,12 +170,10 @@
   },
   "octopus": {
     "configMissing": "先に設定で Octopus のアドレス、ユーザー名、パスワードを設定してください",
-    "corsError": "これは CORS 設定が原因の可能性があります。Octopus 設定の CORS ホワイトリストを確認してください。",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "corsError": "これは CORS 設定が原因の可能性があります。Octopus 設定の CORS ホワイトリストを確認してください。"
   },
   "omniroute": {
-    "configMissing": "先に設定で OmniRoute のデプロイ先アドレスとアクセストークンを設定してください",
-    "noChannelsToSync": "同期できるチャネルがありません"
+    "configMissing": "先に設定で OmniRoute のデプロイ先アドレスとアクセストークンを設定してください"
   },
   "openrouter": {
     "bootstrap": {
@@ -225,7 +219,6 @@
   },
   "toast": {
     "error": {
-      "copyFailed": "コピーに失敗しました",
       "duplicateCleanupFailed": "重複アカウントの削除に失敗しました: {{error}}",
       "externalCheckInNonePending": "本日まだ開いていない外部チェックイン先はありません。",
       "externalCheckInPartialFailed_one": "{{totalCount}} 件の外部チェックインのうち {{failedCount}} 件を開けませんでした。",
@@ -275,8 +268,7 @@
     "selectGroupTitle": "キーのグループを選択"
   },
   "veloera": {
-    "configMissing": "先に設定で Veloera のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で Veloera のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway には、ゲートウェイを所有するチームの Vercel アクセストークンが必要です。"

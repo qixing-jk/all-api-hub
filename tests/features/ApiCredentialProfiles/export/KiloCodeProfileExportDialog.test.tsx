@@ -1302,9 +1302,7 @@ describe("KiloCodeProfileExportDialog", () => {
     await waitFor(() => expect(copyButton).toBeEnabled())
     await user.click(copyButton)
 
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      "ui:dialog.kiloCode.messages.copyFailed",
-    )
+    expect(toastErrorMock).toHaveBeenCalledWith("common:feedback.copyFailed")
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Failure,
       expect.objectContaining({

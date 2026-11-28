@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "テストについて",
     "actions": {
-      "close": "閉じる",
       "manageModelKey": "モデル対応キーを開く",
-      "retry": "再試行",
       "runAll": "通常テストを実行",
       "runAllHint": "通常テストのみ実行します。オンデマンドテストは個別に開始してください。",
       "running": "実行中...",

@@ -289,7 +289,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -373,7 +373,7 @@ describe("AiToolboxExportDialog", () => {
 
       await user.click(
         screen.getByRole("button", {
-          name: "ui:dialog.aiToolbox.actions.export",
+          name: "common:actions.export",
         }),
       )
 
@@ -472,7 +472,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -586,7 +586,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -632,7 +632,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -665,7 +665,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -703,7 +703,7 @@ describe("AiToolboxExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.aiToolbox.actions.export",
+        name: "common:actions.export",
       }),
     )
 

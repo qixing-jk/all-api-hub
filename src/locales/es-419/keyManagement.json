@@ -390,7 +390,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Se guardaron las claves seleccionadas. Revisa las asociaciones marcadas en la biblioteca de credenciales API.",
     "batchSaveToApiProfilesFailed": "No se pudieron guardar las claves seleccionadas en la biblioteca de credenciales API",
     "batchSaveToApiProfilesPartialFailed": "Se guardaron {{savedCount}} de {{totalCount}} claves seleccionadas. {{failedCount}} no se pudieron guardar.",
-    "copyFailed": "No se pudo copiar",
     "keyCopied": "La clave {{name}} se copió al portapapeles",
     "keyDeleted": "Clave {{name}} eliminada",
     "keyDeletedSimple": "Clave eliminada",
@@ -447,7 +446,6 @@
     "detailsLoadFailed": "No se pudieron cargar los detalles de la clave.",
     "editor": {
       "actions": {
-        "cancel": "Cancelar",
         "save": "Guardar clave"
       },
       "aimlapi": {
@@ -767,7 +765,6 @@
   "noKeys": "Aún no hay datos de claves",
   "noMatchingKeys": "No se encontraron claves coincidentes",
   "oneTimeKey": {
-    "close": "Cerrar",
     "closeConfirm": {
       "cancel": "Volver a la clave",
       "confirm": "Cerrar de todos modos",

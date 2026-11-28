@@ -127,7 +127,7 @@ describe("ClaudeCodeRouterSettings", () => {
       )
       expect(vi.mocked(showUpdateToast)).toHaveBeenCalledWith(
         expect.objectContaining({ ok: true }),
-        "settings:claudeCodeRouter.baseUrlLabel",
+        "settings:managedSiteConnection.fields.baseUrl",
       )
       expect(vi.mocked(showUpdateToast)).toHaveBeenCalledWith(
         expect.objectContaining({ ok: true }),

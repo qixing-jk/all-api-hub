@@ -48,8 +48,7 @@
     "unexpectedData": "Automatische Erkennung fehlgeschlagen, die Website hat unerwartete Daten zurückgegeben. Bitte geben Sie die Informationen manuell ein oder stellen Sie sicher, dass Sie auf der Zielseite angemeldet sind"
   },
   "axonhub": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Adresse AxonHub, die Administrator-E-Mail-Adresse und das Passwort in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Adresse AxonHub, die Administrator-E-Mail-Adresse und das Passwort in den Grundeinstellungen"
   },
   "background": {
     "cannotCreateWindowOrTab": "Fenster konnte nicht erstellt oder Registerkarte nicht abgerufen werden",
@@ -102,8 +101,7 @@
     "sessionUnavailable": "Die Anmeldesitzung ist nicht verfügbar. Melde dich erneut beim selben Konto an. Importiere ein zuvor importiertes Cookie erneut."
   },
   "donehub": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Done Hub-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Done Hub-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen"
   },
   "errors": {
     "api": {
@@ -139,8 +137,7 @@
     }
   },
   "gptLoad": {
-    "configMissing": "Configure the gpt-load deployment address and management key in settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the gpt-load deployment address and management key in settings first"
   },
   "grsai": {
     "openApiTokenRejected": "Dies ist das Token von der Grsai-Benutzerinfoseite. Es ist für die offenen APIs der Plattform gedacht, und die Konsole akzeptiert es nicht. Verwende die automatische Erkennung, um die angemeldete Konsolensitzung zu lesen, oder füge stattdessen das Sitzungstoken der Konsole ein.",
@@ -155,15 +152,14 @@
     "unsupportedApiType": "Dieses API-Protokoll kann nicht nach Kelivo exportiert werden."
   },
   "magpie": {
-    "configMissing": "Konfigurieren Sie zuerst die Magpie-Web-Adresse und den Web-Verwaltungsschlüssel.",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Konfigurieren Sie zuerst die Magpie-Web-Adresse und den Web-Verwaltungsschlüssel."
   },
   "managedSite": {
+    "noChannelsToSync": "Keine Kanäle zum Synchronisieren",
     "unsupportedModelSync": "{{siteName}} unterstützt in dieser Version keine Modellsynchronisierung für verwaltete Websites"
   },
   "newapi": {
-    "configMissing": "Bitte konfigurieren Sie zuerst New API Adresse, Admin-Token und Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst New API Adresse, Admin-Token und Benutzer-ID in den Grundeinstellungen"
   },
   "novita": {
     "apiKeyRequired": "Gib einen vollständigen Novita-API-Schlüssel ein oder melde dich beim selben Konto an, um Konsolenzugangsdaten abzurufen. Beide können zusammen gespeichert werden.",
@@ -176,12 +172,10 @@
   },
   "octopus": {
     "configMissing": "Bitte konfigurieren Sie zuerst Octopus Adresse, Benutzernamen und Passwort in den Grundeinstellungen",
-    "corsError": "Dies kann durch die CORS-Konfiguration verursacht werden. Bitte überprüfen Sie die CORS-Whitelist-Einstellung in den Octopus-Einstellungen.",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "corsError": "Dies kann durch die CORS-Konfiguration verursacht werden. Bitte überprüfen Sie die CORS-Whitelist-Einstellung in den Octopus-Einstellungen."
   },
   "omniroute": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die OmniRoute-Adresse und das Zugriffstoken in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die OmniRoute-Adresse und das Zugriffstoken in den Grundeinstellungen"
   },
   "openrouter": {
     "bootstrap": {
@@ -227,7 +221,6 @@
   },
   "toast": {
     "error": {
-      "copyFailed": "Kopieren fehlgeschlagen",
       "duplicateCleanupFailed": "Fehler beim Löschen doppelter Konten: {{error}}",
       "externalCheckInNonePending": "Es gibt keine externen Check-in-Stationen, die heute nicht geöffnet wurden.",
       "externalCheckInPartialFailed_one": "{{failedCount}} von {{totalCount}} externen Check-ins ist fehlgeschlagen.",
@@ -281,8 +274,7 @@
     "selectGroupTitle": "Schlüsselgruppe auswählen"
   },
   "veloera": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Veloera-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Veloera-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway benötigt ein Vercel-Zugriffstoken für das Team, dem das Gateway gehört."

@@ -290,7 +290,7 @@ export function useServiceCredentialLifecycle(
       !boundary?.controller.signal.aborted &&
       statesRef.current[account.id]?.credential === credential
     if (!credential?.isAuthenticated || !credential.key) {
-      toast.error(t("keyManagement:messages.copyFailed"))
+      toast.error(t("common:feedback.copyFailed"))
       return
     }
     try {
@@ -298,7 +298,7 @@ export function useServiceCredentialLifecycle(
       if (current())
         toast.success(t("keyManagement:messages.serviceCredentialCopied"))
     } catch {
-      if (current()) toast.error(t("keyManagement:messages.copyFailed"))
+      if (current()) toast.error(t("common:feedback.copyFailed"))
     }
   }
 

@@ -1260,7 +1260,7 @@ describe("AccountKeyResourceEditorDialog", () => {
       screen.getByText("keyManagement:openRouter.editor.summary"),
     ).toBeVisible()
     const cancel = screen.getByRole("button", {
-      name: "keyManagement:native.editor.actions.cancel",
+      name: "common:actions.cancel",
     })
     const save = screen.getByRole("button", {
       name: "keyManagement:native.editor.actions.save",

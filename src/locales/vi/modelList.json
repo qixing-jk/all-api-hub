@@ -348,7 +348,6 @@
   "input": "Đầu vào:",
   "input1MTokens": "Đầu vào (1M tokens)",
   "keyDialog": {
-    "copyFailed": "Sao chép thất bại",
     "createAnotherKey": "Tạo thêm một khóa khác",
     "createCustomKey": "Tạo tùy chỉnh",
     "createDisabledTitle": "Không thể tạo khóa",
@@ -386,7 +385,6 @@
   "lowestPriceWithinAccountFilters": "Trong bộ lọc tài khoản hiện tại, đây là giá ước tính thấp nhất trong các báo giá có thể so sánh cho cùng mô hình và phương thức tính phí.",
   "lowestPriceWithinBillingMode": "Đây là giá ước tính thấp nhất trong các báo giá có thể so sánh cho cùng mô hình và phương thức tính phí.",
   "messages": {
-    "copyFailed": "Sao chép thất bại",
     "modelNameCopied": "Đã sao chép tên mô hình",
     "modelNamesCopied": "Đã sao chép tên các mô hình",
     "siteUrlCopied": "Đã sao chép URL trang"

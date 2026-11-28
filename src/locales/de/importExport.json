@@ -161,7 +161,6 @@
     },
     "hidePassword": "Passwort verbergen",
     "manual": {
-      "confirmCancel": "Abbrechen",
       "confirmContinue": "Fortfahren",
       "confirmDownloadDescription": "Ausgewählte Cloud-Daten werden auf dieses Gerät geschrieben. Vorhandene lokale Daten in diesen Bereichen können ersetzt werden; diese Aktion verwendet keine intelligente Zusammenführung.",
       "confirmDownloadTitle": "Ausgewählte Daten wiederherstellen?",

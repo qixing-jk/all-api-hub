@@ -157,7 +157,6 @@
     "description": "Настройте параметры интеграции для подключения к сайту администрирования AxonHub.",
     "fields": {
       "baseUrlDesc": "Установите базу сайта AxonHub URL",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "Адрес электронной почты администратора AxonHub, используемый для /admin/auth/signin",
       "emailLabel": "Электронная почта администратора",
@@ -190,7 +189,6 @@
       "adminTokenLabel": "Токен администратора",
       "adminTokenPlaceholder": "Введите токен администратора",
       "baseUrlDesc": "Установите базу сайта концентратора Claude Code URL.",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Скрыть токен администратора",
       "showAdminToken": "Показать токен администратора"
@@ -210,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "Ключ API",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "Базовый URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Настройте подключение к Claude Code администратору роутера API",
     "keyDesc": "Необязательный ключ API для /api/config (APIKEY)",
@@ -270,7 +267,6 @@
     "description": "Настройте параметры интеграции для подключения к сервисам, совместимым с Done Hub.",
     "fields": {
       "adminTokenLabel": "Токен доступа к системе администратора",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Скрыть токен доступа к системе",
       "showToken": "Показать токен доступа к системе",
@@ -413,6 +409,9 @@
     "checking": "Проверка…",
     "conflict": "Конфигурация изменена на другой странице. Ваш ввод сохранен. Просмотрите последние настройки и повторите попытку или перезагрузите сохраненную конфигурацию, чтобы заменить введенные данные.",
     "failed": "Конфигурация сохранена, но проверка соединения не удалась: {{reason}}",
+    "fields": {
+      "baseUrl": "Базовый URL"
+    },
     "invalidField": "Прежде чем сохранить, проверьте {{field}}.",
     "reload": "Перезагрузить сохраненную конфигурацию",
     "saveError": "Не удалось сохранить конфигурацию. Ваш ввод сохранен. Пожалуйста, повторите попытку.",
@@ -446,7 +445,6 @@
     "description": "Настройте параметры интеграции для подключения к совместимым с New API сервисам.",
     "fields": {
       "adminTokenLabel": "Токен доступа к системе администратора",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Скрыть пароль для входа",
       "hideToken": "Скрыть токен доступа к системе",
@@ -479,7 +477,6 @@
     "description": "Настройте параметры интеграции для подключения к автономным сайтам Octopus. Система автоматически войдет в систему, используя ваши учётные данные, и будет управлять токеном JWT.",
     "fields": {
       "baseUrlDesc": "Установите базу URL для сайта Octopus.",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Скрыть пароль",
       "passwordDesc": "Пароль администратора Octopus для автоматического входа в систему",
@@ -673,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "браузер остался на переднем плане",
     "shieldDevFocusTransitionRemainedUnfocused": "браузер остался в фоновом режиме",
     "shieldDevFocusTransitionUnknown": "не в состоянии определить",
-    "shieldDevTriggerCancel": "Отмена",
     "shieldDevTriggerCountdown_one": "Запуск через {{count}} с",
     "shieldDevTriggerCountdown_few": "Запуск через {{count}} с",
     "shieldDevTriggerCountdown_many": "Запуск через {{count}} с",
@@ -1015,7 +1011,6 @@
     "description": "Настройте параметры интеграции для подключения к сервисам, совместимым с Veloera.",
     "fields": {
       "adminTokenLabel": "Токен доступа к системе администратора",
-      "baseUrlLabel": "Базовый URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Скрыть токен доступа к системе",
       "showToken": "Показать токен доступа к системе",

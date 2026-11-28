@@ -69,10 +69,7 @@ function presentCreateFailure(failure: CreateFailure | null, t: TFunction) {
 }
 
 export type ModelKeyDialogCreateResult =
-  | "success"
-  | "failure"
-  | "skipped"
-  | "input-required"
+  "success" | "failure" | "skipped" | "input-required"
 
 /**
  * Input params for `useModelKeyDialog`.
@@ -272,9 +269,9 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   const selectedRuntimeKey = useMemo(
     () =>
       selectedRuntimeKeyId !== null
-        ? compatibleRuntimeKeys.find(
+        ? (compatibleRuntimeKeys.find(
             (runtimeKey) => runtimeKey.id === selectedRuntimeKeyId,
-          ) ?? null
+          ) ?? null)
         : null,
     [compatibleRuntimeKeys, selectedRuntimeKeyId],
   )
@@ -333,7 +330,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
       if (sourceRef.current !== sourceKey) return
       const errorMessage = getErrorMessage(
         error,
-        t("modelList:keyDialog.copyFailed"),
+        t("common:feedback.copyFailed"),
       )
       logger.error("Failed to copy key to clipboard from model key dialog", {
         message: errorMessage,

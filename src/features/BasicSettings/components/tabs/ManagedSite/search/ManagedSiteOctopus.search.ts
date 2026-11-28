@@ -26,7 +26,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:octopus-base-url",
     "managedSite",
     "octopus-base-url",
-    "settings:octopus.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     667,
     {
       descriptionKey: "settings:octopus.fields.baseUrlDesc",

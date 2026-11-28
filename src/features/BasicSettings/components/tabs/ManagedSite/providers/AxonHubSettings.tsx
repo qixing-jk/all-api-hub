@@ -58,7 +58,7 @@ export default function AxonHubSettings() {
     reset: resetAxonHubConfig,
     fields: {
       baseUrl: {
-        setting: t("axonHub.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         policy: MANAGED_SITE_CONFIG_TEXT_POLICIES.Trimmed,
         update: (value, options) => updateAxonHubBaseUrl(value, options),
       },
@@ -114,13 +114,13 @@ export default function AxonHubSettings() {
         <CardList>
           <CardItem
             id="axonhub-base-url"
-            title={t("axonHub.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("axonHub.fields.baseUrlDesc")}
             rightContent={
               <Input
                 disabled={isValidating}
                 id="axonhub-base-url-input"
-                aria-label={t("axonHub.fields.baseUrlLabel")}
+                aria-label={t("settings:managedSiteConnection.fields.baseUrl")}
                 type="text"
                 value={localConfig.baseUrl}
                 onChange={(event) =>

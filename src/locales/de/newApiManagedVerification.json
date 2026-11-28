@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Erweiterungssitzungen bereinigen und erneut versuchen",
-      "close": "Schließen",
       "configureTotp": "Automatische Verifizierung einrichten",
       "openSite": "Website öffnen",
-      "retry": "Wiederholen",
       "retryAfterPasskey": "Nach Passkey erneut versuchen",
       "saveAndRetry": "Speichern und erneut versuchen",
       "submitLoginCode": "Anmeldecode senden",

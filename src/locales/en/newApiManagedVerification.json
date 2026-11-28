@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Clean up extension sessions and retry",
-      "close": "Close",
       "configureTotp": "Set up automatic verification",
       "openSite": "Open site",
-      "retry": "Retry",
       "retryAfterPasskey": "Retry after passkey",
       "saveAndRetry": "Save and retry",
       "submitLoginCode": "Submit login code",

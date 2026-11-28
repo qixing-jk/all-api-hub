@@ -240,15 +240,15 @@ export function useKiloCodeExportActions({
     legacySelections.length === accountExportSelections.length
   const canExportV7 = Boolean(
     hasExportableProfiles &&
-      !invalidSelection &&
-      preparedCatalog?.providers.length === v7Selections.length &&
-      v7DefaultModel,
+    !invalidSelection &&
+    preparedCatalog?.providers.length === v7Selections.length &&
+    v7DefaultModel,
   )
   const canExportLegacy = Boolean(
     hasExportableProfiles &&
-      !invalidSelection &&
-      effectiveCurrentApiConfigName &&
-      legacySelections.every((selection) => selection.legacyModelId?.trim()),
+    !invalidSelection &&
+    effectiveCurrentApiConfigName &&
+    legacySelections.every((selection) => selection.legacyModelId?.trim()),
   )
   const canExport = isKiloV7Export ? canExportV7 : canExportLegacy
   const legacyFilename = KILO_CODE_EXPORT_FILENAMES.Legacy
@@ -259,7 +259,7 @@ export function useKiloCodeExportActions({
   const exportInsights = {
     itemCount: accountExportSelections.length,
     modelCount: isKiloV7Export
-      ? preparedCatalog?.modelCount ?? 0
+      ? (preparedCatalog?.modelCount ?? 0)
       : legacySelections.filter((selection) => selection.legacyModelId?.trim())
           .length,
     selectedCount: selectedSiteIds.length,
@@ -306,7 +306,7 @@ export function useKiloCodeExportActions({
     let actionInsights = exportInsights
     try {
       if (typeof navigator === "undefined") {
-        throw new Error(t("ui:dialog.kiloCode.messages.copyFailed"))
+        throw new Error(t("common:feedback.copyFailed"))
       }
 
       const output = await buildCurrentExportOutput()
@@ -332,9 +332,7 @@ export function useKiloCodeExportActions({
       if (!action.isCurrent()) {
         return
       }
-      toast.error(
-        getErrorMessage(error, t("ui:dialog.kiloCode.messages.copyFailed")),
-      )
+      toast.error(getErrorMessage(error, t("common:feedback.copyFailed")))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
         insights: actionInsights,

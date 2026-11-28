@@ -26,7 +26,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:done-hub-base-url",
     "managedSite",
     "done-hub-base-url",
-    "settings:doneHub.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     663,
     {
       descriptionKey: "settings:doneHub.urlDesc",

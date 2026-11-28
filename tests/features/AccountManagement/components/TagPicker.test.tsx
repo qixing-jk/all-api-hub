@@ -445,9 +445,7 @@ describe("TagPicker", () => {
     const input = await screen.findByDisplayValue("Work")
     await user.clear(input)
     await user.type(input, "Renamed")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     expect(onRenameTag).toHaveBeenCalledWith("t1", "Renamed")
   })
@@ -482,7 +480,7 @@ describe("TagPicker", () => {
     const input = screen.getByDisplayValue("Work")
     await user.clear(input)
     await user.type(input, "Renamed")
-    await user.click(screen.getByLabelText("accountDialog:form.tagsRenameSave"))
+    await user.click(screen.getByLabelText("common:actions.save"))
 
     const saveButton = screen.getByRole("button", {
       name: "common:status.saving",
@@ -496,9 +494,7 @@ describe("TagPicker", () => {
     expect(otherRenameButton).not.toHaveAttribute("aria-busy")
 
     deferred.reject(new Error("rename failed"))
-    expect(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    ).toBeEnabled()
+    expect(await screen.findByLabelText("common:actions.save")).toBeEnabled()
     testI18n.addResourceBundle(
       "zh-CN",
       "accountDialog",
@@ -509,7 +505,7 @@ describe("TagPicker", () => {
         await testI18n.changeLanguage("zh-CN")
       })
       expect(screen.getByRole("alert")).toHaveTextContent(
-        testI18n.t("accountDialog:messages.operationFailed", {
+        testI18n.t("common:feedback.operationFailed", {
           error: "rename failed",
         }),
       )
@@ -554,13 +550,11 @@ describe("TagPicker", () => {
     const input = await screen.findByDisplayValue("Work")
     await user.clear(input)
     await user.type(input, "   ")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     expect(onRenameTag).not.toHaveBeenCalled()
     expect(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
+      await screen.findByLabelText("common:actions.save"),
     ).toBeInTheDocument()
   })
 
@@ -588,15 +582,13 @@ describe("TagPicker", () => {
         name: "accountDialog:form.tagsSelectedCount",
       }),
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsDelete"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.delete"))
     expect(
       await screen.findByText("accountDialog:form.tagsDeleteTitle"),
     ).toBeInTheDocument()
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsDeleteConfirm",
+        name: "common:actions.delete",
       }),
     )
 
@@ -630,10 +622,10 @@ describe("TagPicker", () => {
         name: "accountDialog:form.tagsPlaceholder",
       }),
     )
-    await user.click(screen.getByLabelText("accountDialog:form.tagsDelete"))
+    await user.click(screen.getByLabelText("common:actions.delete"))
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.tagsDeleteConfirm",
+        name: "common:actions.delete",
       }),
     )
 
@@ -657,10 +649,10 @@ describe("TagPicker", () => {
         name: "accountDialog:form.tagsPlaceholder",
       }),
     )
-    await user.click(screen.getByLabelText("accountDialog:form.tagsDelete"))
+    await user.click(screen.getByLabelText("common:actions.delete"))
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.tagsDeleteConfirm",
+        name: "common:actions.delete",
       }),
     )
 

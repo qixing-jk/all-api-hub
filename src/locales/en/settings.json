@@ -157,7 +157,6 @@
     "description": "Configure integration settings for connecting to an AxonHub admin site.",
     "fields": {
       "baseUrlDesc": "Set the AxonHub site base URL",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "AxonHub admin email used for /admin/auth/signin",
       "emailLabel": "Admin email",
@@ -190,7 +189,6 @@
       "adminTokenLabel": "Admin token",
       "adminTokenPlaceholder": "Enter admin token",
       "baseUrlDesc": "Set the Claude Code Hub site base URL",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Hide admin token",
       "showAdminToken": "Show admin token"
@@ -210,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API key",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "Base URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Configure connection to Claude Code Router admin API",
     "keyDesc": "Optional API key for /api/config (APIKEY)",
@@ -270,7 +267,6 @@
     "description": "Configure integration settings for connecting to Done Hub compatible services.",
     "fields": {
       "adminTokenLabel": "Administrator's system access token",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Hide system access token",
       "showToken": "Show system access token",
@@ -413,6 +409,9 @@
     "checking": "Checking…",
     "conflict": "Configuration changed in another page. Your input was kept. Review the latest settings and retry, or reload saved configuration to replace your input.",
     "failed": "Configuration saved, but connection check failed: {{reason}}",
+    "fields": {
+      "baseUrl": "Base URL"
+    },
     "invalidField": "Check {{field}} before saving",
     "reload": "Reload saved configuration",
     "saveError": "Could not save configuration. Your input was kept. Please retry.",
@@ -446,7 +445,6 @@
     "description": "Configure integration settings for connecting to New API compatible services.",
     "fields": {
       "adminTokenLabel": "Administrator's system access token",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Hide login password",
       "hideToken": "Hide system access token",
@@ -479,7 +477,6 @@
     "description": "Configure integration settings for connecting to Octopus self-hosted sites. The system will automatically log in using your credentials and manage the JWT Token.",
     "fields": {
       "baseUrlDesc": "Set the base URL for Octopus site",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Hide password",
       "passwordDesc": "Octopus admin password for automatic login",
@@ -673,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "browser remained in foreground",
     "shieldDevFocusTransitionRemainedUnfocused": "browser remained in background",
     "shieldDevFocusTransitionUnknown": "unable to determine",
-    "shieldDevTriggerCancel": "Cancel",
     "shieldDevTriggerCountdown_one": "Triggers in {{count}} second",
     "shieldDevTriggerCountdown_other": "Triggers in {{count}} seconds",
     "shieldDevTriggerDelayLabel": "Delay (seconds)",
@@ -1013,7 +1009,6 @@
     "description": "Configure integration settings for connecting to Veloera compatible services.",
     "fields": {
       "adminTokenLabel": "Administrator's system access token",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Hide system access token",
       "showToken": "Show system access token",

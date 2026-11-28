@@ -74,7 +74,7 @@ describe("AutoCheckin status view refresh", () => {
       render(<AutoCheckin routeParams={{}} />)
       expect(await screen.findByText("Saved account")).toBeVisible()
       await user.click(
-        screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+        screen.getByRole("button", { name: "common:actions.refresh" }),
       )
       expect(
         await screen.findByText("autoCheckin:execution.statusLoadError"),
@@ -182,7 +182,7 @@ describe("AutoCheckin status view refresh", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       }),
     )
     await waitFor(() => expect(getStatusCalls).toBe(2))
@@ -212,7 +212,7 @@ describe("AutoCheckin status view refresh", () => {
 
     await waitFor(() => {
       const aggregateLockedRefreshButton = screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       })
       expect(aggregateLockedRefreshButton).toBeDisabled()
       expect(aggregateLockedRefreshButton).not.toHaveAttribute("aria-busy")
@@ -238,7 +238,7 @@ describe("AutoCheckin status view refresh", () => {
     expect(await screen.findByText("Latest runtime account")).toBeVisible()
     expect(
       screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       }),
     ).toBeDisabled()
 
@@ -251,7 +251,7 @@ describe("AutoCheckin status view refresh", () => {
 
     await waitFor(() => {
       const restoredRefreshButton = screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       })
       expect(restoredRefreshButton).toBeEnabled()
       expect(restoredRefreshButton).not.toHaveAttribute("aria-busy")

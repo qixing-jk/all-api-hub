@@ -1453,7 +1453,7 @@ describe("useAccountDialog re-detect preservation", () => {
         testI18n.getFixedT("en", "accountDialog"),
         result.current.state.checkInRedetectionFeedback,
       )?.title,
-    ).toBe("accountDialog:messages.operationFailed")
+    ).toBe("common:feedback.operationFailed")
     testI18n.addResourceBundle(
       "zh-CN",
       "accountDialog",
@@ -1469,7 +1469,7 @@ describe("useAccountDialog re-detect preservation", () => {
           result.current.state.checkInRedetectionFeedback,
         )?.title,
       ).toBe(
-        testI18n.t("accountDialog:messages.operationFailed", {
+        testI18n.t("common:feedback.operationFailed", {
           error: "network down",
         }),
       )

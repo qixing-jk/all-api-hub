@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "Экспорт"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -135,9 +132,6 @@
       "untitledFolder": "Папка без названия"
     },
     "ccswitch": {
-      "actions": {
-        "export": "Экспорт"
-      },
       "appOptions": {
         "agy": "Антигравитация",
         "claude": "Клод",
@@ -227,7 +221,6 @@
       "noKeyFoundAfterCreate": "После создания ключ не был найден. Пожалуйста, попробуйте еще раз.",
       "noKeys": "Пока нет ключевых данных",
       "noKeysDescription": "Быстро создайте ключ по умолчанию или создайте собственный ключ с расширенными настройками.",
-      "retry": "Повторить попытку",
       "title": "Список ключей",
       "totalKeys_one": "Всего ключей: {{count}}",
       "totalKeys_few": "Всего ключей: {{count}}",
@@ -295,7 +288,6 @@
         "warningPinned_many": "Будут удалены закреплённые учётные записи: {{count}}.",
         "warningPinned_other": "Будут удалены закреплённые учётные записи: {{count}}."
       },
-      "delete": "Удалить",
       "deleting": "Удаление дубликатов аккаунтов...",
       "description": "Найдите точные дубликаты и возможные совпадения в разных доменах, а затем проверьте их перед внесением изменений.",
       "details": {
@@ -451,7 +443,6 @@
       "messages": {
         "accountNotFound": "Аккаунт не найден.",
         "copiedExportConfig": "Экспорт конфигурации скопирован в буфер обмена.",
-        "copyFailed": "Не удалось скопировать",
         "createTokenFailed": "Не удалось создать токен.",
         "downloadedSettings": "Файл настроек скачан.",
         "downloadFailed": "Не удалось загрузить файл настроек.",
@@ -658,7 +649,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "Добавить",
       "remove": "Удалить",
       "reorder": "Перетащите, чтобы изменить порядок"
     }

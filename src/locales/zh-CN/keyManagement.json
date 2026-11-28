@@ -370,7 +370,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "已保存所选密钥，请在 API 凭据库中检查标记的关联。",
     "batchSaveToApiProfilesFailed": "保存所选密钥到 API 凭据库失败",
     "batchSaveToApiProfilesPartialFailed": "已保存 {{savedCount}}/{{totalCount}} 个所选密钥，{{failedCount}} 个未能保存。",
-    "copyFailed": "复制失败",
     "keyCopied": "密钥 {{name}} 已复制到剪贴板",
     "keyDeleted": "密钥 {{name}} 已删除",
     "keyDeletedSimple": "密钥已删除",
@@ -427,7 +426,6 @@
     "detailsLoadFailed": "无法加载密钥详情。",
     "editor": {
       "actions": {
-        "cancel": "取消",
         "save": "保存密钥"
       },
       "aimlapi": {
@@ -747,7 +745,6 @@
   "noKeys": "暂无密钥数据",
   "noMatchingKeys": "没有找到匹配的密钥",
   "oneTimeKey": {
-    "close": "关闭",
     "closeConfirm": {
       "cancel": "返回查看密钥",
       "confirm": "仍然关闭",

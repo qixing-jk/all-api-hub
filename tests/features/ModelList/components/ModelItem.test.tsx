@@ -884,6 +884,25 @@ describe("ModelItem", () => {
     expect(writeText).toHaveBeenCalledWith("example/request-model-id")
   })
 
+  it("shows shared copy feedback when the clipboard rejects the model ID", async () => {
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("Clipboard unavailable"))
+    const props = createDefaultProps()
+    render(<ModelItem {...props} />)
+
+    try {
+      await user.click(screen.getByRole("button", { name: "copy-model-name" }))
+
+      expect(writeText).toHaveBeenCalledWith(props.model.model_name)
+      expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+      expect(toast.success).not.toHaveBeenCalled()
+    } finally {
+      writeText.mockRestore()
+    }
+  })
+
   it("summarizes model groups in the row header without showing availability status", () => {
     const props = createDefaultProps()
 
@@ -1431,7 +1450,7 @@ describe("ModelItem", () => {
       screen.getByRole("button", { name: "actions.copySiteUrl" }),
     )
     expect(writeText).toHaveBeenCalledWith("https://api.example.com")
-    expect(toast.error).toHaveBeenCalledWith("messages.copyFailed")
+    expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
   })
 
   it("does not expose representative-account controls for provider-wide catalogs", () => {

@@ -380,7 +380,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Ausgewählte Schlüssel gespeichert. Prüfen Sie die markierten Verknüpfungen in der API-Anmeldeinformationsbibliothek.",
     "batchSaveToApiProfilesFailed": "Ausgewählte Schlüssel konnten nicht in der API-Anmeldeinformationsbibliothek gespeichert werden",
     "batchSaveToApiProfilesPartialFailed": "Gespeicherte Schlüssel: {{savedCount}}/{{totalCount}}. Nicht gespeicherte Schlüssel: {{failedCount}}.",
-    "copyFailed": "Kopieren fehlgeschlagen",
     "keyCopied": "Schlüssel {{name}} in Zwischenablage kopiert",
     "keyDeleted": "Schlüssel {{name}} gelöscht",
     "keyDeletedSimple": "Schlüssel gelöscht",
@@ -437,7 +436,6 @@
     "detailsLoadFailed": "Schlüsseldetails konnten nicht geladen werden.",
     "editor": {
       "actions": {
-        "cancel": "Abbrechen",
         "save": "Schlüssel speichern"
       },
       "aimlapi": {
@@ -757,7 +755,6 @@
   "noKeys": "Noch keine Schlüsseldaten",
   "noMatchingKeys": "Keine passenden Schlüssel gefunden",
   "oneTimeKey": {
-    "close": "Schließen",
     "closeConfirm": {
       "cancel": "Zurück zum Schlüssel",
       "confirm": "Trotzdem schließen",

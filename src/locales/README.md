@@ -95,6 +95,13 @@ function MyComponent() {
 
 - `common.status.*` 是状态类文案（如 `enabled` / `disabled` / `error`）的唯一来源；不要再在 `common` 根级新增同名别名，避免中英文翻译漂移。
 
+### 文案归属与复用
+
+以「这些文案以后是否应该一起变化」决定是否共享。`common.actions.*` 维护取消、关闭、保存等通用操作，`common.feedback.*` 维护复制失败等通用反馈；「保存密钥」「取消检查」等明确指向业务的操作保留专用文案。中文相同不代表语义相同，例如关闭窗口的 Close 与关闭开关的 Off、删除资源的 Delete 与移除列表项的 Remove。
+
+
+迁移通用文案时同步调用点和测试，并逐语言核对原文、插值及复数形式。`tests/utils/i18nOwnership.test.ts` 检查通用操作的重复别名，同时保留领域语义差异。
+
 ---
 
 ## 🔍 CLI 校验

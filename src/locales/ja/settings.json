@@ -157,7 +157,6 @@
     "description": "AxonHub 管理サイトへ接続するための統合設定を行います。",
     "fields": {
       "baseUrlDesc": "AxonHub サイトの Base URL を設定します",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "/admin/auth/signin に使用する AxonHub 管理者メールアドレス",
       "emailLabel": "管理者メール",
@@ -190,7 +189,6 @@
       "adminTokenLabel": "管理者トークン",
       "adminTokenPlaceholder": "管理者トークンを入力",
       "baseUrlDesc": "Claude Code Hub サイトの Base URL を設定します",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "管理者トークンを隠す",
       "showAdminToken": "管理者トークンを表示"
@@ -210,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API キー",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "Base URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Claude Code Router 管理 API への接続を設定します",
     "keyDesc": "/api/config (APIKEY) 用の任意 API キー",
@@ -270,7 +267,6 @@
     "description": "Done Hub 互換サービスへ接続するための統合設定を行います。",
     "fields": {
       "adminTokenLabel": "管理者のシステムアクセストークン",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "システムアクセストークンを隠す",
       "showToken": "システムアクセストークンを表示",
@@ -413,6 +409,9 @@
     "checking": "確認中…",
     "conflict": "別のページで設定が変更されました。入力は保持されています。最新の設定を確認して再試行するか、保存済み設定を再読み込みして入力を置き換えてください。",
     "failed": "設定を保存しましたが、接続確認に失敗しました：{{reason}}",
+    "fields": {
+      "baseUrl": "Base URL"
+    },
     "invalidField": "保存する前に{{field}}を確認してください",
     "reload": "保存済み設定を再読み込み",
     "saveError": "設定を保存できませんでした。入力は保持されています。再試行してください。",
@@ -446,7 +445,6 @@
     "description": "New API 互換サービスへ接続するための統合設定を行います。",
     "fields": {
       "adminTokenLabel": "管理者のシステムアクセストークン",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "ログインパスワードを隠す",
       "hideToken": "システムアクセストークンを隠す",
@@ -479,7 +477,6 @@
     "description": "Octopus セルフホストサイトへ接続するための統合設定を行います。システムは認証情報を使って自動ログインし、JWT Token を管理します。",
     "fields": {
       "baseUrlDesc": "Octopus サイトの Base URL を設定します",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "パスワードを隠す",
       "passwordDesc": "自動ログイン用の Octopus 管理者パスワード",
@@ -673,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "ブラウザーはフォアグラウンドのまま",
     "shieldDevFocusTransitionRemainedUnfocused": "ブラウザーはバックグラウンドのまま",
     "shieldDevFocusTransitionUnknown": "判定できません",
-    "shieldDevTriggerCancel": "キャンセル",
     "shieldDevTriggerCountdown_other": "{{count}} 秒後に実行します",
     "shieldDevTriggerDelayLabel": "遅延（秒）",
     "shieldDevTriggerDescription": "指定した時間の後、既存の自動動作を再現し、ウェブサイト検証支援を通じて指定 URL にリクエストします。開発モードでのみ利用できます。",
@@ -1012,7 +1008,6 @@
     "description": "Veloera 互換サービスへ接続するための統合設定を行います。",
     "fields": {
       "adminTokenLabel": "管理者のシステムアクセストークン",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "システムアクセストークンを隠す",
       "showToken": "システムアクセストークンを表示",

@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Limpar sessões da extensão e tentar novamente",
-      "close": "Fechar",
       "configureTotp": "Configurar verificação automática",
       "openSite": "Abrir site",
-      "retry": "Tentar novamente",
       "retryAfterPasskey": "Tentar novamente após a chave de acesso",
       "saveAndRetry": "Salvar e tentar novamente",
       "submitLoginCode": "Enviar código de login",

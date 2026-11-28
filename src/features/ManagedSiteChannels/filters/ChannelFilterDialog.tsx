@@ -266,7 +266,7 @@ export default function ChannelFilterDialog({
             onClick={onClose}
             disabled={isSaving}
           >
-            {t("filters.actions.cancel")}
+            {t("common:actions.cancel")}
           </Button>
           <Button
             onClick={handleSave}

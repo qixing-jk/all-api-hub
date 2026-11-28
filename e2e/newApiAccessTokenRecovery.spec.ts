@@ -165,7 +165,7 @@ test("slow account detection shows inline troubleshooting while pending", async 
   extensionId,
   extensionDir,
   page,
-}) => {
+}, testInfo) => {
   const baseUrl = "https://slow-detection.example.invalid"
   let detectionRequested = false
   const { promise: responseGate, resolve: releaseResponse } =
@@ -253,6 +253,38 @@ test("slow account detection shows inline troubleshooting while pending", async 
     await page.setViewportSize({ width: 1249, height: 900 })
     await expect(fullGrantLabel).toBeVisible()
     await expect(shortGrantLabel).toBeHidden()
+    await cookieNotice.screenshot({
+      path: testInfo.outputPath("cookie-notice.png"),
+      animations: "disabled",
+    })
+    const alignment = await cookieNotice.evaluate((element) => {
+      const copy = element.querySelector("p")!
+      const firstLine = copy.querySelector("span")!
+      const icon = element
+        .querySelector("[aria-hidden=true] svg")!
+        .getBoundingClientRect()
+      const copyBox = copy.getBoundingClientRect()
+      const action = element.querySelector("button")!.getBoundingClientRect()
+      return {
+        iconError: Math.abs(
+          icon.y +
+            icon.height / 2 -
+            (copyBox.y +
+              parseFloat(getComputedStyle(firstLine).lineHeight) / 2),
+        ),
+        actionError: Math.abs(
+          copyBox.y + copyBox.height / 2 - (action.y + action.height / 2),
+        ),
+      }
+    })
+    expect(
+      alignment.iconError,
+      "Cookie notice icon follows its actual first line",
+    ).toBeLessThanOrEqual(1)
+    expect(
+      alignment.actionError,
+      "Cookie notice action centers beside copy",
+    ).toBeLessThanOrEqual(1)
 
     await captureVisualViews({
       page,

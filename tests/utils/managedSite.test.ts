@@ -23,7 +23,7 @@ describe("managedSite", () => {
       "messages:gptLoad.configMissing",
     )
     expect(getManagedSiteNoChannelsToSyncMessage(t, "gptLoad")).toBe(
-      "messages:gptLoad.noChannelsToSync",
+      "messages:managedSite.noChannelsToSync",
     )
   })
   it("uses OmniRoute recovery messages", () => {
@@ -32,7 +32,7 @@ describe("managedSite", () => {
       "messages:omniroute.configMissing",
     )
     expect(getManagedSiteNoChannelsToSyncMessage(t, "omniroute")).toBe(
-      "messages:omniroute.noChannelsToSync",
+      "messages:managedSite.noChannelsToSync",
     )
   })
   it.each([

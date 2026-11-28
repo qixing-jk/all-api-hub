@@ -1309,7 +1309,7 @@ describe("AutoCheckin ResultsTable", () => {
     ).not.toHaveAttribute("data-analytics-action")
     expect(
       screen.getByRole("menuitem", {
-        name: "account:actions.delete",
+        name: "common:actions.delete",
       }),
     ).not.toHaveAttribute("data-analytics-action")
     expect(
