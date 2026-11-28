@@ -9,6 +9,7 @@ describe("date picker locale loading", () => {
   it.each([
     ["en", "en-US"],
     ["de-DE", "de"],
+    ["ru_RU", "ru"],
     ["es-MX", "es"],
     ["pt-PT", "pt-BR"],
     ["ja-JP", "ja"],
@@ -22,6 +23,7 @@ describe("date picker locale loading", () => {
 
   it.each([
     ["de", "de"],
+    ["ru", "ru"],
     ["es-419", "es"],
     ["ja", "ja"],
     ["pt-BR", "pt-BR"],

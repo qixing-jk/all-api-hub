@@ -249,7 +249,7 @@ describe("LanguageSwitcher", () => {
     expect(setLanguageMock).toHaveBeenCalledWith("en")
   })
 
-  it.each(["ja", "vi", "es-419", "pt-BR", "de"] as const)(
+  it.each(["ja", "vi", "es-419", "pt-BR", "de", "ru"] as const)(
     "shows and persists %s from the select variant",
     async (language) => {
       render(<LanguageSwitcher variant="select" />)
@@ -269,6 +269,19 @@ describe("LanguageSwitcher", () => {
       })
     },
   )
+
+  it("recognizes a Russian alias and persists its canonical inline option", async () => {
+    translationState.language = "ru-RU"
+    translationState.resolvedLanguage = "ru"
+    render(<LanguageSwitcher />)
+    const activeButton = screen.getByRole("button", {
+      name: "Current: settings:appearanceLanguage.switcher.options.ru.name",
+    })
+    expect(activeButton).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(activeButton)
+    expect(changePageLanguageMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(setLanguageMock).toHaveBeenCalledWith("ru"))
+  })
 
   it("renders the icon-dropdown trigger label and changes language from the radio menu", () => {
     render(<LanguageSwitcher variant="icon-dropdown" />)

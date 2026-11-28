@@ -6,6 +6,7 @@ import {
   GERMAN_LANG,
   JAPANESE_LANG,
   PORTUGUESE_BRAZIL_LANG,
+  RUSSIAN_LANG,
   SPANISH_LATIN_AMERICA_LANG,
   TRADITIONAL_CHINESE_LANG,
   VIETNAMESE_LANG,
@@ -19,6 +20,7 @@ const resolvedEnglishLocale = Promise.resolve(undefined)
 
 const localeImporters = {
   de: () => import("date-fns/locale/de").then(({ de }) => de),
+  ru: () => import("date-fns/locale/ru").then(({ ru }) => ru),
   es: () => import("date-fns/locale/es").then(({ es }) => es),
   ja: () => import("date-fns/locale/ja").then(({ ja }) => ja),
   "pt-BR": () => import("date-fns/locale/pt-BR").then(({ ptBR }) => ptBR),
@@ -29,12 +31,12 @@ const localeImporters = {
 
 type LocalizedDatePickerLocaleKey = keyof typeof localeImporters
 type DatePickerLocaleKey =
-  | typeof DEFAULT_DATE_PICKER_LOCALE_KEY
-  | LocalizedDatePickerLocaleKey
+  typeof DEFAULT_DATE_PICKER_LOCALE_KEY | LocalizedDatePickerLocaleKey
 
 const DATE_PICKER_LOCALE_BY_APP_LANGUAGE = {
   [ENGLISH_LANG]: DEFAULT_DATE_PICKER_LOCALE_KEY,
   [GERMAN_LANG]: "de",
+  [RUSSIAN_LANG]: "ru",
   [SPANISH_LATIN_AMERICA_LANG]: "es",
   [PORTUGUESE_BRAZIL_LANG]: "pt-BR",
   [JAPANESE_LANG]: "ja",

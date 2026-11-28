@@ -1,0 +1,29 @@
+{
+  "actions": {
+    "shuffleSeed": "Перемешать семя"
+  },
+  "captions": {
+    "layoutIndex": "макет №{{index}}",
+    "paletteIndex": "#{{index}}"
+  },
+  "labels": {
+    "layout": "Макет",
+    "overlay": "Наложение",
+    "palette": "Палитра",
+    "seed": "Семена",
+    "view": "Посмотреть"
+  },
+  "summaryLayout_one": "{{count}} макет",
+  "summaryLayout_few": "{{count}} макета",
+  "summaryLayout_many": "{{count}} макетов",
+  "summaryLayout_other": "{{count}} макета",
+  "summaryPalette_one": "{{count}} палитра",
+  "summaryPalette_few": "{{count}} палитры",
+  "summaryPalette_many": "{{count}} палитр",
+  "summaryPalette_other": "{{count}} палитры",
+  "title": "Mesh Gradient Lab (Разработка)",
+  "view": {
+    "layouts": "Макеты",
+    "palettes": "Палитры"
+  }
+}

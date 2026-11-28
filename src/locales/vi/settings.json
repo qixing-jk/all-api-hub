@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "Tiếng Bồ Đào Nha (Brazil)"
         },
+        "ru": {
+          "label": "RU",
+          "name": "Tiếng Nga"
+        },
         "vi": {
           "label": "VI",
           "name": "Tiếng Việt"

@@ -27,6 +27,10 @@ describe("parseNaturalDatePickerValue", () => {
     ["in 1 Tag", "2026-07-11"],
     ["in 7 Tagen", "2026-07-17"],
     ["nächste Woche", "2026-07-17"],
+    ["завтра", "2026-07-11"],
+    ["через 1 день", "2026-07-11"],
+    ["через 7 дней", "2026-07-17"],
+    ["1 августа 2026", "2026-08-01"],
     ["20260801", "2026-08-01"],
     ["2026801", "2026-08-01"],
     ["202608", "2026-08-31"],
@@ -58,6 +62,9 @@ describe("parseNaturalDatePickerValue", () => {
     "in 1000000000 Tagen",
     "in 9007199254740992 Tagen",
     "not a date",
+    "это не дата",
+    "31 февраля 2026",
+    "через неизвестное число дней",
   ])("rejects %s", (input) => {
     expect(parseNaturalDatePickerValue(input, referenceDate)).toBeNull()
   })
@@ -72,5 +79,11 @@ describe("parseNaturalDatePickerValue", () => {
     expect(isNoExpirationNaturalInput("kein Ablauf")).toBe(true)
     expect(isNoExpirationNaturalInput("ohne Ablauf")).toBe(true)
     expect(isNoExpirationNaturalInput("unbegrenzt")).toBe(true)
+  })
+
+  it("recognizes Russian no-expiration phrases without matching ordinary dates", () => {
+    expect(isNoExpirationNaturalInput("БЕЗ СРОКА ДЕЙСТВИЯ")).toBe(true)
+    expect(isNoExpirationNaturalInput(" бессрочно ")).toBe(true)
+    expect(isNoExpirationNaturalInput("завтра")).toBe(false)
   })
 })

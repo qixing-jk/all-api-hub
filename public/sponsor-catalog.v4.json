@@ -111,6 +111,24 @@
               "authType": "access_token"
             }
           }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 95,
+          "supportStatus": "supported",
+          "name": "PackyCode",
+          "tagline": "Стабильный и быстрый сервис доступа к API для Claude Code, Codex, Gemini и других инструментов.",
+          "links": {
+            "primary": "https://www.packyapi.ai/register?aff=all-api-hub"
+          },
+          "postClickNote": "Введите промокод all-api-hub при первом пополнении, чтобы получить скидку 10%.",
+          "actions": {
+            "addAccount": {
+              "siteType": "new-api",
+              "siteUrl": "https://www.packyapi.ai",
+              "authType": "access_token"
+            }
+          }
         }
       }
     },
@@ -217,6 +235,24 @@
             "primary": "https://ai.centos.hk"
           },
           "postClickNote": "Ty le nap 1:1, ho tro xuat hoa don va Claude tu 40% gia.",
+          "actions": {
+            "addAccount": {
+              "siteType": "new-api",
+              "siteUrl": "https://ai.centos.hk",
+              "authType": "access_token"
+            }
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 100,
+          "supportStatus": "supported",
+          "name": "Xingchen AI",
+          "tagline": "Стабильный и быстрый сервис доступа к API для Claude Code, Codex, Gemini и других инструментов.",
+          "links": {
+            "primary": "https://ai.centos.hk"
+          },
+          "postClickNote": "Пополнение баланса по курсу 1:1 с возможностью получить счёт. Цены на Claude — от 40% стандартной стоимости.",
           "actions": {
             "addAccount": {
               "siteType": "new-api",
@@ -337,6 +373,24 @@
               "authType": "access_token"
             }
           }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 110,
+          "supportStatus": "supported",
+          "name": "Suixiang AI Relay",
+          "tagline": "Сервис доступа к API Claude, Codex, Gemini и других моделей с упором на конфиденциальность и прозрачность. Поддерживает резервные маршруты, восстановление в другом регионе и автоматическое переключение при сбоях.",
+          "links": {
+            "primary": "https://sui-xiang.com/"
+          },
+          "postClickNote": "Новые аккаунты могут получать 0,5 юаня на тестовый баланс за ежедневную отметку. Пополнение по курсу 1:1, оплата по мере использования, без подписки.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://sui-xiang.com",
+              "authType": "access_token"
+            }
+          }
         }
       }
     },
@@ -450,6 +504,24 @@
               "authType": "access_token"
             }
           }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 119.5,
+          "supportStatus": "supported",
+          "name": "88API — агрегатор токенов",
+          "tagline": "Платформа гонконгской компании для разработчиков, авторов контента и пользователей ИИ. Через единый API доступны модели для текста, изображений, речи и видео. Подходит для программирования с ИИ, перевода, создания контента, озвучивания и генерации изображений и видео. Позволяет добавлять и переключать провайдеров в CC Switch, поддерживает основные международные способы оплаты, выставление счетов и надёжное обслуживание компаний.",
+          "links": {
+            "primary": "https://88api.ai/register?aff=XcTj"
+          },
+          "postClickNote": "Зарегистрируйтесь по специальной ссылке, чтобы получить бонусные средства на баланс.",
+          "actions": {
+            "addAccount": {
+              "siteType": "new-api",
+              "siteUrl": "https://88api.ai",
+              "authType": "access_token"
+            }
+          }
         }
       }
     },
@@ -547,6 +619,23 @@
           "supportStatus": "supported",
           "name": "ccccccapi",
           "tagline": "Hỗ trợ ChatGPT, Claude, Gemini, Deepseek và nhiều mô hình khác với mức giá thấp nhất trên mạng. Dùng AI không lo cháy ví—anh em cùng săn giá hời!",
+          "links": {
+            "primary": "https://dzhsmartai.com/"
+          },
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://dzhsmartai.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 119.75,
+          "supportStatus": "supported",
+          "name": "ccccccapi",
+          "tagline": "ChatGPT, Claude, Gemini, DeepSeek и другие модели по самым низким ценам в интернете. Пользуйтесь ИИ без лишних расходов.",
           "links": {
             "primary": "https://dzhsmartai.com/"
           },
@@ -670,6 +759,24 @@
               "authType": "access_token"
             }
           }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 119.875,
+          "supportStatus": "supported",
+          "name": "noonoo.ai",
+          "tagline": "Платформа API для разработчиков и компаний. Даёт доступ к Claude, GPT, Gemini и другим моделям через API, совместимые с OpenAI и Anthropic. Недорогой и стабильный сервис легко подключить к инструментам программирования с ИИ, приложениям и процессам автоматизации.",
+          "links": {
+            "primary": "https://noonoo.ai/login?aff=Y3u6"
+          },
+          "postClickNote": "Цены на ряд моделей Claude составляют от 7,5% официального тарифа. Стоимость входных или выходных токенов некоторых моделей GPT — от 7% официального тарифа.",
+          "actions": {
+            "addAccount": {
+              "siteType": "new-api",
+              "siteUrl": "https://noonoo.ai",
+              "authType": "access_token"
+            }
+          }
         }
       }
     },
@@ -781,6 +888,24 @@
               "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
               "apiKeyCreateUrl": "https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey",
               "apiKeyCreateHint": "Tao API key BytePlus ModelArk trong cung khu vuc voi inference endpoint cua ban. Base URL duoc dien san dung khu vuc AP; hay doi lai neu endpoint cua ban nam o khu vuc khac."
+            }
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 120,
+          "supportStatus": "unsupported",
+          "name": "Dola Seed на BytePlus ModelArk",
+          "tagline": "Dola Seed 2.0 — универсальная мультимодальная модель ByteDance для международного рынка. В BytePlus ModelArk она поддерживает понимание и генерацию контента, совместную работу агентов, рассуждение, подключение инструментов и написание кода.",
+          "links": {
+            "primary": "https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=all-api-hub&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=all-api-hub"
+          },
+          "postClickNote": "Зарегистрируйтесь через BytePlus ModelArk, чтобы получить по 500 000 бесплатных токенов на каждую модель. Разработчики в материковом Китае могут воспользоваться https://dis.chatdesks.cn/chatdesk/hsyqallapihub.html.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
+              "apiKeyCreateUrl": "https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey",
+              "apiKeyCreateHint": "Crie uma chave de API da BytePlus ModelArk na mesma região do endpoint de inferência. A URL base preenchida usa a região AP; altere-a se o endpoint estiver em outra região."
             }
           }
         }
