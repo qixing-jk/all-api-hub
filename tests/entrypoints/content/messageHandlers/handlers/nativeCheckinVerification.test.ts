@@ -32,6 +32,98 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it("continues waiting for inline verification after a generic challenge disappears", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div><div id="challenge"><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "generic-then-inline",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector("#challenge")!.remove()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector<HTMLInputElement>("input")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a visible generic challenge ahead of a populated inline response", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response" value="completed"></div><div id="challenge"><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "generic-before-inline",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    document.querySelector("#challenge")!.remove()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+  })
+
+  it.each(["section", "input"])(
+    "keeps preparation pending while the current %s is missing or replaced",
+    async (selector) => {
+      const markup =
+        '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div></section>'
+      document.body.innerHTML = markup
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "rehydrated-inline-prepare",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      document.querySelector(selector)!.remove()
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).not.toHaveBeenCalled()
+      document.body.innerHTML = markup
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector<HTMLInputElement>("input")!.value = "completed"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("scopes a shadow-hosted challenge beside the default claim action", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "default-shadow-prepare",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    document.querySelector<HTMLInputElement>("input")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+  })
+
   it.each([
     { expectedUserId: "", siteType: SITE_TYPES.SUB2API },
     { expectedUserId: "target-user" },

@@ -288,7 +288,7 @@ function hasActiveWidgetResponse(
 function observeVerification(
   existingWidgets?: ReadonlySet<Element>,
   interaction?: ReturnType<typeof observeTurnstileInteraction>,
-  inlineScope?: Element,
+  resolveInlineScope?: () => Element | undefined,
 ): ObservedVerification | undefined {
   const altcha = observeAltcha(existingWidgets)
   if (altcha) return altcha
@@ -358,14 +358,15 @@ function observeVerification(
       }
   }
   const generic = observeGenericVerification()
+  if (generic) return generic
   // Explicitly scoped pre-click waits can identify an inline shadow-DOM
   // Turnstile widget by its native response field beside the claim control.
-  if (inlineScope) {
+  if (resolveInlineScope) {
     const fields = () =>
       Array.from(
-        inlineScope.querySelectorAll<HTMLInputElement>(
+        resolveInlineScope()?.querySelectorAll<HTMLInputElement>(
           `input[type="hidden"]${TURNSTILE_RESPONSE_FIELD_SELECTOR}`,
-        ),
+        ) ?? [],
       ).filter(
         (field) =>
           field.parentElement && isCheckInElementShown(field.parentElement),
@@ -373,16 +374,19 @@ function observeVerification(
     if (fields().length === 1) {
       return {
         provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
-        // SPA hydration may replace the response field while verification waits.
-        // Only the current fields can establish completion of this challenge.
-        isPending: () => fields().some((field) => !field.value.trim()),
+        // Reacquire the claim scope too: hydration can replace the whole section.
+        // Missing or ambiguous evidence cannot release a known pre-click wait.
+        isPending: () => {
+          const current = fields()
+          return current.length !== 1 || !current[0]!.value.trim()
+        },
         interactionState: () =>
           interaction?.read(fields()) ??
           VERIFICATION_INTERACTION_STATES.Unknown,
       }
     }
   }
-  if (generic || !existingWidgets) return generic
+  if (!existingWidgets) return undefined
 
   const newFields = shownTurnstileDialogFields().filter(
     (field) => !existingWidgets.has(field),
@@ -415,7 +419,7 @@ export function hasPageVerification(): boolean {
 export async function waitForPageVerification(params: {
   requestId?: string
   existingWidgets?: ReadonlySet<Element>
-  inlineScope?: Element
+  resolveInlineScope?: () => Element | undefined
   requestAssist: () => Promise<unknown> | unknown
 }): Promise<PageVerificationResult> {
   const interaction = observeTurnstileInteraction()
@@ -427,14 +431,14 @@ export async function waitForPageVerification(params: {
       observed = observeVerification(
         params.existingWidgets,
         interaction,
-        params.inlineScope,
+        params.resolveInlineScope,
       )
       if (observed) break
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
     }
     if (!observed) return { status: PAGE_VERIFICATION_STATUSES.NotPresent }
 
-    const provider = observed.provider
+    let provider = observed.provider
     const startedAt = Date.now()
     const autoDeadline = startedAt + TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS
     let deadline = autoDeadline
@@ -443,8 +447,22 @@ export async function waitForPageVerification(params: {
     // Sample state once more after a timer wakes at or beyond the deadline.
     while (true) {
       if (!observed.isPending()) {
-        // Disappearance is only a cue to read back status, never proof of success.
-        return { status: PAGE_VERIFICATION_STATUSES.Completed, provider }
+        // Before a claim, finishing one challenge must not hide another. Keep
+        // the same reminder/deadline while switching to current page evidence.
+        const next = params.resolveInlineScope
+          ? observeVerification(
+              params.existingWidgets,
+              interaction,
+              params.resolveInlineScope,
+            )
+          : undefined
+        if (next?.isPending()) {
+          observed = next
+          provider = next.provider
+        } else {
+          // Completion only permits the native action; status still needs readback.
+          return { status: PAGE_VERIFICATION_STATUSES.Completed, provider }
+        }
       }
 
       observed.tryAutoVerify?.()

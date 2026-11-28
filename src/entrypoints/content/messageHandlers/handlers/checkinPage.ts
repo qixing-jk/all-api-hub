@@ -91,11 +91,12 @@ export function handleTriggerCheckinPageAction(
         const verification = await waitForPageVerification({
           requestId: request.requestId,
           requestAssist: assist.requestAssist,
-          inlineScope: request.trigger
-            ? (resolveCheckinPageActionTarget(request.trigger)?.closest(
-                "section, form, main",
-              ) ?? undefined)
-            : undefined,
+          resolveInlineScope: () =>
+            resolveCheckinPageActionTarget(
+              request.trigger ?? {
+                kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+              },
+            )?.closest("section, form, main") ?? undefined,
         })
         if (verification.status === PAGE_VERIFICATION_STATUSES.Required) {
           sendResponse({
