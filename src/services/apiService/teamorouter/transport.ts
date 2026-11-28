@@ -60,7 +60,11 @@ async function readTeamorouterPayload(
       false,
     )
   } catch (error) {
-    if (error instanceof ApiError && error.statusCode === 401)
+    if (
+      error instanceof ApiError &&
+      error.statusCode === 401 &&
+      !error.unattributedMessage
+    )
       throw new ApiError(
         "TeamoRouter credential rejected",
         401,

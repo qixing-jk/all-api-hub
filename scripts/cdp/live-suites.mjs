@@ -18,6 +18,7 @@ export async function runLiveSuites({
   suite,
   suites,
   evidenceDir,
+  prepareRunDirectory,
   environment = {},
 }) {
   const selected = suite === "all" ? suites.map(({ id }) => id) : [suite]
@@ -25,9 +26,13 @@ export async function runLiveSuites({
   const root = evidenceDir ?? os.tmpdir()
   await fs.mkdir(root, { recursive: true })
   evidenceDir = await fs.mkdtemp(path.join(root, "aah-cdp-suites-"))
+  await prepareRunDirectory?.(evidenceDir)
   const startedAt = new Date().toISOString()
   const outcomes = await runUiScenarios({
-    scenarios: suites,
+    scenarios: suites.map((scenario) => ({
+      ...scenario,
+      run: () => scenario.run({ evidenceDir }),
+    })),
     selected,
     continueOnFailure: true,
   })

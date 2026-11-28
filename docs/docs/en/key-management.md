@@ -62,7 +62,7 @@ Enter a key name in the search box. Search matches **names only** and does not i
 
 Some keys display whether they are used for account authentication. “Possibly used for account authentication” indicates matching evidence such as a mask, which cannot recover the full key; “Used by this account” indicates confirmed evidence. Linking a local API credential can provide full-key comparison evidence, but does not change the key's permissions on the site.
 
-TeamoRouter and Novita accounts can store both a console credential and an API Key; comparison, reveal, and copy here use the API Key. TeamoRouter's historical inventory supplies only a prefix, which cannot identify a particular row even when the account stores the full API Key. Use “Save to API Credential Library” at creation to retain the full value and its association for later reveal and copy. Deleting or revoking a confirmed current account credential requires acknowledging the impact on account features.
+TeamoRouter and Novita accounts can store both a console credential and an API Key. Key comparison, reveal, and copy use the API Key. TeamoRouter provides only a prefix for existing keys, which cannot identify a particular row even when the account stores the full API Key. Use “Save to API Credential Library” at creation to retain the full value. Reveal and copy from the inventory row require the extension to read the newly created record and link it to the saved credential. If the read fails, you can still save the full value in the library. Deleting or revoking a confirmed current account credential requires acknowledging the impact on account features.
 
 ### 4. Create a Key
 

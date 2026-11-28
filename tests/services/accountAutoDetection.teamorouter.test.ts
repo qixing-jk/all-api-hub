@@ -100,6 +100,29 @@ describe("TeamoRouter console acquisition with an existing API key", () => {
     })
   })
 
+  it("rejects a switched console identity before attempting to combine credentials", async () => {
+    const result = await autoDetectAccount(
+      "https://teamorouter.com",
+      AuthTypeEnum.AccessToken,
+      undefined,
+      undefined,
+      {
+        existingAccount: {
+          url: "https://teamorouter.com",
+          siteType: SITE_TYPES.TEAMO_ROUTER,
+          userId: "u-saved",
+          accessToken: "sk-teamo-existing",
+        },
+      },
+    )
+    expect(result).toMatchObject({
+      success: false,
+      autoDetectFailureReason: "account_identity_mismatch",
+    })
+    expect(result.data).toBeUndefined()
+    expect(result.recoveryData?.accessToken).toBeUndefined()
+  })
+
   it.each(["", "u-owner"])(
     "preserves and verifies the API key when acquiring a console session (known id=%s)",
     async (userId) => {

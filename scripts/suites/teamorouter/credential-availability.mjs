@@ -84,9 +84,9 @@ export async function verifyPairedCredentialAvailability({
       })
     }
     page.on("response", observeResponse)
-    await row.getByTestId(accounts.rowMoreActionsButton).click()
-    await page.getByTestId(accounts.rowRefreshMenuItem).click()
     try {
+      await row.getByTestId(accounts.rowMoreActionsButton).click()
+      await page.getByTestId(accounts.rowRefreshMenuItem).click()
       await expect
         .poll(
           async () => {

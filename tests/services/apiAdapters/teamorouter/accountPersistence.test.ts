@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { prepareAccountPersistenceIdentity } from "~/services/accounts/accountPersistence/shared"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
 import { AuthTypeEnum } from "~/types"
@@ -26,6 +27,16 @@ const input = {
 }
 
 describe("TeamoRouter manual account persistence", () => {
+  it("requires a console URL before admitting credentials", async () => {
+    await expect(
+      prepareAccountPersistenceIdentity({
+        siteType: SITE_TYPES.TEAMO_ROUTER,
+        userId: "",
+        accessToken: "sk-teamo-example",
+      }),
+    ).rejects.toThrow("TeamoRouter account URL is required")
+  })
+
   beforeEach(async () => {
     await accounts.clearAllData()
   })
@@ -90,6 +101,28 @@ describe("TeamoRouter manual account persistence", () => {
       expect(verifications).toBeGreaterThan(0)
     },
   )
+
+  it("retains the saved identity when an authenticated edit claims a different user", async () => {
+    server.use(
+      http.get(`${input.url}/api/user/me`, () =>
+        HttpResponse.json({
+          user_id: "u-owner",
+          username: "owner@example.com",
+        }),
+      ),
+    )
+    const created = await validateAndSaveAccount(input)
+    expect(created.success).toBe(true)
+    const result = await validateAndUpdateAccount({
+      ...input,
+      accountId: created.accountId!,
+      userId: "u-different",
+    })
+    expect(result.success).toBe(false)
+    expect(
+      (await accounts.getAccountById(created.accountId!))?.account_info.id,
+    ).toBe("u-owner")
+  })
 
   it.each([
     'teamorouter-credentials:{"apiKey":"console-jwt","consoleToken":""}',

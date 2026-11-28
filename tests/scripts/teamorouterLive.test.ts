@@ -3,6 +3,10 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 
+import {
+  MissingTeamorouterConsoleSession,
+  readConsolePayload,
+} from "~~/scripts/suites/teamorouter/console.mjs"
 import { main, parseArgs } from "~~/scripts/test-teamorouter-e2e-live.mjs"
 
 const suites = vi.hoisted(() => ({
@@ -195,4 +199,43 @@ it("reports missing credentials as incomplete and still attempts independent sui
   expect(suites.models).toHaveBeenCalledOnce()
   expect(suites.cleanup).toHaveBeenCalledOnce()
   expect(suites.close).toHaveBeenCalledOnce()
+})
+
+it("uses one unique ignored directory for suite evidence and its report", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {})
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), "teamo-evidence-"))
+  suites.telemetry.mockResolvedValue({ ok: true })
+  const args = ["--suite=telemetry", `--evidence-dir=${directory}`]
+  const first = await main(args)
+  const second = await main(args)
+  expect(first.reportFile).not.toBe(second.reportFile)
+  expect(
+    suites.telemetry.mock.calls.map(([input]) => input.evidenceDir),
+  ).toEqual([path.dirname(first.reportFile), path.dirname(second.reportFile)])
+})
+
+it("reports an absent console session as blocked even when key cleanup also needs login", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {})
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), "teamo-no-console-"))
+  suites.keys.mockRejectedValue(new MissingTeamorouterConsoleSession())
+  suites.cleanup.mockRejectedValue(new MissingTeamorouterConsoleSession())
+  await expect(
+    main(["--suite=keys", `--evidence-dir=${directory}`]),
+  ).rejects.toThrow(/keys \(blocked\): TeamoRouter console session/)
+})
+
+it("accepts raw and wrapped identity responses but rejects unsuccessful envelopes", () => {
+  const endpoint = "/api/user/me"
+  const identity = { user_id: "u-example" }
+  expect(readConsolePayload(identity, endpoint)).toEqual(identity)
+  expect(readConsolePayload({ code: "ok", data: identity }, endpoint)).toEqual(
+    identity,
+  )
+  expect(readConsolePayload({ code: 0, data: identity }, endpoint)).toEqual(
+    identity,
+  )
+  expect(() =>
+    readConsolePayload({ code: "error", data: identity }, endpoint),
+  ).toThrow(endpoint)
+  expect(() => readConsolePayload({ code: "ok" }, endpoint)).toThrow(endpoint)
 })

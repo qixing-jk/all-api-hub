@@ -15,6 +15,7 @@ import { defineAccountKeyResourceCapability } from "~/services/apiAdapters/accou
 import { mapAccountKeyResourceFailure } from "~/services/apiAdapters/accountKeyResources/failure"
 import {
   ACCOUNT_KEY_DETAIL_AVAILABILITIES,
+  ACCOUNT_KEY_MUTATION_CERTAINTIES,
   AccountKeyResourceError,
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes,
   ACCOUNT_KEY_RESOURCE_STATUSES as statuses,
@@ -34,6 +35,7 @@ import {
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 
+import { teamRouterAccountPersistence } from "./accountPersistence"
 import {
   createTeamorouterKeyEditor,
   TEAMO_ROUTER_KEY_FIELDS,
@@ -121,8 +123,17 @@ const facts = (
 const unsupportedInventorySecret = () =>
   new AccountKeyResourceError({ code: failureCodes.Unavailable })
 
+const rejectUnsupportedMutation = async () => {
+  throw new AccountKeyResourceError(
+    { code: failureCodes.Unavailable },
+    ACCOUNT_KEY_MUTATION_CERTAINTIES.NotApplied,
+  )
+}
+
 export const teamRouterKeyResources = defineAccountKeyResourceCapability({
   siteType: SITE_TYPES.TEAMO_ROUTER,
+  getKeyAuthenticationSecret:
+    teamRouterAccountPersistence.getKeyAuthenticationSecret,
   requiresFreshUpdateDetail: () => false,
   inventorySecretAvailability:
     INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly,
@@ -196,12 +207,8 @@ export const teamRouterKeyResources = defineAccountKeyResourceCapability({
       },
       mapFailure: mapAccountKeyResourceFailure,
     }),
-  update: () => {
-    throw new AccountKeyResourceError({ code: failureCodes.Unavailable })
-  },
-  delete: () => {
-    throw new AccountKeyResourceError({ code: failureCodes.Unavailable })
-  },
+  update: rejectUnsupportedMutation,
+  delete: rejectUnsupportedMutation,
   revoke: (config, _scope, id, options) =>
     runNativeResourceMutation({
       request: withSignal(config.request, options),

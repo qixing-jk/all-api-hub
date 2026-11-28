@@ -23,10 +23,15 @@ import {
 import {
   createTeamorouterApiKey,
   fetchTeamorouterApiKeys,
+  findTeamorouterApiKey,
   revokeTeamorouterApiKey,
 } from "~/services/apiService/teamorouter/keys"
 import { fetchTeamorouterOrgId } from "~/services/apiService/teamorouter/organization"
-import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  API_ERROR_CODES,
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -125,6 +130,19 @@ const keyRecord = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
+const route = (
+  endpoint: string,
+  response: Parameters<typeof HttpResponse.json>[0],
+) => http.get(`${origin}${endpoint}`, () => HttpResponse.json(response))
+
+const accountReadRoutes = () => [
+  route(TEAMO_ROUTER_ENDPOINTS.Identity, identityBody),
+  route(TEAMO_ROUTER_ENDPOINTS.CurrentOrg, orgBody),
+  route(TEAMO_ROUTER_ENDPOINTS.Balance, balanceBody),
+]
+
+const invalidResponse = { code: API_ERROR_CODES.JSON_PARSE_ERROR }
+
 afterEach(() => server.resetHandlers())
 
 describe("TeamoRouter protocol", () => {
@@ -211,6 +229,22 @@ describe("TeamoRouter protocol", () => {
     await expect(
       fetchTeamorouterIdentity(accountRequest()),
     ).rejects.toMatchObject({ code: API_ERROR_CODES.HTTP_401 })
+  })
+
+  it("preserves an unattributed 401 without calling it a credential rejection", async () => {
+    server.use(
+      http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.Identity}`, () =>
+        HttpResponse.text("Intermediary authentication page", { status: 401 }),
+      ),
+    )
+    const failure = await fetchTeamorouterIdentity(accountRequest()).catch(
+      (error: unknown) => error,
+    )
+    expect(failure).toMatchObject({
+      statusCode: 401,
+      unattributedMessage: true,
+    })
+    expect(isAuthenticationRequiredError(failure)).toBe(false)
   })
 
   it("resolves the org scope from the current-org envelope", async () => {
@@ -604,5 +638,222 @@ describe("TeamoRouter protocol", () => {
     })
     const en = await fetchAnnouncementCenterFeed(accountRequest(), "en")
     expect(en[0]?.title).toBe("GPT 6.1 Terra is live")
+  })
+
+  it.each([
+    { code: 0 },
+    { ...orgBody, data: null },
+    { ...orgBody, data: {} },
+    { ...orgBody, data: { current_org: { org_id: 5 } } },
+    { ...orgBody, data: { current_org: { org_id: "different-scope" } } },
+  ])("rejects an unverified org scope from %j", async (body) => {
+    server.use(route(TEAMO_ROUTER_ENDPOINTS.CurrentOrg, body))
+    await expect(fetchTeamorouterOrgId(accountRequest())).rejects.toMatchObject(
+      invalidResponse,
+    )
+  })
+
+  it("reports an unlabeled failure envelope as a provider error", async () => {
+    server.use(route(TEAMO_ROUTER_ENDPOINTS.CurrentOrg, { code: "failed" }))
+    await expect(fetchTeamorouterOrgId(accountRequest())).rejects.toMatchObject(
+      {
+        code: API_ERROR_CODES.BUSINESS_ERROR,
+        message: "TeamoRouter request failed",
+      },
+    )
+  })
+
+  it.each([
+    null,
+    { ...balanceBody.data, currency: undefined },
+    { ...balanceBody.data, currency: "CNY" },
+    { ...balanceBody.data, available_balance: "-1" },
+    { ...balanceBody.data, available_balance: -1 },
+  ])("rejects a wallet without valid USD amounts: %j", async (data) => {
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.Balance, { ...balanceBody, data }),
+      ...accountReadRoutes(),
+    )
+    await expect(fetchAccountData(accountRequest())).rejects.toMatchObject(
+      invalidResponse,
+    )
+  })
+
+  it.each([
+    null,
+    { ...usageBody.data, total_cost: {} },
+    { ...usageBody.data, total_prompt_tokens: "invalid" },
+    { ...usageBody.data, total_completion_tokens: -1 },
+  ])(
+    "keeps the wallet but marks malformed usage unavailable: %j",
+    async (data) => {
+      server.use(
+        ...accountReadRoutes(),
+        route(TEAMO_ROUTER_ENDPOINTS.UsageSummary(orgId), {
+          ...usageBody,
+          data,
+        }),
+      )
+      const account = await fetchAccountData(accountRequest())
+      expect(account.usage).toBeUndefined()
+      expect(account.balance?.positions[0]?.amount).toMatchObject({
+        status: "known",
+        value: "10",
+      })
+      expect(account.todayStatsAvailability?.consumption).toMatchObject({
+        status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+        reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
+      })
+    },
+  )
+
+  it("omits usage when only the wallet is requested", async () => {
+    let usageRequests = 0
+    server.use(
+      ...accountReadRoutes(),
+      http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.UsageSummary(orgId)}`, () => {
+        usageRequests++
+        return HttpResponse.json(usageBody)
+      }),
+    )
+    const account = await fetchAccountData({
+      ...accountRequest(),
+      includeTodayCashflow: false,
+    })
+    expect(account.balance?.positions[0]?.amount).toMatchObject({ value: "10" })
+    expect(account.usage).toBeUndefined()
+    expect(usageRequests).toBe(0)
+  })
+
+  it.each([401, 403])(
+    "reports rejected usage credentials (HTTP %i) as a failed refresh",
+    async (status) => {
+      server.use(
+        ...accountReadRoutes(),
+        http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.UsageSummary(orgId)}`, () =>
+          HttpResponse.json({ code: status }, { status }),
+        ),
+      )
+      await expect(fetchAccountData(accountRequest())).rejects.toMatchObject({
+        statusCode: status,
+      })
+      await expect(
+        teamRouterCapabilities.account!.refresh!.refreshAccount(
+          accountRequest(),
+        ),
+      ).resolves.toMatchObject({ success: false })
+    },
+  )
+
+  it.each([
+    null,
+    { total_count: 0 },
+    { items: [], total_count: -1 },
+    { items: [null], total_count: 1 },
+    { items: [keyRecord({ issued_at: "yesterday" })], total_count: 1 },
+  ])("rejects malformed key inventory %j", async (data) => {
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.CurrentOrg, orgBody),
+      route(TEAMO_ROUTER_ENDPOINTS.ApiKeys(orgId), { code: "ok", data }),
+    )
+    await expect(
+      fetchTeamorouterApiKeys(accountRequest()),
+    ).rejects.toMatchObject(invalidResponse)
+  })
+
+  it("distinguishes missing optional key metadata from a missing key", async () => {
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.CurrentOrg, orgBody),
+      route(TEAMO_ROUTER_ENDPOINTS.ApiKeys(orgId), {
+        code: "ok",
+        data: {
+          items: [keyRecord({ key_id: null, name: null, owner_email: null })],
+          total_count: "1",
+        },
+      }),
+    )
+    const key = await findTeamorouterApiKey(accountRequest(), "432924")
+    expect(key).toMatchObject({ keyId: "", name: "", ownerEmail: "" })
+    await expect(
+      findTeamorouterApiKey(accountRequest(), "missing"),
+    ).rejects.toMatchObject(invalidResponse)
+  })
+
+  it("rejects blank key requests without initiating a mutation", async () => {
+    await expect(
+      createTeamorouterApiKey(accountRequest(), "  "),
+    ).rejects.toMatchObject(invalidResponse)
+  })
+
+  it.each([
+    null,
+    { invite_url: "https://teamo.example/share" },
+    { invite_code: "abc" },
+    { invite_code: "abc", invite_url: "invalid" },
+    { invite_code: "abc", invite_url: "mailto:user@example.test" },
+  ])("rejects malformed referral data %j", async (body) => {
+    server.use(route(TEAMO_ROUTER_ENDPOINTS.Referrals, body))
+    await expect(
+      fetchTeamorouterInvite(accountRequest()),
+    ).rejects.toMatchObject(invalidResponse)
+  })
+
+  it("opens the provider-supplied invite and keeps URLs available without optional referral counts", async () => {
+    const inviteUrl = "https://teamo.example/share?i=abc"
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.Referrals, {
+        invite_code: "abc",
+        invite_url: inviteUrl,
+      }),
+    )
+    await expect(
+      fetchTeamorouterInvite(accountRequest()),
+    ).resolves.toMatchObject({
+      inviteUrl,
+      invitedCount: 0,
+      totalRewardUsd: 0,
+    })
+    await expect(
+      teamRouterCapabilities.account!.inviteLink!.fetchInviteLink({
+        request: accountRequest(),
+      }),
+    ).resolves.toBe(inviteUrl)
+  })
+
+  it("skips invalid notice rows and falls back to a published translation", async () => {
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.Announcements, {
+        code: "ok",
+        data: {
+          items: [
+            null,
+            { id: "empty", title: { en: "  ", nonText: 0 } },
+            { id: " ", title: "Missing ID" },
+            {
+              id: "notice",
+              title: { en: " ", it: " Avviso " },
+              publishedAt: "invalid",
+            },
+          ],
+        },
+      }),
+    )
+    await expect(
+      fetchAnnouncementCenterFeed(accountRequest()),
+    ).resolves.toEqual([
+      { id: "notice", title: "Avviso", content: "", read: false },
+    ])
+    await expect(
+      teamRouterCapabilities.site!.announcements!.fetch(accountRequest()),
+    ).resolves.toHaveLength(1)
+  })
+
+  it("treats an omitted notice list as an empty feed", async () => {
+    server.use(
+      route(TEAMO_ROUTER_ENDPOINTS.Announcements, { code: "ok", data: {} }),
+    )
+    await expect(
+      fetchAnnouncementCenterFeed(accountRequest()),
+    ).resolves.toEqual([])
   })
 })

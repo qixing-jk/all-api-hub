@@ -38,10 +38,21 @@ const readInventory = async (console_, knownOrgId) => {
   const orgId = knownOrgId ?? (await console_.orgId())
   const endpoint = `/v1/orgs/${orgId}/api-keys?page_size=100`
   const first = await console_.read(endpoint)
+  if (!Array.isArray(first?.items))
+    throw new Error("Native key inventory is missing its items")
   const items = [...first.items]
-  const total = first.total_count ?? items.length
+  const count = first.total_count
+  const total =
+    typeof count === "string" && /^\d+$/.test(count.trim())
+      ? Number(count)
+      : (count ?? items.length)
+  if (!Number.isSafeInteger(total) || total < 0)
+    throw new Error("Native key inventory has an invalid count")
   for (let page = 2; page <= Math.ceil(total / 100); page++) {
-    items.push(...(await console_.read(`${endpoint}&page=${page}`)).items)
+    const next = await console_.read(`${endpoint}&page=${page}`)
+    if (!Array.isArray(next?.items))
+      throw new Error("Native key inventory is missing its items")
+    items.push(...next.items)
   }
   expect(items.length, "Native key inventory must be complete").toBe(total)
   return { ...first, items }
@@ -86,11 +97,11 @@ export async function runTeamorouterKeys({
       language: "en",
       dismissUpdateLog: true,
     })
-    await page.emulateMedia({ reducedMotion: "reduce" })
-    await page.bringToFront()
-    const originalConfig = await readCredentialConfig(serviceWorker)
-    const ownedCredential = {}
     try {
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await page.bringToFront()
+      const originalConfig = await readCredentialConfig(serviceWorker)
+      const ownedCredential = {}
       const identity = await console_.identity()
       await runScenarioWithCleanup({
         run: () =>
@@ -242,6 +253,7 @@ async function exerciseAccount({
       .screenshot({
         path: `${evidenceDir}/key-create-failure.png`,
         animations: "disabled",
+        mask: [page.getByTestId(provisioning.oneTimeKeyInput)],
       })
       .catch(() => {})
     throw error
@@ -438,9 +450,13 @@ async function exerciseAccount({
 
   // 6. Announcement feed renders the provider's localized notices.
   const feed = await console_.read("/api/announcement-center/feed")
-  const firstTitle = Object.values(feed.items[0].title).find(
-    (text) => typeof text === "string" && text.trim(),
-  )
+  const title = feed?.items?.[0]?.title
+  const firstTitle =
+    typeof title === "string"
+      ? title.trim()
+      : [title?.en, ...Object.values(title ?? {})]
+          .find((text) => typeof text === "string" && text.trim())
+          ?.trim()
   expect(firstTitle, "the provider feed carries a readable title").toBeTruthy()
   await openRoute(page, extensionId, "#siteAnnouncements")
   // Wait for the ordinary check action: skipping it during hydration only tests

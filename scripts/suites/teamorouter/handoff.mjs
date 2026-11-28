@@ -1,4 +1,5 @@
 /* global chrome */
+import { randomUUID } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
@@ -28,13 +29,12 @@ export async function runTeamorouterPopupHandoff({
     .map((account) => account.id)
     .sort()
   const console_ = await openConsole({ context, evidenceDir })
-  const ownedPages = new Set()
   let popup
   let bridge
   let recoveryView
   let sidePanelWasOpen = false
   let sourceWindowId
-  const draftApiKey = "sk-teamo-cdp-draft-only"
+  const draftApiKey = `sk-teamo-cdp-draft-${randomUUID()}`
   const expectedKeysUrl = `${TEAMO_ROUTER_ORIGIN}/dashboard?tab=api-keys`
   try {
     const identity = await console_.identity()
@@ -94,33 +94,31 @@ export async function runTeamorouterPopupHandoff({
     })
 
     const beforeHandoff = new Set(context.pages())
-    const trackPage = (page) => ownedPages.add(page)
-    context.on("page", trackPage)
-    try {
-      await openKeys.click()
-      await expect.poll(() => popup.isClosed(), { timeout: 60_000 }).toBe(true)
-      await expect
-        .poll(
-          () =>
-            bridge.evaluate(
-              (ids) =>
-                chrome.extension
-                  .getViews()
-                  .some(
-                    (view) =>
-                      ["/sidepanel.html", "/options.html"].includes(
-                        view.location.pathname,
-                      ) &&
-                      view.document.querySelector(
-                        `[data-testid="${ids.accountDialog}"]`,
-                      ),
-                  ),
-              accounts,
-            ),
-          { timeout: 60_000 },
-        )
-        .toBe(true)
-      recoveryView = await bridge.evaluateHandle((ids) => {
+    await openKeys.click()
+    await expect.poll(() => popup.isClosed(), { timeout: 60_000 }).toBe(true)
+    await expect
+      .poll(
+        () =>
+          bridge.evaluate(
+            ({ ids, draftApiKey }) =>
+              chrome.extension
+                .getViews()
+                .some(
+                  (view) =>
+                    ["/sidepanel.html", "/options.html"].includes(
+                      view.location.pathname,
+                    ) &&
+                    view.document.querySelector(
+                      `[data-testid="${ids.accountDialog}"] [data-testid="${ids.accessTokenInput}"]`,
+                    )?.value === draftApiKey,
+                ),
+            { ids: accounts, draftApiKey },
+          ),
+        { timeout: 60_000 },
+      )
+      .toBe(true)
+    recoveryView = await bridge.evaluateHandle(
+      ({ ids, draftApiKey }) => {
         const view = chrome.extension
           .getViews()
           .find(
@@ -129,111 +127,126 @@ export async function runTeamorouterPopupHandoff({
                 candidate.location.pathname,
               ) &&
               candidate.document.querySelector(
-                `[data-testid="${ids.accountDialog}"]`,
-              ),
+                `[data-testid="${ids.accountDialog}"] [data-testid="${ids.accessTokenInput}"]`,
+              )?.value === draftApiKey,
           )
         if (!view) throw new Error("Persistent credential draft unavailable")
         return view
-      }, accounts)
-      await expect
-        .poll(
-          () =>
-            recoveryView.evaluate(
-              (view, { ids, consoleToken, draftApiKey, userId }) => {
-                const dialog = view.document.querySelector(
-                  `[data-testid="${ids.accountDialog}"]`,
-                )
-                const consoleInput = dialog?.querySelector(
-                  'input[placeholder="Console token"]',
-                )
-                const apiInput = dialog?.querySelector(
-                  `[data-testid="${ids.accessTokenInput}"]`,
-                )
-                return {
-                  identityMatches:
-                    dialog?.querySelector(`[data-testid="${ids.userIdInput}"]`)
-                      ?.value === userId,
-                  consoleRetained: consoleInput?.value === consoleToken,
-                  apiKeyRetained: apiInput?.value === draftApiKey,
-                  consoleProtected: consoleInput?.type === "password",
-                  apiKeyProtected: apiInput?.type === "password",
-                }
-              },
-              {
-                ids: accounts,
-                consoleToken,
-                draftApiKey,
-                userId: identity.user_id,
-              },
+      },
+      { ids: accounts, draftApiKey },
+    )
+    await expect
+      .poll(
+        () =>
+          recoveryView.evaluate(
+            (view, { ids, consoleToken, draftApiKey, userId }) => {
+              const dialog = view.document.querySelector(
+                `[data-testid="${ids.accountDialog}"]`,
+              )
+              const consoleInput = dialog?.querySelector(
+                'input[placeholder="Console token"]',
+              )
+              const apiInput = dialog?.querySelector(
+                `[data-testid="${ids.accessTokenInput}"]`,
+              )
+              return {
+                identityMatches:
+                  dialog?.querySelector(`[data-testid="${ids.userIdInput}"]`)
+                    ?.value === userId,
+                consoleRetained: consoleInput?.value === consoleToken,
+                apiKeyRetained: apiInput?.value === draftApiKey,
+                consoleProtected: consoleInput?.type === "password",
+                apiKeyProtected: apiInput?.type === "password",
+              }
+            },
+            {
+              ids: accounts,
+              consoleToken,
+              draftApiKey,
+              userId: identity.user_id,
+            },
+          ),
+        { timeout: 60_000 },
+      )
+      .toEqual({
+        identityMatches: true,
+        consoleRetained: true,
+        apiKeyRetained: true,
+        consoleProtected: true,
+        apiKeyProtected: true,
+      })
+    await expect
+      .poll(
+        () =>
+          context
+            .pages()
+            .some(
+              (page) =>
+                !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
             ),
-          { timeout: 60_000 },
-        )
-        .toEqual({
-          identityMatches: true,
-          consoleRetained: true,
-          apiKeyRetained: true,
-          consoleProtected: true,
-          apiKeyProtected: true,
-        })
-      await expect
-        .poll(
-          () =>
-            context
-              .pages()
-              .some(
-                (page) =>
-                  !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
-              ),
-          { timeout: 60_000 },
-        )
-        .toBe(true)
-      const nativePage = context
-        .pages()
-        .find(
-          (page) => !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
-        )
-      await nativePage.waitForLoadState("domcontentloaded")
-      const destination = await recoveryView.evaluate(
-        (view) => view.location.pathname,
+        { timeout: 60_000 },
       )
-      await fs.writeFile(
-        path.join(evidenceDir, "popup-handoff.json"),
-        JSON.stringify(
-          {
-            destination,
-            nativeKeysPageOpened: true,
-            nativeKeysPageUrl: expectedKeysUrl,
-            identityPreserved: true,
-            consoleTokenPreserved: true,
-            draftOnlyApiKeyPreserved: true,
-            accountSavePerformed: false,
-            nativeKeyCreated: false,
-          },
-          null,
-          2,
-        ),
+      .toBe(true)
+    const nativePage = context
+      .pages()
+      .find(
+        (page) => !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
       )
-    } finally {
-      context.off("page", trackPage)
-    }
+    await nativePage.waitForLoadState("domcontentloaded")
+    const opener = await nativePage.opener()
+    if (opener === popup) await nativePage.close()
+    const destination = await recoveryView.evaluate(
+      (view) => view.location.pathname,
+    )
+    await fs.writeFile(
+      path.join(evidenceDir, "popup-handoff.json"),
+      JSON.stringify(
+        {
+          destination,
+          nativeKeysPageOpened: true,
+          nativeKeysPageUrl: expectedKeysUrl,
+          identityPreserved: true,
+          consoleTokenPreserved: true,
+          draftOnlyApiKeyPreserved: true,
+          accountSavePerformed: false,
+          nativeKeyCreated: false,
+        },
+        null,
+        2,
+      ),
+    )
   } finally {
+    let ownedSidePanel = false
     if (recoveryView) {
-      await recoveryView
-        .evaluate((view, ids) => {
-          const dialog = view.document.querySelector(
-            `[data-testid="${ids.accountDialog}"]`,
-          )
-          const cancel = Array.from(
-            dialog?.querySelectorAll("button") ?? [],
-          ).find((button) =>
-            /^(Cancel|Close)$/.test(button.textContent?.trim() ?? ""),
-          )
-          cancel?.click()
-        }, accounts)
-        .catch(() => {})
+      ownedSidePanel = await recoveryView
+        .evaluate(
+          (view, { ids, draftApiKey }) => {
+            const dialog = view.document.querySelector(
+              `[data-testid="${ids.accountDialog}"]`,
+            )
+            const input = dialog?.querySelector(
+              `[data-testid="${ids.accessTokenInput}"]`,
+            )
+            if (input?.value !== draftApiKey) return false
+            const cancel = Array.from(
+              dialog?.querySelectorAll("button") ?? [],
+            ).find((button) =>
+              /^(Cancel|Close)$/.test(button.textContent?.trim() ?? ""),
+            )
+            cancel?.click()
+            return view.location.pathname === "/sidepanel.html"
+          },
+          { ids: accounts, draftApiKey },
+        )
+        .catch(() => false)
       await recoveryView.dispose()
     }
-    if (bridge && !sidePanelWasOpen && sourceWindowId !== undefined) {
+    if (
+      bridge &&
+      ownedSidePanel &&
+      !sidePanelWasOpen &&
+      sourceWindowId !== undefined
+    ) {
       await bridge
         .evaluate(async (windowId) => {
           if (typeof chrome.sidePanel?.close === "function")
@@ -241,7 +254,6 @@ export async function runTeamorouterPopupHandoff({
         }, sourceWindowId)
         .catch(() => {})
     }
-    for (const page of ownedPages) await page.close().catch(() => {})
     await popup?.close().catch(() => {})
     await bridge?.close().catch(() => {})
     await console_.close()

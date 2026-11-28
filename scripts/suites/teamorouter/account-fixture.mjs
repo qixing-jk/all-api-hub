@@ -47,13 +47,7 @@ export async function withDetectedTeamorouterAccount({
     serviceWorker,
     async (name) => {
       await dialog.getByTestId(accounts.siteNameInput).fill(name)
-      await dialog.getByTestId(accounts.confirmAddButton).click()
-      const duplicate = page.getByTestId(
-        accounts.duplicateWarningContinueButton,
-      )
-      if (await duplicate.isVisible().catch(() => false))
-        await duplicate.click()
-      await expect(dialog).toBeHidden({ timeout: 60_000 })
+      await saveTeamorouterAccountDraft(page)
     },
     work,
   )
@@ -63,16 +57,11 @@ export async function withDetectedTeamorouterAccount({
 export async function saveTeamorouterAccountDraft(page) {
   const dialog = page.getByTestId(accounts.accountDialog)
   await dialog.getByTestId(accounts.confirmAddButton).click()
-  await expect
-    .poll(
-      async () => {
-        const duplicate = page.getByTestId(
-          accounts.duplicateWarningContinueButton,
-        )
-        if (await duplicate.isVisible()) await duplicate.click()
-        return !(await dialog.isVisible())
-      },
-      { timeout: 60_000 },
-    )
-    .toBe(true)
+  const duplicate = page.getByTestId(accounts.duplicateWarningContinueButton)
+  await Promise.any([
+    duplicate.waitFor({ state: "visible", timeout: 60_000 }),
+    dialog.waitFor({ state: "hidden", timeout: 60_000 }),
+  ])
+  if (await duplicate.isVisible()) await duplicate.click()
+  await expect(dialog).toBeHidden({ timeout: 60_000 })
 }

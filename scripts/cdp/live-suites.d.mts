@@ -19,8 +19,13 @@ export interface LiveSuiteEnvironment {
 
 export function runLiveSuites(options: {
   suite: string
-  suites: UiScenario[]
+  suites: Array<
+    Omit<UiScenario, "run"> & {
+      run(context: { evidenceDir: string }): ReturnType<UiScenario["run"]>
+    }
+  >
   /** Parent directory; each invocation creates a separate run directory. */
   evidenceDir?: string
+  prepareRunDirectory?(evidenceDir: string): void | Promise<void>
   environment?: LiveSuiteEnvironment
 }): Promise<LiveSuiteReport>

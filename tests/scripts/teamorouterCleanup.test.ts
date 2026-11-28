@@ -31,8 +31,11 @@ it("revokes and confirms only this run's owned keys", async () => {
     status: "active",
   }
   native.read
-    .mockResolvedValueOnce({ items: [other, owned] })
-    .mockResolvedValueOnce({ items: [other, { ...owned, status: "revoked" }] })
+    .mockResolvedValueOnce({ items: [other, owned], total_count: "2" })
+    .mockResolvedValueOnce({
+      items: [other, { ...owned, status: "revoked" }],
+      total_count: "2",
+    })
   await cleanupTeamorouterKeys({
     context: {},
     evidenceDir: "",

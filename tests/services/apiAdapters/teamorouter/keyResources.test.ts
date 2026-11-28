@@ -51,11 +51,11 @@ const baseHandlers = (keys: object[]) => [
   ),
 ]
 
-const openSession = (accessToken = "sk-teamo-test") =>
+const openSession = (accessToken = "sk-teamo-test", name?: string) =>
   teamRouterKeyResources.open({
     account: {
       id: "teamorouter-account",
-      name: "TeamoRouter",
+      name,
       siteType: SITE_TYPES.TEAMO_ROUTER,
     },
     request: {
@@ -136,7 +136,10 @@ describe("TeamoRouter key resources", () => {
 
   it("creates a key and hands the one-time secret to the credential flow", async () => {
     server.use(
-      ...baseHandlers([wireKey()]),
+      ...baseHandlers([
+        wireKey({ api_key_record_id: 111, name: "existing" }),
+        wireKey(),
+      ]),
       http.post(`${origin}/v1/orgs/${orgId}/api-keys`, async ({ request }) => {
         const body = (await request.json()) as { name?: string }
         expect(body).toEqual({ name: "disposable" })
@@ -158,11 +161,21 @@ describe("TeamoRouter key resources", () => {
     )
     const session = await openSession()
     const editor = await session.openCreateEditor("account")
-    const result = await editor.submit({ [fields.Name]: "disposable" })
+    const result = await editor.submit(
+      { [fields.Name]: "disposable" },
+      {
+        signal: new AbortController().signal,
+      },
+    )
     expect(result.createdSecret).toMatchObject({
       secret: "sk-teamo-createdsecret",
-      credential: { baseUrl: "https://api.teamorouter.com" },
+      credential: {
+        baseUrl: "https://api.teamorouter.com",
+        accountName: "TeamoRouter",
+      },
+      correlation: { kind: "account-key-resource", ref },
     })
+    expect(result.facts?.ref).toEqual(ref)
     expect(result.facts?.displayName).toBe("aah-key")
     expect(result.facts?.status).toBe("enabled")
   })
@@ -206,6 +219,25 @@ describe("TeamoRouter key resources", () => {
     expect(revoked).toMatchObject({
       status: "disabled",
       actions: { canRevoke: false },
+    })
+  })
+
+  it("identifies an unnamed inventory row without fabricating an owner or request count", async () => {
+    server.use(
+      ...baseHandlers([
+        wireKey({
+          name: null,
+          owner_email: null,
+          request_used: null,
+        }),
+      ]),
+    )
+    const collection = await openCollection()
+    const page = await collection.list()
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]).toMatchObject({
+      displayName: "TeamoRouter #432924",
+      fields: [],
     })
   })
 
@@ -400,5 +432,14 @@ describe("TeamoRouter key resources", () => {
     await expect(collection.openEditEditor(ref)).rejects.toMatchObject({
       failure: { code: "unavailable" },
     })
+  })
+
+  it("rejects deletion of a key whose native lifecycle only supports revocation", async () => {
+    server.use(...baseHandlers([wireKey()]))
+    const collection = await openCollection()
+    await expect(collection.delete(ref)).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    expect(await collection.get(ref)).toMatchObject({ status: "enabled" })
   })
 })

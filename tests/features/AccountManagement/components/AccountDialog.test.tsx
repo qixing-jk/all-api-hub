@@ -3450,6 +3450,29 @@ describe("AccountDialog", () => {
     expect(screen.queryByText(failure)).not.toBeInTheDocument()
   })
 
+  it("starts TeamoRouter account detection from the console credential field", async () => {
+    const user = userEvent.setup()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
+    mockState.detectionError = null
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.EDIT}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.detectSession",
+      }),
+    )
+    expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
+  })
+
   it("reports a handoff navigation failure after the restored form is edited", async () => {
     const route = createDeferred<string | null>()
     const resolveRoute = vi

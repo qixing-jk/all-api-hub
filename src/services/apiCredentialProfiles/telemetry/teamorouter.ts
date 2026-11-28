@@ -2,6 +2,7 @@ import { CURRENCIES } from "~/constants/money"
 import type { AdapterSuccess } from "~/services/apiCredentialProfiles/telemetry/adapters"
 import {
   attemptFromError,
+  prepareTelemetrySecrets,
   TelemetryEndpointError,
 } from "~/services/apiCredentialProfiles/telemetry/attempts"
 import type { TelemetryPatch } from "~/services/apiCredentialProfiles/telemetry/contracts"
@@ -124,6 +125,10 @@ export async function queryTeamorouterUsage(
   const results = await Promise.allSettled(queries.map(({ query }) => query()))
   const data: TelemetryPatch = {}
   const attempts: NonNullable<AdapterSuccess["attempts"]> = []
+  const secrets = prepareTelemetrySecrets([
+    profile.apiKey,
+    ...Object.values(profile.requestHeaders ?? {}),
+  ])
   let endpoint: string | undefined
   for (const [index, result] of results.entries()) {
     const queryEndpoint = queries[index]!.endpoint
@@ -136,7 +141,7 @@ export async function queryTeamorouterUsage(
           API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,
           queryEndpoint,
           result.reason,
-          [profile.apiKey, ...Object.values(profile.requestHeaders ?? {})],
+          secrets,
         ),
       )
     }

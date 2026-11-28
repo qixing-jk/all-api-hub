@@ -66,7 +66,6 @@ export function defineAccountKeyResourceCapability<
           : resolveAccountCredentialIdentity({
               provider: facts.accountCredentialIdentity,
               accountCredential,
-              siteType: source.siteType,
               maskedKey: credentialMaskedKey,
             }),
       actions: {
@@ -97,10 +96,13 @@ export function defineAccountKeyResourceCapability<
           authority: new URL(input.request.baseUrl).origin,
           observedAt: Date.now(),
         })
-        const accountCredential =
+        const credential =
           input.request.auth.authType === AuthTypeEnum.AccessToken
             ? input.request.auth.accessToken
             : undefined
+        const accountCredential = source.getKeyAuthenticationSecret
+          ? source.getKeyAuthenticationSecret(credential)
+          : credential
         const definition = {
           ...source,
           toListFacts: (item: TListItem, ref: AccountKeyResourceRef) =>

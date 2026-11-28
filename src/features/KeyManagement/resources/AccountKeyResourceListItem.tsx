@@ -20,6 +20,7 @@ import type {
   NativeKeyManagementRowAction,
 } from "~/features/KeyManagement/types"
 import { resolveAccountCredentialIdentity } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
 import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
 import {
@@ -141,8 +142,10 @@ export function AccountKeyResourceListItem({
   })
   const accountCredentialIdentity = resolveAccountCredentialIdentity({
     provider: row.facts.accountCredentialIdentity,
-    accountCredential: account.token,
-    siteType: account.siteType,
+    accountCredential: getAccountKeyAuthenticationSecret(
+      account.token,
+      account.siteType,
+    ),
     linkedSecret: associatedProfileWithSecret?.apiKey,
   })
   const presentation = cardAdapter.buildPresentation(row, t, {

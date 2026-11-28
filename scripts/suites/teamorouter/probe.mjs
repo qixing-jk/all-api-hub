@@ -64,17 +64,14 @@ export async function runTeamorouterProbe({ context, evidenceDir }) {
       `currency=${balance.currency}, available present=${typeof balance.available_balance === "string"}`,
     )
 
-    const now = new Date()
-    const start = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-    const endDate = formatLocalDayKey(now)
-    const startDate = formatLocalDayKey(start)
+    const day = formatLocalDayKey(new Date())
     record(
       "Usage window is expressed as calendar dates",
-      DATE.test(startDate) && DATE.test(endDate),
-      `${startDate} → ${endDate}`,
+      DATE.test(day),
+      `${day} → ${day}`,
     )
     const usage = await console_.read(
-      `/v1/orgs/${orgId}/usage/summary?start=${startDate}&end=${endDate}`,
+      `/v1/orgs/${orgId}/usage/summary?start=${day}&end=${day}`,
     )
     record(
       "Usage summary accepts the calendar-date window",
@@ -85,24 +82,36 @@ export async function runTeamorouterProbe({ context, evidenceDir }) {
     )
 
     const keys = await console_.read(`/v1/orgs/${orgId}/api-keys?page_size=100`)
-    const keyShape = keys.items.every(
-      (key) =>
-        Number.isInteger(key.api_key_record_id) &&
-        typeof key.key_prefix === "string" &&
-        typeof key.status === "string",
-    )
+    const keyShape =
+      Array.isArray(keys?.items) &&
+      keys.items.every(
+        (key) =>
+          Number.isInteger(key?.api_key_record_id) &&
+          typeof key.key_prefix === "string" &&
+          typeof key.status === "string",
+      )
     record(
       "Key inventory keeps the masked record set",
-      Array.isArray(keys.items) && keyShape,
-      `${keys.items.length} rows, total_count=${keys.total_count}`,
+      keyShape,
+      Array.isArray(keys?.items)
+        ? `${keys.items.length} rows`
+        : "Missing inventory array",
     )
 
     const referral = await console_.read("/api/referrals/summary")
+    let inviteUrl
+    try {
+      inviteUrl = new URL(referral?.invite_url)
+    } catch {
+      // Keep the failure in the probe report and continue the remaining checks.
+    }
     record(
       "Referral summary carries the native invite URL",
-      typeof referral.invite_code === "string" &&
-        /^https?:\/\//.test(String(referral.invite_url)),
-      `invite_url host=${new URL(referral.invite_url).hostname}`,
+      typeof referral?.invite_code === "string" &&
+        ["http:", "https:"].includes(inviteUrl?.protocol),
+      inviteUrl?.hostname
+        ? `invite_url host=${inviteUrl.hostname}`
+        : "Invalid invite URL",
     )
 
     const announcements = await console_.read("/api/announcement-center/feed")

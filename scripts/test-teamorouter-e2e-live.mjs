@@ -18,7 +18,6 @@
  */
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import fs from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -26,6 +25,7 @@ import { runScenarioWithCleanup } from "../e2e/utils/scenarioErrors.ts"
 import { connectWorktreeExtension, defaultCdpUrl } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { runLiveSuites } from "./cdp/live-suites.mjs"
+import { MissingTeamorouterConsoleSession } from "./suites/teamorouter/console.mjs"
 import { runTeamorouterPopupHandoff } from "./suites/teamorouter/handoff.mjs"
 import {
   cleanupTeamorouterKeys,
@@ -39,6 +39,15 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 
 const ALL_SUITES = "all"
 const KEYS_SUITE = "keys"
+
+function isMissingConsoleSession(error) {
+  return (
+    error instanceof MissingTeamorouterConsoleSession ||
+    (error instanceof AggregateError &&
+      error.errors.length > 0 &&
+      error.errors.every(isMissingConsoleSession))
+  )
+}
 
 /** One registration owns selection, coverage, dispatch and execution order. */
 const SUITES = {
@@ -166,22 +175,13 @@ telemetry 只需要已保存的 TeamoRouter API 凭据；可用 TEAMOROUTER_CRED
 export async function main(args = process.argv.slice(2)) {
   const options = parseArgs(args)
   let dev
-  // Screenshots need a stable directory even though the aggregator writes its
-  // own report elsewhere; it must stay outside Git.
   const evidenceDir =
     options.evidenceDir ||
     path.resolve(`.scratch/teamorouter-adaptation/evidence/cdp-${Date.now()}`)
-  execFileSync("git", [
-    "check-ignore",
-    "-q",
-    path.join(evidenceDir, "report.json"),
-  ])
-  await fs.mkdir(evidenceDir, { recursive: true })
   const environment = {
     targetUrl: "https://teamorouter.com",
     cdpUrl: options.cdpUrl,
     extensionPath: options.extensionPath,
-    evidenceDir,
     keyReadbackFailureInjected: options.simulateReadbackFailure,
   }
 
@@ -194,9 +194,20 @@ export async function main(args = process.argv.slice(2)) {
   const suites = Object.entries(SUITES).map(([id, { covers, run }]) => ({
     id,
     covers: covers(options),
-    run: async () => {
+    run: async ({ evidenceDir }) => {
       const connection = await ensureExtension()
-      return run({ ...environment, ...connection }, options)
+      try {
+        return await run(
+          { ...environment, ...connection, evidenceDir },
+          options,
+        )
+      } catch (error) {
+        if (!isMissingConsoleSession(error)) throw error
+        return {
+          skipped: true,
+          reason: new MissingTeamorouterConsoleSession().message,
+        }
+      }
     },
   }))
 
@@ -206,6 +217,10 @@ export async function main(args = process.argv.slice(2)) {
         suite: options.suite,
         suites,
         evidenceDir,
+        prepareRunDirectory: (runDirectory) => {
+          execFileSync("git", ["check-ignore", "-q", "--", `${runDirectory}/`])
+          environment.evidenceDir = runDirectory
+        },
         environment,
       }),
     finalizers: [

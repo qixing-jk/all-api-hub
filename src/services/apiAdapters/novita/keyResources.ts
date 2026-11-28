@@ -29,7 +29,10 @@ import {
   NATIVE_RESOURCE_MUTATION_CERTAINTIES,
   RESOURCE_DISPLAY_FACT_KINDS,
 } from "~/services/apiAdapters/contracts/resourceNative"
-import { getNovitaSafeErrorMessage } from "~/services/apiAdapters/novita/accountPersistence"
+import {
+  getNovitaSafeErrorMessage,
+  novitaAccountPersistence,
+} from "~/services/apiAdapters/novita/accountPersistence"
 import { novitaKeyEditor } from "~/services/apiAdapters/novita/keyEditor"
 import {
   fetchNovitaKeys,
@@ -194,6 +197,8 @@ const keyFacts = (
  */
 export const novitaAccountKeyResources = defineAccountKeyResourceCapability({
   siteType: SITE_TYPES.NOVITA,
+  getKeyAuthenticationSecret:
+    novitaAccountPersistence.getKeyAuthenticationSecret,
   defaultCreation: ACCOUNT_KEY_DEFAULT_CREATION_POLICIES.EditorDefaults,
   operations: (auth) => ({
     create: isNovitaConsoleCredential(auth.accessToken),

@@ -11,6 +11,20 @@ import { TEAMO_ROUTER_TOKEN_STORAGE_KEY } from "../../../src/services/apiService
 
 export const TEAMO_ROUTER_ORIGIN = "https://teamorouter.com"
 
+export class MissingTeamorouterConsoleSession extends Error {
+  constructor() {
+    super("TeamoRouter console session is missing from the selected profile")
+  }
+}
+
+/** Accepts raw responses and successful provider envelopes. */
+export function readConsolePayload(body, endpoint) {
+  if (!body || typeof body !== "object" || !("code" in body)) return body
+  if ((body.code !== 0 && body.code !== "ok") || !("data" in body))
+    throw new Error(`Invalid TeamoRouter response for ${endpoint}`)
+  return body.data
+}
+
 /** Open the console as the session carrier and expose the read helpers. */
 export async function openConsole({ context, evidenceDir: _evidenceDir }) {
   const page = await context.newPage()
@@ -23,10 +37,7 @@ export async function openConsole({ context, evidenceDir: _evidenceDir }) {
       (key) => localStorage.getItem(key),
       TEAMO_ROUTER_TOKEN_STORAGE_KEY,
     )
-    if (!token)
-      throw new Error(
-        "TeamoRouter console session is missing from the selected profile",
-      )
+    if (!token) throw new MissingTeamorouterConsoleSession()
 
     const request = async (path, options = {}) => {
       const outcome = await page.evaluate(
@@ -60,10 +71,7 @@ export async function openConsole({ context, evidenceDir: _evidenceDir }) {
       const outcome = await request(path)
       if (outcome.status !== 200)
         throw new Error(`Console read failed: ${path} (${outcome.status})`)
-      const body = outcome.payload
-      return body && typeof body === "object" && "code" in body
-        ? body.data
-        : body
+      return readConsolePayload(outcome.payload, path)
     }
 
     return {

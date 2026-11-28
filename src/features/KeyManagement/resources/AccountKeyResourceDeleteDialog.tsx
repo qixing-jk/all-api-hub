@@ -14,6 +14,7 @@ import {
   ACCOUNT_CREDENTIAL_IDENTITY_STATUSES,
   resolveAccountCredentialIdentity,
 } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
 import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
@@ -138,8 +139,10 @@ function AccountKeyResourceDeleteSession({
     : undefined
   const deleteCredentialIdentity = resolveAccountCredentialIdentity({
     provider: nativeDeleteFacts?.accountCredentialIdentity,
-    accountCredential: deleteAccount?.token,
-    siteType: deleteAccount?.siteType,
+    accountCredential: getAccountKeyAuthenticationSecret(
+      deleteAccount?.token,
+      deleteAccount?.siteType,
+    ),
     linkedSecret: linkedDeleteProfile?.apiKey,
   })
   const deletesAccountCredential =

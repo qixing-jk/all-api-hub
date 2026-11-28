@@ -95,6 +95,46 @@ vi.mock("~/utils/navigation", async (importOriginal) => ({
 const { openSettingsTabInNewTab } = await import("~/utils/navigation")
 
 describe("AccountDialog AccountForm", () => {
+  it.each([
+    [
+      SITE_TYPES.TEAMO_ROUTER,
+      "https://teamorouter.com",
+      "teamoRouterCredentials",
+    ],
+    [SITE_TYPES.NOVITA, "https://novita.ai", "novitaCredentials"],
+  ] as const)(
+    "focuses manual API key entry before opening %s key management",
+    async (siteType, siteUrl, labels) => {
+      const user = userEvent.setup()
+      const props = createProps()
+      props.draft.siteType = siteType
+      props.siteUrl = siteUrl
+      render(
+        <AccountForm
+          {...withSitePolicy(props)}
+          novitaCredentialActions={
+            siteType === SITE_TYPES.NOVITA
+              ? {
+                  onAcquireConsole: vi.fn(),
+                  onVerify: vi.fn(),
+                  isVerifying: false,
+                }
+              : undefined
+          }
+        />,
+      )
+      const input = await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: `accountDialog:${labels}.openKeys`,
+        }),
+      )
+      expect(input).toHaveFocus()
+    },
+  )
+
   it("preserves the TeamoRouter console token when completing compact API key entry", async () => {
     const props = createProps()
     props.compact = true

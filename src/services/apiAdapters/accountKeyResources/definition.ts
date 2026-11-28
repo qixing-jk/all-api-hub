@@ -21,6 +21,7 @@ import type {
   ResourceOperationOptions,
   ResourceValidationResult,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import type { AccountPersistenceCapability } from "~/services/apiAdapters/contracts/accountPersistence"
 import { type NativeResourceMutationResult } from "~/services/apiAdapters/nativeResources/factory"
 
 export type AccountKeyResourcePage<TItem> = {
@@ -81,6 +82,8 @@ export type AccountKeyResourceDefinition<
   TFailure,
 > = {
   siteType: AccountSiteType
+  /** Selects the API key from a compound account credential for mask comparison. */
+  getKeyAuthenticationSecret?: AccountPersistenceCapability["getKeyAuthenticationSecret"]
   /** Providers select fresh detail for replacement writes or concurrent-edit protection. */
   requiresFreshUpdateDetail(command: TUpdateCommand, baseline: TDetail): boolean
   inventorySecretAvailability?: AccountKeyResourceCapability["inventorySecretAvailability"]

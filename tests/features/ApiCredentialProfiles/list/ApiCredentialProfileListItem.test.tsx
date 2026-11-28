@@ -32,6 +32,7 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { SiteHealthStatus } from "~/types"
+import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { fireEvent, render, screen, within } from "~~/tests/test-utils/render"
@@ -1273,6 +1274,30 @@ describe("ApiCredentialProfileListItem", () => {
         API_CREDENTIAL_PROFILES_TEST_IDS.telemetryTodayRequests,
       ),
     ).toHaveTextContent("0")
+  })
+
+  it("labels TeamoRouter telemetry and explains the different balance and usage scopes", () => {
+    renderListItem(
+      buildProfile({
+        telemetrySnapshot: {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,
+          health: { status: SiteHealthStatus.Healthy },
+          attempts: [],
+          lastSyncTime: 1,
+          facts: {
+            usage: { todayCost: { value: 0, unit: USD_MONEY_UNIT } },
+          },
+        },
+      }),
+    )
+    expect(
+      screen.getByText(
+        "apiCredentialProfiles:telemetry.source.teamorouterUsage",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText("apiCredentialProfiles:telemetry.teamorouterScopeHint"),
+    ).toBeVisible()
   })
 
   it("shows a provider total token count when split counters are unavailable", () => {

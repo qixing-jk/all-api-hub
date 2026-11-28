@@ -5,7 +5,7 @@ import {
   shouldDecorateAccountApiRequestWithAuthSession,
   withAccountAuthSession,
 } from "~/services/accounts/accountSiteProfile/authSession"
-import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import {
   ACCOUNT_RUNTIME_KEY_STATUSES,
   buildAccountKeyResourceRuntimeKeyFromFacts,

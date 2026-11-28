@@ -7,7 +7,6 @@
  * instead of merely "the dialog closed", and the wallet expectation comes from
  * the provider, not from the observed UI.
  */
-import { parseDecimal } from "../../../src/services/amounts/decimal.ts"
 import { openExtensionPage } from "../../cdp/ui-driver.mjs"
 import { withDetectedTeamorouterAccount } from "./account-fixture.mjs"
 import { openConsole } from "./console.mjs"
@@ -25,22 +24,15 @@ export async function runTeamorouterOnboarding({
   console.log("  TeamoRouter: checking native identity and wallet")
   const console_ = await openConsole({ context, evidenceDir })
   let identity
-  let availableUsd
   let orgId
   try {
     identity = await console_.identity()
     orgId = await console_.orgId()
-    const balance = await console_.read(
-      `/v1/billing/me/balance?org_id=${encodeURIComponent(orgId)}`,
-    )
-    availableUsd = parseDecimal(balance.available_balance)
   } finally {
     await console_.close()
   }
   if (typeof identity.user_id !== "string")
     throw new Error("Console identity is unavailable")
-  if (availableUsd === undefined)
-    throw new Error("Console wallet does not publish an available amount")
 
   const page = await openExtensionPage({
     context,
@@ -49,9 +41,9 @@ export async function runTeamorouterOnboarding({
     language: "en",
     dismissUpdateLog: true,
   })
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  console.log("  TeamoRouter: opening the normal detection flow")
   try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    console.log("  TeamoRouter: opening the normal detection flow")
     await withDetectedTeamorouterAccount({
       page,
       serviceWorker,
@@ -67,7 +59,6 @@ export async function runTeamorouterOnboarding({
           serviceWorker,
           account,
           identity,
-          availableUsd,
           orgId,
           credentialClass: TEAMO_ROUTER_CREDENTIAL_CLASSES.Console,
           evidenceDir,

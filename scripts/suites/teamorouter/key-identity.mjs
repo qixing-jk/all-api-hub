@@ -178,6 +178,11 @@ export async function verifyTeamorouterKeyIdentity({
       await context.grantPermissions(["clipboard-read", "clipboard-write"])
       clipboardUsed = true
       await page.bringToFront()
+      await clearOwnedClipboard({ page, context, apiKey })
+      await page.bringToFront()
+      expect(
+        (await page.evaluate(() => navigator.clipboard.readText())) === apiKey,
+      ).toBe(false)
       await row.getByRole("button", { name: "Copy Key", exact: true }).click()
       await expect
         .poll(async () => {

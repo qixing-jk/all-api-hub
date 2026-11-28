@@ -46,6 +46,18 @@ describe("TeamoRouter console session extraction", () => {
     ).toBe(true)
   })
 
+  it("rejects stale extraction requests after navigation away from the console", async () => {
+    vi.stubGlobal("location", {
+      origin: "https://unrelated.test",
+      href: "https://unrelated.test/dashboard",
+    })
+    respond(body)
+    await expect(extractor.extract(context)).rejects.toThrow(
+      "TeamoRouter console identity is unavailable",
+    )
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it("requires both the protocol hint and a stored token", async () => {
     expect(extractor.canExtract(context)).toBe(true)
     expect(

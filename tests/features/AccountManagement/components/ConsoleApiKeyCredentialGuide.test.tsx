@@ -11,6 +11,35 @@ import { render } from "~~/tests/test-utils/render"
 vi.mock("~/utils/browser/tabs", () => ({ createTab: vi.fn() }))
 
 describe("TeamoRouter credential controls", () => {
+  it.each([undefined, "https://another.example"])(
+    "reports that the credential page is unavailable for %s without opening a tab",
+    async (siteUrl) => {
+      const user = userEvent.setup()
+      vi.mocked(createTab).mockClear()
+      render(
+        <ConsoleApiKeyCredentialGuide
+          siteType={SITE_TYPES.TEAMO_ROUTER}
+          siteUrl={siteUrl}
+          credential=""
+          onCredentialChange={vi.fn()}
+          onPrepareInput={vi.fn()}
+        >
+          {(openKeys) => openKeys}
+        </ConsoleApiKeyCredentialGuide>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: "accountDialog:teamoRouterCredentials.openKeys",
+        }),
+      )
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "accountDialog:accessTokenVerification.teamorouter.openPageFailed",
+      )
+      expect(createTab).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(["https://teamorouter.com", "https://teamorouter.cn"])(
     "acquires the console credential and retries key navigation on the saved origin %s",
     async (siteUrl) => {

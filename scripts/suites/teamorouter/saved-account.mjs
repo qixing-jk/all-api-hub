@@ -10,7 +10,7 @@ import {
   openAccountAddDialog,
 } from "../../flows/auto-detect.mjs"
 import { saveTeamorouterAccountDraft } from "./account-fixture.mjs"
-import { TEAMO_ROUTER_ORIGIN } from "./console.mjs"
+import { readConsolePayload, TEAMO_ROUTER_ORIGIN } from "./console.mjs"
 import { verifyPairedCredentialAvailability } from "./credential-availability.mjs"
 
 /** Saved credential variants used by acceptance assertions and screenshot checkpoints. */
@@ -26,7 +26,6 @@ export async function verifySavedTeamorouterAccount({
   serviceWorker,
   account,
   identity,
-  availableUsd,
   orgId,
   credentialClass,
   evidenceDir,
@@ -68,7 +67,7 @@ export async function verifySavedTeamorouterAccount({
       })
       return {
         status: response.status,
-        userId: (await response.json()).user_id,
+        body: await response.json(),
       }
     },
     {
@@ -76,7 +75,10 @@ export async function verifySavedTeamorouterAccount({
       credential: credentials.apiKey || credentials.consoleToken,
     },
   )
-  expect(verified).toEqual({ status: 200, userId: identity.user_id })
+  expect(verified.status).toBe(200)
+  expect(readConsolePayload(verified.body, "/api/user/me")?.user_id).toBe(
+    identity.user_id,
+  )
 
   await page.reload({ waitUntil: "domcontentloaded" })
   const row = page.getByTestId(
@@ -112,7 +114,7 @@ export async function verifySavedTeamorouterAccount({
     (item) => item.id === account.id,
   ).last_sync_time
   const expectedBearer = `Bearer ${credentials.apiKey || credentials.consoleToken}`
-  let sawExpectedBearer = false
+  const balanceResponses = []
   let sawUnexpectedBearer = false
   const observeBalanceRequest = (request) => {
     const url = new URL(request.url())
@@ -121,16 +123,39 @@ export async function verifySavedTeamorouterAccount({
       url.pathname !== "/v1/billing/me/balance"
     )
       return
-    if (request.headers().authorization === expectedBearer)
-      sawExpectedBearer = true
-    else sawUnexpectedBearer = true
+    if (request.headers().authorization !== expectedBearer)
+      sawUnexpectedBearer = true
   }
-  page.on("request", observeBalanceRequest)
+  const observeBalanceResponse = (response) => {
+    const url = new URL(response.url())
+    if (
+      url.origin !== TEAMO_ROUTER_ORIGIN ||
+      url.pathname !== "/v1/billing/me/balance" ||
+      url.searchParams.get("org_id") !== orgId ||
+      response.request().headers().authorization !== expectedBearer
+    )
+      return
+    balanceResponses.push(response)
+  }
   try {
     // The balance button intentionally has no title when its full-amount hint
     // is active; the ordinary action menu provides a stable refresh control.
     await row.getByTestId(accounts.rowMoreActionsButton).click()
+    page.on("request", observeBalanceRequest)
+    page.on("response", observeBalanceResponse)
     await page.getByTestId(accounts.rowRefreshMenuItem).click()
+    await expect
+      .poll(() => balanceResponses.length, { timeout: 90_000 })
+      .toBe(1)
+    const response = balanceResponses[0]
+    expect(response.status()).toBe(200)
+    const balance = readConsolePayload(
+      await response.json(),
+      "/v1/billing/me/balance",
+    )
+    const availableUsd = parseDecimal(balance?.available_balance)
+    if (availableUsd === undefined)
+      throw new Error("Refresh wallet does not publish an available amount")
     await expect
       .poll(
         async () => {
@@ -158,15 +183,12 @@ export async function verifySavedTeamorouterAccount({
         organizationId: orgId,
       })
     expect(
-      sawExpectedBearer,
-      "Refresh must use the configured credential preference",
-    ).toBe(true)
-    expect(
       sawUnexpectedBearer,
       "Refresh must not send the credential envelope or its companion",
     ).toBe(false)
   } finally {
     page.off("request", observeBalanceRequest)
+    page.off("response", observeBalanceResponse)
   }
   await row.screenshot({
     path: `${evidenceDir}/saved-refreshed-${checkpoint}.png`,
@@ -202,45 +224,44 @@ export async function runTeamorouterDualCredentials({
     language: "en",
     dismissUpdateLog: true,
   })
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.bringToFront()
-  const dialog = page.getByTestId(accounts.accountDialog)
-  const consoleField = dialog.getByLabel(/^Console token\*?$/)
-  const apiKeyField = dialog.getByTestId(accounts.accessTokenInput)
-  const openEditor = async () => {
-    const row = page.getByTestId(
-      `account-management-account-list-item-${account.id}`,
-    )
-    await row.waitFor({ state: "visible", timeout: 60_000 })
-    await dismissModals(page)
-    await row.getByTestId(accounts.rowEditButton).click()
-    await consoleField.waitFor({ state: "visible" })
-  }
-  const saveAndVerify = async (expectedCredentials, checkpoint) => {
-    await saveTeamorouterAccountDraft(page)
-    const saved = (await getAccounts(serviceWorker)).find(
-      (item) => item.id === account.id,
-    )
-    if (!saved) throw new Error("Test account disappeared after saving")
-    await verifySavedTeamorouterAccount({
-      page,
-      serviceWorker,
-      account: saved,
-      identity,
-      availableUsd,
-      orgId,
-      expectedCredentials,
-      credentialClass:
-        expectedCredentials.apiKey && expectedCredentials.consoleToken
-          ? TEAMO_ROUTER_CREDENTIAL_CLASSES.Paired
-          : expectedCredentials.apiKey
-            ? TEAMO_ROUTER_CREDENTIAL_CLASSES.ApiKey
-            : TEAMO_ROUTER_CREDENTIAL_CLASSES.Console,
-      checkpoint,
-      evidenceDir,
-    })
-  }
   try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.bringToFront()
+    const dialog = page.getByTestId(accounts.accountDialog)
+    const consoleField = dialog.getByLabel(/^Console token\*?$/)
+    const apiKeyField = dialog.getByTestId(accounts.accessTokenInput)
+    const openEditor = async () => {
+      const row = page.getByTestId(
+        `account-management-account-list-item-${account.id}`,
+      )
+      await row.waitFor({ state: "visible", timeout: 60_000 })
+      await dismissModals(page)
+      await row.getByTestId(accounts.rowEditButton).click()
+      await consoleField.waitFor({ state: "visible" })
+    }
+    const saveAndVerify = async (expectedCredentials, checkpoint) => {
+      await saveTeamorouterAccountDraft(page)
+      const saved = (await getAccounts(serviceWorker)).find(
+        (item) => item.id === account.id,
+      )
+      if (!saved) throw new Error("Test account disappeared after saving")
+      await verifySavedTeamorouterAccount({
+        page,
+        serviceWorker,
+        account: saved,
+        identity,
+        orgId,
+        expectedCredentials,
+        credentialClass:
+          expectedCredentials.apiKey && expectedCredentials.consoleToken
+            ? TEAMO_ROUTER_CREDENTIAL_CLASSES.Paired
+            : expectedCredentials.apiKey
+              ? TEAMO_ROUTER_CREDENTIAL_CLASSES.ApiKey
+              : TEAMO_ROUTER_CREDENTIAL_CLASSES.Console,
+        checkpoint,
+        evidenceDir,
+      })
+    }
     // Pair a key created by this run with the console credential captured by detection.
     await openEditor()
     await apiKeyField.fill(apiKey)
@@ -322,10 +343,6 @@ export async function runTeamorouterManualOnboarding({
 }) {
   const identity = await console_.identity()
   const orgId = await console_.orgId()
-  const balance = await console_.read(
-    `/v1/billing/me/balance?org_id=${encodeURIComponent(orgId)}`,
-  )
-  const availableUsd = parseDecimal(balance.available_balance)
   const page = await openExtensionPage({
     context,
     extensionId,
@@ -333,9 +350,9 @@ export async function runTeamorouterManualOnboarding({
     language: "en",
     dismissUpdateLog: true,
   })
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.bringToFront()
   try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.bringToFront()
     const dialog = await openAccountAddDialog({
       page,
       targetUrl: TEAMO_ROUTER_ORIGIN,
@@ -361,7 +378,6 @@ export async function runTeamorouterManualOnboarding({
           serviceWorker,
           account,
           identity,
-          availableUsd,
           orgId,
           credentialClass: TEAMO_ROUTER_CREDENTIAL_CLASSES.ApiKey,
           evidenceDir,

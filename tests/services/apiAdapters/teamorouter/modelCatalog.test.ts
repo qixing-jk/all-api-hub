@@ -12,6 +12,7 @@ import {
   TEAMO_ROUTER_BILLING_MODES,
   TEAMO_ROUTER_ENDPOINTS,
 } from "~/services/apiService/teamorouter/constants"
+import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import { isValidProviderModelCatalogPricing } from "~/services/modelList/providerCatalogAdmission"
@@ -388,7 +389,7 @@ describe("TeamoRouter model pricing", () => {
   it("admits the provider catalog response through the shared contract", async () => {
     respondPricing([tokenModel, imageModel])
     const response = await teamRouterProviderModelCatalog.fetchPricing({
-      abortSignal: undefined,
+      abortSignal: new AbortController().signal,
     })
     expect(isValidProviderModelCatalogPricing(response, "teamorouter")).toBe(
       true,
@@ -406,6 +407,44 @@ describe("TeamoRouter model pricing", () => {
     expect(response.groupAccess).toEqual(accountSnapshot.groupAccess)
   })
 
+  it.each([null, {}])(
+    "rejects an unreadable pricing table %j",
+    async (body) => {
+      server.use(
+        http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.ModelPricing}`, () =>
+          HttpResponse.json(body),
+        ),
+      )
+      await expect(
+        teamRouterModelPricing.fetchPricing(request),
+      ).rejects.toMatchObject({
+        code: API_ERROR_CODES.JSON_PARSE_ERROR,
+      })
+    },
+  )
+
+  it("retains priced rows with only the required model metadata", async () => {
+    respondPricing([
+      null,
+      { ...tokenModel, id: 5 },
+      { ...tokenModel, billing_mode: "unsupported" },
+      {
+        ...tokenModel,
+        display_name: null,
+        owned_by: null,
+        suppliers: null,
+        context_window: null,
+      },
+    ])
+    const { data } = await teamRouterModelPricing.fetchPricing(request)
+    expect(data).toHaveLength(1)
+    expect(data[0]?.model_name).toBe(tokenModel.id)
+    expect(data[0]?.display_name).toBeUndefined()
+    expect(data[0]?.vendorEvidence).toBeUndefined()
+    expect(data[0]?.pricingPlan?.rates.input?.amount).toBe(0.171)
+    expect(data[0]?.pricingPlan?.limits?.totalTokens).toBeUndefined()
+  })
+
   it("keeps runtime-visible models that the public catalog does not price", async () => {
     respondPricing([tokenModel])
     server.use(
@@ -413,6 +452,7 @@ describe("TeamoRouter model pricing", () => {
     )
     const models = await teamRouterModelCatalog.fetchModels({
       ...request,
+      abortSignal: new AbortController().signal,
       auth: {
         authType: AuthTypeEnum.AccessToken,
         accessToken: "sk-teamo-test",
@@ -439,7 +479,13 @@ describe("TeamoRouter model pricing", () => {
         label: "Test key",
         secret: "sk-teamo-test",
       }),
-      models: Array.isArray(models) ? models : models.models,
+      models: [
+        { id: "gpt-6.1-terra" },
+        {
+          id: "not-priced-model",
+          vendorEvidence: { kind: "publisher", name: "Runtime publisher" },
+        },
+      ],
     })
     expect(snapshot.data.map((model) => model.model_name)).toEqual([
       "gpt-6.1-terra",
@@ -447,6 +493,10 @@ describe("TeamoRouter model pricing", () => {
     ])
     expect(snapshot.data[0]?.pricingPlan?.rates.input?.amount).toBe(0.171)
     expect(snapshot.data[1]?.pricingPlan).toBeUndefined()
+    expect(snapshot.data[1]?.vendorEvidence).toEqual({
+      kind: "publisher",
+      name: "Runtime publisher",
+    })
     expect(snapshot.data[1]?.price_metadata).toMatchObject({
       precision: "unavailable",
       unavailable_reason: "official-price-missing",

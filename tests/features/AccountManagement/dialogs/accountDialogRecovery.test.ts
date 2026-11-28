@@ -81,6 +81,16 @@ const recoveryState = (siteType: AccountSiteType = SITE_TYPES.NEW_API) => ({
 })
 
 describe("account dialog recovery handoff", () => {
+  it("rejects an API key continuation if the site's key page is unavailable", async () => {
+    await expect(
+      prepareAccountDialogRecovery({
+        ...recoveryState(SITE_TYPES.CUBENCE),
+        url: "https://cubence.com",
+        recoveryAction: "access-token-site",
+      }),
+    ).rejects.toThrow("Invalid account recovery draft")
+  })
+
   it("rejects a Sub2API login handoff for an unsupported account type", async () => {
     await expect(
       prepareAccountDialogRecovery({

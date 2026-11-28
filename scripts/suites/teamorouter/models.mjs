@@ -47,8 +47,8 @@ export async function runTeamorouterModels({
     language: "en",
     dismissUpdateLog: true,
   })
-  await page.emulateMedia({ reducedMotion: "reduce" })
   try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await dismissModals(page)
     await withDetectedTeamorouterAccount({
       page,
@@ -106,24 +106,41 @@ export async function runTeamorouterModels({
           [perImageModel, "image"],
         ]) {
           await search.fill(model.id)
-          await expect(modelDisplay.locator("h3").first()).toBeVisible({
+          const displayName = model.display_name?.trim() || model.id
+          const identity =
+            displayName === model.id
+              ? page.getByRole("heading", { name: model.id, exact: true })
+              : page.getByTitle(model.id, { exact: true })
+          const row = modelDisplay
+            .locator('[data-slot="card"]')
+            .filter({ has: identity })
+          await expect(row).toBeVisible({
             timeout: 30_000,
           })
-          await modelDisplay
-            .getByTestId("model-list-model-expand-button")
-            .first()
-            .click()
+          await row.getByTestId("model-list-model-expand-button").click()
           await expect(
-            modelDisplay
-              .getByText("Official input price", { exact: true })
-              .first(),
+            row.getByText("Official input price", { exact: true }).first(),
           ).toBeVisible()
           if (checkpoint === "image") {
             await expect(
-              modelDisplay.getByText("Official image price", { exact: true }),
+              row.getByText("Official image price", { exact: true }),
             ).toHaveCount(model.per_call_tiers.length)
+            for (const tier of model.per_call_tiers) {
+              const section = row.getByRole("region", {
+                name: tier.id,
+                exact: true,
+              })
+              const expected = new Intl.NumberFormat("en", {
+                style: "currency",
+                currency: "USD",
+                minimumFractionDigits:
+                  tier.list_cost === 0 || tier.list_cost >= 0.01 ? 2 : 0,
+                maximumFractionDigits: 8,
+              }).format(tier.list_cost)
+              await expect(section.locator("dd")).toContainText(`${expected} /`)
+            }
           }
-          await modelDisplay.screenshot({
+          await row.screenshot({
             path: `${evidenceDir}/model-${checkpoint}-prices.png`,
             animations: "disabled",
           })

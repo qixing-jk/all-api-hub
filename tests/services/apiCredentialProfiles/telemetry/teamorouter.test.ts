@@ -280,6 +280,7 @@ describe("TeamoRouter API credential telemetry", () => {
       "/v1/billing/balance",
       { balance: { value: "20", currency: "CNY" } },
     ],
+    ["non-object wallet", "/v1/billing/balance", null],
     [
       "different billing window",
       "/v1/billing/costs",
@@ -290,6 +291,7 @@ describe("TeamoRouter API credential telemetry", () => {
       },
     ],
     ["missing token counters", "/v1/usage", { usage: {}, requests: 0 }],
+    ["missing usage record", "/v1/usage", { usage: null, requests: 0 }],
   ])(
     "does not fabricate data for %s",
     async (_name, failedEndpoint, invalidBody) => {
@@ -307,7 +309,9 @@ describe("TeamoRouter API credential telemetry", () => {
             [...url.searchParams].map(([key, value]) => [key, Number(value)]),
           )
           if (url.pathname === failedEndpoint)
-            return json({ ...range, ...(invalidBody as object) })
+            return json(
+              invalidBody === null ? null : { ...range, ...invalidBody },
+            )
           if (url.pathname === "/v1/models")
             return json({ data: [{ id: "example-model" }] })
           if (url.pathname === "/v1/billing/balance")
@@ -371,5 +375,35 @@ describe("TeamoRouter API credential telemetry", () => {
       "/v1/models",
       "/v1/usage",
     ])
+  })
+
+  it("removes an entire overlapping header secret from persisted telemetry failures", async () => {
+    const apiKey = "sk-example"
+    const routingSecret = `${apiKey}-private-routing-suffix`
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "TeamoRouter",
+      apiType: "openai-compatible",
+      baseUrl: "https://teamorouter.com",
+      apiKey,
+      requestHeaders: { "X-Test-Route": routingSecret },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const pathname = new URL(String(input)).pathname
+        if (pathname === "/v1/models") return json({ data: [{ id: "test" }] })
+        if (pathname === "/v1/billing/balance")
+          return json({ balance: { value: "5", currency: "USD" } })
+        throw new Error(`Routing rejected: ${routingSecret}`)
+      }),
+    )
+    const snapshot = await refreshApiCredentialProfileTelemetry(profile.id)
+    expect(snapshot.attempts).toContainEqual(
+      expect.objectContaining({
+        endpoint: expect.stringMatching(/^\/v1\/billing\/costs\?/),
+        message: expect.stringContaining("Routing rejected: [REDACTED]"),
+      }),
+    )
+    expect(JSON.stringify(snapshot)).not.toContain("private-routing-suffix")
   })
 })
