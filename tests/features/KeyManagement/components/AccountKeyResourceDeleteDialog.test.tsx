@@ -289,7 +289,7 @@ describe("account credential deletion guard", () => {
     ).toBeNull()
   })
 
-  it("keeps revocation of the account credential free of the delete gate", async () => {
+  it("requires acknowledgement before revoking the account credential", async () => {
     const props = createRequestyCredentialProps()
     props.nativeKeys.deleteState.operation = "revoke"
     render(<AccountKeyResourceDeleteDialog {...props} />)
@@ -298,6 +298,18 @@ describe("account credential deletion guard", () => {
     ).toBeInTheDocument()
     expect(
       screen.queryByTestId("key-management-native-delete-credential-warning"),
-    ).toBeNull()
+    ).toBeVisible()
+    const confirm = screen.getByRole("button", {
+      name: "keyManagement:native.actions.revoke",
+    })
+    expect(confirm).toBeDisabled()
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: "keyManagement:native.delete.accountCredentialAcknowledge",
+      }),
+    )
+    expect(confirm).toBeEnabled()
+    await userEvent.click(confirm)
+    expect(props.nativeKeys.confirmDelete).toHaveBeenCalledWith(false)
   })
 })

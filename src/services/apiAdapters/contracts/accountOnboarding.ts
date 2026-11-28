@@ -4,6 +4,8 @@ import type { ProtectionBypassExecution } from "~/services/protectionBypass/cont
 import type { AccountAutoDetectResponse } from "~/types/serviceResponse"
 
 export type AccountOnboardingRequest = {
+  /** The selected console origin, including provider hostname aliases. */
+  url: string
   existingAccount?: AccountAutoDetectExistingAccount
   allowCredentialCreation?: boolean
   protectionBypassExecution?: ProtectionBypassExecution

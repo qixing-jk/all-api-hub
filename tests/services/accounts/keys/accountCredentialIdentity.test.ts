@@ -4,21 +4,25 @@ import {
   isProviderConfirmedAccountCredential,
   resolveAccountCredentialIdentity,
 } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 
 describe("account credential identity evidence", () => {
   it("compares the API key in paired Novita credentials and never treats the console token as an inference key", () => {
     expect(
       resolveAccountCredentialIdentity({
-        siteType: "novita",
-        accountCredential:
+        accountCredential: getAccountKeyAuthenticationSecret(
           'novita-credentials:{"apiKey":"sk_daily","consoleToken":"console-token"}',
+          "novita",
+        ),
         linkedSecret: "sk_daily",
       }),
     ).toEqual({ status: "confirmed", source: "linked-secret" })
     expect(
       resolveAccountCredentialIdentity({
-        siteType: "novita",
-        accountCredential: "novita-console:console-token",
+        accountCredential: getAccountKeyAuthenticationSecret(
+          "novita-console:console-token",
+          "novita",
+        ),
         linkedSecret: "console-token",
       }),
     ).toEqual({ status: "unknown", source: "none" })

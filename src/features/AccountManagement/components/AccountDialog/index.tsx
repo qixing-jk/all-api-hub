@@ -394,6 +394,8 @@ export default function AccountDialog({
     isAccessTokenRecoveryError(state.detectionError) ||
     siteOnboarding?.accessTokenVerificationGuide?.copy ===
       ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Novita ||
+    siteOnboarding?.accessTokenVerificationGuide?.copy ===
+      ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.TeamRouter ||
     Boolean(tokenRecoveryReason)
   const recoveryContinuation = useAccountDialogRecoveryHandoff({
     enabled: isOpen && isExtensionPopup(),
@@ -786,6 +788,7 @@ export default function AccountDialog({
                 accessTokenFeedback={tokenFeedback}
                 accessTokenFeedbackVariant={tokenFeedbackVariant}
                 accessTokenContinuation={accessTokenContinuation}
+                onPrepareAccessTokenInput={focusAccessToken}
                 cookieRecoveryContinuation={cookieRecoveryContinuation}
                 sub2apiSessionContinuation={sub2apiSessionContinuation}
                 credentialVerification={credentialVerification}

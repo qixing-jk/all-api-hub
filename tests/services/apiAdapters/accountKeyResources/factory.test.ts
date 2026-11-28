@@ -1570,3 +1570,70 @@ it.each([false, true])(
     else expect((await result).createdSecret?.secret).toBe(createdSecret.secret)
   },
 )
+
+it("projects declared credential masks for every native inventory and mutation result", async () => {
+  const base = createDefinition()
+  const definition = createDefinition({
+    toListFacts: (...args) => ({
+      ...base.toListFacts(...args),
+      credentialMaskedKey: "…example",
+    }),
+    toDetailFacts: (...args) => ({
+      ...base.toDetailFacts(...args),
+      credentialMaskedKey: "…example",
+    }),
+  })
+  const session = await defineAccountKeyResourceCapability(definition).open({
+    ...OPEN_INPUT,
+    request: {
+      ...OPEN_INPUT.request,
+      auth: { ...OPEN_INPUT.request.auth, accessToken: "sk-example" },
+    },
+  })
+  const collection = await session.openCollection(SCOPE.scopeKey)
+  const listed = (await collection.list()).items[0]!
+  const detail = await collection.get(listed.ref)
+  const created = await (
+    await session.openCreateEditor(SCOPE.scopeKey)
+  ).submit({ name: "Created" })
+  const updated = await (
+    await collection.openEditEditor(listed.ref)
+  ).submit({ name: "Updated" })
+  for (const facts of [listed, detail, created.facts, updated.facts]) {
+    expect(facts?.accountCredentialIdentity).toEqual({
+      status: "possible",
+      source: "masked-key",
+    })
+    expect(facts?.runtimeSecret).toBeUndefined()
+    expect(facts).not.toHaveProperty("credentialMaskedKey")
+  }
+})
+
+it.each([
+  undefined,
+  { status: "unknown", source: "none" } as const,
+  { status: "confirmed", source: "provider" } as const,
+  { status: "mismatch", source: "provider" } as const,
+])(
+  "preserves identity %j when the display label is not credential evidence",
+  async (identity) => {
+    const base = createDefinition()
+    const definition = createDefinition({
+      toListFacts: (...args) => ({
+        ...base.toListFacts(...args),
+        accountCredentialIdentity: identity,
+      }),
+    })
+    const session = await defineAccountKeyResourceCapability(definition).open({
+      ...OPEN_INPUT,
+      request: {
+        ...OPEN_INPUT.request,
+        auth: { ...OPEN_INPUT.request.auth, accessToken: "sk-example" },
+      },
+    })
+    const collection = await session.openCollection(SCOPE.scopeKey)
+    expect(
+      (await collection.list()).items[0]?.accountCredentialIdentity,
+    ).toEqual(identity)
+  },
+)

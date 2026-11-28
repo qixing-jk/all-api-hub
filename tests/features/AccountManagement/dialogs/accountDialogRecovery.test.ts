@@ -13,6 +13,7 @@ import {
   receiveAccountDialogRecovery,
 } from "~/features/AccountManagement/dialogs/accountDialogRecovery"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import { ACCOUNT_DIALOG_RECOVERY_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { AuthTypeEnum } from "~/types"
 import { setSessionStorageValues } from "~/utils/browser/storage"
@@ -80,6 +81,16 @@ const recoveryState = (siteType: AccountSiteType = SITE_TYPES.NEW_API) => ({
 })
 
 describe("account dialog recovery handoff", () => {
+  it("rejects an API key continuation if the site's key page is unavailable", async () => {
+    await expect(
+      prepareAccountDialogRecovery({
+        ...recoveryState(SITE_TYPES.CUBENCE),
+        url: "https://cubence.com",
+        recoveryAction: "access-token-site",
+      }),
+    ).rejects.toThrow("Invalid account recovery draft")
+  })
+
   it("rejects a Sub2API login handoff for an unsupported account type", async () => {
     await expect(
       prepareAccountDialogRecovery({
@@ -250,6 +261,43 @@ describe("account dialog recovery handoff", () => {
     ).rejects.toThrow("Invalid account recovery draft")
     expect(sessionValues.size).toBe(0)
   })
+  it.each([true, false])(
+    "preserves both TeamoRouter credentials when opening its key page through a persistent view (sidebar: %s)",
+    async (sidebar) => {
+      supportsSidePanel.mockReturnValue(sidebar)
+      const original = recoveryState(SITE_TYPES.TEAMO_ROUTER)
+      original.url = "https://teamorouter.com"
+      original.draft.accessToken =
+        'teamorouter-credentials:{"apiKey":"sk-teamo-draft","consoleToken":"console-session"}'
+      const prepared = await prepareAccountDialogRecovery(original)
+      await expect(
+        openAccountDialogRecovery(prepared, {
+          recoveryAction: "access-token-site",
+          state: original,
+        }),
+      ).resolves.toBe(sidebar ? "sidepanel" : "tab")
+      const accept = vi.fn(() => true)
+      await expect(
+        receiveAccountDialogRecovery(
+          prepared.id,
+          accept,
+          sidebar ? activeTab.windowId : undefined,
+        ),
+      ).resolves.toBe(true)
+      expect(accept).toHaveBeenCalledWith({
+        ...original,
+        recoveryAction: "access-token-site",
+      })
+    },
+  )
+  it("does not grant New API token creation to TeamoRouter when handing off its draft", async () => {
+    await expect(
+      prepareAccountDialogRecovery({
+        ...recoveryState(SITE_TYPES.TEAMO_ROUTER),
+        recoveryAction: "new-api-token-create",
+      }),
+    ).rejects.toThrow("Invalid account recovery draft")
+  })
   it("retains an explicit API-key method before any credential is pasted", async () => {
     const original = recoveryState(SITE_TYPES.NOVITA)
     const state = {
@@ -258,7 +306,7 @@ describe("account dialog recovery handoff", () => {
       draft: {
         ...original.draft,
         accessToken: "",
-        novitaCredentialMode: "api-key" as const,
+        novitaCredentialMode: CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey,
       },
     }
     const prepared = await prepareAccountDialogRecovery(state)
@@ -267,7 +315,7 @@ describe("account dialog recovery handoff", () => {
     expect(accept).toHaveBeenCalledWith(
       expect.objectContaining({
         draft: expect.objectContaining({
-          novitaCredentialMode: "api-key",
+          novitaCredentialMode: CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey,
           accessToken: "",
         }),
       }),

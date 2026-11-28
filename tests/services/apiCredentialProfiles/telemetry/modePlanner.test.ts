@@ -78,6 +78,35 @@ describe("api credential telemetry mode planner", () => {
     ).toEqual([API_CREDENTIAL_TELEMETRY_MODES.OpenCodeGoUsage])
   })
 
+  it.each([
+    "https://teamorouter.com",
+    "https://teamorouter.cn/v1",
+    "https://api.teamorouter.com/v1",
+  ])("uses native TeamoRouter telemetry for %s", (url) => {
+    expect(resolveTelemetryModes(profile(url), autoConfig)).toEqual([
+      API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage,
+    ])
+  })
+
+  it("preserves explicit modes and does not match lookalike TeamoRouter hosts", () => {
+    expect(
+      resolveTelemetryModes(profile("https://api.teamorouter.com"), {
+        mode: API_CREDENTIAL_TELEMETRY_MODES.Disabled,
+      }),
+    ).toEqual([])
+    expect(
+      resolveTelemetryModes(profile("https://api.teamorouter.com"), {
+        mode: API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint,
+      }),
+    ).toEqual([API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint])
+    expect(
+      resolveTelemetryModes(
+        profile("https://teamorouter.com.example.com"),
+        autoConfig,
+      ),
+    ).not.toContain(API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage)
+  })
+
   it("recognizes the Kimi API host before compatibility fallbacks", () => {
     expect(
       resolveTelemetryModes(profile("https://api.kimi.com/coding"), autoConfig),

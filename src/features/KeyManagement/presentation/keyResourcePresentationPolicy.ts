@@ -14,6 +14,7 @@ import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions/regi
 import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { REQUESTY_KEY_FIELDS } from "~/services/apiAdapters/requesty/keys/keyResourceFields"
+import { TEAMO_ROUTER_KEY_FIELDS } from "~/services/apiAdapters/teamorouter/keyEditor"
 
 import { nanoGptKeyFieldLabels } from "./nanoGptKeyResourceFieldPolicy"
 
@@ -180,6 +181,18 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
   },
   [families.SharedChat]: generic,
+  [families.TeamRouter]: {
+    // Name-only creation, and the console's own "revoke" wording because the
+    // record survives the action instead of being deleted.
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
+    factLabels: {
+      [TEAMO_ROUTER_KEY_FIELDS.OwnerEmail]: (t) =>
+        t("keyManagement:keyDetails.owner"),
+      [TEAMO_ROUTER_KEY_FIELDS.RequestCount]: (t) =>
+        t("keyManagement:keyDetails.requestCount"),
+    },
+  },
   [families.Novita]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.Novita,

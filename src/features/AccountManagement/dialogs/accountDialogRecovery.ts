@@ -14,6 +14,11 @@ import {
 } from "~/services/accountCredentialRecovery/policy"
 import { normalizeAccountLogin } from "~/services/accountLogin/configCodec"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import {
+  getStaticAccountSiteRouteUrl,
+  SITE_ROUTE_KINDS,
+} from "~/services/accounts/utils/siteRouteResolver"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import { supportsNewApiTokenSetup } from "~/services/apiService/newApiFamily/accessTokens/validation"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import {
@@ -142,6 +147,14 @@ function normalizeRecoveryState(
       !draft.userId.trim())
   )
     return null
+  if (
+    recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.AccessTokenSite &&
+    !getStaticAccountSiteRouteUrl(
+      { baseUrl: state.url, siteType: draft.siteType },
+      SITE_ROUTE_KINDS.AccessToken,
+    )
+  )
+    return null
   if (typeof rawDraft.siteNameEdited === "boolean") {
     draft.siteNameEdited = rawDraft.siteNameEdited
   }
@@ -158,8 +171,9 @@ function normalizeRecoveryState(
   )
     return null
   if (
-    rawDraft.novitaCredentialMode === "console" ||
-    rawDraft.novitaCredentialMode === "api-key"
+    rawDraft.novitaCredentialMode ===
+      CONSOLE_API_KEY_CREDENTIAL_MODES.Console ||
+    rawDraft.novitaCredentialMode === CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey
   ) {
     draft.novitaCredentialMode = rawDraft.novitaCredentialMode
   }
@@ -232,7 +246,8 @@ export async function openAccountDialogRecovery(
     ...state,
     recoveryAction:
       recoveryAction ??
-      (isNewApiTokenRecoveryAction(state.recoveryAction)
+      (isNewApiTokenRecoveryAction(state.recoveryAction) ||
+      state.recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.AccessTokenSite
         ? undefined
         : state.recoveryAction),
   })

@@ -58,6 +58,13 @@
       "openProfile": "Abrir perfil de la cuenta",
       "openProfileFailed": "No se pudo abrir la página. Abre Perfil → System token en el sitio, completa la verificación y vuelve aquí para pegarlo."
     },
+    "teamorouter": {
+      "generateStep": "Inicia sesión en TeamoRouter, abre Dashboard → API Keys, elige Create key y ponle un nombre.",
+      "openPage": "Abrir API Keys",
+      "openPageFailed": "No se pudo abrir la página API Keys. Abre el panel de TeamoRouter manualmente.",
+      "pasteStep": "Copia la clave que se muestra una sola vez en el diálogo de creación (empieza con sk-teamo-) y pégala aquí.",
+      "title": "Método de credencial"
+    },
     "title": "Ingresa un Access Token manualmente",
     "vercel": {
       "generateStep": "Abre la página de tokens de tu cuenta de Vercel, crea un token para el equipo propietario de AI Gateway y completa la verificación por correo que pida Vercel. Copia el token de inmediato, porque solo se muestra una vez.",
@@ -366,6 +373,9 @@
     "tagsSelectedCount_one": "{{count}} etiqueta seleccionada",
     "tagsSelectedCount_many": "{{count}} etiquetas seleccionadas",
     "tagsSelectedCount_other": "{{count}} etiquetas seleccionadas",
+    "teamoRouterApiKey": "Clave de API de TeamoRouter",
+    "teamoRouterApiKeyGuidance": "Crea una clave en la página API Keys de TeamoRouter y pega el secreto que se muestra una sola vez. Puedes usar una API Key o un token de consola, o guardar ambos por separado. Las sesiones de consola vencen.",
+    "teamoRouterApiKeyGuidanceTitle": "Usa una clave de API de TeamoRouter",
     "userId": "ID de usuario",
     "username": "Nombre de usuario",
     "validRateError": "Ingresa un tipo de cambio válido, mayor que 0",
@@ -571,6 +581,18 @@
     "recentTabSites": "Elegir entre las pestañas activas recientemente",
     "siteUrl": "URL del sitio",
     "useCurrent": "Usar sitio actual"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Permite administrar la cuenta y llamar a modelos. Se prefiere para las solicitudes de la cuenta. Si falla la autenticación, la lectura de datos puede continuar con una credencial válida de la consola de la misma cuenta. Actualiza la API Key rechazada.",
+    "console": "Token de consola",
+    "consoleScope": "Administra la cuenta con tu sesión del sitio web. Esta sesión vence; volver a obtenerla conserva tu API Key.",
+    "consoleVerified": "Token de consola verificado para {{account}}.",
+    "credentialFieldMismatch": "Ingresa una clave que empiece por sk-teamo- en API Key y el token de inicio de sesión del sitio en Token de consola.",
+    "detectSession": "Obtener credencial de consola",
+    "hideConsoleToken": "Ocultar token de consola",
+    "openKeys": "Abrir API Keys de TeamoRouter",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Mostrar token de consola"
   },
   "title": {
     "add": "Agregar cuenta",

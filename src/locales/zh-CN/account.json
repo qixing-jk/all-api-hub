@@ -240,6 +240,7 @@
     "httpError": "HTTP {{statusCode}}: {{message}}",
     "networkFailed": "网络连接失败",
     "normal": "账号状态正常",
+    "teamoRouterApiKeyFallback": "API Key 认证失败，已使用控制台凭据更新账号数据；请更新 API Key。",
     "tempWindowDisabled": "自动刷新遇到网站验证，但当前不允许自动任务打开临时页面。请前往“设置 > 数据刷新”开启",
     "tempWindowPermissionRequired": "Firefox 需要 Cookies、Web Request 和 Web Request Blocking 权限才能完成网站验证。请前往“设置 > 权限管理”授予",
     "unknown": "未知",

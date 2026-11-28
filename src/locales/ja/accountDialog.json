@@ -58,6 +58,13 @@
       "openProfile": "プロフィールを開く",
       "openProfileFailed": "ページを開けませんでした。サイトのプロフィール → System token で認証を完了し、ここに戻って貼り付けてください。"
     },
+    "teamorouter": {
+      "generateStep": "TeamoRouter にサインインし、「Dashboard → API Keys」を開いて Create key を選び、名前を付けます。",
+      "openPage": "API Keys を開く",
+      "openPageFailed": "API Keys ページを開けませんでした。TeamoRouter のダッシュボードを手動で開いてください。",
+      "pasteStep": "作成ダイアログに一度だけ表示されるキー（sk-teamo- で始まります）をコピーして、ここに貼り付けます。",
+      "title": "認証情報の方法"
+    },
     "title": "Access Token を手動で入力",
     "vercel": {
       "generateStep": "Vercel アカウントのトークンページを開き、AI Gateway を所有するチームのトークンを作成し、Vercel が求めるメール確認を完了してください。トークンは一度しか表示されないため、すぐにコピーしてください。",
@@ -364,6 +371,9 @@
     "tagsRenameSave": "保存",
     "tagsSearchPlaceholder": "タグを検索...",
     "tagsSelectedCount_other": "{{count}} 個のタグを選択中",
+    "teamoRouterApiKey": "TeamoRouter API キー",
+    "teamoRouterApiKeyGuidance": "TeamoRouter の API Keys ページでキーを作成し、一度だけ表示されるキーを貼り付けてください。API Key またはコンソールトークンを単独で使用することも、両方を別々に保存することもできます。コンソールのログインセッションには有効期限があります。",
+    "teamoRouterApiKeyGuidanceTitle": "TeamoRouter API キーを使用",
     "userId": "ユーザー ID",
     "username": "ユーザー名",
     "validRateError": "0 より大きい有効な為替レートを入力してください",
@@ -569,6 +579,18 @@
     "recentTabSites": "最近アクティブだったタブから選択",
     "siteUrl": "サイト URL",
     "useCurrent": "現在のサイトを使用"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "アカウント管理とモデル呼び出しに対応し、アカウントへのリクエストで優先的に使用されます。認証に失敗した場合、同じアカウントの有効なコンソール認証情報でデータの読み取りを続行できます。無効な API Key は更新してください。",
+    "console": "コンソールトークン",
+    "consoleScope": "サイトのログインセッションでアカウントを管理します。セッションには有効期限があります。再取得しても入力済みの API Key は保持されます。",
+    "consoleVerified": "{{account}} のコンソールトークンを確認しました。",
+    "credentialFieldMismatch": "API Key 欄には sk-teamo- で始まるキーを、コンソールトークン欄にはサイトのログイントークンを入力してください。",
+    "detectSession": "コンソール認証情報を取得",
+    "hideConsoleToken": "コンソールトークンを非表示",
+    "openKeys": "TeamoRouter の API Keys を開く",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "コンソールトークンを表示"
   },
   "title": {
     "add": "アカウントを追加",

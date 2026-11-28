@@ -318,6 +318,13 @@ export function buildDevSiteFinancialScenarios(
             position("timed", "3.76", { labelKey: BALANCE_LABEL_KEYS.Timed }),
           ]
           break
+        case SITE_TYPES.TEAMO_ROUTER:
+          positions = [
+            position("available_balance", "10"),
+            position("total_balance", "12.5", { role: BALANCE_ROLES.Ledger }),
+            position("frozen_balance", "2.5", { role: BALANCE_ROLES.Reserved }),
+          ]
+          break
         case SITE_TYPES.NOVITA:
           positions = [
             position("available", "12.3", { nature: BALANCE_NATURES.Mixed }),

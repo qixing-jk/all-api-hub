@@ -72,6 +72,7 @@ const budgets = {
   [SITE_TYPES.VERCEL_AI_GATEWAY]: fallback,
   [SITE_TYPES.NANOGPT]: fallback,
   [SITE_TYPES.NOVITA]: fallback,
+  [SITE_TYPES.TEAMO_ROUTER]: fallback,
   [SITE_TYPES.UNKNOWN]: fallback,
 } satisfies Record<SiteType, SiteRequestBudget>
 

@@ -157,6 +157,9 @@ function getTelemetrySourceLabel(
   if (source === API_CREDENTIAL_TELEMETRY_SOURCES.OpenCodeGoUsage) {
     return t("apiCredentialProfiles:telemetry.source.openCodeGoUsage")
   }
+  if (source === API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage) {
+    return t("apiCredentialProfiles:telemetry.source.teamorouterUsage")
+  }
   if (source === API_CREDENTIAL_TELEMETRY_SOURCES.OpenAiBilling) {
     return t("apiCredentialProfiles:telemetry.source.openaiBilling")
   }

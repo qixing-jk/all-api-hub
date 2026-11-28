@@ -122,6 +122,7 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 - **NewAPI Token**：适合兼容 New API 的 token 用量查询。
 - **OpenAI Billing**：适合标准 OpenAI Billing 查询。
 - **Sub2API**：适合 Sub2API 风格接口。
+- **TeamoRouter 余额与用量**：读取账户可用余额，以及当前 API Key 按本地时区统计的今日费用、请求数和 Tokens。TeamoRouter 官方域名也支持自动识别；不需要登录控制台。
 - **自定义只读查询**：适合站点有自定义只读查询接口。
 - `禁用`：不查询余额与用量，只保留凭证本身。
 

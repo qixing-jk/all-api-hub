@@ -195,6 +195,15 @@
       "embedding": "Nhúng",
       "reranker": "Xếp hạng lại"
     },
+    "officialPrices": {
+      "cacheRead": "Giá đọc bộ nhớ đệm chính thức",
+      "cacheWrite": "Giá ghi bộ nhớ đệm chính thức",
+      "cacheWrite1h": "Giá ghi bộ nhớ đệm một giờ chính thức",
+      "image": "Giá hình ảnh chính thức",
+      "imageInput": "Giá đầu vào hình ảnh chính thức",
+      "input": "Giá đầu vào chính thức",
+      "output": "Giá đầu ra chính thức"
+    },
     "openRouter": {
       "architecture": {
         "instructType": "Định dạng hướng dẫn",
@@ -301,6 +310,7 @@
     "providerAvailable": "Có sẵn trên trang",
     "providerReferenceCatalog": "Danh mục đầy đủ của trang web",
     "releaseDate": "Ngày phát hành",
+    "routingSuppliers": "Nhà cung cấp thượng nguồn",
     "sections": {
       "specifications": "Thông số kỹ thuật"
     },

@@ -1,10 +1,8 @@
-import type { SiteType } from "~/constants/siteType"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   compareCredentialSecret,
   KEY_CREDENTIAL_SECRET_MATCHES,
 } from "~/services/accountTokens/credentialSecretMatch"
-import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 
 import {
   ACCOUNT_CREDENTIAL_EVIDENCE_SOURCES,
@@ -29,7 +27,6 @@ export function resolveAccountCredentialIdentity({
   accountCredential,
   linkedSecret,
   maskedKey,
-  siteType,
 }: {
   provider?: AccountCredentialIdentity
   resourceIdentity?: { resourceId: string; credentialResourceId: string | null }
@@ -37,14 +34,8 @@ export function resolveAccountCredentialIdentity({
   /** Only a confirmed resource/profile association may supply this plaintext. */
   linkedSecret?: string
   maskedKey?: string
-  siteType?: SiteType
 }): AccountCredentialIdentity {
-  const resolveKeyCredential = siteType
-    ? getSiteTypeCapabilities(siteType).account?.persistence
-        ?.getKeyAuthenticationSecret
-    : undefined
-  if (resolveKeyCredential)
-    accountCredential = resolveKeyCredential(accountCredential)
+  accountCredential = accountCredential?.trim()
   const statuses = ACCOUNT_CREDENTIAL_IDENTITY_STATUSES
   const sources = ACCOUNT_CREDENTIAL_EVIDENCE_SOURCES
   if (

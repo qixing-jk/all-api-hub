@@ -21,6 +21,16 @@ If auto detection asks for an access token, the extension keeps the detected acc
 - **Other sites**. In the toolbar popup, choose **Continue in side panel**, or **Continue in full page** if the side panel is unavailable. Then open the site, copy the token, and return to the form to paste it.
 :::
 
+<a id="console-api-key-pair"></a>
+### Console credentials and API keys
+
+TeamoRouter and Novita account forms provide separate **Console credential** and **API Key** fields. You can supply either one or keep both. Acquiring a console credential preserves the API key already entered, and detecting the same account again does not require creating another key. When adding an account or changing credentials, the extension verifies each supplied credential and checks that both belong to the same account. Ordinary edits, such as changing the name, do not require revalidation while the site address, account identity and credentials remain unchanged.
+
+- **TeamoRouter** prefers the API key. If an account read rejects it with 401, the extension checks the console credential's account identity before attempting to recover the read. A recovered refresh shows a credential warning while keeping the retrieved data available.
+- **Novita** prefers the console credential for account reads and can try the saved API key after a 401 response. Creating, renaming and deleting keys still require a console credential; API keys support account reads and model/IP policy operations.
+
+Read recovery does not make an invalid credential pass individual verification or automatically retry writes with another credential. If the console credential expires, sign in to the site and acquire it again. A valid API key can continue serving the operations it supports. See [Key Management](./key-management.md) for current-credential indicators and the rules for revealing and copying keys.
+
 <a id="manual-addition"></a>
 ## 2. Manual Addition
 

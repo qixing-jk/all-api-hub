@@ -140,6 +140,13 @@ export function AccessTokenVerificationGuide({
       openPage: t("accessTokenVerification.novita.openPage"),
       openPageFailed: t("accessTokenVerification.novita.openPageFailed"),
     },
+    [GUIDE_COPIES.TeamRouter]: {
+      title: t("accessTokenVerification.teamorouter.title"),
+      pasteStep: t("accessTokenVerification.teamorouter.pasteStep"),
+      generateStep: t("accessTokenVerification.teamorouter.generateStep"),
+      openPage: t("accessTokenVerification.teamorouter.openPage"),
+      openPageFailed: t("accessTokenVerification.teamorouter.openPageFailed"),
+    },
   } satisfies Record<
     AccountSiteAccessTokenVerificationGuide["copy"],
     {

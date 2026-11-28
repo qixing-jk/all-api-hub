@@ -22,7 +22,10 @@ import AccountForm, {
 } from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
 import { ACCOUNT_FORM_MOBILE_DEFAULT_OPEN } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { getAccountDialogSitePolicy } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
-import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
+import {
+  ACCOUNT_CREDENTIAL_OPERATIONS,
+  createEmptyAccountDialogDraft,
+} from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import enAccountDialog from "~/locales/en/accountDialog.json"
@@ -92,6 +95,112 @@ vi.mock("~/utils/navigation", async (importOriginal) => ({
 const { openSettingsTabInNewTab } = await import("~/utils/navigation")
 
 describe("AccountDialog AccountForm", () => {
+  it.each([
+    [
+      SITE_TYPES.TEAMO_ROUTER,
+      "https://teamorouter.com",
+      "teamoRouterCredentials",
+    ],
+    [SITE_TYPES.NOVITA, "https://novita.ai", "novitaCredentials"],
+  ] as const)(
+    "focuses manual API key entry before opening %s key management",
+    async (siteType, siteUrl, labels) => {
+      const user = userEvent.setup()
+      const props = createProps()
+      props.draft.siteType = siteType
+      props.siteUrl = siteUrl
+      render(
+        <AccountForm
+          {...withSitePolicy(props)}
+          novitaCredentialActions={
+            siteType === SITE_TYPES.NOVITA
+              ? {
+                  onAcquireConsole: vi.fn(),
+                  onVerify: vi.fn(),
+                  isVerifying: false,
+                }
+              : undefined
+          }
+        />,
+      )
+      const input = await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: `accountDialog:${labels}.openKeys`,
+        }),
+      )
+      expect(input).toHaveFocus()
+    },
+  )
+
+  it("preserves the TeamoRouter console token when completing compact API key entry", async () => {
+    const props = createProps()
+    props.compact = true
+    props.siteUrl = "https://teamorouter.com"
+    props.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    props.draft.accessToken =
+      'teamorouter-credentials:{"apiKey":"sk-teamo-daily","consoleToken":"console-session"}'
+    props.onCompleteCompactToken = vi.fn()
+    render(<AccountForm {...withSitePolicy(props)} />)
+    fireEvent.keyDown(
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
+      { key: "Enter" },
+    )
+    expect(props.onCompleteCompactToken).toHaveBeenCalledWith(
+      props.draft.accessToken,
+      true,
+    )
+  })
+  it.each([false, true])(
+    "shows TeamoRouter credentials separately and preserves the companion when editing (compact: %s)",
+    async (compact) => {
+      const props = createProps()
+      props.compact = compact
+      props.siteUrl = "https://teamorouter.cn"
+      props.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+      props.draft.accessToken =
+        'teamorouter-credentials:{"apiKey":"sk-teamo-daily","consoleToken":"console-session"}'
+      const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+      const consoleInput = await screen.findByLabelText(
+        "accountDialog:teamoRouterCredentials.console",
+      )
+      const apiKeyInput = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      expect(consoleInput).toHaveValue("console-session")
+      expect(apiKeyInput).toHaveValue("sk-teamo-daily")
+      expect(consoleInput).not.toBeRequired()
+      expect(apiKeyInput).not.toBeRequired()
+
+      fireEvent.change(apiKeyInput, { target: { value: "" } })
+      const consoleOnly = vi.mocked(props.onAccessTokenChange).mock
+        .lastCall?.[0]
+      expect(consoleOnly).toBeTruthy()
+      props.draft.accessToken = consoleOnly!
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      expect(consoleInput).toHaveValue("console-session")
+      expect(consoleInput).toBeRequired()
+      expect(apiKeyInput).toHaveValue("")
+      expect(apiKeyInput).not.toBeRequired()
+
+      fireEvent.change(apiKeyInput, { target: { value: "sk-teamo-new" } })
+      props.draft.accessToken = vi.mocked(
+        props.onAccessTokenChange,
+      ).mock.lastCall![0]
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      fireEvent.change(consoleInput, { target: { value: "" } })
+      props.draft.accessToken = vi.mocked(
+        props.onAccessTokenChange,
+      ).mock.lastCall![0]
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      expect(consoleInput).toHaveValue("")
+      expect(apiKeyInput).toHaveValue("sk-teamo-new")
+      expect(apiKeyInput).toBeRequired()
+      expect(consoleInput).not.toBeRequired()
+    },
+  )
   it.each([
     [
       "https://xingya.site",
@@ -499,7 +608,7 @@ describe("AccountDialog AccountForm", () => {
           onAcquireConsole: vi.fn(),
           onVerify: vi.fn(),
           isVerifying: false,
-          operation: "console",
+          operation: ACCOUNT_CREDENTIAL_OPERATIONS.Console,
           verification: { status: "success", accountLabel: "user@example.com" },
         }}
       />,
@@ -541,7 +650,7 @@ describe("AccountDialog AccountForm", () => {
       onAcquireConsole: vi.fn(),
       onVerify: vi.fn(),
       isVerifying: true,
-      operation: "console" as const,
+      operation: ACCOUNT_CREDENTIAL_OPERATIONS.Console,
     }
     const { rerender } = render(
       <AccountForm
@@ -674,7 +783,7 @@ describe("AccountDialog AccountForm", () => {
     const props = createProps()
     props.draft.siteType = SITE_TYPES.NOVITA
     props.draft.accessToken = ""
-    props.draft.novitaCredentialMode = "api-key"
+    props.draft.novitaCredentialMode = ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
     props.siteUrl = "https://novita.ai"
     const onAcquireConsole = vi.fn()
     const onVerify = vi.fn()
