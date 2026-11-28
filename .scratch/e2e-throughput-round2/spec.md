@@ -2,8 +2,8 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `5721880e19ea24ffd13ed37e9a743c42388fa4a7`.
-Refreshed iteration baseline: `d79983b41b`, incorporating main `eb37ae12e3`.
+Tested E2E implementation: `88c3968602524b363e642ae4abfa7c9289ca9e43`.
+Refreshed iteration baseline: `1eabb03be7`, incorporating main `c5ad3f9b25`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -17,7 +17,8 @@ comparisons remains available; this request does not ask for another PR yet.
 
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
-account-session, needle-settings, check-in feedback and text-size cases, opt-in review screenshots, a two-file
+account-session, needle-settings, check-in feedback, text-size, native-balance
+and account-editor-outline cases, opt-in review screenshots, a two-file
 financial suite, eight smoke shards and correct collecting-spec attribution for
 helper-defined tests' duration weights. Shared browser fixtures also serve local
 announcement/LDOH responses, and AIMLAPI screenshots use per-test output paths.
@@ -32,20 +33,21 @@ changes beyond those merged from main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Latest [E2E run 46177929915](https://github.com/qixing-jk/all-api-hub/actions/runs/46177929915)
-completes successfully in **12m22s**, with all 1,030 expected identities accounted
-for: 1,022 first-attempt passes, seven unchanged skips and one existing product
-tour case that passes only on retry. There are no fixture startup retries.
+Latest [E2E run 46180858089](https://github.com/qixing-jk/all-api-hub/actions/runs/46180858089)
+completes successfully in **10m57s**, with all 1,030 expected identities accounted
+for: 1,022 first-attempt passes, seven unchanged skips and one native financial
+state-fixture case that passes only on retry. There are no fixture startup retries.
 Firefox 21, DNR 6, bookmarks 3 and isolated performance 2 also pass once. The
-workflow is **not clean performance acceptance** because of the tour retry.
-Its original case passes 12 local repetitions without retries; the failure
-remains unresolved. The repaired helper paths all pass remotely, and 54 local
-repetitions of the two affected complete files pass without retries. Same-build
-local comparison reduces the eight-case command from 85.62 to 62.12s and Octopus
-cumulative work from 256.95 to 131.72s. Historical hosted comparison observes
-Octopus span 144.45 to 99.91s and key management 148.44 to 86.14s, but changed
-main code, duration profiles, allocation and runners prevent causal attribution
-of whole-workflow improvement. See fifth acceptance for evidence and limits.
+workflow is **not clean performance acceptance** because of this retry. Both
+newly parallel files pass once remotely and 51/51 in three local repetitions
+without test/fixture retries. Same-build local wall time falls from 90.80 to
+33.54s for native balances and 62.78 to 24.83s for account editor outline.
+Cumulative work rises locally, so the measured benefit is feedback latency.
+Hosted spans are 82.455s and 46.271s, versus historical 284.100s and 218.723s.
+Changed main code, duration profiles, allocation and runners prevent attributing
+the whole-workflow 85s reduction or 376 fewer job seconds solely to scheduling.
+The prior tour case passes once this run; its intermittent cause remains open.
+See sixth acceptance for evidence and stability limits.
 The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
 it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
 assertions, then passed 20/20 repeats, the full controls file and final CI.
@@ -64,7 +66,8 @@ commit/push gates pass.
 | Refreshed baseline `1b087233ae`, run 46165273223 | 11m01s | 80.35 min | 1 / 0 |
 | Needle scheduling/local feeds `a53a899c18`, run 46166343749 | 9m59s | 70.45 min | 0 / 0 |
 | Feedback scheduling/motion sampling `5f01d36f73`, run 46170567976 | 14m24s | 81.95 min | 0 / 0 |
-| Absent/transient-control waits `5721880e19`, run 46177929915 | **12m22s** | **81.60 min** | **1 / 0** |
+| Absent/transient-control waits `5721880e19`, run 46177929915 | 12m22s | 81.60 min | 1 / 0 |
+| Native balance/editor scheduling `88c3968602`, run 46180858089 | **10m57s** | **75.33 min** | **1 / 0** |
 
 The third investigation latency was 62s lower than its refreshed baseline (-9.4%), with 594 fewer
 aggregate executed job seconds (-12.3%). Needle-settings span falls 255.10 to
@@ -74,21 +77,23 @@ fixture regression cases. These are observed comparisons, not a controlled
 causal estimate or billed-minute accounting. The original merged-main runs have
 fewer cases than the refreshed baseline and remain historical evidence only.
 
-Review recommendation: retain the small helper repairs on matched local timing
-and passing hosted affected cases, alongside the earlier measured scheduling,
+Review recommendation: retain the small helper repairs and guarded scheduling
+on matched local timing and passing hosted affected cases, alongside the earlier measured scheduling,
 opt-in screenshots and reproducible motion-sampler repair. A clean whole-CI
 speed and runner-cost improvement remains unproven for this latest iteration.
 Historical density loading stalls, Windows launch timeouts, Firefox RDP
-disconnects, the isolated AIMLAPI 20s wait and the product-tour transition wait
+disconnects, the isolated AIMLAPI 20s wait, the product-tour transition wait
+and the financial state-fixture creation wait
 remain unresolved. This branch
 fixes the reproduced form-popover wait, feed-isolation gap and animation
 sampling race. No task-owned production changes, test-deadline increases or
 retry-policy changes. Raw evidence remains under `artifacts/further/`,
-`artifacts/next/`, `artifacts/third/`, `artifacts/fourth/` and `artifacts/fifth/`; preserve it through
+`artifacts/next/`, `artifacts/third/`, `artifacts/fourth/`, `artifacts/fifth/`
+and `artifacts/sixth/`; preserve it through
 review. No new PR has been requested or opened.
 
 The latest investigation and acceptance limits are recorded under
-"Fifth investigation" and "Fifth investigation acceptance" below.
+"Sixth investigation" and "Sixth investigation acceptance" below.
 
 ## Initial retained changes and acceptance
 
@@ -903,3 +908,64 @@ combined repetitions and fresh CLI inventory through review. Existing TDD seams
 remain unchanged; scheduling uses the original behavior tests as the oracle and
 the measured baseline as its performance check. Repeated and hosted acceptance
 are recorded below when complete.
+
+## Sixth investigation acceptance
+
+[Run 46180858089](https://github.com/qixing-jk/all-api-hub/actions/runs/46180858089)
+completes successfully on implementation `88c3968602`: 657s wall and 4,520
+executed job seconds. All eight JSON reports match the fresh actual CLI exactly:
+1,030 identities, no missing/extra/duplicate tests, seven unchanged skipped
+identities, 1,022 first-attempt passes and one flaky outcome. No fixture startup
+retries. Firefox 21, DNR six, bookmarks three and isolated performance two pass
+once, with one actual worker in the performance report. Compile, Knip, scoped
+ESLint and commit/push hooks pass.
+
+| Outcome | Automated evidence | Result |
+| --- | --- | --- |
+| Schedule native-balance batches independently | Full same-build before/after CLI, three combined repetitions, complete hosted file | Local 90.80 to 33.54s; all eight hosted cases pass once, span 82.455s versus historical 284.100s. |
+| Schedule account-editor scenarios independently | Same comparison and repetitions, complete hosted file | Local 62.78 to 24.83s; all nine hosted cases pass once, span 46.271s versus historical 218.723s. |
+| Preserve behavior, coverage and capture paths | TypeScript AST statement comparison, actual CLI identity comparison, original assertions | Only two scheduling statements differ; original 17 cases and all 1,030 smoke identities remain. No product or fixture changes. |
+| Preserve reusable-profile execution | Actual CLI with a task-owned profile and explicit four-worker override | Two representative cases pass in 17.00s with one actual worker and no retries. |
+| Avoid introducing repeated failures in affected files | Full two files repeated three times | 51/51 in 147.68s, zero test/fixture retries; both files also pass once hosted. |
+| Whole-workflow stability | Complete reports plus targeted reproduction of the new failed observation | One state-fixture case retries; clean performance acceptance remains unmet. |
+
+Whole-workflow wall time is 85s lower than the prior 742s (-11.5%); aggregate
+executed job time is 376s lower than 4,896s (-7.7%). Default jobs start 28s after
+workflow creation, versus 49–50s previously. The frozen duration profile changed
+from `2026-11-28T18:30:07.908Z` to `2026-11-28T19:01:50.045Z`, and merged main
+changes the provider inventory and related UI. These are observed comparisons,
+not controlled causal or billed-minute savings. Local matched runs establish
+latency gains, while their increased cumulative work prevents a compute-saving
+claim. Final default shard spans are 507.5 / 389.6 / 443.7 / 374.3 / 561.9 /
+398.0 / 547.9 / 422.6s.
+
+The flaky case is `devFinancialFixtures.spec.ts`'s native zero/missing/stale
+state matrix, which is unchanged this iteration. Its first attempt fails at
+line 482 waiting 10s for the enabled `Dev: Clear fixture accounts (130)` button;
+the failed attempt lasts 20.146s. The inspected failure screenshot later shows
+that exact enabled count and the success toast, so creation did eventually
+finish. The retry passes in 91.161s. The fixture owner,
+`src/features/DevPanel/fixtureAccounts.ts:addDevFinancialFixtureAccounts`, calls
+`accountMutations.addAccount` sequentially for all 130 fixture accounts. This is
+a concrete future cost candidate; the current evidence does not establish why
+this attempt crossed the wait budget, whether storage or rendering dominates,
+or a safe bulk-write replacement preserving mutation semantics and partial
+failure cleanup. Do not treat increasing the assertion timeout as a fix.
+
+Focused original-case reproduction passes 4/4 in 55.80s with traces and four
+workers; one browser launch retries, so it is functional evidence only. Keep
+the failure and probe for follow-up. Priority: medium for CI reliability; close
+with a reproduced slow creation path and a verified repair that preserves all
+providers, stored balance subjects, unrelated-account preservation and cleanup.
+The historical product-tour case passes once remotely (five-case file 32.749s),
+but its cause also remains unresolved after the CPU-throttled probe above.
+
+Keep `artifacts/sixth/final/`, `final-{run,jobs,audit,attribution}.json`,
+`final-profile/`, fresh CLI inventory, Firefox/performance reports and summaries,
+permission logs, local comparisons/repeats, `state-matrix-hosted/` and
+`state-matrix-repeat*` through review. `audit-hosted.py final` reproduces the
+identity/skip/outcome audit; `--require-clean` rejects the retained retry. The
+task-owned reusable profile is synthetic local evidence and stays under this
+ignored artifact directory. Only maintained report text follows the tested
+implementation. No additional framework, production change or durable agent
+instruction is warranted by this round.
