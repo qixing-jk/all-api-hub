@@ -19,6 +19,17 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
+Latest accepted E2E result: [46198558590](https://github.com/qixing-jk/all-api-hub/actions/runs/46198558590)
+on `57297908dc` accounts for all 1040 current default cases: 1033 first-pass,
+seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
+performance two, DNR six and bookmarks three also pass. The tenth investigation
+adds measured original-test clock improvements (20, 45 and 83 cases), isolated
+account-recovery scheduling (12 cases), and screenshot-only toast readiness
+(six cases). Additional unit-only changes in `b074777719` are separately tested;
+hosted E2E inputs remain identical. Dedicated compatibility-recorder cache
+acceptance is still running. See the tenth section for the current evidence and
+comparison limits; earlier results below remain historical records.
+
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
 account-session, needle-settings, check-in feedback, text-size, native-balance
@@ -38,7 +49,7 @@ other production changes come from merged main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Current result: [E2E 46184838418](https://github.com/qixing-jk/all-api-hub/actions/runs/46184838418)
+Seventh-round result: [E2E 46184838418](https://github.com/qixing-jk/all-api-hub/actions/runs/46184838418)
 on `078aa27187` passes with all 1,030 expected identities: 1,023 first-attempt
 passes, seven unchanged skips, no duplicates/missing files or fixture retries.
 The 130-account matrix passes once with the slow-write regression retained.
@@ -1586,7 +1597,7 @@ unchanged. Both changed E2E files pass ESLint and Prettier. Raw reports/traces a
 | Independent account-recovery browsers | All 12 cases retain independent context, HTTP server and clipboard | Default Chromium 12/12 before and after; Chrome 114 12/12; no retries; `recovery-verification-comparison.json`. |
 | History restoration without screenshots | Keep behavioral/layout assertions; omit only visual obstruction wait | Same six cases pass before/after without retries; `verification-{before,after}.json`. |
 | Requested history screenshots | Wait for toast before each view and retain all checkpoints | Original case passes; seven PNGs and hashes verified; mobile view inspected; `verification-capture-audit.json`. |
-| Complete merged-tree E2E inventory | No missing/duplicate test identities or hidden retry failures | Exact-head hosted full E2E pending; current CLI inventory is being regenerated after main merge. |
+| Complete merged-tree E2E inventory | No missing/duplicate test identities or hidden retry failures | E2E `46198558590` on `57297908dc` passes: 1040 default identities, 1033 first-pass and seven unchanged skips; no duplicates/missing/retries. Firefox 21 and performance two also pass with exact identity audits. DNR six and bookmarks three pass by original command/log counts. |
 
 The next remote measurements run the complete E2E workflow plus representative
 Chrome 114/stable compatibility with one shard and two workers. These manual
@@ -1632,3 +1643,36 @@ cross-day polling, so it is deferred. Removing `tempWindowPool` module resets
 would need evidence that pool/lock/listener isolation remains sound; its old
 duration alone is insufficient. The current changes already preserve their
 contracts in the original tests, so no additional agent rules are needed.
+
+### Completed full E2E acceptance
+
+[E2E 46198558590](https://github.com/qixing-jk/all-api-hub/actions/runs/46198558590)
+passes on exact revision `57297908dcd381e7258f8fe1e05a2fcbab0d242c`. The current
+CLI inventory includes 1040 default cases in 206 files, including ten net new
+cases from merged main. All eight actual shard reports match that inventory:
+1033 first-attempt passes, seven existing skips, zero missing/extra/duplicate
+identities, no test retries, fixture launch retries or global report errors.
+The skip set matches the prior accepted run. The separately executed Firefox
+21 and performance two cases also match their expected identities and pass once.
+
+DNR reports six passes and bookmarks three, each with only its expected skipped
+build prerequisite and no retries. Their successful jobs do not retain per-case
+reports under the existing artifact policy; acceptance here verifies the exact
+revision, original CLI and reported counts, not an independent per-title audit.
+The Firefox AMO package and release-only check are intentionally not selected by
+this manual trigger; they are not counted as executed validation.
+
+All twelve newly parallel recovery cases and six changed history cases pass
+first try. Hosted recovery spans 61.821s with 187.343s summed test duration;
+history spans 56.730s with 73.525s summed duration. These workers share the full
+suite and differ from the local matched comparisons, so no hosted causal speed
+claim is based on those spans. Default shard JSON durations range 360.885 to
+570.387s. The full workflow takes 820s (13m40s), including staggered runner
+allocation, and 5018 aggregate executed-job seconds; it is not comparable as a
+controlled benchmark to older runs. Skipped jobs are excluded from that total.
+
+Retain `artifacts/tenth/hosted-e2e/`: all eight JSON reports, Firefox/performance
+HTML, complete run/job logs, current and frozen-profile CLI inventories,
+`default-audit.json`, `focused-audit.json` and `timing-audit.json`. The later
+`b074777719` changes only the two separately validated unit-test files, leaving
+all hosted E2E code and build inputs identical to this tested revision.
