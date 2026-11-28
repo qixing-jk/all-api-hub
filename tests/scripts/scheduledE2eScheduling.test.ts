@@ -283,8 +283,16 @@ describe("scheduled E2E build reuse", () => {
     expect(source).toContain('VITEST_FS_MODULE_CACHE: "1"')
   })
 
-  it("installs the video recorder before compatibility tests use ordinary page fixtures", () => {
+  it("caches only the recorder and installs it before compatibility tests use ordinary page fixtures", () => {
     const source = job(workflow("e2e-browser-compat"), "chrome-compat")
+    const cache = source
+      .split("- name: Cache Playwright video recorder")[1]
+      ?.split("- name:")[0]
+    expect(cache).toBeDefined()
+    expect(cache).toContain("path: ~/.cache/ms-playwright/ffmpeg-*")
+    expect(cache).toContain("-playwright-ffmpeg-")
+    expect(cache).not.toContain("restore-keys:")
+    expect(source).not.toMatch(/path: ~\/\.cache\/ms-playwright\s*$/m)
     const install = source.indexOf("run: pnpm exec playwright install ffmpeg")
     expect(install).toBeGreaterThan(source.indexOf("run: pnpm install"))
     expect(install).toBeLessThan(
