@@ -41,7 +41,8 @@ opt-in checkpoints, with viewport and host-root size in their IDs:
 pnpm visual:capture --spec e2e/textSizeSettings.spec.ts --grep "independent text sizes fit compact layouts and sync across 320px views$" --fixture text-size-settings-v1 --expect-checkpoint compact-extra-large-options-320 --expect-checkpoint compact-extra-large-popup-320 --expect-checkpoint compact-extra-large-sidepanel-320
 ```
 
-`contentWebAiApiCheck.spec.ts` and `verificationTools.spec.ts` retain additional
+`contentWebAiApiCheck.spec.ts`, `verificationTools.spec.ts` and
+`checkInFeedbackExecution.spec.ts` retain additional
 review screenshots at their original Playwright output paths when
 `AAH_VISUAL_CAPTURE_DIR` is set. `visual:capture` sets that flag and retains these
 images in its `playwright/` directory alongside registered checkpoints. Use a

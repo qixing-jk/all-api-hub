@@ -574,3 +574,60 @@ and failure evidence through review. Local `audit-hosted.py baseline` and
 former explicitly excludes only `extensionRemoteFeeds.spec.ts` from the fresh
 CLI inventory. Raw evidence is ignored; this maintained spec and the existing
 scoped ignore rule remain tracked. Only report text follows the tested head.
+
+
+## Fourth investigation: measured feedback scheduling and motion sampling
+
+Iteration baseline is `37d4bd90a3` (same implementation as the prior hosted
+candidate `a53a899c18`). Current main check remains 11 ahead / 0 behind after
+fetch, with no dependent base changes. Keep the same four workers, eight shards,
+fixture isolation and retry policy.
+
+The prior hosted motion failure is now reproducible in the original account
+editor test by applying CDP `Emulation.setCPUThrottlingRate` rate 4. Twelve
+attempts fail without retries: nine `Missing closed fade: []`, three missing
+entrance samples. Targeted MutationObserver diagnostics show React commits both
+`fadeOut` animations at 3.23–3.39s, with currentTime 0, then the pre-existing 2s
+sampling timer fires before any animationstart event. This establishes a test
+sampling deadline race; it does not establish broken product animations.
+Removing screenshot animation suppression or the existing animation cleanup
+each fails 4/4. Starting the timer immediately after click or the first
+unconditional animation frame also fails. Retain all diagnostics locally in
+`artifacts/fourth/motion-*`; no diagnostic logging or CPU throttle is retained.
+
+The bounded repair resets the existing 2s delivery timer exactly once when the
+requested modal state is committed, before an expired timer can run ahead of
+animation delivery. A missing state still fails under the original timer;
+missing animation events still fail after 2s. All duration, opacity, transform,
+synchronization, close/removal and focus assertions remain. The final simpler
+reset implementation passes the same four-worker throttled scenario 4/4 with
+no retries. An intermediate state/frame implementation also passed 12/12, but
+one browser launch timed out and retried; that run is not clean acceptance.
+
+`checkInFeedbackExecution.spec.ts` has 14 independent scenarios with their own
+browser context, storage, routes and per-test output paths. Guarded parallel
+mode preserves default ordering when a reusable profile is configured. Actual
+CLI comparison uses the same build, four workers, zero retries and
+retain-on-failure traces:
+
+| Variant | Wall seconds | Test work seconds | Outcome |
+| --- | --- | --- | --- |
+| Original sequential | 86.84 | 82.16 | 14/14, no test or fixture retries |
+| Parallel, original screenshots | 37.18 | 119.95 | 14/14, no test or fixture retries |
+| Parallel, opt-in screenshots | 39.60 | 119.15 | 14/14, no test or fixture retries |
+
+Review-only screenshots now use the existing `AAH_VISUAL_CAPTURE_DIR` opt-in;
+ordinary successful output drops from 33 PNGs to zero. Report files, UI actions,
+geometry checks, fault injection, recovery and no-check-in-write assertions
+remain unconditional. No independent wall-time benefit is established for
+screenshot gating. The parser-based statement comparison confirms only the
+scheduling statement and guards around four screenshot statements differ.
+Preserve baseline, parallel-only and final reports/output directories plus
+`feedback-*-equivalence.json` locally through review. Full repeated acceptance passes 57/57 (both files repeated three times) in
+120.80s, with zero test or fixture retries. Opt-in capture passes both selected
+collecting/storage-recovery cases and produces all six expected PNGs covering
+all four guarded call sites. Disabling the actual dialog CSS animation in a
+temporary negative control still fails `Missing open fade: []`; the mutation
+was removed and the validated implementation restored byte-for-byte. This
+confirms the sampler still detects missing animations. Hosted acceptance is
+pending below and is not yet counted as passed.
