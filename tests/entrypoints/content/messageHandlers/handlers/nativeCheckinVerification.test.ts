@@ -32,6 +32,138 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it("ignores hidden sibling widgets when attributing a shared response", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div class="cf-turnstile" hidden></div><div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="completed"></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "hidden-sibling-widget",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+  })
+
+  it("accepts a completed widget whose iframe appeared during hydration", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div class="cf-turnstile"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "late-widget-frame",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector(".cf-turnstile")!.innerHTML =
+      '<iframe src="https://challenges.cloudflare.com/turnstile/widget"></iframe><input name="cf-turnstile-response" value="completed">'
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+  })
+
+  it.each(["section", "dialog"])(
+    "requires all current shadow response fields to complete in a %s",
+    async (scope) => {
+      const fields =
+        '<div><input type="hidden" name="cf-turnstile-response"></div><div><input type="hidden" name="cf-turnstile-response"></div>'
+      document.body.innerHTML =
+        scope === "section"
+          ? `<section><button>Check in</button>${fields}</section>`
+          : `<section><button>Check in</button></section><dialog open>${fields}</dialog>`
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "multiple-shadow-fields",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      const current = document.querySelectorAll<HTMLInputElement>("input")
+      current[0]!.value = "completed-one"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).not.toHaveBeenCalled()
+      current[1]!.value = "completed-two"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    },
+  )
+
+  it.each(["", "completed"])(
+    "checks a shadow dialog opened outside the claim section during identity lookup (%j)",
+    async (token) => {
+      document.body.innerHTML = "<section><button>Check in</button></section>"
+      vi.mocked(verifyAccountBrowserIdentity).mockImplementationOnce(
+        async () => {
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            `<div role="dialog"><div><input type="hidden" name="cf-turnstile-response" value="${token}"></div></div>`,
+          )
+          return "target-user"
+        },
+      )
+      const claim = vi.fn()
+      document.querySelector("button")!.addEventListener("click", claim)
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "dialog-during-identity",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requireVerificationComplete: true,
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(claim).toHaveBeenCalledTimes(token ? 1 : 0)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining(
+          token
+            ? { clicked: true }
+            : {
+                clicked: false,
+                reason: "verificationRequired",
+                verification: { status: "required", provider: "turnstile" },
+              },
+        ),
+      )
+    },
+  )
+
+  it.each(["remove", "hide"])(
+    "ignores a removed or hidden widget when remaining verification completes (%s)",
+    async (action) => {
+      document.body.innerHTML =
+        '<section><button>Check in</button><div id="obsolete"><div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response"></div><div><div class="cf-turnstile"></div><input id="pending" type="hidden" name="cf-turnstile-response"></div></section>'
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "removed-vendor-widget",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      const obsolete = document.querySelector<HTMLElement>("#obsolete")!
+      if (action === "remove") obsolete.remove()
+      else obsolete.hidden = true
+      document.querySelector<HTMLInputElement>("#pending")!.value = "completed"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    },
+  )
+
   it("requires every visible Turnstile widget to complete", async () => {
     document.body.innerHTML =
       '<section><button>Check in</button><div><div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="completed"></div><div><div class="cf-turnstile"></div><input id="pending" type="hidden" name="cf-turnstile-response"></div></section>'
@@ -227,9 +359,8 @@ describe("native check-in verification", () => {
   it.each([
     "",
     '<div hidden><input type="hidden" name="cf-turnstile-response"></div>',
-    '<div><input type="hidden" name="cf-turnstile-response"><input type="hidden" name="cf-turnstile-response"></div>',
   ])(
-    "does not infer inline verification from absent or ambiguous evidence (%j)",
+    "does not infer inline verification from absent or hidden evidence (%j)",
     async (markup) => {
       document.body.innerHTML = `<section><button id="checkin">Check in</button>${markup}</section>`
       const claim = vi.fn()

@@ -260,7 +260,7 @@ function hasActiveWidgetResponse(
   widget: (typeof WIDGETS)[number],
   activeWidgets: Element[],
 ): boolean {
-  return activeWidgets.every((element) => {
+  return activeWidgets.filter(isCheckInElementShown).every((element) => {
     for (
       let scope: Element | null = element;
       scope && scope !== document.body && scope !== document.documentElement;
@@ -270,9 +270,14 @@ function hasActiveWidgetResponse(
         scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
           widget.response,
         ),
+      ).filter(
+        (field) =>
+          field.parentElement && isCheckInElementShown(field.parentElement),
       )
       if (!fields.length) continue
-      const containedWidgets = Array.from(scope.querySelectorAll(widget.widget))
+      const containedWidgets = Array.from(
+        scope.querySelectorAll(widget.widget),
+      ).filter(isCheckInElementShown)
       if (scope.matches(widget.widget)) containedWidgets.push(scope)
       return (
         containedWidgets.every((candidate) =>
@@ -294,18 +299,17 @@ function observeVerification(
   if (altcha?.isPending()) return altcha
   let completed = altcha
   for (const widget of WIDGETS) {
-    const activeWidgets = shownVendorWidgets(widget.widget).filter(
-      (element) => !existingWidgets?.has(element),
-    )
-    if (!activeWidgets.length) continue
+    const activeWidgets = () =>
+      shownVendorWidgets(widget.widget).filter(
+        (element) => !existingWidgets?.has(element),
+      )
+    if (!activeWidgets().length) continue
     const observed: ObservedVerification = {
       provider: widget.provider,
-      isPending: () =>
-        !hasActiveWidgetResponse(widget, activeWidgets) &&
-        activeWidgets.some(isCheckInElementShown),
+      isPending: () => !hasActiveWidgetResponse(widget, activeWidgets()),
       interactionState: () =>
         widget.provider === PAGE_VERIFICATION_PROVIDERS.Turnstile
-          ? (interaction?.read(activeWidgets) ??
+          ? (interaction?.read(activeWidgets()) ??
             VERIFICATION_INTERACTION_STATES.Unknown)
           : VERIFICATION_INTERACTION_STATES.Unknown,
     }
@@ -370,14 +374,14 @@ function observeVerification(
         (field) =>
           field.parentElement && isCheckInElementShown(field.parentElement),
       )
-    if (fields().length === 1) {
+    if (fields().length) {
       const observed: ObservedVerification = {
         provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
         // Reacquire the claim scope too: hydration can replace the whole section.
-        // Missing or ambiguous evidence cannot release a known pre-click wait.
+        // Missing evidence cannot release a known pre-click wait.
         isPending: () => {
           const current = fields()
-          return current.length !== 1 || !current[0]!.value.trim()
+          return !current.length || current.some((field) => !field.value.trim())
         },
         interactionState: () =>
           interaction?.read(fields()) ??
@@ -387,27 +391,30 @@ function observeVerification(
       completed ??= observed
     }
   }
-  if (!existingWidgets) return completed
-
-  const newFields = shownTurnstileDialogFields().filter(
-    (field) => !existingWidgets.has(field),
+  const newDialogFields = () =>
+    shownTurnstileDialogFields().filter((field) => !existingWidgets?.has(field))
+  const initialDialogFields = newDialogFields()
+  if (!initialDialogFields.length) return completed
+  // Post-click waits belong to the dialogs opened by that action. An unrelated
+  // dialog appearing later must not extend its completion deadline.
+  const observedDialogs = new Set(
+    initialDialogFields.map((field) =>
+      field.closest(VERIFICATION_DIALOG_SELECTOR),
+    ),
   )
-  const dialog =
-    newFields.length === 1 &&
-    newFields[0]?.closest(VERIFICATION_DIALOG_SELECTOR)
-  if (!dialog) return completed
+  const currentDialogFields = () =>
+    newDialogFields().filter(
+      (field) =>
+        !existingWidgets ||
+        observedDialogs.has(field.closest(VERIFICATION_DIALOG_SELECTOR)),
+    )
   return {
     provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
     // The site owns submission. A response or closed dialog only ends this wait.
-    isPending: () =>
-      shownTurnstileDialogFields(dialog).some(
-        (field) =>
-          field.closest(VERIFICATION_DIALOG_SELECTOR) === dialog &&
-          !existingWidgets.has(field) &&
-          !field.value.trim(),
-      ),
+    isPending: () => currentDialogFields().some((field) => !field.value.trim()),
     interactionState: () =>
-      interaction?.read(newFields) ?? VERIFICATION_INTERACTION_STATES.Unknown,
+      interaction?.read(currentDialogFields()) ??
+      VERIFICATION_INTERACTION_STATES.Unknown,
   }
 }
 
