@@ -69,13 +69,13 @@ export function Sub2ApiManualSessionFields({
             className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180"
           />
           {hasToken
-            ? t("form.sub2apiManualEdit")
-            : t("form.sub2apiManualImport")}
+            ? t("accountDialog:form.session.sub2api.manualEdit")
+            : t("accountDialog:form.session.sub2api.manualImport")}
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-density-2">
         <FormField
-          label={t("form.sub2apiRefreshToken")}
+          label={t("accountDialog:form.session.sub2api.refreshToken")}
           htmlFor={refreshTokenId}
           labelAction={
             !isWebsiteSessionBound && (
@@ -94,8 +94,8 @@ export function Sub2ApiManualSessionFields({
                 leftIcon={<Download className="size-3.5" />}
               >
                 {isImporting && !isAcquiring
-                  ? t("form.sub2apiImporting")
-                  : t("form.sub2apiImportRefreshToken")}
+                  ? t("accountDialog:form.session.sub2api.importing")
+                  : t("accountDialog:form.session.sub2api.importRefreshToken")}
               </Button>
             )
           }
@@ -106,8 +106,8 @@ export function Sub2ApiManualSessionFields({
             className="bg-card"
             revealable
             revealLabels={{
-              show: t("form.showRefreshToken"),
-              hide: t("form.hideRefreshToken"),
+              show: t("accountDialog:form.session.sub2api.showRefreshToken"),
+              hide: t("accountDialog:form.session.sub2api.hideRefreshToken"),
             }}
             {...validation}
             aria-describedby={
@@ -117,27 +117,29 @@ export function Sub2ApiManualSessionFields({
             }
             value={refreshToken}
             onChange={(e) => onRefreshTokenChange(e.target.value)}
-            placeholder={t("form.sub2apiRefreshTokenPlaceholder")}
+            placeholder={t(
+              "accountDialog:form.session.sub2api.refreshTokenPlaceholder",
+            )}
             leftIcon={<KeyRound className="size-4" />}
             data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiRefreshTokenInput}
           />
           {feedbackId && (
             <p id={feedbackId} className={feedbackClassName}>
               {hasGuidedSessionSetup
-                ? t("form.sub2apiValidationPaste")
+                ? t("accountDialog:form.session.sub2api.validationPaste")
                 : t("validation.requiredField")}
             </p>
           )}
           <p id={importHelpId} className="text-xs text-muted-foreground">
             {isWebsiteSessionBound
               ? hasAcquireAction
-                ? t("form.sub2apiImportBoundHelp", {
+                ? t("accountDialog:form.session.sub2api.importBoundHelp", {
                     action: hasToken
-                      ? t("form.sub2apiReacquire")
-                      : t("form.sub2apiLoginForSession"),
+                      ? t("accountDialog:form.session.sub2api.reacquire")
+                      : t("accountDialog:form.session.sub2api.loginForSession"),
                   })
-                : t("form.sub2apiImportBoundUnavailable")
-              : t("form.sub2apiImportSessionHelp")}
+                : t("accountDialog:form.session.sub2api.importBoundUnavailable")
+              : t("accountDialog:form.session.sub2api.importSessionHelp")}
           </p>
         </FormField>
       </CollapsibleContent>

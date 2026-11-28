@@ -24,14 +24,6 @@
     "managementKeyRequired": "AI/ML API 需要管理密钥。请在「Management keys」中创建后粘贴到此处。",
     "networkFallback": "无法连接 AI/ML API，请检查网络后重试。"
   },
-  "aiToolbox": {
-    "attemptingRedirect": "正在尝试跳转到 AI Toolbox",
-    "invalidApp": "不支持的 AI Toolbox 目标应用",
-    "invalidBaseUrl": "接口地址无效或未填写",
-    "invalidHomepage": "主页地址无效或未填写",
-    "missingCredentials": "缺少必要的账户或密钥信息",
-    "unableToOpen": "无法打开 AI Toolbox，请确认已安装"
-  },
   "autodetect": {
     "currentTabNeedsReload": "扩展暂时无法连接当前页面的识别脚本。请刷新页面后重试自动识别；若仍失败，请检查扩展是否获准访问此站点。",
     "failed": "自动识别失败：{{error}}",
@@ -57,29 +49,9 @@
     "windowCreationUnavailable": "当前流程需要浏览器打开一个临时窗口，但窗口创建不可用。请允许扩展创建窗口，或改用支持该能力的浏览器后重试。",
     "windowNotFound": "未找到对应窗口或标签页"
   },
-  "ccswitch": {
-    "attemptingRedirect": "正在尝试跳转到 CC Switch",
-    "invalidApp": "不支持的 CC Switch 目标应用",
-    "invalidEndpoint": "接口地址无效或未填写",
-    "invalidHomepage": "主页地址无效或未填写",
-    "missingCredentials": "缺少必要的账户或密钥信息",
-    "unableToOpen": "无法打开 CC Switch，请确认已安装"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "正在尝试跳转到 Cherry Studio",
-    "missingCredentials": "缺少必要的账户或密钥信息",
-    "unableToOpen": "无法打开，请确保已安装 Cherry Studio。"
-  },
   "claudecodehub": {
     "configMissing": "请先在设置中配置 Claude Code Hub 地址和管理员令牌",
     "noChannelsToSync": "没有可同步的提供商"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "请先在设置中配置 Claude Code Router 基础 URL",
-    "importFailed": "导入到 Claude Code Router 失败",
-    "importSuccess": "已成功将提供商 {{name}} 导入到 Claude Code Router",
-    "modelsMissing": "请至少填写一个模型",
-    "updateSuccess": "已成功更新 Claude Code Router 提供商 {{name}}"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI 拒绝了当前请求。请检查管理密钥是否多次填写错误，或当前访问是否被服务端限制。",
@@ -140,14 +112,6 @@
   "grsai": {
     "openApiTokenRejected": "这是 Grsai 用户信息页展示的 Token，它是给平台开放接口用的，控制台并不接受它。请用「自动识别」读取已登录的控制台会话，或改为粘贴控制台会话 token。",
     "sessionExpired": "保存的 Grsai 控制台会话已过期（一次会话约 30 天）。请先在 Grsai 控制台重新登录，再用「自动识别」重新添加账号。"
-  },
-  "kelivo": {
-    "copied": "已复制 Kelivo 移动端导入码，请在 Kelivo 移动端的提供商导入中粘贴。",
-    "copyFailed": "无法复制 Kelivo 导入码，请检查剪贴板权限后重试。",
-    "customGoogleEndpointUnsupported": "Kelivo 导入码无法保留自定义 Google API 地址。",
-    "invalidBaseUrl": "Base URL 必须是有效的 HTTP 或 HTTPS 地址。",
-    "missingCredentials": "需要提供商名称和完整 API 密钥。",
-    "unsupportedApiType": "此 API 协议暂时无法导出到 Kelivo。"
   },
   "magpie": {
     "configMissing": "请先在设置中配置 Magpie Web 地址和 Web 管理密钥。"

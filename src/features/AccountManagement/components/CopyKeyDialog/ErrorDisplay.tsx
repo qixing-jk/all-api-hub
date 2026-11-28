@@ -22,12 +22,12 @@ export function ErrorDisplay({
   authenticationFailed,
   onNavigate,
 }: ErrorDisplayProps) {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("keyManagement")
 
   return (
     <Alert
       variant="destructive"
-      title={t("dialog.copyKey.getFailed")}
+      title={t("keyManagement:copyKeyDialog.getFailed")}
       description={error}
     >
       <Button onClick={onRetry} variant="outline" size="sm">

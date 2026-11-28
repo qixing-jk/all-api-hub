@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "Star 済み",
+  "changelog": {
+    "loading": "更新ログを読み込み中…",
+    "missingSection": "v{{version}} の変更履歴の読み込みに時間がかかっています。変更履歴を別のタブで開けます。",
+    "openFullChangelog": "変更履歴を見る",
+    "starPrompt": "GitHub の Star で継続的な改善を応援",
+    "title": "新着情報",
+    "updatedTo": "v{{version}} に更新しました"
+  },
   "copyrightAck": "著作権と謝辞",
   "description": "拡張機能のバージョン、変更履歴、プロジェクトのリンクを確認し、ヘルプや問題報告にアクセスします。",
   "devMaintenance": "開発と保守",

@@ -274,7 +274,7 @@ describe("account site definition registry", () => {
     >().not.toExtend<RegisteredAccountSiteDefinition>()
   })
 
-  it.each([undefined, null, "", "unregistered", undefined])(
+  it.each([undefined, null, "", "unregistered", "toString"])(
     "uses unknown routes only for an unregistered input: %s",
     (siteType) => {
       expect(getAccountSiteApiRouter(siteType)).toEqual(
@@ -451,9 +451,9 @@ describe("account site definition registry", () => {
         accountForm: {
           fixedSiteUrl: NOVITA_WEB_ORIGIN,
           defaultSiteName: "Novita AI",
-          accessTokenLabelKey: "form.novitaApiKey",
-          accessTokenGuidanceTitleKey: "form.novitaApiKeyGuidanceTitle",
-          accessTokenGuidanceKey: "form.novitaApiKeyGuidance",
+          accessTokenLabelKey: "form.credentials.novita.label",
+          accessTokenGuidanceTitleKey: "form.credentials.novita.guidanceTitle",
+          accessTokenGuidanceKey: "form.credentials.novita.guidance",
         },
         detection: { hostnames: NOVITA_HOSTNAMES },
         routes: {

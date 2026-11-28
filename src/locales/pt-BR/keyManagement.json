@@ -187,6 +187,32 @@
     "helpLabel": "Sobre a seleção em lote",
     "unavailableReason": "Esta chave não é compatível com ações em lote."
   },
+  "copyKeyDialog": {
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "copyFailedManual": "Falha na cópia, copie manualmente",
+    "createCustomKey": "Criar chave personalizada",
+    "createFailed": "Falha ao criar chave: {{error}}",
+    "createKey": "Criar chave padrão",
+    "createNotSupported": "Esta conta não oferece suporte à criação de chaves nesta caixa de diálogo.",
+    "createSuccess": "Chave criada",
+    "creatingKey": "Criando chave padrão...",
+    "defaultGroup": "Grupo padrão",
+    "disabled": "Desativado",
+    "enabled": "Ativado",
+    "getFailed": "Falha ao obter",
+    "keyCopied": "Chave copiada para a área de transferência",
+    "loadFailed": "Falha ao carregar lista de chaves: {{error}}",
+    "loading": "Carregando lista de chaves...",
+    "managementConfigurationRequired": "É necessário um token de gerenciamento para carregar e gerenciar a lista de chaves do site. As chaves de API salvas ainda podem ser usadas de forma independente.",
+    "noKeyFoundAfterCreate": "Nenhuma chave foi encontrada após a criação de uma. Por favor, tente novamente.",
+    "noKeys": "Ainda não há chaves",
+    "noKeysDescription": "Crie uma chave padrão rapidamente ou crie uma chave personalizada com configurações avançadas.",
+    "title": "Lista de chaves",
+    "totalKeys_one": "{{count}} chave no total",
+    "totalKeys_many": "{{count}} chaves no total",
+    "totalKeys_other": "{{count}} chaves no total"
+  },
   "createdKey": {
     "subtitle": "{{name}} foi criada. Você pode copiá-la agora ou exibi-la novamente mais tarde.",
     "title": "Chave criada"

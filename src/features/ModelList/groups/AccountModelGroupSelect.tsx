@@ -34,7 +34,7 @@ export function AccountModelGroupSelect({
         variant="secondary"
         size="sm"
         className="max-w-[12rem] min-w-0 text-xs font-medium"
-        title={t("accountGroupFilterSelectedSummary", {
+        title={t("modelList:accountGroupFilter.selectedSummary", {
           selected: 1,
           total: 1,
         })}
@@ -50,10 +50,10 @@ export function AccountModelGroupSelect({
   const selectedCount = hasOverride ? 1 : included.length
   return (
     <SearchableSelect
-      className="bg-secondary text-secondary-foreground hover:bg-secondary/80 dark:hover:bg-secondary/80 h-auto min-h-0 w-auto max-w-[12rem] gap-1 rounded-full border-transparent px-2 py-0.5 text-xs font-medium shadow-none [&_svg]:size-3"
+      className="h-auto min-h-0 w-auto max-w-[12rem] gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3"
       contentClassName="w-64 max-w-[calc(100vw-2rem)]"
       aria-label={t("modelGroupQuickSelect")}
-      title={t("accountGroupFilterSelectedSummary", {
+      title={t("modelList:accountGroupFilter.selectedSummary", {
         selected: selectedCount,
         total: included.length,
       })}
@@ -64,7 +64,7 @@ export function AccountModelGroupSelect({
             ? GROUP_SELECT_VALUES.ALL
             : GROUP_SELECT_VALUES.EMPTY
       }
-      placeholder={t("accountGroupFilterSelectedSummary", {
+      placeholder={t("modelList:accountGroupFilter.selectedSummary", {
         selected: selectedCount,
         total: included.length,
       })}

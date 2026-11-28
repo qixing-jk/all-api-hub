@@ -103,7 +103,7 @@ describe("key workflow language changes", () => {
       const { result } = renderHook(useDialog, { wrapper })
       const key =
         dialog === "copy"
-          ? "ui:dialog.copyKey.loadFailed"
+          ? "keyManagement:copyKeyDialog.loadFailed"
           : "modelList:keyDialog.loadFailed"
       await waitFor(() =>
         expect(result.current.error).toBe(
@@ -144,13 +144,13 @@ describe("key workflow language changes", () => {
       }),
     )
     expect(result.current.postCreateError).toBe(
-      i18n.t("ui:dialog.copyKey.noKeyFoundAfterCreate"),
+      i18n.t("keyManagement:copyKeyDialog.noKeyFoundAfterCreate"),
     )
     await act(async () => {
       await i18n.changeLanguage("en")
     })
     expect(result.current.postCreateError).toBe(
-      i18n.t("ui:dialog.copyKey.noKeyFoundAfterCreate"),
+      i18n.t("keyManagement:copyKeyDialog.noKeyFoundAfterCreate"),
     )
     expect(mocks.keys).toHaveBeenCalledTimes(2)
   })
@@ -195,7 +195,7 @@ describe("key workflow language changes", () => {
     })
 
     expect(result.current.view.error).toBe(
-      i18n.t("ui:dialog.copyKey.createFailed", {
+      i18n.t("keyManagement:copyKeyDialog.createFailed", {
         error: "Creation unavailable",
       }),
     )

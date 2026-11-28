@@ -1,15 +1,17 @@
 {
-  "accountGroupFilterAllIncluded": "保留该账号的全部分组",
-  "accountGroupFilterClearAll": "清空",
-  "accountGroupFilterDescription": "按账号分别排除不参与比价的分组；默认会保留每个账号自己的全部可用分组。",
-  "accountGroupFilterNoGroups": "当前没有可筛选的账号分组。",
-  "accountGroupFilterNoGroupsIncluded": "该账号当前未保留任何分组",
-  "accountGroupFilterResetAll": "恢复全部",
-  "accountGroupFilterSelectAll": "全选",
-  "accountGroupFilterSelectedSummary": "已选 {{selected}} / {{total}}",
-  "accountGroupFilterTitle": "账号分组筛选",
-  "accountGroupFilterTrigger": "筛选账号分组",
-  "accountGroupFilterTriggerCount": "{{count}} 个账号",
+  "accountGroupFilter": {
+    "allIncluded": "保留该账号的全部分组",
+    "clearAll": "清空",
+    "description": "按账号分别排除不参与比价的分组；默认会保留每个账号自己的全部可用分组。",
+    "noGroups": "当前没有可筛选的账号分组。",
+    "noGroupsIncluded": "该账号当前未保留任何分组",
+    "resetAll": "恢复全部",
+    "selectAll": "全选",
+    "selectedSummary": "已选 {{selected}} / {{total}}",
+    "title": "账号分组筛选",
+    "trigger": "筛选账号分组",
+    "triggerCount": "{{count}} 个账号"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "模型列表返回格式不受支持。",

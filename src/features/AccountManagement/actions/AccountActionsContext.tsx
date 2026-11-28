@@ -364,7 +364,7 @@ export const AccountActionsProvider = ({
               count: deleteResult.deletedCount,
             }),
           error: (error) =>
-            t("ui:dialog.delete.deleteFailed", {
+            t("account:delete.deleteFailed", {
               error: getErrorMessage(error),
             }),
         },

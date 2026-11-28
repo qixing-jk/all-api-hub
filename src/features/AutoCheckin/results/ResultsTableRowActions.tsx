@@ -292,7 +292,7 @@ export default function ResultsTableRowActions({
               disabled={isRedetecting}
             >
               <ScanSearch className="h-4 w-4" />
-              {t("accountDialog:form.redetectCheckInMethods")}
+              {t("accountDialog:form.checkIn.method.redetect")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleFeedback}>
               <MessageSquarePlus className="h-4 w-4" />

@@ -46,7 +46,7 @@ export function CookieAuthPermissionRecommendation({
       aria-label={
         isRequestingCookieAuthPermissions
           ? t("common:status.applying")
-          : t("form.cookiePermissionEnableCookieAuth")
+          : t("accountDialog:form.cookie.permissions.enableCookieAuth")
       }
       onClick={onRequestCookieAuthPermissions}
       data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.cookiePermissionGrantButton}
@@ -57,14 +57,14 @@ export function CookieAuthPermissionRecommendation({
       {isRequestingCookieAuthPermissions ? (
         t("common:status.applying")
       ) : compact ? (
-        t("form.cookiePermissionEnableShort")
+        t("accountDialog:form.cookie.permissions.enableShort")
       ) : (
         <>
           <span className="@md/notice:hidden">
-            {t("form.cookiePermissionEnableShort")}
+            {t("accountDialog:form.cookie.permissions.enableShort")}
           </span>
           <span className="hidden @md/notice:inline">
-            {t("form.cookiePermissionEnableCookieAuth")}
+            {t("accountDialog:form.cookie.permissions.enableCookieAuth")}
           </span>
         </>
       )}
@@ -80,11 +80,13 @@ export function CookieAuthPermissionRecommendation({
       >
         <Tooltip
           anchorAsChild
-          content={t("form.cookiePermissionRecommendationDesc")}
+          content={t(
+            "accountDialog:form.cookie.permissions.recommendationDesc",
+          )}
         >
           <span tabIndex={0} className="flex items-center gap-density-1">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("form.cookiePermissionNeeded")}
+            {t("accountDialog:form.cookie.permissions.needed")}
           </span>
         </Tooltip>
         {grantButton}
@@ -103,7 +105,7 @@ export function CookieAuthPermissionRecommendation({
       }
       description={
         <span className="text-xs leading-relaxed">
-          {t("form.cookiePermissionRecommendationDesc")}
+          {t("accountDialog:form.cookie.permissions.recommendationDesc")}
         </span>
       }
       actionsLayout={NOTICE_ACTION_LAYOUTS.Inline}

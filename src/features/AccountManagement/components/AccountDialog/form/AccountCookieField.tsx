@@ -77,14 +77,14 @@ export function AccountCookieField({
       aria-label={
         isImportingCookies
           ? t("messages.importCookiesLoading")
-          : t("form.importCookieAuthSessionCookie")
+          : t("accountDialog:form.cookie.import.label")
       }
     >
       <span className="sm:hidden">{t("common:actions.import")}</span>
       <span className="hidden sm:inline">
         {isImportingCookies
           ? t("messages.importCookiesLoading")
-          : t("form.importCookieAuthSessionCookie")}
+          : t("accountDialog:form.cookie.import.label")}
       </span>
     </Button>
   )
@@ -93,12 +93,12 @@ export function AccountCookieField({
       <Tooltip
         anchorAsChild
         positionStrategy="fixed"
-        content={t("form.cookieAuthSessionCookieHelpDesc")}
+        content={t("accountDialog:form.cookie.session.helpDesc")}
         className="max-w-[min(22rem,calc(100vw-2rem))]! text-left leading-relaxed font-normal whitespace-normal"
       >
         <button
           type="button"
-          aria-label={t("form.cookieAuthSessionCookieHelp")}
+          aria-label={t("accountDialog:form.cookie.session.help")}
           className="mr-auto inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <HelpHintIcon className="size-4" aria-hidden="true" />
@@ -107,7 +107,7 @@ export function AccountCookieField({
       <Tooltip
         anchorAsChild
         positionStrategy="fixed"
-        content={t("form.importCookieAuthSessionCookieHint")}
+        content={t("accountDialog:form.cookie.import.hint")}
         className="max-w-[min(22rem,calc(100vw-2rem))]! text-left leading-relaxed font-normal whitespace-normal"
       >
         {cookieImportButton}
@@ -119,7 +119,7 @@ export function AccountCookieField({
   return (
     <FormField
       className={continuous ? "col-span-full" : undefined}
-      label={t("form.cookieAuthSessionCookie")}
+      label={t("accountDialog:form.cookie.session.label")}
       labelAction={cookieFieldActions}
       htmlFor="account-session-cookie"
       description={
@@ -143,14 +143,14 @@ export function AccountCookieField({
                 size="sm"
                 onClick={onOpenCookiePermissionSettings}
               >
-                {t("form.cookiePermissionHelpAction")}
+                {t("accountDialog:form.cookie.permissions.helpAction")}
               </Button>
             </div>
           </Alert>
         )}
         <div
           role="group"
-          aria-label={t("form.cookieAuthSessionCookie")}
+          aria-label={t("accountDialog:form.cookie.session.label")}
           className={
             supportsValidation
               ? "overflow-hidden rounded-md border border-input bg-card focus-within:ring-2 focus-within:ring-ring"
@@ -167,7 +167,7 @@ export function AccountCookieField({
             }
             value={cookieAuthSessionCookie}
             onChange={(e) => onCookieAuthSessionCookieChange(e.target.value)}
-            placeholder={t("form.cookieAuthSessionCookiePlaceholder")}
+            placeholder={t("accountDialog:form.cookie.session.placeholder")}
             rows={2}
             required={!usesBrowserCookieSession}
           />
@@ -188,7 +188,7 @@ export function AccountCookieField({
           description={
             usesBrowserCookieSession || supportsValidation
               ? undefined
-              : t("form.cookieAuthSessionCookieDesc")
+              : t("accountDialog:form.cookie.session.desc")
           }
           supportsValidation={supportsValidation}
           recovery={supportsCookieRecovery}

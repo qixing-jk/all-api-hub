@@ -982,8 +982,7 @@ describe("ServiceCredentialCard", () => {
       new Error("preference storage unavailable"),
     )
     const onImportCompleted = mockOpenWithAccount.mock.calls.at(-1)?.[2] as
-      | ((result: { success: boolean }) => void)
-      | undefined
+      ((result: { success: boolean }) => void) | undefined
     expect(onImportCompleted).toEqual(expect.any(Function))
     act(() => {
       onImportCompleted?.({ success: true })
@@ -1036,7 +1035,7 @@ describe("ServiceCredentialCard", () => {
 
     expect(mockShowResultToast).toHaveBeenCalledWith({
       success: false,
-      message: "messages:claudeCodeRouter.configMissing",
+      message: "exportTools:claudeCodeRouter.messages.configMissing",
     })
   })
 

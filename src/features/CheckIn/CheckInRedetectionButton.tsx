@@ -29,8 +29,8 @@ export function CheckInRedetectionButton({
         leftIcon={<ScanSearch className="h-4 w-4" />}
       >
         {isPending
-          ? t("form.redetectingCheckInMethods")
-          : t("form.redetectCheckInMethods")}
+          ? t("accountDialog:form.checkIn.method.redetecting")
+          : t("accountDialog:form.checkIn.method.redetect")}
       </Button>
       {selectionDialog}
     </>

@@ -155,12 +155,12 @@ export function openInAiToolbox(options: OpenInAiToolboxOptions) {
   } = options
 
   if (!credential) {
-    toast.error(t("messages:aiToolbox.missingCredentials"))
+    toast.error(t("exportTools:provider.messages.missingCredentials"))
     return false
   }
 
   if (!AI_TOOLBOX_APPS.includes(app)) {
-    toast.error(t("messages:aiToolbox.invalidApp"))
+    toast.error(t("exportTools:aiToolbox.messages.invalidApp"))
     return false
   }
 
@@ -168,18 +168,18 @@ export function openInAiToolbox(options: OpenInAiToolboxOptions) {
     endpointOverride ?? credential.baseUrl,
   )
   if (!normalizedBaseUrl) {
-    toast.error(t("messages:aiToolbox.invalidBaseUrl"))
+    toast.error(t("exportTools:aiToolbox.messages.invalidBaseUrl"))
     return false
   }
 
   const homepage = normalizeHttpUrl(homepageOverride ?? credential.baseUrl)
   if (!homepage) {
-    toast.error(t("messages:aiToolbox.invalidHomepage"))
+    toast.error(t("exportTools:provider.messages.invalidHomepage"))
     return false
   }
 
   if (!credential.apiKey) {
-    toast.error(t("messages:aiToolbox.missingCredentials"))
+    toast.error(t("exportTools:provider.messages.missingCredentials"))
     return false
   }
 
@@ -202,11 +202,11 @@ export function openInAiToolbox(options: OpenInAiToolboxOptions) {
 
   try {
     window.open(deeplink, "_blank")
-    toast.success(t("messages:aiToolbox.attemptingRedirect"))
+    toast.success(t("exportTools:aiToolbox.messages.attemptingRedirect"))
     return true
   } catch (error) {
     logger.warn("Failed to open deep link", error)
-    toast.error(t("messages:aiToolbox.unableToOpen"))
+    toast.error(t("exportTools:aiToolbox.messages.unableToOpen"))
     return false
   }
 }

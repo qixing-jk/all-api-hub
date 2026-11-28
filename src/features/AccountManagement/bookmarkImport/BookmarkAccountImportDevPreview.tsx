@@ -61,7 +61,7 @@ function createFixtureRuntime(): BookmarkAccountImportDialogRuntime {
                 url: candidate.url,
                 status: "failed",
                 failureCategory: category,
-                safeMessageKey: `ui:dialog.bookmarkAccountImport.failures.${category}`,
+                safeMessageKey: `account:bookmarkImport.failures.${category}`,
                 siteType: SITE_TYPES.NEW_API,
                 authType: AuthTypeEnum.AccessToken,
               }

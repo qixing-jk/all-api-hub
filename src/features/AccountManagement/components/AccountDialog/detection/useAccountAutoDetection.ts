@@ -400,7 +400,9 @@ export function useAccountAutoDetection({
                       onCredentialCreated: (credential) => {
                         if (!isCurrentAutoDetectRun()) {
                           notify.warning(
-                            t("form.autoCreateAccessTokenUnconfirmed"),
+                            t(
+                              "accountDialog:form.credentials.creation.unconfirmed",
+                            ),
                           )
                           return
                         }

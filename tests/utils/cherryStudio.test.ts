@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import toast from "~/lib/notify"
 import { OpenInCherryStudio } from "~/services/integrations/cherryStudio"
 import type { CredentialExportData } from "~/services/integrations/credentialExport"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -21,7 +22,7 @@ const mockCredential: CredentialExportData = {
 describe("cherryStudio", () => {
   describe("OpenInCherryStudio", () => {
     it("opens Cherry Studio URL with valid data", () => {
-      const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+      const openSpy = vi.spyOn(window, "open").mockReturnValue(window)
       OpenInCherryStudio(mockCredential)
 
       expect(openSpy).toHaveBeenCalled()
@@ -29,12 +30,14 @@ describe("cherryStudio", () => {
       expect(url).toContain("cherrystudio://providers/api-keys")
       expect(url).toContain("v=1")
       expect(url).toContain("data=")
+      expect(toast.success).toHaveBeenLastCalledWith(
+        "exportTools:cherryStudio.messages.attemptingRedirect",
+      )
 
       openSpy.mockRestore()
     })
 
-    it("shows error for a missing credential", async () => {
-      const toast = (await import("~/lib/notify")).default
+    it("shows error for a missing credential", () => {
       OpenInCherryStudio(null as any)
       expect(toast.error).toHaveBeenCalled()
     })

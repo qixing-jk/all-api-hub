@@ -47,7 +47,7 @@ export function useKiloCodeTokenInventory({
   accountById: Map<string, SiteAccount>
   selectedSiteIds: string[]
 }) {
-  const { t } = useTranslation(["ui", "common", "messages"])
+  const { t } = useTranslation(["exportTools", "common", "messages"])
   const [selectedTokenIdsBySite, setSelectedTokenIdsBySite] = useState<
     Record<string, string[]>
   >({})
@@ -169,7 +169,7 @@ export function useKiloCodeTokenInventory({
             [siteId]: {
               status: KILO_CODE_INVENTORY_STATUSES.Error,
               tokens: [],
-              errorMessage: t("ui:dialog.kiloCode.messages.loadTokensFailed"),
+              errorMessage: t("exportTools:kiloCode.messages.loadTokensFailed"),
             },
           }))
           return false
@@ -190,7 +190,7 @@ export function useKiloCodeTokenInventory({
               : KILO_CODE_INVENTORY_STATUSES.Loaded,
             tokens,
             errorMessage: missingCreatedKey
-              ? t("ui:dialog.kiloCode.messages.createTokenFailed")
+              ? t("exportTools:kiloCode.messages.createTokenFailed")
               : undefined,
           },
         }))
@@ -234,7 +234,7 @@ export function useKiloCodeTokenInventory({
           [siteId]: {
             status: KILO_CODE_INVENTORY_STATUSES.Error,
             tokens: [],
-            errorMessage: t("ui:dialog.kiloCode.messages.loadTokensFailed"),
+            errorMessage: t("exportTools:kiloCode.messages.loadTokensFailed"),
           },
         }))
         return false
@@ -250,7 +250,7 @@ export function useKiloCodeTokenInventory({
     const site = displayById.get(siteId)
     const account = accountById.get(siteId)
     if (!site || !account) {
-      toast.error(t("ui:dialog.kiloCode.messages.accountNotFound"))
+      toast.error(t("exportTools:kiloCode.messages.accountNotFound"))
       return
     }
 
@@ -296,12 +296,12 @@ export function useKiloCodeTokenInventory({
       )
       if (!isCurrent()) return
       if (!loaded) return
-      toast.success(t("ui:dialog.kiloCode.messages.tokenCreated"), {
+      toast.success(t("exportTools:kiloCode.messages.tokenCreated"), {
         id: toastId,
       })
     } catch {
       if (!isCurrent()) return
-      toast.error(t("ui:dialog.kiloCode.messages.createTokenFailed"), {
+      toast.error(t("exportTools:kiloCode.messages.createTokenFailed"), {
         id: toastId,
       })
       setTokenInventories((prev) => ({
@@ -309,7 +309,7 @@ export function useKiloCodeTokenInventory({
         [siteId]: {
           status: KILO_CODE_INVENTORY_STATUSES.Error,
           tokens: prev[siteId]?.tokens ?? [],
-          errorMessage: t("ui:dialog.kiloCode.messages.createTokenFailed"),
+          errorMessage: t("exportTools:kiloCode.messages.createTokenFailed"),
         },
       }))
     } finally {

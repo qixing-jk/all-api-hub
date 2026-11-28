@@ -325,10 +325,10 @@ export default function AccountActionButtons({
                       void redetect(moreActionsTriggerRef.current ?? undefined)
                     }}
                     icon={ScanSearch}
-                    label={t("accountDialog:form.redetectCheckInMethods")}
+                    label={t("accountDialog:form.checkIn.method.redetect")}
                     loading={isRedetectingCheckIn}
                     loadingLabel={t(
-                      "accountDialog:form.redetectingCheckInMethods",
+                      "accountDialog:form.checkIn.method.redetecting",
                     )}
                   />
                 )}

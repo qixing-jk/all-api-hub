@@ -146,7 +146,7 @@ function AccountKeyCreateSession({
         ) : null}
         {!accounts.length ? (
           <InlineMessage role="note">
-            {t("ui:dialog.copyKey.createNotSupported")}
+            {t("keyManagement:copyKeyDialog.createNotSupported")}
           </InlineMessage>
         ) : null}
       </Modal>

@@ -423,89 +423,6 @@
       "unsupportedOption": "不支持此选项。"
     }
   },
-  "filter": {
-    "statusLabel": "按状态筛选"
-  },
-  "filters": {
-    "actionOptions": {
-      "exclude": "排除匹配的模型",
-      "include": "包含匹配的模型"
-    },
-    "actions": {
-      "moveDown": "下移规则",
-      "moveUp": "上移规则",
-      "save": "保存规则"
-    },
-    "addPatternRule": "新增模式规则",
-    "addProbeRule": "新增探测规则",
-    "empty": {
-      "description": "新增包含或排除规则（可选正则）以控制同步到该渠道的模型。",
-      "title": "尚未添加规则"
-    },
-    "hints": {
-      "probesAllPass": "只有所有已选探测都通过时，模型才会匹配该规则。探测会使用该渠道的基础 URL 和解析出的渠道 key。",
-      "regex": "正则模式使用 JavaScript 语法，可实现更灵活的匹配。",
-      "substring": "普通模式将执行区分大小写的子串匹配。",
-      "unsupportedChannelType": "该渠道类型无法映射到受支持的验证 API，暂不能使用探测规则。"
-    },
-    "jsonEditor": {
-      "hint": "JSON 必须是模式规则或探测规则对象数组。模式规则使用 kind: 'pattern'、name 和 pattern；探测规则使用 kind: 'probe'、name 和 probeIds。apiKey、key、baseUrl 等凭据字段会被忽略。",
-      "label": "高级 JSON 编辑器",
-      "placeholder": "在此粘贴或编辑过滤规则对象数组，以便在多个渠道之间快速复用同一套配置。"
-    },
-    "labels": {
-      "action": "执行动作",
-      "delete": "删除规则",
-      "description": "描述",
-      "enabled": "启用",
-      "name": "规则名称",
-      "pattern": "匹配模式",
-      "probes": "验证探测",
-      "regex": "使用正则",
-      "ruleType": "规则类型"
-    },
-    "loading": "正在加载渠道过滤规则…",
-    "messages": {
-      "jsonArrayRequired": "JSON 必须是过滤规则数组。",
-      "jsonInvalid": "无效的过滤规则 JSON：{{error}}",
-      "jsonItemNotObject": "索引 {{index}} 处的过滤规则必须是对象。",
-      "loadFailed": "过滤规则加载失败：{{error}}",
-      "saved": "过滤规则已保存",
-      "saveFailed": "保存过滤规则失败：{{error}}",
-      "validationName": "请为每个规则填写名称。",
-      "validationPattern": "匹配模式不能为空。",
-      "validationProbeIds": "请为每个探测规则至少选择一个验证探测。",
-      "validationRegex": "无效的正则表达式：{{error}}"
-    },
-    "modelSyncExclusionHelp": "保存后，自动同步和手动点击“执行全部”都会跳过此渠道。“执行所选”和“同步此渠道”仍可临时同步它。点击“取消”会放弃本次修改。",
-    "placeholders": {
-      "description": "可选备注",
-      "name": "如：仅允许 GPT-4",
-      "pattern": "精确字符串或正则表达式",
-      "probes": "选择探测",
-      "probeSearch": "搜索探测"
-    },
-    "probes": {
-      "empty": "未找到探测",
-      "options": {
-        "structured-output": "结构化输出",
-        "text-generation": "文本生成",
-        "tool-calling": "工具调用",
-        "web-search": "联网搜索"
-      }
-    },
-    "ruleTypeOptions": {
-      "pattern": "模式",
-      "probe": "探测"
-    },
-    "subtitle": "为 {{channel}} 配置包含/排除规则",
-    "title": "渠道过滤规则",
-    "viewMode": {
-      "json": "JSON 编辑",
-      "label": "编辑模式",
-      "visual": "可视化编辑"
-    }
-  },
   "gatewayGuidance": {
     "empty": {
       "description": "当前自建 AI 网关还没有渠道。请先导入账号 Key 或 API Key，之后这个网关即可作为统一 AI API 提供给外部客户端使用。",
@@ -516,6 +433,9 @@
     "headerDescription": "管理自建 AI 网关的渠道，将多个 API 来源接入统一入口。",
     "openChannelConsole": "打开网关渠道管理",
     "unconfiguredValueDescription": "配置后，可以把分散的账号 Key 和 API Key 导入为网关渠道，并直接在 All API Hub 中统一查看和管理。"
+  },
+  "listFilters": {
+    "statusLabel": "按状态筛选"
   },
   "magpieKeys": {
     "anyProtocol": "不限制协议",
@@ -631,6 +551,86 @@
       "unselected": "未选择"
     },
     "title": "迁移渠道"
+  },
+  "modelRules": {
+    "actionOptions": {
+      "exclude": "排除匹配的模型",
+      "include": "包含匹配的模型"
+    },
+    "actions": {
+      "moveDown": "下移规则",
+      "moveUp": "上移规则",
+      "save": "保存规则"
+    },
+    "addPatternRule": "新增模式规则",
+    "addProbeRule": "新增探测规则",
+    "empty": {
+      "description": "新增包含或排除规则（可选正则）以控制同步到该渠道的模型。",
+      "title": "尚未添加规则"
+    },
+    "hints": {
+      "probesAllPass": "只有所有已选探测都通过时，模型才会匹配该规则。探测会使用该渠道的基础 URL 和解析出的渠道 key。",
+      "regex": "正则模式使用 JavaScript 语法，可实现更灵活的匹配。",
+      "substring": "普通模式将执行区分大小写的子串匹配。",
+      "unsupportedChannelType": "该渠道类型无法映射到受支持的验证 API，暂不能使用探测规则。"
+    },
+    "jsonEditor": {
+      "hint": "JSON 必须是模式规则或探测规则对象数组。模式规则使用 kind: 'pattern'、name 和 pattern；探测规则使用 kind: 'probe'、name 和 probeIds。apiKey、key、baseUrl 等凭据字段会被忽略。",
+      "label": "高级 JSON 编辑器",
+      "placeholder": "在此粘贴或编辑过滤规则对象数组，以便在多个渠道之间快速复用同一套配置。"
+    },
+    "labels": {
+      "action": "执行动作",
+      "delete": "删除规则",
+      "description": "描述",
+      "enabled": "启用",
+      "name": "规则名称",
+      "pattern": "匹配模式",
+      "probes": "验证探测",
+      "regex": "使用正则",
+      "ruleType": "规则类型"
+    },
+    "loading": "正在加载渠道过滤规则…",
+    "messages": {
+      "jsonArrayRequired": "JSON 必须是过滤规则数组。",
+      "jsonInvalid": "无效的过滤规则 JSON：{{error}}",
+      "jsonItemNotObject": "索引 {{index}} 处的过滤规则必须是对象。",
+      "loadFailed": "过滤规则加载失败：{{error}}",
+      "saved": "过滤规则已保存",
+      "saveFailed": "保存过滤规则失败：{{error}}",
+      "validationName": "请为每个规则填写名称。",
+      "validationPattern": "匹配模式不能为空。",
+      "validationProbeIds": "请为每个探测规则至少选择一个验证探测。",
+      "validationRegex": "无效的正则表达式：{{error}}"
+    },
+    "modelSyncExclusionHelp": "保存后，自动同步和手动点击“执行全部”都会跳过此渠道。“执行所选”和“同步此渠道”仍可临时同步它。点击“取消”会放弃本次修改。",
+    "placeholders": {
+      "description": "可选备注",
+      "name": "如：仅允许 GPT-4",
+      "pattern": "精确字符串或正则表达式",
+      "probes": "选择探测",
+      "probeSearch": "搜索探测"
+    },
+    "probes": {
+      "empty": "未找到探测",
+      "options": {
+        "structured-output": "结构化输出",
+        "text-generation": "文本生成",
+        "tool-calling": "工具调用",
+        "web-search": "联网搜索"
+      }
+    },
+    "ruleTypeOptions": {
+      "pattern": "模式",
+      "probe": "探测"
+    },
+    "subtitle": "为 {{channel}} 配置包含/排除规则",
+    "title": "渠道过滤规则",
+    "viewMode": {
+      "json": "JSON 编辑",
+      "label": "编辑模式",
+      "visual": "可视化编辑"
+    }
   },
   "statusLabels": {
     "autoDisabled": "自动禁用",

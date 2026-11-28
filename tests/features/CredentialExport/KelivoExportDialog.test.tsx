@@ -96,11 +96,11 @@ describe("KelivoExportDialog", () => {
     expect(apiKeyInput).toHaveValue("sk-initial-example")
     expect(baseUrlInput).toHaveValue("https://api.example.invalid/gateway/v1")
     const qrCode = screen.getByRole("img", {
-      name: "ui:dialog.kelivo.mobileQrCodeLabel",
+      name: "exportTools:kelivo.mobileQrCodeLabel",
     })
     expect(qrCode).toBeVisible()
     expect(
-      screen.getByText("ui:dialog.kelivo.desktopNotice.title"),
+      screen.getByText("exportTools:kelivo.desktopNotice.title"),
     ).toBeVisible()
 
     await user.click(
@@ -109,7 +109,7 @@ describe("KelivoExportDialog", () => {
       }),
     )
     expect(
-      screen.getByText("ui:dialog.kelivo.protocolDescription"),
+      screen.getByText("exportTools:kelivo.protocolDescription"),
     ).toBeVisible()
     expect(
       screen.queryByRole("option", {
@@ -129,7 +129,7 @@ describe("KelivoExportDialog", () => {
     await user.type(baseUrlInput, "https://claude.example.invalid/custom")
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.kelivo.actions.copy",
+        name: "exportTools:kelivo.actions.copy",
       }),
     )
 
@@ -178,12 +178,12 @@ describe("KelivoExportDialog", () => {
     expect(baseUrlInput).toBeDisabled()
     expect(baseUrlInput).toHaveValue(KELIVO_GOOGLE_BASE_URL)
     expect(
-      screen.getByText("ui:dialog.kelivo.googleNotice.title"),
+      screen.getByText("exportTools:kelivo.googleNotice.title"),
     ).toBeVisible()
 
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.kelivo.actions.copy",
+        name: "exportTools:kelivo.actions.copy",
       }),
     )
     await waitFor(() => {
@@ -229,13 +229,15 @@ describe("KelivoExportDialog", () => {
     expect(baseUrlInput).toHaveAttribute("aria-invalid", "true")
     expect(
       await screen.findByRole("button", {
-        name: "ui:dialog.kelivo.actions.copy",
+        name: "exportTools:kelivo.actions.copy",
       }),
     ).toBeDisabled()
-    expect(screen.getByText("messages:kelivo.invalidBaseUrl")).toBeVisible()
+    expect(
+      screen.getByText("exportTools:kelivo.messages.invalidBaseUrl"),
+    ).toBeVisible()
     expect(
       screen.queryByRole("img", {
-        name: "ui:dialog.kelivo.mobileQrCodeLabel",
+        name: "exportTools:kelivo.mobileQrCodeLabel",
       }),
     ).not.toBeInTheDocument()
   })
@@ -256,7 +258,7 @@ describe("KelivoExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.kelivo.actions.copy",
+        name: "exportTools:kelivo.actions.copy",
       }),
     )
 
@@ -289,7 +291,7 @@ describe("KelivoExportDialog", () => {
 
     expect(
       screen.queryByRole("img", {
-        name: "ui:dialog.kelivo.mobileQrCodeLabel",
+        name: "exportTools:kelivo.mobileQrCodeLabel",
       }),
     ).not.toBeInTheDocument()
   })
@@ -330,7 +332,7 @@ describe("KelivoExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.kelivo.actions.copy",
+        name: "exportTools:kelivo.actions.copy",
       }),
     )
 
@@ -340,6 +342,8 @@ describe("KelivoExportDialog", () => {
         { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
       )
     })
-    expect(toastErrorMock).toHaveBeenCalledWith("messages:kelivo.copyFailed")
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      "exportTools:kelivo.messages.copyFailed",
+    )
   })
 })

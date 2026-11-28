@@ -526,7 +526,7 @@ export default function AccountForm({
                       ACCOUNT_MANAGEMENT_TEST_IDS.autoCreateAccessTokenButton
                     }
                   >
-                    {t("form.autoCreateAccessToken")}
+                    {t("accountDialog:form.credentials.creation.label")}
                   </Button>
                   {autoCreateAccessToken.status ===
                     AUTO_CREATE_ACCESS_TOKEN_STATUSES.Failed &&
@@ -563,23 +563,27 @@ export default function AccountForm({
         )}
 
         {authType === AuthTypeEnum.AccessToken && canUseAimlApiKey && (
-          <FormField label={t("form.aimlApiKey")}>
+          <FormField
+            label={t("accountDialog:form.credentials.aimlApi.runtimeKey.label")}
+          >
             <div className="space-y-density-2">
               <Input
                 type="password"
                 revealable
                 revealLabels={{
-                  show: t("form.showAccessToken"),
-                  hide: t("form.hideAccessToken"),
+                  show: t("accountDialog:form.credentials.accessToken.show"),
+                  hide: t("accountDialog:form.credentials.accessToken.hide"),
                 }}
                 value={aimlApiKey}
                 onChange={(e) => onAimlApiKeyChange(e.target.value)}
-                placeholder={t("form.aimlApiKeyPlaceholder")}
+                placeholder={t(
+                  "accountDialog:form.credentials.aimlApi.runtimeKey.placeholder",
+                )}
                 leftIcon={<KeyRound className="h-5 w-5" />}
                 data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.aimlApiKeyInput}
               />
               <p className="text-xs text-muted-foreground">
-                {t("form.aimlApiKeyHelp")}
+                {t("accountDialog:form.credentials.aimlApi.runtimeKey.help")}
               </p>
             </div>
           </FormField>

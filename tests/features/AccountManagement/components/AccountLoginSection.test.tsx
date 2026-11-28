@@ -113,11 +113,11 @@ describe("account password login guidance", () => {
     )
 
     const action = await screen.findByRole("button", {
-      name: "accountDialog:form.sub2apiLoginForSession",
+      name: "accountDialog:form.session.sub2api.loginForSession",
     })
     expect(action).toBeDisabled()
     expect(action).toHaveAccessibleDescription(
-      "accountDialog:login.sub2apiSessionPrompt accountDialog:form.sub2apiLoginFullPageHelp",
+      "accountDialog:login.sub2apiSessionPrompt accountDialog:form.session.sub2api.loginFullPageHelp",
     )
     const note = screen.getByRole("note")
     expect(note).toHaveTextContent("Could not prepare the login")
@@ -149,7 +149,7 @@ describe("account password login guidance", () => {
         />,
       )
       const button = await screen.findByRole("button", {
-        name: "accountDialog:form.sub2apiLoginForSession",
+        name: "accountDialog:form.session.sub2api.loginForSession",
       })
       button.focus()
       expect(button).toHaveFocus()
@@ -204,7 +204,7 @@ describe("account password login guidance", () => {
     expect(toggle).not.toBeChecked()
     expect(
       screen.queryByRole("button", {
-        name: "accountDialog:form.sub2apiLoginForSession",
+        name: "accountDialog:form.session.sub2api.loginForSession",
       }),
     ).not.toBeInTheDocument()
     await userEvent.click(toggle)
@@ -244,7 +244,7 @@ describe("account password login guidance", () => {
       )
       expect(action).toBeDisabled()
       expect(action).toHaveAccessibleDescription(
-        "accountDialog:login.sub2apiSessionPrompt accountDialog:form.sub2apiLoginSidePanelHelp",
+        "accountDialog:login.sub2apiSessionPrompt accountDialog:form.session.sub2api.loginSidePanelHelp",
       )
       if (state === "acquiring" || state === "preparing") {
         expect(action).toHaveAttribute("aria-busy", "true")

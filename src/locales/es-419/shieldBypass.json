@@ -142,6 +142,19 @@
     "turnstilePageBody": "El sitio espera una verificación humana. Abre la ventana de verificación para resolver el captcha. La extensión comprobará el resultado después.",
     "verificationEnded": "Esta verificación terminó. No se requiere ninguna acción."
   },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "No recordar nunca",
+      "notNow": "Ahora no",
+      "openSettings": "Abrir ajustes"
+    },
+    "descriptionDisabledTempWindowOnly": "La actualización automática de {{accountName}} encontró una verificación del sitio, pero las tareas automáticas no pueden abrir páginas temporales. Activa esta opción en Ajustes > Actualización de datos.",
+    "descriptionDisabledWithCookieInterceptor": "La actualización automática de {{accountName}} encontró una verificación del sitio, pero las tareas automáticas no pueden abrir páginas temporales. Activa esta opción en Ajustes > Actualización de datos.",
+    "descriptionPermissionTempWindowOnly": "La actualización automática de {{accountName}} necesita abrir una página temporal para verificar el sitio. Concede el permiso necesario en Ajustes > Permisos.",
+    "descriptionPermissionWithCookieInterceptor": "La actualización automática de {{accountName}} necesita los permisos Cookies, Web Request y Web Request Blocking para verificar el sitio. Concédelos en Ajustes > Permisos.",
+    "titleTempWindowOnly": "La actualización automática necesita verificar el sitio",
+    "titleWithCookieInterceptor": "La actualización automática necesita verificar el sitio"
+  },
   "titlePrefix": "All API Hub · Omisión de protección",
   "toast": {
     "actions": {

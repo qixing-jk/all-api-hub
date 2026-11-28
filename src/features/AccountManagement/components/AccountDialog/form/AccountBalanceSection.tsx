@@ -81,9 +81,13 @@ export function AccountBalanceSection({
       testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionBalance}
     >
       <FormField
-        label={t("form.exchangeRate")}
-        description={t("form.exchangeRateDesc")}
-        error={showExchangeRateError ? t("form.validRateError") : undefined}
+        label={t("accountDialog:form.financial.exchangeRate.label")}
+        description={t("accountDialog:form.financial.exchangeRate.desc")}
+        error={
+          showExchangeRateError
+            ? t("accountDialog:form.financial.exchangeRate.invalid")
+            : undefined
+        }
         required
       >
         {(control) => (
@@ -105,7 +109,9 @@ export function AccountBalanceSection({
                   .join(" ") || undefined
               }
               onChange={(e) => onExchangeRateChange(e.target.value)}
-              placeholder={t("form.exchangeRatePlaceholder")}
+              placeholder={t(
+                "accountDialog:form.financial.exchangeRate.placeholder",
+              )}
               leftIcon={
                 <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
               }
@@ -123,11 +129,13 @@ export function AccountBalanceSection({
       </FormField>
 
       <FormField
-        label={t("form.manualBalanceUsd")}
+        label={t("accountDialog:form.financial.manualBalance.label")}
         htmlFor={manualBalanceInputId}
-        description={t("form.manualBalanceUsdDesc")}
+        description={t("accountDialog:form.financial.manualBalance.desc")}
         error={
-          showManualBalanceError ? t("form.manualBalanceUsdError") : undefined
+          showManualBalanceError
+            ? t("accountDialog:form.financial.manualBalance.error")
+            : undefined
         }
       >
         <Input
@@ -138,7 +146,9 @@ export function AccountBalanceSection({
           {...fieldStatusProps(ACCOUNT_FORM_FIELDS.MANUAL_BALANCE_USD)}
           value={manualBalanceUsd}
           onChange={(e) => onManualBalanceUsdChange(e.target.value)}
-          placeholder={t("form.manualBalanceUsdPlaceholder")}
+          placeholder={t(
+            "accountDialog:form.financial.manualBalance.placeholder",
+          )}
           leftIcon={<DollarSign className="h-5 w-5" />}
           rightIcon={
             <span className="text-sm text-muted-foreground dark:text-secondary-foreground">
@@ -156,10 +166,10 @@ export function AccountBalanceSection({
             htmlFor="exclude-from-total-balance"
             className="text-sm font-medium text-secondary-foreground"
           >
-            {t("form.excludeFromTotalBalance")}
+            {t("accountDialog:form.financial.excludeFromTotalBalance.label")}
           </label>
           <p className="mt-density-1 text-xs text-muted-foreground">
-            {t("form.excludeFromTotalBalanceDesc")}
+            {t("accountDialog:form.financial.excludeFromTotalBalance.desc")}
           </p>
         </div>
         <Switch
@@ -175,10 +185,10 @@ export function AccountBalanceSection({
             htmlFor="exclude-from-today-income"
             className="text-sm font-medium text-secondary-foreground"
           >
-            {t("form.excludeFromTodayIncome")}
+            {t("accountDialog:form.financial.excludeFromTodayIncome.label")}
           </label>
           <p className="mt-density-1 text-xs text-muted-foreground">
-            {t("form.excludeFromTodayIncomeDesc")}
+            {t("accountDialog:form.financial.excludeFromTodayIncome.desc")}
           </p>
         </div>
         <Switch

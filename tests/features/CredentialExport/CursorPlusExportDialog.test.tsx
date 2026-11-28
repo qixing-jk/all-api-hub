@@ -114,19 +114,19 @@ describe("CursorPlusExportDialog", () => {
     )
 
     const loading = await screen.findByText(
-      "ui:dialog.cursorPlus.status.loading",
+      "exportTools:cursorPlus.status.loading",
     )
     expect(loading).toHaveAttribute("role", "status")
     expect(loading).toHaveAttribute("aria-live", "polite")
     expect(loading).toHaveClass("sr-only")
     const selector = screen.getByRole("combobox", {
-      name: "ui:dialog.cursorPlus.labels.models",
+      name: "exportTools:cursorPlus.labels.models",
     })
     expect(selector).toHaveAttribute("aria-busy", "true")
     expect(selector).not.toHaveFocus()
 
     await act(async () => discovery.resolve(["model-a"]))
-    await screen.findByText("ui:dialog.cursorPlus.status.loaded")
+    await screen.findByText("exportTools:cursorPlus.status.loaded")
     expect(loading).toBeEmptyDOMElement()
     expect(selector).not.toHaveAttribute("aria-busy", "true")
     expect(screen.getByText("model-a")).toBeVisible()
@@ -153,7 +153,7 @@ describe("CursorPlusExportDialog", () => {
     )
 
     expect(
-      await screen.findByText("ui:dialog.cursorPlus.status.loaded"),
+      await screen.findByText("exportTools:cursorPlus.status.loaded"),
     ).toBeVisible()
     await user.click(screen.getByTestId(CURSOR_PLUS_EXPORT_TEST_IDS.copyButton))
 
@@ -181,7 +181,7 @@ describe("CursorPlusExportDialog", () => {
       { insights: { itemCount: 1, modelCount: 2 } },
     )
     expect(toastSuccessMock).toHaveBeenCalledWith(
-      "ui:dialog.cursorPlus.messages.copySuccess",
+      "exportTools:cursorPlus.messages.copySuccess",
     )
   })
 
@@ -242,7 +242,7 @@ describe("CursorPlusExportDialog", () => {
     )
 
     expect(
-      await screen.findByText("ui:dialog.cursorPlus.status.error"),
+      await screen.findByText("exportTools:cursorPlus.status.error"),
     ).toBeVisible()
     await user.click(
       screen.getByTestId(CURSOR_PLUS_EXPORT_TEST_IDS.modelSelectorInput),
@@ -277,7 +277,7 @@ describe("CursorPlusExportDialog", () => {
     )
 
     expect(
-      await screen.findByText("ui:dialog.cursorPlus.status.empty"),
+      await screen.findByText("exportTools:cursorPlus.status.empty"),
     ).toBeVisible()
     await user.click(
       screen.getByTestId(CURSOR_PLUS_EXPORT_TEST_IDS.retryButton),
@@ -380,12 +380,12 @@ describe("CursorPlusExportDialog", () => {
     await screen.findByText("model-a")
     await user.click(
       screen.getByRole("combobox", {
-        name: "ui:dialog.cursorPlus.labels.protocol",
+        name: "exportTools:cursorPlus.labels.protocol",
       }),
     )
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.cursorPlus.protocols.gemini",
+        name: "exportTools:cursorPlus.protocols.gemini",
       }),
     )
     const baseUrlInput = screen.getByTestId(
@@ -408,15 +408,15 @@ describe("CursorPlusExportDialog", () => {
   // `/v1/messages` and `/v1beta` themselves.
   it.each([
     {
-      protocolLabel: "ui:dialog.cursorPlus.protocols.openAIResponses",
+      protocolLabel: "exportTools:cursorPlus.protocols.openAIResponses",
       expectedBaseUrl: "https://api.example.invalid/v1",
     },
     {
-      protocolLabel: "ui:dialog.cursorPlus.protocols.anthropic",
+      protocolLabel: "exportTools:cursorPlus.protocols.anthropic",
       expectedBaseUrl: "https://api.example.invalid",
     },
     {
-      protocolLabel: "ui:dialog.cursorPlus.protocols.gemini",
+      protocolLabel: "exportTools:cursorPlus.protocols.gemini",
       expectedBaseUrl: "https://api.example.invalid",
     },
   ])(
@@ -441,7 +441,7 @@ describe("CursorPlusExportDialog", () => {
       await screen.findByText("model-a")
       await user.click(
         screen.getByRole("combobox", {
-          name: "ui:dialog.cursorPlus.labels.protocol",
+          name: "exportTools:cursorPlus.labels.protocol",
         }),
       )
       await user.click(
@@ -481,12 +481,12 @@ describe("CursorPlusExportDialog", () => {
     await screen.findByText("model-a")
     await user.click(
       screen.getByRole("combobox", {
-        name: "ui:dialog.cursorPlus.labels.protocol",
+        name: "exportTools:cursorPlus.labels.protocol",
       }),
     )
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.cursorPlus.protocols.anthropic",
+        name: "exportTools:cursorPlus.protocols.anthropic",
       }),
     )
 
@@ -523,12 +523,12 @@ describe("CursorPlusExportDialog", () => {
 
     await user.click(
       screen.getByRole("combobox", {
-        name: "ui:dialog.cursorPlus.labels.protocol",
+        name: "exportTools:cursorPlus.labels.protocol",
       }),
     )
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.cursorPlus.protocols.gemini",
+        name: "exportTools:cursorPlus.protocols.gemini",
       }),
     )
 
@@ -654,7 +654,7 @@ describe("CursorPlusExportDialog", () => {
       />,
     )
 
-    await screen.findByText("ui:dialog.cursorPlus.status.loaded")
+    await screen.findByText("exportTools:cursorPlus.status.loaded")
     await user.click(screen.getByTestId(CURSOR_PLUS_EXPORT_TEST_IDS.copyButton))
 
     await waitFor(() =>
@@ -664,7 +664,7 @@ describe("CursorPlusExportDialog", () => {
       ),
     )
     expect(toastErrorMock).toHaveBeenCalledWith(
-      "ui:dialog.cursorPlus.messages.copyFailed",
+      "exportTools:cursorPlus.messages.copyFailed",
     )
   })
 
@@ -694,7 +694,7 @@ describe("CursorPlusExportDialog", () => {
 
     expect(baseUrlInput).toHaveAttribute("aria-invalid", "true")
     expect(
-      screen.getByText("ui:dialog.cursorPlus.messages.invalidBaseUrl"),
+      screen.getByText("exportTools:cursorPlus.messages.invalidBaseUrl"),
     ).toBeVisible()
     expect(
       screen.getByTestId(CURSOR_PLUS_EXPORT_TEST_IDS.copyButton),

@@ -163,10 +163,10 @@ describe("ClaudeCodeRouterImportDialog", () => {
     )
 
     const providerNameInput = await screen.findByPlaceholderText(
-      "ui:dialog.claudeCodeRouter.placeholders.providerName",
+      "exportTools:claudeCodeRouter.placeholders.providerName",
     )
     const providerApiBaseUrlInput = screen.getByPlaceholderText(
-      "ui:dialog.claudeCodeRouter.placeholders.providerApiBaseUrl",
+      "exportTools:claudeCodeRouter.placeholders.providerApiBaseUrl",
     )
 
     expect(providerNameInput).toHaveValue("Example - Test Token")
@@ -360,7 +360,7 @@ describe("ClaudeCodeRouterImportDialog", () => {
 
     fireEvent.change(
       screen.getByPlaceholderText(
-        "ui:dialog.claudeCodeRouter.placeholders.providerApiBaseUrl",
+        "exportTools:claudeCodeRouter.placeholders.providerApiBaseUrl",
       ),
       {
         target: { value: "   " },

@@ -157,25 +157,30 @@ export function useChannelFilterEditor(idPrefix: string) {
     (rules: EditableFilter[]) => {
       for (const filter of rules) {
         if (!filter.name.trim()) {
-          return t("filters.messages.validationName")
+          return t("managedSiteChannels:modelRules.messages.validationName")
         }
         if (isProbeChannelModelFilterRule(filter)) {
           if (filter.probeIds.length === 0) {
-            return t("filters.messages.validationProbeIds")
+            return t(
+              "managedSiteChannels:modelRules.messages.validationProbeIds",
+            )
           }
           continue
         }
 
         if (!filter.pattern.trim()) {
-          return t("filters.messages.validationPattern")
+          return t("managedSiteChannels:modelRules.messages.validationPattern")
         }
         if (filter.isRegex) {
           try {
             new RegExp(filter.pattern.trim())
           } catch (error) {
-            return t("filters.messages.validationRegex", {
-              error: (error as Error).message,
-            })
+            return t(
+              "managedSiteChannels:modelRules.messages.validationRegex",
+              {
+                error: (error as Error).message,
+              },
+            )
           }
         }
       }
@@ -199,12 +204,18 @@ export function useChannelFilterEditor(idPrefix: string) {
       }
 
       if (!Array.isArray(parsed)) {
-        throw new Error(t("filters.messages.jsonArrayRequired"))
+        throw new Error(
+          t("managedSiteChannels:modelRules.messages.jsonArrayRequired"),
+        )
       }
 
       parsed.forEach((item, index) => {
         if (!item || typeof item !== "object") {
-          throw new Error(t("filters.messages.jsonItemNotObject", { index }))
+          throw new Error(
+            t("managedSiteChannels:modelRules.messages.jsonItemNotObject", {
+              index,
+            }),
+          )
         }
       })
 
@@ -235,7 +246,9 @@ export function useChannelFilterEditor(idPrefix: string) {
       setViewMode(CHANNEL_FILTER_EDITOR_VIEW_MODES.Visual)
     } catch (error) {
       toast.error(
-        t("filters.messages.jsonInvalid", { error: getErrorMessage(error) }),
+        t("managedSiteChannels:modelRules.messages.jsonInvalid", {
+          error: getErrorMessage(error),
+        }),
       )
     }
   }, [jsonText, parseJsonFilters, t, viewMode])

@@ -360,7 +360,7 @@ export function useManagedSiteModelSyncSettingsViewModel() {
         rulesToSave = parseJsonFilters(jsonText)
       } catch (error) {
         toast.error(
-          t("managedSiteChannels:filters.messages.jsonInvalid", {
+          t("managedSiteChannels:modelRules.messages.jsonInvalid", {
             error: getErrorMessage(error),
           }),
         )
@@ -397,11 +397,11 @@ export function useManagedSiteModelSyncSettingsViewModel() {
         return
       }
       setGlobalChannelModelFiltersDraft(payload)
-      toast.success(t("managedSiteChannels:filters.messages.saved"))
+      toast.success(t("managedSiteChannels:modelRules.messages.saved"))
       setIsGlobalChannelModelFiltersDialogOpen(false)
     } catch (error) {
       toast.error(
-        t("managedSiteChannels:filters.messages.saveFailed", {
+        t("managedSiteChannels:modelRules.messages.saveFailed", {
           error: getErrorMessage(error),
         }),
       )

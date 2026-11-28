@@ -187,6 +187,32 @@
     "helpLabel": "Acerca de la selección por lotes",
     "unavailableReason": "Esta clave no admite acciones por lotes."
   },
+  "copyKeyDialog": {
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "copyFailedManual": "Error al copiar, copia manualmente",
+    "createCustomKey": "Crear clave personalizada",
+    "createFailed": "No se pudo crear la clave: {{error}}",
+    "createKey": "Crear clave predeterminada",
+    "createNotSupported": "Esta cuenta no admite crear claves desde este diálogo.",
+    "createSuccess": "Clave creada",
+    "creatingKey": "Creando clave predeterminada...",
+    "defaultGroup": "Grupo predeterminado",
+    "disabled": "Deshabilitado",
+    "enabled": "Habilitado",
+    "getFailed": "No se pudo obtener",
+    "keyCopied": "Clave copiada al portapapeles",
+    "loadFailed": "No se pudo cargar la lista de claves: {{error}}",
+    "loading": "Cargando lista de claves...",
+    "managementConfigurationRequired": "Se requiere un token de administración para cargar y administrar la lista de claves del sitio. Las claves API guardadas se pueden seguir usando de forma independiente.",
+    "noKeyFoundAfterCreate": "No se encontró ninguna clave después de crear una. Inténtalo de nuevo.",
+    "noKeys": "Aún no hay datos de claves",
+    "noKeysDescription": "Crea rápidamente una clave predeterminada o crea una clave personalizada con ajustes avanzados.",
+    "title": "Lista de claves",
+    "totalKeys_one": "Total {{count}} clave",
+    "totalKeys_many": "Total {{count}} claves",
+    "totalKeys_other": "Total {{count}} claves"
+  },
   "createdKey": {
     "subtitle": "{{name}} se creó. Puedes copiarla ahora o volver a mostrarla más tarde.",
     "title": "Clave creada"

@@ -21,8 +21,8 @@ export function getSub2ApiSessionHandoffHelp(
   continuation: Pick<AccountRecoveryContinuation, "sidePanelSupported">,
 ) {
   return continuation.sidePanelSupported
-    ? t("form.sub2apiLoginSidePanelHelp")
-    : t("form.sub2apiLoginFullPageHelp")
+    ? t("accountDialog:form.session.sub2api.loginSidePanelHelp")
+    : t("accountDialog:form.session.sub2api.loginFullPageHelp")
 }
 
 /** Shares acquisition and Popup handoff behavior between both form sections. */
@@ -66,10 +66,10 @@ export function Sub2ApiSessionAction({
       {continuation?.isPending
         ? t("common:status.loading")
         : isAcquiring
-          ? t("form.sub2apiLoggingIn")
+          ? t("accountDialog:form.session.sub2api.loggingIn")
           : reacquire
-            ? t("form.sub2apiReacquire")
-            : t("form.sub2apiLoginForSession")}
+            ? t("accountDialog:form.session.sub2api.reacquire")
+            : t("accountDialog:form.session.sub2api.loginForSession")}
     </Button>
   )
 }

@@ -144,7 +144,7 @@ describe("useRuntimeKeyIntegrationActions", () => {
     act(() => result.current.exportActions.openClaudeCodeRouter())
     expect(showResultToastMock).toHaveBeenCalledWith({
       success: false,
-      message: "messages:claudeCodeRouter.configMissing",
+      message: "exportTools:claudeCodeRouter.messages.configMissing",
     })
     expect(result.current.dialogs.claudeCodeRouter.isOpen).toBe(false)
 

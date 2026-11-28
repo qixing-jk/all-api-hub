@@ -564,7 +564,7 @@ for (const { language, partial } of [
       }
       await openEditor()
       const dialog = page.getByRole("dialog")
-      const path = dialog.getByLabel(copy.form.checkInPagePath, {
+      const path = dialog.getByLabel(copy.form.checkIn.page.path, {
         exact: true,
       })
       await expect(path).toHaveValue("")
@@ -577,25 +577,32 @@ for (const { language, partial } of [
       })
       const statusReads = fixture.counts.statusCheckCount
       await dialog
-        .getByRole("button", { name: copy.form.findCheckInPage, exact: true })
+        .getByRole("button", {
+          name: copy.form.checkIn.discovery.label,
+          exact: true,
+        })
         .click()
       const candidates = dialog.getByRole("list", {
-        name: copy.form.findCheckInPageCandidates,
+        name: copy.form.checkIn.discovery.candidates,
       })
       await expect(
         candidates.getByText("/rewards/daily", { exact: true }),
       ).toBeVisible({ timeout: 30_000 })
       await expect(
-        candidates.getByText(copy.form.checkInPageScriptEvidence, {
+        candidates.getByText(copy.form.checkIn.page.scriptEvidence, {
           exact: false,
         }),
       ).toBeVisible()
       await expect(
-        candidates.getByText(copy.form.checkInPageActionable, { exact: true }),
+        candidates.getByText(copy.form.checkIn.page.actionable, {
+          exact: true,
+        }),
       ).toBeVisible()
       if (partial)
         await expect(
-          dialog.getByText(copy.form.findCheckInPagePartial, { exact: true }),
+          dialog.getByText(copy.form.checkIn.discovery.partial, {
+            exact: true,
+          }),
         ).toBeVisible()
       await expect(path).toHaveValue("")
       expect(fixture.counts.statusCheckCount).toBe(statusReads)
@@ -610,7 +617,7 @@ for (const { language, partial } of [
       })
       const openedPage = context.waitForEvent("page")
       await candidates
-        .getByRole("button", { name: copy.form.checkInPageOpen, exact: true })
+        .getByRole("button", { name: copy.form.checkIn.page.open, exact: true })
         .click()
       const reviewPage = await openedPage
       await expect(reviewPage).toHaveURL(`${fixture.siteUrl}/rewards/daily`)
@@ -619,7 +626,7 @@ for (const { language, partial } of [
       expect(fixture.counts.nativePageClickCount).toBe(0)
       expect(fixture.counts.nativePowStartCount).toBe(0)
       await candidates
-        .getByRole("button", { name: copy.form.checkInPageUse, exact: true })
+        .getByRole("button", { name: copy.form.checkIn.page.use, exact: true })
         .click()
       await expect(path).toHaveValue("/rewards/daily")
       await dialog
