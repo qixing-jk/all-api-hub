@@ -101,3 +101,39 @@ it("rejects invalid selection before running any suite", async () => {
   ).rejects.toThrow("Unknown UI scenario")
   expect(run).not.toHaveBeenCalled()
 })
+
+it("blocks a suite when run-directory setup fails with an empty error", async () => {
+  const evidenceDir = await directory()
+  const run = vi.fn()
+  let reportFile: string | undefined
+  try {
+    await runLiveSuites({
+      suite: "probe",
+      suites: [{ id: "probe", covers: ["probe"], run }],
+      evidenceDir,
+      prepareRunDirectory: () => {
+        throw new Error("")
+      },
+    }).catch((error: Error) => {
+      expect(error.message).toContain(
+        "probe (blocked): Run evidence setup failed",
+      )
+      reportFile = error.message.split("; report: ").at(-1)
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(reportFile).toBeDefined()
+  } finally {
+    const file =
+      reportFile ??
+      vi
+        .mocked(console.log)
+        .mock.calls.map(([value]) =>
+          typeof value === "string" ? JSON.parse(value).reportFile : undefined,
+        )
+        .find(Boolean)
+    if (file) {
+      await fs.rm(file)
+      await fs.rmdir(path.dirname(file))
+    }
+  }
+})

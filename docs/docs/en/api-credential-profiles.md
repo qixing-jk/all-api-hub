@@ -122,6 +122,7 @@ You can choose the balance/usage query method for each credential:
 - **NewAPI Token**: Suitable for querying token usage compatible with New API.
 - **OpenAI Billing**: Suitable for standard OpenAI Billing queries.
 - **Sub2API**: Suitable for Sub2API-style interfaces.
+- **TeamoRouter balance and usage**: Reads the available account balance and this API key's cost, requests, and tokens for today in your local time zone. Official TeamoRouter domains are detected automatically; no console login is needed.
 - **Custom Read-only Endpoint**: Suitable for sites with custom read-only query endpoints.
 - `Disabled`: Does not query balance and usage, only retains the credential itself.
 

@@ -61,6 +61,7 @@ const collectedRequests = {
   novitaBalance: 0,
   aimlApiBilling: 0,
   nanoGptBalance: 0,
+  teamRouterBalance: 0,
 }
 
 const expectClassifiedAvailability = (data: AccountData) => {
@@ -1054,6 +1055,67 @@ const producerFixturesByFamily = {
       expect(collectedRequests.nanoGptBalance).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: {
+    baseUrl: "https://teamorouter.example.invalid",
+    authType: AuthTypeEnum.AccessToken,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod),
+      // The gateway's usage rollup carries tokens and cost only; its own
+      // "requests" column is a discount-sample count, so no request total and no
+      // income figure are reported.
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://teamorouter.example.invalid/api/user/me", () =>
+        HttpResponse.json({ user_id: "user-1", username: "user-1" }),
+      ),
+      http.get("https://teamorouter.example.invalid/v1/orgs/current", () =>
+        HttpResponse.json({
+          code: "ok",
+          message: "ok",
+          data: { current_org: { org_id: "1", name: "Personal" } },
+        }),
+      ),
+      http.get(
+        "https://teamorouter.example.invalid/v1/billing/me/balance",
+        () => {
+          collectedRequests.teamRouterBalance += 1
+          return HttpResponse.json({
+            code: 0,
+            message: "success",
+            data: {
+              total_balance: "1.00000000",
+              available_balance: "1.00000000",
+              frozen_balance: "0.00000000",
+              lifetime_spent: "0.00000000",
+              currency: "USD",
+              status: "ACTIVE",
+            },
+          })
+        },
+      ),
+      http.get(
+        "https://teamorouter.example.invalid/v1/orgs/1/usage/summary",
+        () =>
+          HttpResponse.json({
+            code: "ok",
+            message: "ok",
+            data: {
+              daily: [],
+              models: [],
+              total_cost: "0.00000000",
+              total_prompt_tokens: 0,
+              total_completion_tokens: 0,
+            },
+          }),
+      ),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.teamRouterBalance).toBe(snapshotCount)
+    },
+  },
 } satisfies Record<ProducerFamily, ProducerFixture>
 
 const getProducerFixture = (siteType: AccountSiteType): ProducerFixture => {
@@ -1093,7 +1155,10 @@ const createRequest = (siteType: AccountSiteType) => {
                     : siteType === SITE_TYPES.NANOGPT
                       ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
                       : "user-1",
-      accessToken: "account-token",
+      accessToken:
+        siteType === SITE_TYPES.TEAMO_ROUTER
+          ? "sk-teamo-account-token"
+          : "account-token",
     },
     checkIn: buildCheckInConfig(),
     includeTodayCashflow: true,
@@ -1200,6 +1265,7 @@ describe("AccountData availability producer conformance", () => {
       novitaBalance: 0,
       aimlApiBilling: 0,
       nanoGptBalance: 0,
+      teamRouterBalance: 0,
     })
     server.use(
       ...Object.values(producerFixturesByFamily).flatMap(

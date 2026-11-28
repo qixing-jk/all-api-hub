@@ -285,6 +285,8 @@
     "models": "Model Restrictions:",
     "neverExpires": "Never Expires",
     "note": "Note:",
+    "owner": "Owner",
+    "requestCount": "Requests used",
     "tools": "Allowed tools",
     "ungrouped": "Ungrouped",
     "websiteVerificationSecret": "The management API does not provide full keys. Visit the NanoGPT API page and complete the required sign-in verification to view or copy an existing key again."
@@ -717,6 +719,8 @@
       "manageNotGranted": "Inference only"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Revoking this key may interrupt account features that use it. Update the account credential first; this key cannot be restored here.",
+      "accountCredentialWarningTitle": "Revoke the account's own credential",
       "description": "Revoke “{{name}}”? This permanently disables the key. Its record remains until you delete it.",
       "feedback": {
         "error": "Could not revoke this key. Refresh and try again."

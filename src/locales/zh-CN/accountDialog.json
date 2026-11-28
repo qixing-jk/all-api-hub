@@ -58,6 +58,13 @@
       "openProfile": "打开个人设置",
       "openProfileFailed": "无法打开页面。请在站点的个人设置 → System token 完成验证，再返回粘贴。"
     },
+    "teamorouter": {
+      "generateStep": "登录 TeamoRouter，打开「Dashboard → API Keys」，选择 Create key 并填写名称。",
+      "openPage": "打开 API Keys",
+      "openPageFailed": "无法打开 API Keys 页面，请手动打开 TeamoRouter 控制台。",
+      "pasteStep": "复制创建对话框中仅显示一次的密钥（以 sk-teamo- 开头）并粘贴到此处。",
+      "title": "凭据方式"
+    },
     "title": "手动填写 Access Token",
     "vercel": {
       "generateStep": "在 Vercel 账户的令牌页面创建令牌，作用域选择拥有 AI Gateway 的团队，并按 Vercel 要求完成邮箱验证。令牌只显示一次，请立即复制。",
@@ -364,6 +371,9 @@
     "tagsRenameSave": "保存",
     "tagsSearchPlaceholder": "搜索标签…",
     "tagsSelectedCount": "已选择 {{count}} 个标签",
+    "teamoRouterApiKey": "TeamoRouter API Key",
+    "teamoRouterApiKeyGuidance": "在 TeamoRouter 的 API Keys 页面创建密钥，并粘贴仅显示一次的明文。API Key 和控制台令牌可单独使用，也可分别保存两者；控制台登录会话会过期。",
+    "teamoRouterApiKeyGuidanceTitle": "使用 TeamoRouter API Key",
     "userId": "用户 ID",
     "username": "用户名",
     "validRateError": "请输入有效的汇率，大于 0",
@@ -569,6 +579,18 @@
     "recentTabSites": "从最近活跃的标签页选择",
     "siteUrl": "网站 URL",
     "useCurrent": "使用当前站点"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "支持账号管理和模型调用，账号请求优先使用此 API Key。认证失败时，可用同一账号的有效控制台凭据继续读取数据；请更新失效的 API Key。",
+    "console": "控制台令牌",
+    "consoleScope": "使用网站登录会话管理账号。该会话会过期；重新获取会保留已填写的 API Key。",
+    "consoleVerified": "控制台令牌已验证，账号：{{account}}。",
+    "credentialFieldMismatch": "API Key 字段请填写以 sk-teamo- 开头的密钥；网站登录令牌请填写到控制台令牌字段。",
+    "detectSession": "获取控制台凭据",
+    "hideConsoleToken": "隐藏控制台令牌",
+    "openKeys": "打开 TeamoRouter API Keys",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "显示控制台令牌"
   },
   "title": {
     "add": "新增账号",

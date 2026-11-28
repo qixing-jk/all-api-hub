@@ -278,6 +278,8 @@
     "models": "モデル制限:",
     "neverExpires": "期限なし",
     "note": "メモ:",
+    "owner": "所有者",
+    "requestCount": "使用済みリクエスト数",
     "tools": "許可するツール",
     "ungrouped": "グループなし",
     "websiteVerificationSecret": "管理 API は完全なキーを返しません。NanoGPT の API ページで必要なログイン認証を完了すると、既存のキーを再表示またはコピーできます。"
@@ -707,6 +709,8 @@
       "manageNotGranted": "推論のみ"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "このキーを失効させると、キーを使用するアカウント機能が利用できなくなる場合があります。先にアカウントの認証情報を更新してください。このキーはここでは復元できません。",
+      "accountCredentialWarningTitle": "このアカウントの認証情報を失効させる",
       "description": "「{{name}}」を失効しますか？キーは永久に無効になります。削除するまで記録は残ります。",
       "feedback": {
         "error": "キーを無効化できませんでした。更新して再試行してください。"

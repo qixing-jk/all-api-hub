@@ -285,6 +285,8 @@
     "models": "Modellbeschränkungen:",
     "neverExpires": "Läuft nie ab",
     "note": "Hinweis:",
+    "owner": "Inhaber",
+    "requestCount": "Verwendete Anfragen",
     "tools": "Erlaubte Tools",
     "ungrouped": "Nicht gruppiert",
     "websiteVerificationSecret": "Die Verwaltungs-API liefert keine vollständigen Schlüssel. Öffnen Sie die API-Seite von NanoGPT und schließen Sie die erforderliche Anmeldeprüfung ab, um einen vorhandenen Schlüssel erneut anzuzeigen oder zu kopieren."
@@ -717,6 +719,8 @@
       "manageNotGranted": "Nur Inferenz"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Das Widerrufen dieses Schlüssels kann Kontofunktionen unterbrechen, die ihn verwenden. Aktualisieren Sie zuerst den Zugangsschlüssel des Kontos; dieser Schlüssel kann hier nicht wiederhergestellt werden.",
+      "accountCredentialWarningTitle": "Den eigenen Zugangsschlüssel des Kontos widerrufen",
       "description": "„{{name}}“ widerrufen? Der Schlüssel wird dauerhaft deaktiviert. Der Eintrag bleibt bis zur Löschung erhalten.",
       "feedback": {
         "error": "Dieser Schlüssel konnte nicht widerrufen werden. Aktualisiere die Seite und versuche es erneut."

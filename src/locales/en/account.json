@@ -254,6 +254,7 @@
     "httpError": "HTTP {{statusCode}}: {{message}}",
     "networkFailed": "Network connection failed",
     "normal": "Account status is normal",
+    "teamoRouterApiKeyFallback": "API Key authentication failed. Account data was updated using the console credential; update your API Key.",
     "tempWindowDisabled": "Automatic refresh encountered site verification, but automatic tasks cannot currently open temporary pages. Turn this on in Settings > Data Refresh",
     "tempWindowPermissionRequired": "Firefox needs the Cookies, Web Request, and Web Request Blocking permissions for site verification. Grant them in Settings > Permissions",
     "unknown": "Unknown",

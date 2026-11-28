@@ -35,6 +35,14 @@ Prefer the method with sustainable access, sufficient scope, reliable recovery, 
 
 Set the new-account default through the existing provider registry/onboarding mechanism; preserve existing saved credentials. Keep supported alternatives explicitly selectable, explain their practical trade-offs beside the credential choice, and never silently switch to Cookie after token verification fails. Reuse an existing token before considering issuance; investigate whether creating another replaces it, and require the applicable authorization before issuing or rotating credentials.
 
+### Consider console and API-key pairs
+
+For each account integration, check whether an independently issued API key can coexist with the console credential. They may complement one another or cover the same account operations with different lifetimes. Extend the operation-by-credential matrix with each credential's acquisition, expiry/recovery, identity proof and usable entrypoints; record whether either alone is sufficient and which tasks benefit from retaining both. Implement a pair when that verified contract serves the requested tasks; a console session and an API key need not both be required.
+
+Reuse the [shared pair, input and key-selection owners](../../../../docs/agents/site-integrations.md#source-ownership). Keep provider routing and permissions explicit. Declare preference and bounded recovery per operation so a failed optional credential need not block work the other can perform. Ordinary read recovery, explicit credential verification and mutation recovery are separate decisions: verify the selected fallback belongs to the expected account, report degraded access through existing feedback, and retain mutation certainty rather than replaying an uncertain write. Runtime inference and key-list copy/export receive only the provider-selected API key. Add compatibility parsing only for an evidenced supported prior format; unpublished development values alone do not establish a migration requirement.
+
+Accept the pair through the affected popup, sidepanel and Options workflows: acquiring or editing one field preserves the other, each single-credential state has accurate available actions, supplied credentials are independently verified where required, and same-account recovery survives expiry without overwriting usable credentials. Cover explicit verification failure, wrong-account fallback, unavailable permissions and mutation retry boundaries. Trace native key identity through the shared factory/resolver into badges and reveal/copy/export: masks supply candidates, while full-value access uses authoritative plaintext or the existing confirmed identity/association path.
+
 ## Complete automatic onboarding
 
 Treat automatic detection and the resulting credential guide as part of account integration delivery:

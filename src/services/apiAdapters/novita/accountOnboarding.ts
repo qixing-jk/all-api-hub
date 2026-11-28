@@ -20,6 +20,7 @@ import type {
   AccountOnboardingSession,
 } from "~/services/apiAdapters/contracts/accountOnboarding"
 import { getNovitaSafeErrorMessage } from "~/services/apiAdapters/novita/accountPersistence"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import {
   encodeNovitaCredentials,
   parseNovitaCredentials,
@@ -62,7 +63,8 @@ function createNovitaOnboardingSession(
   /** Retain known provider and identity facts when automatic completion is unavailable. */
   function manualGuidance(): AccountAutoDetectResponse {
     const message =
-      existing?.novitaCredentialMode === "console"
+      existing?.novitaCredentialMode ===
+      CONSOLE_API_KEY_CREDENTIAL_MODES.Console
         ? t("messages:novita.consoleAcquisitionFailed")
         : t("messages:novita.apiKeyRequired")
     return {
@@ -81,10 +83,15 @@ function createNovitaOnboardingSession(
 
   return {
     async verifyExistingCredentials() {
-      if (accessToken && existing?.novitaCredentialMode !== "console") {
+      if (
+        accessToken &&
+        existing?.novitaCredentialMode !==
+          CONSOLE_API_KEY_CREDENTIAL_MODES.Console
+      ) {
         try {
           const verificationToken =
-            existing?.novitaCredentialMode === "api-key"
+            existing?.novitaCredentialMode ===
+            CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey
               ? parseNovitaCredentials(accessToken).apiKey
               : accessToken
           const data = await completeAutoDetectedAccount({
@@ -124,7 +131,8 @@ function createNovitaOnboardingSession(
                   t("messages:novita.networkFallback"),
                 )
           if (
-            existing?.novitaCredentialMode === "api-key" ||
+            existing?.novitaCredentialMode ===
+              CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey ||
             !(
               isNovitaConsoleCredential(accessToken) &&
               isNovitaAuthFailureError(cause)
@@ -147,7 +155,11 @@ function createNovitaOnboardingSession(
       return undefined
     },
     async discoverIdentity() {
-      if (existing?.novitaCredentialMode === "api-key") return
+      if (
+        existing?.novitaCredentialMode ===
+        CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey
+      )
+        return
       const detected = await autoDetectSmart(
         NOVITA_WEB_ORIGIN,
         params.protectionBypassExecution,
@@ -211,7 +223,9 @@ function createNovitaOnboardingSession(
         reason === AUTO_DETECT_FAILURE_REASONS.AccountIdentityMismatch
       if (
         mismatch ||
-        (existing?.novitaCredentialMode === "console" && accessToken)
+        (existing?.novitaCredentialMode ===
+          CONSOLE_API_KEY_CREDENTIAL_MODES.Console &&
+          accessToken)
       ) {
         const cause =
           error instanceof AutoDetectCompletionError ? error.cause : error

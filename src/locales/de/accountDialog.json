@@ -58,6 +58,13 @@
       "openProfile": "Kontoprofil öffnen",
       "openProfileFailed": "Die Seite konnte nicht geöffnet werden. Öffnen Sie Profil → System token auf der Website, schließen Sie die Verifizierung ab und fügen Sie ihn hier ein."
     },
+    "teamorouter": {
+      "generateStep": "Melde dich bei TeamoRouter an, öffne Dashboard → API Keys, wähle Create key und vergib einen Namen.",
+      "openPage": "API Keys öffnen",
+      "openPageFailed": "Die Seite API Keys konnte nicht geöffnet werden. Öffne das TeamoRouter-Dashboard bitte manuell.",
+      "pasteStep": "Kopiere den Schlüssel, der im Dialog nur einmal angezeigt wird (er beginnt mit sk-teamo-), und füge ihn hier ein.",
+      "title": "Anmeldeinformationsmethode"
+    },
     "title": "Access Token manuell eingeben",
     "vercel": {
       "generateStep": "Öffne in deinem Vercel-Konto die Seite „Tokens“, erstelle ein Token für das Team, dem AI Gateway gehört, und schließe die von Vercel verlangte E-Mail-Bestätigung ab. Kopiere das Token sofort, denn es wird nur einmal angezeigt.",
@@ -365,6 +372,9 @@
     "tagsSearchPlaceholder": "Tags suchen...",
     "tagsSelectedCount_one": "{{count}} Tag ausgewählt",
     "tagsSelectedCount_other": "{{count}} Tags ausgewählt",
+    "teamoRouterApiKey": "TeamoRouter-API-Schlüssel",
+    "teamoRouterApiKeyGuidance": "Erstellen Sie auf der API-Keys-Seite von TeamoRouter einen Schlüssel und fügen Sie den einmal angezeigten Klartext hier ein. Sie können einen API Key oder ein Konsolen-Token verwenden oder beide getrennt speichern. Konsolensitzungen laufen ab.",
+    "teamoRouterApiKeyGuidanceTitle": "TeamoRouter-API-Schlüssel verwenden",
     "userId": "Benutzer-ID",
     "username": "Benutzername",
     "validRateError": "Bitte geben Sie einen gültigen Wechselkurs ein, der größer als 0 ist",
@@ -570,6 +580,18 @@
     "recentTabSites": "Aus zuletzt aktiven Tabs auswählen",
     "siteUrl": "Website-URL",
     "useCurrent": "Aktuelle Website verwenden"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Unterstützt Kontoverwaltung und Modellaufrufe und wird für Kontoanfragen bevorzugt. Schlägt die Authentifizierung fehl, können Daten mit gültigen Konsolen-Zugangsdaten desselben Kontos weiter gelesen werden. Ersetzen Sie einen abgelehnten API Key.",
+    "console": "Konsolen-Token",
+    "consoleScope": "Verwaltet das Konto über Ihre Website-Anmeldung. Diese Sitzung läuft ab; erneutes Abrufen behält Ihren API Key bei.",
+    "consoleVerified": "Konsolen-Token für {{account}} bestätigt.",
+    "credentialFieldMismatch": "Trage einen mit sk-teamo- beginnenden Schlüssel in das API-Key-Feld und das Anmeldetoken der Website in das Konsolentoken-Feld ein.",
+    "detectSession": "Konsolen-Zugangsdaten abrufen",
+    "hideConsoleToken": "Konsolen-Token ausblenden",
+    "openKeys": "TeamoRouter API Keys öffnen",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Konsolen-Token anzeigen"
   },
   "title": {
     "add": "Konto hinzufügen",

@@ -68,6 +68,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Novita: "novita",
   AiMlApi: "aimlapi",
   NanoGPT: "nanogpt",
+  TeamRouter: "teamRouter",
   Unsupported: "unsupported",
 } as const
 
@@ -155,6 +156,7 @@ export const ACCOUNT_SITE_ACCESS_TOKEN_GUIDES = {
   Novita: "novita",
   AiMlApi: "aimlapi",
   NanoGpt: "nanogpt",
+  TeamRouter: "teamorouter",
 } as const
 
 /** Presentation choices for completing site-owned account credential verification. */
@@ -179,6 +181,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessToken"
       | "form.novitaApiKey"
       | "form.nanoGptApiKey"
+      | "form.teamoRouterApiKey"
     accessTokenGuidanceTitleKey?:
       | "form.openrouterManagementKeyGuidanceTitle"
       | "form.aimlApiManagementKeyGuidanceTitle"
@@ -186,6 +189,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessTokenGuidanceTitle"
       | "form.novitaApiKeyGuidanceTitle"
       | "form.nanoGptApiKeyGuidanceTitle"
+      | "form.teamoRouterApiKeyGuidanceTitle"
     accessTokenGuidanceKey?:
       | "form.openrouterManagementKeyGuidance"
       | "form.aimlApiManagementKeyGuidance"
@@ -193,6 +197,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessTokenGuidance"
       | "form.novitaApiKeyGuidance"
       | "form.nanoGptApiKeyGuidance"
+      | "form.teamoRouterApiKeyGuidance"
     /**
      * Opt-in automatic credential creation from the site's own console
      * session. The action must degrade to the manual guidance path.

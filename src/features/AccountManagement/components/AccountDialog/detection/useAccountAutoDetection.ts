@@ -20,7 +20,9 @@ import {
   type useOpenRouterAccountOnboarding,
 } from "~/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding"
 import {
+  ACCOUNT_CREDENTIAL_OPERATIONS,
   ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES,
+  type AccountCredentialOperation,
   type AccountCredentialVerificationStatus,
   type AccountDialogDraft,
 } from "~/features/AccountManagement/components/AccountDialog/models"
@@ -37,6 +39,7 @@ import {
   isCanonicalAimlApiUrl,
   isCanonicalNovitaUrl,
   isCanonicalOpenRouterUrl,
+  isCanonicalTeamorouterUrl,
 } from "~/services/accountSiteDefinitions/identifiers"
 import {
   isCanonicalRequestyUrl,
@@ -145,7 +148,7 @@ export function useAccountAutoDetection({
   const [credentialVerification, setCredentialVerification] =
     useState<AccountCredentialVerification | null>(null)
   const [novitaCredentialOperation, setNovitaCredentialOperation] = useState<
-    "console" | "api-key" | "account" | undefined
+    AccountCredentialOperation | undefined
   >()
   const detectSlowHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -261,10 +264,10 @@ export function useAccountAutoDetection({
       setIsDetecting(true)
       setNovitaCredentialOperation(
         input.novitaAcquireConsole
-          ? "console"
+          ? ACCOUNT_CREDENTIAL_OPERATIONS.Console
           : input.novitaVerifyCredential
-            ? "api-key"
-            : "account",
+            ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
+            : ACCOUNT_CREDENTIAL_OPERATIONS.Account,
       )
       setCredentialVerification(null)
       setDetectionError(null)
@@ -414,18 +417,22 @@ export function useAccountAutoDetection({
                       protectionBypassExecution,
                       cookieAuthSessionCookie.trim() || undefined,
                       ...((userId.trim() ||
+                        (isCanonicalTeamorouterUrl(requestedUrl) &&
+                          accessToken.trim()) ||
                         (isCanonicalAimlApiUrl(requestedUrl) &&
                           accessToken.trim()) ||
                         (isCanonicalNovitaUrl(requestedUrl) &&
                           (accessToken.trim() ||
                             input.novitaAcquireConsole ||
-                            draft.novitaCredentialMode === "api-key"))) &&
+                            draft.novitaCredentialMode ===
+                              ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey))) &&
                       (mode === DIALOG_MODES.EDIT ||
                         accessToken.trim() ||
                         cookieAuthSessionCookie.trim() ||
                         sub2apiRefreshToken.trim() ||
                         input.novitaAcquireConsole ||
-                        draft.novitaCredentialMode === "api-key")
+                        draft.novitaCredentialMode ===
+                          ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey)
                         ? [
                             {
                               allowCredentialCreation:
@@ -438,9 +445,9 @@ export function useAccountAutoDetection({
                                 accessToken,
                                 aimlApiKey: draft.aimlApiKey,
                                 novitaCredentialMode: input.novitaAcquireConsole
-                                  ? ("console" as const)
+                                  ? ACCOUNT_CREDENTIAL_OPERATIONS.Console
                                   : input.novitaVerifyCredential
-                                    ? ("api-key" as const)
+                                    ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
                                     : undefined,
                               },
                             },
@@ -502,10 +509,10 @@ export function useAccountAutoDetection({
               }
               setNovitaCredentialOperation(
                 input.novitaVerifyCredential
-                  ? "api-key"
+                  ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
                   : isNovitaConsoleCredential(resultData.accessToken)
-                    ? "console"
-                    : "api-key",
+                    ? ACCOUNT_CREDENTIAL_OPERATIONS.Console
+                    : ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey,
               )
               setCredentialVerification({
                 status: ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES.Success,

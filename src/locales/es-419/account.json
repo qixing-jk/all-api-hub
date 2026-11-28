@@ -268,6 +268,7 @@
     "httpError": "HTTP {{statusCode}}: {{message}}",
     "networkFailed": "Falló la conexión de red",
     "normal": "El estado de la cuenta es normal",
+    "teamoRouterApiKeyFallback": "Falló la autenticación de la API Key. Los datos de la cuenta se actualizaron con la credencial de la consola; actualiza tu API Key.",
     "tempWindowDisabled": "La actualización automática encontró una verificación del sitio, pero las tareas automáticas no pueden abrir páginas temporales. Activa esta opción en Configuración > Actualización de datos",
     "tempWindowPermissionRequired": "Firefox necesita los permisos Cookies, Web Request y Web Request Blocking para verificar el sitio. Concédelos en Configuración > Permisos",
     "unknown": "Desconocido",

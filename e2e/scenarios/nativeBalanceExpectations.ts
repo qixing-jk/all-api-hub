@@ -60,6 +60,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.VO_API_V2]: ["$2.00", "$10.00", "Basic balance", "Bound balance"],
   [SITE_TYPES.RELAYFOR]: ["$1.88", "$3.76", "Permanent credit", "Timed credit"],
   [SITE_TYPES.NOVITA]: ["$12.30"],
+  [SITE_TYPES.TEAMO_ROUTER]: ["$10.00"],
   [SITE_TYPES.DAHL]: ["2.5 M Token"],
   [SITE_TYPES.EMRANK]: ["2.5 M Token"],
   [SITE_TYPES.GRSAI]: ["66.6K Credits"],

@@ -525,7 +525,7 @@ for (const phase of [
               exact: true,
             })
           : page.getByRole("region", { name: "Financial totals", exact: true })
-        await expect(summary).toContainText("¥2,925.94")
+        await expect(summary).toContainText("¥2,997.94")
         await captureVisualViews({
           page,
           ready: summary,
@@ -619,7 +619,7 @@ for (const phase of [
           "Filtered summary stays within the account panel",
         ).toBe(true)
         await expect(summary.getByRole("combobox")).toHaveCount(0)
-        await expect(summary).toContainText("¥2,925.94")
+        await expect(summary).toContainText("¥2,997.94")
         await captureVisualViews({
           page,
           ready: summary,
@@ -635,7 +635,7 @@ for (const phase of [
           name: "Filtered subtotals",
           exact: true,
         })
-        const amount = totals.getByText("¥2,925.94", { exact: true })
+        const amount = totals.getByText("¥2,997.94", { exact: true })
         await expect(amount).toBeVisible()
         expect(
           await amount.evaluate(

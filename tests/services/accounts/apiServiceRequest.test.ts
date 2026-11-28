@@ -20,12 +20,17 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
-import { resolveAssociatedProfileSecret } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyRecovery"
+import { teamRouterAccountPersistence } from "~/services/apiAdapters/teamorouter/accountPersistence"
+import {
+  ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES,
+  resolveAssociatedProfileSecret,
+} from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyRecovery"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { INVITE_LINK_FAILURE_REASONS } from "~/services/inviteLinks/errors"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 vi.mock("~/services/apiAdapters/registry", () => ({
@@ -1262,6 +1267,53 @@ describe("account credential secret resolution", () => {
     expect(open).not.toHaveBeenCalled()
     expect(resolveAssociatedProfileSecret).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [
+      'teamorouter-credentials:{"apiKey":"sk-teamo-known","consoleToken":"private-console"}',
+      "sk-teamo-known",
+    ],
+    ["teamorouter-console:private-console", undefined],
+  ])(
+    "resolves only the provider-selected API key from %s",
+    async (token, expected) => {
+      const open = vi.fn()
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+        siteType: SITE_TYPES.TEAMO_ROUTER,
+        account: {
+          persistence: teamRouterAccountPersistence,
+          keyResourceManagement: {
+            inventorySecretAvailability:
+              INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly,
+            open,
+          },
+        },
+      })
+      vi.mocked(resolveAssociatedProfileSecret).mockResolvedValue({
+        status: ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.NotFound,
+      })
+      const account = buildDisplaySiteData({
+        siteType: SITE_TYPES.TEAMO_ROUTER,
+        token,
+      })
+      const key = buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: SITE_TYPES.TEAMO_ROUTER,
+          scopeKey: "account",
+          resourceId: "known",
+        },
+        label: "Account key",
+        secret: "",
+        accountCredential: true,
+      })
+      const result = resolveDisplayAccountRuntimeKeySecret(account, key)
+      if (expected)
+        await expect(result).resolves.toMatchObject({ secret: expected })
+      else await expect(result).rejects.toThrow()
+      expect(open).not.toHaveBeenCalled()
+    },
+  )
 
   it("keeps other create-response-only keys on the associated-profile path", async () => {
     const open = vi.fn()

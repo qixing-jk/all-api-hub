@@ -58,6 +58,13 @@
       "openProfile": "開啟個人設定",
       "openProfileFailed": "無法開啟頁面。請在站點的個人設定 → System token 完成驗證，再返回貼上。"
     },
+    "teamorouter": {
+      "generateStep": "登入 TeamoRouter，開啟「Dashboard → API Keys」，選擇 Create key 並填寫名稱。",
+      "openPage": "開啟 API Keys",
+      "openPageFailed": "無法開啟 API Keys 頁面，請手動開啟 TeamoRouter 主控台。",
+      "pasteStep": "複製建立對話框中僅顯示一次的金鑰（以 sk-teamo- 開頭）並貼到此處。",
+      "title": "憑證方式"
+    },
     "title": "手動填寫 Access Token",
     "vercel": {
       "generateStep": "在 Vercel 帳戶的權杖頁面建立權杖，作用域選擇擁有 AI Gateway 的團隊，並依 Vercel 要求完成電子郵件驗證。權杖只顯示一次，請立即複製。",
@@ -364,6 +371,9 @@
     "tagsRenameSave": "儲存",
     "tagsSearchPlaceholder": "搜尋標籤…",
     "tagsSelectedCount_other": "已選擇 {{count}} 個標籤",
+    "teamoRouterApiKey": "TeamoRouter API Key",
+    "teamoRouterApiKeyGuidance": "在 TeamoRouter 的 API Keys 頁面建立金鑰，並貼上僅顯示一次的明文。API Key 和控制台權杖可單獨使用，也可分別儲存兩者；控制台登入工作階段會到期。",
+    "teamoRouterApiKeyGuidanceTitle": "使用 TeamoRouter API Key",
     "userId": "使用者 ID",
     "username": "使用者名稱",
     "validRateError": "請輸入有效的匯率，大於 0",
@@ -569,6 +579,18 @@
     "recentTabSites": "從最近活躍的分頁選擇",
     "siteUrl": "網站 URL",
     "useCurrent": "使用當前站點"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "支援帳號管理和模型呼叫，帳號請求優先使用此 API Key。驗證失敗時，可用同一帳號的有效控制台憑據繼續讀取資料；請更新失效的 API Key。",
+    "console": "控制台權杖",
+    "consoleScope": "使用網站登入工作階段管理帳號。此工作階段會到期；重新取得會保留已填寫的 API Key。",
+    "consoleVerified": "控制台權杖已驗證，帳號：{{account}}。",
+    "credentialFieldMismatch": "API Key 欄位請填入以 sk-teamo- 開頭的金鑰；網站登入權杖請填入控制台權杖欄位。",
+    "detectSession": "取得控制台憑證",
+    "hideConsoleToken": "隱藏控制台權杖",
+    "openKeys": "開啟 TeamoRouter API Keys",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "顯示控制台權杖"
   },
   "title": {
     "add": "新增帳號",

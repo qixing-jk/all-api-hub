@@ -13,6 +13,7 @@ import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
 import toast from "~/lib/notify"
 import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
+import { UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS } from "~/services/accounts/keys/runtimeKeyModelAccess"
 import {
   ASSET_KINDS,
   BUDGET_AMOUNT_FIELDS,
@@ -96,6 +97,113 @@ const row: NativeKeyManagementRow = {
 }
 
 describe("AccountKeyResourceListItem", () => {
+  it("shows TeamoRouter owner, request count and issue time from the inventory", async () => {
+    const nativeRow: NativeKeyManagementRow = {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: "teamorouter" },
+        detailAvailability: ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete,
+        runtimeKey: {
+          modelAccess: UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS,
+          createdAt: Date.parse("2026-11-01T12:00:00Z"),
+        },
+        displayFacts: [],
+        fields: [
+          { fieldId: "owner_email", kind: "text", value: "owner@example.com" },
+          { fieldId: "request_used", kind: "number", value: 0 },
+        ],
+        actions: { canUpdate: false, canDelete: false, canRevoke: true },
+      },
+    }
+    render(
+      <AccountKeyResourceListItem
+        row={nativeRow}
+        cardAdapter={getAccountKeyResourceCardAdapter("teamorouter")}
+        onExpandedChange={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRevoke={vi.fn()}
+      />,
+    )
+    const summary = await screen.findByTestId(
+      KEY_MANAGEMENT_TEST_IDS.keyResourceSummaryFacts,
+    )
+    expect(summary).toHaveTextContent("keyManagement:keyDetails.owner")
+    expect(summary).toHaveTextContent("owner@example.com")
+    expect(summary).toHaveTextContent("keyManagement:keyDetails.requestCount")
+    expect(summary).toHaveTextContent("0")
+    expect(summary).toHaveTextContent("keyManagement:keyDetails.createTime")
+    expect(summary).toHaveTextContent("2026")
+    expect(
+      screen.queryByRole("button", {
+        name: "keyManagement:actions.detailsFor",
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows the linked TeamoRouter API key and authentication badge without disclosing its console companion", async () => {
+    const user = userEvent.setup()
+    const apiKey = "sk-teamo-full-known-key"
+    const account = createAccount({
+      id: row.accountId,
+      siteType: "teamorouter",
+      token:
+        'teamorouter-credentials:{"apiKey":"sk-teamo-full-known-key","consoleToken":"private-console-companion"}',
+    })
+    const nativeRow: NativeKeyManagementRow = {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: "teamorouter" },
+        maskedLabel: "sk-teamo-full••••••••",
+        status: "enabled",
+        accountCredentialIdentity: { status: "possible", source: "masked-key" },
+        actions: { canUpdate: false, canDelete: false, canRevoke: true },
+      },
+    }
+    const props = {
+      row: nativeRow,
+      account,
+      cardAdapter: getAccountKeyResourceCardAdapter("teamorouter"),
+      onExpandedChange: vi.fn(),
+      onEdit: vi.fn(),
+      onDelete: vi.fn(),
+      onRevoke: vi.fn(),
+    }
+    const { rerender } = render(<AccountKeyResourceListItem {...props} />)
+    expect(
+      await screen.findByText(
+        "keyManagement:native.badges.accountCredentialCandidate",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "keyManagement:actions.showKey" }),
+    ).toBeNull()
+    rerender(
+      <AccountKeyResourceListItem
+        {...props}
+        associatedProfile={buildApiCredentialProfile({ apiKey })}
+      />,
+    )
+    expect(
+      await screen.findByText("keyManagement:native.badges.accountCredential"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:actions.showKey" }),
+    )
+    expect(await screen.findByText(apiKey)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    )
+    expect(await navigator.clipboard.readText()).toBe(apiKey)
+    expect(screen.queryByText("private-console-companion")).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:actions.hideKey" }),
+    )
+    expect(screen.queryByText(apiKey)).toBeNull()
+  })
+
   it("updates the account credential badge when linked plaintext confirms or disproves a masked match", async () => {
     const nativeRow: NativeKeyManagementRow = {
       ...row,
@@ -470,6 +578,53 @@ describe("AccountKeyResourceListItem", () => {
     )
     expect(screen.queryByText("sk-recoverable-example")).not.toBeInTheDocument()
     expect(screen.getByText("••••••")).toBeVisible()
+  })
+
+  it("keeps revocation reachable for the provider-confirmed current TeamoRouter key", async () => {
+    const user = userEvent.setup()
+    const onRevoke = vi.fn()
+    const ref = { ...row.facts.ref, siteType: "teamorouter" } as const
+    render(
+      <AccountKeyResourceListItem
+        row={{
+          ...row,
+          facts: {
+            ...row.facts,
+            ref,
+            status: "enabled",
+            runtimeKey: {
+              baseUrl: "https://api.teamorouter.com",
+              modelAccess: UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS,
+            },
+            accountCredentialIdentity: {
+              status: "confirmed",
+              source: "provider",
+            },
+            actions: {
+              ...row.facts.actions,
+              canDelete: false,
+              canRevoke: true,
+            },
+          },
+        }}
+        account={createAccount({
+          id: row.accountId,
+          siteType: "teamorouter",
+          token: "sk-teamo-test",
+        })}
+        cardAdapter={getAccountKeyResourceCardAdapter("teamorouter")}
+        onExpandedChange={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRevoke={onRevoke}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:native.actions.revoke",
+      }),
+    )
+    expect(onRevoke).toHaveBeenCalledWith(ref)
   })
 
   it("separates native key management from the detail action", () => {

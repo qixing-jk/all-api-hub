@@ -25,6 +25,10 @@ import {
   parseOpenCodeGoUsage,
   readNumber,
 } from "~/services/apiCredentialProfiles/telemetry/parsers"
+import {
+  queryTeamorouterUsage,
+  TEAMOROUTER_TELEMETRY_ENDPOINTS,
+} from "~/services/apiCredentialProfiles/telemetry/teamorouter"
 import { fetchTelemetryJson } from "~/services/apiCredentialProfiles/telemetry/transport"
 import { newApiTokenUsageAmount } from "~/services/apiService/newApiFamily/quotaAsset"
 import { API_AUTH_TOKEN_MODES } from "~/services/apiTransport/type"
@@ -464,6 +468,11 @@ type TelemetryAdapterDefinition = {
 const TELEMETRY_ADAPTERS: Partial<
   Record<ApiCredentialTelemetryCapabilityMode, TelemetryAdapterDefinition>
 > = {
+  [API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage]: {
+    source: API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,
+    defaultEndpoint: TEAMOROUTER_TELEMETRY_ENDPOINTS.balance,
+    query: queryTeamorouterUsage,
+  },
   [API_CREDENTIAL_TELEMETRY_MODES.DeepSeekBalance]: {
     source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
     defaultEndpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.deepSeekBalance,

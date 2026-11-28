@@ -195,6 +195,15 @@
       "embedding": "埋め込み",
       "reranker": "再ランキング"
     },
+    "officialPrices": {
+      "cacheRead": "公式キャッシュ読み取り料金",
+      "cacheWrite": "公式キャッシュ書き込み料金",
+      "cacheWrite1h": "公式1時間キャッシュ書き込み料金",
+      "image": "公式画像参考価格",
+      "imageInput": "公式画像入力参考価格",
+      "input": "公式入力料金",
+      "output": "公式出力料金"
+    },
     "openRouter": {
       "architecture": {
         "instructType": "命令形式",
@@ -301,6 +310,7 @@
     "providerAvailable": "サイトで利用可能",
     "providerReferenceCatalog": "サイト全体のカタログ",
     "releaseDate": "公開日",
+    "routingSuppliers": "経由する上流",
     "sections": {
       "specifications": "仕様"
     },

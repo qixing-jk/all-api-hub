@@ -58,6 +58,10 @@ import { AccountCookieField } from "./AccountCookieField"
 import { AccountIdentityFields } from "./AccountIdentityFields"
 import { AccountSiteSection } from "./AccountSiteSection"
 import { AccountTagsAndNotesSection } from "./AccountTagsAndNotesSection"
+import {
+  ConsoleApiKeyCredentialGuide,
+  type ConsoleCredentialActions,
+} from "./ConsoleApiKeyCredentialGuide"
 import { Sub2ApiRefreshTokenFields } from "./Sub2ApiRefreshTokenFields"
 import { useAccountFormFeedback } from "./useAccountFormFeedback"
 import {
@@ -117,7 +121,9 @@ interface AccountFormProps {
   onUsernameChange: (value: string) => void
   onUserIdChange: (value: string) => void
   onAccessTokenChange: (value: string) => void
+  onPrepareAccessTokenInput?: () => void
   novitaCredentialActions?: NovitaCredentialActions
+  consoleCredentialActions?: ConsoleCredentialActions
   /** Optional console-session credential creation for supported sites. */
   autoCreateAccessToken?: {
     enabled: boolean
@@ -199,7 +205,9 @@ export default function AccountForm({
   onUsernameChange,
   onUserIdChange,
   onAccessTokenChange,
+  onPrepareAccessTokenInput,
   novitaCredentialActions,
+  consoleCredentialActions,
   autoCreateAccessToken,
   onExchangeRateChange,
   onManualBalanceUsdChange,
@@ -374,7 +382,14 @@ export default function AccountForm({
       accessTokenFeedbackVariant={accessTokenFeedbackVariant}
       accessTokenSetup={accessTokenSetup}
       compact={compact}
-      onCompleteCompactToken={onCompleteCompactToken}
+      onCompleteCompactToken={
+        onCompleteCompactToken &&
+        ((value, focusToken) =>
+          onCompleteCompactToken(
+            accessTokenInput.replaceValue(value),
+            focusToken,
+          ))
+      }
       containsFocusTarget={(target) =>
         Boolean(
           formRootRef.current?.closest('[role="dialog"]')?.contains(target),
@@ -385,13 +400,29 @@ export default function AccountForm({
     />
   )
 
+  const teamorouterCredentials = siteType === SITE_TYPES.TEAMO_ROUTER && (
+    <ConsoleApiKeyCredentialGuide
+      siteType={SITE_TYPES.TEAMO_ROUTER}
+      siteUrl={siteUrl}
+      credential={accessToken}
+      onCredentialChange={onAccessTokenChange}
+      actions={consoleCredentialActions}
+      onPrepareInput={
+        onPrepareAccessTokenInput ??
+        (() => accessTokenInputRef.current?.focus())
+      }
+    >
+      {accessTokenField}
+    </ConsoleApiKeyCredentialGuide>
+  )
+
   if (compact) {
     return (
       <div
         ref={formRootRef}
         onBlurCapture={(event) => rememberField(event.target)}
       >
-        {accessTokenField()}
+        {teamorouterCredentials || accessTokenField()}
       </div>
     )
   }
@@ -451,25 +482,26 @@ export default function AccountForm({
 
         {authType === AuthTypeEnum.AccessToken && (
           <>
-            {siteType === SITE_TYPES.NOVITA && novitaCredentialActions ? (
-              <NovitaCredentialGuide
-                credential={accessToken}
-                onCredentialChange={onAccessTokenChange}
-                actions={novitaCredentialActions}
-                onPrepareInput={() => accessTokenInputRef.current?.focus()}
-              >
-                {accessTokenField}
-              </NovitaCredentialGuide>
-            ) : siteType === SITE_TYPES.NANOGPT ? (
-              <NanoGptCredentialGuide
-                credential={accessToken}
-                onCredentialChange={onAccessTokenChange}
-              >
-                {accessTokenField()}
-              </NanoGptCredentialGuide>
-            ) : (
-              accessTokenField()
-            )}
+            {teamorouterCredentials ||
+              (siteType === SITE_TYPES.NOVITA && novitaCredentialActions ? (
+                <NovitaCredentialGuide
+                  credential={accessToken}
+                  onCredentialChange={onAccessTokenChange}
+                  actions={novitaCredentialActions}
+                  onPrepareInput={() => accessTokenInputRef.current?.focus()}
+                >
+                  {accessTokenField}
+                </NovitaCredentialGuide>
+              ) : siteType === SITE_TYPES.NANOGPT ? (
+                <NanoGptCredentialGuide
+                  credential={accessToken}
+                  onCredentialChange={onAccessTokenChange}
+                >
+                  {accessTokenField()}
+                </NanoGptCredentialGuide>
+              ) : (
+                accessTokenField()
+              ))}
 
             {accessTokenSetup && (
               <div className="col-span-full min-w-0">{accessTokenSetup}</div>
@@ -513,6 +545,7 @@ export default function AccountForm({
             {showAccessTokenGuidance &&
               !(siteType === SITE_TYPES.NANOGPT && accessToken.trim()) &&
               !(siteType === SITE_TYPES.NOVITA && novitaCredentialActions) &&
+              siteType !== SITE_TYPES.TEAMO_ROUTER &&
               credentialPresentation.accessTokenGuidanceKey &&
               (!isDetected || accessToken.trim().length === 0) && (
                 <Alert

@@ -292,6 +292,8 @@
     "models": "Restrições de modelos:",
     "neverExpires": "Nunca expira",
     "note": "Observação:",
+    "owner": "Proprietário",
+    "requestCount": "Solicitações utilizadas",
     "tools": "Ferramentas permitidas",
     "ungrouped": "Sem grupo",
     "websiteVerificationSecret": "A API de gerenciamento não fornece chaves completas. Acesse a página API do NanoGPT e conclua a verificação de login exigida para visualizar ou copiar uma chave existente novamente."
@@ -727,6 +729,8 @@
       "manageNotGranted": "Somente inferência"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Revogar esta chave pode interromper os recursos da conta que a utilizam. Atualize primeiro a credencial da conta; esta chave não pode ser restaurada aqui.",
+      "accountCredentialWarningTitle": "Revogar a credencial da própria conta",
       "description": "Revogar “{{name}}”? A chave será desativada permanentemente. O registro permanecerá até ser excluído.",
       "feedback": {
         "error": "Não foi possível revogar esta chave. Atualize e tente novamente."

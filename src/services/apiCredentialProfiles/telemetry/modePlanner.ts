@@ -1,4 +1,8 @@
-import { PMPLAN_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  PMPLAN_WEB_ORIGIN,
+  TEAMO_ROUTER_HOSTNAMES,
+  TEAMO_ROUTER_INFERENCE_BASE_URL,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { parseDecimal } from "~/services/amounts/decimal"
 import type { TelemetryPatch } from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { TELEMETRY_PROVIDER_PROTOCOL } from "~/services/apiCredentialProfiles/telemetry/contracts"
@@ -58,6 +62,12 @@ export function resolveTelemetryModes(
     if (isPmplanModelOnlyTelemetry(profile.baseUrl, config.mode)) return []
     try {
       const hostname = new URL(profile.baseUrl).hostname
+      if (
+        TEAMO_ROUTER_HOSTNAMES.some((host) => host === hostname) ||
+        hostname === new URL(TEAMO_ROUTER_INFERENCE_BASE_URL).hostname
+      ) {
+        return [API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage]
+      }
       if (hostname === AUTO_TELEMETRY_HOSTS.deepSeek) {
         return [
           API_CREDENTIAL_TELEMETRY_MODES.DeepSeekBalance,

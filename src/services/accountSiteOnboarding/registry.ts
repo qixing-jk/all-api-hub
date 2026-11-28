@@ -28,6 +28,7 @@ import { relayForBrowserIdentity } from "~/services/apiAdapters/relayfor/browser
 import { rightCodeBrowserIdentity } from "~/services/apiAdapters/rightcode/account/browserIdentity"
 import { sharedChatBrowserIdentity } from "~/services/apiAdapters/sharedchat/browserIdentity"
 import { sub2ApiBrowserIdentity } from "~/services/apiAdapters/sub2api/auth/browserIdentity"
+import { teamRouterBrowserIdentity } from "~/services/apiAdapters/teamorouter/browserIdentity"
 import {
   vercelAccountDetectionPrivacy,
   vercelBrowserIdentity,
@@ -56,6 +57,7 @@ import { relayForContentSessionExtractor } from "./contentSession/relayfor"
 import { rightCodeContentSessionExtractor } from "./contentSession/rightcode"
 import { sharedChatContentSessionExtractor } from "./contentSession/sharedchat"
 import { sub2ApiContentSessionExtractor } from "./contentSession/sub2api"
+import { teamRouterContentSessionExtractor } from "./contentSession/teamorouter"
 import { vApiContentSessionExtractor } from "./contentSession/vApi"
 import { vercelContentSessionExtractor } from "./contentSession/vercel"
 import { voApiV2ContentSessionExtractor } from "./contentSession/voapiV2"
@@ -163,6 +165,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: aimlApiContentSessionExtractor,
     detectionPrivacy: aimlApiAccountDetectionPrivacy,
+  },
+  {
+    sessionExtractor: teamRouterContentSessionExtractor,
+    identity: teamRouterBrowserIdentity,
   },
   {
     sessionExtractor: compatibleUserContentSessionExtractor,
