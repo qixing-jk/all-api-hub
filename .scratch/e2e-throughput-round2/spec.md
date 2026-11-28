@@ -1383,3 +1383,91 @@ error leaves the assertion as the reported error. After removing both mutations,
 the original case passes in 5.156s with zero retries and no diagnostic attachment.
 Retain `native-diagnostics/validation.md`, JSON reports and before copy locally;
 the maintained test is the regression protection. No root-cause fix is claimed.
+
+### Completed module-cache acceptance and Safari follow-up
+
+[Candidate Test 46195494215](https://github.com/qixing-jk/all-api-hub/actions/runs/46195494215)
+on `8376f94118` succeeds. Baseline and candidate have exactly the same 2195
+unique files and shard membership; candidate passes 35958 tests (one additional
+workflow assertion), with the same two skips, zero failures and zero retries.
+All six coverage blobs, completeness checks, merge and Codecov uploads pass.
+The frozen timing profile is byte-identical, SHA256
+`7b00f514125971af54fae029250b9efca530ec6f1d9aabb8a4518a4cdcc1fe0a`.
+
+| Measured work | Baseline | Candidate |
+| --- | --- | --- |
+| Module cache restores | 6, 22s aggregate | 6, 25s aggregate |
+| Module cache saves | 6, 478787348 bytes (456.61 MiB), 17s aggregate | 0, 0 bytes, 0s |
+| Unique test files | 2195 | 2195, identical shard membership |
+| Passed / skipped / failed / retries | 35957 / 2 / 0 / 0 | 35958 / 2 / 0 / 0 |
+| Workflow / executed-job seconds | 577 / 2140 | 755 / 2276 |
+
+The candidate restores the six `d7331b...` caches produced by the baseline.
+This verifies avoided repeated writes and preserved execution; it does not prove
+a whole-run speed gain or future Safari cache retention. The cold-prefix branch
+remains available for a genuinely unmatched dependency/configuration cache.
+Retain `unit-before/`, `unit-after/`, `unit-cache-comparison.json` and the local
+audit utility under ninth artifacts. No old cache is deleted to force this result.
+
+The first Safari candidate [46195499206](https://github.com/qixing-jk/all-api-hub/actions/runs/46195499206)
+fails after Swift compilation and the first five native checks pass: switching
+to Advanced is immediately followed by enabling `Show features for web developers`.
+That command returns 1. The inspected failure screenshot/AX JSON then shows the
+Advanced pane and the unchecked target. Removing snapshot work may expose missing
+readiness; this is not accepted as a speed improvement. Preserve `safari-after*`
+as the failed experiment; comparison tooling rejects its incomplete scenario list.
+
+`c9a4c31ab5` reuses the driver's existing `waitUntil` to wait up to five seconds
+for a matching actionable `press`/`enable` target, reacquiring the AX tree on each
+read. It then dispatches one action. There is no repeated press or arbitrary
+sleep; existing selected-control, scope and checkbox-readback rules remain.
+Authentication/diagnostic modes retain their existing handling. The original
+56 smoke/authorization/activation contracts pass; native Swift acceptance runs
+as [46196464837](https://github.com/qixing-jk/all-api-hub/actions/runs/46196464837).
+That result and the native stage comparison are completed below.
+
+### Final Safari acceptance and ninth-round disposition
+
+[Safari 46196464837](https://github.com/qixing-jk/all-api-hub/actions/runs/46196464837)
+on `c9a4c31ab5` passes all 12 original native checks in attempt 1, including
+Show-features enablement, Developer settings, extension activation, native Cookie
+isolation, toolbar Popup, Popup-to-Options navigation and account management.
+The 140 hosted contract tests pass without failures/errors. Both baseline and
+candidate use Safari 27.2. Four required screenshots are retained without capture
+retry logs. Review confirms Developer pane reached (the containing app overlaps
+part of that screenshot), the installed extension checkbox enabled, and the real
+Popup and account-management page rendered. The AX checks and native observations
+provide the assertions; screenshots are supporting evidence.
+
+| Safari measurement | Baseline | Final candidate |
+| --- | --- | --- |
+| Action-related phases | 64.285s | 28.757s |
+| Settings accessibility | 17.623s | 6.564s |
+| Trial extension activation | 39.090s | 18.460s |
+| Native step | 189s | 97s |
+| Build phases inside native step | 105.434s | 59.603s |
+| Dependency setup / post-cache | 82s / 168s | 61s / 0s |
+| Job | 475s | 177s |
+
+The action-stage reduction is 35.528s (55.3%) in this pair. It includes stage waits
+and screenshots, so it is not a pure AX benchmark or a guaranteed daily saving.
+Compiler/runner variation and the warm dependency cache explain other timing
+changes; do not attribute the 92s native or 298s job delta solely to this change.
+The bounded target wait also directly closes the failed intermediate experiment's
+readiness gap. Retain the small lazy-snapshot and target-wait changes based on
+this completed original-flow acceptance and observed action-stage benefit.
+
+Keep `safari-ready*`, `safari-ready-comparison.json`, failed `safari-after*`,
+original `safari-before*` and the local comparison utility for review. The latest
+Swift-only commit does not affect the already completed full unit-test run or
+real-site workflow; those retain their exact tested-head identities above. No
+fresh eight-version compatibility run was needed for this Safari-only execution
+change. The Chrome 148 underlying failure is still unproven/unfixed; only the
+diagnostic gap is addressed. Density batching remains rejected. All eight Chrome
+versions, daily frequency, three compatibility shards, worker limits, test
+assertions and existing artifact policy remain in place. No PR is opened.
+
+Final task-owned changes are committed and pushed on the authorized experimental
+branch. Preserve this maintained report in Git and all ninth raw evidence locally;
+leave unrelated scratch untouched. The code/tests and this decision record cover
+the findings; no additional durable agent rules are needed.
