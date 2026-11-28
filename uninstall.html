@@ -244,6 +244,7 @@
       var STRINGS = {
         "zh-CN": {
           name: "简体中文",
+          languageLabel: "语言",
           title: "是什么让你卸载了 All API Hub？",
           subtitle:
             "只需要几秒钟，您的选择将决定我们之后的方向，感谢您的时间。",
@@ -269,6 +270,7 @@
         },
         "zh-TW": {
           name: "繁體中文",
+          languageLabel: "語言",
           title: "是什麼讓你解除安裝 All API Hub？",
           subtitle:
             "只需要幾秒鐘，您的選擇將決定我們之後的方向，感謝您的時間。",
@@ -294,6 +296,7 @@
         },
         en: {
           name: "English",
+          languageLabel: "Language",
           title: "What made you uninstall All API Hub?",
           subtitle:
             "It only takes a few seconds — your choice decides where we go next. Thank you for your time.",
@@ -320,6 +323,7 @@
         },
         ja: {
           name: "日本語",
+          languageLabel: "言語",
           title: "なぜ All API Hub をアンインストールしましたか？",
           subtitle:
             "数秒で終わります。あなたの選択が今後の方向を決めます。お時間ありがとうございます。",
@@ -345,6 +349,7 @@
         },
         vi: {
           name: "Tiếng Việt",
+          languageLabel: "Ngôn ngữ",
           title: "Điều gì khiến bạn gỡ cài đặt All API Hub?",
           subtitle:
             "Chỉ mất vài giây — lựa chọn của bạn quyết định hướng đi tiếp theo của chúng tôi. Cảm ơn bạn đã dành thời gian.",
@@ -371,6 +376,7 @@
         },
         "pt-BR": {
           name: "Português (Brasil)",
+          languageLabel: "Idioma",
           title: "Por que você desinstalou o All API Hub?",
           subtitle:
             "Leva só alguns segundos — sua escolha define a nossa direção daqui em diante. Obrigado pelo seu tempo.",
@@ -397,6 +403,7 @@
         },
         "es-419": {
           name: "Español (Latinoamérica)",
+          languageLabel: "Idioma",
           title: "¿Qué te llevó a desinstalar All API Hub?",
           subtitle:
             "Solo toma unos segundos — tu elección define hacia dónde vamos después. Gracias por tu tiempo.",
@@ -423,6 +430,7 @@
         },
         de: {
           name: "Deutsch",
+          languageLabel: "Sprache",
           title: "Warum hast du All API Hub deinstalliert?",
           subtitle:
             "Es dauert nur Sekunden — deine Wahl bestimmt, wohin wir uns als Nächstes wenden. Danke für deine Zeit.",
@@ -445,6 +453,33 @@
             "Hat den Browser verlangsamt",
             "Bedenken zu Privatsphäre oder Kontosicherheit",
             "Anderer Grund",
+          ],
+        },
+        ru: {
+          name: "Русский",
+          languageLabel: "Язык",
+          title: "Почему вы удалили All API Hub?",
+          subtitle:
+            "Опрос займёт несколько секунд. Ваш ответ поможет понять, что улучшить. Спасибо за уделённое время!",
+          stepReason: "1. Выберите основную причину",
+          stepComment: "2. Дополните ответ (необязательно)",
+          commentPlaceholder:
+            "Например, какое действие не сработало или какой сайт вам нужен",
+          submit: "Отправить отзыв",
+          thanks: "Спасибо за отзыв!",
+          sending: "Отправка…",
+          issueLink: "Хотите рассказать подробнее? Напишите нам на GitHub",
+          note: "Ваш ответ поможет нам понять, что стоит улучшить в расширении.",
+          options: [
+            "Нет поддержки нужных мне сайтов или сервисов",
+            "Функции не оправдали ожиданий",
+            "Слишком много ошибок или зависаний",
+            "После обновления что-то перестало работать",
+            "Перешёл на другой инструмент",
+            "Расширение больше не нужно",
+            "Расширение замедляло работу браузера",
+            "Беспокоит конфиденциальность или безопасность аккаунта",
+            "Другая причина",
           ],
         },
       }
@@ -488,6 +523,10 @@
         }
       }
 
+      function isRussianLanguage(lang) {
+        return /^ru(?:[-_]|$)/i.test(lang)
+      }
+
       /**
        * Resolves the page language: a manual choice beats the parameter the
        * extension detected at uninstall time, which beats the browser language.
@@ -500,8 +539,13 @@
         if (stored) {
           return { lang: stored, strings: STRINGS[stored], source: "stored" }
         }
-        if (lang && STRINGS[lang]) {
-          return { lang: lang, strings: STRINGS[lang], source: "param" }
+        var requestedLang = isRussianLanguage(lang) ? "ru" : lang
+        if (requestedLang && STRINGS[requestedLang]) {
+          return {
+            lang: requestedLang,
+            strings: STRINGS[requestedLang],
+            source: "param",
+          }
         }
 
         var browserLang = (navigator.language || "").toLowerCase()
@@ -521,6 +565,8 @@
           return { lang: "es-419", strings: STRINGS["es-419"], source: "browser" }
         if (browserLang.indexOf("de") === 0)
           return { lang: "de", strings: STRINGS.de, source: "browser" }
+        if (isRussianLanguage(browserLang))
+          return { lang: "ru", strings: STRINGS.ru, source: "browser" }
         return { lang: "en", strings: STRINGS.en, source: "browser" }
       }
 
@@ -651,7 +697,8 @@
           container.appendChild(row)
         })
 
-        document.getElementById("lang-select").value = resolved.lang
+        langSelect.value = resolved.lang
+        langSelect.setAttribute("aria-label", strings.languageLabel)
         updateSubmitState()
       }
 
