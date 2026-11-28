@@ -2,7 +2,10 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiResponseErrorDecoder,
+  ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types/auth"
 import { isRecord } from "~/utils/core/object"
 import { t } from "~/utils/i18n/core"
@@ -27,6 +30,21 @@ import {
   parseTeamorouterIdentity,
 } from "./parsing"
 
+/** Attribute rejection only to the gateway's credential error envelope. */
+const decodeCredentialRejection: ApiResponseErrorDecoder = ({
+  status,
+  body,
+}) => {
+  if (status !== 401 || !isRecord(body) || !isRecord(body.error)) return null
+  const { code, type } = body.error
+  if (
+    code !== 401 ||
+    (type !== "invalid_api_key" && type !== "missing_auth_credential")
+  )
+    return null
+  return { kind: "http", message: "TeamoRouter credential rejected" }
+}
+
 /**
  * Reads one gateway response.
  *
@@ -44,35 +62,20 @@ async function readTeamorouterPayload(
 ): Promise<unknown> {
   const method = (options.method ?? "GET").toUpperCase()
   const isRead = isSafeHttpMethod(method)
-  let body: unknown
-  try {
-    body = await fetchApi<unknown>(
-      {
-        ...request,
-        // Reads do not establish that a mutation was dispatched upstream.
-        observer: isRead ? undefined : request.observer,
-      },
-      {
-        endpoint,
-        options: { cache: "no-store", ...options },
-        currentTabTransport: "disabled",
-      },
-      false,
-    )
-  } catch (error) {
-    if (
-      error instanceof ApiError &&
-      error.statusCode === 401 &&
-      !error.unattributedMessage
-    )
-      throw new ApiError(
-        "TeamoRouter credential rejected",
-        401,
-        endpoint,
-        API_ERROR_CODES.HTTP_401,
-      )
-    throw error
-  }
+  const body = await fetchApi<unknown>(
+    {
+      ...request,
+      // Reads do not establish that a mutation was dispatched upstream.
+      observer: isRead ? undefined : request.observer,
+    },
+    {
+      endpoint,
+      options: { cache: "no-store", ...options },
+      currentTabTransport: "disabled",
+      errorResponseDecoder: decodeCredentialRejection,
+    },
+    false,
+  )
   if (!isRecord(body)) return body
   if (!("code" in body)) return body
   if (body.code !== 0 && body.code !== "ok") {

@@ -22,6 +22,11 @@ const requestFor = (accessToken: string) => ({
   directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,
   auth: { authType: AuthTypeEnum.AccessToken, accessToken, userId: "u-owner" },
 })
+const rejectedCredential = () =>
+  HttpResponse.json(
+    { error: { type: "invalid_api_key", code: 401 } },
+    { status: 401 },
+  )
 
 describe("TeamoRouter credential selection", () => {
   it("keeps a partially entered API key in the API key field", () => {
@@ -62,7 +67,7 @@ describe("TeamoRouter credential selection", () => {
           const bearer = request.headers.get("Authorization")
           headers.push(bearer)
           return bearer === "Bearer sk-teamo-key"
-            ? new HttpResponse(null, { status: 401 })
+            ? rejectedCredential()
             : HttpResponse.json({ data: "available" })
         }),
       )
@@ -91,6 +96,23 @@ describe("TeamoRouter credential selection", () => {
     ).rejects.toMatchObject({ statusCode: 401 })
     expect(headers).toEqual(["Bearer sk-teamo-key"])
   })
+
+  it.each([null, { error: { type: "proxy_rejection", code: 401 } }])(
+    "does not send the companion bearer for an unrecognized gateway 401: %j",
+    async (body) => {
+      const reads: (string | null)[] = []
+      server.use(
+        http.get(`${origin}/*`, ({ request }) => {
+          reads.push(request.headers.get("Authorization"))
+          return HttpResponse.json(body, { status: 401 })
+        }),
+      )
+      await expect(
+        fetchTeamorouterPayload(requestFor(paired), "/api/test"),
+      ).rejects.toMatchObject({ statusCode: 401, unattributedMessage: true })
+      expect(reads).toEqual(["Bearer sk-teamo-key"])
+    },
+  )
   it.each(["other-account", "expired-console", "missing-identity", "aborted"])(
     "rejects unsafe read recovery: %s",
     async (scenario) => {
@@ -110,7 +132,7 @@ describe("TeamoRouter credential selection", () => {
         http.get(`${origin}/api/test`, ({ request }) => {
           reads.push(request.headers.get("Authorization"))
           if (scenario === "aborted") controller.abort()
-          return new HttpResponse(null, { status: 401 })
+          return rejectedCredential()
         }),
       )
       await expect(
@@ -149,7 +171,7 @@ describe("TeamoRouter credential selection", () => {
       ),
       http.get(`${origin}/api/test`, ({ request }) => {
         reads.push(request.headers.get("Authorization"))
-        return new HttpResponse(null, { status: 401 })
+        return rejectedCredential()
       }),
     )
     await expect(

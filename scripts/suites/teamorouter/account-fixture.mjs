@@ -38,8 +38,21 @@ export async function withDetectedTeamorouterAccount({
     },
     saveState: "enabled",
   })
-  await expect(dialog.getByLabel(/^Console token\*?$/)).not.toHaveValue("")
-  await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveValue("")
+  await expect
+    .poll(
+      async () =>
+        Boolean(await dialog.getByLabel(/^Console token\*?$/).inputValue()),
+      { message: "Detection acquires a console credential" },
+    )
+    .toBe(true)
+  await expect
+    .poll(
+      async () =>
+        (await dialog.getByTestId(accounts.accessTokenInput).inputValue()) ===
+        "",
+      { message: "Detection leaves the API key field empty" },
+    )
+    .toBe(true)
   if (afterDetection) await afterDetection()
   // `dismissModals` would close this very dialog: its close button is a
   // role="dialog" descendant, so the draft must not pass through it.

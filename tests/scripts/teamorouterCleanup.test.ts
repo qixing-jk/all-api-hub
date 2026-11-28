@@ -40,10 +40,29 @@ it("revokes and confirms only this run's owned keys", async () => {
     context: {},
     evidenceDir: "",
     ownedKeyNames: [owned.name],
+    ownership: { orgId: "42", createAttempted: true },
   })
   expect(native.request).toHaveBeenCalledExactlyOnceWith(
     "/v1/orgs/42/api-keys/2/revoke",
     { method: "POST", body: {} },
   )
   expect(native.read).toHaveBeenCalledTimes(2)
+})
+
+it("reports a missing run-owned key in its creation organization", async () => {
+  native.read.mockResolvedValue({ items: [], total_count: 0 })
+  await expect(
+    cleanupTeamorouterKeys({
+      context: {},
+      evidenceDir: "",
+      ownedKeyNames: ["aah-cdp-this-run"],
+      ownership: { orgId: "17", createAttempted: true },
+    }),
+  ).rejects.toThrow(
+    "Could not locate the run-owned key in its creation organization",
+  )
+  expect(native.read).toHaveBeenCalledExactlyOnceWith(
+    "/v1/orgs/17/api-keys?page_size=100",
+  )
+  expect(native.request).not.toHaveBeenCalled()
 })

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -59,6 +60,14 @@ it("rejects key fault injection when key acceptance is not selected", () => {
   expect(() =>
     parseArgs(["--suite=telemetry", "--simulate-key-readback-failure"]),
   ).toThrow(/requires.*keys/)
+})
+
+it("rejects a misspelled suite option before starting live browser work", async () => {
+  await expect(main(["--", "--isolate", "--sutie=telemetry"])).rejects.toThrow(
+    "Unknown option: --sutie",
+  )
+  expect(suites.keys).not.toHaveBeenCalled()
+  expect(suites.telemetry).not.toHaveBeenCalled()
 })
 
 it("runs saved API credential refresh independently of console onboarding", async () => {
@@ -212,6 +221,42 @@ it("uses one unique ignored directory for suite evidence and its report", async 
   expect(
     suites.telemetry.mock.calls.map(([input]) => input.evidenceDir),
   ).toEqual([path.dirname(first.reportFile), path.dirname(second.reportFile)])
+})
+
+it("blocks an unignored directory in the worktree before running any suite", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {})
+  directory = await fs.mkdtemp(
+    path.join(process.cwd(), ".scratch", "teamo-unignored-"),
+  )
+  vi.mocked(execFileSync).mockImplementationOnce(() => {
+    throw new Error("Directory would be tracked")
+  })
+  let reportFile: string | undefined
+  try {
+    await main(["--suite=telemetry", `--evidence-dir=${directory}`]).catch(
+      (error: Error) => {
+        expect(error.message).toContain(
+          "Run evidence directory must be ignored by Git",
+        )
+        reportFile = error.message.split("; report: ").at(-1)
+      },
+    )
+    expect(suites.telemetry).not.toHaveBeenCalled()
+    expect(reportFile).toBeDefined()
+    const relative = path.relative(directory, reportFile!)
+    expect(
+      path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`),
+    ).toBe(true)
+    const report = JSON.parse(await fs.readFile(reportFile!, "utf8"))
+    expect(
+      report.scenarios.find(({ id }: { id: string }) => id === "telemetry"),
+    ).toMatchObject({ status: "blocked" })
+  } finally {
+    if (reportFile) {
+      await fs.rm(reportFile)
+      await fs.rmdir(path.dirname(reportFile))
+    }
+  }
 })
 
 it("reports an absent console session as blocked even when key cleanup also needs login", async () => {

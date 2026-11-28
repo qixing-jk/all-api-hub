@@ -212,7 +212,12 @@ export const teamRouterKeyResources = defineAccountKeyResourceCapability({
   revoke: (config, _scope, id, options) =>
     runNativeResourceMutation({
       request: withSignal(config.request, options),
-      execute: (request) => revokeTeamorouterApiKey(request, id),
+      execute: async (request) => {
+        const key = await revokeTeamorouterApiKey(request, id)
+        if (key.status !== TEAMO_ROUTER_KEY_STATUSES.Revoked)
+          throw new Error("TeamoRouter inventory did not confirm revocation")
+        return key
+      },
       mapFailure: mapAccountKeyResourceFailure,
     }),
   mapFailure: mapAccountKeyResourceFailure,

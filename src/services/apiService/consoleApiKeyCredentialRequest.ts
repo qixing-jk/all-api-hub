@@ -1,4 +1,4 @@
-import { ApiError } from "~/services/apiTransport/errors"
+import { isAuthenticationRequiredError } from "~/services/apiTransport/errors"
 
 import {
   CONSOLE_API_KEY_CREDENTIAL_KINDS as credentialKinds,
@@ -50,7 +50,7 @@ export async function runConsoleApiKeyRequest<T>({
       signal?.aborted ||
       !credentials[primary] ||
       !credentials[alternate] ||
-      !(error instanceof ApiError && error.statusCode === 401)
+      !isAuthenticationRequiredError(error)
     )
       throw error
     await beforeFallback?.(alternate, credentials[alternate])

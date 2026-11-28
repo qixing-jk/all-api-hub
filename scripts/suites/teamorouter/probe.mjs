@@ -15,7 +15,7 @@ import { formatLocalDayKey } from "../../../src/utils/core/dayKey.ts"
  *
  * Never prints a credential value or a whole account identifier.
  */
-import { openConsole, summarize } from "./console.mjs"
+import { openConsole } from "./console.mjs"
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -34,7 +34,7 @@ export async function runTeamorouterProbe({ context, evidenceDir }) {
     record(
       "Identity route keeps `user_id`",
       hasIdentity,
-      summarize({ user_id: identity.user_id }),
+      `user_id type=${typeof identity.user_id}, nonblank=${hasIdentity}`,
     )
 
     const orgId = await console_.orgId()
@@ -119,7 +119,17 @@ export async function runTeamorouterProbe({ context, evidenceDir }) {
     record(
       "Announcement feed publishes localized items",
       feed.length > 0 &&
-        feed.every((item) => typeof item.id === "string" && item.title),
+        feed.every(
+          (item) =>
+            typeof item?.id === "string" &&
+            (typeof item.title === "string"
+              ? Boolean(item.title.trim())
+              : item.title &&
+                typeof item.title === "object" &&
+                Object.values(item.title).some(
+                  (value) => typeof value === "string" && value.trim(),
+                )),
+        ),
       `${feed.length} items`,
     )
 

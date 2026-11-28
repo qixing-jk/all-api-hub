@@ -154,7 +154,10 @@ describe("TeamoRouter protocol", () => {
           request.headers.get("Authorization") === "Bearer sk-teamo-rejected"
         ) {
           rejectedKeyReads++
-          return new HttpResponse(null, { status: 401 })
+          return HttpResponse.json(
+            { error: { type: "invalid_api_key", code: 401 } },
+            { status: 401 },
+          )
         }
         expect(request.headers.get("Authorization")).toBe(
           "Bearer console-session",
@@ -217,19 +220,22 @@ describe("TeamoRouter protocol", () => {
     ).rejects.toMatchObject({ code: API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH })
   })
 
-  it("maps a rejected credential to an authentication error", async () => {
-    server.use(
-      http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.Identity}`, () =>
-        HttpResponse.json(
-          { error: { message: "invalid", code: 401 } },
-          { status: 401 },
+  it.each(["invalid_api_key", "missing_auth_credential"])(
+    "attributes %s to the native gateway",
+    async (type) => {
+      server.use(
+        http.get(`${origin}${TEAMO_ROUTER_ENDPOINTS.Identity}`, () =>
+          HttpResponse.json({ error: { type, code: 401 } }, { status: 401 }),
         ),
-      ),
-    )
-    await expect(
-      fetchTeamorouterIdentity(accountRequest()),
-    ).rejects.toMatchObject({ code: API_ERROR_CODES.HTTP_401 })
-  })
+      )
+      await expect(
+        fetchTeamorouterIdentity(accountRequest()),
+      ).rejects.toMatchObject({
+        code: API_ERROR_CODES.HTTP_401,
+        message: "TeamoRouter credential rejected",
+      })
+    },
+  )
 
   it("preserves an unattributed 401 without calling it a credential rejection", async () => {
     server.use(
@@ -669,6 +675,7 @@ describe("TeamoRouter protocol", () => {
     { ...balanceBody.data, currency: "CNY" },
     { ...balanceBody.data, available_balance: "-1" },
     { ...balanceBody.data, available_balance: -1 },
+    { ...balanceBody.data, available_balance: "9".repeat(350) },
   ])("rejects a wallet without valid USD amounts: %j", async (data) => {
     server.use(
       route(TEAMO_ROUTER_ENDPOINTS.Balance, { ...balanceBody, data }),
@@ -827,6 +834,7 @@ describe("TeamoRouter protocol", () => {
         data: {
           items: [
             null,
+            { id: "blank", title: " " },
             { id: "empty", title: { en: "  ", nonText: 0 } },
             { id: " ", title: "Missing ID" },
             {

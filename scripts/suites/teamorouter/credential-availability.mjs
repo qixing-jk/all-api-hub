@@ -4,18 +4,18 @@ import { expect } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
+import { parseDecimal } from "../../../src/services/amounts/decimal.ts"
 import { parseTeamorouterCredentials } from "../../../src/services/apiService/teamorouter/credentials.ts"
 import { getAccounts } from "../../cdp/sandbox.mjs"
 import { closeAccountDraft } from "../../flows/auto-detect.mjs"
 import { saveTeamorouterAccountDraft } from "./account-fixture.mjs"
-import { TEAMO_ROUTER_ORIGIN } from "./console.mjs"
+import { readConsolePayload, TEAMO_ROUTER_ORIGIN } from "./console.mjs"
 
 /** A rejected API key may recover reads without changing the saved credential. */
 export async function verifyPairedCredentialAvailability({
   page,
   serviceWorker,
   accountId,
-  availableUsd,
   orgId,
   evidenceDir,
 }) {
@@ -45,8 +45,10 @@ export async function verifyPairedCredentialAvailability({
   const rejectApiKey = async (route) => {
     const request = route.request()
     if (request.method() !== "GET") {
-      if (!["OPTIONS", "HEAD"].includes(request.method()))
+      if (!["OPTIONS", "HEAD"].includes(request.method())) {
         evidence.mutationRequests++
+        return route.abort()
+      }
       return route.continue()
     }
     const authorization = request.headers().authorization
@@ -55,8 +57,7 @@ export async function verifyPairedCredentialAvailability({
       return route.fulfill({
         status: 401,
         json: {
-          code: "unauthorized",
-          message: "Injected API Key authentication failure",
+          error: { type: "invalid_api_key", code: 401 },
         },
       })
     }
@@ -66,6 +67,7 @@ export async function verifyPairedCredentialAvailability({
   }
   const refresh = async (status) => {
     const before = (await stored()).last_sync_time
+    const balanceResponses = []
     const observeResponse = (response) => {
       const url = new URL(response.url())
       if (url.origin !== TEAMO_ROUTER_ORIGIN) return
@@ -82,49 +84,74 @@ export async function verifyPairedCredentialAvailability({
               : "other",
         status: response.status(),
       })
-    }
-    page.on("response", observeResponse)
-    try {
-      await row.getByTestId(accounts.rowMoreActionsButton).click()
-      await page.getByTestId(accounts.rowRefreshMenuItem).click()
-      await expect
-        .poll(
-          async () => {
-            const updated = await stored()
-            const available = updated?.account_info?.balance?.positions?.find(
-              (position) => position.id === "available_balance",
-            )
-            return {
-              refreshed: updated.last_sync_time > before,
-              status: updated.health?.status,
-              currency: available?.asset?.code,
-              value: available?.amount?.value,
-              organizationId: available?.scope?.organizationId,
-            }
-          },
-          { timeout: 90_000 },
-        )
-        .toEqual({
-          refreshed: true,
-          status,
-          currency: "USD",
-          value: availableUsd,
-          organizationId: orgId,
-        })
-    } finally {
-      page.off("response", observeResponse)
-      const updated = await stored()
-      evidence.refreshes.push({
-        expected: status,
-        status: updated?.health?.status,
-        reason: updated?.health?.reason,
-        lastSync: updated?.last_sync_time,
-      })
-      await fs.writeFile(
-        path.join(evidenceDir, "credential-availability.json"),
-        JSON.stringify(evidence, null, 2),
+      if (
+        url.pathname === "/v1/billing/me/balance" &&
+        url.searchParams.get("org_id") === orgId &&
+        response.status() === 200 &&
+        authorization ===
+          `Bearer ${status === "warning" ? consoleToken : apiKey}`
       )
+        balanceResponses.push(response)
     }
+    await runScenarioWithCleanup({
+      run: async () => {
+        await row.getByTestId(accounts.rowMoreActionsButton).click()
+        page.on("response", observeResponse)
+        await page.getByTestId(accounts.rowRefreshMenuItem).click()
+        await expect
+          .poll(() => balanceResponses.length, { timeout: 90_000 })
+          .toBe(1)
+        const response = readConsolePayload(
+          await balanceResponses[0].json(),
+          "/v1/billing/me/balance",
+        )
+        const availableUsd = parseDecimal(response?.available_balance)
+        if (availableUsd === undefined)
+          throw new Error("Refresh wallet does not publish an available amount")
+        await expect
+          .poll(
+            async () => {
+              const updated = await stored()
+              const available = updated?.account_info?.balance?.positions?.find(
+                (position) => position.id === "available_balance",
+              )
+              return {
+                refreshed: updated.last_sync_time > before,
+                status: updated.health?.status,
+                currency: available?.asset?.code,
+                value: available?.amount?.value,
+                organizationId: available?.scope?.organizationId,
+              }
+            },
+            { timeout: 90_000 },
+          )
+          .toEqual({
+            refreshed: true,
+            status,
+            currency: "USD",
+            value: availableUsd,
+            organizationId: orgId,
+          })
+      },
+      finalizers: [
+        async () => {
+          page.off("response", observeResponse)
+          const updated = await stored()
+          evidence.refreshes.push({
+            expected: status,
+            status: updated?.health?.status,
+            reason: updated?.health?.reason,
+            lastSync: updated?.last_sync_time,
+          })
+          await fs.writeFile(
+            path.join(evidenceDir, "credential-availability.json"),
+            JSON.stringify(evidence, null, 2),
+          )
+        },
+      ],
+      cleanupMessage: "Credential refresh evidence failed",
+      failureMessage: "Credential refresh and evidence both failed",
+    })
   }
   const assertCredentialsUnchanged = async () => {
     expect(

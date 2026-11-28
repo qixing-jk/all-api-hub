@@ -209,12 +209,6 @@ export async function runTeamorouterDualCredentials({
 }) {
   const identity = await console_.identity()
   const orgId = await console_.orgId()
-  const balance = await console_.read(
-    `/v1/billing/me/balance?org_id=${encodeURIComponent(orgId)}`,
-  )
-  const availableUsd = parseDecimal(balance.available_balance)
-  if (availableUsd === undefined)
-    throw new Error("Console wallet is unavailable")
   const initial = parseTeamorouterCredentials(account.account_info.access_token)
   expect(Boolean(initial.consoleToken) && !initial.apiKey).toBe(true)
   const page = await openExtensionPage({
@@ -276,7 +270,6 @@ export async function runTeamorouterDualCredentials({
       page,
       serviceWorker,
       accountId: account.id,
-      availableUsd,
       orgId,
       evidenceDir,
     })

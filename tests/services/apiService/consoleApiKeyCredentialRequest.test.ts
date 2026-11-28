@@ -5,6 +5,27 @@ import { CONSOLE_API_KEY_CREDENTIAL_KINDS as credentialKinds } from "~/services/
 import { ApiError } from "~/services/apiTransport/errors"
 
 describe("dual-credential read recovery", () => {
+  it("does not send the companion credential after an unattributed 401", async () => {
+    const rejection = new ApiError("Intermediary access denied", 401)
+    rejection.unattributedMessage = true
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(rejection)
+      .mockResolvedValue("available")
+    const beforeFallback = vi.fn()
+    await expect(
+      runConsoleApiKeyRequest({
+        credentials: { apiKey: "api-key", consoleToken: "console-token" },
+        primary: credentialKinds.ApiKey,
+        allowFallback: true,
+        execute,
+        beforeFallback,
+      }),
+    ).rejects.toBe(rejection)
+    expect(execute).toHaveBeenCalledOnce()
+    expect(beforeFallback).not.toHaveBeenCalled()
+  })
+
   it.each([
     { method: undefined, recovers: true },
     { method: "GET", recovers: true },

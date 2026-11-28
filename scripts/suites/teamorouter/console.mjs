@@ -91,20 +91,3 @@ export async function openConsole({ context, evidenceDir: _evidenceDir }) {
     throw error
   }
 }
-
-/** Keeps evidence free of long secrets while still recording their shape. */
-export function summarize(value, depth = 0) {
-  if (depth > 4) return "…"
-  if (Array.isArray(value))
-    return value.slice(0, 3).map((v) => summarize(v, depth + 1))
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        typeof item === "string" && item.length > 60
-          ? `${item.slice(0, 40)}…`
-          : summarize(item, depth + 1),
-      ]),
-    )
-  return value
-}

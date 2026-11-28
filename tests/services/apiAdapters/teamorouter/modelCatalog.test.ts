@@ -165,10 +165,10 @@ describe("TeamoRouter model pricing", () => {
       currency: "USD",
       unit: PRICE_RATE_UNITS.TOKEN,
     })
-    expect(plan.rates.output?.amount).toBeCloseTo(0.855)
-    expect(plan.rates.cacheRead?.amount).toBeCloseTo(0.00855)
-    expect(plan.rates.cacheWrite?.amount).toBeCloseTo(0.21375)
-    expect(plan.rates.cacheWrite1h?.amount).toBeCloseTo(0.342)
+    expect(plan.rates.output?.amount).toBeCloseTo(0.855, 8)
+    expect(plan.rates.cacheRead?.amount).toBeCloseTo(0.00855, 8)
+    expect(plan.rates.cacheWrite?.amount).toBeCloseTo(0.21375, 8)
+    expect(plan.rates.cacheWrite1h?.amount).toBeCloseTo(0.342, 8)
     expect(plan.groupMultiplier).toBe("included")
     expect(plan.limits).toEqual({ totalTokens: 1_000_000 })
     expect(row.presentation?.summaryFacts).toEqual(
@@ -255,12 +255,12 @@ describe("TeamoRouter model pricing", () => {
     const plan = pricingPlanSchema.parse(row.pricingPlan)
     expect(plan.usageMode).toBe("image")
     expect(plan.comparison).toEqual({ meter: "image" })
-    expect(plan.rates.image?.amount).toBeCloseTo(0.021)
+    expect(plan.rates.image?.amount).toBeCloseTo(0.021, 8)
     // The token table still prices the prompt of an image request.
-    expect(plan.rates.input?.amount).toBeCloseTo(0.5)
+    expect(plan.rates.input?.amount).toBeCloseTo(0.5, 8)
     expect(plan.requiresRuleMatch).toBe(true)
     expect(plan.rules.map((rule) => rule.id)).toEqual(["1k", "2k", "4k"])
-    expect(plan.rules[2]!.rates.image?.amount).toBeCloseTo(0.081)
+    expect(plan.rules[2]!.rates.image?.amount).toBeCloseTo(0.081, 8)
     expect(plan.rules[0]!.conditions).toEqual([
       { kind: "selection", axis: "imageSize", value: "1k" },
     ])
@@ -299,7 +299,7 @@ describe("TeamoRouter model pricing", () => {
     ])
     const snapshot = await teamRouterModelPricing.fetchPricing(request)
     const plan = pricingPlanSchema.parse(snapshot.data[0]!.pricingPlan)
-    expect(plan.rates.image?.amount).toBeCloseTo(0.021)
+    expect(plan.rates.image?.amount).toBeCloseTo(0.021, 8)
     expect(plan.rules.map((rule) => rule.id)).toEqual(["4k", "2k", "1k"])
   })
 
@@ -319,7 +319,7 @@ describe("TeamoRouter model pricing", () => {
     ])
     const snapshot = await teamRouterModelPricing.fetchPricing(request)
     const plan = pricingPlanSchema.parse(snapshot.data[0]!.pricingPlan)
-    expect(plan.rates.cacheRead?.amount).toBeCloseTo(0.00855)
+    expect(plan.rates.cacheRead?.amount).toBeCloseTo(0.00855, 8)
   })
 
   it("never reports a missing rate as zero", async () => {

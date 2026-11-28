@@ -239,11 +239,24 @@ export function AccountKeyResourceListItem({
       <Icon aria-hidden="true" className="h-4 w-4" />
     </IconButton>
   )
+  const revokeAction =
+    row.facts.actions.canRevoke && onRevoke ? (
+      <IconButton
+        type="button"
+        size="sm"
+        variant="warningGhost"
+        aria-label={t("native.actions.revoke")}
+        disabled={pendingAction !== null}
+        onClick={() => onRevoke(row.facts.ref)}
+      >
+        <Ban aria-hidden="true" className="h-4 w-4" />
+      </IconButton>
+    ) : undefined
   const managementActions =
     presentation.actions.edit ||
     presentation.actions.delete ||
     lifecycleActions.length > 0 ||
-    (row.facts.actions.canRevoke && onRevoke) ? (
+    revokeAction ? (
       <>
         {presentation.actions.edit ? (
           <IconButton
@@ -263,17 +276,7 @@ export function AccountKeyResourceListItem({
         {lifecycleActions
           .filter(({ action }) => action !== editActions.Rotate)
           .map(renderLifecycleAction)}
-        {row.facts.actions.canRevoke && onRevoke ? (
-          <IconButton
-            type="button"
-            size="sm"
-            variant="warningGhost"
-            aria-label={t("native.actions.revoke")}
-            onClick={() => onRevoke(row.facts.ref)}
-          >
-            <Ban aria-hidden="true" className="h-4 w-4" />
-          </IconButton>
-        ) : null}
+        {revokeAction}
         {lifecycleActions
           .filter(({ action }) => action === editActions.Rotate)
           .map(renderLifecycleAction)}
@@ -311,7 +314,7 @@ export function AccountKeyResourceListItem({
       presentation={presentation}
       secret={secret}
       secretControls={secretControls}
-      actions={recoverable ? undefined : actions}
+      actions={recoverable ? revokeAction : actions}
       renderHeader={
         recoverable
           ? (headerProps) => (

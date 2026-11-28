@@ -18,6 +18,7 @@
  */
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import fs from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -86,11 +87,13 @@ const SUITES = {
     ],
     run: (environment, { simulateReadbackFailure }) => {
       const keyName = `aah-cdp-${randomUUID()}`
+      const ownership = {}
       return runScenarioWithCleanup({
         run: () =>
           runTeamorouterKeys({
             ...environment,
             keyName,
+            ownership,
             simulateReadbackFailure,
           }),
         finalizers: [
@@ -98,6 +101,7 @@ const SUITES = {
             cleanupTeamorouterKeys({
               ...environment,
               ownedKeyNames: [keyName],
+              ownership,
             }),
         ],
         cleanupMessage: "TeamoRouter run-owned key cleanup failed",
@@ -128,6 +132,7 @@ export function parseArgs(args) {
     simulateReadbackFailure: false,
   }
   for (const arg of args) {
+    if (arg === "--" || arg === "--isolate") continue
     if (arg.startsWith("--extension-path="))
       options.extensionPath = path.resolve(arg.slice(17))
     else if (arg.startsWith("--cdp=")) options.cdpUrl = arg.slice(6)
@@ -160,7 +165,7 @@ telemetry 只需要已保存的 TeamoRouter API 凭据；可用 TEAMOROUTER_CRED
 跳过或缺少前置不会算作通过；报告保留 blocked/failed/unselected 行。
 `)
       process.exit(0)
-    }
+    } else throw new Error(`Unknown option: ${arg.split("=")[0]}`)
   }
   if (options.suite !== ALL_SUITES && !Object.hasOwn(SUITES, options.suite))
     throw new Error(`Unknown suite: ${options.suite}`)
@@ -217,8 +222,30 @@ export async function main(args = process.argv.slice(2)) {
         suite: options.suite,
         suites,
         evidenceDir,
-        prepareRunDirectory: (runDirectory) => {
-          execFileSync("git", ["check-ignore", "-q", "--", `${runDirectory}/`])
+        prepareRunDirectory: async (runDirectory) => {
+          const worktree = await fs.realpath(
+            fileURLToPath(new URL("../", import.meta.url)),
+          )
+          const resolved = await fs.realpath(runDirectory)
+          const relative = path.relative(worktree, resolved)
+          if (
+            relative !== ".." &&
+            !relative.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(relative)
+          ) {
+            try {
+              execFileSync("git", [
+                "-C",
+                worktree,
+                "check-ignore",
+                "-q",
+                "--",
+                `${relative}/`,
+              ])
+            } catch {
+              throw new Error("Run evidence directory must be ignored by Git")
+            }
+          }
           environment.evidenceDir = runDirectory
         },
         environment,

@@ -79,14 +79,17 @@ export async function runTeamorouterKeys({
   serviceWorker,
   evidenceDir,
   keyName,
+  ownership = {},
   simulateReadbackFailure = false,
 }) {
   const console_ = await openConsole({ context, evidenceDir })
   try {
-    const starting = await readInventory(console_)
-    const startingIds = starting.items
-      .map((key) => key.api_key_record_id)
-      .sort((a, b) => a - b)
+    ownership.orgId = await console_.orgId()
+    const starting = await readInventory(console_, ownership.orgId)
+    const startingStatuses = starting.items.map((key) => ({
+      id: key.api_key_record_id,
+      status: key.status,
+    }))
 
     // The saved account comes from this run's own detection, so a stale id or
     // another profile's account can never stand in for it.
@@ -116,7 +119,8 @@ export async function runTeamorouterKeys({
                 console_,
                 account,
                 evidenceDir,
-                startingIds,
+                startingStatuses,
+                ownership,
                 extensionId,
                 serviceWorker,
                 keyName,
@@ -161,7 +165,8 @@ async function exerciseAccount({
   console_,
   account,
   evidenceDir,
-  startingIds,
+  startingStatuses,
+  ownership,
   extensionId,
   serviceWorker,
   keyName,
@@ -178,7 +183,7 @@ async function exerciseAccount({
     `?accountId=${accountId}&workspace=account#keys`,
   )
   await expect(page.getByTestId(keys.nativeKeyRow)).toHaveCount(
-    startingIds.length,
+    startingStatuses.length,
     { timeout: 120_000 },
   )
   await page.screenshot({
@@ -237,6 +242,7 @@ async function exerciseAccount({
   }
   if (simulateReadbackFailure) await page.route(keyRequests, failReadback)
   try {
+    ownership.createAttempted = true
     await submitNativeKeyEditor(page, { waitForClose: false })
     await expect(secretDialog).toBeVisible({ timeout: 120_000 })
     // Creation may automatically copy the secret; register cleanup ownership
@@ -384,18 +390,28 @@ async function exerciseAccount({
   await expect
     .poll(
       async () =>
-        (await readInventory(console_)).items.find(
+        (await readInventory(console_, ownership.orgId)).items.find(
           (key) => key.api_key_record_id === createdKeyId,
         )?.status,
       { timeout: 120_000 },
     )
     .toBe("revoked")
+  const inventory = await readInventory(console_, ownership.orgId)
   expect(
-    (await readInventory(console_)).items
-      .map((key) => key.api_key_record_id)
-      .sort((a, b) => a - b),
+    inventory.items.map((key) => key.api_key_record_id).sort((a, b) => a - b),
     "the revoked record is retained, not deleted",
-  ).toEqual([...startingIds, createdKeyId].sort((a, b) => a - b))
+  ).toEqual(
+    [...startingStatuses.map(({ id }) => id), createdKeyId].sort(
+      (a, b) => a - b,
+    ),
+  )
+  const afterStatuses = new Map(
+    inventory.items.map((key) => [key.api_key_record_id, key.status]),
+  )
+  for (const { id, status } of startingStatuses)
+    expect(afterStatuses.get(id), `Existing key ${id} retains its status`).toBe(
+      status,
+    )
   await fs.writeFile(
     path.join(evidenceDir, "key-lifecycle.json"),
     JSON.stringify(
@@ -474,13 +490,13 @@ async function exerciseAccount({
   await search.waitFor({ state: "visible", timeout: 120_000 })
   const needle = String(firstTitle).slice(0, 12)
   await search.fill(needle)
-  await expect
-    .poll(
-      async () =>
-        (await page.evaluate(() => document.body.innerText)).includes(needle),
-      { timeout: 120_000 },
-    )
-    .toBe(true)
+  const notice = page
+    .locator('[data-slot="card"]')
+    .filter({
+      has: page.getByRole("heading", { name: firstTitle, exact: true }),
+    })
+    .filter({ has: page.locator('a[href^="https://teamorouter.com/"]') })
+  await expect(notice).toBeVisible({ timeout: 120_000 })
   await page.screenshot({
     path: `${evidenceDir}/08-announcements.png`,
     animations: "disabled",
@@ -493,15 +509,21 @@ export async function cleanupTeamorouterKeys({
   context,
   evidenceDir,
   ownedKeyNames,
+  ownership,
 }) {
-  if (!ownedKeyNames?.length) return
+  if (!ownedKeyNames?.length || (ownership && !ownership.createAttempted))
+    return
   const console_ = await openConsole({ context, evidenceDir })
   try {
-    const orgId = await console_.orgId()
+    const orgId = ownership?.orgId ?? (await console_.orgId())
     const inventory = await readInventory(console_, orgId)
     const owned = inventory.items.filter((key) =>
       ownedKeyNames.includes(key.name),
     )
+    if (ownership && owned.length !== ownedKeyNames.length)
+      throw new Error(
+        "Could not locate the run-owned key in its creation organization",
+      )
     const unresolved = []
     for (const key of owned) {
       if (key.status === TEAMO_ROUTER_KEY_STATUSES.Revoked) continue

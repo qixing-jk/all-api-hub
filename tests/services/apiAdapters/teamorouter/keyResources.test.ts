@@ -434,6 +434,25 @@ describe("TeamoRouter key resources", () => {
     })
   })
 
+  it("reports an uncertain revoke when the accepted response still reads back as active", async () => {
+    let attempts = 0
+    server.use(
+      ...baseHandlers([wireKey()]),
+      http.post(`${origin}/v1/orgs/${orgId}/api-keys/432924/revoke`, () => {
+        attempts++
+        return HttpResponse.json(
+          envelope({ api_key_record_id: 432924, revoked: true }),
+        )
+      }),
+    )
+    const collection = await openCollection()
+    await expect(collection.revoke!(ref)).rejects.toMatchObject({
+      failure: { code: "mutation_state_uncertain" },
+    })
+    expect(attempts).toBe(1)
+    expect(await collection.get(ref)).toMatchObject({ status: "enabled" })
+  })
+
   it("rejects deletion of a key whose native lifecycle only supports revocation", async () => {
     server.use(...baseHandlers([wireKey()]))
     const collection = await openCollection()

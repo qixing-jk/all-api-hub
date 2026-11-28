@@ -580,6 +580,53 @@ describe("AccountKeyResourceListItem", () => {
     expect(screen.getByText("••••••")).toBeVisible()
   })
 
+  it("keeps revocation reachable for the provider-confirmed current TeamoRouter key", async () => {
+    const user = userEvent.setup()
+    const onRevoke = vi.fn()
+    const ref = { ...row.facts.ref, siteType: "teamorouter" } as const
+    render(
+      <AccountKeyResourceListItem
+        row={{
+          ...row,
+          facts: {
+            ...row.facts,
+            ref,
+            status: "enabled",
+            runtimeKey: {
+              baseUrl: "https://api.teamorouter.com",
+              modelAccess: UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS,
+            },
+            accountCredentialIdentity: {
+              status: "confirmed",
+              source: "provider",
+            },
+            actions: {
+              ...row.facts.actions,
+              canDelete: false,
+              canRevoke: true,
+            },
+          },
+        }}
+        account={createAccount({
+          id: row.accountId,
+          siteType: "teamorouter",
+          token: "sk-teamo-test",
+        })}
+        cardAdapter={getAccountKeyResourceCardAdapter("teamorouter")}
+        onExpandedChange={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRevoke={onRevoke}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:native.actions.revoke",
+      }),
+    )
+    expect(onRevoke).toHaveBeenCalledWith(ref)
+  })
+
   it("separates native key management from the detail action", () => {
     render(
       <AccountKeyResourceListItem

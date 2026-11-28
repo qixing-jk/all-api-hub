@@ -254,14 +254,10 @@ export async function cleanupTeamorouterCredentialProfile({
   )
   for (const profile of ownedProfiles) {
     await page.goto(
-      `chrome-extension://${extensionId}/options.html#apiCredentialProfiles`,
+      `chrome-extension://${extensionId}/options.html#apiCredentialProfiles?profileId=${encodeURIComponent(profile.id)}`,
       { waitUntil: "domcontentloaded" },
     )
     await dismissModals(page)
-    const endpoint = page
-      .getByTestId(profiles.endpointNavigation)
-      .getByRole("button", { name: profile.baseUrl, exact: true })
-    if (await endpoint.isVisible()) await endpoint.click()
     const row = page.getByTestId(
       `api-credential-profile-row-${encodeURIComponent(profile.id)}`,
     )

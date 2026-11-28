@@ -32,6 +32,8 @@ export async function runTeamorouterPopupHandoff({
   let popup
   let bridge
   let recoveryView
+  let trackNativePage
+  const nativePageCandidates = []
   let sidePanelWasOpen = false
   let sourceWindowId
   const draftApiKey = `sk-teamo-cdp-draft-${randomUUID()}`
@@ -63,7 +65,14 @@ export async function runTeamorouterPopupHandoff({
       identity.user_id,
     )
     const consoleToken = await consoleField.inputValue()
-    await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveValue("")
+    await expect
+      .poll(
+        async () =>
+          (await dialog.getByTestId(accounts.accessTokenInput).inputValue()) ===
+          "",
+        { message: "Detection leaves the API key field empty" },
+      )
+      .toBe(true)
     await dialog.getByTestId(accounts.accessTokenInput).fill(draftApiKey)
 
     bridge = await openExtensionPage({
@@ -94,6 +103,15 @@ export async function runTeamorouterPopupHandoff({
     })
 
     const beforeHandoff = new Set(context.pages())
+    trackNativePage = (page) => {
+      nativePageCandidates.push(
+        page.opener().then(
+          (opener) => (opener === popup ? page : null),
+          () => null,
+        ),
+      )
+    }
+    context.on("page", trackNativePage)
     await openKeys.click()
     await expect.poll(() => popup.isClosed(), { timeout: 60_000 }).toBe(true)
     await expect
@@ -193,8 +211,6 @@ export async function runTeamorouterPopupHandoff({
         (page) => !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
       )
     await nativePage.waitForLoadState("domcontentloaded")
-    const opener = await nativePage.opener()
-    if (opener === popup) await nativePage.close()
     const destination = await recoveryView.evaluate(
       (view) => view.location.pathname,
     )
@@ -208,8 +224,8 @@ export async function runTeamorouterPopupHandoff({
           identityPreserved: true,
           consoleTokenPreserved: true,
           draftOnlyApiKeyPreserved: true,
-          accountSavePerformed: false,
-          nativeKeyCreated: false,
+          scenarioDispatchedAccountSave: false,
+          scenarioDispatchedNativeKeyCreate: false,
         },
         null,
         2,
@@ -217,17 +233,25 @@ export async function runTeamorouterPopupHandoff({
     )
   } finally {
     let ownedSidePanel = false
-    if (recoveryView) {
-      ownedSidePanel = await recoveryView
+    if (bridge) {
+      ownedSidePanel = await bridge
         .evaluate(
-          (view, { ids, draftApiKey }) => {
-            const dialog = view.document.querySelector(
-              `[data-testid="${ids.accountDialog}"]`,
-            )
-            const input = dialog?.querySelector(
-              `[data-testid="${ids.accessTokenInput}"]`,
-            )
-            if (input?.value !== draftApiKey) return false
+          ({ ids, draftApiKey }) => {
+            const dialogSelector = `[data-testid="${ids.accountDialog}"]`
+            const inputSelector = `[data-testid="${ids.accessTokenInput}"]`
+            const view = chrome.extension
+              .getViews()
+              .find(
+                (view) =>
+                  ["/sidepanel.html", "/options.html"].includes(
+                    view.location.pathname,
+                  ) &&
+                  view.document.querySelector(
+                    `${dialogSelector} ${inputSelector}`,
+                  )?.value === draftApiKey,
+              )
+            if (!view) return false
+            const dialog = view.document.querySelector(dialogSelector)
             const cancel = Array.from(
               dialog?.querySelectorAll("button") ?? [],
             ).find((button) =>
@@ -239,8 +263,8 @@ export async function runTeamorouterPopupHandoff({
           { ids: accounts, draftApiKey },
         )
         .catch(() => false)
-      await recoveryView.dispose()
     }
+    await recoveryView?.dispose().catch(() => {})
     if (
       bridge &&
       ownedSidePanel &&
@@ -253,6 +277,10 @@ export async function runTeamorouterPopupHandoff({
             await chrome.sidePanel.close({ windowId })
         }, sourceWindowId)
         .catch(() => {})
+    }
+    if (trackNativePage) context.off("page", trackNativePage)
+    for (const page of await Promise.all(nativePageCandidates)) {
+      if (page?.url() === expectedKeysUrl) await page.close().catch(() => {})
     }
     await popup?.close().catch(() => {})
     await bridge?.close().catch(() => {})
