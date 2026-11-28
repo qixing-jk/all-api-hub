@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { PORTUGUESE_BRAZIL_LANG, RUSSIAN_LANG } from "~/constants/i18n"
 import {
   normalizeProductAnnouncementFeed,
   selectProductAnnouncementView,
@@ -8,6 +9,7 @@ import {
   PRODUCT_ANNOUNCEMENT_SCHEMA_VERSION,
   PRODUCT_ANNOUNCEMENT_SEVERITIES,
 } from "~/services/productAnnouncements/constants"
+import shippedFeed from "~~/public/product-announcements.json"
 
 const now = Date.parse("2026-06-06T12:00:00.000Z")
 const baseFeed = {
@@ -71,6 +73,34 @@ const baseFeed = {
 }
 
 describe("product announcement feed normalization", () => {
+  it("ships Russian content for notices available in Brazilian Portuguese", () => {
+    for (const { content } of shippedFeed.announcements) {
+      if (PORTUGUESE_BRAZIL_LANG in content) {
+        expect(content).toHaveProperty(RUSSIAN_LANG)
+      }
+    }
+  })
+
+  it("selects the published Russian announcement copy and its CTA", () => {
+    const result = normalizeProductAnnouncementFeed(shippedFeed, {
+      currentVersion: "3.53.0",
+      locale: "ru-RU",
+      now: Date.parse("2026-10-01T12:00:00.000Z"),
+      dismissed: {},
+      seenAt: {},
+    })
+
+    expect(result.errors).toEqual([])
+    expect(result.notices).toMatchObject(
+      shippedFeed.announcements.map(({ id, content }) => ({
+        id,
+        title: content.ru.title,
+        message: content.ru.message,
+        cta: { label: content.ru.cta.label },
+      })),
+    )
+  })
+
   it("returns an unsupported schema error for incompatible feeds", () => {
     expect(
       normalizeProductAnnouncementFeed(

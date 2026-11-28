@@ -6,6 +6,22 @@ import {
 } from "~/utils/i18n/language"
 
 describe("i18n language helpers", () => {
+  it.each(["ru", "ru-RU", "ru_BY", " RU-kz "])(
+    "normalizes Russian variant %s at startup and in saved preferences",
+    (language) => {
+      expect(normalizeAppLanguage(language)).toBe("ru")
+      expect(resolveInitialAppLanguage({ detectedLanguage: language })).toBe(
+        "ru",
+      )
+      expect(
+        resolveInitialAppLanguage({
+          userPreferenceLanguage: language,
+          detectedLanguage: "en-US",
+        }),
+      ).toBe("ru")
+    },
+  )
+
   it("normalizes browser language variants to supported app locales", () => {
     expect(normalizeAppLanguage("en-US")).toBe("en")
     expect(normalizeAppLanguage("en")).toBe("en")
