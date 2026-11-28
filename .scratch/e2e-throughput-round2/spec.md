@@ -2,8 +2,8 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `5f01d36f7350e9e41ac7b44b48c83579f2358ef4`.
-Refreshed iteration baseline: `1b087233ae`, incorporating main `c02925879e`.
+Tested E2E implementation: `5721880e19ea24ffd13ed37e9a743c42388fa4a7`.
+Refreshed iteration baseline: `d79983b41b`, incorporating main `eb37ae12e3`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -23,22 +23,29 @@ helper-defined tests' duration weights. Shared browser fixtures also serve local
 announcement/LDOH responses, and AIMLAPI screenshots use per-test output paths.
 The account-editor animation sampler now resets its delivery budget at the
 requested modal state so slow React work cannot consume the animation wait.
+Key-management cleanup no longer waits 5s for an absent optional secret dialog,
+and managed-channel submission waits for closure without first timing out on a
+transient disabled frame. Slow-response checks start at the actual create request.
 Assertions, browser/profile isolation,
 deadlines, failure screenshots and retry policy remain intact. No production code
 changes beyond those merged from main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Latest [E2E run 46170567976](https://github.com/qixing-jk/all-api-hub/actions/runs/46170567976)
-passes in **14m24s**, with all 1,023 expected identities accounted for: 1,016
-passes, seven unchanged skips, zero test retries and zero fixture startup
-retries. Firefox 21, DNR 6, bookmarks 3 and isolated performance 2 also pass.
-This is slower overall than the prior 9m59s run; no whole-workflow speed or
-runner-cost improvement is established for the fourth investigation. The
-feedback file improves from 153.76 to 79.53s on hosted runners and 86.84 to
-39.60s locally. Both affected files pass 57/57 repeated local cases without
-retries, and the original motion failure is reproduced and repaired under CPU
-throttling. See the fourth acceptance section for limits and queue evidence.
+Latest [E2E run 46177929915](https://github.com/qixing-jk/all-api-hub/actions/runs/46177929915)
+completes successfully in **12m22s**, with all 1,030 expected identities accounted
+for: 1,022 first-attempt passes, seven unchanged skips and one existing product
+tour case that passes only on retry. There are no fixture startup retries.
+Firefox 21, DNR 6, bookmarks 3 and isolated performance 2 also pass once. The
+workflow is **not clean performance acceptance** because of the tour retry.
+Its original case passes 12 local repetitions without retries; the failure
+remains unresolved. The repaired helper paths all pass remotely, and 54 local
+repetitions of the two affected complete files pass without retries. Same-build
+local comparison reduces the eight-case command from 85.62 to 62.12s and Octopus
+cumulative work from 256.95 to 131.72s. Historical hosted comparison observes
+Octopus span 144.45 to 99.91s and key management 148.44 to 86.14s, but changed
+main code, duration profiles, allocation and runners prevent causal attribution
+of whole-workflow improvement. See fifth acceptance for evidence and limits.
 The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
 it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
 assertions, then passed 20/20 repeats, the full controls file and final CI.
@@ -56,7 +63,8 @@ commit/push gates pass.
 | Account-session scheduling `3cbbd312a1`, run 46161967304 | 11m44s | 81.95 min | 0 / 0 |
 | Refreshed baseline `1b087233ae`, run 46165273223 | 11m01s | 80.35 min | 1 / 0 |
 | Needle scheduling/local feeds `a53a899c18`, run 46166343749 | 9m59s | 70.45 min | 0 / 0 |
-| Feedback scheduling/motion sampling `5f01d36f73`, run 46170567976 | **14m24s** | **81.95 min** | **0 / 0** |
+| Feedback scheduling/motion sampling `5f01d36f73`, run 46170567976 | 14m24s | 81.95 min | 0 / 0 |
+| Absent/transient-control waits `5721880e19`, run 46177929915 | **12m22s** | **81.60 min** | **1 / 0** |
 
 The third investigation latency was 62s lower than its refreshed baseline (-9.4%), with 594 fewer
 aggregate executed job seconds (-12.3%). Needle-settings span falls 255.10 to
@@ -66,20 +74,21 @@ fixture regression cases. These are observed comparisons, not a controlled
 causal estimate or billed-minute accounting. The original merged-main runs have
 fewer cases than the refreshed baseline and remain historical evidence only.
 
-Review recommendation: retain the small feedback scheduling change on matched
-local throughput and clean hosted file-level evidence, the opt-in screenshots
-for reduced artifacts, and the reproducible motion-sampler repair. Overall CI
-speed and runner-cost improvement remain unproven for this latest iteration.
+Review recommendation: retain the small helper repairs on matched local timing
+and passing hosted affected cases, alongside the earlier measured scheduling,
+opt-in screenshots and reproducible motion-sampler repair. A clean whole-CI
+speed and runner-cost improvement remains unproven for this latest iteration.
 Historical density loading stalls, Windows launch timeouts, Firefox RDP
-disconnects and the isolated AIMLAPI 20s wait remain unresolved. This branch
+disconnects, the isolated AIMLAPI 20s wait and the product-tour transition wait
+remain unresolved. This branch
 fixes the reproduced form-popover wait, feed-isolation gap and animation
 sampling race. No task-owned production changes, test-deadline increases or
 retry-policy changes. Raw evidence remains under `artifacts/further/`,
-`artifacts/next/`, `artifacts/third/` and `artifacts/fourth/`; preserve it through
+`artifacts/next/`, `artifacts/third/`, `artifacts/fourth/` and `artifacts/fifth/`; preserve it through
 review. No new PR has been requested or opened.
 
-The latest investigation and complete acceptance are recorded under
-"Fourth investigation" and "Fourth investigation acceptance" below.
+The latest investigation and acceptance limits are recorded under
+"Fifth investigation" and "Fifth investigation acceptance" below.
 
 ## Initial retained changes and acceptance
 
@@ -785,3 +794,58 @@ Preserve the failed run under `artifacts/fifth/candidate/`, its run/jobs/summary
 `observer-delay-diagnostic.ts` through review. The remaining question is clean
 full-workflow acceptance of the corrected observation, recorded below when
 complete.
+
+## Fifth investigation acceptance
+
+[Run 46177929915](https://github.com/qixing-jk/all-api-hub/actions/runs/46177929915)
+on `5721880e19` completes successfully in 742s wall and 4,896 aggregate executed
+job seconds (81.60 minutes). The actual smoke-only CLI and eight JSON reports
+match exactly: 1,030 identities, zero missing/extra/duplicate tests and the same
+seven skipped identities as the previous completed run. Six new identities come
+from merged main and one is the no-op cleanup regression. Outcomes are 1,022
+first-attempt passes and one flaky product-tour case; no fixture launch retries.
+Firefox 21, DNR six, bookmarks three and isolated performance two pass once;
+the performance report confirms one worker.
+
+| Affected surface | Final evidence | Result |
+| --- | --- | --- |
+| No-op cleanup on a ready empty key list | Original helper fails the 2s assertion at 5,025.93ms; final local repeats and hosted run pass | Removes absent-dialog wait while list-ready checks remain. |
+| Fast and delayed channel/key creation | Original workflows, request-gated disabled-state checks and exact payload/cleanup assertions | Final two complete files pass 54/54 locally without retries; all 27 cases pass once remotely. |
+| Actual one-time secret dialog | Full OpenRouter lifecycle using the shared helper | Five hosted cases pass once; secret-hidden and issued-once assertions retained. |
+| Observer start independent of preparation time | 11s model-response diagnostic, two runs before and after | Old poll fails twice; request-local check passes twice. Diagnostic removed. |
+| Full coverage and isolation | CLI versus eight reports and other browser/permission jobs | Exact identities/skips, no fixture retries; one unrelated tour retry prevents clean performance acceptance. |
+
+Hosted Octopus span is 99.907s (prior 144.450s, -30.8%), cumulative work 229.267s
+(prior 387.051s, -40.8%). Key management, now 20 cases versus 19, spans 86.139s
+(prior 148.441s, -42.0%) with 181.785s work (prior 324.263s, -43.9%). All these
+cases pass once. OpenRouter spans 158.733s versus 164.651s. The strongest causal
+evidence remains the same-build local before/after experiment above.
+
+Whole-workflow elapsed time is 122s lower than the prior run (-14.1%), while
+aggregate executed job time drops only 21s (-0.4%). Main code and case inventory
+changed, and the frozen profile changed from `2026-11-28T16:49:43.811Z` to
+`2026-11-28T18:30:07.908Z`. Default job allocation offsets were 77–250s after
+workflow creation previously, versus 49–50s now. These observed differences and
+the retry prevent treating 122s as a controlled code-only or runner-cost saving.
+Final default spans are 431.1 / 525.7 / 635.5 / 588.9 / 510.7 / 425.9 / 391.3 /
+469.7s. No worker/shard/deadline/retry changes are added in response.
+
+The unrelated `productTourUserFlows.spec.ts` options-module case first times out
+at line 250 waiting for the mobile navigation step's Next button after Back and
+Next; retry passes in 14.566s. The failed attempt lasts 63.961s. Its unchanged
+original case passes 12/12 local repetitions in 36.05s with four workers, traces
+enabled and no test/fixture retries. The cause is not established; no speculative
+tour change or increased timeout is retained. Keep the failure report and local
+traces for the next focused investigation. A green workflow does not close this
+stability gap, and this report does not claim clean whole-workflow acceptance.
+
+Preserve `artifacts/fifth/final/`, `final-{run,jobs,audit,attribution}.json`,
+`current-inventory.json`, `final-profile/`, Firefox/performance reports and
+summaries, permission job logs, and `product-tour-repeat*` through review,
+alongside the earlier red/green and failed-attempt material. Run
+`python artifacts/fifth/audit-hosted.py final` from this feature directory to
+repeat the inventory/skip/outcome audit; adding `--require-clean` intentionally
+fails on the retained tour retry. Only maintained report text follows the tested
+implementation. Compile, scoped ESLint, Knip and commit/push gates pass. Existing
+owner comments and regression tests cover the lesson; no new framework or durable
+agent instruction is needed.
