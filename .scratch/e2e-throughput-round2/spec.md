@@ -2,7 +2,7 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `90e3dd6aa2ba6feee62cd212ee1bef4891a3ff4c`.
+Tested E2E implementation: `3cbbd312a1dbe08a25a2efaaa140ec4bd7293395`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -15,43 +15,49 @@ comparisons remains available; this request does not ask for another PR yet.
 ## Current review scope
 
 The branch now includes grouped financial searches, isolated performance on the
-short permission job, parallel scheduling for isolated native-check-in/text-size
-cases, opt-in review screenshots, a two-file financial suite and eight smoke
-shards. Assertions, browser/profile isolation, deadlines, failure screenshots and
-retry policy remain intact. No production code changes. Local repeated financial
+short permission job, parallel scheduling for isolated native-check-in,
+account-session and text-size cases, opt-in review screenshots, a two-file
+financial suite, eight smoke shards and correct collecting-spec attribution for
+helper-defined tests' duration weights. Assertions, browser/profile isolation,
+deadlines, failure screenshots and retry policy remain intact. No production code
+changes. Local repeated financial
 and text-size measurements support the file/scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Final [E2E run 46157726069](https://github.com/qixing-jk/all-api-hub/actions/runs/46157726069)
-passes in **11m06s**, with all 1,012 expected identities accounted for: 1,005
+Latest [E2E run 46161967304](https://github.com/qixing-jk/all-api-hub/actions/runs/46161967304)
+passes in **11m44s**, with all 1,012 expected identities accounted for: 1,005
 passes, seven unchanged skips, zero test retries and zero fixture startup
 retries. Firefox 20, DNR 6, bookmarks 3 and isolated performance 2 also pass.
 The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
 it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
 assertions, then passed 20/20 repeats, the full controls file and final CI.
-Relevant scheduling checks pass 130/130, including a corrected stale six-shard
-expectation. Compile, ESLint, Knip and commit/push gates pass.
+Relevant scheduling checks pass 131/131, including the helper-attribution
+regression. Compile, ESLint, Knip and implementation commit/push gates pass.
 
 | Hosted revision | Whole workflow | Aggregate executed job time | Default test / fixture retries |
 | --- | --- | --- | --- |
 | Merged main `fb66c34006`, run 46144798322 | 16m55s | 79.73 min | 0 / 0 |
 | Expanded six shards `cac2cd11e2`, run 46153338507 | 14m17s | 71.20 min | 0 / 0 |
 | First eight shards `28e48afb83`, run 46155872835 | 11m20s | 73.67 min | 1 / 0 |
-| Final eight shards `90e3dd6aa2`, run 46157726069 | **11m06s** | **78.03 min** | **0 / 0** |
+| Previous clean eight shards `90e3dd6aa2`, run 46157726069 | 11m06s | 78.03 min | 0 / 0 |
+| Account-session scheduling `3cbbd312a1`, run 46161967304 | **11m44s** | **81.95 min** | **0 / 0** |
 
-Final latency is 22.3% lower than the expanded six-shard run, at 9.6% more
-aggregate runner time; compared with merged main, latency is 34.4% lower and
-aggregate runner time is 2.1% lower. These are observed runs with different
-profiles/runners, not controlled estimates or billed-minute accounting. The two
-eight-shard results support keeping the latency tradeoff; do not claim that
-screenshots or increased sharding reduce total work in isolation.
+Latest latency is 30.6% lower than merged main, at 2.8% more aggregate runner
+time. The latest isolated change does not demonstrate a whole-workflow gain:
+versus the previous clean eight-shard run, latency rises 38s (+5.7%) and aggregate
+runner time rises 235s (+5.0%). The changed account-session file itself falls
+from 295.82s to 84.08s, consistent with the local matched and repeated runs.
+These are observed hosted runs with different profiles/runners, not controlled
+estimates or billed-minute accounting. Retain the small scheduling improvement
+on that bounded evidence; do not claim that it, screenshots or increased sharding
+reduce whole-CI work in isolation.
 
 Review recommendation: retain the changes within the tested smoke-workflow
 scope. No production code, timeout or retry-policy change. Historical density
 loading stalls, Windows launch timeouts and Firefox RDP disconnects remain
 unresolved; this branch fixes the reproduced form-popover wait only. Raw evidence
-is under `artifacts/further/`; preserve it through review. No new PR has been
-requested or opened.
+is under `artifacts/further/` and `artifacts/next/`; preserve it through review.
+No new PR has been requested or opened.
 
 ## Initial retained changes and acceptance
 
@@ -307,7 +313,7 @@ Reproducer: `pnpm exec playwright test e2e/textSizeControls.spec.ts
 --repeat-each=20 --trace=retain-on-failure --reporter=json`; retain separate
 output/report paths as in `controls-focus-{before,after}*`.
 
-## Final hosted acceptance
+## Previous clean eight-shard hosted acceptance
 
 [Run 46157726069](https://github.com/qixing-jk/all-api-hub/actions/runs/46157726069)
 completed successfully on `90e3dd6aa2`. All eight reports match the actual CLI's
@@ -383,10 +389,67 @@ five-line account-session scheduling change, guarded for reused profiles.
 Sub2API's traced baseline passes 3/3 in 79.77s. Its 35 screenshots account for
 2.28s; real login, receiver startup and readiness polling dominate. No screenshot
 or workflow changes are retained there. Raw traces remain under
-`sub2api-profile-results/`. Native pending-subresource and shared-mismatch waits
-are still being profiled; their deliberate scenario conditions are unchanged.
+`sub2api-profile-results/`.
 
-The final scope now consists of account-session scheduling and the collecting
-spec's duration attribution. Complete hosted acceptance remains pending;
-compare against the previous clean eight-shard run 46157726069, retaining the
-original merged-main baseline as branch context.
+The two longest native scenarios also pass without retries and reproduce their
+baseline waits. Pending-subresource takes 44.31s before and 45.10s with request
+instrumentation: login occurs at 6.26s, the pending script starts at 6.29s, and
+native checking resumes at 39.58s. `browserLogin.waitForReadyPage` supplies a 30s
+readiness budget; `browserAdapter.waitForProtectedTab` applies the fallback and
+checks document stability before acting. The delayed load-handler case protects
+the distinct condition where the native click listener is not ready yet.
+Shared-mismatch takes 50.16s before and 50.29s with instrumentation. It reads the
+foreign session until 46.81s without submitting credentials: `passwordUi.ts`
+returns manual/session recovery and `browserPassword.ts` allows the existing 45s
+manual session-switch interval. These observations do not establish unnecessary
+waits that can safely be removed. Preserve the existing policy and overlap the
+isolated scenarios instead. Evidence: `native-waits.json`, `native-requests.json`,
+`native-request-timeline.json` and retained traces under `artifacts/next/`.
+Temporary request instrumentation was removed before the implementation commit.
+
+This iteration's final scope consists of account-session scheduling and the
+collecting spec's duration attribution. The original merged-main baseline remains
+the branch comparison; the previous clean eight-shard run is the iteration
+comparison below.
+
+## Latest hosted acceptance
+
+[Run 46161967304](https://github.com/qixing-jk/all-api-hub/actions/runs/46161967304)
+passes on `3cbbd312a1`. All eight shard reports match both the fresh actual CLI
+inventory and the previous inventory: 1,012 unique identities, 1,005 passes and
+the exact seven original skips. No failures, flakes, multiple attempts or
+fixture launch retry warnings. Firefox passes 20/20, DNR 6/6, bookmarks 3/3 and
+both isolated performance cases pass once on one worker. The publishing job
+writes all 196 spec duration entries and saves the new profile successfully.
+
+| Latest scoped outcome | Validation | Result |
+| --- | --- | --- |
+| Parallel isolated account sessions without changing scenarios or reused-profile policy | Same 17-case CLI before/after; session-only repeat each 3; full hosted inventory audit | 237.15 to 115.33s locally; repeated 51/51 in 304.63s; no test/fixture retries. Hosted native file 295.82 to 84.08s for the same nine cases, work 295.53 to 248.67s. |
+| Attribute helper-defined tests to their collecting spec | Actual writer CLI regression red/green; replay identical real reports; hosted publishing log | Regression first fails, then all 131 relevant checks pass. Replay restores exactly one missing 7,481ms entry; hosted writer publishes 196 entries. |
+| Preserve exhaustive execution and existing skip policy | Fresh smoke-only Playwright CLI inventory versus all eight reports and prior inventory | 1,012 unique IDs; exact seven skips; zero missing, extra or duplicate cases. |
+
+Whole-workflow elapsed time is 704s versus the previous clean run's 666s;
+aggregate executed job time is 4,917s (81.95min) versus 4,682s. Default shard
+test spans are 539.6 / 437.9 / 429.3 / 602.8 / 538.1 / 535.7 / 387.9 / 461.3s.
+The frozen input profile was generated at 15:13:20.627 UTC, different from the
+previous run's profile. The latest longest shard is shard 4; it includes
+`aimlapiAuthentication` (239.65s file span) and `contentWebAiApiCheck` (203.13s).
+This comparison cannot attribute the unrelated shard's slowdown to the
+account-session change, nor does the shorter account-session span establish an
+overall CI speedup. No extra workflow rerun is justified merely to seek a faster
+number.
+
+Evidence under `artifacts/next/`: `hosted-audit.json`, `hosted/` (eight reports),
+`hosted-{run,jobs}.json`, `hosted-profile/`, `current-inventory-audit.json`,
+`firefox-summary.json`, `performance-summary.json`, `publish-durations.log`,
+`bookmarks.log` and `dnr.log`. Reproduce the inventory with
+`AAH_E2E_SMOKE_ONLY=1 pnpm exec playwright test --project=chromium --list
+--grep-invert 'major pages with' --reporter=json` (set the environment variable
+using the host shell). The local audit command is
+`python artifacts/further/audit-eight-hosted.py ../next/hosted final-hosted`
+from this spec's directory. Only report text follows the tested implementation.
+
+Keep the rejected both-parallel launch failures and the unchanged native wait
+traces locally through review; they explain why additional parallelism and
+deadline changes were not retained. Preserve this spec and scoped ignore rule in
+Git, and preserve unrelated favicon scratch. No new PR is opened.
