@@ -278,6 +278,15 @@ describe("useAccountKeyResourceController", () => {
         pending = result.current.submitEditor(editorId, {})
       })
       expect(canLeaveOptionsWorkflow()).toBe(false)
+      await act(async () => {
+        expect(await result.current.refresh()).toBe(false)
+      })
+      expect(toastWarningMock).toHaveBeenCalledWith(
+        "common:status.processing",
+        {
+          id: "native-key-navigation",
+        },
+      )
       replaceRoute.mockClear()
       expect(result.current.selectScope(scopes[1]!.scopeKey)).toBe(false)
       expect(replaceRoute).not.toHaveBeenCalled()
@@ -319,6 +328,9 @@ describe("useAccountKeyResourceController", () => {
         act(() => result.current.closeCreatedSecret())
       }
       expect(canLeaveOptionsWorkflow()).toBe(true)
+      await act(async () => {
+        expect(await result.current.refresh()).toBe(true)
+      })
       expect(result.current.selectScope(scopes[1]!.scopeKey)).toBe(true)
       expect(replaceRoute).toHaveBeenCalledWith({
         accountId: "account-example",
@@ -3347,6 +3359,61 @@ describe("useAccountKeyResourceController", () => {
       "account-one",
       "account-failed",
     ])
+  })
+
+  it("does not cancel a pending native edit when retrying another account's inventory", async () => {
+    const submitted = deferred<any>()
+    const facts = createFacts("scope", "key")
+    const updatedFacts = { ...facts, displayName: "Updated key" }
+    const editor = {
+      fields: [],
+      initialValues: {},
+      validate: () => ({ valid: true }),
+      submit: vi.fn(() => submitted.promise),
+    }
+    const open = vi.fn(async (input: { account: { id: string } }) => {
+      if (input.account.id === "failed") throw new Error("Unavailable account")
+      return {
+        resolveDefaultScope: vi.fn().mockResolvedValue({
+          scopeKey: "scope",
+          routeKey: "default",
+          displayName: "Default",
+          isDefault: true,
+        }),
+        openCollection: vi.fn().mockResolvedValue({
+          list: vi.fn().mockResolvedValue({ items: [facts] }),
+          openEditEditor: vi.fn().mockResolvedValue(editor),
+        }),
+      }
+    })
+    mockNativeResourceSession(open)
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [createAccount("account-example"), createAccount("failed")],
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    await waitFor(() => expect(result.current.progress.error).toBe(1))
+    await act(async () => result.current.openEdit(facts.ref))
+    let pending!: Promise<unknown>
+    act(() => {
+      pending = result.current.submitEditor(result.current.editor!.editorId, {})
+    })
+    const callsWhilePending = open.mock.calls.length
+    await act(async () => {
+      expect(await result.current.retryFailed()).toBe(false)
+    })
+    expect(open).toHaveBeenCalledTimes(callsWhilePending)
+    expect(result.current.editor).not.toBeNull()
+    await act(async () => {
+      submitted.resolve({ facts: updatedFacts })
+      await pending
+    })
+    expect(result.current.rows).toEqual([updatedFacts])
+    await act(async () => result.current.retryFailed())
+    expect(open).toHaveBeenCalledTimes(callsWhilePending + 1)
+    expect(result.current.rows).toEqual([updatedFacts])
+    expect(editor.submit).toHaveBeenCalledOnce()
   })
 
   it("retries only failed accounts while retaining healthy rows and progress", async () => {

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -19,8 +19,7 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { openNativeKeyEditor } from "~~/scripts/flows/native-key-editor.mjs"
 
 /** Traverse actual tab stops; never force focus through the editor's overlay. */
-async function tabTo(page: Page, testId: string) {
-  const control = page.getByTestId(testId)
+async function tabTo(page: Page, control: Locator) {
   for (let index = 0; index < 60; index += 1) {
     await page.keyboard.press("Tab")
     if (await control.evaluate((element) => element === document.activeElement))
@@ -38,7 +37,11 @@ async function searchAccountSettings(page: Page) {
   await page.keyboard.press("Enter")
 }
 
-for (const target of ["account selector", "settings search"] as const) {
+for (const target of [
+  "account selector",
+  "settings search",
+  "refresh",
+] as const) {
   test(`PM-Plan preserves accepted creation through attempted ${target} navigation`, async ({
     context,
     extensionId,
@@ -126,7 +129,7 @@ for (const target of ["account selector", "settings search"] as const) {
       ).toBeDisabled()
       if (target === "account selector") {
         // Save disabling blurs to BODY. The baseline needed 37 normal Tabs.
-        await tabTo(page, keys.accountScopeSelect)
+        await tabTo(page, page.getByTestId(keys.accountScopeSelect))
         await page.keyboard.press("Enter")
         await expect(
           page.getByRole("option", { name: "PM-Plan other", exact: true }),
@@ -134,8 +137,14 @@ for (const target of ["account selector", "settings search"] as const) {
         await page.keyboard.type("PM-Plan other")
         await page.keyboard.press("ArrowDown")
         await page.keyboard.press("Enter")
-      } else {
+      } else if (target === "settings search") {
         await searchAccountSettings(page)
+      } else {
+        await tabTo(
+          page,
+          page.getByRole("button", { name: "Refresh Key List", exact: true }),
+        )
+        await page.keyboard.press("Enter")
       }
       await expect(page.getByTestId(keys.accountScopeSelect)).toHaveText(
         "PM-Plan source",
@@ -154,7 +163,7 @@ for (const target of ["account selector", "settings search"] as const) {
         "sk-pm-navigation-synthetic",
       )
       // Global search must also respect the unacknowledged delivered secret.
-      await tabTo(page, provisioning.oneTimeKeyCloseButton)
+      await tabTo(page, page.getByTestId(provisioning.oneTimeKeyCloseButton))
       await searchAccountSettings(page)
       await expect(
         page.getByText("Save the full key now", { exact: true }),

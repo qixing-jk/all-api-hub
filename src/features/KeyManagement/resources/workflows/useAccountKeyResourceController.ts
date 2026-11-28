@@ -365,9 +365,9 @@ export function useAccountKeyResourceController({
   )
 
   const refresh = useCallback(async () => {
-    if (createdSecretRef.current !== null) return false
+    if (!canLeaveWorkflow()) return false
     return await refreshAfterMutation()
-  }, [refreshAfterMutation, createdSecretRef])
+  }, [refreshAfterMutation, canLeaveWorkflow])
 
   /** Retries a settled failure set without rereading successful inventories. */
   const retryFailed = useCallback(async () => {
@@ -375,12 +375,12 @@ export function useAccountKeyResourceController({
     if (
       mode !== controllerModes.All ||
       requests.isInventoryLoading() ||
-      createdSecretRef.current !== null ||
+      !canLeaveWorkflow() ||
       retryAccountIds.length === 0
     )
       return false
     return await refreshAfterMutation(undefined, undefined, retryAccountIds)
-  }, [failures, mode, refreshAfterMutation, requests, createdSecretRef])
+  }, [failures, mode, refreshAfterMutation, requests, canLeaveWorkflow])
   const recoverMutationFailure = useAccountKeyMutationRecovery({
     requireFreshRead,
     reconcile: refreshAfterMutation,
