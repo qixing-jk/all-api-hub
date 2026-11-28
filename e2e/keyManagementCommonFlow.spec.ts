@@ -39,6 +39,7 @@ import { verifyCcSwitchModelExportDeepLink } from "~~/e2e/scenarios/ccSwitchExpo
 import { runManagedSiteTokenChannelStatusScenario } from "~~/e2e/scenarios/managedSiteChannels"
 import {
   deleteTokenFromKeyManagementPage,
+  deleteTokensMatchingNameFromKeyManagementPage,
   getAccountKeyResourceRow,
   openKeyManagementForAccount,
   saveTokenToApiCredentialProfilesFromKeyManagementPage,
@@ -372,14 +373,70 @@ test("creates a token from key management and reloads it into the visible list",
   })
   await stubNewApiSiteRoutes(context)
 
-  await verifyAccountKeyLifecycleUsage({
-    extensionId,
-    page,
-    serviceWorker,
-    account: accountFixture,
-    openFromAccountRow: false,
-    buildTokenName: () => "E2E Created Key",
+  let releaseCreate!: () => void
+  let createRequested = false
+  const createGate = new Promise<void>((resolve) => {
+    releaseCreate = resolve
   })
+  await context.route("https://example.com/api/token/", async (route) => {
+    if (route.request().method() === "POST") {
+      createRequested = true
+      await createGate
+    }
+    await route.fallback()
+  })
+  try {
+    await Promise.all([
+      verifyAccountKeyLifecycleUsage({
+        extensionId,
+        page,
+        serviceWorker,
+        account: accountFixture,
+        openFromAccountRow: false,
+        buildTokenName: () => "E2E Created Key",
+      }),
+      (async () => {
+        await expect.poll(() => createRequested).toBe(true)
+        const submit = page.getByTestId(
+          KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
+        )
+        await expect(submit).toBeVisible()
+        await expect(submit).toBeDisabled()
+        releaseCreate()
+      })(),
+    ])
+  } finally {
+    releaseCreate()
+  }
+})
+
+test("cleanup of a ready empty key list does not wait for an optional secret dialog", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const serviceWorker = await getServiceWorker(context)
+  const account = await seedMockAccountFixture({ serviceWorker })
+  await stubNewApiSiteRoutes(context)
+  await openKeyManagementForAccount({
+    page,
+    extensionId,
+    accountId: account.accountId,
+  })
+  await expect(
+    page.getByRole("group").getByRole("button", { name: "Refresh Key List" }),
+  ).toBeEnabled()
+  await expect(
+    page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow),
+  ).toHaveCount(0)
+
+  const started = performance.now()
+  await deleteTokensMatchingNameFromKeyManagementPage({
+    page,
+    nameMatcher: (name) => name.startsWith("AAH E2E absent fixture "),
+  })
+  // Only time the no-op on an already settled list, not browser/app startup.
+  expect(performance.now() - started).toBeLessThan(2_000)
 })
 
 test("cleans stale test-owned tokens before creating a new token", async ({

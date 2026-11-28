@@ -852,9 +852,8 @@ async function submitChannelDialogAndWaitForClose(page: Page) {
 
   await expect(submitButton).toBeEnabled({ timeout: 30_000 })
   await submitButton.click()
-  await expect(submitButton)
-    .toBeDisabled({ timeout: 5_000 })
-    .catch(() => undefined)
+  // Fast responses can remove the button before a disabled frame is observed.
+  // Closure is the completion condition for both fast and delayed submissions.
   await expect(submitButton).not.toBeVisible({ timeout: 30_000 })
 }
 

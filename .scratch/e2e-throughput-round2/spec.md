@@ -692,3 +692,62 @@ before/after outputs through review. `audit-hosted.py candidate` reproduces the
 identity/skip/retry audit. Only maintained report text follows the tested commit.
 No new durable instruction or framework is warranted; the fix is documented at
 its owner and the existing screenshot opt-in mechanism is reused.
+
+
+## Fifth investigation: remove waits for absent transient controls
+
+Refreshed iteration baseline `d79983b41b` merges main `eb37ae12e3` (time display
+PR 1962) into previously published `921fa9291b`. The published branch uses a
+normal merge, with the unrelated favicon scratch preserved. Main changes time
+presentation and adds E2E coverage; no changed runner/fixture contract or merge
+conflict. A fresh Chromium test build passes. Measurements below all use that
+same refreshed build; historical hosted runs are not equivalent baselines.
+
+Original traces for seven Octopus import scenarios identify two avoidable waits:
+`closeOneTimeKeyDialogIfPresent` waits 5s for an absent optional secret dialog on
+creation/reload/cleanup, and `submitChannelDialogAndWaitForClose` waits 5s for an
+already removed submit button to become disabled, then swallows that timeout.
+The six token-import cases each encounter three absent-dialog waits. Fast
+channel submissions can close before Playwright observes a disabled frame.
+
+The first repair uses an immediate visibility check only for optional cleanup;
+submission already awaits success/error or the one-time dialog, and list-ready
+and row assertions remain. The second waits for channel-dialog closure after
+one submission, preserving the existing 30s deadline. All original create,
+model-discovery, persisted-import recognition, duplicate detection and cleanup
+assertions remain. No production code, worker count, shard count, retries or
+application timeout changes.
+
+The new real-extension ready-empty-list regression fails at 5,025.93ms before
+the first fix (budget 2s excludes startup). It passes after the fix. Its initial
+prototype mistakenly matched all headings, selected the application heading,
+and failed for a different reason; this is retained as diagnostic evidence,
+not claimed as red proof. The corrected matcher selects only test-owned names.
+The original creation test now holds the actual POST until the disabled state
+is asserted, then exercises completion/cleanup. The standalone Octopus case
+similarly gates create, verifies disabled state and one create payload, then
+retains its duplicate/reload/delete assertions. OpenRouter's full lifecycle uses
+the shared helper to close the actual copied/saved one-time-secret dialog.
+
+| Same 8-case CLI, four workers and trace enabled | Wall seconds | Octopus work seconds | Octopus span seconds | Result |
+| --- | --- | --- | --- | --- |
+| Refreshed baseline, original helpers | 85.62 | 256.95 | 78.89 | 8/8; no retries |
+| Immediate optional-dialog check only | 78.06 | 182.69 | 69.62 | 8/8; no retries |
+| Both helper fixes | 62.12 | 131.72 | 55.65 | 8/8; no retries |
+
+The eighth case is unchanged `balanceOfficialComparison`; it varies from 35.90
+to 46.53 to 43.09s, so the overall result includes local variation. The matched
+Octopus file loses about 49% cumulative work and 29% span; final traces contain
+none of the swallowed 5s waits. Do not sum trace wrapper/protocol duplicates.
+The complete key-management/OpenRouter/Octopus files pass 32/32 in 102.97s;
+one New API case retries browser startup, so that run is functional coverage,
+not a clean performance pass. The focused three-repeat run passes 27/27 in
+104.42s with zero test or fixture retries, including fast/delayed imports,
+delayed key creation and the ready-list regression. ESLint passes.
+
+The long balance comparison performs 96 searches, and the corner-backdrop case
+combines three appearance sweeps. Their baseline traces and corner file's 9/9
+pass (66.58s) are retained for future work; neither is modified this iteration.
+Keep `artifacts/fifth/` before/after reports, traces, pristine files, red/green
+reports, negative attempts and logs through review. No exploratory product
+change or temporary diagnostic remains. Whole-workflow acceptance is pending.
