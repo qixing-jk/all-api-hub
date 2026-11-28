@@ -77,7 +77,10 @@ describe("TeamoRouter account completion", () => {
       directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
       auth: { authType: AuthTypeEnum.None },
     }
-    await expect(bootstrap.fetchCheckInSupport!(request)).resolves.toBe(false)
+    const facts = await bootstrap.loadBootstrapFacts(request)
+    await expect(bootstrap.fetchCheckInSupport(request, facts)).resolves.toBe(
+      false,
+    )
     await expect(
       bootstrap.getOrCreateAccessToken(request),
     ).rejects.toMatchObject({
