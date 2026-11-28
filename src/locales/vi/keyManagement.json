@@ -278,6 +278,8 @@
     "models": "Giới hạn mô hình:",
     "neverExpires": "Không bao giờ hết hạn",
     "note": "Ghi chú:",
+    "owner": "Chủ sở hữu",
+    "requestCount": "Số yêu cầu đã dùng",
     "tools": "Công cụ được phép",
     "ungrouped": "Chưa phân nhóm",
     "websiteVerificationSecret": "API quản lý không cung cấp khóa đầy đủ. Truy cập trang API của NanoGPT và hoàn tất xác minh đăng nhập theo yêu cầu để xem hoặc sao chép lại khóa hiện có."
@@ -639,6 +641,10 @@
         "rpm": "Yêu cầu mỗi phút",
         "rpmHelp": "Số yêu cầu tối đa mỗi phút của token này; 0 nghĩa là không giới hạn."
       },
+      "pmplan": {
+        "customExpiryHelp": "Nhập ngày giờ hết hạn trong tương lai theo múi giờ của thiết bị.",
+        "modelsHelp": "Để trống để cho phép mọi mô hình hiện tại và tương lai mà tài khoản có thể dùng. Các khóa dùng chung hạn mức theo cửa sổ trượt của tài khoản."
+      },
       "quotaCredits": "Tín dụng còn lại",
       "quotaCreditsHelp": "Khóa sẽ ngừng hoạt động khi số tín dụng này hết.",
       "quotaUsd": "Hạn mức (USD)",
@@ -703,6 +709,8 @@
       "manageNotGranted": "Chỉ suy luận"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Thu hồi khóa này có thể làm gián đoạn các tính năng tài khoản sử dụng khóa đó. Hãy cập nhật thông tin xác thực của tài khoản trước; không thể khôi phục khóa này tại đây.",
+      "accountCredentialWarningTitle": "Thu hồi thông tin xác thực của tài khoản",
       "description": "Thu hồi “{{name}}”? Khóa sẽ bị vô hiệu hóa vĩnh viễn. Bản ghi được giữ lại cho đến khi bạn xóa.",
       "feedback": {
         "error": "Không thể thu hồi khóa này. Hãy làm mới và thử lại."

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest"
 
 import { autoDetectAccount } from "~/services/accounts/accountAutoDetection"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import { autoDetectSmart } from "~/services/siteDetection/autoDetectService"
 import { AuthTypeEnum } from "~/types"
 
@@ -21,7 +22,7 @@ it("keeps an empty explicit Novita API-key setup independent of browser discover
         siteType: "novita",
         userId: "123",
         accessToken: "",
-        novitaCredentialMode: "api-key",
+        novitaCredentialMode: CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey,
       },
     },
   )

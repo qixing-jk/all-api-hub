@@ -17,6 +17,10 @@ import {
   startModelSyncAnalytics,
   useModelSyncAnalytics,
 } from "~/features/ManagedSiteModelSync/workspace/modelSyncAnalytics"
+import {
+  TAB_VALUE,
+  type ManagedSiteModelSyncTabValue,
+} from "~/features/ManagedSiteModelSync/workspace/modelSyncWorkspace"
 import toast from "~/lib/notify"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
@@ -37,6 +41,7 @@ import {
 import { ModelSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import {
   getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
   type ExecutionResult,
 } from "~/types/managedSiteModelSync"
 
@@ -134,7 +139,11 @@ export function useManagedSiteModelSyncCommands({
             onClick: () =>
               handleRetryFailed(
                 execution.items
-                  .filter((item) => getModelSyncItemStatus(item) === "failed")
+                  .filter(
+                    (item) =>
+                      getModelSyncItemStatus(item) ===
+                      MODEL_SYNC_ITEM_STATUSES.Failed,
+                  )
                   .map((item) => item.resourceRef),
               ),
           },
@@ -153,7 +162,7 @@ export function useManagedSiteModelSyncCommands({
 
   const retryableFailedRefs =
     lastExecution?.items.flatMap((item) =>
-      getModelSyncItemStatus(item) === "failed" &&
+      getModelSyncItemStatus(item) === MODEL_SYNC_ITEM_STATUSES.Failed &&
       item.resourceRef &&
       canUseResource(item.resourceRef)
         ? [item.resourceRef]
@@ -272,13 +281,13 @@ export function useManagedSiteModelSyncCommands({
     }
   }
 
-  const handleRunSelected = async (source: "history" | "manual") => {
+  const handleRunSelected = async (source: ManagedSiteModelSyncTabValue) => {
     const selectedSet =
-      source === "history" ? historySelectedKeys : manualSelectedKeys
+      source === TAB_VALUE.history ? historySelectedKeys : manualSelectedKeys
 
     const selectableItems =
-      source === "history"
-        ? lastExecution?.items ?? []
+      source === TAB_VALUE.history
+        ? (lastExecution?.items ?? [])
         : channels.map((channel) => ({ resourceRef: channel.ref }))
     const selectedResourceRefs = selectableItems.flatMap((item) =>
       item.resourceRef &&
@@ -292,7 +301,7 @@ export function useManagedSiteModelSyncCommands({
     if (selectedResourceRefs.length > 0 && !requestToken) return
 
     const tracker = startModelSyncAnalytics({
-      ...(source === "history"
+      ...(source === TAB_VALUE.history
         ? actionBarAnalyticsScope
         : manualPanelAnalyticsScope),
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.SyncSelectedManagedSiteModels,
@@ -307,7 +316,7 @@ export function useManagedSiteModelSyncCommands({
           insights: {
             mode: PRODUCT_ANALYTICS_MODE_IDS.Selected,
             sourceKind:
-              source === "history"
+              source === TAB_VALUE.history
                 ? PRODUCT_ANALYTICS_SOURCE_KINDS.History
                 : PRODUCT_ANALYTICS_SOURCE_KINDS.Manual,
             selectedCount: 0,
@@ -320,7 +329,7 @@ export function useManagedSiteModelSyncCommands({
     if (!requestToken) return
 
     setActiveAction(
-      source === "history"
+      source === TAB_VALUE.history
         ? MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_HISTORY
         : MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_MANUAL,
     )
@@ -338,7 +347,7 @@ export function useManagedSiteModelSyncCommands({
       if (response.success) {
         notifySyncCompletion(response.data)
         setLastExecution(response.data)
-        if (source === "history") {
+        if (source === TAB_VALUE.history) {
           setHistorySelectedKeys(new Set())
         } else {
           setManualSelectedKeys(new Set())
@@ -346,7 +355,7 @@ export function useManagedSiteModelSyncCommands({
         completeModelSyncExecutionAnalytics(tracker, response.data, {
           mode: PRODUCT_ANALYTICS_MODE_IDS.Selected,
           sourceKind:
-            source === "history"
+            source === TAB_VALUE.history
               ? PRODUCT_ANALYTICS_SOURCE_KINDS.History
               : PRODUCT_ANALYTICS_SOURCE_KINDS.Manual,
           selectedCount: selectedResourceRefs.length,
@@ -431,10 +440,14 @@ export function useManagedSiteModelSyncCommands({
             )
 
             const successCount = updatedItems.filter(
-              (item) => getModelSyncItemStatus(item) === "success",
+              (item) =>
+                getModelSyncItemStatus(item) ===
+                MODEL_SYNC_ITEM_STATUSES.Success,
             ).length
             const failureCount = updatedItems.filter(
-              (item) => getModelSyncItemStatus(item) === "failed",
+              (item) =>
+                getModelSyncItemStatus(item) ===
+                MODEL_SYNC_ITEM_STATUSES.Failed,
             ).length
             const skippedCount =
               updatedItems.length - successCount - failureCount

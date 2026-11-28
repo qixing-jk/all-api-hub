@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   buildAllowanceSignals,
   formatRunwayDays,
   type ApiCredentialBalanceAllowanceSignal,
@@ -25,11 +27,14 @@ import type {
   ApiCredentialTelemetryBalanceFact,
   ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
-import { formatLocaleDateTime, formatTokenCount } from "~/utils/core/formatters"
+import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
+import { formatTokenCount } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 type ApiCredentialProfileTelemetryDetailsProps = {
   snapshot: ApiCredentialProfile["telemetrySnapshot"]
   missingTelemetryValue: string
+  usageNotice?: string
 }
 
 /** Checks whether a snapshot contains metrics worth showing by default. */
@@ -67,9 +72,10 @@ function BalanceObservationNotice({
     <span className="text-warning-text">
       <span>{t("apiCredentialProfiles:telemetry.balanceSemantics.stale")}</span>{" "}
       {balance.observedAt !== undefined ? (
-        <time dateTime={new Date(balance.observedAt).toISOString()}>
-          {formatLocaleDateTime(balance.observedAt)}
-        </time>
+        <DateTime
+          value={new Date(balance.observedAt)}
+          mode={TIME_DISPLAY_MODES.Relative}
+        />
       ) : null}
     </span>
   )
@@ -128,18 +134,24 @@ function ProviderBalanceValue({
 export function ApiCredentialProfileTelemetryDetails({
   snapshot,
   missingTelemetryValue,
+  usageNotice,
 }: ApiCredentialProfileTelemetryDetailsProps) {
   const { t } = useTranslation()
   const facts = snapshot?.facts
   const quotaWindows = facts?.quota?.windows ?? []
+  const balances = selectTelemetryBalances(facts)
   const balanceRunway = buildAllowanceSignals(facts).find(
     (signal): signal is ApiCredentialBalanceAllowanceSignal =>
-      signal.kind === "balance" && signal.runwayDays !== undefined,
+      signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance &&
+      signal.runwayDays !== undefined,
   )
 
   return (
     <>
       <div className="space-y-density-3 pt-density-2 text-xs">
+        {usageNotice ? (
+          <p className="text-muted-foreground">{usageNotice}</p>
+        ) : null}
         {quotaWindows.length ? (
           <section
             data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.telemetryQuota}
@@ -158,8 +170,8 @@ export function ApiCredentialProfileTelemetryDetails({
               {t("apiCredentialProfiles:telemetry.balance")}
             </div>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-density-1-5">
-              {selectTelemetryBalances(facts).length
-                ? selectTelemetryBalances(facts).map((balance, index) => (
+              {balances.length
+                ? balances.map((balance, index) => (
                     <ProviderBalanceValue balance={balance} t={t} key={index} />
                   ))
                 : facts?.usage?.unlimited
@@ -239,13 +251,24 @@ export function ApiCredentialProfileTelemetryDetails({
           </section>
         </div>
       </div>
+      {snapshot?.source ===
+      API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage ? (
+        <p className="pt-density-2 text-xs text-muted-foreground">
+          {t("apiCredentialProfiles:telemetry.teamorouterScopeHint")}
+        </p>
+      ) : null}
       <div className="mt-auto flex flex-wrap gap-x-3 gap-y-density-1 pt-density-2 text-xs text-muted-foreground">
         <span>
           {t("apiCredentialProfiles:telemetry.lastSync")}{" "}
-          {formatLocaleDateTime(
-            snapshot?.lastSyncTime,
-            t("common:labels.notAvailable"),
-          )}
+          <DateTime
+            value={
+              snapshot?.lastSyncTime === undefined
+                ? undefined
+                : new Date(snapshot.lastSyncTime)
+            }
+            mode={TIME_DISPLAY_MODES.Relative}
+            fallback={t("common:labels.notAvailable")}
+          />
         </span>
         {facts?.usage?.todayTokens ? (
           <span>

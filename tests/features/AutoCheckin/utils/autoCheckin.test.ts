@@ -1035,6 +1035,7 @@ describe("autoCheckin utils", () => {
     it.each([
       "autoCheckin:providerFallback.nativePageVerificationRequired",
       "autoCheckin:providerFallback.turnstileManualRequired",
+      "autoCheckin:skipReasons.manual_verification_required",
     ])(
       "returns the manual verification hint from the message key: %s",
       (messageKey) => {

@@ -24,6 +24,7 @@ Sites built on mainstream open-source LLM API management and distribution system
 | APIyi | A commercial AI model relay using the Shell API-compatible protocol. | — |
 | ModelFlare               | A high-performance AI model relay platform derived from New API.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | —                                                                                                                                                                        |
 | v-api                    | A powerful intermediate platform based on the secondary development of one-api.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | No data available                                                                                                                                                        |
+| PM-Plan | An open-source Token Plan distribution platform built from scratch, with model access governed by plan tiers and channel permissions. | [Repository](https://github.com/gh7mk2l2/pm-plan) · [Site](https://plan.pmcat.top/) |
 
 ### Independent Platforms and Commercial Relays
 
@@ -56,6 +57,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | Novita AI | AI model API cloud for developers and agents, with OpenAI/Anthropic-compatible endpoints and key management. | [Website](https://novita.ai/) / [Docs](https://docs.novita.ai/) |
 | AI/ML API | An independent AI model aggregation gateway with unified model APIs, an account console and key management. | [Site](https://aimlapi.com/) / [Docs](https://docs.aimlapi.com/) |
 | NanoGPT | Independent AI model aggregation platform offering a unified API across multiple provider models and its own account console. | — |
+| TeamoRouter | Independent AI model routing gateway for coding clients and agents, with prepaid balance, usage reporting and key management. | [Website](https://teamorouter.com/) / [Docs](https://teamorouter.com/docs/api-integration) |
 
 ## ❤️ Recommended Sponsored Sites
 

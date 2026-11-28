@@ -27,6 +27,7 @@ import {
   type AccountCheckInRedetectionFeedback,
   type AccountDialogDraft,
 } from "~/features/AccountManagement/components/AccountDialog/models"
+import type { AccountRecoveryContinuation } from "~/features/AccountManagement/components/AccountDialog/recovery/useAccountDialogRecoveryHandoff"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import {
@@ -57,6 +58,10 @@ import { AccountCookieField } from "./AccountCookieField"
 import { AccountIdentityFields } from "./AccountIdentityFields"
 import { AccountSiteSection } from "./AccountSiteSection"
 import { AccountTagsAndNotesSection } from "./AccountTagsAndNotesSection"
+import {
+  ConsoleApiKeyCredentialGuide,
+  type ConsoleCredentialActions,
+} from "./ConsoleApiKeyCredentialGuide"
 import { Sub2ApiRefreshTokenFields } from "./Sub2ApiRefreshTokenFields"
 import { useAccountFormFeedback } from "./useAccountFormFeedback"
 import {
@@ -110,12 +115,15 @@ interface AccountFormProps {
   showAccessToken: boolean
   isImportingCookies: boolean
   showCookiePermissionWarning: boolean
+  isWebsiteSessionBound?: boolean
   isImportingSub2apiSession: boolean
   onSiteNameChange: (value: string) => void
   onUsernameChange: (value: string) => void
   onUserIdChange: (value: string) => void
   onAccessTokenChange: (value: string) => void
+  onPrepareAccessTokenInput?: () => void
   novitaCredentialActions?: NovitaCredentialActions
+  consoleCredentialActions?: ConsoleCredentialActions
   /** Optional console-session credential creation for supported sites. */
   autoCreateAccessToken?: {
     enabled: boolean
@@ -147,6 +155,9 @@ interface AccountFormProps {
   onSub2apiUseRefreshTokenChange: (value: boolean) => void
   onSub2apiRefreshTokenChange: (value: string) => void
   onImportSub2apiSession: () => void
+  onAcquireSub2apiSession?: () => void
+  isAcquiringSub2apiSession?: boolean
+  sub2apiSessionContinuation?: AccountRecoveryContinuation
   tags: Tag[]
   tagCountsById?: Record<string, number>
   createTag: (name: string) => Promise<Tag>
@@ -188,12 +199,15 @@ export default function AccountForm({
   showAccessToken,
   isImportingCookies,
   showCookiePermissionWarning,
+  isWebsiteSessionBound,
   isImportingSub2apiSession,
   onSiteNameChange,
   onUsernameChange,
   onUserIdChange,
   onAccessTokenChange,
+  onPrepareAccessTokenInput,
   novitaCredentialActions,
+  consoleCredentialActions,
   autoCreateAccessToken,
   onExchangeRateChange,
   onManualBalanceUsdChange,
@@ -213,6 +227,9 @@ export default function AccountForm({
   onSub2apiUseRefreshTokenChange,
   onSub2apiRefreshTokenChange,
   onImportSub2apiSession,
+  onAcquireSub2apiSession,
+  isAcquiringSub2apiSession = false,
+  sub2apiSessionContinuation,
   tags,
   tagCountsById,
   createTag,
@@ -272,6 +289,18 @@ export default function AccountForm({
   const usesAccountLogin =
     usesLoginCheckIn || supportsAccountCredentialRecovery(loginTarget)
   const loginConfigured = isAccountLoginConfigured(draft.login, loginMethods)
+  const hasUserId = Boolean(userId.trim())
+  const canAcquireSub2apiSession =
+    canUseSub2ApiRefreshToken && hasUserId && loginConfigured
+  const sub2apiSessionAction =
+    canAcquireSub2apiSession && onAcquireSub2apiSession
+      ? {
+          onAcquire: onAcquireSub2apiSession,
+          isAcquiring: isAcquiringSub2apiSession,
+          isImporting: isImportingSub2apiSession,
+          continuation: sub2apiSessionContinuation,
+        }
+      : undefined
   const {
     formRootRef,
     loginMethodRef,
@@ -353,7 +382,14 @@ export default function AccountForm({
       accessTokenFeedbackVariant={accessTokenFeedbackVariant}
       accessTokenSetup={accessTokenSetup}
       compact={compact}
-      onCompleteCompactToken={onCompleteCompactToken}
+      onCompleteCompactToken={
+        onCompleteCompactToken &&
+        ((value, focusToken) =>
+          onCompleteCompactToken(
+            accessTokenInput.replaceValue(value),
+            focusToken,
+          ))
+      }
       containsFocusTarget={(target) =>
         Boolean(
           formRootRef.current?.closest('[role="dialog"]')?.contains(target),
@@ -364,13 +400,29 @@ export default function AccountForm({
     />
   )
 
+  const teamorouterCredentials = siteType === SITE_TYPES.TEAMO_ROUTER && (
+    <ConsoleApiKeyCredentialGuide
+      siteType={SITE_TYPES.TEAMO_ROUTER}
+      siteUrl={siteUrl}
+      credential={accessToken}
+      onCredentialChange={onAccessTokenChange}
+      actions={consoleCredentialActions}
+      onPrepareInput={
+        onPrepareAccessTokenInput ??
+        (() => accessTokenInputRef.current?.focus())
+      }
+    >
+      {accessTokenField}
+    </ConsoleApiKeyCredentialGuide>
+  )
+
   if (compact) {
     return (
       <div
         ref={formRootRef}
         onBlurCapture={(event) => rememberField(event.target)}
       >
-        {accessTokenField()}
+        {teamorouterCredentials || accessTokenField()}
       </div>
     )
   }
@@ -430,25 +482,26 @@ export default function AccountForm({
 
         {authType === AuthTypeEnum.AccessToken && (
           <>
-            {siteType === SITE_TYPES.NOVITA && novitaCredentialActions ? (
-              <NovitaCredentialGuide
-                credential={accessToken}
-                onCredentialChange={onAccessTokenChange}
-                actions={novitaCredentialActions}
-                onPrepareInput={() => accessTokenInputRef.current?.focus()}
-              >
-                {accessTokenField}
-              </NovitaCredentialGuide>
-            ) : siteType === SITE_TYPES.NANOGPT ? (
-              <NanoGptCredentialGuide
-                credential={accessToken}
-                onCredentialChange={onAccessTokenChange}
-              >
-                {accessTokenField()}
-              </NanoGptCredentialGuide>
-            ) : (
-              accessTokenField()
-            )}
+            {teamorouterCredentials ||
+              (siteType === SITE_TYPES.NOVITA && novitaCredentialActions ? (
+                <NovitaCredentialGuide
+                  credential={accessToken}
+                  onCredentialChange={onAccessTokenChange}
+                  actions={novitaCredentialActions}
+                  onPrepareInput={() => accessTokenInputRef.current?.focus()}
+                >
+                  {accessTokenField}
+                </NovitaCredentialGuide>
+              ) : siteType === SITE_TYPES.NANOGPT ? (
+                <NanoGptCredentialGuide
+                  credential={accessToken}
+                  onCredentialChange={onAccessTokenChange}
+                >
+                  {accessTokenField()}
+                </NanoGptCredentialGuide>
+              ) : (
+                accessTokenField()
+              ))}
 
             {accessTokenSetup && (
               <div className="col-span-full min-w-0">{accessTokenSetup}</div>
@@ -492,6 +545,7 @@ export default function AccountForm({
             {showAccessTokenGuidance &&
               !(siteType === SITE_TYPES.NANOGPT && accessToken.trim()) &&
               !(siteType === SITE_TYPES.NOVITA && novitaCredentialActions) &&
+              siteType !== SITE_TYPES.TEAMO_ROUTER &&
               credentialPresentation.accessTokenGuidanceKey &&
               (!isDetected || accessToken.trim().length === 0) && (
                 <Alert
@@ -540,8 +594,19 @@ export default function AccountForm({
             onEnabledChange={onSub2apiUseRefreshTokenChange}
             onRefreshTokenChange={onSub2apiRefreshTokenChange}
             onImportSession={onImportSub2apiSession}
+            acquireSession={sub2apiSessionAction}
+            loginSetup={
+              usesAccountLogin && onAcquireSub2apiSession
+                ? {
+                    hasUserId,
+                    loginConfigured,
+                    onConfigure: handleConfigureLogin,
+                  }
+                : undefined
+            }
+            isAcquiring={isAcquiringSub2apiSession}
             validation={fieldStatusProps(ACCOUNT_FORM_FIELDS.REFRESH_TOKEN)}
-            feedback={fieldStatus(ACCOUNT_FORM_FIELDS.REFRESH_TOKEN)}
+            isWebsiteSessionBound={isWebsiteSessionBound}
           />
         )}
 
@@ -596,6 +661,7 @@ export default function AccountForm({
       {!continuous && tagsAndNotes}
 
       <AccountCheckInSection
+        nativePageDiscoveryIdentity={draft}
         continuous={continuous}
         loginMethodId={draft.login?.methodId}
         loginConfigured={loginConfigured}
@@ -662,6 +728,13 @@ export default function AccountForm({
           feedback={fieldStatus(ACCOUNT_FORM_FIELDS.LOGIN)}
           open={isLoginSectionOpen}
           onOpenChange={setIsLoginSectionOpen}
+          sub2apiSession={
+            sub2apiUseRefreshToken && sub2apiSessionAction
+              ? sub2apiRefreshToken.trim()
+                ? { configured: true }
+                : { configured: false, action: sub2apiSessionAction }
+              : undefined
+          }
         />
       )}
 

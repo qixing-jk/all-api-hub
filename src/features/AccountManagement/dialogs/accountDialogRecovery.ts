@@ -8,9 +8,17 @@ import {
   type AccountDialogRecoveryState,
 } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_ROUTE_PARAMS } from "~/features/AccountManagement/routeParams"
-import { supportsAccountCookieRecovery } from "~/services/accountCredentialRecovery/policy"
+import {
+  supportsAccountCookieRecovery,
+  supportsAccountCredentialRecovery,
+} from "~/services/accountCredentialRecovery/policy"
 import { normalizeAccountLogin } from "~/services/accountLogin/configCodec"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import {
+  getStaticAccountSiteRouteUrl,
+  SITE_ROUTE_KINDS,
+} from "~/services/accounts/utils/siteRouteResolver"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import { supportsNewApiTokenSetup } from "~/services/apiService/newApiFamily/accessTokens/validation"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import {
@@ -139,12 +147,33 @@ function normalizeRecoveryState(
       !draft.userId.trim())
   )
     return null
+  if (
+    recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.AccessTokenSite &&
+    !getStaticAccountSiteRouteUrl(
+      { baseUrl: state.url, siteType: draft.siteType },
+      SITE_ROUTE_KINDS.AccessToken,
+    )
+  )
+    return null
   if (typeof rawDraft.siteNameEdited === "boolean") {
     draft.siteNameEdited = rawDraft.siteNameEdited
   }
   if (
-    rawDraft.novitaCredentialMode === "console" ||
-    rawDraft.novitaCredentialMode === "api-key"
+    recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.Sub2ApiLogin &&
+    (draft.authType !== AuthTypeEnum.AccessToken ||
+      !supportsAccountCredentialRecovery({
+        site_type: draft.siteType,
+        site_url: state.url,
+        authType: draft.authType,
+        account_info: { id: draft.userId },
+        login,
+      }))
+  )
+    return null
+  if (
+    rawDraft.novitaCredentialMode ===
+      CONSOLE_API_KEY_CREDENTIAL_MODES.Console ||
+    rawDraft.novitaCredentialMode === CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey
   ) {
     draft.novitaCredentialMode = rawDraft.novitaCredentialMode
   }
@@ -207,23 +236,36 @@ type AccountDialogRecoveryDestination =
 /** Opens the native sidebar in the click turn, with a draft-preserving tab fallback. */
 export async function openAccountDialogRecovery(
   prepared: PreparedAccountDialogRecovery,
-  options?: { recoveryAction?: AccountDialogRecoveryAction },
+  options?: {
+    recoveryAction?: AccountDialogRecoveryAction
+    state?: AccountDialogRecoveryState
+  },
 ): Promise<AccountDialogRecoveryDestination> {
   const recoveryAction = options?.recoveryAction
+  const applyRecoveryAction = (state: AccountDialogRecoveryState) => ({
+    ...state,
+    recoveryAction:
+      recoveryAction ??
+      (isNewApiTokenRecoveryAction(state.recoveryAction) ||
+      state.recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.AccessTokenSite
+        ? undefined
+        : state.recoveryAction),
+  })
+  const latestState = options?.state && applyRecoveryAction(options.state)
+  if (latestState && !normalizeRecoveryState(latestState))
+    throw new Error("Invalid account recovery draft")
+
   let actionUpdate: Promise<void> | undefined
   const ensureRecoveryAction = () => {
-    actionUpdate ??= recoveryChannel
-      .update(prepared.id, (current) => ({
-        ...current,
-        recoveryAction:
-          recoveryAction ??
-          (isNewApiTokenRecoveryAction(current.recoveryAction)
-            ? undefined
-            : current.recoveryAction),
-      }))
-      .catch(() => {
-        throw new Error("Account recovery handoff unavailable")
-      })
+    actionUpdate ??= (
+      latestState
+        ? recoveryChannel
+            .prepare(latestState, prepared.windowId, prepared.id)
+            .then(() => {})
+        : recoveryChannel.update(prepared.id, applyRecoveryAction)
+    ).catch(() => {
+      throw new Error("Account recovery handoff unavailable")
+    })
     return actionUpdate
   }
   const destination = await openSidePanelWithFallback(

@@ -39,6 +39,7 @@ export default defineConfig({
       "accountDialog:form.novitaApiKey*",
       "accountDialog:form.aimlApiManagementKey*",
       "accountDialog:form.nanoGptApiKey*",
+      "accountDialog:form.teamoRouterApiKey*",
       "productTour:search.keywords.*",
     ],
     primaryLanguage: DEFAULT_LANG,

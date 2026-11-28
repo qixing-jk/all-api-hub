@@ -83,9 +83,9 @@ export function useKeyManagementRouteCoordinator({
   const requestedAssociation = useMemo<ApiCredentialProfileLink | null>(
     () =>
       routeAssociationId
-        ? credentialProfileLinks.find(
+        ? (credentialProfileLinks.find(
             (link) => link.id === routeAssociationId,
-          ) ?? null
+          ) ?? null)
         : null,
     [credentialProfileLinks, routeAssociationId],
   )
@@ -221,7 +221,9 @@ export function useKeyManagementRouteCoordinator({
     }
   }, [pendingNativeRoute, routeSignature, routeTransition])
 
+  const canLeaveWorkflow = nativeKeys.canLeaveWorkflow
   const handleAccountSummaryClick = (accountId: string) => {
+    if (!canLeaveWorkflow()) return
     associationNavigationActiveRef.current = false
     if (routeAssociationId) {
       replaceActiveKeysRoute(
@@ -237,25 +239,28 @@ export function useKeyManagementRouteCoordinator({
 
   const handleSelectedAccountChange = useCallback(
     (accountId: string) => {
+      if (!canLeaveWorkflow()) return
       associationNavigationActiveRef.current = false
       setSelectedAccount(accountId)
       acknowledgedNativeRouteTransitionIdRef.current = null
       setPendingNativeRoute(null)
       replaceActiveKeysRoute(accountId ? { accountId } : undefined)
     },
-    [setSelectedAccount],
+    [canLeaveWorkflow, setSelectedAccount],
   )
 
   const clearAssociationTarget = useCallback(() => {
+    if (!canLeaveWorkflow()) return false
     associationNavigationActiveRef.current = false
     replaceActiveKeysRoute(
       selectedAccount ? { accountId: selectedAccount } : undefined,
     )
-  }, [selectedAccount])
+    return true
+  }, [canLeaveWorkflow, selectedAccount])
 
   const handleSearchTermChange = useCallback(
     (value: string) => {
-      if (routeAssociationId) clearAssociationTarget()
+      if (routeAssociationId && !clearAssociationTarget()) return
       setSearchTerm(value)
     },
     [clearAssociationTarget, routeAssociationId, setSearchTerm],

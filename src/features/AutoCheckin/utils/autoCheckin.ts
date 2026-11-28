@@ -623,7 +623,9 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   if (
     params.messageKey ===
       "autoCheckin:providerFallback.nativePageVerificationRequired" ||
-    params.messageKey === "autoCheckin:providerFallback.turnstileManualRequired"
+    params.messageKey ===
+      "autoCheckin:providerFallback.turnstileManualRequired" ||
+    params.messageKey === "autoCheckin:skipReasons.manual_verification_required"
   ) {
     return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired
   }

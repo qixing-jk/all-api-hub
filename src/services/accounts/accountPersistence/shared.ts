@@ -8,7 +8,10 @@ import {
 } from "~/services/accounts/editing/accountFormValidation"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import type { AccountDataCapability } from "~/services/apiAdapters/contracts/accountData"
-import type { AccountPersistenceIdentityInput } from "~/services/apiAdapters/contracts/accountPersistence"
+import type {
+  AccountPersistenceIdentityInput,
+  PreparedAccountPersistenceIdentity,
+} from "~/services/apiAdapters/contracts/accountPersistence"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   AuthTypeEnum,
@@ -66,12 +69,13 @@ export async function prepareAccountPersistenceIdentity(
   params: AccountPersistenceIdentityInput & {
     siteType: AccountSiteType
   },
-) {
+): Promise<PreparedAccountPersistenceIdentity> {
   const persistence = getSiteTypeCapabilities(params.siteType).account
     ?.persistence
-  return persistence
-    ? persistence.prepareIdentity(params)
+  const identity = persistence
+    ? await persistence.prepareIdentity(params)
     : (normalizeAccountIdentity(params.userId) ?? "")
+  return typeof identity === "string" ? { id: identity } : identity
 }
 
 /** Returns provider-controlled validation feedback when configured. */

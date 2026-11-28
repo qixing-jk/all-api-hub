@@ -157,6 +157,7 @@ describe("account site onboarding registry", () => {
     expect(
       getContentSessionExtractors().map((extractor) => extractor.id),
     ).toEqual([
+      "pmplan",
       "krill",
       "daya",
       "pmapi",
@@ -180,6 +181,7 @@ describe("account site onboarding registry", () => {
       "new-api-auth-bundle",
       "novita",
       "aimlapi",
+      "teamorouter",
       "compatible-user",
     ])
   })

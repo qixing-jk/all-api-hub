@@ -8,6 +8,7 @@ import {
   handleGetLocalStorage,
   handleGetRenderedTitle,
   handleGetUserFromLocalStorage,
+  handleInspectCheckinPage,
   handleOpenRouterManagementKeyAction,
   handlePerformTempWindowFetch,
   handlePrepareAgentRouterOAuth,
@@ -207,6 +208,15 @@ export function setupContentMessageHandlers() {
       return handleGetUserFromLocalStorage(request, sendResponse)
     }
 
+    if (request.action === RuntimeActionIds.ContentGetDocumentState) {
+      sendResponse({
+        url: window.location.href,
+        readyState: document.readyState,
+        timeOrigin: performance.timeOrigin,
+      })
+      return false
+    }
+
     if (request.action === RuntimeActionIds.ContentCheckCapGuard) {
       return handleCheckCapGuard(request, sendResponse)
     }
@@ -224,6 +234,9 @@ export function setupContentMessageHandlers() {
 
     if (request.action === RuntimeActionIds.ContentTriggerCheckinPageAction) {
       return handleTriggerCheckinPageAction(request, sendResponse)
+    }
+    if (request.action === RuntimeActionIds.ContentInspectCheckinPage) {
+      return handleInspectCheckinPage(request, sendResponse)
     }
 
     if (request.action === RuntimeActionIds.ContentWaitAndGetUserInfo) {

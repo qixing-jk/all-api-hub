@@ -24,23 +24,7 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 const { storageData, storageSet, detectors, checkIn } = vi.hoisted(() => ({
   storageData: new Map<string, unknown>(),
   storageSet: vi.fn(),
-  detectors: [
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-    vi.fn(),
-  ],
+  detectors: Array.from({ length: 17 }, () => vi.fn()),
   checkIn: vi.fn(),
 }))
 
@@ -74,10 +58,14 @@ vi.mock("~/services/checkin/autoCheckin/providers", async () => {
         AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
+        AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
-        // Keep detector indexes stable when adding methods to this fixture.
+        // BaiApi is declared after Emrank in the real registry, but this
+        // fixture only covers Sub2API candidates; order still maps to
+        // detectors by index, so preserve existing detector indexes.
         AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
+        AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
         AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
         AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,

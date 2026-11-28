@@ -8,6 +8,7 @@ import {
   LOXO_CHECK_IN_ENDPOINT,
 } from "./loxoCheckInProtocol"
 import {
+  PASSIVE_CHECK_IN_AUTH,
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
@@ -15,11 +16,6 @@ import { resolveUserCheckInTimezone } from "./userCheckInProtocol"
 
 const { parseEnvelopeData, invalidResponse } =
   createCheckInCodeEnvelopeParser("Loxo")
-const passiveAuth = {
-  proactiveRefresh: false,
-  recoverMissingAccessToken: false,
-  recoverUnauthorized: false,
-} as const
 
 /** Passive by default; admitted execution reads may use the existing auth lifecycle. */
 export function fetchLoxoCheckInStatus(
@@ -78,6 +74,6 @@ export function performLoxoCheckIn(request: ApiServiceRequest) {
         throw invalidResponse(LOXO_CHECK_IN_ENDPOINT)
       return { reward: data.reward, streakDays: data.streak_days }
     },
-    passiveAuth,
+    PASSIVE_CHECK_IN_AUTH,
   )
 }

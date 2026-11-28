@@ -193,6 +193,7 @@ async function runAutoDetectAccount(
   const onboarding = getAccountOnboardingCapability(normalizedUrl)
   if (onboarding) {
     return runAccountOnboarding(onboarding, {
+      url: normalizedUrl,
       existingAccount: options?.existingAccount,
       allowCredentialCreation: options?.allowCredentialCreation,
       protectionBypassExecution,

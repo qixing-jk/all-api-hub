@@ -116,3 +116,6 @@ src/public/react-devtools*
 .scratch/nanogpt-adaptation/evidence/
 .scratch/nanogpt-adaptation/scripts/
 /.vitest/
+# TeamoRouter adaptation generated evidence
+.scratch/teamorouter-adaptation/artifacts/
+.scratch/teamorouter-adaptation/evidence/

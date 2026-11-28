@@ -18,16 +18,33 @@ export async function runLiveSuites({
   suite,
   suites,
   evidenceDir,
+  prepareRunDirectory,
   environment = {},
 }) {
   const selected = suite === "all" ? suites.map(({ id }) => id) : [suite]
   validateUiScenarios(suites, selected)
   const root = evidenceDir ?? os.tmpdir()
-  await fs.mkdir(root, { recursive: true })
-  evidenceDir = await fs.mkdtemp(path.join(root, "aah-cdp-suites-"))
   const startedAt = new Date().toISOString()
+  let setupFailure
+  try {
+    await fs.mkdir(root, { recursive: true })
+    evidenceDir = await fs.mkdtemp(path.join(root, "aah-cdp-suites-"))
+    await prepareRunDirectory?.(evidenceDir)
+  } catch (error) {
+    setupFailure =
+      (error instanceof Error && error.message.trim()) ||
+      "Run evidence setup failed"
+    evidenceDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "aah-cdp-setup-failed-"),
+    )
+  }
   const outcomes = await runUiScenarios({
-    scenarios: suites,
+    scenarios: suites.map((scenario) => ({
+      id: scenario.id,
+      covers: scenario.covers,
+      prerequisite: () => setupFailure || scenario.prerequisite?.(),
+      run: () => scenario.run({ evidenceDir }),
+    })),
     selected,
     continueOnFailure: true,
   })

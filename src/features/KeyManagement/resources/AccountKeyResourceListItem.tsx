@@ -12,7 +12,10 @@ import {
 } from "~/features/KeyManagement/inventory/KeyResourceCard"
 import type { KeyResourceCredentialAssociation } from "~/features/KeyManagement/inventory/KeyResourceCard"
 import type { AccountKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/accountKeyResourceCardAdapter"
-import type { KeyResourceDetailState } from "~/features/KeyManagement/presentation/keyResourceCard"
+import {
+  KEY_RESOURCE_DETAIL_STATUSES,
+  type KeyResourceDetailState,
+} from "~/features/KeyManagement/presentation/keyResourceCard"
 import { useAccountKeySecretDisclosure } from "~/features/KeyManagement/resources/useAccountKeySecretDisclosure"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import type {
@@ -20,6 +23,7 @@ import type {
   NativeKeyManagementRowAction,
 } from "~/features/KeyManagement/types"
 import { resolveAccountCredentialIdentity } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
 import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
 import {
@@ -141,8 +145,10 @@ export function AccountKeyResourceListItem({
   })
   const accountCredentialIdentity = resolveAccountCredentialIdentity({
     provider: row.facts.accountCredentialIdentity,
-    accountCredential: account.token,
-    siteType: account.siteType,
+    accountCredential: getAccountKeyAuthenticationSecret(
+      account.token,
+      account.siteType,
+    ),
     linkedSecret: associatedProfileWithSecret?.apiKey,
   })
   const presentation = cardAdapter.buildPresentation(row, t, {
@@ -173,17 +179,20 @@ export function AccountKeyResourceListItem({
       )
     : []
   const detailState: KeyResourceDetailState = completeInventory
-    ? { status: "ready", facts: presentation.detailFacts }
+    ? {
+        status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+        facts: presentation.detailFacts,
+      }
     : isDetailLoading
-      ? { status: "loading" }
+      ? { status: KEY_RESOURCE_DETAIL_STATUSES.Loading }
       : detailFailure
         ? {
-            status: "error",
+            status: KEY_RESOURCE_DETAIL_STATUSES.Error,
             message: cardAdapter.getDetailsLoadFailedMessage(t),
             onRetry: () => onExpandedChange(true),
           }
         : {
-            status: "ready",
+            status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
             facts: additionalFacts,
           }
   const lifecycleActions = [
@@ -230,11 +239,24 @@ export function AccountKeyResourceListItem({
       <Icon aria-hidden="true" className="h-4 w-4" />
     </IconButton>
   )
+  const revokeAction =
+    row.facts.actions.canRevoke && onRevoke ? (
+      <IconButton
+        type="button"
+        size="sm"
+        variant="warningGhost"
+        aria-label={t("native.actions.revoke")}
+        disabled={pendingAction !== null}
+        onClick={() => onRevoke(row.facts.ref)}
+      >
+        <Ban aria-hidden="true" className="h-4 w-4" />
+      </IconButton>
+    ) : undefined
   const managementActions =
     presentation.actions.edit ||
     presentation.actions.delete ||
     lifecycleActions.length > 0 ||
-    (row.facts.actions.canRevoke && onRevoke) ? (
+    revokeAction ? (
       <>
         {presentation.actions.edit ? (
           <IconButton
@@ -254,17 +276,7 @@ export function AccountKeyResourceListItem({
         {lifecycleActions
           .filter(({ action }) => action !== editActions.Rotate)
           .map(renderLifecycleAction)}
-        {row.facts.actions.canRevoke && onRevoke ? (
-          <IconButton
-            type="button"
-            size="sm"
-            variant="warningGhost"
-            aria-label={t("native.actions.revoke")}
-            onClick={() => onRevoke(row.facts.ref)}
-          >
-            <Ban aria-hidden="true" className="h-4 w-4" />
-          </IconButton>
-        ) : null}
+        {revokeAction}
         {lifecycleActions
           .filter(({ action }) => action === editActions.Rotate)
           .map(renderLifecycleAction)}
@@ -302,7 +314,7 @@ export function AccountKeyResourceListItem({
       presentation={presentation}
       secret={secret}
       secretControls={secretControls}
-      actions={recoverable ? undefined : actions}
+      actions={recoverable ? revokeAction : actions}
       renderHeader={
         recoverable
           ? (headerProps) => (

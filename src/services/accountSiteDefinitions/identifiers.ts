@@ -50,11 +50,13 @@ export const SITE_TYPES = {
   KIMI_GLOBAL: "kimi-global",
   DAYA: "daya",
   PMAPI: "pmapi",
+  PMPLAN: "pmplan",
   AIMLAPI: "aimlapi",
   GRSAI: "grsai",
   VERCEL_AI_GATEWAY: "vercel-ai-gateway",
   NOVITA: "novita",
   NANOGPT: "nanogpt",
+  TEAMO_ROUTER: "teamorouter",
   UNKNOWN: "unknown",
 } as const
 
@@ -340,6 +342,41 @@ export function isRecognizedAimlApiUrl(value: string): boolean {
     return false
   }
 }
+/**
+ * TeamoRouter is a provider-owned hosted gateway (Next.js console plus its own
+ * JSON gateway), not a New API/One API derivative.
+ *
+ * `teamorouter.com` and `teamorouter.cn` serve the same Next.js build and the
+ * same account service: a key minted on `.com` reads the same organisation
+ * balance on `.cn`. They are hostname aliases of one account service, not
+ * regional account stores. `api.teamorouter.com` is the same gateway origin
+ * (its `/` redirects to the `.cn` console) and is the documented
+ * OpenAI-compatible inference base. Verified 2026-10-28.
+ */
+export const TEAMO_ROUTER_HOSTNAMES = [
+  "teamorouter.com",
+  "teamorouter.cn",
+] as const
+export const TEAMO_ROUTER_DISPLAY_NAME = "TeamoRouter"
+/** Documented OpenAI-compatible inference mount. */
+export const TEAMO_ROUTER_INFERENCE_BASE_URL = "https://api.teamorouter.com/v1"
+/** Console page that issues `sk-teamo-*` API keys. */
+export const TEAMO_ROUTER_API_KEYS_PATH = "/dashboard?tab=api-keys"
+/** Login page used by the sign-in guidance. */
+export const TEAMO_ROUTER_LOGIN_PATH = "/login"
+
+/** Returns whether the supplied URL belongs to a TeamoRouter console host. */
+export function isCanonicalTeamorouterUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim())
+    if (parsed.protocol !== "https:") return false
+    return TEAMO_ROUTER_HOSTNAMES.some(
+      (hostname) => hostname === parsed.hostname.toLowerCase(),
+    )
+  } catch {
+    return false
+  }
+}
 /** Matches the browser origin authorized for AI/ML API console onboarding. */
 export function isCanonicalAimlApiUrl(value: string): boolean {
   try {
@@ -386,3 +423,6 @@ export const NANOGPT_WEB_ORIGIN = "https://nano-gpt.com"
 export const NANOGPT_API_ORIGIN = "https://api.nano-gpt.com"
 /** OpenAI-compatible export base URL recommended by the official API host guide. */
 export const NANOGPT_INFERENCE_BASE_URL = `${NANOGPT_API_ORIGIN}/api/v1`
+export const PMPLAN_HOSTNAMES = ["plan.pmcat.top"] as const
+export const PMPLAN_DISPLAY_NAME = "PM-Plan"
+export const PMPLAN_WEB_ORIGIN = `https://${PMPLAN_HOSTNAMES[0]}`

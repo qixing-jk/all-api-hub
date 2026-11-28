@@ -107,6 +107,12 @@ const test = base.extend<{ profileSite: string }>({
   },
 })
 
+// The profile server binds an ephemeral port for each case, alongside its own
+// browser context. Keep native multiwindow flows intact while sharing workers.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
+
 /** Native side panels are extension views, not Playwright Page targets. */
 async function getNativeSidePanel(bridge: Page) {
   await expect
@@ -576,7 +582,14 @@ for (const scenario of [
         typeof chrome.sidePanel?.open === "function" &&
         typeof navigator.locks?.request === "function",
     )
-    let bridge: Page
+    // Opening a Playwright page activates its tab. Prepare the message bridge
+    // before recovery opens the user's credential tab so it cannot steal focus
+    // from the page that waitForNewUserFacingCredentialPage must identify.
+    const bridge = await context.newPage()
+    await bridge.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#about`,
+    )
+    await page.bringToFront()
     let recoveryView: JSHandle<Window & typeof globalThis>
     let securityPagePromise: ReturnType<
       typeof waitForNewUserFacingCredentialPage
@@ -636,10 +649,6 @@ for (const scenario of [
       })
       if (supportsNativeSidePanel) {
         await openSiteButton.click()
-        bridge = await context.newPage()
-        await bridge.goto(
-          `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#about`,
-        )
         recoveryView = await getNativeSidePanel(bridge)
       } else {
         const [fullPage] = await Promise.all([
@@ -662,11 +671,6 @@ for (const scenario of [
         )
         await waitForExtensionRoot(fullPage)
         recoveryView = await fullPage.evaluateHandle(() => window)
-        // Runtime messages do not echo back to the view that sends them.
-        bridge = await context.newPage()
-        await bridge.goto(
-          `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#about`,
-        )
       }
       await expect.poll(() => page.isClosed()).toBe(true)
     } else {
@@ -709,10 +713,6 @@ for (const scenario of [
         await popupDialog
           .getByRole("button", { name: "Continue in side panel", exact: true })
           .click()
-        bridge = await context.newPage()
-        await bridge.goto(
-          `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#about`,
-        )
         recoveryView = await getNativeSidePanel(bridge)
       } else {
         const [fullPage] = await Promise.all([
@@ -733,11 +733,6 @@ for (const scenario of [
         )
         await waitForExtensionRoot(fullPage)
         recoveryView = await fullPage.evaluateHandle(() => window)
-        // Runtime messages do not echo back to the view that sends them.
-        bridge = await context.newPage()
-        await bridge.goto(
-          `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#about`,
-        )
       }
       await expect.poll(() => page.isClosed()).toBe(true)
 
@@ -955,6 +950,24 @@ for (const scenario of [
         username: "e2e-user",
         userId: "1",
       })
+    if (supportsNativeSidePanel) {
+      // Native side panels bypass Playwright's context routes. Send only this
+      // synthetic site's requests through the same-origin extension bridge so
+      // the existing fixtures see the original credentials, method and signal.
+      await recoveryView.evaluate((view, origin) => {
+        const nativeFetch = view.fetch.bind(view)
+        const fixtureFetch = window.fetch.bind(window)
+        view.fetch = (input, init) => {
+          const url =
+            typeof input === "object" && "url" in input
+              ? input.url
+              : String(input)
+          return new URL(url, view.location.href).origin === origin
+            ? fixtureFetch(input, init)
+            : nativeFetch(input, init)
+        }
+      }, new URL(baseUrl).origin)
+    }
     const postSaveRefresh = await bridge.evaluateHandle((action) => {
       const observed = { accountIds: [] as string[] }
       const listener = (message: {

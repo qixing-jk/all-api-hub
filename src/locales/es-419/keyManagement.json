@@ -292,6 +292,8 @@
     "models": "Restricciones de modelos:",
     "neverExpires": "Nunca expira",
     "note": "Nota:",
+    "owner": "Propietario",
+    "requestCount": "Solicitudes utilizadas",
     "tools": "Herramientas permitidas",
     "ungrouped": "Sin grupo",
     "websiteVerificationSecret": "La API de administración no proporciona claves completas. Visita la página API de NanoGPT y completa la verificación de inicio de sesión requerida para volver a ver o copiar una clave existente."
@@ -659,6 +661,10 @@
         "rpm": "Solicitudes por minuto",
         "rpmHelp": "Máximo de solicitudes por minuto para este token; 0 significa ilimitado."
       },
+      "pmplan": {
+        "customExpiryHelp": "Ingresa una fecha y hora de vencimiento futura en tu zona horaria local.",
+        "modelsHelp": "Deja vacío para permitir todos los modelos disponibles para la cuenta ahora y en el futuro. Las claves comparten los límites de uso móviles de la cuenta."
+      },
       "quotaCredits": "Créditos restantes",
       "quotaCreditsHelp": "La clave deja de funcionar cuando se agotan estos créditos.",
       "quotaUsd": "Cuota (USD)",
@@ -723,6 +729,8 @@
       "manageNotGranted": "Solo inferencia"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Revocar esta clave puede interrumpir las funciones de la cuenta que la utilizan. Actualiza primero la credencial de la cuenta; esta clave no se puede restaurar aquí.",
+      "accountCredentialWarningTitle": "Revocar la credencial de la cuenta",
       "description": "¿Revocar “{{name}}”? La clave se desactivará permanentemente. Su registro permanecerá hasta que lo elimines.",
       "feedback": {
         "error": "No se pudo revocar esta clave. Actualiza e inténtalo de nuevo."

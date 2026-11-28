@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
+import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { getCheckInFeedbackStatusRoutes } from "~/services/checkin/autoCheckin/providers/feedbackRoutes"
@@ -151,8 +152,9 @@ describe("Loxo check-in", () => {
       kind: "executed",
       result: { status: "success" },
     })
-    const [admissionRequest, admissionEndpoint, , admissionOptions] =
-      vi.mocked(executeAuthenticatedSub2ApiRequest).mock.calls[0]!
+    const [admissionRequest, admissionEndpoint, , admissionOptions] = vi.mocked(
+      executeAuthenticatedSub2ApiRequest,
+    ).mock.calls[0]!
     expect(admissionEndpoint).toBe(endpoint)
     expect(admissionOptions).toMatchObject({
       singleRecovery: true,
@@ -168,8 +170,9 @@ describe("Loxo check-in", () => {
       directRequestReason: undefined,
     })
 
-    const [mutationRequest, , , mutationOptions] =
-      vi.mocked(executeAuthenticatedSub2ApiRequest).mock.calls[1]!
+    const [mutationRequest, , , mutationOptions] = vi.mocked(
+      executeAuthenticatedSub2ApiRequest,
+    ).mock.calls[1]!
     expect(mutationRequest).toMatchObject({
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
@@ -182,12 +185,11 @@ describe("Loxo check-in", () => {
     })
   })
 
-  it("keeps discovery and ordinary refresh passive even with execution context", async () => {
+  it("keeps discovery and ordinary refresh passive", async () => {
     respond(status)
     await loxoProvider.detect?.({
       account,
       observedAt: 123,
-      authenticationRecovery: context,
     })
     respond(status)
     await loxoProvider.getStatus?.({ account, observedAt: 123 })
@@ -233,6 +235,37 @@ describe("Loxo check-in", () => {
     )
   })
 
+  it.each([0, 0.0938])(
+    "preserves the native USD wallet award %s in the execution result",
+    async (reward) => {
+      respond(status)
+      respond({ reward, streak_days: 1 })
+      const result = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: {
+          status: "success",
+          awards: [
+            {
+              asset: { kind: "currency", code: "USD" },
+              amount: {
+                status: "known",
+                value: String(reward),
+                source: { operation: endpoint, inputs: ["reward"] },
+              },
+              target: "wallet",
+              fulfillment: "credited",
+            },
+          ],
+        },
+      })
+    },
+  )
+
   it("leaves the native verification to the user", async () => {
     await expect(
       loxoProvider.checkIn(account, {
@@ -244,6 +277,7 @@ describe("Loxo check-in", () => {
       }),
     ).resolves.toMatchObject({
       reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:skipReasons.manual_verification_required",
       messageParams: { checkInUrl: "https://loxo.cc/check-in" },
     })
     expect(fetchApiResponse).not.toHaveBeenCalled()
@@ -279,6 +313,47 @@ describe("Loxo check-in", () => {
     ).resolves.toMatchObject({ status: "uncertain" })
     expect(fetchApiResponse).toHaveBeenCalledOnce()
   })
+
+  it.each([
+    ["transport failure", new Error("Connection closed")],
+    [
+      "unattributed already-done code",
+      Object.assign(
+        new ApiError(
+          "Proxy response",
+          502,
+          endpoint,
+          undefined,
+          "CHECK_IN_ALREADY_DONE",
+        ),
+        { unattributedMessage: true },
+      ),
+    ],
+  ])(
+    "reconciles %s without treating it as a native result or replaying the claim",
+    async (_label, error) => {
+      respond(status)
+      vi.mocked(fetchApiResponse).mockImplementationOnce(async (request) => {
+        request.observer?.onDispatch()
+        throw error
+      })
+      respond(status)
+      const result = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "failed" },
+      })
+      expect(
+        vi
+          .mocked(fetchApiResponse)
+          .mock.calls.map((call) => call[1].options?.method),
+      ).toEqual(["GET", "POST", "GET"])
+    },
+  )
 
   it.each([
     undefined,

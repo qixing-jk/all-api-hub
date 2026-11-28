@@ -193,6 +193,9 @@ export function buildDevSiteFinancialScenarios(
         | typeof BUDGET_WINDOW_KINDS.Lifetime
       )[],
       asset: BalancePosition["asset"] = USD,
+      windowKind:
+        | typeof BUDGET_WINDOW_KINDS.Periodic
+        | typeof BUDGET_WINDOW_KINDS.Rolling = BUDGET_WINDOW_KINDS.Periodic,
     ) =>
       accountAllowanceObservation(
         scope,
@@ -220,7 +223,7 @@ export function buildDevSiteFinancialScenarios(
                 window:
                   period === BUDGET_WINDOW_KINDS.Lifetime
                     ? { kind: BUDGET_WINDOW_KINDS.Lifetime }
-                    : { kind: BUDGET_WINDOW_KINDS.Periodic, period },
+                    : { kind: windowKind, period },
               }),
             })),
           },
@@ -313,6 +316,13 @@ export function buildDevSiteFinancialScenarios(
               nature: BALANCE_NATURES.Prepaid,
             }),
             position("timed", "3.76", { labelKey: BALANCE_LABEL_KEYS.Timed }),
+          ]
+          break
+        case SITE_TYPES.TEAMO_ROUTER:
+          positions = [
+            position("available_balance", "10"),
+            position("total_balance", "12.5", { role: BALANCE_ROLES.Ledger }),
+            position("frozen_balance", "2.5", { role: BALANCE_ROLES.Reserved }),
           ]
           break
         case SITE_TYPES.NOVITA:
@@ -443,6 +453,18 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           allowances = plans([BUDGET_PERIODS.FiveHours, BUDGET_PERIODS.Week])
+          break
+        case SITE_TYPES.PMPLAN:
+          positions = []
+          allowances = plans(
+            [
+              BUDGET_PERIODS.FiveHours,
+              BUDGET_PERIODS.Week,
+              BUDGET_PERIODS.Month,
+            ],
+            USD,
+            BUDGET_WINDOW_KINDS.Rolling,
+          )
           break
         case SITE_TYPES.FOXCODE:
           positions = []

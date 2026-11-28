@@ -4,11 +4,27 @@ Use the [type relationships and sources](#site-types-and-upstream-relationships)
 
 ## Source ownership
 
+Console/API-key pairs are an existing account credential model. Reuse
+[`consoleApiKeyCredentials.ts`](../../src/services/apiService/consoleApiKeyCredentials.ts)
+for their shared representation,
+[`consoleApiKeyCredentialRequest.ts`](../../src/services/apiService/consoleApiKeyCredentialRequest.ts)
+for bounded read recovery, and
+[`ConsoleApiKeyCredentialGuide.tsx`](../../src/features/AccountManagement/components/AccountDialog/form/ConsoleApiKeyCredentialGuide.tsx)
+for independent credential fields and acquisition guidance. The adapter's
+[`persistence.getKeyAuthenticationSecret`](../../src/services/apiAdapters/contracts/accountPersistence.ts)
+selects the native API-key value from the stored pair. Provider adapters retain
+endpoint routing, permissions, credential preference and identity validation;
+sharing the pair model does not make its credentials interchangeable. Follow
+[dual-credential investigation and acceptance](../../.agents/skills/add-site-integration/references/account-sites.md#consider-console-and-api-key-pairs)
+when either credential is being selected or extended.
+
 Account-key credential correlation is owned by
 [`accountCredentialIdentity.ts`](../../src/services/accounts/keys/accountCredentialIdentity.ts).
 Adapters provide native self/key identity or eligible masked credentials; the
-same resolver reconciles confirmed local profile links for UI and deletion
-warnings. Results retain status and evidence source without secret bytes.
+shared [key factory](../../src/services/apiAdapters/accountKeyResources/factory.ts)
+projects declared credential masks, and the same resolver reconciles confirmed
+local profile links for UI and deletion warnings. Results retain status and
+evidence source without secret bytes.
 Provider identity outranks local plaintext, which outranks masks. Stored-account
 secret recovery requires provider confirmation; a local link keeps its existing
 profile-secret resolution. Shared
@@ -91,10 +107,12 @@ These backends have distinct account contracts. Compatible inference APIs do not
 | `requesty` | Account / [requesty](../../src/services/apiAdapters/requesty/) | Closed-source hosted LLM gateway with manage-key authentication, prepaid USD credits, full key CRUD and a public priced model catalog; not a New API/One API derivative. The console (`app.requesty.ai`), management API (`api-v2.requesty.ai`) and inference gateway (`router.requesty.ai`) are separate origins; the EU router is a data-residency inference variant, not an account alias. | [Console](https://app.requesty.ai/) · [Documentation](https://docs.requesty.ai/) · [Protocol owner](../../src/services/apiService/requesty/) |
 | `daya` | Account / [daya](../../src/services/apiAdapters/daya/) | Provider-owned account backend with Cookie-session authentication, ordered key routing and a public model catalog; not a New API/One API derivative. Console and inference origins are registered separately. | [Console](https://api.dayaai.com/) |
 | `pmapi` | Account / [pmapi](../../src/services/apiAdapters/pmapi/) | Provider-owned account backend with a Bearer console token (localStorage `pm_token`) and a New API-style quota unit; not a New API/One API derivative. Two deployments of one program keep independent account stores. | [Console](https://pmcat.top/) / [Pro deployment](https://pap.pmcat.top/) |
+| `pmplan` | Account / [pmplan](../../src/services/apiAdapters/pmplan/) | Independent open-source backend with console Cookie authentication and rolling USD allowances. Hosted and self-hosted deployments share this type/family; each saved origin identifies a separate account service. | [Upstream](https://github.com/gh7mk2l2/pm-plan) · [Hosted site](https://plan.pmcat.top/) |
 | `vercel-ai-gateway` | Account / [vercelAiGateway](../../src/services/apiAdapters/vercelAiGateway/) | Vercel's AI Gateway console: one team-scoped Vercel access token manages AI Gateway keys, and the same token reads credits when the request names the team. Not a New API/One API derivative. The console/session origin (`vercel.com`), account API (`api.vercel.com`) and inference/gateway origin (`ai-gateway.vercel.sh`) are separate roles; spend reports are Pro/Enterprise only. | [AI Gateway](https://vercel.com/ai-gateway) · [Docs](https://vercel.com/docs/ai-gateway) |
 | `novita` | Account / [novita](../../src/services/apiAdapters/novita/) | Provider-owned model API platform, not a New API derivative. The console session (`novita.ai`) and its account API (`api-server.novita.ai`) are separate roles from the key-authenticated OpenAPI and OpenAI/Anthropic-compatible inference mounts on `api.novita.ai`; the `sk_` API key serves account reads/policies and inference, while an optional same-account console bearer enables key creation, renaming and deletion. Both credentials may be saved together. | [Console](https://novita.ai/) · [Documentation](https://docs.novita.ai/) |
 | `aimlapi` | Account / [aimlapi](../../src/services/apiAdapters/aimlapi/) | Hosted multi-model gateway whose console splits capabilities across two credential classes: a management key manages keys while a regular API key reads balance and billing, so one saved account stores both. The console session JWT is short-lived and rotates single-use, so it is not a saved credential. Not a One API/New API derivative. | [Console](https://aimlapi.com/app) · [Documentation](https://docs.aimlapi.com/) |
 | `nanogpt` | Account / [nanogpt](../../src/services/apiAdapters/nanogpt/) | Hosted multi-provider platform with its own REST contract and Auth.js console sessions; not a New API/One API derivative and has no verified public backend repository. The console/session origin is the saved account address, while inference-key account routes and the public model catalog are read from the documented direct API host. | [Console](https://nano-gpt.com/) · [Documentation](https://docs.nano-gpt.com/) |
+| `teamorouter` | Account / [teamorouter](../../src/services/apiAdapters/teamorouter/) | Provider-owned hosted gateway, not a New API/One API derivative: a prepaid USD wallet scoped to an organisation, with the console and gateway on one origin. The console session token and an `sk-teamo-*` API key both authenticate the same account routes, and the API key also serves inference. `teamorouter.com` and `teamorouter.cn` share one account service; `api.teamorouter.com` is that same gateway origin and the documented inference mount. | [Console](https://teamorouter.com/) · [Documentation](https://teamorouter.com/docs/api-integration) |
 
 ### Managed-only backend types
 

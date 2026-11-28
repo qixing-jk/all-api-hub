@@ -1,9 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import {
-  resolveAccountCredentialIdentity,
-  type AccountCredentialIdentity,
-} from "~/services/accounts/keys/accountCredentialIdentity"
-import {
   createAccountKeyResourceCreatedRuntimeSecret,
   createUnattributedAccountCreatedRuntimeSecret,
 } from "~/services/accounts/keys/createdRuntimeSecret"
@@ -33,13 +29,15 @@ import {
   NATIVE_RESOURCE_MUTATION_CERTAINTIES,
   RESOURCE_DISPLAY_FACT_KINDS,
 } from "~/services/apiAdapters/contracts/resourceNative"
-import { getNovitaSafeErrorMessage } from "~/services/apiAdapters/novita/accountPersistence"
+import {
+  getNovitaSafeErrorMessage,
+  novitaAccountPersistence,
+} from "~/services/apiAdapters/novita/accountPersistence"
 import { novitaKeyEditor } from "~/services/apiAdapters/novita/keyEditor"
 import {
   fetchNovitaKeys,
   type NovitaApiKey,
 } from "~/services/apiService/novita"
-import { parseNovitaCredentials } from "~/services/apiService/novita/constants"
 import {
   createNovitaKey,
   deleteNovitaKey,
@@ -62,7 +60,6 @@ import { t } from "~/utils/i18n/core"
 
 type KeyRow = NovitaApiKey & {
   canManage: boolean
-  accountCredentialIdentity: AccountCredentialIdentity
   modelPolicy?: NovitaModelPolicy
   allowedIps?: string[]
 }
@@ -141,17 +138,8 @@ async function detail(request: ApiServiceRequest, id: string): Promise<KeyRow> {
     canManage,
     modelPolicy,
     allowedIps,
-    accountCredentialIdentity: credentialIdentity(key, request),
   }
 }
-
-/** A mask match is a visible hint, never proof that the row owns this secret. */
-const credentialIdentity = (key: NovitaApiKey, request: ApiServiceRequest) =>
-  resolveAccountCredentialIdentity({
-    accountCredential:
-      parseNovitaCredentials(request.auth.accessToken).apiKey || undefined,
-    maskedKey: key.maskedKey,
-  })
 
 const keyFacts = (
   key: KeyRow,
@@ -160,8 +148,8 @@ const keyFacts = (
   ref,
   displayName: key.name || key.maskedKey,
   maskedLabel: key.maskedKey,
+  credentialMaskedKey: key.maskedKey,
   runtimeSecret: undefined,
-  accountCredentialIdentity: key.accountCredentialIdentity,
   runtimeKey: {
     baseUrl: inferenceBaseUrl,
     modelAccess: runtimeModelAccess(key),
@@ -209,6 +197,8 @@ const keyFacts = (
  */
 export const novitaAccountKeyResources = defineAccountKeyResourceCapability({
   siteType: SITE_TYPES.NOVITA,
+  getKeyAuthenticationSecret:
+    novitaAccountPersistence.getKeyAuthenticationSecret,
   defaultCreation: ACCOUNT_KEY_DEFAULT_CREATION_POLICIES.EditorDefaults,
   operations: (auth) => ({
     create: isNovitaConsoleCredential(auth.accessToken),
@@ -250,7 +240,6 @@ export const novitaAccountKeyResources = defineAccountKeyResourceCapability({
       (await fetchNovitaKeys(request)).map(async (key) => ({
         ...key,
         canManage: isNovitaConsoleCredential(request.auth.accessToken),
-        accountCredentialIdentity: credentialIdentity(key, request),
         ...(!hasUnrestrictedModels(key)
           ? { modelPolicy: await fetchNovitaModelPolicy(request, key.stringId) }
           : {}),
@@ -347,7 +336,6 @@ export const novitaAccountKeyResources = defineAccountKeyResourceCapability({
                 ...key,
                 canManage: true,
                 modelPolicy: command.modelPolicy,
-                accountCredentialIdentity: credentialIdentity(key, request),
               }
             : null,
           createdSecret: key

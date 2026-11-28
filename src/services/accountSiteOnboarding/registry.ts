@@ -23,10 +23,12 @@ import { novitaAccountDetectionPrivacy } from "~/services/apiAdapters/novita/acc
 import { openRouterAccountDetectionPrivacy } from "~/services/apiAdapters/openrouter/account/accountDetection"
 import { openRouterBrowserIdentity } from "~/services/apiAdapters/openrouter/account/browserIdentity"
 import { pmApiBrowserIdentity } from "~/services/apiAdapters/pmapi/browserIdentity"
+import { pmplanBrowserIdentity } from "~/services/apiAdapters/pmplan/browserIdentity"
 import { relayForBrowserIdentity } from "~/services/apiAdapters/relayfor/browserIdentity"
 import { rightCodeBrowserIdentity } from "~/services/apiAdapters/rightcode/account/browserIdentity"
 import { sharedChatBrowserIdentity } from "~/services/apiAdapters/sharedchat/browserIdentity"
 import { sub2ApiBrowserIdentity } from "~/services/apiAdapters/sub2api/auth/browserIdentity"
+import { teamRouterBrowserIdentity } from "~/services/apiAdapters/teamorouter/browserIdentity"
 import {
   vercelAccountDetectionPrivacy,
   vercelBrowserIdentity,
@@ -50,10 +52,12 @@ import { nanoGptContentSessionExtractor } from "./contentSession/nanogpt"
 import { newApiAuthBundleContentSessionExtractor } from "./contentSession/newApiAuthBundle"
 import { novitaContentSessionExtractor } from "./contentSession/novita"
 import { pmApiContentSessionExtractor } from "./contentSession/pmapi"
+import { pmplanContentSessionExtractor } from "./contentSession/pmplan"
 import { relayForContentSessionExtractor } from "./contentSession/relayfor"
 import { rightCodeContentSessionExtractor } from "./contentSession/rightcode"
 import { sharedChatContentSessionExtractor } from "./contentSession/sharedchat"
 import { sub2ApiContentSessionExtractor } from "./contentSession/sub2api"
+import { teamRouterContentSessionExtractor } from "./contentSession/teamorouter"
 import { vApiContentSessionExtractor } from "./contentSession/vApi"
 import { vercelContentSessionExtractor } from "./contentSession/vercel"
 import { voApiV2ContentSessionExtractor } from "./contentSession/voapiV2"
@@ -70,6 +74,10 @@ const siteBrowserAdapters: readonly {
   identity?: AccountBrowserIdentityCapability
   detectionPrivacy?: AccountDetectionPrivacyPolicy
 }[] = [
+  {
+    sessionExtractor: pmplanContentSessionExtractor,
+    identity: pmplanBrowserIdentity,
+  },
   {
     sessionExtractor: krillContentSessionExtractor,
     identity: krillBrowserIdentity,
@@ -157,6 +165,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: aimlApiContentSessionExtractor,
     detectionPrivacy: aimlApiAccountDetectionPrivacy,
+  },
+  {
+    sessionExtractor: teamRouterContentSessionExtractor,
+    identity: teamRouterBrowserIdentity,
   },
   {
     sessionExtractor: compatibleUserContentSessionExtractor,

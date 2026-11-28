@@ -240,6 +240,7 @@
     "httpError": "Lỗi HTTP {{statusCode}}: {{message}}",
     "networkFailed": "Kết nối mạng thất bại",
     "normal": "Trạng thái tài khoản bình thường",
+    "teamoRouterApiKeyFallback": "Xác thực API Key thất bại. Dữ liệu tài khoản đã được cập nhật bằng thông tin xác thực bảng điều khiển; hãy cập nhật API Key.",
     "tempWindowDisabled": "Làm mới tự động gặp bước xác minh trang web, nhưng tác vụ tự động hiện không được phép mở trang tạm. Hãy bật trong Cài đặt > Làm mới dữ liệu",
     "tempWindowPermissionRequired": "Firefox cần các quyền Cookies, Web Request và Web Request Blocking để xác minh trang web. Hãy cấp trong Cài đặt > Quản lý quyền",
     "unknown": "Không rõ",

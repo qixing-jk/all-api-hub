@@ -12,6 +12,10 @@ import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
+  FREEGG_ALLOWANCE_RESET_TIME_ZONE,
+  FREEGG_DAILY_ALLOWANCE_ORIGINS,
+} from "~/services/apiService/newApiFamily/variants/freeggDailyAllowanceConfig"
+import {
   XINGYA_CHECK_IN_ORIGINS,
   XINGYA_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
@@ -37,6 +41,10 @@ import {
   createHiyoCheckInStatusEndpoint,
   resolveHiyoCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
+import {
+  LINXI_DEFAULT_RESET_TIME_ZONE,
+  linxiStatusRoute,
+} from "~/services/apiService/sub2api/checkin/linxiCheckInProtocol"
 import { createLoxoCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import {
   createNexaVlinksCheckInStatusEndpoint,
@@ -50,6 +58,10 @@ import {
   createUserCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import {
+  createXingchiDailyCheckInStatusEndpoint,
+  resolveXingchiCheckInTimezone,
+} from "~/services/apiService/sub2api/checkin/xingchiCheckInProtocol"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
 
 import type { AutoCheckinProvider } from "./contracts"
@@ -107,16 +119,20 @@ type CheckInMethodLabelKey =
   | "methods.daily.name"
   | "methods.login.name"
   | "methods.bizDecipherFreeGift.name"
+  | "methods.freeGgAllowance.name"
 type CheckInMethodDisclosureKey =
   | "methods.daily.description"
   | "methods.login.description"
   | "methods.bizDecipherFreeGift.description"
+  | "methods.freeGgAllowance.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
   | "denxio"
   | "xiaobaiCode"
   | "clawhud"
   | "freeApi"
+  | "xingchi"
+  | "freeGg"
   | "baiApi"
   | "sub2apiPro"
   | "toolcode"
@@ -128,10 +144,13 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "sidrune"
   | "nexavlinks"
   | "xingya"
+  | "linxi"
   | "apiKeyCasa"
   | "agentRouter"}`
 
 export type CheckInMethodPresentationMetadata = {
+  /** Account balance reads can also claim this method on the deployment. */
+  readonly accountRefreshMayGrant?: boolean
   readonly kind: "daily" | "login"
   readonly labelKey: CheckInMethodLabelKey
   readonly disclosureKey?: CheckInMethodDisclosureKey
@@ -142,6 +161,8 @@ export type CheckInMethodPresentationMetadata = {
 interface AutoCheckinMethodDefinitionBase {
   /** Calendar used by the site to reset its daily check-in. Defaults to the device calendar. */
   readonly resetTimeZone?: string
+  /** The method can verify a deployment-specific reset timezone in its protocol. */
+  readonly reportsResetTimeZone?: boolean
   readonly presentation?: Partial<
     Omit<CheckInMethodPresentationMetadata, "sourceName">
   >
@@ -174,6 +195,9 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    // Linxi deployments may require a manual security step; never queue a retry.
+    AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
   ])
@@ -333,6 +357,15 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+    siteTypes: [SITE_TYPES.PMPLAN],
+    source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: "/api/me" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
     siteTypes: [SITE_TYPES.PMAPI],
@@ -371,6 +404,27 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     feedbackStatusRoutes: [],
     legacy: true,
     newAccountCompatibility: true,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance]: {
+    id: AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance,
+    discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Specific,
+    siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.UNKNOWN],
+    origins: FREEGG_DAILY_ALLOWANCE_ORIGINS,
+    presentation: {
+      sourceNameKey: "methods.sources.freeGg",
+      labelKey: "methods.freeGgAllowance.name",
+      accountRefreshMayGrant: true,
+      disclosureKey: "methods.freeGgAllowance.description",
+    },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "FreeGG",
+    },
+    supportsStatusReadback: true,
+    resetTimeZone: FREEGG_ALLOWANCE_RESET_TIME_ZONE,
+    feedbackStatusRoutes: [{ path: "/api/status", public: true }],
+    legacy: false,
+    newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn,
@@ -430,6 +484,30 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: "/api/v1/redeem/checkin/status" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn]: {
+    resetTimeZone: LINXI_DEFAULT_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    // Public frontends for the K40 hosts and 100xLabs use this protocol.
+    discoveryOrigins: [
+      "https://sub.100xlabs.space",
+      "https://k40.shengqainbang.cn",
+    ],
+    // An inconclusive probe on a different deployment must not block a verified method.
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.linxi" },
+    id: AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Linxi / 100xLabs",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: linxiStatusRoute() },
+    ],
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -643,6 +721,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.xingchi" },
+    discoveryOrigins: ["https://xingchiapi.com"],
+    id: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "星驰",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      {
+        path: createXingchiDailyCheckInStatusEndpoint(
+          resolveXingchiCheckInTimezone(),
+        ),
+      },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.freeApi" },
     discoveryOrigins: ["https://freeapi.site"],
@@ -797,13 +895,26 @@ export function getUnknownCheckInDiscoveryPriority(
   )
 }
 
-/** A missing reset zone uses the device calendar. */
+/** Only methods with a timezone-bearing protocol can override their default calendar. */
 export function getCheckInResetTimeZone(
   methodId: CheckInMethodId,
+  observedTimeZone?: string,
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
-  return definition.resetTimeZone
+  return (
+    (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
+    definition.resetTimeZone
+  )
+}
+
+/** Whether persisted observations of this method may carry a site-reported zone. */
+export function reportsCheckInResetTimeZone(
+  methodId: CheckInMethodId,
+): boolean {
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.reportsResetTimeZone === true
 }
 
 /** Returns whether the selected method can verify today without posting. */

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { scanDuplicateAccounts } from "~/services/accounts/identity/accountDedupe"
+import {
+  ACCOUNT_DEDUPE_KEEP_STRATEGIES,
+  scanDuplicateAccounts,
+} from "~/services/accounts/identity/accountDedupe"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 /** Build stored users with independent names and addresses. */
@@ -16,7 +19,10 @@ function account(id: string, url: string, name: string, userId = "42") {
 
 /** Run the public scanner using the default keep strategy. */
 function scan(accounts: ReturnType<typeof account>[]) {
-  return scanDuplicateAccounts({ accounts, strategy: "keepPinned" })
+  return scanDuplicateAccounts({
+    accounts,
+    strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
+  })
 }
 
 describe("suspected account duplicates", () => {

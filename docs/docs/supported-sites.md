@@ -24,6 +24,7 @@
 | API易 | 采用 Shell API 兼容协议的商业 AI 模型中转服务。 | — |
 | ModelFlare    | 基于 New API 衍生的高性能 AI 模型中转平台。 | — |
 | v-api         | 基于 one-api 二开的功能强大的中转平台。                                                                                                                                                                                                                                                                                                                                                                   | 暂无                                                                                                                                                             |
+| PM-Plan | 从零实现的开源 Token Plan 分发平台，按套餐档位与渠道授权分配模型访问权限。 | [仓库](https://github.com/gh7mk2l2/pm-plan) · [主站](https://plan.pmcat.top/) |
 
 ### 独立平台与商业中转服务
 
@@ -56,6 +57,7 @@
 | Novita AI | 面向开发者与 Agent 的 AI 模型 API 云平台，提供 OpenAI/Anthropic 兼容接口与密钥管理。 | [官网](https://novita.ai/) / [文档](https://docs.novita.ai/) |
 | AI/ML API | 独立 AI 模型聚合网关，提供统一模型接口、账号控制台与密钥管理。 | [官网](https://aimlapi.com/) / [文档](https://docs.aimlapi.com/) |
 | NanoGPT | 独立的 AI 模型聚合平台，聚合多家供应商的模型，提供统一 API 与账户控制台。 | — |
+| TeamoRouter | 面向编程客户端与 Agent 的独立 AI 模型路由网关，提供预付余额、用量统计与密钥管理。 | [官网](https://teamorouter.com/) / [文档](https://teamorouter.com/docs/api-integration) |
 
 ## ❤️ 推荐赞助站点
 

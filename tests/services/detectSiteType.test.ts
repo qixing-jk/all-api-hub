@@ -23,6 +23,9 @@ vi.mock("~/utils/browser/tempWindowFetch", async (importOriginal) => {
 describe("detectSiteType", () => {
   const addDefaultUnsupportedProtectedProbeHandlers = () => {
     server.use(
+      http.get(/\/api\/health$/, () =>
+        HttpResponse.json({ message: "not found" }, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () => {
         return HttpResponse.json({ message: "not found" }, { status: 404 })
       }),
@@ -184,6 +187,26 @@ describe("detectSiteType", () => {
         await expect(
           getAccountSiteType("https://modelflare.dev/dashboard/overview"),
         ).resolves.toBe(SITE_TYPES.MODELFLARE)
+        expect(titleFetched).toBe(false)
+      })
+
+      it("detects TeamoRouter from both alias consoles without a title fetch", async () => {
+        let titleFetched = false
+        server.use(
+          http.get("https://teamorouter.com", () => {
+            titleFetched = true
+            return new HttpResponse("<html><title>new-api</title></html>", {
+              headers: { "Content-Type": "text/html" },
+            })
+          }),
+        )
+
+        await expect(
+          getAccountSiteType("https://teamorouter.com/dashboard?tab=api-keys"),
+        ).resolves.toBe(SITE_TYPES.TEAMO_ROUTER)
+        await expect(
+          getAccountSiteType("https://teamorouter.cn/dashboard"),
+        ).resolves.toBe(SITE_TYPES.TEAMO_ROUTER)
         expect(titleFetched).toBe(false)
       })
 

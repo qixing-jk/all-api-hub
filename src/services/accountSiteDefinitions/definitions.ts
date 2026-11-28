@@ -54,6 +54,7 @@ import {
   ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES,
 } from "~/services/accounts/accountSiteProfile/contracts"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { REDEMPTION_CODE_KINDS } from "~/services/redemption/utils/redemptionCode"
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
@@ -136,6 +137,8 @@ import {
   OPENROUTER_WEB_ORIGIN,
   PMAPI_DISPLAY_NAME,
   PMAPI_HOSTNAMES,
+  PMPLAN_DISPLAY_NAME,
+  PMPLAN_HOSTNAMES,
   RELAYFOR_DISPLAY_NAME,
   RELAYFOR_HOSTNAMES,
   RELAYFOR_LOGIN_PATH,
@@ -149,6 +152,11 @@ import {
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
+  TEAMO_ROUTER_API_KEYS_PATH,
+  TEAMO_ROUTER_DISPLAY_NAME,
+  TEAMO_ROUTER_HOSTNAMES,
+  TEAMO_ROUTER_INFERENCE_BASE_URL,
+  TEAMO_ROUTER_LOGIN_PATH,
   VERCEL_ACCESS_TOKENS_PATH,
   VERCEL_AI_GATEWAY_API_BASE_URL,
   VERCEL_AI_GATEWAY_DISPLAY_NAME,
@@ -252,6 +260,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.KRILL,
   SITE_TYPES.DAYA,
   SITE_TYPES.PMAPI,
+  SITE_TYPES.PMPLAN,
   SITE_TYPES.CUBENCE,
   SITE_TYPES.RIGHT_CODE,
   SITE_TYPES.RELAYFOR,
@@ -264,6 +273,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.NOVITA,
   SITE_TYPES.AIMLAPI,
   SITE_TYPES.NANOGPT,
+  SITE_TYPES.TEAMO_ROUTER,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -292,6 +302,52 @@ export const MANAGED_SITE_TYPE_ORDER = [
 export type ManagedSiteDefinitionType = (typeof MANAGED_SITE_TYPE_ORDER)[number]
 
 const ACCOUNT_SITE_DEFINITIONS = [
+  {
+    siteType: SITE_TYPES.PMPLAN,
+    redemptionCodeKinds: [REDEMPTION_CODE_KINDS.PmplanResetCard],
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan,
+    onboarding: {
+      displayName: PMPLAN_DISPLAY_NAME,
+      detection: { hostnames: PMPLAN_HOSTNAMES },
+      routes: {
+        loginPath: "/v1/oauth/login",
+        usagePath: "/#/usage",
+        adminCredentialsPath: "/#/keys",
+        pricingPath: "/#/models",
+        checkInPath: "/#/",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: "/#/",
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: PMPLAN_HOSTNAMES,
+        inferFromHostname: true,
+      },
+    },
+  },
   {
     siteType: SITE_TYPES.XIAOEN,
     scopes: ACCOUNT_SCOPE,
@@ -809,6 +865,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
         siteAnnouncementsPath: "/",
       },
     },
+    checkInPathsByOrigin: {
+      // The custom console serves its native check-in on /dashboard (#1785).
+      "https://ai.facai.cloudns.org": "/dashboard",
+    },
   },
   {
     siteType: SITE_TYPES.APIYI,
@@ -981,6 +1041,9 @@ const ACCOUNT_SITE_DEFINITIONS = [
     scopes: ACCOUNT_AND_MANAGED_SCOPES,
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Sub2Api,
     legacyAccountTokenScope: "account",
+    checkInPathsByOrigin: {
+      "https://loxo.cc": "/check-in",
+    },
     accountLogin: {
       passwordIdentity: ACCOUNT_PASSWORD_IDENTITIES.Email,
       supportsCredentialRecovery: true,
@@ -2110,6 +2173,80 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         inferenceApiBaseUrls: {
           openAiCompatible: "https://api.novita.ai/openai/v1",
           anthropic: "https://api.novita.ai/anthropic",
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.TEAMO_ROUTER,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter,
+    onboarding: {
+      displayName: TEAMO_ROUTER_DISPLAY_NAME,
+      accountForm: {
+        defaultSiteName: TEAMO_ROUTER_DISPLAY_NAME,
+        clearAccessTokenOnSiteChange: true,
+        // The deployment publishes no provider exchange rate; detection only
+        // supplies the shared default and never overwrites a user choice.
+        preserveUserExchangeRateOnDetection: true,
+        accessTokenLabelKey: "form.teamoRouterApiKey",
+        accessTokenGuidanceTitleKey: "form.teamoRouterApiKeyGuidanceTitle",
+        accessTokenGuidanceKey: "form.teamoRouterApiKeyGuidance",
+      },
+      accessTokenVerificationGuide: {
+        copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.TeamRouter,
+        // The user creates the API key; the extension never rotates it.
+        showRotationWarning: false,
+      },
+      detection: { hostnames: TEAMO_ROUTER_HOSTNAMES },
+      // Console routes verified 2026-10-28: `/login` renders the sign-in modal,
+      // the account tabs live behind `/dashboard?tab=…`, and `/pricing`
+      // redirects to the home page pricing anchor. Beyond the API-key tab there
+      // is no check-in, access-token or redemption page.
+      routes: {
+        loginPath: TEAMO_ROUTER_LOGIN_PATH,
+        usagePath: "/dashboard?tab=usage",
+        adminCredentialsPath: TEAMO_ROUTER_API_KEYS_PATH,
+        accessTokenPath: TEAMO_ROUTER_API_KEYS_PATH,
+        pricingPath: "/#pricing",
+        siteAnnouncementsPath: "/dashboard",
+        checkInPath: null,
+        redeemPath: null,
+      },
+    },
+    productProfile: {
+      auth: {
+        // One Bearer field carries either the console session token or an
+        // `sk-teamo-*` API key; the gateway accepts both on that header.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        // The console signs in by email and never asks for a separate id, so a
+        // manual add must not demand one.
+        usernameRequired: false,
+        userIdRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      tokenForm: {
+        // The native key editor currently adapts only the name field.
+        networkLimitPolicy:
+          ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES.IpList,
+      },
+      // `.com` and `.cn` are aliases of one account service, so a saved account
+      // keeps the host it was detected on instead of being rewritten.
+      urls: {
+        recognizedHostnames: TEAMO_ROUTER_HOSTNAMES,
+        inferFromHostname: true,
+        inferenceApiBaseUrls: {
+          openAiCompatible: TEAMO_ROUTER_INFERENCE_BASE_URL,
         },
       },
     },

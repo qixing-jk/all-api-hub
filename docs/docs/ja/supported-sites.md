@@ -24,6 +24,7 @@
 | API易 | Shell API 互換プロトコルを採用する商用 AI モデル中継サービス。 | — |
 | ModelFlare                    | New API から派生した高機能な AI モデル中継プラットフォーム。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | —                                                                                                                                                            |
 | v-api                         | one-api をベースにした、高機能なプロキシプラットフォーム。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 該当なし                                                                                                                                                     |
+| PM-Plan | ゼロから実装されたオープンソースの Token Plan 配信プラットフォーム。プランのランクとチャネルの許可に基づいてモデルへのアクセスを管理します。 | [リポジトリ](https://github.com/gh7mk2l2/pm-plan) · [サイト](https://plan.pmcat.top/) |
 
 ### 独立したプラットフォームおよび商用プロキシサービス
 
@@ -56,6 +57,7 @@
 | Novita AI | 開発者とエージェント向けの AI モデル API クラウド。OpenAI/Anthropic 互換エンドポイントとキー管理を提供します。 | [公式サイト](https://novita.ai/) / [ドキュメント](https://docs.novita.ai/) |
 | AI/ML API | 統合モデル API、アカウントコンソール、キー管理を提供する独立系 AI モデル集約ゲートウェイ。 | [サイト](https://aimlapi.com/) / [ドキュメント](https://docs.aimlapi.com/) |
 | NanoGPT | 複数のプロバイダーのモデルを集約する独立系 AI モデルプラットフォーム。統一 API とアカウントコンソールを提供します。 | — |
+| TeamoRouter | コーディングクライアントとエージェント向けの独立系 AI モデルルーティングゲートウェイ。前払い残高、利用状況レポート、キー管理を提供します。 | [公式サイト](https://teamorouter.com/) / [ドキュメント](https://teamorouter.com/docs/api-integration) |
 
 ## ❤️ 推奨スポンサーサイト
 

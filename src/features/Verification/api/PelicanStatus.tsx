@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Badge } from "~/components/ui"
 import { DRAWING_VERIFICATION_OUTCOMES } from "~/services/verification/modelQuality/constants"
-import { formatFullTime, formatRelativeTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import type { PelicanPresentation } from "./pelicanPresentation"
 import {
@@ -93,13 +94,10 @@ export function PelicanStatus({
             <span aria-hidden="true" className="opacity-40">
               ·
             </span>
-            <time
-              dateTime={new Date(pelicanSummary.verifiedAt).toISOString()}
-              title={formatFullTime(new Date(pelicanSummary.verifiedAt))}
-              className="cursor-default"
-            >
-              {formatRelativeTime(new Date(pelicanSummary.verifiedAt))}
-            </time>
+            <DateTime
+              value={new Date(pelicanSummary.verifiedAt)}
+              mode={TIME_DISPLAY_MODES.Relative}
+            />
           </>
         ) : null}
       </div>

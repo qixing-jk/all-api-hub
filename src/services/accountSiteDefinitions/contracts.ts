@@ -3,6 +3,7 @@ import type {
   AccountPasswordIdentity,
 } from "~/constants/accountLogin"
 import type { AccountSiteProductProfileOverride } from "~/services/accounts/accountSiteProfile/contracts"
+import type { RedemptionCodeKind } from "~/services/redemption/utils/redemptionCode"
 
 import type { SiteType } from "./identifiers"
 import type { NewApiAccountLoginProtocolConfig } from "./loginProtocols/newApi"
@@ -51,6 +52,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Dahl: "dahl",
   FoxCode: "foxcode",
   Xiaoen: "xiaoen",
+  Pmplan: "pmplan",
   Emrank: "emrank",
   Krill: "krill",
   Daya: "daya",
@@ -66,6 +68,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Novita: "novita",
   AiMlApi: "aimlapi",
   NanoGPT: "nanogpt",
+  TeamRouter: "teamRouter",
   Unsupported: "unsupported",
 } as const
 
@@ -153,6 +156,7 @@ export const ACCOUNT_SITE_ACCESS_TOKEN_GUIDES = {
   Novita: "novita",
   AiMlApi: "aimlapi",
   NanoGpt: "nanogpt",
+  TeamRouter: "teamorouter",
 } as const
 
 /** Presentation choices for completing site-owned account credential verification. */
@@ -177,6 +181,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessToken"
       | "form.novitaApiKey"
       | "form.nanoGptApiKey"
+      | "form.teamoRouterApiKey"
     accessTokenGuidanceTitleKey?:
       | "form.openrouterManagementKeyGuidanceTitle"
       | "form.aimlApiManagementKeyGuidanceTitle"
@@ -184,6 +189,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessTokenGuidanceTitle"
       | "form.novitaApiKeyGuidanceTitle"
       | "form.nanoGptApiKeyGuidanceTitle"
+      | "form.teamoRouterApiKeyGuidanceTitle"
     accessTokenGuidanceKey?:
       | "form.openrouterManagementKeyGuidance"
       | "form.aimlApiManagementKeyGuidance"
@@ -191,6 +197,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.vercelAccessTokenGuidance"
       | "form.novitaApiKeyGuidance"
       | "form.nanoGptApiKeyGuidance"
+      | "form.teamoRouterApiKeyGuidance"
     /**
      * Opt-in automatic credential creation from the site's own console
      * session. The action must degrade to the manual guidance path.
@@ -220,6 +227,8 @@ export interface AccountSiteLoginConfig {
 
 export interface AccountSiteDefinition {
   siteType: SiteType
+  /** Code-type routing independent of automatic redemption; absent uses the generic format bucket. */
+  redemptionCodeKinds?: readonly RedemptionCodeKind[]
   /** Provider-owned wording for native monetary balance details. */
   balanceDetailsCopy?: "novita"
   /** Released account-token locators map to this native scope, independently of the current adapter family. */
@@ -231,6 +240,8 @@ export interface AccountSiteDefinition {
   accountLogin?: AccountSiteLoginConfig
   managedResource?: ManagedResourceProductPolicy
   onboarding?: AccountSiteDefinitionOnboardingMetadata
+  /** Verified check-in page defaults for individual console origins. */
+  checkInPathsByOrigin?: Readonly<Partial<Record<string, AccountSitePagePath>>>
   productProfile?: AccountSiteProductProfileOverride
 }
 

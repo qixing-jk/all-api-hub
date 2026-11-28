@@ -254,6 +254,7 @@
     "httpError": "HTTP {{statusCode}}: {{message}}",
     "networkFailed": "Netzwerkverbindung fehlgeschlagen",
     "normal": "Kontostatus ist normal",
+    "teamoRouterApiKeyFallback": "Die API-Key-Authentifizierung ist fehlgeschlagen. Die Kontodaten wurden mit dem Konsolen-Zugang aktualisiert. Bitte aktualisiere deinen API Key.",
     "tempWindowDisabled": "Bei der automatischen Aktualisierung wurde eine Website-Verifizierung festgestellt, aber automatische Aufgaben können derzeit keine temporären Seiten öffnen. Aktivieren Sie dies unter Einstellungen > Datenaktualisierung",
     "tempWindowPermissionRequired": "Firefox benötigt die Berechtigungen „Cookies“, „Webanfrage“ und „Webanfrageblockierung“ für die Website-Verifizierung. Gewähren Sie sie unter Einstellungen > Berechtigungen",
     "unknown": "Unbekannt",

@@ -107,6 +107,11 @@ const dynamicImportAllowlist = [
     imports: ["./tempPage/browserAdapter"],
   },
   {
+    // Optional wire protocols load without the business adapter registry.
+    file: "src/services/apiAdapters/requestProtocol.ts",
+    imports: ["./sub2api/auth/requestProtocol"],
+  },
+  {
     // Verification defers provider SDKs and quality executors until a test runs.
     file: "src/services/verification/lazyRunners.ts",
     imports: [
@@ -144,7 +149,7 @@ const dynamicImportAllowlist = [
   },
   // Turnstile waits load content UI only when the user is asked to assist.
   {
-    file: "src/entrypoints/content/messageHandlers/handlers/turnstileGuard.ts",
+    file: "src/entrypoints/content/messageHandlers/utils/turnstileUserAssist.ts",
     imports: [
       "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts",
     ],
@@ -212,8 +217,9 @@ const dynamicImportAllowlist = [
     ],
   },
   {
-    file: "src/entrypoints/content/redemptionAssist/utils/redemptionToasts.ts",
-    imports: ["../components/", "react"],
+    // Content redemption defers React and its toast tree until feedback is shown.
+    file: "src/features/RedemptionAssist/redemptionToasts.ts",
+    imports: ["./components/", "react"],
   },
   {
     file: "src/entrypoints/content/shared/uiRoot.ts",
@@ -347,7 +353,10 @@ const siteTypeImportOwners = [
   "src/components/icons/ManagedSiteIcon.tsx", // Provider branding.
   "src/features/AccountManagement/components/AccountDialog/form/AccessTokenVerificationGuide.tsx", // Provider authentication instructions.
   "src/features/AccountManagement/components/AccountDialog/form/AccountForm.tsx", // Provider-specific credential guides.
-  "src/features/AccountManagement/components/AccountDialog/form/AccountAccessTokenField.tsx", // Novita and NanoGPT credential field codecs.
+  "src/features/AccountManagement/components/AccountDialog/form/AccountAccessTokenField.tsx", // Provider credential field codecs.
+  "src/features/AccountManagement/components/AccountDialog/form/ConsoleApiKeyCredentialGuide.tsx", // Provider credential codecs and scope descriptions.
+  "src/features/AccountManagement/components/AccountDialog/form/consoleApiKeyCredentialCodecs.ts", // Shared credential field codec selection.
+  "src/features/AccountManagement/components/AccountDialog/form/NovitaCredentialGuide.tsx", // Novita credential action binding.
   "src/features/AccountManagement/components/AccountDialog/form/AccountIdentityFields.tsx", // Vercel team selection.
   "src/features/AccountManagement/components/AccountDialog/form/AccountSiteSection.tsx", // Site type picker and its unknown fallback.
   "src/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding.ts", // Provider-owned onboarding lifecycle.
@@ -669,7 +678,7 @@ export default defineConfig([
     ignores: [
       "src/lib/notify/**",
       "src/components/ThemeAwareToaster.tsx",
-      "src/entrypoints/content/redemptionAssist/components/RedemptionToaster.tsx",
+      "src/features/RedemptionAssist/components/RedemptionToaster.tsx",
     ],
     plugins: {
       notifications: {

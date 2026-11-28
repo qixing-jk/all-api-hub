@@ -15,8 +15,10 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   WongGongyiDailyCheckIn: "wong-gongyi:daily-checkin",
   AnyrouterDailyCheckIn: "anyrouter:daily-checkin",
   AgentRouterLoginCheckIn: "agentrouter:login-checkin",
+  FreeGgDailyAllowance: "freegg:daily-allowance",
   VoApiV2DailyCheckIn: "voapi-v2:daily-checkin",
   Sub2ApiProDailyCheckIn: "sub2api-pro:daily-checkin",
+  LinxiDailyCheckIn: "linxi:daily-checkin",
   GeniusProgrammerDailyCheckIn: "genius-programmer:daily-checkin",
   DenxioDailyCheckIn: "denxio:daily-checkin",
   XiaobaiCodeDailyCheckIn: "xiaobai-code:daily-checkin",
@@ -30,6 +32,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   LoxoDailyCheckIn: "loxo:daily-checkin",
   SidruneDailyCheckIn: "sidrune:daily-checkin",
   FreeApiDailyCheckIn: "freeapi:daily-checkin",
+  XingchiDailyCheckIn: "xingchi:daily-checkin",
   NexaVlinksDailyCheckIn: "nexavlinks:daily-checkin",
   EmrankDailyCheckIn: "emrank:daily-checkin",
   RelayForDailyCheckIn: "relayfor:daily-checkin",
@@ -38,6 +41,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   BaiApiDailyCheckIn: "bai-api:daily-checkin",
   ApiKeyCasaDailyCheckIn: "apikey-casa:daily-checkin",
   XingyaDailyCheckIn: "xingya:daily-checkin",
+  PmplanDailyCheckIn: "pmplan:daily-checkin",
 } as const
 
 export const CHECK_IN_METHOD_UNKNOWN_REASON_CODES = {

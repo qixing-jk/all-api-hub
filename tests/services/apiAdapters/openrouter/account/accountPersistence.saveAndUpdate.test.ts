@@ -494,7 +494,7 @@ describe("accountPersistence save and update", () => {
         accessToken: "ordinary-token",
         userId: "   ",
       }),
-    ).resolves.toBe("")
+    ).resolves.toEqual({ id: "" })
   })
 
   it("uses registered admission rejection copy before fetching data or saving", async () => {

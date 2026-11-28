@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import type { AccountSiteType } from "~/constants/siteType"
-import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
+import {
+  MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
+  type ModelCatalogSnapshot,
+} from "~/services/modelCatalog/snapshot"
 import {
   MODEL_CATALOG_FAILURE_CATEGORIES,
   MODEL_CATALOG_SCOPES,
@@ -21,6 +24,7 @@ import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import {
   isModelDisplayTranslationKey,
   MODEL_DISPLAY_FACT_TYPES,
+  MODEL_DISPLAY_PRICE_CONDITION_TYPES,
   MODEL_DISPLAY_PRICE_UNITS,
 } from "~/services/models/modelDisplayFacts"
 
@@ -100,11 +104,11 @@ const modelDisplayPriceSchema = z.strictObject({
 
 const modelDisplayPriceConditionSchema = z.discriminatedUnion("type", [
   z.strictObject({
-    type: z.literal("minimum-prompt-tokens"),
+    type: z.literal(MODEL_DISPLAY_PRICE_CONDITION_TYPES.MinimumPromptTokens),
     value: z.number().int().nonnegative(),
   }),
   z.strictObject({
-    type: z.literal("utc-window"),
+    type: z.literal(MODEL_DISPLAY_PRICE_CONDITION_TYPES.UtcWindow),
     start: utcClockSchema,
     end: utcClockSchema,
   }),
@@ -360,7 +364,9 @@ const providerModelCatalogPricingResponseSchema = z.strictObject({
   data: z.array(productCanonicalModelSchema),
   groupRatios: z.record(z.string(), finiteNonnegativeNumberSchema),
   success: z.literal(true),
-  groupAccess: z.strictObject({ kind: z.literal("not-applicable") }),
+  groupAccess: z.strictObject({
+    kind: z.literal(MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE),
+  }),
   model_list_source: providerModelCatalogSourceSchema,
 })
 

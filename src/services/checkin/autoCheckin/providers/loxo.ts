@@ -6,6 +6,7 @@ import {
   fetchLoxoCheckInStatus,
   performLoxoCheckIn,
 } from "~/services/apiService/sub2api/checkin/loxoCheckIn"
+import { LOXO_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { ApiError } from "~/services/apiTransport/errors"
 import type { SiteAccount } from "~/types"
@@ -18,14 +19,15 @@ import type {
   AutoCheckinProvider,
   AutoCheckinProviderReadContext,
 } from "./contracts"
-import { withSub2ApiCheckInExecution } from "./sub2apiExecution"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS as messages } from "./shared"
+import { withSub2ApiCheckInExecution } from "./sub2apiExecution"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
   failedSub2ApiCheckIn,
   getSub2ApiCheckInReadiness,
   mapSub2ApiCheckInMutationError,
+  readUsdAwards,
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
 
@@ -46,7 +48,7 @@ const readStatus = async (
 const manualVerification = (account: SiteAccount) => ({
   status: CHECKIN_RESULT_STATUS.FAILED,
   reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-  messageKey: messages.nativePageVerificationRequired,
+  messageKey: "autoCheckin:skipReasons.manual_verification_required",
   messageParams: { checkInUrl: new URL("/check-in", account.site_url).href },
 })
 
@@ -75,11 +77,14 @@ export const loxoProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
       const data = await performLoxoCheckIn(
         attempt?.request ?? createSub2ApiCheckInMutationRequest(site, context),
       )
-      // The native success response confirms the grant but supplies no claim date.
-      // Preserve its amount without inventing an asset or wallet conversion.
+      // The native page displays this grant as USD balance; it supplies no claim date.
       return {
         status: CHECKIN_RESULT_STATUS.SUCCESS,
         messageKey: messages.checkinSuccessful,
+        awards: readUsdAwards(site, data.reward, {
+          operation: LOXO_CHECK_IN_ENDPOINT,
+          field: "reward",
+        }),
         data,
       }
     } catch (error) {

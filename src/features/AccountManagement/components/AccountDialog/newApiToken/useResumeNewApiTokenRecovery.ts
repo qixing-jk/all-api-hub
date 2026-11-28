@@ -61,7 +61,8 @@ export function useResumeNewApiTokenRecovery({
         setSiteOpenFailed(false)
         startTokenCreation()
         return
-      case ACCOUNT_DIALOG_RECOVERY_ACTIONS.NewApiTokenSite: {
+      case ACCOUNT_DIALOG_RECOVERY_ACTIONS.NewApiTokenSite:
+      case ACCOUNT_DIALOG_RECOVERY_ACTIONS.AccessTokenSite: {
         resumedRecovery.current = recoveryState
         setSiteOpenFailed(false)
         focusAccessToken()
