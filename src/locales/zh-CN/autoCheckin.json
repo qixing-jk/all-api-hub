@@ -215,6 +215,7 @@
     "checkinSuccessful": "签到成功",
     "endpointNotSupported": "该站点没有扩展可用的签到方式，通常是账号的「站点类型」与实际站点不符。",
     "loginProviderRequired": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",
+    "nativePageCheckInRequired": "请打开签到页，在站点完成验证和签到，再刷新账号状态。",
     "nativePageIdentityMismatch": "扩展打开该站点的签到页面时，页面上登录的是另一个账号，不是你要签到的这个账号。请先用这个账号登录该站点，再重试：{{checkInUrl}}",
     "nativePageIdentityMissing": "扩展打开该站点的签到页面后，没能确认页面上登录的是哪个账号。请先用这个账号登录该站点再重试；如果反复出现，请在「编辑账号」中重新识别该账号：{{checkInUrl}}",
     "nativePageStatusUnconfirmed": "签到尚未确认成功。扩展已点击签到，但没有查到今日签到记录。请打开签到页面查看；若仍未签到，请在页面上完成签到：{{checkInUrl}}",

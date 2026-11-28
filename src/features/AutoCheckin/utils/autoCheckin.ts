@@ -343,6 +343,11 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
         messageParams,
       )
+    case "autoCheckin:providerFallback.nativePageCheckInRequired":
+      return t(
+        "autoCheckin:providerFallback.nativePageCheckInRequired",
+        messageParams,
+      )
     // Older persisted results still carry the Turnstile-specific key.
     case "autoCheckin:providerFallback.turnstileManualRequired":
     case "autoCheckin:providerFallback.nativePageVerificationRequired":
@@ -623,9 +628,7 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   if (
     params.messageKey ===
       "autoCheckin:providerFallback.nativePageVerificationRequired" ||
-    params.messageKey ===
-      "autoCheckin:providerFallback.turnstileManualRequired" ||
-    params.messageKey === "autoCheckin:skipReasons.manual_verification_required"
+    params.messageKey === "autoCheckin:providerFallback.turnstileManualRequired"
   ) {
     return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired
   }

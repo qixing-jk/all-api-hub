@@ -277,7 +277,7 @@ describe("Loxo check-in", () => {
       }),
     ).resolves.toMatchObject({
       reasonCode: "manual_verification_required",
-      messageKey: "autoCheckin:skipReasons.manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.nativePageCheckInRequired",
       messageParams: { checkInUrl: "https://loxo.cc/check-in" },
     })
     expect(fetchApiResponse).not.toHaveBeenCalled()

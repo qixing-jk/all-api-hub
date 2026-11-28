@@ -41,6 +41,11 @@
           "name": "PackyCode",
           "tagline": "Dich vu chuyen tiep API on dinh, hieu qua cho Claude Code, Codex, Gemini va nhieu cong cu khac.",
           "postClickNote": "Dung ma uu dai all-api-hub trong lan nap dau tien de duoc giam 10%."
+        },
+        "ru": {
+          "name": "PackyCode",
+          "tagline": "Стабильный и быстрый сервис доступа к API для Claude Code, Codex, Gemini и других инструментов.",
+          "postClickNote": "Введите промокод all-api-hub при первом пополнении, чтобы получить скидку 10%."
         }
       },
       "accountPrefill": {
@@ -88,6 +93,11 @@
           "name": "Xingchen AI",
           "tagline": "Nha cung cap chuyen tiep API on dinh, hieu qua cho Claude Code, Codex, Gemini va nhieu dich vu khac.",
           "postClickNote": "Ty le nap 1:1, ho tro xuat hoa don va Claude tu 40% gia."
+        },
+        "ru": {
+          "name": "Xingchen AI",
+          "tagline": "Стабильный и быстрый сервис доступа к API для Claude Code, Codex, Gemini и других инструментов.",
+          "postClickNote": "Пополнение баланса по курсу 1:1 с возможностью получить счёт. Цены на Claude — от 40% стандартной стоимости."
         }
       },
       "accountPrefill": {
@@ -135,6 +145,11 @@
           "name": "Suixiang AI Relay",
           "tagline": "Cổng API đa mô hình chú trọng quyền riêng tư cho Claude, Codex, Gemini và nhiều dịch vụ khác, với tuyến dự phòng, khôi phục liên vùng và tự động chuyển đổi khi có sự cố.",
           "postClickNote": "Tài khoản mới có thể nhận ¥0,5 tín dụng thử nghiệm khi điểm danh hằng ngày; nạp tiền theo tỷ lệ 1:1, không cần đăng ký gói và thanh toán theo mức sử dụng."
+        },
+        "ru": {
+          "name": "Suixiang AI Relay",
+          "tagline": "Сервис доступа к API Claude, Codex, Gemini и других моделей с упором на конфиденциальность и прозрачность. Поддерживает резервные маршруты, восстановление в другом регионе и автоматическое переключение при сбоях.",
+          "postClickNote": "Новые аккаунты могут получать 0,5 юаня на тестовый баланс за ежедневную отметку. Пополнение по курсу 1:1, оплата по мере использования, без подписки."
         }
       },
       "accountPrefill": {
@@ -182,6 +197,11 @@
           "name": "88API Token Aggregation Platform",
           "tagline": "Nền tảng API đa mô hình do doanh nghiệp Hồng Kông vận hành dành cho nhà phát triển, nhà sáng tạo và người dùng ứng dụng AI. API thống nhất kết nối các mô hình văn bản, hình ảnh, giọng nói và video cho lập trình AI, dịch thuật, sáng tạo nội dung, lồng tiếng và tạo hình ảnh, video. Thêm và chuyển đổi nhà cung cấp trực tiếp trong CC Switch, hỗ trợ các phương thức thanh toán quốc tế phổ biến, xuất hóa đơn và dịch vụ doanh nghiệp ổn định.",
           "postClickNote": "Đăng ký qua liên kết riêng để nhận tín dụng tặng thêm!"
+        },
+        "ru": {
+          "name": "88API — агрегатор токенов",
+          "tagline": "Платформа гонконгской компании для разработчиков, авторов контента и пользователей ИИ. Через единый API доступны модели для текста, изображений, речи и видео. Подходит для программирования с ИИ, перевода, создания контента, озвучивания и генерации изображений и видео. Позволяет добавлять и переключать провайдеров в CC Switch, поддерживает основные международные способы оплаты, выставление счетов и надёжное обслуживание компаний.",
+          "postClickNote": "Зарегистрируйтесь по специальной ссылке, чтобы получить бонусные средства на баланс."
         }
       },
       "accountPrefill": {
@@ -223,6 +243,10 @@
         "vi": {
           "name": "ccccccapi",
           "tagline": "Hỗ trợ ChatGPT, Claude, Gemini, Deepseek và nhiều mô hình khác với mức giá thấp nhất trên mạng. Dùng AI không lo cháy ví—anh em cùng săn giá hời!"
+        },
+        "ru": {
+          "name": "ccccccapi",
+          "tagline": "ChatGPT, Claude, Gemini, DeepSeek и другие модели по самым низким ценам в интернете. Пользуйтесь ИИ без лишних расходов."
         }
       },
       "accountPrefill": {
@@ -270,6 +294,11 @@
           "name": "noonoo.ai",
           "tagline": "Nền tảng API AI toàn diện dành cho nhà phát triển và doanh nghiệp, cung cấp Claude, GPT, Gemini và các mô hình phổ biến khác, tương thích với giao thức API của OpenAI và Anthropic. Với giá thấp, tính ổn định và khả năng tích hợp dễ dàng, nền tảng cung cấp dịch vụ mô hình đáng tin cậy cho lập trình hỗ trợ bởi AI, ứng dụng AI và quy trình tự động hóa.",
           "postClickNote": "Nhiều mô hình Claude có giá chỉ từ khoảng 7,5% giá niêm yết chính thức; đơn giá đầu vào hoặc đầu ra của một số mô hình GPT chỉ từ khoảng 7% giá niêm yết chính thức."
+        },
+        "ru": {
+          "name": "noonoo.ai",
+          "tagline": "Платформа API для разработчиков и компаний. Даёт доступ к Claude, GPT, Gemini и другим моделям через API, совместимые с OpenAI и Anthropic. Недорогой и стабильный сервис легко подключить к инструментам программирования с ИИ, приложениям и процессам автоматизации.",
+          "postClickNote": "Цены на ряд моделей Claude составляют от 7,5% официального тарифа. Стоимость входных или выходных токенов некоторых моделей GPT — от 7% официального тарифа."
         }
       },
       "accountPrefill": {
@@ -318,6 +347,11 @@
           "name": "Volcengine - Coding Plan",
           "tagline": "Ke hoach nang suat lap trinh vien cua ByteDance, goi Lite tu 9.9 RMB/thang. Ho tro Doubao, DeepSeek, GLM va cac mo hinh hang dau khac, phu hop voi Cursor, Claude Code va cac cong cu tuong tu, cung cap do on dinh khi dong thoi cao va chuyen doi mo hinh Auto.",
           "postClickNote": "Goi Lite tu 9.9 RMB/thang, kem hoan phieu giam gia khi gioi thieu ban be va uu dai don hang dau tien cho nguoi duoc moi."
+        },
+        "ru": {
+          "name": "Volcengine Coding Plan",
+          "tagline": "Тариф ByteDance для разработчиков. План Lite стоит от 9,9 юаня в месяц. Поддерживает Doubao, DeepSeek, GLM и другие модели, работает с Cursor и Claude Code, поддерживает параллельные запросы и автоматическое переключение моделей.",
+          "postClickNote": "План Lite стоит от 9,9 юаня в месяц. За приглашения начисляется 5% в виде купонов, а приглашённые получают скидку 5% на первый заказ."
         }
       },
       "fallbackHints": {

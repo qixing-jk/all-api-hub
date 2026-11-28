@@ -48,7 +48,7 @@ const readStatus = async (
 const manualVerification = (account: SiteAccount) => ({
   status: CHECKIN_RESULT_STATUS.FAILED,
   reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-  messageKey: "autoCheckin:skipReasons.manual_verification_required",
+  messageKey: messages.nativePageCheckInRequired,
   messageParams: { checkInUrl: new URL("/check-in", account.site_url).href },
 })
 

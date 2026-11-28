@@ -2,6 +2,7 @@ export const DEFAULT_LANG = "zh-CN"
 export const DEFAULT_I18N_NAMESPACE = "common"
 export const ENGLISH_LANG = "en"
 export const GERMAN_LANG = "de"
+export const RUSSIAN_LANG = "ru"
 export const PORTUGUESE_BRAZIL_LANG = "pt-BR"
 export const SPANISH_LATIN_AMERICA_LANG = "es-419"
 export const JAPANESE_LANG = "ja"
@@ -15,6 +16,7 @@ export const APP_LOCALE_ASSET_GLOB =
 export const SUPPORTED_UI_LANGUAGES = [
   ENGLISH_LANG,
   GERMAN_LANG,
+  RUSSIAN_LANG,
   SPANISH_LATIN_AMERICA_LANG,
   PORTUGUESE_BRAZIL_LANG,
   JAPANESE_LANG,

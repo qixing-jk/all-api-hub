@@ -24,6 +24,15 @@ const restoreGlobals = () => {
 }
 
 describe("docsLocale", () => {
+  it.each(["ru", "ru-RU", "ru_BY"])(
+    "uses shipped English docs for Russian variant %s",
+    async (language) => {
+      const { getDocsLocalePath } =
+        await import("~/utils/navigation/docsLocale")
+      expect(getDocsLocalePath(language)).toBe("en/")
+    },
+  )
+
   afterEach(() => {
     vi.doUnmock("~/utils/i18n/core")
     restoreGlobals()

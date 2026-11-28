@@ -1,0 +1,23 @@
+{
+  "manifest_name": {
+    "message": "All API Hub — управление ресурсами ИИ"
+  },
+  "manifest_description": {
+    "message": "Баланс и расходы, ежедневные отметки, экспорт API-ключей, проверка API на страницах, синхронизация каналов и моделей."
+  },
+  "manifest_commands_sidebar_action": {
+    "message": "Открыть All API Hub в боковой панели"
+  },
+  "manifest_commands_browser_action": {
+    "message": "Открыть всплывающее окно All API Hub"
+  },
+  "context_menu_redeem_selection": {
+    "message": "Активировать выделенные коды"
+  },
+  "context_menu_ai_api_check": {
+    "message": "Проверить выделенный API ИИ"
+  },
+  "context_menu_ai_api_check_page": {
+    "message": "Открыть панель проверки API ИИ"
+  }
+}

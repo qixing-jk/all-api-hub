@@ -24,6 +24,7 @@ import {
   GERMAN_LANG,
   JAPANESE_LANG,
   PORTUGUESE_BRAZIL_LANG,
+  RUSSIAN_LANG,
   SPANISH_LATIN_AMERICA_LANG,
   SUPPORTED_UI_LANGUAGES,
   TRADITIONAL_CHINESE_LANG,
@@ -51,6 +52,8 @@ function getLanguageOptionLabel(t: TFunction, language: SupportedUiLanguage) {
       return t("settings:appearanceLanguage.switcher.options.en.label")
     case GERMAN_LANG:
       return t("settings:appearanceLanguage.switcher.options.de.label")
+    case RUSSIAN_LANG:
+      return t("settings:appearanceLanguage.switcher.options.ru.label")
     case SPANISH_LATIN_AMERICA_LANG:
       return t("settings:appearanceLanguage.switcher.options.es-419.label")
     case PORTUGUESE_BRAZIL_LANG:
@@ -75,6 +78,8 @@ function getLanguageOptionName(t: TFunction, language: SupportedUiLanguage) {
       return t("settings:appearanceLanguage.switcher.options.en.name")
     case GERMAN_LANG:
       return t("settings:appearanceLanguage.switcher.options.de.name")
+    case RUSSIAN_LANG:
+      return t("settings:appearanceLanguage.switcher.options.ru.name")
     case SPANISH_LATIN_AMERICA_LANG:
       return t("settings:appearanceLanguage.switcher.options.es-419.name")
     case PORTUGUESE_BRAZIL_LANG:
@@ -170,14 +175,14 @@ export function LanguageSwitcher({
     return (
       <div
         className={cn(
-          "gap-y-density-1-5 sm:gap-y-density-2 flex items-center gap-x-1.5 sm:gap-x-2",
+          "flex items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2",
           showIcon && "w-full",
         )}
       >
         {showIcon && (
           <Languages
             className={cn(
-              "dark:text-secondary-foreground h-4 w-4 shrink-0",
+              "h-4 w-4 shrink-0 dark:text-secondary-foreground",
               !compact && "sm:h-[1.2rem] sm:w-[1.2rem]",
             )}
           />
@@ -221,15 +226,15 @@ export function LanguageSwitcher({
   return (
     <div
       className={cn(
-        "gap-y-density-1-5 sm:gap-y-density-2 flex w-full items-center gap-x-1.5 sm:gap-x-2 [@container(min-width:42rem)]:w-auto",
-        compact && "gap-y-density-1-5 gap-x-1.5",
+        "flex w-full items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2 [@container(min-width:42rem)]:w-auto",
+        compact && "gap-x-1.5 gap-y-density-1-5",
         className,
       )}
     >
       {showIcon && (
         <Languages
           className={cn(
-            "dark:text-secondary-foreground h-4 w-4 shrink-0",
+            "h-4 w-4 shrink-0 dark:text-secondary-foreground",
             !compact && "sm:h-[1.2rem] sm:w-[1.2rem]",
           )}
         />
@@ -241,7 +246,7 @@ export function LanguageSwitcher({
         size="sm"
         className={cn(
           "p-0.5 [--corner-inset:2px]",
-          !compact && "sm:py-density-1 sm:px-1 sm:[--corner-inset:4px]",
+          !compact && "sm:px-1 sm:py-density-1 sm:[--corner-inset:4px]",
         )}
         options={SUPPORTED_UI_LANGUAGES.map((code) => {
           const label = getLanguageOptionLabel(t, code)
