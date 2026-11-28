@@ -32,6 +32,148 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it.each([
+    '<form><img src="/captcha/image"><input name="captcha"></form>',
+    '<section><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></section>',
+    "<section><p>Security verification: drag the puzzle</p><canvas></canvas><button>Verify</button></section>",
+    '<div class="captcha-panel"><canvas></canvas></div>',
+  ])(
+    "ignores an existing unrelated challenge while completing the native action (%s)",
+    async (challenge) => {
+      document.body.insertAdjacentHTML("beforeend", challenge)
+      document.querySelector("button")!.addEventListener("click", () => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<dialog open><div class="cf-turnstile"><input name="cf-turnstile-response"></div></dialog>',
+        )
+      })
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "existing-unrelated-image",
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector<HTMLInputElement>("dialog input")!.value =
+        "completed"
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          verification: { status: "completed", provider: "turnstile" },
+        }),
+      )
+    },
+  )
+
+  it("finishes an image challenge when its controls disappear but its form remains", async () => {
+    document.querySelector("button")!.addEventListener("click", () => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<form><img src="/logo.png"><img src="/captcha/image"><input name="captcha"></form>',
+      )
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "retained-challenge-form",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector('img[src="/captcha/image"]')!.remove()
+    document.querySelector("input")!.remove()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verification: { status: "completed", provider: "image" },
+      }),
+    )
+  })
+
+  it.each([
+    [
+      "hcaptcha",
+      '<div class="h-captcha"><textarea name="h-captcha-response"></textarea></div>',
+    ],
+    ["turnstile", '<input type="hidden" name="cf-turnstile-response">'],
+    ["interactive", '<div class="captcha-panel"><canvas></canvas></div>'],
+  ])(
+    "waits for the remaining action-owned %s challenge after Turnstile completes",
+    async (provider, secondChallenge) => {
+      document.querySelector("button")!.addEventListener("click", () => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          `<dialog open id="first"><div class="cf-turnstile"><input name="cf-turnstile-response"></div></dialog><dialog open id="second">${secondChallenge}</dialog>`,
+        )
+      })
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "multiple-owned-challenges",
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<dialog open><div class="h-captcha"><textarea name="h-captcha-response"></textarea></div><input type="hidden" name="cf-turnstile-response"></dialog>',
+      )
+      document.querySelector<HTMLInputElement>("#first input")!.value =
+        "completed"
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector("#second")!.remove()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          verification: { status: "completed", provider },
+        }),
+      )
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("finishes the action's hydrated vendor widget without waiting for a later unrelated dialog", async () => {
+    document.querySelector("button")!.addEventListener("click", () => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<dialog open id="claim-verification"><div class="cf-turnstile"></div></dialog>',
+      )
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "owned-vendor-dialog",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<dialog open><div class="cf-turnstile"><input name="cf-turnstile-response"></div></dialog>',
+    )
+    document.querySelector("#claim-verification .cf-turnstile")!.innerHTML =
+      '<iframe src="https://challenges.cloudflare.com/turnstile/widget"></iframe><input name="cf-turnstile-response" value="completed">'
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verification: { status: "completed", provider: "turnstile" },
+      }),
+    )
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+  })
+
   it("ignores hidden sibling widgets when attributing a shared response", async () => {
     document.body.innerHTML =
       '<section><button>Check in</button><div class="cf-turnstile" hidden></div><div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="completed"></section>'
@@ -240,28 +382,40 @@ describe("native check-in verification", () => {
     },
   )
 
-  it("continues waiting for inline verification after a generic challenge disappears", async () => {
-    document.body.innerHTML =
-      '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div><div id="challenge"><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></div></section>'
-    const response = vi.fn()
-    handleTriggerCheckinPageAction(
-      {
-        requestId: "generic-then-inline",
-        waitForVerificationBeforeClick: true,
-        prepareOnly: true,
-      },
-      response,
-    )
-    await vi.advanceTimersByTimeAsync(14_000)
-    expect(response).not.toHaveBeenCalled()
-    document.querySelector("#challenge")!.remove()
-    await vi.advanceTimersByTimeAsync(250)
-    expect(response).not.toHaveBeenCalled()
-    document.querySelector<HTMLInputElement>("input")!.value = "completed"
-    await vi.advanceTimersByTimeAsync(250)
-    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
-    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
-  })
+  it.each(["initial", "late"])(
+    "continues waiting for %s inline verification after a generic challenge disappears",
+    async (appearance) => {
+      document.body.innerHTML =
+        '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div><div id="challenge"><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></div></section>'
+      if (appearance === "late")
+        document.querySelector('input[type="hidden"]')!.remove()
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "generic-then-inline",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector("#challenge")!.remove()
+      if (appearance === "late")
+        document
+          .querySelector("section")!
+          .insertAdjacentHTML(
+            "beforeend",
+            '<div><input type="hidden" name="cf-turnstile-response"></div>',
+          )
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector<HTMLInputElement>("input")!.value = "completed"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    },
+  )
 
   it("keeps a visible generic challenge ahead of a populated inline response", async () => {
     document.body.innerHTML =

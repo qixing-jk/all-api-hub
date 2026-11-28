@@ -60,6 +60,8 @@ type ObservedVerification = {
   tryAutoVerify?: () => void
 }
 
+type ScopedVerification = ObservedVerification & { scope: Element }
+
 const CAPTCHA_HINT = /captcha|verification\s*code|验证码|驗證碼/i
 
 /** Read semantic labels and resource paths without examining entered answers. */
@@ -85,7 +87,7 @@ function hasChallengeSurface(element: Element): boolean {
 }
 
 /** Find local verification UI without requiring a vendor's CSS naming. */
-function observeGenericVerification(): ObservedVerification | undefined {
+function* observeGenericVerification(): Generator<ScopedVerification> {
   const scopes = new Set<Element>()
   for (const surface of document.querySelectorAll(
     "img, canvas, [style*='background']",
@@ -102,7 +104,11 @@ function observeGenericVerification(): ObservedVerification | undefined {
       if (scope.matches('[role="dialog"], dialog, form, section')) break
     }
   }
+  const observedScopes: Element[] = []
   for (const scope of scopes) {
+    // Keep the smallest matching challenge container. A broader account section
+    // can remain visible after its nested challenge has been removed.
+    if (observedScopes.some((observed) => scope.contains(observed))) continue
     if (!isCheckInElementShown(scope)) continue
     const text = (scope.textContent ?? "").slice(0, 2_000)
     const instruction = IMAGE_INSTRUCTION.test(text)
@@ -110,6 +116,14 @@ function observeGenericVerification(): ObservedVerification | undefined {
       scope.querySelectorAll("img, canvas, [style*='background']"),
     ).filter(hasChallengeSurface)
     const visualHint = surfaces.some(hasCaptchaHint)
+    const hasCurrentSurface = () =>
+      Array.from(
+        scope.querySelectorAll("img, canvas, [style*='background']"),
+      ).some(
+        (element) =>
+          hasChallengeSurface(element) &&
+          (!visualHint || hasCaptchaHint(element)),
+      )
     const inputs = Array.from(
       scope.querySelectorAll<HTMLInputElement>(
         'input:not([type="hidden"]):not([type="password"]):not([type="email"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea',
@@ -134,10 +148,13 @@ function observeGenericVerification(): ObservedVerification | undefined {
           inputs.length &&
           (answer || /captcha|图形验证码|图片验证码|圖片驗證碼/i.test(text))))
     ) {
-      return {
+      observedScopes.push(scope)
+      yield {
+        scope,
         provider: PAGE_VERIFICATION_PROVIDERS.Image,
-        isPending: () => isCheckInElementShown(scope),
+        isPending: () => isCheckInElementShown(scope) && hasCurrentSurface(),
       }
+      continue
     }
     if (
       surfaces.length &&
@@ -152,13 +169,14 @@ function observeGenericVerification(): ObservedVerification | undefined {
         ),
       ).some(isCheckInElementShown)
     ) {
-      return {
+      observedScopes.push(scope)
+      yield {
+        scope,
         provider: PAGE_VERIFICATION_PROVIDERS.Interactive,
-        isPending: () => isCheckInElementShown(scope),
+        isPending: () => isCheckInElementShown(scope) && hasCurrentSurface(),
       }
     }
   }
-  return undefined
 }
 
 /** Only visible, interactive vendor widgets can require user intervention. */
@@ -172,6 +190,24 @@ function shownVendorWidgets(selector: string): Element[] {
 }
 
 const VERIFICATION_DIALOG_SELECTOR = 'dialog, [role="dialog"]'
+
+/** Keep post-click widgets within their initially observed containers during hydration. */
+function observeVendorWidgets(
+  selector: string,
+  existingWidgets?: ReadonlySet<Element>,
+): () => Element[] {
+  const scopeOf = (element: Element) =>
+    element.closest(`${VERIFICATION_DIALOG_SELECTOR}, form, section`)
+  const candidates = () =>
+    shownVendorWidgets(selector).filter(
+      (element) => !existingWidgets?.has(element),
+    )
+  const scopes = new Set(candidates().map(scopeOf))
+  return () =>
+    candidates().filter(
+      (element) => !existingWidgets || scopes.has(scopeOf(element)),
+    )
+}
 
 /** Hidden response fields in visible dialogs can identify widgets outside the light DOM. */
 function shownTurnstileDialogFields(
@@ -198,6 +234,7 @@ export function capturePageVerificationWidgets(): ReadonlySet<Element> {
     ...WIDGETS.flatMap((widget) => shownVendorWidgets(widget.widget)),
     ...shownVendorWidgets("altcha-widget"),
     ...shownTurnstileDialogFields(),
+    ...Array.from(observeNonVendorVerification(), ({ scope }) => scope),
   ])
 }
 
@@ -205,10 +242,7 @@ export function capturePageVerificationWidgets(): ReadonlySet<Element> {
 function observeAltcha(
   existingWidgets?: ReadonlySet<Element>,
 ): ObservedVerification | undefined {
-  const currentWidgets = () =>
-    shownVendorWidgets("altcha-widget").filter(
-      (element) => !existingWidgets?.has(element),
-    )
+  const currentWidgets = observeVendorWidgets("altcha-widget", existingWidgets)
   if (!currentWidgets().length) return undefined
   let activated = false
   const root = (element: Element) => element.shadowRoot ?? element
@@ -289,45 +323,22 @@ function hasActiveWidgetResponse(
   })
 }
 
-/** Prefer explicit widget evidence, then recognize unfamiliar verification UI. */
-function observeVerification(
+/** Share non-vendor challenge evidence between the click baseline and its wait. */
+function* observeNonVendorVerification(
   existingWidgets?: ReadonlySet<Element>,
-  interaction?: ReturnType<typeof observeTurnstileInteraction>,
-  resolveInlineScope?: () => Element | undefined,
-): ObservedVerification | undefined {
-  const altcha = observeAltcha(existingWidgets)
-  if (altcha?.isPending()) return altcha
-  let completed = altcha
-  for (const widget of WIDGETS) {
-    const activeWidgets = () =>
-      shownVendorWidgets(widget.widget).filter(
-        (element) => !existingWidgets?.has(element),
-      )
-    if (!activeWidgets().length) continue
-    const observed: ObservedVerification = {
-      provider: widget.provider,
-      isPending: () => !hasActiveWidgetResponse(widget, activeWidgets()),
-      interactionState: () =>
-        widget.provider === PAGE_VERIFICATION_PROVIDERS.Turnstile
-          ? (interaction?.read(activeWidgets()) ??
-            VERIFICATION_INTERACTION_STATES.Unknown)
-          : VERIFICATION_INTERACTION_STATES.Unknown,
-    }
-    if (observed.isPending()) return observed
-    completed ??= observed
-  }
-
+): Generator<ScopedVerification> {
   // Recognizable interactive captcha containers must also have a rendered
   // challenge surface; an empty/loading/error container is insufficient.
   for (const panel of document.querySelectorAll(
     ".captcha-panel, .geetest_panel, .geetest_holder",
   )) {
-    if (!isCheckInElementShown(panel)) continue
+    if (existingWidgets?.has(panel) || !isCheckInElementShown(panel)) continue
     const surface = Array.from(
       panel.querySelectorAll("img, canvas, .gc-picture"),
     ).find((element) => hasChallengeSurface(element))
     if (surface)
-      return {
+      yield {
+        scope: panel,
         provider: PAGE_VERIFICATION_PROVIDERS.Interactive,
         isPending: () => isCheckInElementShown(panel),
       }
@@ -338,7 +349,7 @@ function observeVerification(
   for (const scope of document.querySelectorAll(
     '[role="dialog"], dialog, form, [class*="captcha"], [id*="captcha"]',
   )) {
-    if (!isCheckInElementShown(scope)) continue
+    if (existingWidgets?.has(scope) || !isCheckInElementShown(scope)) continue
     const images = () =>
       Array.from(scope.querySelectorAll("img")).filter(
         (element) => isCheckInElementShown(element) && hasCaptchaHint(element),
@@ -352,7 +363,8 @@ function observeVerification(
         (element) => isCheckInElementShown(element) && hasCaptchaHint(element),
       )
     if (images().length && inputs().length)
-      return {
+      yield {
+        scope,
         provider: PAGE_VERIFICATION_PROVIDERS.Image,
         // Typing is not verification. Let the native page submit the answer.
         isPending: () =>
@@ -360,8 +372,36 @@ function observeVerification(
           !!(images().length || inputs().length),
       }
   }
-  const generic = observeGenericVerification()
-  if (generic) return generic
+  for (const observed of observeGenericVerification()) {
+    if (!existingWidgets?.has(observed.scope)) yield observed
+  }
+}
+
+/** Prefer explicit widget evidence, then recognize unfamiliar verification UI. */
+function observeVerification(
+  existingWidgets?: ReadonlySet<Element>,
+  interaction?: ReturnType<typeof observeTurnstileInteraction>,
+  resolveInlineScope?: () => Element | undefined,
+): ObservedVerification | undefined {
+  const observations: ObservedVerification[] = []
+  const altcha = observeAltcha(existingWidgets)
+  if (altcha) observations.push(altcha)
+  for (const widget of WIDGETS) {
+    const activeWidgets = observeVendorWidgets(widget.widget, existingWidgets)
+    if (!activeWidgets().length) continue
+    const observed: ObservedVerification = {
+      provider: widget.provider,
+      isPending: () => !hasActiveWidgetResponse(widget, activeWidgets()),
+      interactionState: () =>
+        widget.provider === PAGE_VERIFICATION_PROVIDERS.Turnstile
+          ? (interaction?.read(activeWidgets()) ??
+            VERIFICATION_INTERACTION_STATES.Unknown)
+          : VERIFICATION_INTERACTION_STATES.Unknown,
+    }
+    observations.push(observed)
+  }
+
+  observations.push(...observeNonVendorVerification(existingWidgets))
   // Explicitly scoped pre-click waits can identify an inline shadow-DOM
   // Turnstile widget by its native response field beside the claim control.
   if (resolveInlineScope) {
@@ -387,14 +427,12 @@ function observeVerification(
           interaction?.read(fields()) ??
           VERIFICATION_INTERACTION_STATES.Unknown,
       }
-      if (observed.isPending()) return observed
-      completed ??= observed
+      observations.push(observed)
     }
   }
   const newDialogFields = () =>
     shownTurnstileDialogFields().filter((field) => !existingWidgets?.has(field))
   const initialDialogFields = newDialogFields()
-  if (!initialDialogFields.length) return completed
   // Post-click waits belong to the dialogs opened by that action. An unrelated
   // dialog appearing later must not extend its completion deadline.
   const observedDialogs = new Set(
@@ -408,13 +446,31 @@ function observeVerification(
         !existingWidgets ||
         observedDialogs.has(field.closest(VERIFICATION_DIALOG_SELECTOR)),
     )
+  if (initialDialogFields.length)
+    observations.push({
+      provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
+      // The site owns submission. A response or closed dialog only ends this wait.
+      isPending: () =>
+        currentDialogFields().some((field) => !field.value.trim()),
+      interactionState: () =>
+        interaction?.read(currentDialogFields()) ??
+        VERIFICATION_INTERACTION_STATES.Unknown,
+    })
+  if (!observations.length) return undefined
+  // Retain every challenge seen for this action. Switching providers must not
+  // reacquire unrelated dialogs or reset an ALTCHA activation/reminder window.
+  const current = () =>
+    observations.find((observation) => observation.isPending()) ??
+    observations[0]!
   return {
-    provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
-    // The site owns submission. A response or closed dialog only ends this wait.
-    isPending: () => currentDialogFields().some((field) => !field.value.trim()),
+    get provider() {
+      return current().provider
+    },
+    isPending: () =>
+      observations.some((observation) => observation.isPending()),
     interactionState: () =>
-      interaction?.read(currentDialogFields()) ??
-      VERIFICATION_INTERACTION_STATES.Unknown,
+      current().interactionState?.() ?? VERIFICATION_INTERACTION_STATES.Unknown,
+    tryAutoVerify: () => current().tryAutoVerify?.(),
   }
 }
 
@@ -486,6 +542,7 @@ export async function waitForPageVerification(params: {
         }
       }
 
+      provider = observed.provider
       observed.tryAutoVerify?.()
 
       const state =
