@@ -143,6 +143,7 @@ Preliminary local measurements, Chromium, four workers and zero test retries:
 | 80 native-check-in/web verification/account verification cases, native parallel mode only | 213.45s | 163.24s | All pass, no retries. Native file span 208.97 to 62.59s; native cumulative work 208.79 to 207.66s. |
 | Text-size parallel mode after capture migration | 97.05s | 48.91s | Initial candidate has one Windows fixture launch retry. Three repetitions pass all 54 cases in 118.52s, with no retries. A final matched single run passes 18/18 in 43.89s, no retries (-53.6% vs original 94.57s). Text-file work rises 89.47 to 102.91s while its span falls 89.56 to 40.86s. |
 | 100 additional review screenshot guards | 163.24s | 169.75s | Final 80/80 pass, no retries, 167 to 4 retained PNGs. No separate wall-time gain demonstrated; combined retained scheduling/capture change remains faster than the original 213.45s baseline. |
+| Combined 98 affected cases, same CLI and four workers | 225.59s, no retries | 193.69s, one fixture launch retry | 98/98 pass in both; clean candidate repeat is 234.11s, slightly slower than baseline. Long-file spans improve, but overall group throughput is not consistently better; keep this limitation when judging the hosted run. |
 
 The screenshot migration preserves automatic failure captures and all behavior,
 layout, request and persistence assertions. The two verification files retain
@@ -160,8 +161,8 @@ workflow also passed all three declared checkpoints in `run-CY7RsD/`, including
 both original PNG attachments. The webpage needle workflow passed its seven
 checkpoints in `run-vQBhW2/`; an earlier capture command listed one checkpoint
 from an adjacent test and was corrected (its actual test had passed).
-Final acceptance still requires the combined
-affected suite and a complete hosted run with test identity and retry audit. Existing uncertainty about Windows startup timeouts
+The combined affected suite passes all 98 original cases; a clean repeat also passes all 98 cases, with the timing qualification above.
+The complete hosted inventory/retry audit is still pending. Existing uncertainty about Windows startup timeouts
 must remain visible; green tests after a fixture retry are not clean samples.
 
 The new longest shard still has a serial tail: its workers finish at
@@ -181,3 +182,40 @@ retained changes are ready for review within the tested smoke-workflow scope.
 Commit/pre-push hooks passed formatting, ESLint, scheduling tests, permission
 warnings, compile and Knip. No new PR has been opened. The prior density/loading
 and launch stability gaps above remain unresolved.
+
+Expanded implementation committed as `cac2cd11e2`; hooks passed ESLint, compile
+and Knip. [Hosted experiment 46153338507](https://github.com/qixing-jk/all-api-hub/actions/runs/46153338507)
+passed in 14m17s versus 14m23s previously, only a 6s whole-workflow improvement.
+All 1,012 default IDs and outcomes match (1,005 pass, 7 original skips), with no
+test/fixture retries or duplicate cases. Firefox, permissions and the isolated
+performance job also passed. Aggregate hosted job time fell 73.88 to 71.20
+minutes; this is runner elapsed time, not billed-minute accounting.
+
+Hosted native-check-in span fell 326.96 to 108.51s; text-size settings fell
+152.86 to 104.77s, with work rising 152.71 to 250.49s. The final shard now ends
+with the serial financial fixture file (471.91s vs 311.91s previously). This
+limits the whole-workflow benefit despite the local tail improvements. Its
+profile is generated at 13:11:59 UTC, so runner, packing and cache differences
+still preclude a controlled whole-CI claim. Final reports and comparisons are
+`artifacts/further/hosted*`. The affected local run contains all expected 98 IDs.
+
+Next experiment: split the financial fixture's native-site matrix into its own
+ordinary serial spec, preserving every test body, and compare 8 smoke shards
+against the measured 6-shard run. The latter adds two setup/download phases;
+accept only after checking whole-workflow latency, total runner time, complete
+inventory and retry behavior. The new matrix integrity test failed against six
+configured shards before implementation; 106 scheduling/planner tests then pass.
+
+
+The financial split moved exactly eight native-site matrix cases into
+`e2e/devFinancialNativeBalances.spec.ts`; seven layout/lifecycle/state cases
+remain in `devFinancialFixtures.spec.ts`. All nine original non-import top-level
+statements are identical across the two files (`financial-equivalence.json`).
+The CLI still collects 1,012 cases, with only those eight file identities moved
+(`eight-shard-inventory-audit.json`). No new fixtures or test-body setup calls.
+The same 15-case CLI with four workers passes before in 190.98s and after in
+117.05s, no test/fixture retries; cumulative test work is 182.83s vs 180.72s.
+The unchanged deadlines apply to both files. The repetition passes all 15 cases in 105.59s, no retries (164.16s
+cumulative work). Retain the ordinary file split on both measurements, and
+measure the eight-shard workflow separately before claiming its benefit. Planner/scheduling regression checks
+pass 106/106, including exhaustive coverage under the configured shard count.

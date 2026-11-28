@@ -212,6 +212,16 @@ jobs:
             build_variant: default
             extension_dir: chrome-mv3-test
             shard: 6
+          - name: default-shard-7
+            e2e_type: default
+            build_variant: default
+            extension_dir: chrome-mv3-test
+            shard: 7
+          - name: default-shard-8
+            e2e_type: default
+            build_variant: default
+            extension_dir: chrome-mv3-test
+            shard: 8
           - name: dnr-required
             e2e_type: dnr-required
             build_variant: dnr-required
@@ -223,7 +233,7 @@ jobs:
             extension_dir: chrome-mv3-test-bookmarks-required
             shard: ""
     env:
-      AAH_E2E_SHARD_TOTAL: "6"
+      AAH_E2E_SHARD_TOTAL: "8"
 
     steps:
       - name: Checkout code
@@ -264,9 +274,8 @@ jobs:
           path: .e2e-durations
           name: e2e-shard-duration-profile
 
-      # The expanded default shard has 142 tests; its predecessor ran 105 in
-      # 8.2m. Allow cold-runner overhead after the isolated suites are parallelized,
-      # while retaining the per-test deadlines and the bounded job deadline.
+      # Retain the existing deadlines while splitting the work more finely;
+      # the enclosing job also leaves room for setup and diagnostic uploads.
       - name: Run E2E smoke
         timeout-minutes: ${{ matrix.e2e_type == 'default' && 15 || 5 }}
         env:

@@ -89,7 +89,7 @@ it("runs smoke performance cases after the short permission suite, including aft
   // An explicit status function also schedules this step after a failed test step.
   expect(guard).toContain("!cancelled()")
   for (const e2e_type of ["default", "dnr-required", "bookmarks-required"]) {
-    for (let shard = 1; shard <= 6; shard++) {
+    for (let shard = 1; shard <= 8; shard++) {
       for (const cancelled of [false, true]) {
         expect(
           runInNewContext(guard ?? "false", {
