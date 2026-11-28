@@ -1471,3 +1471,121 @@ Final task-owned changes are committed and pushed on the authorized experimental
 branch. Preserve this maintained report in Git and all ninth raw evidence locally;
 leave unrelated scratch untouched. The code/tests and this decision record cover
 the findings; no additional durable agent rules are needed.
+
+## Tenth investigation: recorder cache and original test execution
+
+Start from `f6f2433511`; merge main `65eecfbfc3` as `75ce571dc0` before new
+measurements. Main adds notice/layout and shared-translation work, including
+new original E2Es, but changes no shared runner/cache contracts. The merge is
+clean; the fresh default extension build finishes in 21.4s. Older inventory
+counts and builds are not acceptance for the merged tree. Three agents investigate
+independent unit, E2E and workflow surfaces; root integrates and owns publication.
+
+### Preserve browser coverage while caching only its recorder
+
+The compatibility workflow downloads Chrome using `setup-chrome`, but restores
+the entire Playwright browser directory solely for `playwright install ffmpeg`.
+In retained run `46184827506`, representative Chrome 148 and stable jobs restore
+293180595 bytes each; all 24 restore steps total 87s (median 3s). The official
+Linux recorder archive is 2302701 bytes and installed Playwright resolves it
+inside `ffmpeg-1013/`. `53002a7383` changes only that workflow's cache path to
+`~/.cache/ms-playwright/ffmpeg-*` and a separate OS/architecture/Playwright-version
+key. The installation command remains mandatory; cold caches still download it.
+No broad restore prefix imports unrelated browser binaries. All eight Chrome
+versions, daily scheduling, three shards, worker settings, ordinary page video,
+failure artifacts and test selection remain unchanged.
+
+The existing workflow contract test fails before the scoped cache, then passes;
+64 scheduling/matrix tests pass. Retain `ffmpeg-cache-{red,green}.log` and hosted
+evidence in tenth artifacts. A full 24-job cold/warm transfer saving is an estimate
+until the dedicated cache size is observed remotely; no 87s guaranteed saving is
+claimed. Chrome dependency installation is left intact: the old setup totals
+433s, but includes downloads and upgrades and requires a separate eight-version
+launch/recovery experiment. Duplicate performance artifacts are low ROI (~1.6 MB,
+14s per full matrix), so they are not changed here.
+
+### Run fake retry timers without real polling
+
+`685e7a06b4` changes only `tests/services/accessTokenSiteTab.test.ts`. Its original
+`vi.waitFor` advances fake retry time one interval per real timer tick in installed
+Vitest 5.1.0. `vi.runAllTimersAsync()` drains the bounded existing timer queue;
+production delays and all original assertions remain unchanged. The closed/
+redirected-navigation cases now finish polling before asserting no message or
+injection. A retained diagnostic shows the old redirected assertion point leaves
+one pending timer and completed polling leaves zero.
+
+All three baseline and final samples run the same original 20 test identities,
+20 passed, zero failures/skips/retries, one worker, no coverage:
+`pnpm exec vitest run tests/services/accessTokenSiteTab.test.ts --maxWorkers=1
+--no-coverage --reporter=default --reporter=json --outputFile=<unique sample>`.
+Node 24.22.2, pnpm 12.6.0, Windows; source baseline `75ce571dc0`.
+
+| Median of three matched samples | Before | Final |
+| --- | --- | --- |
+| Test file | 21.299s | 0.222s |
+| Vitest including startup | 22.39s | 1.08s |
+| CLI wall | 23.057s | 1.615s |
+
+ESLint and Prettier pass. This removes 21s of real waiting in this file, not a
+measured whole-workflow delta. Original source, final hashes, all reports and
+timer diagnostic remain in `artifacts/tenth/unit-access-token/`. Other potential
+fake-timer hotspots (`passwordUi`, PM-API polling) are left for fresh measurements;
+their old hosted durations alone do not justify edits.
+
+### Schedule isolated recovery cases within the existing worker pool
+
+`247fd49878` applies the existing `parallelizeShardableSpec()` helper only to
+`newApiAccountRecoveryUserFlow.spec.ts`. Each case owns a test-scoped browser,
+dynamic-port HTTP fixture and page-local clipboard. No OS clipboard or shared
+account is used. The same 12 cases/assertions/deadlines run in the same original
+file. Default installed Chromium 156.0.8078.4, workers 2, retries 0, trace off,
+same fresh extension: baseline 115.210s wall / 112.886s sum of test durations;
+candidate 67.167s / 127.774s, both 12/12 first-pass. Work overlap raises summed
+durations by 13.2% while reducing file completion by 41.7%; no CPU-efficiency
+claim is made. Chrome 114.0.5735.133 also passes the entire 12-case file once
+in 58.269s without retries.
+
+The initial repeat-each=2 baseline passes 24/24 in 118.014s, but is excluded from
+the scheduling comparison because Playwright can put each serial repeat on its
+own worker. Preserve it alongside the valid before-single/after-single outputs
+as `artifacts/tenth/recovery-*`. This is a measured in-file scheduling change;
+the global worker limits and fixture behavior remain intact.
+
+### Wait for transient overlays only for requested screenshots
+
+`verificationTools.spec.ts` previously waited for a model-loading success toast
+to disappear even when visual capture was disabled. Move that wait and pointer
+positioning into the existing `captureVisualViews.beforeCapture` callback. Saved
+history, restored content, header/badge geometry, missing-result regions, probe
+switching and new drawing/request assertions remain outside the callback.
+
+The same six original history-restoration cases, two workers, retries zero and
+trace enabled pass first try: 26.719s wall / 39.315s summed durations before,
+16.827s / 23.948s after. Baseline traces contain 10.011s of toast-disappearance
+waiting across three account cases; ordinary candidate traces contain none.
+This is a local six-case comparison, not a whole-CI timing claim.
+
+Opt-in capture runs the original generated/account case successfully in 12.108s.
+All seven expected PNG checkpoints and metadata hashes match; the first capture
+waits 3.318s for the toast, with the three subsequent viewport waits under 10ms.
+The agent inspected the mobile capture: restored drawing history is visible and
+the toast does not obstruct it. Reuse that inspection because capture inputs are
+unchanged. Both changed E2E files pass ESLint and Prettier. Raw reports/traces and
+`verification-capture-audit.json` remain in `artifacts/tenth/`.
+
+### Round-ten acceptance
+
+| Outcome / scenario | Preserved behavior / intended change | Result and evidence |
+| --- | --- | --- |
+| Compatibility cache hit or cold installation | Download Chrome normally; cache only recorder; mandatory recorder installation remains | Existing workflow regression red then green; 64 scheduling/matrix checks pass. Hosted cold-cache acceptance pending. |
+| Token acquisition retry, cancellation and exhausted polling | Same 20 cases finish their bounded fake timers before assertions | Three matched baseline/final runs pass; median file time 21.299s to 0.222s; `unit-access-token/report.md`. |
+| Independent account-recovery browsers | All 12 cases retain independent context, HTTP server and clipboard | Default Chromium 12/12 before and after; Chrome 114 12/12; no retries; `recovery-verification-comparison.json`. |
+| History restoration without screenshots | Keep behavioral/layout assertions; omit only visual obstruction wait | Same six cases pass before/after without retries; `verification-{before,after}.json`. |
+| Requested history screenshots | Wait for toast before each view and retain all checkpoints | Original case passes; seven PNGs and hashes verified; mobile view inspected; `verification-capture-audit.json`. |
+| Complete merged-tree E2E inventory | No missing/duplicate test identities or hidden retry failures | Exact-head hosted full E2E pending; current CLI inventory is being regenerated after main merge. |
+
+The next remote measurements run the complete E2E workflow plus representative
+Chrome 114/stable compatibility with one shard and two workers. These manual
+inputs do not change the daily eight-version, three-shard defaults. No new PR is
+requested. The prior Chrome 148 native-identity root cause remains unresolved;
+the failure-only diagnostics and prior failed evidence remain intact.
