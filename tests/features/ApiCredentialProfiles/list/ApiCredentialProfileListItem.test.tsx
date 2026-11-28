@@ -799,51 +799,26 @@ describe("ApiCredentialProfileListItem", () => {
     ).not.toBeInTheDocument()
     const createdAtFull = new Date(createdAt).toLocaleString()
     const updatedAtFull = new Date(updatedAt).toLocaleString()
-    const createdAtBadge = screen.getByTitle(createdAtFull)
-    const updatedAtBadge = screen.getByTitle(updatedAtFull)
-    const verificationSummary = screen.getByTestId("verification-summary")
-    const toolbar = screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.toolbar)
-
-    expect(
-      screen.getByLabelText(
-        `apiCredentialProfiles:list.createdAt: ${createdAtFull}`,
-      ),
-    ).toBe(createdAtBadge)
-    expect(
-      screen.getByLabelText(
-        `apiCredentialProfiles:list.updatedAt: ${updatedAtFull}`,
-      ),
-    ).toBe(updatedAtBadge)
-    expect(createdAtBadge.parentElement).not.toBe(
-      verificationSummary.parentElement,
+    const createdAtBadge = screen.getByLabelText(
+      `apiCredentialProfiles:list.createdAt: ${createdAtFull}`,
     )
-    expect(createdAtBadge.parentElement?.parentElement).toBe(
-      toolbar.parentElement,
+    const updatedAtBadge = screen.getByLabelText(
+      `apiCredentialProfiles:list.updatedAt: ${updatedAtFull}`,
     )
-    expect(updatedAtBadge.parentElement?.parentElement).toBe(
-      toolbar.parentElement,
+    expect(within(createdAtBadge).getByRole("time")).toHaveTextContent(
+      /^06\/01 08:30$/,
     )
-
-    expect(createdAtBadge).toHaveTextContent(
-      new Date(createdAt).toLocaleString(undefined, {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+    expect(within(updatedAtBadge).getByRole("time")).toHaveTextContent(
+      /^06\/15 09:45$/,
     )
-    expect(updatedAtBadge).toHaveTextContent(
-      new Date(updatedAt).toLocaleString(undefined, {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+    expect(within(createdAtBadge).getByRole("time")).toHaveAttribute(
+      "title",
+      createdAtFull,
     )
-    expect(createdAtBadge).not.toHaveTextContent(createdAtFull)
-    expect(updatedAtBadge).not.toHaveTextContent(updatedAtFull)
+    expect(within(updatedAtBadge).getByRole("time")).toHaveAttribute(
+      "title",
+      updatedAtFull,
+    )
   })
 
   it("distinguishes expired credentials from credentials without an expiration date", () => {

@@ -27,14 +27,12 @@ describe("UsageHistorySyncStateTable", () => {
             accountName: "Example Account 1",
             state: USAGE_HISTORY_SYNC_STATES.Never,
             lastSyncAtMs: null,
-            lastSyncAtLabel: "Never",
           },
           {
             id: "account-2",
             accountName: "Example Account 2",
             state: USAGE_HISTORY_SYNC_STATES.Never,
             lastSyncAtMs: null,
-            lastSyncAtLabel: "Never",
           },
         ]}
         isLoading={false}
@@ -88,14 +86,12 @@ describe("UsageHistorySyncStateTable", () => {
             accountName: "Example Account 1",
             state: USAGE_HISTORY_SYNC_STATES.Never,
             lastSyncAtMs: null,
-            lastSyncAtLabel: "Never",
           },
           {
             id: "account-2",
             accountName: "Example Account 2",
             state: USAGE_HISTORY_SYNC_STATES.Never,
             lastSyncAtMs: null,
-            lastSyncAtLabel: "Never",
           },
         ]}
         isLoading={false}

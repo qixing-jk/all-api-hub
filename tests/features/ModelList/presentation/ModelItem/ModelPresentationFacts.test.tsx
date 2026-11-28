@@ -115,6 +115,28 @@ afterAll(() => {
 })
 
 describe("generic model presentation facts", () => {
+  it.each(["2026-11-28", "2026-11-28T06:25:00Z", "invalid"])(
+    "renders provider calendar dates safely: %s",
+    (value) => {
+      render(
+        <ModelPresentationSummary
+          presentation={{
+            summaryFacts: [
+              {
+                type: MODEL_DISPLAY_FACT_TYPES.Date,
+                label: { fallback: "Release date" },
+                value,
+              },
+            ],
+          }}
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      expect(
+        screen.getByText(value === "invalid" ? "—" : "Nov 28, 2026"),
+      ).toBeVisible()
+    },
+  )
   it.each([
     [0, "$0.00"],
     [0.001, "$0.001"],

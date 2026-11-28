@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
   buildAllowanceSignals,
   formatRunwayDays,
@@ -25,7 +26,8 @@ import type {
   ApiCredentialTelemetryBalanceFact,
   ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
-import { formatLocaleDateTime, formatTokenCount } from "~/utils/core/formatters"
+import { formatTokenCount } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 type ApiCredentialProfileTelemetryDetailsProps = {
   snapshot: ApiCredentialProfile["telemetrySnapshot"]
@@ -68,9 +70,10 @@ function BalanceObservationNotice({
     <span className="text-warning-text">
       <span>{t("apiCredentialProfiles:telemetry.balanceSemantics.stale")}</span>{" "}
       {balance.observedAt !== undefined ? (
-        <time dateTime={new Date(balance.observedAt).toISOString()}>
-          {formatLocaleDateTime(balance.observedAt)}
-        </time>
+        <DateTime
+          value={new Date(balance.observedAt)}
+          mode={TIME_DISPLAY_MODES.Relative}
+        />
       ) : null}
     </span>
   )
@@ -247,10 +250,15 @@ export function ApiCredentialProfileTelemetryDetails({
       <div className="mt-auto flex flex-wrap gap-x-3 gap-y-density-1 pt-density-2 text-xs text-muted-foreground">
         <span>
           {t("apiCredentialProfiles:telemetry.lastSync")}{" "}
-          {formatLocaleDateTime(
-            snapshot?.lastSyncTime,
-            t("common:labels.notAvailable"),
-          )}
+          <DateTime
+            value={
+              snapshot?.lastSyncTime === undefined
+                ? undefined
+                : new Date(snapshot.lastSyncTime)
+            }
+            mode={TIME_DISPLAY_MODES.Relative}
+            fallback={t("common:labels.notAvailable")}
+          />
         </span>
         {facts?.usage?.todayTokens ? (
           <span>

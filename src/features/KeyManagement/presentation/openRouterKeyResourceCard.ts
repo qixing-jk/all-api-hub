@@ -16,6 +16,10 @@ import {
   OPENROUTER_KEY_LIMIT_RESETS,
 } from "~/services/apiAdapters/openrouter/keys/keyResourceFields"
 import { SECRET_MASK } from "~/utils/core/formatters"
+import {
+  TIME_DISPLAY_MODES,
+  type TimeDisplayMode,
+} from "~/utils/core/timeDisplay"
 
 import type { AccountKeyResourceCardAdapter } from "./accountKeyResourceCardAdapter"
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
@@ -44,6 +48,15 @@ const detailFieldIds = new Set<string>([
   OPENROUTER_KEY_FIELD_IDS.CreatedAt,
   OPENROUTER_KEY_FIELD_IDS.UpdatedAt,
   OPENROUTER_KEY_FIELD_IDS.ExpiresAt,
+])
+
+const detailFieldOrder = new Map(
+  [...detailFieldIds].map((fieldId, index) => [fieldId, index]),
+)
+const timestampModeByFieldId = new Map<string, TimeDisplayMode>([
+  [OPENROUTER_KEY_FIELD_IDS.CreatedAt, TIME_DISPLAY_MODES.Auto],
+  [OPENROUTER_KEY_FIELD_IDS.UpdatedAt, TIME_DISPLAY_MODES.Auto],
+  [OPENROUTER_KEY_FIELD_IDS.ExpiresAt, TIME_DISPLAY_MODES.Absolute],
 ])
 
 const financialFactValue = (
@@ -172,6 +185,27 @@ const statusPresentation = (
   }
 }
 
+/** Attach live time semantics only to valid, explicitly identified native dates. */
+function buildNativeDetailFact(
+  fact: ResourceDisplayFact,
+  t: TFunction,
+): KeyResourceFact {
+  const detail: KeyResourceFact = {
+    id: fact.fieldId,
+    label: fieldLabel(fact.fieldId, t),
+    value: displayFactValue(fact, t),
+  }
+  const mode = timestampModeByFieldId.get(fact.fieldId)
+  if (
+    mode &&
+    fact.kind === RESOURCE_DISPLAY_FACT_KINDS.Text &&
+    Number.isFinite(Date.parse(fact.value))
+  ) {
+    detail.timestamp = { value: fact.value, mode }
+  }
+  return detail
+}
+
 export const buildOpenRouterKeyResourceDetailFacts = (
   facts: AccountKeyResourceFacts,
   t: TFunction,
@@ -190,15 +224,11 @@ export const buildOpenRouterKeyResourceDetailFacts = (
     ),
     ...facts.fields
       .filter((fact) => detailFieldIds.has(fact.fieldId))
-      .map((fact) => ({
-        id: fact.fieldId,
-        label: fieldLabel(fact.fieldId, t),
-        value: displayFactValue(fact, t),
-      })),
+      .map((fact) => buildNativeDetailFact(fact, t)),
   ].sort(
     (left, right) =>
-      [...detailFieldIds].indexOf(left.id) -
-      [...detailFieldIds].indexOf(right.id),
+      (detailFieldOrder.get(left.id) ?? -1) -
+      (detailFieldOrder.get(right.id) ?? -1),
   )
 
 export const buildOpenRouterKeyResourceCardPresentation = (

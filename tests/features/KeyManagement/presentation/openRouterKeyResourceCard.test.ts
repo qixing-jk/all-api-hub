@@ -17,11 +17,13 @@ import {
 } from "~/services/amounts/financialConstants"
 import { keyBudgetFact } from "~/services/apiAdapters/accountKeyResources/budgetFacts"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
+import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import {
   OPENROUTER_KEY_FIELD_IDS,
   OPENROUTER_KEY_LIMIT_RESETS,
 } from "~/services/apiAdapters/openrouter/keys/keyResourceFields"
 import { formatAssetAmount } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 const t = ((key: string) => key) as TFunction
 const formatUsd = (value: number) =>
@@ -121,6 +123,65 @@ const row: NativeKeyManagementRow = {
 }
 
 describe("buildOpenRouterKeyResourceCardPresentation", () => {
+  it("keeps invalid, non-text and unrelated date-like facts as plain details", () => {
+    const facts = buildOpenRouterKeyResourceDetailFacts(
+      {
+        ...row.facts,
+        displayFacts: [],
+        fields: [
+          {
+            fieldId: OPENROUTER_KEY_FIELD_IDS.ExpiresAt,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Text,
+            value: "invalid",
+          },
+          {
+            fieldId: OPENROUTER_KEY_FIELD_IDS.UpdatedAt,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Number,
+            value: 1_800_000_000_000,
+          },
+          {
+            fieldId: OPENROUTER_KEY_FIELD_IDS.CreatedAt,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Text,
+            value: "",
+          },
+          {
+            fieldId: OPENROUTER_KEY_FIELD_IDS.Workspace,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Text,
+            value: "2026-11-28T06:25:00Z",
+          },
+        ],
+      },
+      t,
+    )
+    expect(facts.map(({ id, value }) => ({ id, value }))).toEqual([
+      { id: OPENROUTER_KEY_FIELD_IDS.Workspace, value: "2026-11-28T06:25:00Z" },
+      { id: OPENROUTER_KEY_FIELD_IDS.CreatedAt, value: "" },
+      { id: OPENROUTER_KEY_FIELD_IDS.UpdatedAt, value: "1800000000000" },
+      { id: OPENROUTER_KEY_FIELD_IDS.ExpiresAt, value: "invalid" },
+    ])
+    for (const fact of facts) expect(fact).not.toHaveProperty("timestamp")
+  })
+
+  it("declares event and deadline semantics for native ISO timestamp fields", () => {
+    const value = "2026-11-28T06:25:00Z"
+    const facts = buildOpenRouterKeyResourceDetailFacts(
+      {
+        ...row.facts,
+        displayFacts: [],
+        fields: [
+          { fieldId: "created_at", kind: "text", value },
+          { fieldId: "updated_at", kind: "text", value },
+          { fieldId: "expires_at", kind: "text", value },
+        ],
+      },
+      t,
+    )
+    expect(facts.map((fact) => fact.timestamp)).toEqual([
+      { value, mode: TIME_DISPLAY_MODES.Auto },
+      { value, mode: TIME_DISPLAY_MODES.Auto },
+      { value, mode: TIME_DISPLAY_MODES.Absolute },
+    ])
+  })
   it.each([OBSERVATION_STATUSES.Stale, OBSERVATION_STATUSES.Unknown] as const)(
     "qualifies %s unlimited state in summaries and details",
     (status) => {

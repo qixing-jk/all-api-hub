@@ -1,10 +1,10 @@
 import type { TFunction } from "i18next"
 import { useId } from "react"
 
+import { DateTime } from "~/components/DateTime"
 import { Badge, Button } from "~/components/ui"
 import type { SuspectedDuplicateAccountGroup } from "~/services/accounts/identity/accountDedupe"
-
-import { formatTimestamp } from "./utils"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 /** Cross-domain matches with explicit per-account actions, outside bulk cleanup. */
 export function SuspectedDuplicatesList({
@@ -31,22 +31,22 @@ export function SuspectedDuplicatesList({
       aria-labelledby={headingId}
       className={
         separated
-          ? "border-border space-y-density-3 pt-density-5 mt-density-6 border-t"
+          ? "mt-density-6 space-y-density-3 border-t border-border pt-density-5"
           : "space-y-density-3"
       }
     >
-      <h3 id={headingId} className="text-foreground text-sm font-semibold">
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">
         {t("ui:dialog.dedupeAccounts.suspected.title")}
       </h3>
-      <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
         {t("ui:dialog.dedupeAccounts.suspected.description")}
       </p>
       {groups.map((group) => (
         <div
           key={group.id}
-          className="border-border bg-card overflow-hidden rounded-lg border"
+          className="overflow-hidden rounded-lg border border-border bg-card"
         >
-          <div className="bg-warning-soft text-warning-soft-foreground space-y-density-1 py-density-3 px-3 text-sm [overflow-wrap:anywhere] break-words">
+          <div className="space-y-density-1 bg-warning-soft px-3 py-density-3 text-sm [overflow-wrap:anywhere] break-words text-warning-soft-foreground">
             <div>
               {t("ui:dialog.dedupeAccounts.userId", { userId: group.userId })}
             </div>
@@ -65,14 +65,14 @@ export function SuspectedDuplicatesList({
               </div>
             )}
           </div>
-          <ul className="dark:divide-border divide-border-subtle divide-y">
+          <ul className="divide-y divide-border-subtle dark:divide-border">
             {group.accounts.map((account) => (
               <li
                 key={account.id}
-                className="space-y-density-2 py-density-3 min-w-0 px-3 text-sm"
+                className="min-w-0 space-y-density-2 px-3 py-density-3 text-sm"
               >
-                <div className="gap-density-2 flex flex-wrap items-start justify-between">
-                  <div className="text-foreground min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-start justify-between gap-density-2">
+                  <div className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere] text-foreground">
                     {accountLabelById.get(account.id) ?? account.site_name}
                   </div>
                   {account.disabled && (
@@ -81,15 +81,19 @@ export function SuspectedDuplicatesList({
                     </Badge>
                   )}
                 </div>
-                <div className="dark:text-secondary-foreground text-muted-foreground break-all">
+                <div className="break-all text-muted-foreground dark:text-secondary-foreground">
                   {account.site_url}
                 </div>
-                <div className="gap-density-2 flex flex-wrap items-end justify-between">
-                  <div className="text-muted-foreground min-w-0 text-xs [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-end justify-between gap-density-2">
+                  <div className="min-w-0 text-xs [overflow-wrap:anywhere] text-muted-foreground">
                     {t("ui:dialog.dedupeAccounts.details.lastSync")}:{" "}
-                    {formatTimestamp(account.last_sync_time || undefined, t)}
+                    <DateTime
+                      value={account.last_sync_time}
+                      mode={TIME_DISPLAY_MODES.Relative}
+                      fallback={t("common:labels.notAvailable")}
+                    />
                   </div>
-                  <div className="gap-density-2 flex flex-wrap">
+                  <div className="flex flex-wrap gap-density-2">
                     {onReviewAccount && (
                       <Button
                         type="button"

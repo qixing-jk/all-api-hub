@@ -107,11 +107,17 @@ export function useModelDisplayFactText() {
   const formatPrice = (price: ModelDisplayPrice) =>
     `${formatCurrency(price)} / ${formatPriceUnit(price.unit)}`
 
-  const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(i18n.language, {
+  const formatDate = (value: string) => {
+    // Providers supply either a calendar day or an ISO instant for release dates.
+    const date = new Date(
+      /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value,
+    )
+    if (!Number.isFinite(date.getTime())) return "—"
+    return new Intl.DateTimeFormat(i18n.language, {
       dateStyle: "medium",
       timeZone: "UTC",
-    }).format(new Date(`${value}T00:00:00Z`))
+    }).format(date)
+  }
 
   const formatClock = (value: number) => {
     // OpenRouter encodes UTC pricing bounds as base-100 HHMM integers.

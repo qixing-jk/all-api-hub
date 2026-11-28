@@ -25,6 +25,7 @@ import {
   BUDGET_WINDOW_KINDS,
 } from "~/services/amounts/financialConstants"
 import { keyBudgetFact } from "~/services/apiAdapters/accountKeyResources/budgetFacts"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, within } from "~~/tests/test-utils/render"
 
@@ -61,6 +62,51 @@ function renderKeyResourceCard(ui: ReactElement) {
 }
 
 describe("KeyResourceCard", () => {
+  it("renders timestamp facts by purpose while keeping exact deadlines", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
+    try {
+      const now = Date.now()
+      renderKeyResourceCard(
+        <KeyResourceFactList
+          facts={[
+            {
+              id: "created",
+              label: "Created",
+              value: "fallback",
+              timestamp: {
+                value: now - 14 * 86_400_000,
+                mode: TIME_DISPLAY_MODES.Auto,
+              },
+            },
+            {
+              id: "used",
+              label: "Last used",
+              value: "fallback",
+              timestamp: {
+                value: now - 14 * 86_400_000,
+                mode: TIME_DISPLAY_MODES.Relative,
+              },
+            },
+            {
+              id: "expiry",
+              label: "Expires",
+              value: "fallback",
+              timestamp: {
+                value: new Date(2026, 11, 1, 12, 45, 30).getTime(),
+                mode: TIME_DISPLAY_MODES.Absolute,
+              },
+            },
+          ]}
+        />,
+      )
+      expect(screen.getByText("11/14 14:30")).toBeVisible()
+      expect(screen.getByText("14 days ago")).toBeVisible()
+      expect(screen.getByText("2026/12/01 12:45:30")).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it("shows compact budget metrics and reveals their exact values through key details", async () => {
     const user = userEvent.setup()
     const ref = {

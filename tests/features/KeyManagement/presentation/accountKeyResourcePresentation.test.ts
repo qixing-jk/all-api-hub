@@ -34,6 +34,7 @@ import {
   ACCOUNT_KEY_RESTRICTION_ROLES,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const fixtureBudget = (
@@ -833,11 +834,13 @@ it.each([SITE_TYPES.NEW_API, SITE_TYPES.AIHUBMIX])(
           id: "createdAt",
           label: "keyManagement:keyDetails.createTime",
           value: formatLocaleDateTime(createdAt),
+          timestamp: { value: createdAt, mode: TIME_DISPLAY_MODES.Auto },
         },
         {
           id: "accessed_time",
           label: "keyManagement:keyDetails.lastUsedTime",
           value: formatLocaleDateTime(accessedAt),
+          timestamp: { value: accessedAt, mode: TIME_DISPLAY_MODES.Relative },
         },
       ]),
     )
@@ -1068,7 +1071,8 @@ it("formats explicit display facts without guessing monetary or time units from 
     {
       id: "old-expiry",
       label: "keyManagement:keyDetails.expireTime",
-      value: new Date(86400000).toLocaleDateString(),
+      value: formatLocaleDateTime(new Date(86400000)),
+      timestamp: { value: 86400000, mode: TIME_DISPLAY_MODES.Absolute },
     },
     {
       id: "no-expiry",

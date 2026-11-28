@@ -19,6 +19,7 @@ import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/re
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { buildAccountCredentialBadges } from "./accountCredentialBadges"
 import type { AccountKeyResourceCardAdapter } from "./accountKeyResourceCardAdapter"
@@ -194,8 +195,16 @@ const nativeDetailFacts = (
           fact.timestampMs === ACCOUNT_KEY_EXPIRY_STATES.Never
             ? t("keyManagement:keyDetails.neverExpires")
             : date && Number.isFinite(date.getTime())
-              ? date.toLocaleDateString()
+              ? formatLocaleDateTime(date)
               : t("common:labels.notAvailable"),
+        ...(date && Number.isFinite(date.getTime()) && date.getTime() > 0
+          ? {
+              timestamp: {
+                value: date.getTime(),
+                mode: TIME_DISPLAY_MODES.Absolute,
+              },
+            }
+          : {}),
       })
     } else if (fact.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Attribution) {
       details.push({
@@ -217,6 +226,10 @@ const nativeDetailFacts = (
       details.push({
         id: fact.fieldId,
         label: t("keyManagement:keyDetails.lastUsedTime"),
+        timestamp: {
+          value: fact.timestampMs,
+          mode: TIME_DISPLAY_MODES.Relative,
+        },
         value: formatLocaleDateTime(
           new Date(fact.timestampMs),
           t("common:labels.notAvailable"),
@@ -254,6 +267,10 @@ const nativeDetailFacts = (
     details.push({
       id: "createdAt",
       label: t("keyManagement:keyDetails.createTime"),
+      timestamp: {
+        value: facts.runtimeKey.createdAt,
+        mode: TIME_DISPLAY_MODES.Auto,
+      },
       value: formatLocaleDateTime(
         new Date(facts.runtimeKey.createdAt),
         t("common:labels.notAvailable"),

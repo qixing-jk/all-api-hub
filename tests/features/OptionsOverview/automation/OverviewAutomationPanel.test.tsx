@@ -311,6 +311,7 @@ describe("OverviewAutomationPanel", () => {
 
   it("exposes the collapsed status and summary on the row trigger", () => {
     const item = createAutoCheckinItem()
+    item.summaryRows[0]!.value = new Date(Date.now() - 300_000).toISOString()
     renderPanel(item)
 
     expect(
@@ -318,9 +319,7 @@ describe("OverviewAutomationPanel", () => {
         name: /^optionsOverview:automation\.items\.autoCheckin\.label/,
       }),
     ).toHaveAccessibleName(
-      `optionsOverview:automation.items.autoCheckin.label, optionsOverview:automation.status.partial, optionsOverview:autoCheckin.lastRun: ${new Date(
-        item.autoCheckinPanel!.lastRunAt!,
-      ).toLocaleString()}`,
+      "optionsOverview:automation.items.autoCheckin.label, optionsOverview:automation.status.partial, optionsOverview:autoCheckin.lastRun: 5 minutes ago",
     )
   })
 

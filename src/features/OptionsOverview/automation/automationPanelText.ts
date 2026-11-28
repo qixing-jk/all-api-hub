@@ -10,6 +10,12 @@ import {
   OPTIONS_OVERVIEW_AUTOMATION_SUMMARY_VALUE_TYPES as SUMMARY_VALUE_TYPES,
 } from "~/features/OptionsOverview/ids"
 import type { OptionsOverviewAutomationItem } from "~/features/OptionsOverview/types"
+import {
+  getTimeDisplay,
+  TIME_DISPLAY_MODES,
+  type TimeDisplayMode,
+} from "~/utils/core/timeDisplay"
+import i18n from "~/utils/i18n/core"
 
 type AutomationItemId = OptionsOverviewAutomationItem["id"]
 type AutomationSummaryRowId =
@@ -239,10 +245,25 @@ export function formatSummaryValue(
   }
 
   if (row.valueType === SUMMARY_VALUE_TYPES.datetime) {
-    return new Date(row.value).toLocaleString()
+    return (
+      getTimeDisplay(row.value, {
+        mode: getAutomationTimeDisplayMode(row.id),
+        locale: i18n.language,
+      })?.text ?? getAutomationSummaryFallback(itemId, row.id, t)
+    )
   }
 
   return row.value
+}
+
+/** Last-run/check times express freshness; scheduled runs must keep an exact date. */
+export function getAutomationTimeDisplayMode(
+  rowId: AutomationSummaryRowId,
+): TimeDisplayMode {
+  return rowId === SUMMARY_ROW_IDS.lastRun ||
+    rowId === SUMMARY_ROW_IDS.lastChecked
+    ? TIME_DISPLAY_MODES.Relative
+    : TIME_DISPLAY_MODES.Absolute
 }
 
 /**
@@ -289,7 +310,7 @@ export function getAutomationItemSummaryLine(
 /**
  * Resolves empty-state fallbacks for automation summary rows.
  */
-function getAutomationSummaryFallback(
+export function getAutomationSummaryFallback(
   itemId: AutomationItemId,
   rowId: AutomationSummaryRowId,
   t: TFunction,

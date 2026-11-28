@@ -3,6 +3,7 @@ import type { TFunction } from "i18next"
 import { Info } from "lucide-react"
 import { useMemo, type ReactNode } from "react"
 
+import { DateTime } from "~/components/DateTime"
 import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
 import { FinancialMetricLabel } from "~/components/FinancialMetricLabel"
 import Tooltip from "~/components/Tooltip"
@@ -28,13 +29,13 @@ import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
 import { formatBalanceWindow } from "~/utils/core/balancePresentation"
 import { getTodayMetricPresentation } from "~/utils/core/formatters"
 import { formatAssetAmount } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { getHealthStatusDisplay } from "~/utils/healthStatus"
 
 import type {
   DedupeAccountsDialogGroup,
   DedupeAccountsKeepChangeInput,
 } from "./types"
-import { formatTimestamp } from "./utils"
 
 type AccountCardGroup = Pick<
   DedupeAccountsDialogGroup,
@@ -102,7 +103,6 @@ export function DedupeAccountCard({
     { ...displayData, disabled: false },
   ])
 
-  const resolveTimestamp = (timestamp?: number) => formatTimestamp(timestamp, t)
   const renderUnavailableTodayMetric = (requiresRefresh: boolean) => {
     const helpLabel = t(
       requiresRefresh
@@ -270,7 +270,11 @@ export function DedupeAccountCard({
                 {t("ui:dialog.dedupeAccounts.details.lastSync")}
               </dt>
               <dd className="text-secondary-foreground">
-                {resolveTimestamp(account.last_sync_time)}
+                <DateTime
+                  value={account.last_sync_time}
+                  mode={TIME_DISPLAY_MODES.Relative}
+                  fallback={t("common:labels.notAvailable")}
+                />
               </dd>
             </div>
 
@@ -279,7 +283,11 @@ export function DedupeAccountCard({
                 {t("ui:dialog.dedupeAccounts.details.updatedAt")}
               </dt>
               <dd className="text-secondary-foreground">
-                {resolveTimestamp(account.updated_at)}
+                <DateTime
+                  value={account.updated_at}
+                  mode={TIME_DISPLAY_MODES.Auto}
+                  fallback={t("common:labels.notAvailable")}
+                />
               </dd>
             </div>
 
@@ -288,7 +296,11 @@ export function DedupeAccountCard({
                 {t("ui:dialog.dedupeAccounts.details.createdAt")}
               </dt>
               <dd className="text-secondary-foreground">
-                {resolveTimestamp(account.created_at)}
+                <DateTime
+                  value={account.created_at}
+                  mode={TIME_DISPLAY_MODES.Auto}
+                  fallback={t("common:labels.notAvailable")}
+                />
               </dd>
             </div>
 

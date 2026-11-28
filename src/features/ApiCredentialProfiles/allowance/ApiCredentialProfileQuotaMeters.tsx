@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Progress } from "~/components/ui"
 import {
   API_CREDENTIAL_ALLOWANCE_LEVEL_CLASSES,
@@ -16,7 +17,7 @@ import { useAllowanceClock } from "~/features/ApiCredentialProfiles/allowance/us
 import { cn } from "~/lib/utils"
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import type { ApiCredentialTelemetryQuotaWindowFact } from "~/types/apiCredentialProfiles"
-import { formatLocaleDateTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 type ApiCredentialProfileQuotaMetersProps = {
   windows: ApiCredentialTelemetryQuotaWindowFact[]
@@ -112,25 +113,26 @@ export function ApiCredentialProfileQuotaMeters({
                 </span>
               )}
               {countdown ? (
-                <span
+                <DateTime
+                  value={
+                    window.resetTime === undefined
+                      ? undefined
+                      : new Date(window.resetTime)
+                  }
+                  mode={TIME_DISPLAY_MODES.Absolute}
                   className="shrink-0 tabular-nums"
-                  title={formatLocaleDateTime(
-                    window.resetTime,
-                    t("common:labels.notAvailable"),
-                  )}
                 >
-                  {formatAllowanceCountdown(t, countdown)}
-                </span>
+                  {() => formatAllowanceCountdown(t, countdown)}
+                </DateTime>
               ) : null}
             </div>
             {window.status === OBSERVATION_STATUSES.Stale &&
               window.observedAt !== undefined && (
-                <time
+                <DateTime
+                  value={new Date(window.observedAt)}
+                  mode={TIME_DISPLAY_MODES.Relative}
                   className="mt-1 block text-xs text-muted-foreground"
-                  dateTime={new Date(window.observedAt).toISOString()}
-                >
-                  {formatLocaleDateTime(window.observedAt)}
-                </time>
+                />
               )}
             {(["limit", "used", "remaining", "remainingPercent"] as const).map(
               (field) => {
@@ -163,9 +165,10 @@ export function ApiCredentialProfileQuotaMeters({
                     className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground"
                   >
                     <span className="text-warning-text">{label}</span>
-                    <time dateTime={new Date(amount.observedAt).toISOString()}>
-                      {formatLocaleDateTime(amount.observedAt)}
-                    </time>
+                    <DateTime
+                      value={new Date(amount.observedAt)}
+                      mode={TIME_DISPLAY_MODES.Relative}
+                    />
                   </div>
                 )
               },

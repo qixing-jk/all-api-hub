@@ -2,7 +2,6 @@ import type { TFunction } from "i18next"
 
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import type { SiteAccount } from "~/types"
-import { formatLocaleDateTime } from "~/utils/core/formatters"
 
 import type { DedupeAccountsDialogGroup } from "./types"
 
@@ -14,16 +13,6 @@ export function buildDedupeAccountLabelMap(
   accounts: readonly SiteAccount[],
 ): Map<string, string> {
   return buildAccountDisplayNameMap(accounts)
-}
-
-/**
- * Best-effort timestamp formatter that accepts both seconds and milliseconds.
- */
-export function formatTimestamp(
-  timestamp: number | undefined,
-  t: TFunction,
-): string {
-  return formatLocaleDateTime(timestamp, t("common:labels.notAvailable"))
 }
 
 /** Formats the identity shared by accounts in one duplicate group. */

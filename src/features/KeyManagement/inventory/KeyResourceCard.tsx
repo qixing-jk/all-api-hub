@@ -2,6 +2,7 @@ import { Info } from "lucide-react"
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import {
   Badge,
@@ -368,7 +369,16 @@ export function KeyResourceFactList({
             <KeyBudgetDetails budget={fact.budget} compact={compact} />
           ) : (
             <span className="min-w-0 text-xs font-medium break-words text-foreground sm:text-sm">
-              {fact.value}
+              {fact.timestamp ? (
+                <DateTime
+                  value={new Date(fact.timestamp.value)}
+                  mode={fact.timestamp.mode}
+                  fallback={fact.value}
+                  label={fact.label}
+                />
+              ) : (
+                fact.value
+              )}
             </span>
           )}
         </div>

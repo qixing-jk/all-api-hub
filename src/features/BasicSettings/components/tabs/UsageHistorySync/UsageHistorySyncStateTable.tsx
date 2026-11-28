@@ -11,6 +11,7 @@ import type { TFunction } from "i18next"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Badge, Button, Checkbox } from "~/components/ui"
 import {
   Table,
@@ -24,6 +25,7 @@ import { Z_INDEX } from "~/constants/designTokens"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { cn } from "~/lib/utils"
 import { USAGE_HISTORY_SYNC_STATES } from "~/types/usageHistory"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import UsageHistorySyncRowActions from "./UsageHistorySyncRowActions"
 
@@ -35,7 +37,6 @@ export type UsageHistoryAccountRow = {
   accountName: string
   state?: UsageHistorySyncState
   lastSyncAtMs: number | null
-  lastSyncAtLabel: string
   lastError?: string
   lastWarning?: string
 }
@@ -165,9 +166,15 @@ export default function UsageHistorySyncStateTable({
         accessorFn: (row) => row.lastSyncAtMs ?? 0,
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
           <div className="text-xs text-muted-foreground">
-            {row.original.state === undefined
-              ? "—"
-              : row.original.lastSyncAtLabel}
+            {row.original.state === undefined ? (
+              "—"
+            ) : (
+              <DateTime
+                value={row.original.lastSyncAtMs}
+                mode={TIME_DISPLAY_MODES.Relative}
+                fallback={t("usageAnalytics:status.never")}
+              />
+            )}
           </div>
         ),
       },

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
 import { getSiteDayReadings } from "~/services/accounts/metrics/accountTodayStats"
@@ -11,6 +12,7 @@ import {
 import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
 import type { DisplaySiteData } from "~/types"
 import { formatCurrencyDisplayAmount } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { ObservationWindow } from "./ObservationWindow"
 
@@ -85,11 +87,10 @@ export function ProviderDayUsageSummary({
           {usage.reportedDay ? (
             <span>{usage.reportedDay}</span>
           ) : observedAt !== undefined ? (
-            <span>
-              {new Date(observedAt).toLocaleString(
-                i18n.language === "cimode" ? "en" : i18n.language,
-              )}
-            </span>
+            <DateTime
+              value={new Date(observedAt)}
+              mode={TIME_DISPLAY_MODES.Relative}
+            />
           ) : null}
           {usage.cost?.window && (
             <ObservationWindow window={usage.cost.window} />

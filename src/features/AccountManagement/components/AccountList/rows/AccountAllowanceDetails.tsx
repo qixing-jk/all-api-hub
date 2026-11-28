@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Progress } from "~/components/ui"
 import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
 import {
@@ -28,6 +29,7 @@ import {
   formatBudgetRules,
   getBudgetMetricLabel,
 } from "~/utils/core/budgetPresentation"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
 
@@ -180,13 +182,12 @@ export function AccountAllowanceDetails({
             ))}
             {isKnownOrStaleObservation(updated) && (
               <dd className="text-xs text-muted-foreground">
-                <time dateTime={new Date(updated.observedAt).toISOString()}>
-                  {t("common:time.updatedAt", {
-                    time: new Date(updated.observedAt).toLocaleString(
-                      i18n.language,
-                    ),
-                  })}
-                </time>
+                <DateTime
+                  value={new Date(updated.observedAt)}
+                  mode={TIME_DISPLAY_MODES.Relative}
+                >
+                  {(time) => t("common:time.updatedAt", { time })}
+                </DateTime>
               </dd>
             )}
             <dd>

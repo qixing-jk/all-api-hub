@@ -12,6 +12,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DATE_TIME_DISCLOSURES, DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import { Button } from "~/components/ui"
 import { CURRENCIES } from "~/constants/money"
@@ -51,6 +52,7 @@ import {
   formatAssetAmount,
   formatBalanceAmount,
 } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { AccountAllowanceDetails } from "./AccountAllowanceDetails"
 import { AllowanceDetailsPopover } from "./AllowanceDetailsPopover"
@@ -398,10 +400,17 @@ export function FinancialBalanceDisplay({
           {entry.status && <span>{entry.status}</span>}
           {entry.description && <span>{entry.description}</span>}
           {entry.observedAt !== undefined && (
-            <time dateTime={new Date(entry.observedAt).toISOString()}>
-              {t("financial.observedAt")}:{" "}
-              {new Date(entry.observedAt).toLocaleString(i18n.language)}
-            </time>
+            <DateTime
+              value={new Date(entry.observedAt)}
+              mode={TIME_DISPLAY_MODES.Relative}
+              disclosure={DATE_TIME_DISCLOSURES.Inline}
+            >
+              {(time) => (
+                <>
+                  {t("financial.observedAt")}: {time}
+                </>
+              )}
+            </DateTime>
           )}
         </div>
       ))}

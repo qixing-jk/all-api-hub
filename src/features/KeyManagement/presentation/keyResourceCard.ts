@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import type { Badge } from "~/components/ui/badge"
 import type { BudgetConstraint } from "~/services/amounts/budgets"
 import type { InventorySecretAvailability } from "~/services/apiAdapters/contracts/inventorySecret"
+import type { TimeDisplayMode } from "~/utils/core/timeDisplay"
 
 export const KEY_RESOURCE_CARD_STATUSES = {
   Active: "active",
@@ -14,6 +15,8 @@ export type KeyResourceFact = {
   id: string
   label: string
   value: string
+  /** Typed milliseconds or ISO date; the UI owns the live clock and disclosure. */
+  timestamp?: { value: number | string; mode: TimeDisplayMode }
   /** Full typed budget for aligned metrics; value remains the exact fallback. */
   budget?: BudgetConstraint
 }

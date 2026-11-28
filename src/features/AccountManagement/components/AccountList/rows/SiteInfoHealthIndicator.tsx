@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { DATE_TIME_DISCLOSURES, DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import { IconButton, WorkflowTransitionButton } from "~/components/ui"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
@@ -17,8 +18,8 @@ import {
   type DisplaySiteData,
 } from "~/types"
 import { getErrorMessage } from "~/utils/core/error"
-import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { createLogger } from "~/utils/core/logger"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import {
   getHealthStatusDisplay,
   getStatusIndicatorColor,
@@ -125,10 +126,12 @@ export function SiteInfoHealthIndicator({
           )}
           <p>
             {t("list.site.lastSync")}:{" "}
-            {formatLocaleDateTime(
-              site.last_sync_time,
-              t("list.site.notAvailable"),
-            )}
+            <DateTime
+              value={site.last_sync_time}
+              mode={TIME_DISPLAY_MODES.Relative}
+              disclosure={DATE_TIME_DISCLOSURES.Inline}
+              fallback={t("list.site.notAvailable")}
+            />
           </p>
           {canOpenProtectionBypassHistory && (
             <ProtectionBypassHistoryLink

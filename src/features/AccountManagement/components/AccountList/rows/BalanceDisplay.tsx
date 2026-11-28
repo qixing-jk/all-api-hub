@@ -2,6 +2,7 @@ import { History } from "lucide-react"
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
   FinancialMetricIcon,
   type FinancialMetricKind,
@@ -39,7 +40,6 @@ import { ACCOUNT_SUBSCRIPTION_STATUSES as subscriptionStatuses } from "~/types"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
 import { TODAY_INCOME_ESTIMATE_STATUS } from "~/types/dailyBalanceHistory"
-import { formatLocalDayKey } from "~/utils/core/dayKey"
 import {
   getCurrencySymbol,
   getTodayMetricPresentation,
@@ -51,6 +51,7 @@ import {
   getDisplayMoneyValue,
   MONEY_DECIMAL_PLACES,
 } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { AccountConsumptionDetails } from "./AccountConsumptionDetails"
 import { FinancialBalanceDisplay } from "./FinancialBalanceDisplay"
@@ -663,16 +664,10 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
                   )}
                   {siteDayReading?.lastKnown &&
                     siteDayReading.observedAt !== undefined && (
-                      <time
-                        dateTime={new Date(
-                          siteDayReading.observedAt,
-                        ).toISOString()}
-                        title={new Date(
-                          siteDayReading.observedAt,
-                        ).toLocaleString()}
-                      >
-                        {formatLocalDayKey(new Date(siteDayReading.observedAt))}
-                      </time>
+                      <DateTime
+                        value={new Date(siteDayReading.observedAt)}
+                        mode={TIME_DISPLAY_MODES.Relative}
+                      />
                     )}
                   {showTodayCashflow && displayDayCost && (
                     <span className="text-cashflow-expense">

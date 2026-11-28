@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 
 import AccountLinkButton from "~/components/AccountLinkButton"
+import { DateTime } from "~/components/DateTime"
 import { TableCell, TableRow } from "~/components/ui"
 import { Z_INDEX } from "~/constants/designTokens"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
@@ -8,7 +9,6 @@ import CheckinAwards from "~/features/AutoCheckin/results/CheckinAwards"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import ResultsTableRowActions from "~/features/AutoCheckin/results/ResultsTableRowActions"
 import ResultStatusBadge from "~/features/AutoCheckin/results/ResultStatusBadge"
-import { formatTimestamp } from "~/features/AutoCheckin/table/tableUtils"
 import {
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
   getAutoCheckinResultMessage,
@@ -135,7 +135,7 @@ export default function ResultsTableRow({
         </div>
       </TableCell>
       <TableCell className="px-6 py-density-3 text-sm whitespace-nowrap text-muted-foreground">
-        {formatTimestamp(result.timestamp)}
+        <DateTime value={result.timestamp} fallback="-" />
       </TableCell>
       <TableCell
         className={cn(

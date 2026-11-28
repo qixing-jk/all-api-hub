@@ -1,5 +1,7 @@
+import { within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import { ApiCredentialProfileQuotaMeters } from "~/features/ApiCredentialProfiles/allowance/ApiCredentialProfileQuotaMeters"
@@ -25,6 +27,46 @@ import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render, screen } from "~~/tests/test-utils/render"
 
 describe("credential financial details", () => {
+  it.each([
+    { hour: 17, text: "Resets in 2h 30m", exact: "11/28/2026, 5:00:00 PM" },
+    { hour: 14, text: "Waiting for reset", exact: "11/28/2026, 2:00:00 PM" },
+  ])(
+    "discloses the exact boundary of '$text' by keyboard and click",
+    async ({ hour, text, exact }) => {
+      vi.useFakeTimers({ toFake: ["Date"] })
+      vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const user = userEvent.setup()
+      const i18n = await createResourceTestI18n({
+        en: { apiCredentialProfiles: en },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ApiCredentialProfileQuotaMeters
+            windows={[
+              {
+                type: "weekly",
+                unit: { kind: "percent" },
+                remainingPercent: 50,
+                resetTime: new Date(2026, 10, 28, hour).getTime(),
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const countdown = screen.getByText(text)
+      await user.tab()
+      expect(countdown).toHaveFocus()
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(exact)
+      await user.keyboard("{Escape}")
+      await user.click(countdown)
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(exact)
+      expect(countdown).toHaveTextContent(text)
+    },
+  )
   it("keeps retained quota operands distinct from fresh capacity and their own clocks", async () => {
     const i18n = await createResourceTestI18n({
       en: { apiCredentialProfiles: en },
@@ -132,13 +174,15 @@ describe("credential financial details", () => {
         />
       </I18nextProvider>,
     )
-    expect(await screen.findByText("Last known")).toBeVisible()
+    const retainedNotice = (await screen.findByText("Last known"))
+      .parentElement!
+    expect(within(retainedNotice).getByRole("time")).toHaveAttribute(
+      "datetime",
+      "1970-01-01T00:00:01.000Z",
+    )
     expect(
-      document.querySelector('time[datetime="1970-01-01T00:00:01.000Z"]'),
-    ).toBeVisible()
-    expect(
-      document.querySelector('time[datetime="1970-01-01T00:00:02.000Z"]'),
-    ).toBeNull()
+      within(screen.getByText("Last refresh")).getByRole("time"),
+    ).toHaveAttribute("datetime", "1970-01-01T00:00:02.000Z")
   })
   it("formats spending from its original decimal string", async () => {
     const i18n = await createResourceTestI18n({
