@@ -47,8 +47,10 @@ import modelListZh from "~/locales/zh-CN/modelList.json"
 import { createManagedUpstreamResourceRef } from "~/types/managedUpstreamResource"
 
 import {
+  AlertAlignmentExamples,
   FeedbackPresentation,
   InlineFeedbackExamples,
+  NoticeAlignmentExamples,
 } from "./FeedbackPresentation"
 
 import "~/styles/style.css"
@@ -74,6 +76,8 @@ function Fixtures() {
       <h1 className="text-xl">Shared controls</h1>
       <FeedbackPresentation />
       <InlineFeedbackExamples />
+      <NoticeAlignmentExamples />
+      <AlertAlignmentExamples />
       <Button onClick={() => setRulesOpen(true)}>Edit channel rules</Button>
       <ChannelFilterDialog
         channel={fixtureChannel}
