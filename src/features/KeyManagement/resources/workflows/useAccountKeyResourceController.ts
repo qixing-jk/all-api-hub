@@ -32,6 +32,7 @@ import { useAccountKeyResourceInventoryWorkflow } from "~/features/KeyManagement
 import { useAccountKeyResourceRequestLifecycle } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRequestLifecycle"
 import { useAccountKeyResourceRouteCoordinator } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRouteCoordinator"
 import { useAccountKeyResourceRouteState } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRouteState"
+import toast from "~/lib/notify"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import { openAccountKeyResourceSession } from "~/services/accounts/keys/openAccountKeyResourceSession"
 import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -49,6 +50,7 @@ import {
   type ProductAnalyticsSiteType,
 } from "~/services/productAnalytics/contracts"
 import type { DisplaySiteData } from "~/types"
+import { registerOptionsNavigationProtection } from "~/utils/navigation/optionsNavigationProtection"
 
 export type { AccountKeyResourceRouteTransition } from "~/features/KeyManagement/resources/workflows/accountKeyResourceControllerTypes"
 
@@ -139,6 +141,27 @@ export function useAccountKeyResourceController({
     isFreshReadRequiredForBoundary,
   } = useAccountKeyResourceRequestLifecycle()
   const { t } = useTranslation()
+  const canLeaveWorkflow = useCallback(() => {
+    // Both owners update synchronously: submission completion cannot leave a
+    // gap before the secret dialog's React commit, and stale requests do not lock navigation.
+    if (createdSecretRef.current !== null) {
+      toast.warning(t("keyManagement:oneTimeKey.title"), {
+        id: "native-key-navigation",
+      })
+      return false
+    }
+    if (requests.hasPendingMutation()) {
+      toast.warning(t("common:status.processing"), {
+        id: "native-key-navigation",
+      })
+      return false
+    }
+    return true
+  }, [createdSecretRef, requests, t])
+  useEffect(
+    () => registerOptionsNavigationProtection(canLeaveWorkflow),
+    [canLeaveWorkflow],
+  )
   const [detail, setDetail] = useState<DetailState>(null)
   const [isDetailLoading, setIsDetailLoading] = useState(false)
   const [detailFailure, setDetailFailure] = useState<ResourceFailure | null>(
@@ -486,7 +509,9 @@ export function useAccountKeyResourceController({
     retryFailed,
     openDetail,
     closeDetail,
-    selectScope,
+    selectScope: (scopeKey: string) =>
+      canLeaveWorkflow() && selectScope(scopeKey),
+    canLeaveWorkflow,
     openCreate: () => openEditor(editorModes.Create),
     openEdit: (
       ref: AccountKeyResourceRef,

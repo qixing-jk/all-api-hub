@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { useState } from "react"
+import { StrictMode, useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -12,6 +12,7 @@ import {
 import { AccountKeyResourceEditorDialog } from "~/features/KeyManagement/resources/AccountKeyResourceEditorDialog"
 import { isAccountKeyResourceRouteTransitionAcknowledged } from "~/features/KeyManagement/resources/workflows/accountKeyResourceWorkflowSupport"
 import { useAccountKeyResourceController } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceController"
+import { useKeyManagementRouteCoordinator } from "~/features/KeyManagement/workspace/useKeyManagementRouteCoordinator"
 import { NATIVE_RESOURCE_EDITOR_LOADING_REVEALS } from "~/features/ResourceEditor/opening/nativeResourceEditorOpeningState"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import {
@@ -33,6 +34,7 @@ import {
   PRODUCT_ANALYTICS_MODE_IDS,
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
+import { canLeaveOptionsWorkflow } from "~/utils/navigation/optionsNavigationProtection"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { render, screen } from "~~/tests/test-utils/render"
@@ -126,6 +128,207 @@ const mockNativeResourceSession = (open: ReturnType<typeof vi.fn>) => {
 }
 
 describe("useAccountKeyResourceController", () => {
+  it("does not clear an association route before a pending native submission completes", async () => {
+    const submitted = deferred<any>()
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const editor = {
+      fields: [],
+      initialValues: {},
+      validate: () => ({ valid: true }),
+      resolveDestinationScopeKey: () => scope.scopeKey,
+      submit: vi.fn(() => submitted.promise),
+    }
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: vi.fn().mockResolvedValue(scope),
+        listScopes: vi.fn().mockResolvedValue([scope]),
+        openCollection: vi.fn().mockResolvedValue({
+          list: vi.fn().mockResolvedValue({ items: [] }),
+        }),
+        openCreateEditor: vi.fn().mockResolvedValue(editor),
+      }),
+    )
+    window.history.replaceState(
+      null,
+      "",
+      "/options.html?accountId=account-example&workspace=default&associationId=missing#keys",
+    )
+    const setSearchTerm = vi.fn()
+    const setSelectedAccount = vi.fn()
+    const setAllAccountsFilterAccountIds = vi.fn()
+    const { result } = renderHook(() =>
+      useKeyManagementRouteCoordinator({
+        routeParams: {
+          accountId: "account-example",
+          workspace: "default",
+          associationId: "missing",
+        },
+        credentialProfileLinks: [],
+        inventory: {
+          displayData: [createAccount("account-example")],
+          selectedAccount: "account-example",
+          setSelectedAccount,
+          searchTerm: "",
+          setSearchTerm,
+          setAllAccountsFilterAccountIds,
+        },
+      }),
+    )
+    await waitFor(() =>
+      expect(result.current.nativeKeys.selectedScope).not.toBeNull(),
+    )
+    await act(async () => result.current.nativeKeys.openCreate())
+    let pending!: Promise<unknown>
+    act(() => {
+      pending = result.current.nativeKeys.submitEditor(
+        result.current.nativeKeys.editor!.editorId,
+        {},
+      )
+    })
+    const protectedUrl = window.location.href
+    act(() => result.current.clearAssociationTarget())
+    expect(window.location.href).toBe(protectedUrl)
+    act(() => result.current.handleSearchTermChange("other key"))
+    expect(setSearchTerm).not.toHaveBeenCalled()
+    act(() => result.current.handleSelectedAccountChange("other-account"))
+    act(() => result.current.handleAccountSummaryClick("other-account"))
+    expect(setSelectedAccount).not.toHaveBeenCalled()
+    expect(setAllAccountsFilterAccountIds).not.toHaveBeenCalled()
+    expect(window.location.href).toBe(protectedUrl)
+    await act(async () => {
+      submitted.reject(
+        new AccountKeyResourceError({
+          code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+        }),
+      )
+      await pending
+    })
+    act(() => result.current.clearAssociationTarget())
+    expect(
+      new URL(window.location.href).searchParams.has("associationId"),
+    ).toBe(false)
+    act(() => result.current.handleSelectedAccountChange("other-account"))
+    expect(setSelectedAccount).toHaveBeenCalledWith("other-account")
+    act(() => result.current.handleAccountSummaryClick("other-account"))
+    expect(setAllAccountsFilterAccountIds).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["secret", "no-secret", "failure"])(
+    "protects pending scope/navigation changes and releases after %s completion",
+    async (outcome) => {
+      const submitted = deferred<any>()
+      const facts = createFacts("workspace-default-id", "key-example")
+      const scopes = [
+        {
+          scopeKey: "workspace-default-id",
+          routeKey: "team",
+          displayName: "Team",
+          isDefault: true,
+        },
+        {
+          scopeKey: "workspace-other-id",
+          routeKey: "other",
+          displayName: "Other",
+        },
+      ]
+      const editor = {
+        fields: [],
+        initialValues: {},
+        validate: vi.fn().mockReturnValue({ valid: true }),
+        resolveDestinationScopeKey: () => scopes[0]!.scopeKey,
+        submit: vi.fn(() => submitted.promise),
+      }
+      mockNativeResourceSession(
+        vi.fn().mockResolvedValue({
+          resolveDefaultScope: vi.fn().mockResolvedValue(scopes[0]),
+          listScopes: vi.fn().mockResolvedValue(scopes),
+          openCollection: vi.fn().mockResolvedValue({
+            list: vi.fn().mockResolvedValue({ items: [] }),
+          }),
+          openCreateEditor: vi.fn().mockResolvedValue(editor),
+        }),
+      )
+      const replaceRoute = vi.fn()
+      const onCreated = vi.fn(() => {
+        // The owner protects plaintext before the secret dialog can commit.
+        if (outcome === "secret") expect(canLeaveOptionsWorkflow()).toBe(false)
+      })
+      const { result, unmount } = renderHook(
+        () =>
+          useAccountKeyResourceController({
+            accounts: [createAccount("account-example")],
+            selectedAccount: "account-example",
+            routeParams: { accountId: "account-example", workspace: "team" },
+            replaceRoute,
+            onCreated,
+          }),
+        { wrapper: StrictMode },
+      )
+      await waitFor(() => expect(result.current.selectedScope).not.toBeNull())
+      expect(canLeaveOptionsWorkflow()).toBe(true)
+      await act(async () => result.current.openCreate())
+      const editorId = result.current.editor!.editorId
+      let pending!: Promise<unknown>
+      act(() => {
+        pending = result.current.submitEditor(editorId, {})
+      })
+      expect(canLeaveOptionsWorkflow()).toBe(false)
+      replaceRoute.mockClear()
+      expect(result.current.selectScope(scopes[1]!.scopeKey)).toBe(false)
+      expect(replaceRoute).not.toHaveBeenCalled()
+      act(() => {
+        void result.current.submitEditor(editorId, {})
+      })
+      expect(editor.submit).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        if (outcome === "failure")
+          submitted.reject(
+            new AccountKeyResourceError({
+              code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+            }),
+          )
+        else
+          submitted.resolve({
+            facts,
+            ...(outcome === "secret"
+              ? {
+                  createdSecret: {
+                    correlation: {
+                      kind: correlationKinds.AccountKeyResource,
+                      ref: facts.ref,
+                    },
+                    displayName: "Created key",
+                    secret: "synthetic-key",
+                    secretAvailability: "create-response-only",
+                    credential: {},
+                  },
+                }
+              : {}),
+          })
+        await pending
+      })
+      if (outcome === "secret") {
+        expect(result.current.createdSecret?.secret).toBe("synthetic-key")
+        expect(onCreated).toHaveBeenCalledTimes(1)
+        expect(canLeaveOptionsWorkflow()).toBe(false)
+        act(() => result.current.closeCreatedSecret())
+      }
+      expect(canLeaveOptionsWorkflow()).toBe(true)
+      expect(result.current.selectScope(scopes[1]!.scopeKey)).toBe(true)
+      expect(replaceRoute).toHaveBeenCalledWith({
+        accountId: "account-example",
+        workspace: "other",
+      })
+      unmount()
+      expect(canLeaveOptionsWorkflow()).toBe(true)
+    },
+  )
+
   it.each(["throw", "wrong-action", "editable-fields"])(
     "rejects unsafe immediate-action preparation: %s",
     async (scenario) => {
@@ -5928,6 +6131,7 @@ describe("useAccountKeyResourceController", () => {
     await waitFor(() => expect(editor.submit).toHaveBeenCalledTimes(1))
     rerender({ selectedAccount: "account-two" })
     await waitFor(() => expect(result.current.createdSecret).toBeNull())
+    expect(canLeaveOptionsWorkflow()).toBe(true)
     await act(async () => {
       submitted.resolve({
         facts,
@@ -6134,7 +6338,9 @@ describe("useAccountKeyResourceController", () => {
       editor.submit.mock.calls[0] as unknown as
         [unknown, { signal?: AbortSignal }] | undefined
     )?.[1]?.signal
+    expect(canLeaveOptionsWorkflow()).toBe(false)
     unmount()
+    expect(canLeaveOptionsWorkflow()).toBe(true)
     expect(signal?.aborted).toBe(true)
     await act(async () => submitted.resolve({}))
   })
@@ -6201,7 +6407,9 @@ describe("useAccountKeyResourceController", () => {
     await waitFor(() => expect(second.result.current.isLoading).toBe(false))
     expect(second.result.current.createdSecret).toBeNull()
 
+    expect(canLeaveOptionsWorkflow()).toBe(false)
     first.unmount()
+    expect(canLeaveOptionsWorkflow()).toBe(true)
 
     expect(second.result.current.createdSecret).toBeNull()
   })

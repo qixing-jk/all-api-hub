@@ -52,6 +52,8 @@ Hosted live runners require exactly one saved PM-Plan account matching console o
 
 ## Shared owners
 
+The native key workflow prevents explicit account/scope/association changes and in-page options navigation while a mutation is pending or its secret dialog remains open. This protects accepted creation from ordinary keyboard account selection and settings-search navigation without retaining plaintext across routes. Browser history, page teardown and external identity invalidation retain their existing behavior; no unload interception or persistent secret storage is introduced. Controlled Chromium regressions live in `e2e/pmplanPendingNavigation.spec.ts`; the PR repair checkout retains diagnosis and acceptance under `.scratch/pr-1959/artifacts/acceptance.md`.
+
 Reuse the registered account adapter, canonical allowance/usage models, native key workflow, announcement store and model pricing/presentation. PM-API and PM-Plan share native-page check-in orchestration while retaining protocol/discovery differences. Xiaoen and PM-Plan use the existing Cookie operation owner's browser-specific preparation.
 
 Provider field and section rules live in provider modules behind the existing native key editor dispatcher and shared primitives. `MODEL_GROUP_ACCESS_EVIDENCE_KINDS` owns the four exact discriminants used by catalog producers, schemas and consumers; runtime values and meanings remain unchanged.

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { isDevMenuItemId } from "~/constants/devOptionsMenuIds"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { isDevUnlocked } from "~/utils/core/devMode"
+import { canLeaveOptionsWorkflow } from "~/utils/navigation/optionsNavigationProtection"
 import {
   pushWithinOptionsPage,
   replaceWithinOptionsPage,
@@ -116,6 +117,7 @@ export function useHashNavigation() {
     itemId: string,
     params?: Record<string, string | undefined>,
   ) => {
+    if (!canLeaveOptionsWorkflow()) return
     setActiveMenuItem(itemId)
     setRouteParams(
       Object.fromEntries(
