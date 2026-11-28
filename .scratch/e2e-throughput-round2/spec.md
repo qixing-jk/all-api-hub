@@ -2,7 +2,8 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `3cbbd312a1dbe08a25a2efaaa140ec4bd7293395`.
+Tested E2E implementation: `a53a899c18a9bcd10061b3b0d89cfaabad81e1e9`.
+Refreshed iteration baseline: `1b087233ae`, incorporating main `c02925879e`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -16,23 +17,27 @@ comparisons remains available; this request does not ask for another PR yet.
 
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
-account-session and text-size cases, opt-in review screenshots, a two-file
+account-session, needle-settings and text-size cases, opt-in review screenshots, a two-file
 financial suite, eight smoke shards and correct collecting-spec attribution for
-helper-defined tests' duration weights. Assertions, browser/profile isolation,
+helper-defined tests' duration weights. Shared browser fixtures also serve local
+announcement/LDOH responses, and AIMLAPI screenshots use per-test output paths.
+Assertions, browser/profile isolation,
 deadlines, failure screenshots and retry policy remain intact. No production code
-changes. Local repeated financial
-and text-size measurements support the file/scheduling changes; screenshot-only
+changes beyond those merged from main. Local repeated financial,
+needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Latest [E2E run 46161967304](https://github.com/qixing-jk/all-api-hub/actions/runs/46161967304)
-passes in **11m44s**, with all 1,012 expected identities accounted for: 1,005
+Latest [E2E run 46166343749](https://github.com/qixing-jk/all-api-hub/actions/runs/46166343749)
+passes in **9m59s**, with all 1,023 expected identities accounted for: 1,016
 passes, seven unchanged skips, zero test retries and zero fixture startup
-retries. Firefox 20, DNR 6, bookmarks 3 and isolated performance 2 also pass.
+retries. Firefox 21, DNR 6, bookmarks 3 and isolated performance 2 also pass.
 The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
 it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
 assertions, then passed 20/20 repeats, the full controls file and final CI.
-Relevant scheduling checks pass 131/131, including the helper-attribution
-regression. Compile, ESLint, Knip and implementation commit/push gates pass.
+Relevant scheduling and fixture checks pass 137/137. New offline public-fixture
+regressions fail before the fix and pass afterwards, including scenario override
+precedence in pages and service workers. Compile, ESLint, Knip and implementation
+commit/push gates pass.
 
 | Hosted revision | Whole workflow | Aggregate executed job time | Default test / fixture retries |
 | --- | --- | --- | --- |
@@ -40,27 +45,30 @@ regression. Compile, ESLint, Knip and implementation commit/push gates pass.
 | Expanded six shards `cac2cd11e2`, run 46153338507 | 14m17s | 71.20 min | 0 / 0 |
 | First eight shards `28e48afb83`, run 46155872835 | 11m20s | 73.67 min | 1 / 0 |
 | Previous clean eight shards `90e3dd6aa2`, run 46157726069 | 11m06s | 78.03 min | 0 / 0 |
-| Account-session scheduling `3cbbd312a1`, run 46161967304 | **11m44s** | **81.95 min** | **0 / 0** |
+| Account-session scheduling `3cbbd312a1`, run 46161967304 | 11m44s | 81.95 min | 0 / 0 |
+| Refreshed baseline `1b087233ae`, run 46165273223 | 11m01s | 80.35 min | 1 / 0 |
+| Needle scheduling/local feeds `a53a899c18`, run 46166343749 | **9m59s** | **70.45 min** | **0 / 0** |
 
-Latest latency is 30.6% lower than merged main, at 2.8% more aggregate runner
-time. The latest isolated change does not demonstrate a whole-workflow gain:
-versus the previous clean eight-shard run, latency rises 38s (+5.7%) and aggregate
-runner time rises 235s (+5.0%). The changed account-session file itself falls
-from 295.82s to 84.08s, consistent with the local matched and repeated runs.
-These are observed hosted runs with different profiles/runners, not controlled
-estimates or billed-minute accounting. Retain the small scheduling improvement
-on that bounded evidence; do not claim that it, screenshots or increased sharding
-reduce whole-CI work in isolation.
+Latest latency is 62s lower than the refreshed baseline (-9.4%), with 594 fewer
+aggregate executed job seconds (-12.3%). Needle-settings span falls 255.10 to
+79.20s, consistent with the local matched experiment. The baseline has one
+animation-test retry, profiles/runners differ, and the candidate adds two actual
+fixture regression cases. These are observed comparisons, not a controlled
+causal estimate or billed-minute accounting. The original merged-main runs have
+fewer cases than the refreshed baseline and remain historical evidence only.
 
 Review recommendation: retain the changes within the tested smoke-workflow
-scope. No production code, timeout or retry-policy change. Historical density
+scope. No task-owned production code, timeout or retry-policy change. Historical density
 loading stalls, Windows launch timeouts and Firefox RDP disconnects remain
-unresolved; this branch fixes the reproduced form-popover wait only. Raw evidence
-is under `artifacts/further/` and `artifacts/next/`; preserve it through review.
+unresolved. The refreshed baseline also has an unreproduced exit-animation
+sampling failure; the candidate's clean pass does not establish its repair.
+This branch fixes the reproduced form-popover wait and feed-isolation gap.
+Raw evidence is under `artifacts/further/`, `artifacts/next/` and
+`artifacts/third/`; preserve it through review.
 No new PR has been requested or opened.
 
-The next requested investigation is in progress below under "Third investigation";
-the latest completed hosted acceptance above still describes `3cbbd312a1`.
+The latest investigation and its complete acceptance are recorded under
+"Third investigation" and "Third investigation acceptance" below.
 
 ## Initial retained changes and acceptance
 
@@ -415,7 +423,7 @@ collecting spec's duration attribution. The original merged-main baseline remain
 the branch comparison; the previous clean eight-shard run is the iteration
 comparison below.
 
-## Latest hosted acceptance
+## Account-session hosted acceptance
 
 [Run 46161967304](https://github.com/qixing-jk/all-api-hub/actions/runs/46161967304)
 passes on `3cbbd312a1`. All eight shard reports match both the fresh actual CLI
@@ -510,7 +518,59 @@ the one screenshot path (`scenario-equivalence.json`). The matching trace-enable
 single-run comparison above remains the measured local speed comparison; do not
 treat the retry-free repetition with a different trace policy as an extra speedup.
 
-Refreshed hosted baseline: run 46165273223, `1b087233ae`. Candidate hosted
-comparison remains pending. Current CLI collects 1,023
-non-build cases including the two new fixture regressions; verify exact identities
-and skips against all eight reports before completion.
+The final committed candidate repeats the original trace-enabled 22-case command
+in 100.06s versus 156.52s, with all cases passing and no test/fixture retries.
+Cumulative case work falls from 313.87 to 266.71s. Needle span is 119.44 to 48.40s;
+AIMLAPI span is 113.10 to 95.92s. This is evidence for the combined retained
+changes locally, not separate causal measurements for each mocked feed.
+
+Refreshed hosted baseline run 46165273223 (`1b087233ae`) finishes in 661s with
+4,821 aggregate executed job seconds. All 1,021 expected IDs appear once, seven
+original skips are retained, and Firefox 21, DNR 6, bookmarks 3 and performance 2
+pass. It is not a clean baseline: `dialogMotion.spec.ts` / "account editor fades in
+and out together with its backdrop" fails with `Missing closed fade: []` then
+passes on retry. No fixture startup retries. The unchanged local case repeats
+20/20 without retries in 79.41s; there is no validated repair. Preserve the hosted
+first-attempt screenshots/error context and retry trace in
+`baseline-motion-failure/`, with `motion-before.json` and its local outputs.
+Priority P2: missing exit-animation samples caused a hosted retry; the underlying
+cause remains unresolved. Close this finding with a reproducible failure and a validated fix that
+preserves the entrance/exit assertions. It is distinct from the retained changes.
+The reviewed failure screenshot shows the account page after the editor has
+closed, so the available evidence does not establish a product close failure.
+
+## Third investigation acceptance
+
+[Candidate run 46166343749](https://github.com/qixing-jk/all-api-hub/actions/runs/46166343749)
+passes on `a53a899c18` in 599s, with 4,227 aggregate executed job seconds. The
+fresh actual CLI and all eight reports match exactly: 1,023 unique identities,
+1,016 passes, the exact seven baseline skips, no missing/extra/duplicate cases,
+no flaky results, and no fixture launch retries. The only inventory additions
+relative to the refreshed baseline are the two new offline fixture regressions.
+Firefox is 21/21, DNR 6/6, bookmarks 3/3 and isolated performance 2/2, all once;
+the performance report confirms one worker. Default shard spans are
+491.4 / 393.7 / 438.6 / 337.5 / 371.1 / 467.6 / 413.0 / 378.3s.
+
+| Outcome | Check | Final result |
+| --- | --- | --- |
+| Overlap six independent needle-settings scenarios while preserving reused-profile guard | Same 22-case local CLI before/after, three repeats and complete hosted run | 156.52 to 100.06s locally; 66/66 repeated pass; hosted needle span 255.10 to 79.20s, work 255.01 to 237.16s. No retained-run test/fixture retries. |
+| Keep incidental announcement and LDOH reads independent of live services | Actual extension fixture offline through page and worker; override with 503; original announcement/shortcut workflows | Red before implementation; 9/9 relevant cases pass; final focused 2/2 and hosted 2/2 pass. |
+| Preserve original scenario behavior and independent screenshots | Parsed statement comparison and repeated logged-in onboarding case | Statements unchanged except scheduling and screenshot path; repeated outputs remain in each test's directory. |
+| Preserve complete coverage after base refresh | Real smoke-only CLI versus all eight reports | 1,023 exact identities, unchanged skip set, no omissions/duplicates. |
+
+The refreshed baseline is 661s / 4,821 job seconds; candidate is 599s / 4,227.
+Frozen duration profiles were generated at 16:02:06.314 and 16:38:42.341 UTC
+respectively. Main's nine extra default cases were present in both runs.
+The baseline's animation retry and different runner speed/packing limit causal
+attribution. In particular the candidate's isolated performance cases are slower
+despite the overall improvement, illustrating runner variation. Keep the small
+changes on the combined local evidence and clean whole-workflow acceptance.
+
+Retain `artifacts/third/{baseline,candidate}/` (eight reports each), both
+`*-audit.json`, `*-{run,jobs}.json`, `*-profile/`, Firefox/performance summaries,
+DNR/bookmarks logs, `current-inventory.json`, local before/after/repeat reports
+and failure evidence through review. Local `audit-hosted.py baseline` and
+`audit-hosted.py candidate` check inventory, skips and both retry types. The
+former explicitly excludes only `extensionRemoteFeeds.spec.ts` from the fresh
+CLI inventory. Raw evidence is ignored; this maintained spec and the existing
+scoped ignore rule remain tracked. Only report text follows the tested head.
