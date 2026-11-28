@@ -3,12 +3,17 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
 import {
+  resolveAccountSiteRouteUrl,
+  SITE_ROUTE_KINDS,
+} from "~/services/accounts/utils/siteRouteResolver"
+import {
   fetchLoxoCheckInStatus,
   performLoxoCheckIn,
 } from "~/services/apiService/sub2api/checkin/loxoCheckIn"
 import { LOXO_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { ApiError } from "~/services/apiTransport/errors"
+import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -17,10 +22,15 @@ import {
 
 import type {
   AutoCheckinProvider,
+  AutoCheckinProviderContext,
   AutoCheckinProviderReadContext,
 } from "./contracts"
+import { clickNativeCheckInPageAction } from "./nativeCheckInPageAction"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS as messages } from "./shared"
-import { withSub2ApiCheckInExecution } from "./sub2apiExecution"
+import {
+  getBoundCheckInPageHandoff,
+  withSub2ApiCheckInExecution,
+} from "./sub2apiExecution"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
@@ -30,6 +40,7 @@ import {
   readUsdAwards,
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -45,12 +56,42 @@ const readStatus = async (
   }
 }
 
-const manualVerification = (account: SiteAccount) => ({
-  status: CHECKIN_RESULT_STATUS.FAILED,
-  reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-  messageKey: messages.nativePageCheckInRequired,
-  messageParams: { checkInUrl: new URL("/check-in", account.site_url).href },
-})
+/** Continue this attempt through the shared preference, native page and reminders. */
+async function continueVerification(
+  account: SiteAccount,
+  context: AutoCheckinProviderContext,
+  request?: ApiServiceRequest,
+) {
+  const checkInUrl = await resolveAccountSiteRouteUrl(
+    {
+      baseUrl: account.site_url,
+      siteType: account.site_type,
+      checkIn: account.checkIn,
+    },
+    SITE_ROUTE_KINDS.CheckIn,
+  )
+  if (!(await resolveVerificationContinuation(account.checkIn)))
+    return {
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: "autoCheckin:skipReasons.manual_verification_required",
+      messageParams: { checkInUrl },
+    }
+  const handoff = getBoundCheckInPageHandoff(request, checkInUrl ?? "")
+  if (handoff) return handoff
+  return clickNativeCheckInPageAction(account, context, {
+    selector: 'button[data-testid="check-in-button"]',
+    requestIdPrefix: "loxo-checkin",
+    waitForVerificationBeforeClick: true,
+    request,
+    readStatus: fetchLoxoCheckInStatus,
+    readAwards: (status) =>
+      readUsdAwards(account, status.todayReward, {
+        operation: LOXO_CHECK_IN_ENDPOINT,
+        field: "today_reward",
+      }),
+  })
+}
 
 export const loxoProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
@@ -65,7 +106,8 @@ export const loxoProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
     )
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
     const site = account as SiteAccount
-    if (status.requiresManualVerification) return manualVerification(site)
+    if (status.requiresManualVerification)
+      return continueVerification(site, context, attempt?.request)
     try {
       if (
         context.beforeRecoveredMutation &&
@@ -96,7 +138,7 @@ export const loxoProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
               messageKey: messages.alreadyCheckedToday,
             }
           case "CHECK_IN_CAPTCHA_REQUIRED":
-            return manualVerification(site)
+            return continueVerification(site, context, attempt?.request)
           case "CHECK_IN_DISABLED":
             return failedSub2ApiCheckIn(
               AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,

@@ -14,6 +14,11 @@ export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
   { kind: TKind }
 >["params"]
 
+/** Process-local guards; never part of a serialized protected-task request. */
+export interface TempContextTaskLocalHooks {
+  beforeNativePageAction?: () => Promise<boolean>
+}
+
 export const TEMP_CONTEXT_TYPES = {
   Window: TEMP_CONTEXT_MODES.Window,
   Tab: TEMP_CONTEXT_MODES.Tab,

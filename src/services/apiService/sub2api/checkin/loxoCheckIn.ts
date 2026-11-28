@@ -42,6 +42,7 @@ export function fetchLoxoCheckInStatus(
         enabled: data.enabled,
         checkedInToday: data.checked_in_today,
         requiresManualVerification: data.captcha_required,
+        todayReward: data.today_reward,
       }
     },
     options,

@@ -5,12 +5,15 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApiResponse } from "~/services/apiTransport/request"
+import { API_TRANSPORT_FETCH_CONTEXT_KINDS } from "~/services/apiTransport/type"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { getCheckInFeedbackStatusRoutes } from "~/services/checkin/autoCheckin/providers/feedbackRoutes"
 import { loxoProvider } from "~/services/checkin/autoCheckin/providers/loxo"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -20,6 +23,10 @@ vi.mock("~/services/apiService/sub2api/auth/authLifecycle", () => ({
 vi.mock("~/services/apiTransport/request", async (original) => ({
   ...(await original<typeof import("~/services/apiTransport/request")>()),
   fetchApiResponse: vi.fn(),
+}))
+vi.mock("~/utils/browser/tempWindowFetch", async (original) => ({
+  ...(await original<typeof import("~/utils/browser/tempWindowFetch")>()),
+  tempWindowTriggerCheckinPageAction: vi.fn(),
 }))
 
 const endpoint = "/api/v1/user/check-in"
@@ -84,6 +91,9 @@ const respond = (data: unknown, reason?: string) =>
 describe("Loxo check-in", () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+      autoCheckin: { continueWhenVerificationRequired: false },
+    } as Awaited<ReturnType<typeof userPreferences.getPreferences>>)
     vi.mocked(executeAuthenticatedSub2ApiRequest).mockImplementation(
       (request, _path, execute) => execute(request),
     )
@@ -266,7 +276,7 @@ describe("Loxo check-in", () => {
     },
   )
 
-  it("leaves the native verification to the user", async () => {
+  it("ends without a page or reminder when verification continuation is disabled", async () => {
     await expect(
       loxoProvider.checkIn(account, {
         ...context,
@@ -277,10 +287,59 @@ describe("Loxo check-in", () => {
       }),
     ).resolves.toMatchObject({
       reasonCode: "manual_verification_required",
-      messageKey: "autoCheckin:providerFallback.nativePageCheckInRequired",
+      messageKey: "autoCheckin:skipReasons.manual_verification_required",
       messageParams: { checkInUrl: "https://loxo.cc/check-in" },
     })
     expect(fetchApiResponse).not.toHaveBeenCalled()
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
+  it("continues the same attempt on the native page when verification assistance is enabled", async () => {
+    const assistedAccount = {
+      ...account,
+      checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+    }
+    respond({ ...status, captcha_required: true })
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
+      success: true,
+      reason: "clicked",
+    })
+    respond({ ...status, checked_in_today: true, today_reward: 0.0938 })
+    const outcome = await executeSelectedCheckIn({
+      account: assistedAccount,
+      globalAutomaticExecutionEnabled: true,
+      context,
+    })
+    expect(outcome).toMatchObject({
+      kind: "executed",
+      result: {
+        status: "success",
+        awards: [
+          {
+            amount: {
+              value: "0.0938",
+              source: { operation: endpoint, inputs: ["today_reward"] },
+            },
+          },
+        ],
+      },
+    })
+    expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        pageUrl: "https://loxo.cc/check-in",
+        expectedUserId: "42",
+        waitForVerificationBeforeClick: true,
+        trigger: expect.objectContaining({
+          selector: 'button[data-testid="check-in-button"]',
+          throttle: { maxAttempts: 1 },
+        }),
+      }),
+    )
+    expect(
+      vi
+        .mocked(fetchApiResponse)
+        .mock.calls.map((call) => call[1].options?.method),
+    ).toEqual(["GET", "GET"])
   })
 
   it.each([
@@ -296,6 +355,269 @@ describe("Loxo check-in", () => {
       expected,
     )
     expect(fetchApiResponse).toHaveBeenCalledOnce()
+  })
+
+  it("reports the shared verification timeout when the inline challenge remains unfinished", async () => {
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
+      success: false,
+      reason: "trigger_failed",
+      trigger: {
+        status: "error",
+        clicked: false,
+        reason: "verificationRequired",
+        detection: {
+          hasTurnstile: true,
+          score: 1,
+          reasons: [],
+          title: "",
+          url: account.site_url,
+        },
+        verification: { status: "required", provider: "turnstile" },
+      },
+    })
+    const result = await loxoProvider.checkIn(
+      {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      {
+        ...context,
+        statusProof: {
+          ...context.statusProof,
+          requiresManualVerification: true,
+        },
+      },
+    )
+    expect(result).toMatchObject({
+      reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.nativePageVerificationRequired",
+    })
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, false])(
+    "uses the global preference unless the account overrides it (%s)",
+    async (override) => {
+      vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+        autoCheckin: { continueWhenVerificationRequired: true },
+      } as Awaited<ReturnType<typeof userPreferences.getPreferences>>)
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
+        success: true,
+        reason: "clicked",
+      })
+      respond({ ...status, checked_in_today: true, today_reward: 0 })
+      const result = await loxoProvider.checkIn(
+        {
+          ...account,
+          checkIn: {
+            ...account.checkIn,
+            continueWhenVerificationRequired: override,
+            nativePagePath: "/custom/daily",
+          },
+        },
+        {
+          ...context,
+          statusProof: {
+            ...context.statusProof,
+            requiresManualVerification: true,
+          },
+        },
+      )
+      expect(result).toMatchObject({
+        status: override === false ? "failed" : "success",
+      })
+      if (override === false) {
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+        expect(result.messageParams).toEqual({
+          checkInUrl: "https://loxo.cc/custom/daily",
+        })
+      } else {
+        expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledWith(
+          expect.objectContaining({ pageUrl: "https://loxo.cc/custom/daily" }),
+        )
+        expect(result.awards?.[0]?.amount).toMatchObject({
+          status: "known",
+          value: "0",
+        })
+      }
+    },
+  )
+
+  it("continues after an explicit CAPTCHA refusal without resubmitting the API claim", async () => {
+    respond(status)
+    respond(null, "CHECK_IN_CAPTCHA_REQUIRED")
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
+      success: true,
+      reason: "clicked",
+    })
+    respond({ ...status, checked_in_today: true })
+    const result = await executeSelectedCheckIn({
+      account: {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      globalAutomaticExecutionEnabled: true,
+      context,
+    })
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+    expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+    expect(
+      vi
+        .mocked(fetchApiResponse)
+        .mock.calls.map((call) => call[1].options?.method),
+    ).toEqual(["GET", "POST", "GET"])
+  })
+
+  it.each([
+    {
+      kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+      tabId: 123,
+      origin: account.site_url,
+    },
+    {
+      kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT,
+      incognito: true,
+    },
+    {
+      kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT,
+      cookieStoreId: "firefox-container-2",
+    },
+  ] as const)(
+    "does not move a bound session to the default native page: %j",
+    async (fetchContext) => {
+      vi.mocked(executeAuthenticatedSub2ApiRequest).mockImplementation(
+        (request, _path, execute) => execute({ ...request, fetchContext }),
+      )
+      respond({ ...status, captcha_required: true })
+      respond({ ...status, captcha_required: true })
+      const result = await executeSelectedCheckIn({
+        account: {
+          ...account,
+          checkIn: {
+            ...account.checkIn,
+            continueWhenVerificationRequired: true,
+          },
+        },
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { reasonCode: "manual_verification_required" },
+      })
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+      expect(
+        vi
+          .mocked(fetchApiResponse)
+          .mock.calls.every((call) => call[1].options?.method === "GET"),
+      ).toBe(true)
+    },
+  )
+
+  it("preserves the admitted browser transport for native status readback", async () => {
+    const fetchContext = {
+      kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT,
+    }
+    vi.mocked(executeAuthenticatedSub2ApiRequest).mockImplementationOnce(
+      (request, _path, execute) =>
+        execute({ ...request, fetchContext, forceTempWindow: true }),
+    )
+    respond({ ...status, captcha_required: true })
+    respond({ ...status, checked_in_today: true })
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
+      success: true,
+      reason: "clicked",
+    })
+    await executeSelectedCheckIn({
+      account: {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      globalAutomaticExecutionEnabled: true,
+      context,
+    })
+    expect(
+      vi.mocked(executeAuthenticatedSub2ApiRequest).mock.calls[1]?.[0],
+    ).toMatchObject({
+      fetchContext,
+      forceTempWindow: true,
+      observer: undefined,
+    })
+  })
+
+  it("cancels before opening a verification page", async () => {
+    const result = await loxoProvider.checkIn(
+      {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      {
+        ...context,
+        statusProof: {
+          ...context.statusProof,
+          requiresManualVerification: true,
+        },
+        beforeRecoveredMutation: async () => false,
+      },
+    )
+    expect(result).toMatchObject({ status: "skipped" })
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+  })
+
+  it("requires a configured page on a deployment without a preset", async () => {
+    const result = await loxoProvider.checkIn(
+      {
+        ...account,
+        site_url: "https://unknown-sub2.invalid",
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      {
+        ...context,
+        statusProof: {
+          ...context.statusProof,
+          requiresManualVerification: true,
+        },
+      },
+    )
+    expect(result).toMatchObject({ reasonCode: "checkin_page_unavailable" })
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
+  it("passes current admission to the native action and honors a revoked attempt", async () => {
+    const guard = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementation(
+      async (_params, hooks) => {
+        expect(await hooks?.beforeNativePageAction?.()).toBe(false)
+        return { success: false, reason: "account_unavailable" }
+      },
+    )
+    const result = await loxoProvider.checkIn(
+      {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      },
+      {
+        ...context,
+        statusProof: {
+          ...context.statusProof,
+          requiresManualVerification: true,
+        },
+        beforeRecoveredMutation: guard,
+      },
+    )
+    expect(result).toMatchObject({
+      status: "skipped",
+      reasonCode: "account_unavailable",
+    })
+    expect(guard).toHaveBeenCalledTimes(2)
+    expect(fetchApiResponse).not.toHaveBeenCalled()
   })
 
   it("leaves ambiguous dispatched claims for readback without replay", async () => {

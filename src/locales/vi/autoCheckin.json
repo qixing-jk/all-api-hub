@@ -215,7 +215,6 @@
     "checkinSuccessful": "Điểm danh thành công",
     "endpointNotSupported": "Trang này không có phương thức điểm danh mà tiện ích dùng được; thường là do \"Loại trang web\" của tài khoản không khớp với trang thực tế.",
     "loginProviderRequired": "Chưa cấu hình đăng nhập. Hãy sửa tài khoản và hoàn tất cấu hình đăng nhập.",
-    "nativePageCheckInRequired": "Mở trang điểm danh, hoàn tất xác minh và điểm danh trên trang web, sau đó làm mới trạng thái tài khoản.",
     "nativePageIdentityMismatch": "Trang điểm danh mở cho site này đang đăng nhập bằng tài khoản khác, không phải tài khoản bạn đang điểm danh. Hãy đăng nhập site này bằng tài khoản đó rồi thử lại: {{checkInUrl}}",
     "nativePageIdentityMissing": "Tiện ích đã mở trang điểm danh của site này nhưng không xác định được tài khoản nào đang đăng nhập. Hãy đăng nhập site này bằng tài khoản bạn đang điểm danh rồi thử lại; nếu vẫn tiếp diễn, hãy phát hiện lại tài khoản trong \"Chỉnh sửa tài khoản\": {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Chưa xác nhận điểm danh thành công. Tiện ích đã bấm nút nhưng không tìm thấy bản ghi hôm nay. Hãy mở trang điểm danh và hoàn tất tại đó nếu vẫn chưa điểm danh: {{checkInUrl}}",

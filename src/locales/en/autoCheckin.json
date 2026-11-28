@@ -219,7 +219,6 @@
     "checkinSuccessful": "Check-in successful",
     "endpointNotSupported": "This site has no check-in method the extension can use, which usually means the account's Site Type does not match the real site.",
     "loginProviderRequired": "Account login not configured. Edit the account to configure login for check-in.",
-    "nativePageCheckInRequired": "Open the check-in page, complete verification and check in on the site, then refresh the account status.",
     "nativePageIdentityMismatch": "The check-in page opened for this site was signed in as a different account, not the account you are checking in. Sign in to this site with that account, then retry: {{checkInUrl}}",
     "nativePageIdentityMissing": "The extension opened this site's check-in page but could not tell which account was signed in. Sign in to this site with the account you are checking in, then retry; if this keeps happening, re-detect the account in its Edit dialog: {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Check-in is not confirmed. The extension clicked check-in, but could not find a record for today. Open the check-in page to check; if you are still not checked in, complete check-in there: {{checkInUrl}}",

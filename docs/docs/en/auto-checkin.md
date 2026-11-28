@@ -120,14 +120,14 @@ Sub2API operators may add their own check-in features. Keep the account type as 
 
 | Situation | What it means for you |
 |-----------|-----------------------|
-| Check-in requires human verification (such as loxo.cc) | The extension detects check-in status and claims directly when verification is not required, displaying the USD balance reward. When verification is required, open the check-in page from the result actions, finish verification and check-in on the site, then refresh or retry in the extension. |
 | Rewards are separate from the account balance (such as ToolCode) | Points and expiring bonus credit are not shown as a balance reward amount. View their details on the site. |
 | A free daily gift and paid draws coexist (such as BizDecipher) | The extension claims the free daily gift only. Draws that spend points or balance are available on the site. If a claim is uncertain, the extension checks the original claim without automatically submitting another. |
 | Daily and extra rewards coexist (such as Hiyo Free) | The extension handles daily check-in only and does not collect consumption-based extra rewards. Uncertain claims are not retried automatically; confirm the result on the site first. |
 | Ordinary and lucky check-in coexist (such as DaiGua) | The extension performs ordinary check-in only, avoiding lucky bets that can reduce your balance. It attempts to obtain Turnstile verification; if that fails, complete check-in manually on the site. |
 | Check-in is gated behind an image captcha (such as NexaVlinks) | The extension opens the site's check-in page and clicks its button, stopping at the captcha it cannot answer. Once you solve it in that page, the extension reads back the status to confirm; if you do not finish inside the wait, it points you at the site to check in manually. |
-| The site requires human verification | Complete check-in on the original site. |
 | Daily check-in pays a cash amount or a blind box (such as 柏API) | The site also distinguishes streak bonuses, attendance rewards, blind-box opening, leaderboard rewards and makeup cards. The extension performs only that day's check-in; claim and open blind boxes on the site, and collect other rewards there. |
+
+Methods that support native-page verification follow the account or global “After verification blocks check-in” setting. Continuing opens the site during the same attempt, waits for verification, and confirms check-in. Ending the attempt sends no extra reminder. Choose the reminder style under Website verification assistance → When verification needs you: follow the active page or use a system notification. Open the reminder and complete verification on the site; the extension continues the attempt and reads back its status. After a timeout, use the result actions to reopen the check-in page.
 
 ### AgentRouter login check-in and account login
 

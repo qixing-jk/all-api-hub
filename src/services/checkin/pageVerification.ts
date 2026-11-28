@@ -288,6 +288,7 @@ function hasActiveWidgetResponse(
 function observeVerification(
   existingWidgets?: ReadonlySet<Element>,
   interaction?: ReturnType<typeof observeTurnstileInteraction>,
+  inlineScope?: Element,
 ): ObservedVerification | undefined {
   const altcha = observeAltcha(existingWidgets)
   if (altcha) return altcha
@@ -357,6 +358,31 @@ function observeVerification(
       }
   }
   const generic = observeGenericVerification()
+  // Explicitly scoped pre-click waits can identify an inline shadow-DOM
+  // Turnstile widget by its native response field beside the claim control.
+  if (inlineScope) {
+    const fields = Array.from(
+      inlineScope.querySelectorAll<HTMLInputElement>(
+        `input[type="hidden"]${TURNSTILE_RESPONSE_FIELD_SELECTOR}`,
+      ),
+    ).filter(
+      (field) =>
+        field.parentElement && isCheckInElementShown(field.parentElement),
+    )
+    if (fields.length === 1) {
+      const field = fields[0]!
+      return {
+        provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
+        isPending: () =>
+          field.isConnected &&
+          !!field.parentElement &&
+          isCheckInElementShown(field.parentElement) &&
+          !field.value.trim(),
+        interactionState: () =>
+          interaction?.read(fields) ?? VERIFICATION_INTERACTION_STATES.Unknown,
+      }
+    }
+  }
   if (generic || !existingWidgets) return generic
 
   const newFields = shownTurnstileDialogFields().filter(
@@ -390,6 +416,7 @@ export function hasPageVerification(): boolean {
 export async function waitForPageVerification(params: {
   requestId?: string
   existingWidgets?: ReadonlySet<Element>
+  inlineScope?: Element
   requestAssist: () => Promise<unknown> | unknown
 }): Promise<PageVerificationResult> {
   const interaction = observeTurnstileInteraction()
@@ -398,7 +425,11 @@ export async function waitForPageVerification(params: {
     const appearanceDeadline = Date.now() + APPEARANCE_WAIT_MS
     let observed: ObservedVerification | undefined
     while (Date.now() <= appearanceDeadline) {
-      observed = observeVerification(params.existingWidgets, interaction)
+      observed = observeVerification(
+        params.existingWidgets,
+        interaction,
+        params.inlineScope,
+      )
       if (observed) break
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
     }

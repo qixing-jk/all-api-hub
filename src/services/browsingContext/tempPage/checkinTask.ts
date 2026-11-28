@@ -13,6 +13,7 @@ import {
   type TempWindowPageAccountIdentity,
 } from "~/types/tempWindowFetch"
 import {
+  PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
   type CheckinPageActionTriggerResult,
 } from "~/types/turnstile"
@@ -25,6 +26,7 @@ import { t } from "~/utils/i18n/core"
 import {
   type AuthorizeTempContextAtAcquire,
   type TaskParams,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { logger, logTempWindow, normalizeOrigin } from "./diagnostics"
 import {
@@ -103,6 +105,7 @@ export async function executeTempWindowCheckinPageAction(
   suppressMinimize: boolean,
   sendResponse: (response?: TempWindowCheckinPageAction) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   const { originUrl, pageUrl, requestId, siteType, expectedUserId, trigger } =
     request
@@ -233,6 +236,58 @@ export async function executeTempWindowCheckinPageAction(
       }
     }
 
+    if (request.waitForVerificationBeforeClick) {
+      const preparation = await sendTabMessageWithRetry(tabId, {
+        action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+        requestId: tempRequestId,
+        trigger,
+        prepareOnly: true,
+        waitForVerificationBeforeClick: true,
+      })
+      if (
+        !preparation?.success ||
+        preparation.verification?.status === PAGE_VERIFICATION_STATUSES.Required
+      ) {
+        sendResponse({
+          success: false,
+          reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
+          ...(preparation?.verification ? { trigger: preparation } : {}),
+          error: preparation?.error,
+          pageUrl: resolvedPageUrl,
+        })
+        return
+      }
+      // The user can switch accounts while answering a reminder. Check again
+      // after that wait and before dispatching the one native claim.
+      const currentIdentity = await resolveTempPageAccountIdentity({
+        tabId,
+        url: resolvedPageUrl,
+        siteType,
+      })
+      if (currentIdentity?.userId !== normalizedExpectedUserId) {
+        sendResponse({
+          success: false,
+          reason: currentIdentity
+            ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
+            : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
+          identity: currentIdentity,
+          expectedUserId: normalizedExpectedUserId,
+          pageUrl: resolvedPageUrl,
+        })
+        return
+      }
+    }
+
+    if (
+      localHooks?.beforeNativePageAction &&
+      !(await localHooks.beforeNativePageAction())
+    ) {
+      sendResponse({
+        success: false,
+        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable,
+      })
+      return
+    }
     const triggerResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentTriggerCheckinPageAction,
       requestId: tempRequestId,

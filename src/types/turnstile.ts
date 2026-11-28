@@ -84,6 +84,7 @@ export const CHECKIN_PAGE_ACTION_REASONS = {
   NoTarget: "noTarget",
   Throttled: "throttled",
   UnexpectedError: "unexpectedError",
+  VerificationRequired: "verificationRequired",
 } as const
 
 export type CheckinPageActionTriggerReason =

@@ -223,7 +223,6 @@
     "checkinSuccessful": "Check-in bem-sucedido",
     "endpointNotSupported": "Este site não tem um método de check-in que a extensão possa usar; normalmente o \"Tipo de site\" da conta não corresponde ao site real.",
     "loginProviderRequired": "Login da conta não configurado. Edite a conta e configure o login.",
-    "nativePageCheckInRequired": "Abra a página de check-in, conclua a verificação e o check-in no site e atualize o status da conta.",
     "nativePageIdentityMismatch": "A página de check-in aberta para este site estava conectada com outra conta, não a que você está registrando. Entre neste site com essa conta e tente novamente: {{checkInUrl}}",
     "nativePageIdentityMissing": "A extensão abriu a página de check-in deste site, mas não conseguiu identificar qual conta estava conectada. Entre neste site com a conta que você está registrando e tente novamente; se continuar, detecte a conta novamente em \"Editar conta\": {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "O check-in ainda não foi confirmado. A extensão clicou no botão, mas não encontrou um registro de hoje. Abra a página e conclua o check-in se ainda estiver pendente: {{checkInUrl}}",

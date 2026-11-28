@@ -27,6 +27,120 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it("prepares completed inline verification without consuming the claim click", async () => {
+    document.body.innerHTML =
+      '<section><button id="checkin">Check in</button><div><input type="hidden" name="cf-turnstile-response" value="completed"></div></section>'
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "inline-prepare",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    expect(claim).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
+  it("still reminds for verification opened by the claim button after preparation", async () => {
+    const claim = vi.fn(() =>
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div class="cf-turnstile"></div>',
+      ),
+    )
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "postclick-after-preparation",
+        waitForVerificationBeforeClick: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(claim).toHaveBeenCalledOnce()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    document.querySelector(".cf-turnstile")!.remove()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ clicked: true }),
+    )
+  })
+  it("does not click when an inline challenge times out", async () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="cf-turnstile"></div>',
+    )
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "inline-timeout",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(140_000)
+    expect(claim).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+      }),
+    )
+  })
+
+  it("reminds for inline verification before dispatching the native claim once", async () => {
+    document.body.innerHTML =
+      '<section><button id="checkin">Check in</button><div><div></div><input type="hidden" name="cf-turnstile-response" value=""></div></section>'
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "inline-verification",
+        waitForVerificationBeforeClick: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(claim).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    document.querySelector<HTMLInputElement>("input")!.value =
+      "native-verification-completed"
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(claim).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ clicked: true }),
+    )
+  })
+
   it("gives the user two minutes to open a delivered reminder", async () => {
     document.querySelector("button")!.addEventListener("click", () => {
       document.body.insertAdjacentHTML(

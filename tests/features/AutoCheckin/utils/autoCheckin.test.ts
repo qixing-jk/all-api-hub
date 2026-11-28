@@ -119,7 +119,6 @@ describe("autoCheckin utils", () => {
       "autoCheckin:providerFallback.nativePageIdentityMissing",
       "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
       "autoCheckin:providerFallback.nativePageVerificationRequired",
-      "autoCheckin:providerFallback.nativePageCheckInRequired",
       "autoCheckin:providerFallback.nativePageTargetNotFound",
       "autoCheckin:providerFallback.nativePageTriggerFailed",
       "autoCheckin:providerFallback.sessionBusy",
@@ -1051,18 +1050,6 @@ describe("autoCheckin utils", () => {
         ).toBe("execution.hints.manualVerificationRequired")
       },
     )
-
-    it("does not advise automatic retries when the native page must complete the claim", () => {
-      expect(
-        resolveAutoCheckinTroubleshootingHintKey({
-          status: CHECKIN_RESULT_STATUS.FAILED,
-          reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-          messageKey: "autoCheckin:providerFallback.nativePageCheckInRequired",
-          message:
-            "Open the check-in page, finish verification and check in there, then refresh status.",
-        }),
-      ).toBeNull()
-    })
 
     it("does not turn a skipped row with that key into a troubleshooting hint", () => {
       expect(

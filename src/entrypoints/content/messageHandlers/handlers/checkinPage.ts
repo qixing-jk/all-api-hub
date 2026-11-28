@@ -1,6 +1,7 @@
 import type { NativeCheckInPageProbe } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
   inspectCheckinPage,
+  resolveCheckinPageActionTarget,
   triggerCheckinPageAction,
   waitForCheckinPageActionTarget,
 } from "~/services/checkin/pageAction"
@@ -8,7 +9,11 @@ import {
   capturePageVerificationWidgets,
   waitForPageVerification,
 } from "~/services/checkin/pageVerification"
+import { detectTurnstileWidget } from "~/services/checkin/turnstile/dom"
 import {
+  CHECKIN_PAGE_ACTION_REASONS,
+  CHECKIN_PAGE_ACTION_STATUSES,
+  PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
   type CheckinPageActionTriggerResult,
   type TurnstilePreTrigger,
@@ -27,6 +32,7 @@ interface TriggerCheckinPageActionRequest {
   requestId?: string
   trigger?: TurnstilePreTrigger
   prepareOnly?: boolean
+  waitForVerificationBeforeClick?: boolean
 }
 
 interface TriggerCheckinPageActionSuccessResponse extends CheckinPageActionTriggerResult {
@@ -63,6 +69,29 @@ export function handleTriggerCheckinPageAction(
       if (request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector) {
         await waitForCheckinPageActionTarget(request.trigger)
       }
+      const assist = createTurnstileUserAssist(request.requestId)
+      if (request.waitForVerificationBeforeClick) {
+        const verification = await waitForPageVerification({
+          requestId: request.requestId,
+          requestAssist: assist.requestAssist,
+          inlineScope: request.trigger
+            ? (resolveCheckinPageActionTarget(request.trigger)?.closest(
+                "section, form, main",
+              ) ?? undefined)
+            : undefined,
+        })
+        if (verification.status === PAGE_VERIFICATION_STATUSES.Required) {
+          sendResponse({
+            success: true,
+            clicked: false,
+            status: CHECKIN_PAGE_ACTION_STATUSES.Error,
+            reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
+            detection: detectTurnstileWidget(),
+            verification,
+          })
+          return
+        }
+      }
       if (request.prepareOnly === true) {
         sendResponse({ success: true, clicked: false })
         return
@@ -84,8 +113,7 @@ export function handleTriggerCheckinPageAction(
         ? await waitForPageVerification({
             requestId: request.requestId,
             existingWidgets,
-            requestAssist: createTurnstileUserAssist(request.requestId)
-              .requestAssist,
+            requestAssist: assist.requestAssist,
           })
         : undefined
       sendResponse({

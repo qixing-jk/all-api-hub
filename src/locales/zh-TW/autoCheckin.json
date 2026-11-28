@@ -215,7 +215,6 @@
     "checkinSuccessful": "簽到成功",
     "endpointNotSupported": "該站點沒有擴充套件可用的簽到方式，通常是帳號的「站點型別」與實際站點不符。",
     "loginProviderRequired": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",
-    "nativePageCheckInRequired": "請開啟簽到頁，在站點完成驗證和簽到，再重新整理帳號狀態。",
     "nativePageIdentityMismatch": "擴充套件開啟該站點的簽到頁面時，頁面上登入的是另一個帳號，不是你要簽到的這個帳號。請先用這個帳號登入該站點，再重試：{{checkInUrl}}",
     "nativePageIdentityMissing": "擴充套件開啟該站點的簽到頁面後，沒能確認頁面上登入的是哪個帳號。請先用這個帳號登入該站點再重試；如果持續出現，請在「編輯帳號」中重新識別該帳號：{{checkInUrl}}",
     "nativePageStatusUnconfirmed": "尚未確認簽到成功。擴充套件已點擊簽到，但查不到今日簽到紀錄。請開啟簽到頁面查看；若仍未簽到，請在頁面上完成簽到：{{checkInUrl}}",

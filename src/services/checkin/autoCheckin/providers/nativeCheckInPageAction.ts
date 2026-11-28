@@ -73,8 +73,12 @@ export async function clickNativeCheckInPageAction<
   protocol: {
     selector: string
     requestIdPrefix: string
+    waitForVerificationBeforeClick?: boolean
     discoverCheckInPage?: boolean
+    /** Preserve the admitted authentication transport during readback. */
+    request?: ApiServiceRequest
     readStatus(request: ApiServiceRequest): Promise<T>
+    readAwards?(status: T): AutoCheckinProviderOutcome["awards"]
   },
 ): Promise<AutoCheckinProviderOutcome> {
   let checkInUrl = await resolveAccountSiteRouteUrl(
@@ -110,7 +114,7 @@ export async function clickNativeCheckInPageAction<
     }
   let action
   try {
-    action = await tempWindowTriggerCheckinPageAction({
+    const params = {
       originUrl: account.site_url,
       pageUrl: checkInUrl,
       ...(protocol.discoverCheckInPage
@@ -126,6 +130,9 @@ export async function clickNativeCheckInPageAction<
       cookieAuthSessionCookie: account.cookieAuth?.sessionCookie,
       siteType: account.site_type,
       expectedUserId,
+      ...(protocol.waitForVerificationBeforeClick
+        ? { waitForVerificationBeforeClick: true }
+        : {}),
       trigger: {
         kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
         selector: protocol.selector,
@@ -134,7 +141,12 @@ export async function clickNativeCheckInPageAction<
       },
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
-    })
+    }
+    action = context.beforeRecoveredMutation
+      ? await tempWindowTriggerCheckinPageAction(params, {
+          beforeNativePageAction: context.beforeRecoveredMutation,
+        })
+      : await tempWindowTriggerCheckinPageAction(params)
   } catch {
     // A lost action response is not permission to click again.
     return {
@@ -152,7 +164,9 @@ export async function clickNativeCheckInPageAction<
     return resolveNativePageFailureResult({ action, checkInUrl })
   const request = bindApiTransportRequest(
     {
-      ...createAccountApiRequestFromStoredAccount(account).request,
+      ...(protocol.request ??
+        createAccountApiRequestFromStoredAccount(account).request),
+      observer: undefined,
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
     },
@@ -171,6 +185,7 @@ export async function clickNativeCheckInPageAction<
           {
             status: CHECKIN_RESULT_STATUS.SUCCESS,
             messageKey: messages.checkinSuccessful,
+            awards: protocol.readAwards?.(observation.observation),
             data: action,
           },
           nativePageConfirmation(observation),

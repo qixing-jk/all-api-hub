@@ -219,7 +219,6 @@
     "checkinSuccessful": "Check-in erfolgreich",
     "endpointNotSupported": "Für diese Website hat die Erweiterung keine nutzbare Check-in-Methode. Meist passt der „Website-Typ“ des Kontos nicht zur tatsächlichen Website.",
     "loginProviderRequired": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
-    "nativePageCheckInRequired": "Öffne die Check-in-Seite, schließe die Verifizierung und den Check-in auf der Website ab und aktualisiere danach den Kontostatus.",
     "nativePageIdentityMismatch": "Die geöffnete Check-in-Seite dieser Website war mit einem anderen Konto angemeldet als dem, das Sie einchecken. Melden Sie sich mit diesem Konto an der Website an und versuchen Sie es erneut: {{checkInUrl}}",
     "nativePageIdentityMissing": "Die Erweiterung hat die Check-in-Seite dieser Website geöffnet, konnte aber nicht erkennen, welches Konto angemeldet ist. Melden Sie sich mit dem Konto, das Sie einchecken, an dieser Website an und versuchen Sie es erneut; passiert das weiterhin, erkennen Sie das Konto im Dialog „Konto bearbeiten“ erneut: {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Der Check-in ist nicht bestätigt. Die Erweiterung hat auf Check-in geklickt, konnte aber keinen heutigen Eintrag finden. Öffnen Sie die Seite und checken Sie dort ein, falls dies noch nicht erfolgt ist: {{checkInUrl}}",

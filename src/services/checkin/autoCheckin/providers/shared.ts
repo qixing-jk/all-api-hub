@@ -39,6 +39,7 @@ import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   type TempWindowCheckinPageAction,
 } from "~/types/tempWindowFetch"
+import { PAGE_VERIFICATION_STATUSES } from "~/types/turnstile"
 
 /** Require account identity and an access token only for token authentication. */
 export function getAccountIdentityCheckinReadiness(account: SiteAccount) {
@@ -94,8 +95,6 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
     "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
   nativePageVerificationRequired:
     "autoCheckin:providerFallback.nativePageVerificationRequired",
-  nativePageCheckInRequired:
-    "autoCheckin:providerFallback.nativePageCheckInRequired",
   unknownError: "autoCheckin:providerFallback.unknownError",
 } as const
 
@@ -479,6 +478,14 @@ export function resolveNativePageFailureResult(params: {
   action: TempWindowCheckinPageAction
   checkInUrl: string
 }): AutoCheckinProviderOutcome {
+  if (
+    params.action.reason ===
+    TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+  )
+    return {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    }
   const identityReasonCode =
     params.action.reason ===
       TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing ||
@@ -493,6 +500,18 @@ export function resolveNativePageFailureResult(params: {
     rawMessage: params.action.error || undefined,
     data: params.action,
   } satisfies Partial<AutoCheckinProviderOutcome>
+
+  if (
+    params.action.trigger?.verification?.status ===
+    PAGE_VERIFICATION_STATUSES.Required
+  ) {
+    return {
+      ...base,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey:
+        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
+    }
+  }
 
   if (
     params.action.reason ===

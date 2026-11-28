@@ -17,6 +17,8 @@ const originalBrowser = (globalThis as any).browser
 type RuntimeMessage = {
   action: string
   requestId?: string
+  prepareOnly?: boolean
+  waitForVerificationBeforeClick?: boolean
 }
 
 function findLastCallIndex<T>(
@@ -161,6 +163,182 @@ describe("tempWindowPool native check-in page action", () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  it("does not claim when admission is revoked during inline verification", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    let prepared = false
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.prepareOnly) {
+        prepared = true
+        return { success: true, clicked: false }
+      }
+      return original(tabId, message)
+    })
+    const { executeTempWindowCheckinPageAction } =
+      await import("~/services/browsingContext/tempPage/checkinTask")
+    const response = vi.fn()
+    const beforeNativePageAction = vi.fn(async () => !prepared)
+    const task = executeTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/check-in",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.SUB2API,
+        requestId: "revoked-during-verification",
+        waitForVerificationBeforeClick: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      true,
+      response,
+      undefined,
+      { beforeNativePageAction },
+    )
+    await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+      timeout: 10_000,
+    })
+    await task
+    expect(beforeNativePageAction).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "account_unavailable",
+        success: false,
+      }),
+    )
+    expect(
+      sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          !message.prepareOnly,
+      ),
+    ).toHaveLength(0)
+  })
+
+  it.each([
+    undefined,
+    { success: false, error: "Verification page closed" },
+    {
+      success: true,
+      status: "error",
+      clicked: false,
+      reason: "verificationRequired",
+      verification: { status: "required", provider: "turnstile" },
+      detection: {
+        hasTurnstile: true,
+        score: 1,
+        reasons: [],
+        title: "",
+        url: null,
+      },
+    },
+  ])(
+    "does not dispatch after failed inline preparation: %j",
+    async (preparation) => {
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) =>
+        message.prepareOnly ? preparation : original(tabId, message),
+      )
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "inline-preparation-failure",
+          waitForVerificationBeforeClick: true,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "trigger_failed", success: false }),
+      )
+      expect(
+        sendMessageMock.mock.calls.filter(
+          ([, message]) =>
+            message.action ===
+              RuntimeActionIds.ContentTriggerCheckinPageAction &&
+            !message.prepareOnly,
+        ),
+      ).toHaveLength(0)
+    },
+  )
+
+  it.each(["target-user", "another-user", null])(
+    "rechecks identity after inline verification (%s)",
+    async (pageUser) => {
+      let identities = 0
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.prepareOnly) return { success: true, clicked: false }
+        if (
+          message.action === RuntimeActionIds.ContentGetUserFromLocalStorage &&
+          ++identities > 1
+        )
+          return {
+            success: true,
+            data: { userId: pageUser, identityVerified: true },
+          }
+        return original(tabId, message)
+      })
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "inline-identity",
+          waitForVerificationBeforeClick: true,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(identities).toBe(2)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: pageUser === "target-user",
+          reason:
+            pageUser === "target-user"
+              ? "clicked"
+              : pageUser
+                ? "identity_mismatch"
+                : "identity_missing",
+        }),
+      )
+      const actions = sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      )
+      expect(actions.filter(([, message]) => message.prepareOnly)).toHaveLength(
+        1,
+      )
+      expect(
+        actions.filter(([, message]) => !message.prepareOnly),
+      ).toHaveLength(pageUser === "target-user" ? 1 : 0)
+    },
+  )
 
   it.each(["target-user", "another-user"])(
     "rechecks identity on the discovered page (%s)",

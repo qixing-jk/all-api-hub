@@ -18,23 +18,44 @@ native `/check-in` page and its `CheckInView-Cwqjyd1j.js` asset confirmed:
 - Rewards are displayed as USD wallet balance. Preserve the returned grant,
   including zero, through the shared awards contract; do not infer it from a
   balance delta.
-- The observed account required CAPTCHA and had not checked in. This PR retains
-  manual completion for that case. It does not automate challenge acquisition.
+- The observed account required CAPTCHA and had not checked in. Verification
+  continuation follows the existing account/global preference and website
+  assistance reminders. The user completes the challenge in the native page.
+- The native asset renders Turnstile before the claim click; Tencent/Aliyun
+  verification is opened by the click. Wait for inline verification before the
+  one native click, recheck identity after the wait, then use shared readback.
+  Preserve `today_reward` as the USD wallet grant after a confirmed native claim.
 
 ## Review outcomes
 
-The original provider put rewards only in transient `data`, supplied the recovery
-URL only as message parameters, and claimed that a verification wait had ended
-although it never waited. Regression tests now cover persistent award fields,
-exact-origin recovery routing with user override precedence, and truthful manual
-instructions with localized troubleshooting hints. Passive reads reuse the shared
-authentication policy. Main's execution wrapper owns admitted recovery; obsolete
-read-context recovery fields were removed during integration.
+The original provider omitted persistent rewards and never used verification
+continuation. The first review added a manual-only message and duplicate docs;
+user review rejected that unnecessary special treatment. Remove the unreleased
+`nativePageCheckInRequired` key and follow the existing preference/reminder flow.
+No migration is needed for this unreleased feature. Main release 4.12.0 was
+merged before the follow-up; shared released contracts remain intact.
 
-Transport failures and unattributed upstream codes are reconciled with status
-readback without a second POST. Provider coverage is 100% statements, branches,
-functions and lines (23 tests). The focused protocol, provider, discovery,
-selection, routes, messages and storage set passed 611 tests across 10 files.
+Reuse `clickNativeCheckInPageAction`, `resolveVerificationContinuation`, the
+Sub2API execution binding guard, and native-page verification/reminder handlers.
+The shared native action gains opt-in inline-verification preparation, a fresh
+identity check before mutation, and an optional authoritative award mapper.
+Defaults for existing consumers are unchanged. No notification setting or new
+provider-specific notification is introduced. Existing check-in telemetry covers
+results; no event or permission is added. Browser APIs remain shared WebExtension
+wrappers; container/incognito bindings cannot fall back to the default page.
+
+Acceptance inventory for this follow-up:
+- continuation off: manual result, no page or reminder;
+- account override/global continuation: same-attempt page action, custom route;
+- inline CAPTCHA: existing reminder, no premature click, one click after completion;
+- CAPTCHA opened by the button: existing post-click wait;
+- timeout/undelivered preparation: no claim and shared recovery result;
+- identity changed/missing after verification: no claim;
+- bound tab/container/incognito: no unsafe context change;
+- cancellation: no page; uncertain API submission: status only, no second mutation;
+- native success: authoritative day-stable status and zero/nonzero/absent USD award;
+- real Chromium: saved-account preference and visible reminder continuation;
+- remote current-head checks, coverage and review.
 
 ## Acceptance gaps and retained local evidence
 
@@ -65,3 +86,32 @@ method detection is not live product acceptance. Installed desktop Chrome/Edge
 also returned unpacked-extension IDs without installed entries. The successful
 run used the project's bundled Chromium and the verified production build.
 Firefox/Safari live runtime and a fresh native CAPTCHA claim remain unverified.
+
+## Verification continuation follow-up acceptance
+
+On 2026-11-29 the production Chromium build was loaded by exact extension path
+and exercised against the existing UI-created account (native identity 1753).
+The account override was saved through the normal editor. Quick check-in showed
+the existing in-page verification reminder; its button opened the waiting native
+`/check-in` page with a visible Cloudflare challenge. No claim POST occurred before
+verification. Native status remained not checked, `captcha_required: true`, with
+`today_reward: 0`. A fresh claim after human completion, system-notification OS
+rendering, and Firefox/Safari live runtime remain unverified.
+
+Tests first reproduced missing continuation, premature click for inline/shadow-DOM
+verification, lost native awards, wrong timeout classification, stale identity,
+and stale admission during verification; each now passes. The related 13-file
+set passed 613 tests, followed by 105 tests for the final boundary cases. Native
+helper coverage tests and existing reminder tests cover notification dispatch,
+post-click verification, wait timeouts, and existing PM-API behavior. Production
+build and the repository TypeScript command passed. The bare stock `tsc` command
+was not the repository's configured checker and produced unrelated global-type
+errors; `pnpm compile` is the applicable check.
+
+Retained live runner: `artifacts/accept-continuation.mjs`, invoked through
+`artifacts/live.mjs prod ui step` with CDP 9314 and the verified task profile.
+Screenshots: `evidence/continuation-setting.png`,
+`evidence/continuation-reminder-final.png`, and
+`evidence/continuation-native-final.png`. Current evidence and baseline comparison
+are in `artifacts/acceptance.md`. The saved test account's scheduled execution
+was turned off after acceptance.

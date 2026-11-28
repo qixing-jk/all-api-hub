@@ -273,7 +273,7 @@ function isActionable(target: HTMLElement): boolean {
 }
 
 /** Inspection and execution use the same unique active target, including explicit selectors. */
-function resolveCheckinPageActionTarget(
+export function resolveCheckinPageActionTarget(
   trigger: TurnstilePreTrigger,
 ): HTMLElement | null {
   const targets = resolveCheckinPageActionTargets(trigger).filter(isActionable)

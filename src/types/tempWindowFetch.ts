@@ -128,6 +128,7 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
 }
 
 export const TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS = {
+  AccountUnavailable: "account_unavailable",
   Clicked: "clicked",
   IdentityMissing: "identity_missing",
   IdentityMismatch: "identity_mismatch",
@@ -147,6 +148,8 @@ export interface TempWindowPageAccountIdentity {
 }
 
 export interface TempWindowCheckinPageActionParams {
+  /** Wait for an inline challenge before the one native claim click. */
+  waitForVerificationBeforeClick?: boolean
   discoverCheckInPage?: boolean
   /** Previously verified same-origin path; inspect it again before any action. */
   learnedPagePath?: string
