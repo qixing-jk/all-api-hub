@@ -125,6 +125,14 @@ pnpm e2e:cdp
 
 This smoke runner uses title-based discovery. Use the exact-path pattern below for mode-specific evidence, especially when dev and production extensions coexist; it replaces this optional smoke step rather than requiring both.
 
+### CDP cleanup
+
+Before attaching, determine whether the browser is already running. Record the PID, port and profile if this task launches a browser for its exclusive use. A per-worktree profile can already be in use by another task. Track the actual handles of temporary pages and popups created by this run.
+
+On success, failure or a blocked run, close the tracked disposable pages and verify they are closed. Keep pre-existing pages, user drafts and pages needed for follow-up. Use the [scenario cleanup helper](../../../e2e/README.md#reusable-cdp-ui-checks) in maintained runners to attempt each cleanup step and report cleanup errors alongside execution errors.
+
+When a browser started exclusively for this run is no longer needed, recheck its PID, port and profile, send `Browser.close` on its browser-level CDP session, and verify that the process exited. Keep the profile for reuse. For a browser that stays open, including any shared or pre-existing browser, use `dev.close()` to detach Playwright. The default browser context and its tabs can outlive that connection. Use the read-only `pnpm browser:cdp -- --list` to check existing windows, and reserve `--stop-browsers` for explicitly requested global maintenance. In the handoff, identify any pages or browser left open by the run and why.
+
 ### 5. Authoring Custom Automated E2E/CDP Tests
 Two Playwright traps cost real time when driving these pages, so handle them deliberately:
 
@@ -137,6 +145,7 @@ When implementing a new feature or reproducing UI bugs, author or extend a CDP a
 ```javascript
 import path from "node:path"
 
+import { runScenarioWithCleanup } from "./e2e/utils/scenarioErrors.ts"
 import { findInstalledDevExtension } from "./scripts/cdp/browser-runtime.mjs"
 import {
   connectDevBrowser,
@@ -160,35 +169,38 @@ try {
 }
 const dev = await connectExtensionById({ extensionId })
 let page
-try {
-  const { context } = dev
+await runScenarioWithCleanup({
+  run: async () => {
+    // 2. Open the extension entrypoint and stabilize transitions.
+    page = await dev.context.newPage()
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(`chrome-extension://${extensionId}/options.html#account`)
+    await page.waitForLoadState("domcontentloaded")
 
-  // 2. Open any extension entrypoint
-  page = await context.newPage()
-  // Stabilize Framer Motion animations and transitions
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.goto(`chrome-extension://${extensionId}/options.html#account`)
-  await page.waitForLoadState("domcontentloaded")
+    // 3. Wait for the rendered controls before interacting.
+    const root = page.locator('[data-testid="options-app"]')
+    await root.waitFor({ state: "visible", timeout: 10000 })
+    const target = page.getByTestId("account-management-add-account-button")
+    await target.waitFor({ state: "visible", timeout: 8000 })
+    await target.click()
+    // Look up the dialog from the page because Radix renders it in a portal.
+    const dialog = page.getByTestId("account-management-account-dialog")
+    await dialog.waitFor({ state: "visible", timeout: 10000 })
 
-  // 3. Interact with UI primitives via testId or role
-  const root = page.locator('[data-testid="options-app"]')
-  await root.waitFor({ state: "visible", timeout: 10000 })
-  // Await explicit visibility for elements rather than static sleeps
-  const target = page.getByTestId("account-management-add-account-button")
-  await target.waitFor({ state: "visible", timeout: 8000 })
-  await target.click()
-  // Radix dialogs/popovers render into document.body portals; locate directly from page
-  const dialog = page.getByTestId("account-management-account-dialog")
-  await dialog.waitFor({ state: "visible", timeout: 10000 })
-
-  // 4. Continue through Auto Detect, native credential guidance, and Save.
-  // Reopen the saved account through its row action and assert persisted fields.
-  // Use the extension's own capability-detection and execution controls.
-  // Expected site/method IDs are assertions, never values forced into the draft.
-} finally {
-  await page?.close().catch(() => {})
-  await dev.close()
-}
+    // 4. Continue through Auto Detect, native credential guidance, and Save.
+    // Reopen the saved account through its row action and assert persisted fields.
+    // Use the extension's own capability-detection and execution controls.
+    // Expected site/method IDs are assertions, never values forced into the draft.
+  },
+  finalizers: [
+    async () => {
+      await page?.close()
+    },
+    () => dev.close(),
+  ],
+  cleanupMessage: "CDP cleanup failed",
+  failureMessage: "CDP scenario and cleanup failed",
+})
 ```
 
 ## Account onboarding validation
