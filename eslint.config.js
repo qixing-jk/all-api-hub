@@ -353,7 +353,10 @@ const siteTypeImportOwners = [
   "src/components/icons/ManagedSiteIcon.tsx", // Provider branding.
   "src/features/AccountManagement/components/AccountDialog/form/AccessTokenVerificationGuide.tsx", // Provider authentication instructions.
   "src/features/AccountManagement/components/AccountDialog/form/AccountForm.tsx", // Provider-specific credential guides.
-  "src/features/AccountManagement/components/AccountDialog/form/AccountAccessTokenField.tsx", // Novita and NanoGPT credential field codecs.
+  "src/features/AccountManagement/components/AccountDialog/form/AccountAccessTokenField.tsx", // Provider credential field codecs.
+  "src/features/AccountManagement/components/AccountDialog/form/ConsoleApiKeyCredentialGuide.tsx", // Provider credential codecs and scope descriptions.
+  "src/features/AccountManagement/components/AccountDialog/form/consoleApiKeyCredentialCodecs.ts", // Shared credential field codec selection.
+  "src/features/AccountManagement/components/AccountDialog/form/NovitaCredentialGuide.tsx", // Novita credential action binding.
   "src/features/AccountManagement/components/AccountDialog/form/AccountIdentityFields.tsx", // Vercel team selection.
   "src/features/AccountManagement/components/AccountDialog/form/AccountSiteSection.tsx", // Site type picker and its unknown fallback.
   "src/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding.ts", // Provider-owned onboarding lifecycle.

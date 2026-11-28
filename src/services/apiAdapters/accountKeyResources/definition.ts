@@ -34,6 +34,12 @@ export type AccountKeyResourceProviderFacts = Omit<
   AccountKeyResourceFacts,
   "actions"
 > & {
+  /**
+   * Native key mask eligible for comparison with this account's API credential.
+   * Display labels, resource IDs and synthetic suffixes are not credential evidence.
+   * The factory consumes this hint without granting plaintext access.
+   */
+  readonly credentialMaskedKey?: string
   readonly actions: Omit<
     AccountKeyResourceFacts["actions"],
     "canEnable" | "canDisable"

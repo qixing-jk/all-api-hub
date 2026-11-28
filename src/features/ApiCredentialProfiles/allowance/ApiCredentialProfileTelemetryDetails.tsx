@@ -25,6 +25,7 @@ import type {
   ApiCredentialTelemetryBalanceFact,
   ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
+import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
 import { formatLocaleDateTime, formatTokenCount } from "~/utils/core/formatters"
 
 type ApiCredentialProfileTelemetryDetailsProps = {
@@ -244,6 +245,12 @@ export function ApiCredentialProfileTelemetryDetails({
           </section>
         </div>
       </div>
+      {snapshot?.source ===
+      API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage ? (
+        <p className="pt-density-2 text-xs text-muted-foreground">
+          {t("apiCredentialProfiles:telemetry.teamorouterScopeHint")}
+        </p>
+      ) : null}
       <div className="mt-auto flex flex-wrap gap-x-3 gap-y-density-1 pt-density-2 text-xs text-muted-foreground">
         <span>
           {t("apiCredentialProfiles:telemetry.lastSync")}{" "}

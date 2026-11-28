@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { autoDetectAccount } from "~/services/accounts/accountAutoDetection"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import { AuthTypeEnum } from "~/types"
 
 const { browserDetect, fetchPreparedJsonResponse } = vi.hoisted(() => ({
@@ -54,7 +55,7 @@ describe("Novita account detection", () => {
           siteType: SITE_TYPES.NOVITA,
           userId: "",
           accessToken: "novita-console:session",
-          novitaCredentialMode: "console",
+          novitaCredentialMode: CONSOLE_API_KEY_CREDENTIAL_MODES.Console,
         },
       },
     )
@@ -81,7 +82,7 @@ describe("Novita account detection", () => {
           url: "https://novita.ai",
           siteType: SITE_TYPES.NOVITA,
           userId: "",
-          novitaCredentialMode: "api-key",
+          novitaCredentialMode: CONSOLE_API_KEY_CREDENTIAL_MODES.ApiKey,
           accessToken:
             'novita-credentials:{"apiKey":"sk_invalid","consoleToken":"console-session"}',
         },

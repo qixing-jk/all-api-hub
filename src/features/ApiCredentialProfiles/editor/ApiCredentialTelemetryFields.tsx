@@ -156,6 +156,12 @@ export function ApiCredentialTelemetryFields({
               ),
             },
             {
+              value: API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage,
+              label: t(
+                "apiCredentialProfiles:dialog.telemetryModes.teamorouterUsage",
+              ),
+            },
+            {
               value: API_CREDENTIAL_TELEMETRY_MODES.NewApiTokenUsage,
               label: t(
                 "apiCredentialProfiles:dialog.telemetryModes.newApiTokenUsage",

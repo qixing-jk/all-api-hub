@@ -202,6 +202,15 @@
       "embedding": "Embedding",
       "reranker": "Reranker"
     },
+    "officialPrices": {
+      "cacheRead": "Official cache read price",
+      "cacheWrite": "Official cache write price",
+      "cacheWrite1h": "Official one-hour cache write price",
+      "image": "Official image price",
+      "imageInput": "Official image input price",
+      "input": "Official input price",
+      "output": "Official output price"
+    },
     "openRouter": {
       "architecture": {
         "instructType": "Instruction format",
@@ -309,6 +318,7 @@
     "providerAvailable": "Available on site",
     "providerReferenceCatalog": "Full site catalogue",
     "releaseDate": "Release date",
+    "routingSuppliers": "Routed upstreams",
     "sections": {
       "specifications": "Specifications"
     },

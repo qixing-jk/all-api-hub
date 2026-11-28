@@ -195,6 +195,15 @@
       "embedding": "嵌入",
       "reranker": "重排"
     },
+    "officialPrices": {
+      "cacheRead": "官方缓存读取价格",
+      "cacheWrite": "官方缓存写入价格",
+      "cacheWrite1h": "官方一小时缓存写入价格",
+      "image": "官方图片参考价",
+      "imageInput": "官方图片输入参考价",
+      "input": "官方输入价格",
+      "output": "官方输出价格"
+    },
     "openRouter": {
       "architecture": {
         "instructType": "指令格式",
@@ -300,6 +309,7 @@
     "providerAvailable": "站点可用",
     "providerReferenceCatalog": "站点公共目录",
     "releaseDate": "发布日期",
+    "routingSuppliers": "上游供应商",
     "sections": {
       "specifications": "规格"
     },

@@ -3059,6 +3059,70 @@ describe("AccountDialog", () => {
     })
   })
 
+  it("hands off a successfully detected TeamoRouter draft before opening API Keys from popup", async () => {
+    const user = userEvent.setup()
+    const continueAction = vi.fn()
+    const popup = vi
+      .spyOn(browserUtils, "isExtensionPopup")
+      .mockReturnValue(true)
+    const createTabSpy = vi
+      .spyOn(browserTabs, "createTab")
+      .mockResolvedValue({ id: 99 } as browser.tabs.Tab)
+    const handoff = vi
+      .spyOn(recoveryHandoff, "useAccountDialogRecoveryHandoff")
+      .mockImplementation(({ enabled, state }) =>
+        enabled && state
+          ? {
+              sidePanelSupported: true,
+              isPending: false,
+              disabled: false,
+              errorMessage: null,
+              onContinue: continueAction,
+            }
+          : undefined,
+      )
+    onTestFinished(() => {
+      popup.mockRestore()
+      createTabSpy.mockRestore()
+      handoff.mockRestore()
+    })
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
+    mockState.accessToken = mockState.draft.accessToken =
+      "teamorouter-console:session"
+    mockState.userId = mockState.draft.userId = "u-owner"
+    mockState.detectionError = null
+    mockState.tokenRecoveryState = {
+      url: mockState.url,
+      draft: mockState.draft,
+      checkInSelectionChanged: false,
+      checkInDiscoveryBaseSelection: null,
+    }
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.openKeys",
+      }),
+    )
+    expect(handoff).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        enabled: true,
+        state: mockState.tokenRecoveryState,
+      }),
+    )
+    expect(continueAction).toHaveBeenCalledWith("access-token-site")
+    expect(createTabSpy).not.toHaveBeenCalled()
+  })
+
   it("keeps the focused New API token UI in popup and hands off create/site actions to a persistent view", async () => {
     const user = userEvent.setup()
     const continueAction = vi.fn()
@@ -3278,10 +3342,68 @@ describe("AccountDialog", () => {
     ).toBeVisible()
   })
 
-  it("opens the site token page automatically in a persistent view after an open-site handoff", async () => {
+  it.each([
+    [SITE_TYPES.NEW_API, "new-api-token-site"],
+    [SITE_TYPES.TEAMO_ROUTER, "access-token-site"],
+  ] as const)(
+    "opens the %s credential page after a persistent handoff",
+    async (siteType, recoveryAction) => {
+      const resolveRoute = vi
+        .spyOn(siteRoutes, "resolveAccountSiteRouteUrl")
+        .mockResolvedValue("https://example.com/security")
+      const createTabSpy = vi
+        .spyOn(browserTabs, "createTab")
+        .mockResolvedValue({
+          id: 101,
+        } as browser.tabs.Tab)
+      onTestFinished(() => {
+        resolveRoute.mockRestore()
+        createTabSpy.mockRestore()
+      })
+
+      mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+      mockState.siteType = siteType
+      mockState.draft.siteType = siteType
+      mockState.userId = mockState.draft.userId
+      mockState.accessToken = "expired-token"
+      mockState.draft.accessToken = "expired-token"
+      mockState.detectionError = null
+
+      render(
+        <AccountDialog
+          isOpen
+          onClose={vi.fn()}
+          mode={DIALOG_MODES.EDIT}
+          recoveryState={{
+            recoveryAction,
+            url: mockState.url,
+            draft: mockState.draft,
+            accountId: "existing-account",
+            checkInSelectionChanged: false,
+            checkInDiscoveryBaseSelection: null,
+          }}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+
+      await waitFor(() =>
+        expect(createTabSpy).toHaveBeenCalledExactlyOnceWith(
+          "https://example.com/security",
+          true,
+        ),
+      )
+      expect(
+        screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
+      ).toHaveFocus()
+    },
+  )
+
+  it("clears a failed TeamoRouter handoff navigation when API Keys is retried", async () => {
+    const user = userEvent.setup()
     const resolveRoute = vi
       .spyOn(siteRoutes, "resolveAccountSiteRouteUrl")
-      .mockResolvedValue("https://example.com/security")
+      .mockResolvedValueOnce(null)
     const createTabSpy = vi.spyOn(browserTabs, "createTab").mockResolvedValue({
       id: 101,
     } as browser.tabs.Tab)
@@ -3289,25 +3411,22 @@ describe("AccountDialog", () => {
       resolveRoute.mockRestore()
       createTabSpy.mockRestore()
     })
-
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
-    mockState.siteType = SITE_TYPES.NEW_API
-    mockState.draft.siteType = SITE_TYPES.NEW_API
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
     mockState.userId = mockState.draft.userId
-    mockState.accessToken = "expired-token"
-    mockState.draft.accessToken = "expired-token"
+    mockState.accessToken = mockState.draft.accessToken =
+      "teamorouter-console:session"
     mockState.detectionError = null
-
     render(
       <AccountDialog
         isOpen
         onClose={vi.fn()}
         mode={DIALOG_MODES.EDIT}
         recoveryState={{
-          recoveryAction: "new-api-token-site",
+          recoveryAction: "access-token-site",
           url: mockState.url,
           draft: mockState.draft,
-          accountId: "existing-account",
           checkInSelectionChanged: false,
           checkInDiscoveryBaseSelection: null,
         }}
@@ -3315,16 +3434,20 @@ describe("AccountDialog", () => {
         onError={vi.fn()}
       />,
     )
-
+    const failure = "accountDialog:accessTokenVerification.openSecurityFailed"
+    expect(await screen.findByText(failure)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.openKeys",
+      }),
+    )
     await waitFor(() =>
-      expect(createTabSpy).toHaveBeenCalledExactlyOnceWith(
-        "https://example.com/security",
+      expect(createTabSpy).toHaveBeenCalledWith(
+        "https://teamorouter.com/dashboard?tab=api-keys",
         true,
       ),
     )
-    expect(
-      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
-    ).toHaveFocus()
+    expect(screen.queryByText(failure)).not.toBeInTheDocument()
   })
 
   it("reports a handoff navigation failure after the restored form is edited", async () => {

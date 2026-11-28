@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode, RefObject } from "react"
 
 import type { DialogMode } from "~/constants/dialogModes"
+import { ACCOUNT_CREDENTIAL_OPERATIONS } from "~/features/AccountManagement/components/AccountDialog/models"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { isAccessTokenRecoveryError } from "~/services/accounts/utils/autoDetectUtils"
 import {
@@ -36,6 +37,7 @@ export function AccountDialogEditor({
   accessTokenFeedback,
   accessTokenFeedbackVariant,
   accessTokenContinuation,
+  onPrepareAccessTokenInput,
   cookieRecoveryContinuation,
   sub2apiSessionContinuation,
   credentialVerification,
@@ -59,6 +61,7 @@ export function AccountDialogEditor({
   accessTokenFeedback?: ReactNode
   accessTokenFeedbackVariant: AccountFormProps["accessTokenFeedbackVariant"]
   accessTokenContinuation?: AccountRecoveryContinuation
+  onPrepareAccessTokenInput?: () => void
   cookieRecoveryContinuation?: AccountRecoveryContinuation
   sub2apiSessionContinuation?: AccountRecoveryContinuation
   credentialVerification?: NonNullable<
@@ -135,6 +138,7 @@ export function AccountDialogEditor({
       onUsernameChange={setters.setUsername}
       onUserIdChange={setters.setUserId}
       onAccessTokenChange={setters.setAccessToken}
+      onPrepareAccessTokenInput={onPrepareAccessTokenInput}
       novitaCredentialActions={
         verificationGuide?.copy === ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Novita
           ? {
@@ -143,6 +147,17 @@ export function AccountDialogEditor({
               onVerify: () => void handlers.handleVerifyNovitaCredential(),
               isVerifying: state.isDetecting,
               operation: state.novitaCredentialOperation,
+              verification: credentialVerification,
+              continuation: accessTokenContinuation ?? undefined,
+            }
+          : undefined
+      }
+      consoleCredentialActions={
+        verificationGuide?.copy === ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.TeamRouter
+          ? {
+              onAcquireConsole: () => void handlers.handleAutoDetect(),
+              isVerifying: state.isDetecting,
+              operation: ACCOUNT_CREDENTIAL_OPERATIONS.Console,
               verification: credentialVerification,
               continuation: accessTokenContinuation ?? undefined,
             }

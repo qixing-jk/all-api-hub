@@ -815,6 +815,7 @@ export function useAccountDialog({
     if (
       !isAccessTokenRecoveryError(detectionError) &&
       draft.siteType !== SITE_TYPES.NOVITA &&
+      draft.siteType !== SITE_TYPES.TEAMO_ROUTER &&
       !canHandOffNewApiTokenSetup
     )
       return null
@@ -910,7 +911,11 @@ export function useAccountDialog({
       setSiteName,
       setUsername,
       setAccessToken: (value: string) => {
-        if (siteType === SITE_TYPES.NOVITA) resetAutoDetection()
+        if (
+          siteType === SITE_TYPES.NOVITA ||
+          siteType === SITE_TYPES.TEAMO_ROUTER
+        )
+          resetAutoDetection()
         setAccessToken(value)
         setEditedNovitaCredential(
           siteType === SITE_TYPES.NOVITA &&

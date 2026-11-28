@@ -4,6 +4,8 @@ import { fetchPreparedJsonResponse } from "~/services/apiTransport/requestExecut
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { joinUrl } from "~/utils/core/url"
 
+import { runConsoleApiKeyRequest } from "../consoleApiKeyCredentialRequest"
+import { CONSOLE_API_KEY_CREDENTIAL_KINDS as credentialKinds } from "../consoleApiKeyCredentials"
 import { parseNovitaCredentials } from "./constants"
 import { decodeNovitaResponseError } from "./responseError"
 
@@ -38,71 +40,62 @@ export async function fetchNovitaData<T>(
     requiresConsole ||
     !credentials.apiKey ||
     (isRead && Boolean(credentials.consoleToken))
-  const accessToken = consoleCredential
-    ? credentials.consoleToken
-    : credentials.apiKey
-  if (!accessToken) {
-    throw new ApiError(
-      "Novita credential is required",
-      401,
-      endpoint,
-      API_ERROR_CODES.HTTP_401,
-    )
-  }
+  const result = await runConsoleApiKeyRequest({
+    credentials,
+    primary: consoleCredential
+      ? credentialKinds.ConsoleToken
+      : credentialKinds.ApiKey,
+    method: options.method,
+    allowFallback: isRead && consoleCredential,
+    signal: request.abortSignal,
+    execute: async (kind, accessToken) => {
+      if (!accessToken) {
+        throw new ApiError(
+          "Novita credential is required",
+          401,
+          endpoint,
+          API_ERROR_CODES.HTTP_401,
+        )
+      }
 
-  const url = new URL(
-    joinUrl(
-      consoleCredential
-        ? "https://api-server.novita.ai"
-        : NOVITA_OPENAPI_BASE_URL,
-      endpoint,
-    ),
-  )
-  for (const [key, value] of Object.entries(options.query ?? {})) {
-    if (value === undefined || value === null) continue
-    url.searchParams.set(key, String(value))
-  }
+      const url = new URL(
+        joinUrl(
+          kind === credentialKinds.ConsoleToken
+            ? "https://api-server.novita.ai"
+            : NOVITA_OPENAPI_BASE_URL,
+          endpoint,
+        ),
+      )
+      for (const [key, value] of Object.entries(options.query ?? {})) {
+        if (value === undefined || value === null) continue
+        url.searchParams.set(key, String(value))
+      }
 
-  const response = await fetchPreparedJsonResponse(request, {
-    url: url.toString(),
-    options: {
-      method: options.method ?? "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        ...(options.body === undefined
-          ? {}
-          : { "Content-Type": "application/json" }),
-      },
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-store",
-      ...(options.body === undefined
-        ? {}
-        : { body: JSON.stringify(options.body) }),
+      const response = await fetchPreparedJsonResponse(request, {
+        url: url.toString(),
+        options: {
+          method: options.method ?? "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${accessToken}`,
+            ...(options.body === undefined
+              ? {}
+              : { "Content-Type": "application/json" }),
+          },
+          credentials: "omit",
+          redirect: "error",
+          cache: "no-store",
+          ...(options.body === undefined
+            ? {}
+            : { body: JSON.stringify(options.body) }),
+        },
+      })
+
+      if (!response.ok) throw decodeNovitaResponseError(response, { endpoint })
+      return response.body as T
     },
   })
-
-  if (!response.ok) {
-    if (
-      isRead &&
-      consoleCredential &&
-      credentials.apiKey &&
-      response.status === 401
-    ) {
-      return fetchNovitaData<T>(
-        {
-          ...request,
-          auth: { ...request.auth, accessToken: credentials.apiKey },
-        },
-        endpoint,
-        options,
-      )
-    }
-    throw decodeNovitaResponseError(response, { endpoint })
-  }
-
-  return response.body as T
+  return result.value
 }
 
 /** Whether a failure indicates the saved API key is invalid or expired. */

@@ -181,6 +181,7 @@ describe("account site onboarding registry", () => {
       "new-api-auth-bundle",
       "novita",
       "aimlapi",
+      "teamorouter",
       "compatible-user",
     ])
   })

@@ -58,6 +58,13 @@
       "openProfile": "Mở hồ sơ tài khoản",
       "openProfileFailed": "Không thể mở trang. Hãy mở Hồ sơ → System token trên trang web, hoàn tất xác minh rồi quay lại đây để dán."
     },
+    "teamorouter": {
+      "generateStep": "Đăng nhập TeamoRouter, mở Dashboard → API Keys, chọn Create key và đặt tên.",
+      "openPage": "Mở API Keys",
+      "openPageFailed": "Không mở được trang API Keys. Vui lòng mở bảng điều khiển TeamoRouter theo cách thủ công.",
+      "pasteStep": "Sao chép khóa chỉ hiển thị một lần trong hộp thoại tạo (bắt đầu bằng sk-teamo-) rồi dán vào đây.",
+      "title": "Phương thức thông tin xác thực"
+    },
     "title": "Nhập Access Token thủ công",
     "vercel": {
       "generateStep": "Mở trang mã truy cập trong tài khoản Vercel, tạo mã cho nhóm sở hữu AI Gateway và hoàn tất bước xác minh email mà Vercel yêu cầu. Sao chép mã ngay vì mã chỉ hiển thị một lần.",
@@ -364,6 +371,9 @@
     "tagsRenameSave": "Lưu",
     "tagsSearchPlaceholder": "Tìm kiếm thẻ…",
     "tagsSelectedCount_other": "Đã chọn {{count}} thẻ",
+    "teamoRouterApiKey": "Khóa API TeamoRouter",
+    "teamoRouterApiKeyGuidance": "Tạo khóa trên trang API Keys của TeamoRouter rồi dán khóa chỉ hiển thị một lần. Bạn có thể dùng API Key hoặc token bảng điều khiển, hoặc lưu riêng cả hai. Phiên bảng điều khiển sẽ hết hạn.",
+    "teamoRouterApiKeyGuidanceTitle": "Dùng khóa API TeamoRouter",
     "userId": "User ID",
     "username": "Tên người dùng",
     "validRateError": "Vui lòng nhập tỷ giá hợp lệ, lớn hơn 0",
@@ -569,6 +579,18 @@
     "recentTabSites": "Chọn từ các tab hoạt động gần đây",
     "siteUrl": "URL trang web",
     "useCurrent": "Sử dụng trang web hiện tại"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Hỗ trợ quản lý tài khoản và gọi mô hình, được ưu tiên cho các yêu cầu tài khoản. Nếu xác thực thất bại, có thể tiếp tục đọc dữ liệu bằng thông tin xác thực bảng điều khiển hợp lệ của cùng tài khoản. Hãy cập nhật API Key bị từ chối.",
+    "console": "Token bảng điều khiển",
+    "consoleScope": "Quản lý tài khoản bằng phiên đăng nhập trang web. Phiên này sẽ hết hạn; lấy lại token vẫn giữ nguyên API Key đã nhập.",
+    "consoleVerified": "Đã xác minh token bảng điều khiển cho {{account}}.",
+    "credentialFieldMismatch": "Nhập khóa bắt đầu bằng sk-teamo- vào trường API Key và token đăng nhập trang web vào trường Token bảng điều khiển.",
+    "detectSession": "Lấy thông tin xác thực bảng điều khiển",
+    "hideConsoleToken": "Ẩn token bảng điều khiển",
+    "openKeys": "Mở API Keys của TeamoRouter",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Hiện token bảng điều khiển"
   },
   "title": {
     "add": "Thêm tài khoản mới",

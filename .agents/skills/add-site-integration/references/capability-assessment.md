@@ -35,7 +35,7 @@ For a new provider-specific representation or capability, include the consumer t
 ## Shared setup
 
 - [ ] **Type, family and domains**: discover official console/API/inference and alternate/regional domains; verify account/credential equivalence. Explain type/family choice and origin routing. Reuse registry/endpoint-role mechanisms; branding or inference-key sharing does not settle console identity.
-- [ ] **Authentication alternatives**: compare tokens/PATs, refreshable tokens, Cookie sessions and interactive login for scope, lifetime, rotation, background use and account isolation. State the default and reasons for rejecting viable alternatives; provide acquisition/recovery guidance. Unknown expiry is not permanence.
+- [ ] **Authentication alternatives**: compare tokens/PATs, refreshable tokens, Cookie sessions and interactive login for scope, lifetime, rotation, background use and account isolation. For account sites, explicitly assess [coexisting console/API-key credentials](account-sites.md#consider-console-and-api-key-pairs), including whether either alone serves the promised operations. State the default and reasons for rejecting viable alternatives; provide acquisition/recovery guidance. Unknown expiry is not permanence.
 - [ ] **Capability discovery**: survey visible features, native forms and requests, current dispatch, operation policies and UI consumers. Record additional relevant features found during investigation.
 
 ## Account adaptation

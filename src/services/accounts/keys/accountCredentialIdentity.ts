@@ -39,12 +39,10 @@ export function resolveAccountCredentialIdentity({
   maskedKey?: string
   siteType?: SiteType
 }): AccountCredentialIdentity {
-  const resolveKeyCredential = siteType
-    ? getSiteTypeCapabilities(siteType).account?.persistence
-        ?.getKeyAuthenticationSecret
-    : undefined
-  if (resolveKeyCredential)
-    accountCredential = resolveKeyCredential(accountCredential)
+  accountCredential = getAccountKeyAuthenticationSecret(
+    accountCredential,
+    siteType,
+  )
   const statuses = ACCOUNT_CREDENTIAL_IDENTITY_STATUSES
   const sources = ACCOUNT_CREDENTIAL_EVIDENCE_SOURCES
   if (
@@ -78,4 +76,17 @@ export function resolveAccountCredentialIdentity({
       return { status: statuses.Mismatch, source: sources.MaskedKey }
   }
   return provider ?? { status: statuses.Unknown, source: sources.None }
+}
+
+/** One owner for native key extraction, shared by identity and secret disclosure. */
+export function getAccountKeyAuthenticationSecret(
+  credential: string | undefined,
+  siteType?: SiteType,
+): string | undefined {
+  const select = siteType
+    ? getSiteTypeCapabilities(siteType).account?.persistence
+        ?.getKeyAuthenticationSecret
+    : undefined
+  const secret = (select ? select(credential) : credential)?.trim()
+  return secret && hasUsableApiTokenKey(secret) ? secret : undefined
 }

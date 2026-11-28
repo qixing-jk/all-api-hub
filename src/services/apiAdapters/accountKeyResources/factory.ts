@@ -1,3 +1,4 @@
+import { resolveAccountCredentialIdentity } from "~/services/accounts/keys/accountCredentialIdentity"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import type {
@@ -13,6 +14,7 @@ import {
   assertNativeResourceFacts,
   createNativeResourceRefBoundary,
 } from "~/services/apiAdapters/nativeResources/factory"
+import { AuthTypeEnum } from "~/types/auth"
 
 import { createAccountKeyResourceCollection } from "./collection"
 import type {
@@ -52,10 +54,21 @@ export function defineAccountKeyResourceCapability<
   const projectSecret = (
     facts: AccountKeyResourceProviderFacts,
     item: TListItem | TDetail,
+    accountCredential?: string,
   ): AccountKeyResourceFacts => {
+    const { credentialMaskedKey, ...publicFacts } = facts
     const secret = facts.runtimeSecret
     return {
-      ...facts,
+      ...publicFacts,
+      accountCredentialIdentity:
+        credentialMaskedKey === undefined
+          ? facts.accountCredentialIdentity
+          : resolveAccountCredentialIdentity({
+              provider: facts.accountCredentialIdentity,
+              accountCredential,
+              siteType: source.siteType,
+              maskedKey: credentialMaskedKey,
+            }),
       actions: {
         ...facts.actions,
         canEnable: source.statusActions?.enable?.available(item) ?? false,
@@ -84,12 +97,24 @@ export function defineAccountKeyResourceCapability<
           authority: new URL(input.request.baseUrl).origin,
           observedAt: Date.now(),
         })
+        const accountCredential =
+          input.request.auth.authType === AuthTypeEnum.AccessToken
+            ? input.request.auth.accessToken
+            : undefined
         const definition = {
           ...source,
           toListFacts: (item: TListItem, ref: AccountKeyResourceRef) =>
-            projectSecret(source.toListFacts(item, ref, context()), item),
+            projectSecret(
+              source.toListFacts(item, ref, context()),
+              item,
+              accountCredential,
+            ),
           toDetailFacts: (detail: TDetail, ref: AccountKeyResourceRef) =>
-            projectSecret(source.toDetailFacts(detail, ref, context()), detail),
+            projectSecret(
+              source.toDetailFacts(detail, ref, context()),
+              detail,
+              accountCredential,
+            ),
         }
         const accountId = input.account.id
         const config = await definition.openConfig(input, options)

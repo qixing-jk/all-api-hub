@@ -57,6 +57,7 @@
 | Novita AI | 開発者とエージェント向けの AI モデル API クラウド。OpenAI/Anthropic 互換エンドポイントとキー管理を提供します。 | [公式サイト](https://novita.ai/) / [ドキュメント](https://docs.novita.ai/) |
 | AI/ML API | 統合モデル API、アカウントコンソール、キー管理を提供する独立系 AI モデル集約ゲートウェイ。 | [サイト](https://aimlapi.com/) / [ドキュメント](https://docs.aimlapi.com/) |
 | NanoGPT | 複数のプロバイダーのモデルを集約する独立系 AI モデルプラットフォーム。統一 API とアカウントコンソールを提供します。 | — |
+| TeamoRouter | コーディングクライアントとエージェント向けの独立系 AI モデルルーティングゲートウェイ。前払い残高、利用状況レポート、キー管理を提供します。 | [公式サイト](https://teamorouter.com/) / [ドキュメント](https://teamorouter.com/docs/api-integration) |
 
 ## ❤️ 推奨スポンサーサイト
 

@@ -390,7 +390,8 @@ export function normalizeTelemetryPatchToFacts(
           }
         : asset?.kind === ASSET_KINDS.Crypto
           ? { kind: MEASUREMENT_UNIT_KINDS.Crypto, id: asset.id }
-          : source === API_CREDENTIAL_TELEMETRY_SOURCES.Sub2ApiUsage
+          : source === API_CREDENTIAL_TELEMETRY_SOURCES.Sub2ApiUsage ||
+              source === API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage
             ? {
                 kind: MEASUREMENT_UNIT_KINDS.Money,
                 currency: API_CREDENTIAL_TELEMETRY_FACT_UNITS.currencies.Usd,
@@ -399,6 +400,7 @@ export function normalizeTelemetryPatchToFacts(
             : { kind: MEASUREMENT_UNIT_KINDS.Unknown }
   const usageEvidence =
     data.financialMapping ||
+    source === API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage ||
     source === API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
       ? evidence
       : { ...evidence, kind: EVIDENCE_KINDS.Legacy }
@@ -408,7 +410,10 @@ export function normalizeTelemetryPatchToFacts(
       value: data.todayCostUsd,
       unit: budgetUnit,
       source: usageEvidence,
-      scope,
+      scope:
+        source === API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage
+          ? telemetryScope(context, true)
+          : scope,
       observedAt: context.observedAt,
       coverage: FINANCIAL_COVERAGE.Partial,
     }

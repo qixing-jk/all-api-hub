@@ -58,6 +58,13 @@
       "openProfile": "Open account profile",
       "openProfileFailed": "Could not open the page. Open Profile → System token on the site, complete verification, then return here to paste it."
     },
+    "teamorouter": {
+      "generateStep": "Sign in to TeamoRouter, open Dashboard → API Keys, select Create key, and name it.",
+      "openPage": "Open API Keys",
+      "openPageFailed": "Could not open the API Keys page. Please open the TeamoRouter dashboard manually.",
+      "pasteStep": "Copy the key shown once in the creation dialog (it starts with sk-teamo-) and paste it here.",
+      "title": "Credential method"
+    },
     "title": "Enter an Access Token manually",
     "vercel": {
       "generateStep": "Open your Vercel account Tokens page, create a token for the team that owns AI Gateway, and complete the email verification Vercel asks for. Copy the token immediately, because it is shown only once.",
@@ -365,6 +372,9 @@
     "tagsSearchPlaceholder": "Search tags...",
     "tagsSelectedCount_one": "{{count}} tag selected",
     "tagsSelectedCount_other": "{{count}} tags selected",
+    "teamoRouterApiKey": "TeamoRouter API key",
+    "teamoRouterApiKeyGuidance": "Create a key on TeamoRouter’s API Keys page and paste the one-time secret here. You can use an API Key or a console token, or keep both separately. Console sessions expire.",
+    "teamoRouterApiKeyGuidanceTitle": "Use a TeamoRouter API key",
     "userId": "User ID",
     "username": "Username",
     "validRateError": "Please enter a valid exchange rate, greater than 0",
@@ -570,6 +580,18 @@
     "recentTabSites": "Choose from recently active tabs",
     "siteUrl": "Site URL",
     "useCurrent": "Use Current Site"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Supports account management and model calls. Preferred for account requests; if authentication fails, reads can continue with a valid console credential for the same account. Update a rejected API Key.",
+    "console": "Console token",
+    "consoleScope": "Supports account management using your website login. This session expires; fetching it again preserves your API Key.",
+    "consoleVerified": "Console token verified for {{account}}.",
+    "credentialFieldMismatch": "Enter an sk-teamo- key in the API Key field, and a website login token in the Console token field.",
+    "detectSession": "Get console credential",
+    "hideConsoleToken": "Hide console token",
+    "openKeys": "Open TeamoRouter API Keys",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Show console token"
   },
   "title": {
     "add": "Add Account",
