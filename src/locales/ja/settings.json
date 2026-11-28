@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "ポルトガル語（ブラジル）"
         },
+        "ru": {
+          "label": "RU",
+          "name": "ロシア語"
+        },
         "vi": {
           "label": "VI",
           "name": "ベトナム語"

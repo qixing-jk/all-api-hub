@@ -748,30 +748,33 @@ describe("i18n locale validation", () => {
     expect(portugalPortugueseManifest).not.toEqual(brazilianPortugueseManifest)
   })
 
-  it("provides a complete German manifest locale", async () => {
-    const englishManifest = JSON.parse(
-      await fs.readFile(
-        path.join(MANIFEST_LOCALES_DIR, "en", "messages.json"),
-        "utf8",
-      ),
-    ) as Record<string, { message: string }>
-    const germanManifest = JSON.parse(
-      await fs.readFile(
-        path.join(MANIFEST_LOCALES_DIR, "de", "messages.json"),
-        "utf8",
-      ),
-    ) as Record<string, { message: string }>
+  it.each(["de", "ru"])(
+    "provides a complete %s manifest locale",
+    async (language) => {
+      const englishManifest = JSON.parse(
+        await fs.readFile(
+          path.join(MANIFEST_LOCALES_DIR, "en", "messages.json"),
+          "utf8",
+        ),
+      ) as Record<string, { message: string }>
+      const localizedManifest = JSON.parse(
+        await fs.readFile(
+          path.join(MANIFEST_LOCALES_DIR, language, "messages.json"),
+          "utf8",
+        ),
+      ) as Record<string, { message: string }>
 
-    expect(Object.keys(germanManifest).sort()).toEqual(
-      Object.keys(englishManifest).sort(),
-    )
-    expect(
-      Object.values(germanManifest).every(
-        ({ message }) => message.trim().length > 0,
-      ),
-    ).toBe(true)
-    expect(
-      atIndex(germanManifest, "manifest_description").message.length,
-    ).toBeLessThanOrEqual(MANIFEST_DESCRIPTION_MAX_LENGTH)
-  })
+      expect(Object.keys(localizedManifest).sort()).toEqual(
+        Object.keys(englishManifest).sort(),
+      )
+      expect(
+        Object.values(localizedManifest).every(
+          ({ message }) => message.trim().length > 0,
+        ),
+      ).toBe(true)
+      expect(
+        atIndex(localizedManifest, "manifest_description").message.length,
+      ).toBeLessThanOrEqual(MANIFEST_DESCRIPTION_MAX_LENGTH)
+    },
+  )
 })

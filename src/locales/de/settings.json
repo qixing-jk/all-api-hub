@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "Portugiesisch (Brasilien)"
         },
+        "ru": {
+          "label": "RU",
+          "name": "Russisch"
+        },
         "vi": {
           "label": "VI",
           "name": "Vietnamesisch"

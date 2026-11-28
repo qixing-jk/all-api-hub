@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { PORTUGUESE_BRAZIL_LANG } from "~/constants/i18n"
+import { PORTUGUESE_BRAZIL_LANG, RUSSIAN_LANG } from "~/constants/i18n"
 import { SITE_TYPES } from "~/constants/siteType"
 import { bundledSponsorCatalog } from "~/features/AccountManagement/sponsors/bundledCatalog"
 import { normalizeSponsorCatalog } from "~/features/AccountManagement/sponsors/catalog"
@@ -31,29 +31,36 @@ function expectHttpsUrl(value: unknown) {
 }
 
 describe("public sponsor catalog artifacts", () => {
-  it("localizes every production sponsor for Brazilian Portuguese", () => {
-    publicSponsorCatalogs.forEach((catalog) => {
-      catalog.items.forEach((item) => {
-        expect(item.locales).toHaveProperty(PORTUGUESE_BRAZIL_LANG)
+  it.each([PORTUGUESE_BRAZIL_LANG, RUSSIAN_LANG])(
+    "localizes every production sponsor for %s",
+    (locale) => {
+      publicSponsorCatalogs.forEach((catalog) => {
+        catalog.items.forEach((item) => {
+          expect(item.locales).toHaveProperty(locale)
+        })
       })
-    })
-  })
+    },
+  )
 
-  it("selects Brazilian Portuguese campaigns from the runtime catalog", () => {
-    const result = normalizeSponsorCatalog(publicSponsorCatalogV5, {
-      locale: PORTUGUESE_BRAZIL_LANG,
-      now,
-      source: SPONSOR_CATALOG_SOURCES.Bundled,
-      currentVersion: "3.52.0",
-      browserFamily: "chromium",
-    })
+  it.each([PORTUGUESE_BRAZIL_LANG, RUSSIAN_LANG])(
+    "selects %s campaigns from the runtime catalog",
+    (locale) => {
+      const result = normalizeSponsorCatalog(publicSponsorCatalogV5, {
+        locale,
+        now,
+        source: SPONSOR_CATALOG_SOURCES.Bundled,
+        currentVersion: "3.52.0",
+        browserFamily: "chromium",
+      })
 
-    expect(result.errors).toEqual([])
-    expect(result.ok).toBe(true)
-    result.items.forEach((item) => {
-      expect(item.selectedLocale).toBe(PORTUGUESE_BRAZIL_LANG)
-    })
-  })
+      expect(result.errors).toEqual([])
+      expect(result.ok).toBe(true)
+      expect(result.items).toHaveLength(publicSponsorCatalogV5.items.length)
+      result.items.forEach((item) => {
+        expect(item.selectedLocale).toBe(locale)
+      })
+    },
+  )
 
   it("keeps the V3 public catalog as a legacy artifact for old clients", () => {
     expect(legacySponsorCatalog.schemaVersion).toBe(3)

@@ -7,6 +7,7 @@ describe("dayjs locale loading", () => {
     ["en", "en"],
     ["en-US", "en"],
     ["de-DE", "de"],
+    ["ru_RU", "ru"],
     ["es-MX", "es"],
     ["pt-PT", "pt-br"],
     ["ja-JP", "ja"],
@@ -20,6 +21,7 @@ describe("dayjs locale loading", () => {
 
   it.each([
     ["de", "de"],
+    ["ru", "ru"],
     ["es-419", "es"],
     ["ja", "ja"],
     ["pt-BR", "pt-br"],
