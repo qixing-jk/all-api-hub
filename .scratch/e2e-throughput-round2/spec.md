@@ -3,9 +3,11 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Current real-site setup candidate: `5326729192` (same workflow as `2199362484`), after normal merge `8f4033d88a`
-of main `a02649d5fc`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below.
+Latest E2E/workflow candidate: `57297908dc`, after merging main `65eecfbfc3`
+as `75ce571dc0`. Fixed original branch baseline remains above; individual
+iteration baselines and their exact validation are recorded below. The tenth
+investigation is the latest acceptance section; earlier hosted results describe
+their recorded revisions and do not replace its current-tree checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -1579,6 +1581,8 @@ unchanged. Both changed E2E files pass ESLint and Prettier. Raw reports/traces a
 | --- | --- | --- |
 | Compatibility cache hit or cold installation | Download Chrome normally; cache only recorder; mandatory recorder installation remains | Existing workflow regression red then green; 64 scheduling/matrix checks pass. Hosted cold-cache acceptance pending. |
 | Token acquisition retry, cancellation and exhausted polling | Same 20 cases finish their bounded fake timers before assertions | Three matched baseline/final runs pass; median file time 21.299s to 0.222s; `unit-access-token/report.md`. |
+| Native login, captcha/manual recovery and agreement handling | Same 45 cases and real DOM events; advance only existing bounded test timers | Three baseline/final runs pass; 32.541s to 0.135s median; `unit-password-ui/report.md`. |
+| White-label account detection after tab-message failure | Same 83 cases; preserve all five retries before temporary-page recovery | Three baseline/final runs pass; 6.656s to 0.656s median; `unit-auto-detect/report.md`. |
 | Independent account-recovery browsers | All 12 cases retain independent context, HTTP server and clipboard | Default Chromium 12/12 before and after; Chrome 114 12/12; no retries; `recovery-verification-comparison.json`. |
 | History restoration without screenshots | Keep behavioral/layout assertions; omit only visual obstruction wait | Same six cases pass before/after without retries; `verification-{before,after}.json`. |
 | Requested history screenshots | Wait for toast before each view and retain all checkpoints | Original case passes; seven PNGs and hashes verified; mobile view inspected; `verification-capture-audit.json`. |
@@ -1589,3 +1593,42 @@ Chrome 114/stable compatibility with one shard and two workers. These manual
 inputs do not change the daily eight-version, three-shard defaults. No new PR is
 requested. The prior Chrome 148 native-identity root cause remains unresolved;
 the failure-only diagnostics and prior failed evidence remain intact.
+
+### Additional bounded test-clock improvements
+
+While hosted E2E runs, `b074777719` changes only two existing unit-test files.
+The baseline for these additional comparisons is `57297908dc`; E2E/workflow
+sources and build inputs are unchanged from the dispatched hosted revision.
+Each file runs three times before and after on Node 24.22.2 / pnpm 12.6.0,
+Windows, one Vitest worker and no coverage. All 45 password-UI and 83 auto-detect
+identities pass every sample without skips/retries. The original 72 and 201
+assertion matchers, arguments and negation/asynchronous modifiers are retained.
+
+| Original file, median of three | Test duration before / after | Full CLI before / after |
+| --- | --- | --- |
+| `tests/services/apiService/passwordUi.test.ts` | 32.541s / 0.135s | 33.897s / 1.468s |
+| `tests/services/autoDetectService.test.ts` | 6.656s / 0.656s | 8.089s / 1.990s |
+
+Native-login tests previously waited through the two-second captcha-appearance
+window and three-second missing-form poll in real time. The candidate enables
+fake timers at the original Submit phase, or at Prepare for the two missing-form
+cases, and drains them before the unchanged reply/assertions. Native DOM clicks,
+submission, the delayed 30ms agreement update, manual recovery, identity checks
+and no-API-fallback assertions still execute. A temporary diagnostic over the
+entire file verifies zero residual timers in all 19 fake-timer cases and restored
+real timers after all 45 cases.
+
+The white-label case now advances the original tab-message retry clock before
+awaiting detection. A temporary diagnostic observes five sends at
+`[0,400,1200,2800,6000]ms`, then exactly one temporary-page request; no timer
+remains, and cleanup restores real timers for all 83 cases. These diagnostics
+are removed from the final source but retained with the original sources,
+complete reports, hashes and final diffs under `unit-password-ui/` and
+`unit-auto-detect/`. ESLint/Prettier and the commit hook's two-file Vitest gate
+pass. No production delay, network response, timeout or retry policy changes.
+
+The next PM-API candidate needs explicit ordering between network replies and
+cross-day polling, so it is deferred. Removing `tempWindowPool` module resets
+would need evidence that pool/lock/listener isolation remains sound; its old
+duration alone is insufficient. The current changes already preserve their
+contracts in the original tests, so no additional agent rules are needed.
