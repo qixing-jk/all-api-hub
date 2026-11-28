@@ -99,6 +99,8 @@ export interface AutoCheckinProvider {
    * with `getStatus` can honour it; a method without readback submits directly.
    */
   readonly requiresAuthoritativeStatusBeforeMutation?: boolean
+  /** The account can regain eligibility outside the extension and needs fresh status on a run. */
+  readonly revalidateDisabledStatusOnRun?: boolean
   /** Only pre-mutation admission is owned by this account's login workflow. */
   ownsStatusAdmission?: (account: SiteAccount) => boolean
   /**

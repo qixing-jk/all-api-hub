@@ -21,6 +21,7 @@ import { freeggProvider } from "./freegg"
 import { geniusProgrammerProvider } from "./geniusProgrammer"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
+import { huihuiProvider } from "./huihui"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { nexavlinksProvider } from "./nexavlinks"
@@ -65,6 +66,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: hiyoProvider,
   [AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn]: bizDecipherProvider,
   [AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn]: clawhudProvider,
+  [AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn]: huihuiProvider,
   [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn]: daiguaProvider,
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: freeApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn]: xingchiProvider,

@@ -115,6 +115,9 @@ describe("autoCheckinMethodRegistry", () => {
     expect(registrationContracts.map(({ id }) => id).sort()).toEqual(
       Object.values(AUTO_CHECKIN_METHOD_IDS).sort(),
     )
+    expect(registrationContracts).toHaveLength(
+      Object.values(AUTO_CHECKIN_METHOD_IDS).length,
+    )
     expect(registrationContracts).toEqual(
       expect.arrayContaining([
         {
@@ -434,6 +437,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
       AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,

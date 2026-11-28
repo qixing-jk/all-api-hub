@@ -88,6 +88,22 @@ const createAmbiguousState = (): CheckInAccountState => ({
 })
 
 describe("check-in presentation", () => {
+  it("shows the account eligibility explanation instead of claiming the site disabled check-in", () => {
+    expect(
+      getCheckInRedetectionFeedbackPresentation(t, {
+        kind: "completed",
+        decisionOutcome: "resolved",
+        selectedMethodDisabled: true,
+        selectedMethodUnavailableMessage:
+          "签到未解锁：需邀请 5 人或兑换满 5 元",
+        saveRequired: false,
+        unknownReasons: [],
+      }),
+    ).toMatchObject({
+      tone: "warning",
+      title: "签到未解锁：需邀请 5 人或兑换满 5 元",
+    })
+  })
   it("reads method names from the shared check-in namespace independently of the form", async () => {
     const instance = createInstance()
     await instance.init({

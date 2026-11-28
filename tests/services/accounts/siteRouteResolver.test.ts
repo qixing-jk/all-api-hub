@@ -144,6 +144,30 @@ describe("siteRouteResolver", () => {
     },
   )
 
+  it("opens Huihui's native affiliate check-in page without changing other Sub2API routes", async () => {
+    const target = {
+      baseUrl: "https://api.huihuiyun.top/",
+      siteType: SITE_TYPES.SUB2API,
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://api.huihuiyun.top/affiliate",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://api.huihuiyun.top/affiliate")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://other.example" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, checkIn: { nativePagePath: "/custom" } },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBe("https://api.huihuiyun.top/custom")
+  })
   it("uses a registered deployment's check-in page before probing its theme", async () => {
     const target = {
       baseUrl: "https://ai.facai.cloudns.org/",

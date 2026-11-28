@@ -50,6 +50,11 @@ export function createCheckInRedetectionFeedback(input: {
       decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
       selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
       selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+    ...(selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
+    selectedStatus.availabilityMessage
+      ? { selectedMethodUnavailableMessage: selectedStatus.availabilityMessage }
+      : {}),
     saveRequired: input.saveRequired,
     unknownReasons: [
       ...new Set(
@@ -228,7 +233,9 @@ export function getCheckInRedetectionFeedbackPresentation(
   if (feedback.selectedMethodDisabled) {
     return {
       tone: "warning" as const,
-      title: t("messages.checkInRedetectDisabled"),
+      title:
+        feedback.selectedMethodUnavailableMessage ??
+        t("messages.checkInRedetectDisabled"),
       description: joinFeedbackDescription(descriptionParts),
     }
   }

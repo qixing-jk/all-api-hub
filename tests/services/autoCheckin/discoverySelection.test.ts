@@ -13,6 +13,7 @@ import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/provid
 import { createAutoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers/registry"
 import { AuthTypeEnum } from "~/types"
 import type { CheckInMethodDetection, CheckInMethodId } from "~/types/checkIn"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 vi.mock("~/services/apiService/newApiFamily/request", () => ({
@@ -227,6 +228,57 @@ it.each([
     expect(result.config.selection.methodId).toBe("sub2api-pro:daily-checkin")
   },
 )
+
+it("selects confirmed BizDecipher when the Huihui status probe times out", async () => {
+  vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
+  vi.mocked(fetchApiResponse).mockImplementation(async (_request, options) => {
+    if (!new Headers(options.options?.headers).has("X-User-UI-Request")) {
+      throw new ApiError("Gateway timeout", 504)
+    }
+    const query = new URLSearchParams(options.endpoint.split("?")[1])
+    return {
+      ok: true,
+      status: 200,
+      headers: {},
+      body: {
+        code: 0,
+        message: "success",
+        data: {
+          date: getDayKeyFromUnixSeconds(
+            Date.now() / 1000,
+            query.get("timezone")!,
+          ),
+          free_claimed: false,
+          balance: 8,
+          credit_balance: 40,
+        },
+      },
+    }
+  })
+  const account = discoveryAccount("https://bizdecipher.com")
+  account.site_type = SITE_TYPES.SUB2API
+  const registry = createAutoCheckinMethodRegistry(
+    autoCheckinMethodRegistry.registrations.filter(
+      ({ id }) =>
+        id === "bizdecipher:free-checkin" || id === "huihui:daily-checkin",
+    ),
+  )
+  const result = await discoverCheckInMethods({
+    account,
+    config: account.checkIn,
+    registry,
+  })
+  expect(result.detections["huihui:daily-checkin"]).toMatchObject({
+    outcome: "unknown",
+    reason: "timeout",
+  })
+  expect(result.detections["bizdecipher:free-checkin"]?.outcome).toBe("matched")
+  expect(result.decision).toEqual({
+    outcome: "resolved",
+    methodId: "bizdecipher:free-checkin",
+  })
+  expect(result.config.selection.methodId).toBe("bizdecipher:free-checkin")
+})
 
 it.each(
   [

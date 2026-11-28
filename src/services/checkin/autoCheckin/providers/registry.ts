@@ -149,6 +149,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "denxio"
   | "xiaobaiCode"
   | "clawhud"
+  | "huihui"
   | "freeApi"
   | "xingchi"
   | "vc"
@@ -226,6 +227,8 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    // Hosted Huihui fork: duplicate guarantees have not been verified.
+    AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
   ])
 
 /**
@@ -690,6 +693,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     supportsStatusReadback: true,
     // Shares the status path with Genius Programmer but a distinct response
     // DTO; verified at https://api.clawhud.com, 2026-10-11.
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserCheckInStatusEndpoint(resolveUserCheckInTimezone()) },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.huihui" },
+    discoveryOrigins: ["https://api.huihuiyun.top"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "慧慧云",
+    },
+    supportsStatusReadback: true,
+    reportsResetTimeZone: true,
+    resetTimeZone: "Asia/Shanghai",
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
       { path: createUserCheckInStatusEndpoint(resolveUserCheckInTimezone()) },
     ],

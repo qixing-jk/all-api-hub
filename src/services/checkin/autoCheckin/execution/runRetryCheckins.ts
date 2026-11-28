@@ -11,6 +11,7 @@ import {
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
   buildAccountSnapshot,
+  buildSkippedSnapshotResult,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
@@ -136,14 +137,7 @@ export async function runRetryCheckins(
       loginProviderOwners,
     )
     if (snapshot.skipReason) {
-      updates[accountId] = {
-        accountId,
-        accountName: snapshot.accountName,
-        status: CHECKIN_RESULT_STATUS.SKIPPED,
-        messageKey: getAutoCheckinSkipReasonTranslationKey(snapshot.skipReason),
-        reasonCode: snapshot.skipReason,
-        timestamp: Date.now(),
-      }
+      updates[accountId] = buildSkippedSnapshotResult(snapshot, Date.now())
       continue
     }
 

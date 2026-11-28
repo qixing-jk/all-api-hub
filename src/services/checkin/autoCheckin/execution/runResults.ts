@@ -3,12 +3,36 @@ import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { type SiteAccount } from "~/types"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
   type AutoCheckinAccountSnapshot,
   type AutoCheckinRunSummary,
   type CheckinAccountResult,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
+
+/** Preserve native eligibility feedback in runs skipped before provider execution. */
+export function buildSkippedSnapshotResult(
+  snapshot: AutoCheckinAccountSnapshot,
+  timestamp: number,
+): CheckinAccountResult {
+  return {
+    accountId: snapshot.accountId,
+    accountName: snapshot.accountName,
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    ...(snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    snapshot.skipMessage
+      ? { rawMessage: snapshot.skipMessage }
+      : {
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            snapshot.skipReason!,
+          ),
+        }),
+    reasonCode: snapshot.skipReason,
+    timestamp,
+  }
+}
 
 export const isSuccessfulCheckinStatus = (
   status: CheckinResultStatus,

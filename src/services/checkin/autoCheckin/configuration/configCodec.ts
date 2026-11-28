@@ -323,6 +323,11 @@ const normalizeStatus = (
   return {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
     ...(availability ? { availability } : {}),
+    ...(availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
+    typeof value.availabilityMessage === "string" &&
+    value.availabilityMessage.trim()
+      ? { availabilityMessage: value.availabilityMessage.trim().slice(0, 2000) }
+      : {}),
     ...(today ? { today } : {}),
     ...(requiresManualVerification ? { requiresManualVerification } : {}),
     ...(resetTimeZone ? { resetTimeZone } : {}),

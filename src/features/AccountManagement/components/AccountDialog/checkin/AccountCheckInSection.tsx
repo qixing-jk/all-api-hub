@@ -185,7 +185,8 @@ export function AccountCheckInSection({
     inspection.decision.outcome ===
     CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
   const methodStatusMessage = isSelectedMethodDisabled
-    ? t("accountDialog:form.checkIn.status.disabled")
+    ? (selectedStatus.availabilityMessage ??
+      t("accountDialog:form.checkIn.status.disabled"))
     : isSelectedStatusUnavailable
       ? t("accountDialog:form.checkIn.status.unavailable")
       : !attentionMessage && hasUnknownDetection
