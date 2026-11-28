@@ -32,12 +32,18 @@ export async function runTeamorouterPopupHandoff({
   let popup
   let bridge
   let recoveryView
-  let trackNativePage
-  const nativePageCandidates = []
-  let sidePanelWasOpen = false
   let sourceWindowId
+  let existingTabIds = []
   const draftApiKey = `sk-teamo-cdp-draft-${randomUUID()}`
   const expectedKeysUrl = `${TEAMO_ROUTER_ORIGIN}/dashboard?tab=api-keys`
+  const readNewKeysTabs = async () =>
+    serviceWorker.evaluate(
+      async ({ windowId, existingTabIds, url }) =>
+        (await chrome.tabs.query({ windowId }))
+          .filter((tab) => !existingTabIds.includes(tab.id) && tab.url === url)
+          .map(({ id, status }) => ({ id, status })),
+      { windowId: sourceWindowId, existingTabIds, url: expectedKeysUrl },
+    )
   try {
     const identity = await console_.identity()
     popup = await openExtensionPage({
@@ -50,6 +56,37 @@ export async function runTeamorouterPopupHandoff({
     })
     await popup.emulateMedia({ reducedMotion: "reduce" })
     await console_.page.bringToFront()
+    bridge = await openExtensionPage({
+      context,
+      extensionId,
+      route: "options.html#about",
+      language: "en",
+      dismissUpdateLog: true,
+    })
+    // An owned window gives the site tab a positive ownership boundary without
+    // relying on an opener. Keep the bridge alive when the popup closes.
+    sourceWindowId = await popup.evaluate(async () => {
+      const tab = await chrome.tabs.getCurrent()
+      if (tab?.id == null) throw new Error("Fixture popup tab unavailable")
+      const window = await chrome.windows.create({
+        tabId: tab.id,
+        type: "normal",
+        focused: true,
+      })
+      if (window?.id == null) throw new Error("Fixture window unavailable")
+      return window.id
+    })
+    await bridge.evaluate(async (windowId) => {
+      const tab = await chrome.tabs.getCurrent()
+      if (tab?.id == null) throw new Error("Fixture bridge tab unavailable")
+      await chrome.tabs.move(tab.id, { windowId, index: -1 })
+    }, sourceWindowId)
+    existingTabIds = await serviceWorker.evaluate(
+      async (windowId) =>
+        (await chrome.tabs.query({ windowId })).map((tab) => tab.id),
+      sourceWindowId,
+    )
+    await popup.bringToFront()
     const dialog = await openAccountAddDialog({
       page: popup,
       targetUrl: TEAMO_ROUTER_ORIGIN,
@@ -75,22 +112,6 @@ export async function runTeamorouterPopupHandoff({
       .toBe(true)
     await dialog.getByTestId(accounts.accessTokenInput).fill(draftApiKey)
 
-    bridge = await openExtensionPage({
-      context,
-      extensionId,
-      route: "options.html#about",
-      language: "en",
-      dismissUpdateLog: true,
-    })
-    sidePanelWasOpen = await bridge.evaluate(() =>
-      chrome.extension
-        .getViews()
-        .some((view) => view.location.pathname === "/sidepanel.html"),
-    )
-    sourceWindowId = await popup.evaluate(
-      async () => (await chrome.windows.getCurrent()).id,
-    )
-    await popup.bringToFront()
     const openKeys = dialog.getByRole("button", {
       name: "Open TeamoRouter API Keys",
       exact: true,
@@ -102,16 +123,6 @@ export async function runTeamorouterPopupHandoff({
       animations: "disabled",
     })
 
-    const beforeHandoff = new Set(context.pages())
-    trackNativePage = (page) => {
-      nativePageCandidates.push(
-        page.opener().then(
-          (opener) => (opener === popup ? page : null),
-          () => null,
-        ),
-      )
-    }
-    context.on("page", trackNativePage)
     await openKeys.click()
     await expect.poll(() => popup.isClosed(), { timeout: 60_000 }).toBe(true)
     await expect
@@ -194,23 +205,8 @@ export async function runTeamorouterPopupHandoff({
         apiKeyProtected: true,
       })
     await expect
-      .poll(
-        () =>
-          context
-            .pages()
-            .some(
-              (page) =>
-                !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
-            ),
-        { timeout: 60_000 },
-      )
-      .toBe(true)
-    const nativePage = context
-      .pages()
-      .find(
-        (page) => !beforeHandoff.has(page) && page.url() === expectedKeysUrl,
-      )
-    await nativePage.waitForLoadState("domcontentloaded")
+      .poll(readNewKeysTabs, { timeout: 60_000 })
+      .toMatchObject([{ status: "complete" }])
     const destination = await recoveryView.evaluate(
       (view) => view.location.pathname,
     )
@@ -265,12 +261,7 @@ export async function runTeamorouterPopupHandoff({
         .catch(() => false)
     }
     await recoveryView?.dispose().catch(() => {})
-    if (
-      bridge &&
-      ownedSidePanel &&
-      !sidePanelWasOpen &&
-      sourceWindowId !== undefined
-    ) {
+    if (bridge && ownedSidePanel && sourceWindowId !== undefined) {
       await bridge
         .evaluate(async (windowId) => {
           if (typeof chrome.sidePanel?.close === "function")
@@ -278,10 +269,19 @@ export async function runTeamorouterPopupHandoff({
         }, sourceWindowId)
         .catch(() => {})
     }
-    if (trackNativePage) context.off("page", trackNativePage)
-    for (const page of await Promise.all(nativePageCandidates)) {
-      if (page?.url() === expectedKeysUrl) await page.close().catch(() => {})
-    }
+    if (sourceWindowId !== undefined)
+      await serviceWorker
+        .evaluate(
+          async ({ windowId, existingTabIds, url }) => {
+            const tabs = (await chrome.tabs.query({ windowId })).filter(
+              (tab) => !existingTabIds.includes(tab.id) && tab.url === url,
+            )
+            if (tabs.length === 1 && tabs[0].id != null)
+              await chrome.tabs.remove(tabs[0].id)
+          },
+          { windowId: sourceWindowId, existingTabIds, url: expectedKeysUrl },
+        )
+        .catch(() => {})
     await popup?.close().catch(() => {})
     await bridge?.close().catch(() => {})
     await console_.close()

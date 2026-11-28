@@ -214,18 +214,31 @@ async function exerciseAccount({
   const secretDialog = page
     .getByRole("dialog")
     .filter({ has: page.getByTestId(provisioning.oneTimeKeyInput) })
-  // Inject only read failures on this owned extension page. Creation still goes
-  // to the real provider exactly once; its response is never modified.
-  const keyRequests = /\/v1\/orgs\/[^/]+\/api-keys(?:\?.*)?$/
+  // Scope live writes to the inventory sampled for this run. If the selected
+  // organization changed since then, refuse the POST before it reaches the site.
+  const keyRequests = (url) =>
+    url.origin === console_.origin &&
+    /^\/v1\/orgs\/[^/]+\/api-keys$/.test(url.pathname)
+  const expectedCreatePath = `/v1/orgs/${encodeURIComponent(ownership.orgId)}/api-keys`
   let createRequests = 0
   let rejectedReads = 0
-  const failReadback = async (route) => {
+  const observeKeyRequest = async (route) => {
     const request = route.request()
     if (request.method() === "POST") {
+      if (
+        new URL(request.url()).pathname !== expectedCreatePath ||
+        request.postDataJSON()?.name !== keyName
+      )
+        return route.abort()
+      ownership.createAttempted = true
       createRequests++
       return route.continue()
     }
-    if (request.method() === "GET" && createRequests > 0) {
+    if (
+      simulateReadbackFailure &&
+      request.method() === "GET" &&
+      createRequests > 0
+    ) {
       rejectedReads++
       // 403 invokes the transport's temporary-window recovery and may still
       // produce an authoritative readback. A terminal 400 isolates the failed
@@ -240,9 +253,8 @@ async function exerciseAccount({
     }
     return route.continue()
   }
-  if (simulateReadbackFailure) await page.route(keyRequests, failReadback)
+  await page.route(keyRequests, observeKeyRequest)
   try {
-    ownership.createAttempted = true
     await submitNativeKeyEditor(page, { waitForClose: false })
     await expect(secretDialog).toBeVisible({ timeout: 120_000 })
     // Creation may automatically copy the secret; register cleanup ownership
@@ -250,8 +262,8 @@ async function exerciseAccount({
     ownedCredential.apiKey = await page
       .getByTestId(provisioning.oneTimeKeyInput)
       .inputValue()
+    expect(createRequests).toBe(1)
     if (simulateReadbackFailure) {
-      expect(createRequests).toBe(1)
       expect(rejectedReads).toBeGreaterThan(0)
     }
   } catch (error) {
@@ -264,8 +276,8 @@ async function exerciseAccount({
       .catch(() => {})
     throw error
   } finally {
+    await page.unroute(keyRequests, observeKeyRequest)
     if (simulateReadbackFailure) {
-      await page.unroute(keyRequests, failReadback)
       await fs.writeFile(
         path.join(evidenceDir, "key-readback-fault.json"),
         JSON.stringify(
@@ -520,10 +532,6 @@ export async function cleanupTeamorouterKeys({
     const owned = inventory.items.filter((key) =>
       ownedKeyNames.includes(key.name),
     )
-    if (ownership && owned.length !== ownedKeyNames.length)
-      throw new Error(
-        "Could not locate the run-owned key in its creation organization",
-      )
     const unresolved = []
     for (const key of owned) {
       if (key.status === TEAMO_ROUTER_KEY_STATUSES.Revoked) continue
@@ -536,7 +544,8 @@ export async function cleanupTeamorouterKeys({
     }
     if (unresolved.length)
       throw new Error(`Owned key cleanup failed: ${unresolved.join(", ")}`)
-    const readback = await readInventory(console_, orgId)
+    const readback =
+      owned.length > 0 ? await readInventory(console_, orgId) : inventory
     for (const key of owned) {
       expect(
         readback.items.find(
@@ -545,6 +554,17 @@ export async function cleanupTeamorouterKeys({
         `Run-owned key ${key.api_key_record_id} must be revoked`,
       ).toBe("revoked")
     }
+    if (
+      ownership &&
+      ownedKeyNames.some((name) => !owned.some((key) => key.name === name))
+    )
+      throw new Error(
+        "Could not locate the run-owned key in its creation organization",
+      )
+    if (ownership && owned.length !== ownedKeyNames.length)
+      throw new Error(
+        "Found an unexpected number of run-owned keys after cleanup",
+      )
   } finally {
     await console_.close()
   }

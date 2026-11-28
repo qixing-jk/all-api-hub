@@ -32,7 +32,8 @@ export async function runLiveSuites({
     await prepareRunDirectory?.(evidenceDir)
   } catch (error) {
     setupFailure =
-      error instanceof Error ? error.message : "Run evidence setup failed"
+      (error instanceof Error && error.message.trim()) ||
+      "Run evidence setup failed"
     evidenceDir = await fs.mkdtemp(
       path.join(os.tmpdir(), "aah-cdp-setup-failed-"),
     )
