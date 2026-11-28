@@ -1,6 +1,6 @@
 # Loxo daily check-in review
 
-Status: ready-for-agent
+Status: ready-for-human
 
 PR: https://github.com/qixing-jk/all-api-hub/pull/1931
 Related reports: #1812, #1879, #1909 (all describe loxo.cc check-in detection).
@@ -8,7 +8,7 @@ Related reports: #1812, #1879, #1909 (all describe loxo.cc check-in detection).
 ## Contract and evidence
 
 Reviewed PR head `d2738a77034b67c0817f7c871b234aa10a2e4588` and integrated main
-`c5ad3f9b25ad3127280bf91b73140ea76e7d7595`. On 2026-11-29, the authenticated
+`a02649d5fc15a8f14ba67b0789e23501269aa28c`. On 2026-11-29, the authenticated
 native `/check-in` page and its `CheckInView-Cwqjyd1j.js` asset confirmed:
 
 - GET `/api/v1/user/check-in?timezone=<browser timezone>` returns explicit
@@ -43,10 +43,25 @@ selection, routes, messages and storage set passed 611 tests across 10 files.
 feedback. `artifacts/coverage/` retains scoped coverage. Native page evidence is
 also retained locally at `.playwright-cli/loxo-checkin-1812.png`.
 
-Candidate-extension onboarding/recovery acceptance and a fresh claim are not yet
-verified. A dedicated development server was generated on port 3014 after the
-launcher mistook another checkout's Vite server for this one. Both desktop Edge
-and Chrome returned an unpacked-extension ID but no installed extension; live UI
-verification remains pending this environment issue. A scoped website-session
-transfer verified identical source/target identity; no extension accounts were
-seeded, and the temporary transfer file was consumed and removed.
+The production Chromium build at `818d8acd3b8fa9de5de6b616bd7144fff5469841`
+passed normal account detection, Loxo method detection without manual selection,
+save/reopen persistence, account execution with native-verification instructions,
+and the result menu's actual navigation to `https://loxo.cc/check-in`.
+The source website session was transferred by origin and source/target/detected
+identities matched. No extension accounts were seeded; the temporary transfer
+file was consumed and removed. No fresh claim was made: the live account requires
+native CAPTCHA. Protocol tests cover successful claims, zero/nonzero awards,
+already-checked state, disabled state, authentication renewal and no POST replay.
+
+Local screenshots: `evidence/persisted-selection.png`,
+`evidence/manual-required.png`, and `evidence/recovery-native.png`. The local
+review report is `artifacts/acceptance.md`. No comparable original-PR UI capture
+was retained; failing behavior tests establish the before state for the fixes.
+
+Development attempts are retained separately. The launcher initially selected
+another checkout's Vite service. A dedicated server on port 3014 later lost a
+dynamically loaded protocol module (`ERR_CONNECTION_REFUSED`), so its failed
+method detection is not live product acceptance. Installed desktop Chrome/Edge
+also returned unpacked-extension IDs without installed entries. The successful
+run used the project's bundled Chromium and the verified production build.
+Firefox/Safari live runtime and a fresh native CAPTCHA claim remain unverified.
