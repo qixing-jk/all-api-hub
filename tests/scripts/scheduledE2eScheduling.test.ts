@@ -261,6 +261,28 @@ describe("browser compatibility matrix selection", () => {
 })
 
 describe("scheduled E2E build reuse", () => {
+  it("keeps PR module-cache reads and only saves shared updates or a cold prefix", () => {
+    const source = job(workflow("test"), "unit-tests")
+    const restore = source
+      .split("- name: Restore compiled test modules")[1]
+      ?.split("- name:")[0]
+    const save = source
+      .split("- name: Save compiled test modules")[1]
+      ?.split("- name:")[0]
+    expect(restore).toContain("uses: actions/cache/restore@v5")
+    expect(restore).toContain("restore-keys:")
+    expect(restore).not.toContain("if:")
+    expect(save).toContain(
+      "(github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || steps.modules.outputs.cache-matched-key == '')",
+    )
+    expect(save).toContain("!cancelled()")
+    expect(save).toContain("steps.modules.outputs.cache-hit != 'true'")
+    expect(save).toContain(
+      "key: ${{ steps.modules.outputs.cache-primary-key }}",
+    )
+    expect(source).toContain('VITEST_FS_MODULE_CACHE: "1"')
+  })
+
   it("installs the video recorder before compatibility tests use ordinary page fixtures", () => {
     const source = job(workflow("e2e-browser-compat"), "chrome-compat")
     const install = source.indexOf("run: pnpm exec playwright install ffmpeg")

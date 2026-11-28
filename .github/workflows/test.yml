@@ -214,7 +214,10 @@ jobs:
 
       - name: Save compiled test modules
         # Assertion failures still leave reusable transforms; tests execute again.
-        if: ${{ !cancelled() && steps.modules.outputs.cache-hit != 'true' }}
+        # PRs consume default-branch caches. Per-PR copies can crowd out shared caches,
+        # including the daily Safari dependency cache, without helping other PRs.
+        # A cold dependency/configuration prefix can seed one cache for its PR.
+        if: ${{ !cancelled() && steps.modules.outputs.cache-hit != 'true' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || steps.modules.outputs.cache-matched-key == '') }}
         continue-on-error: true
         uses: actions/cache/save@v5
         with:
