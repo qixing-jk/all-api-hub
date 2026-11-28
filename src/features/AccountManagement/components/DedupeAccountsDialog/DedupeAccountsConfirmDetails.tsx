@@ -29,13 +29,13 @@ export function DedupeAccountsConfirmDetails({
         <div className="rounded-md bg-surface-subtle px-3 py-density-3 text-sm text-secondary-foreground dark:bg-secondary/40">
           {pinnedToDeleteCount > 0 && (
             <div>
-              {t("ui:dialog.dedupeAccounts.confirm.warningPinned", {
+              {t("account:dedupe.confirm.warningPinned", {
                 count: pinnedToDeleteCount,
               })}
             </div>
           )}
           {orderedToDeleteCount > 0 && (
-            <div>{t("ui:dialog.dedupeAccounts.confirm.warningOrder")}</div>
+            <div>{t("account:dedupe.confirm.warningOrder")}</div>
           )}
         </div>
       )}
@@ -57,9 +57,7 @@ export function DedupeAccountsConfirmDetails({
                 {formatDedupeGroupIdentityLabel(group.key, t)}
               </div>
               <div className="text-sm">
-                <span className="font-medium">
-                  {t("ui:dialog.dedupeAccounts.keep")}:
-                </span>{" "}
+                <span className="font-medium">{t("account:dedupe.keep")}:</span>{" "}
                 {keep
                   ? (accountLabelById.get(keep.id) ?? keep.id)
                   : group.keepAccountId}

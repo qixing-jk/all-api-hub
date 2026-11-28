@@ -7,6 +7,7 @@ import {
   UpdateLogDialogContainer,
   UpdateLogDialogProvider,
 } from "~/features/UpdateLog"
+import enAbout from "~/locales/en/about.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { changelogOnUpdateState } from "~/services/updates/changelogOnUpdateState"
 import * as browserEnvironment from "~/utils/browser"
@@ -49,23 +50,10 @@ describe("ChangelogOnUpdateUiOpenHandler", () => {
     await userPreferences.savePreferencesWithResult({
       openChangelogOnUpdate: true,
     })
-    testI18n.addResourceBundle(
-      "en",
-      "ui",
-      {
-        dialog: {
-          updateLog: {
-            title: "Update log",
-            updatedTo: "Updated to v{{version}}",
-          },
-        },
-      },
-      true,
-      true,
-    )
+    testI18n.addResourceBundle("en", "about", enAbout)
   })
   afterEach(() => {
-    testI18n.removeResourceBundle("en", "ui")
+    testI18n.removeResourceBundle("en", "about")
     vi.restoreAllMocks()
   })
 

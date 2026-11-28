@@ -154,7 +154,7 @@ describe("AccountSelector", () => {
 
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "modelList:accountGroupFilterTrigger",
+        name: "modelList:accountGroupFilter.trigger",
       }),
     )
     const comboboxes = await screen.findAllByRole("combobox")
@@ -191,7 +191,7 @@ describe("AccountSelector", () => {
     )
 
     expect(
-      screen.queryByText("modelList:accountGroupFilterTriggerCount"),
+      screen.queryByText("modelList:accountGroupFilter.triggerCount"),
     ).not.toBeInTheDocument()
   })
 
@@ -226,13 +226,13 @@ describe("AccountSelector", () => {
 
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "modelList:accountGroupFilterTrigger",
+        name: "modelList:accountGroupFilter.trigger",
       }),
     )
 
     const comboboxes = await screen.findAllByRole("combobox")
     expect(comboboxes[1]).toHaveTextContent(
-      "modelList:accountGroupFilterNoGroupsIncluded",
+      "modelList:accountGroupFilter.noGroupsIncluded",
     )
   })
 

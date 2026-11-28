@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "Com estrela",
+  "changelog": {
+    "loading": "Carregando registro de alterações…",
+    "missingSection": "O histórico de v{{version}} está demorando para carregar. Você pode abrir o histórico completo.",
+    "openFullChangelog": "Ver histórico completo",
+    "starPrompt": "Apoie melhorias contínuas com uma estrela no GitHub",
+    "title": "Novidades",
+    "updatedTo": "Atualizado para v{{version}}"
+  },
   "copyrightAck": "Direitos Autorais e Agradecimentos",
   "description": "Consulte a versão, o histórico de alterações e os links do projeto, obtenha ajuda ou relate um problema.",
   "devMaintenance": "Desenvolvimento e Manutenção",

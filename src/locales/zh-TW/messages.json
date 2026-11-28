@@ -24,14 +24,6 @@
     "managementKeyRequired": "AI/ML API 需要管理金鑰。請在「Management keys」中建立後貼到此處。",
     "networkFallback": "無法連線至 AI/ML API，請檢查網路後重試。"
   },
-  "aiToolbox": {
-    "attemptingRedirect": "正在嘗試跳轉到 AI Toolbox",
-    "invalidApp": "不支援的 AI Toolbox 目標應用",
-    "invalidBaseUrl": "介面地址無效或未填寫",
-    "invalidHomepage": "主頁地址無效或未填寫",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟 AI Toolbox，請確認已安裝"
-  },
   "autodetect": {
     "currentTabNeedsReload": "擴充套件暫時無法連接目前頁面的識別腳本。請重新整理頁面後重試自動識別；若仍失敗，請檢查擴充套件是否獲准存取此網站。",
     "failed": "自動識別失敗：{{error}}",
@@ -57,29 +49,9 @@
     "windowCreationUnavailable": "目前這個流程需要瀏覽器開啟一個臨時視窗，但視窗建立不可用。請允許擴充套件建立視窗，或改用支援此能力的瀏覽器後再試一次。",
     "windowNotFound": "未找到對應視窗或標籤頁"
   },
-  "ccswitch": {
-    "attemptingRedirect": "正在嘗試跳轉到 CC Switch",
-    "invalidApp": "不支援的 CC Switch 目標應用",
-    "invalidEndpoint": "介面地址無效或未填寫",
-    "invalidHomepage": "主頁地址無效或未填寫",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟 CC Switch，請確認已安裝"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "正在嘗試跳轉到 Cherry Studio",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟，請確保已安裝 Cherry Studio。"
-  },
   "claudecodehub": {
     "configMissing": "請先在設定中設定 Claude Code Hub 地址和管理員權杖",
     "noChannelsToSync": "沒有可同步的提供商"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "請先在設定中配置 Claude Code Router 基礎 URL",
-    "importFailed": "匯入到 Claude Code Router 失敗",
-    "importSuccess": "已成功將提供商 {{name}} 匯入到 Claude Code Router",
-    "modelsMissing": "請至少填寫一個模型",
-    "updateSuccess": "已成功更新 Claude Code Router 提供商 {{name}}"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI 拒絕了目前請求。請檢查管理金鑰是否多次填寫錯誤，或目前存取是否被服務端限制。",
@@ -140,14 +112,6 @@
   "grsai": {
     "openApiTokenRejected": "這是 Grsai 使用者資訊頁顯示的 Token，它是給平台開放介面用的，主控台並不會接受它。請用「自動識別」讀取已登入的主控台工作階段，或改為貼上主控台工作階段 token。",
     "sessionExpired": "儲存的 Grsai 主控台工作階段已過期（一次工作階段約 30 天）。請先在 Grsai 主控台重新登入，再用「自動識別」重新新增帳號。"
-  },
-  "kelivo": {
-    "copied": "已複製 Kelivo 行動版匯入碼，請在 Kelivo 行動版的供應商匯入中貼上。",
-    "copyFailed": "無法複製 Kelivo 匯入碼，請檢查剪貼簿權限後重試。",
-    "customGoogleEndpointUnsupported": "Kelivo 匯入碼無法保留自訂 Google API 位址。",
-    "invalidBaseUrl": "Base URL 必須是有效的 HTTP 或 HTTPS 位址。",
-    "missingCredentials": "需要提供者名稱和完整 API 金鑰。",
-    "unsupportedApiType": "此 API 協議暫時無法匯出到 Kelivo。"
   },
   "magpie": {
     "configMissing": "請先在設定中配置 Magpie Web 位址和 Web 管理金鑰。"

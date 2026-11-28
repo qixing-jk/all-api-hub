@@ -132,10 +132,10 @@ describe("AiToolboxExportDialog", () => {
     )
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.app",
+      "exportTools:provider.fields.app",
     )
     const nameInput = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.name",
+      "exportTools:provider.fields.name",
     )
 
     expect(
@@ -159,7 +159,7 @@ describe("AiToolboxExportDialog", () => {
     )
 
     await user.click(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.app"),
+      await screen.findByLabelText("exportTools:provider.fields.app"),
     )
 
     for (const app of [
@@ -178,7 +178,7 @@ describe("AiToolboxExportDialog", () => {
     ]) {
       expect(
         await screen.findByRole("option", {
-          name: `ui:dialog.aiToolbox.appOptions.${app}`,
+          name: `exportTools:aiToolbox.appOptions.${app}`,
         }),
       ).toBeInTheDocument()
     }
@@ -207,7 +207,7 @@ describe("AiToolboxExportDialog", () => {
     })
 
     await user.click(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.model"),
+      await screen.findByLabelText("exportTools:aiToolbox.fields.model"),
     )
     expect(await screen.findByText("gpt-4")).toBeInTheDocument()
   })
@@ -225,7 +225,7 @@ describe("AiToolboxExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.name"),
+      await screen.findByLabelText("exportTools:provider.fields.name"),
     ).toHaveValue("Example - Test Token")
   })
 
@@ -241,7 +241,7 @@ describe("AiToolboxExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.name"),
+      await screen.findByLabelText("exportTools:provider.fields.name"),
     ).toHaveValue("Example - Key A")
   })
 
@@ -258,7 +258,7 @@ describe("AiToolboxExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.baseUrl"),
+      await screen.findByLabelText("exportTools:aiToolbox.fields.baseUrl"),
     ).toHaveValue("https://x.test")
   })
 
@@ -278,12 +278,12 @@ describe("AiToolboxExportDialog", () => {
     )
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.app",
+      "exportTools:provider.fields.app",
     )
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.aiToolbox.appOptions.opencode",
+        name: "exportTools:aiToolbox.appOptions.opencode",
       }),
     )
 
@@ -319,27 +319,27 @@ describe("AiToolboxExportDialog", () => {
   it.each([
     {
       app: "codex",
-      appLabel: "ui:dialog.aiToolbox.appOptions.codex",
+      appLabel: "exportTools:aiToolbox.appOptions.codex",
       expectedBaseUrl: "https://x.test/v1",
     },
     {
       app: "gemini",
-      appLabel: "ui:dialog.aiToolbox.appOptions.gemini",
+      appLabel: "exportTools:aiToolbox.appOptions.gemini",
       expectedBaseUrl: "https://x.test",
     },
     {
       app: "opencode",
-      appLabel: "ui:dialog.aiToolbox.appOptions.opencode",
+      appLabel: "exportTools:aiToolbox.appOptions.opencode",
       expectedBaseUrl: "https://x.test/v1",
     },
     {
       app: "hermes",
-      appLabel: "ui:dialog.aiToolbox.appOptions.hermes",
+      appLabel: "exportTools:aiToolbox.appOptions.hermes",
       expectedBaseUrl: "https://x.test/v1",
     },
     {
       app: "grok",
-      appLabel: "ui:dialog.aiToolbox.appOptions.grok",
+      appLabel: "exportTools:aiToolbox.appOptions.grok",
       expectedBaseUrl: "https://x.test/v1",
     },
   ])(
@@ -359,13 +359,13 @@ describe("AiToolboxExportDialog", () => {
       )
 
       const appSelect = await screen.findByLabelText(
-        "ui:dialog.aiToolbox.fields.app",
+        "exportTools:provider.fields.app",
       )
       await user.click(appSelect)
       await user.click(await screen.findByRole("option", { name: appLabel }))
 
       const baseUrlInput = screen.getByLabelText(
-        "ui:dialog.aiToolbox.fields.baseUrl",
+        "exportTools:aiToolbox.fields.baseUrl",
       )
       await waitFor(() => {
         expect(baseUrlInput).toHaveValue(expectedBaseUrl)
@@ -403,7 +403,7 @@ describe("AiToolboxExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.aiToolbox.fields.baseUrl"),
+      await screen.findByLabelText("exportTools:aiToolbox.fields.baseUrl"),
     ).toHaveValue("https://api.moonshot.ai/anthropic")
   })
 
@@ -422,18 +422,18 @@ describe("AiToolboxExportDialog", () => {
     )
 
     const baseUrlInput = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.baseUrl",
+      "exportTools:aiToolbox.fields.baseUrl",
     )
     await user.clear(baseUrlInput)
     await user.type(baseUrlInput, "https://custom.example.invalid")
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.app",
+      "exportTools:provider.fields.app",
     )
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.aiToolbox.appOptions.codex",
+        name: "exportTools:aiToolbox.appOptions.codex",
       }),
     )
 
@@ -457,16 +457,16 @@ describe("AiToolboxExportDialog", () => {
     )
 
     const formatSelect = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.apiFormat",
+      "exportTools:aiToolbox.fields.apiFormat",
     )
     expect(formatSelect).toHaveTextContent(
-      "ui:dialog.aiToolbox.formatOptions.automatic",
+      "exportTools:aiToolbox.formatOptions.automatic",
     )
 
     await user.click(formatSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.aiToolbox.formatOptions.anthropicMessages",
+        name: "exportTools:aiToolbox.formatOptions.anthropicMessages",
       }),
     )
 
@@ -505,11 +505,11 @@ describe("AiToolboxExportDialog", () => {
     })
 
     const modelCombo = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.model",
+      "exportTools:aiToolbox.fields.model",
     )
     expect(modelCombo).toBeEnabled()
     expect(modelCombo).toHaveTextContent(
-      "ui:dialog.aiToolbox.modelOptions.none",
+      "exportTools:provider.modelOptions.none",
     )
 
     await userEvent.click(modelCombo)
@@ -539,16 +539,18 @@ describe("AiToolboxExportDialog", () => {
     )
 
     const nameInput = await screen.findByLabelText(
-      "ui:dialog.aiToolbox.fields.name",
+      "exportTools:provider.fields.name",
     )
     await user.clear(nameInput)
     await user.type(nameInput, "Edited Relay")
     const homepageInput = screen.getByLabelText(
-      "ui:dialog.aiToolbox.fields.homepage",
+      "exportTools:provider.fields.homepage",
     )
     await user.clear(homepageInput)
     await user.type(homepageInput, "https://relay.example")
-    const notesInput = screen.getByLabelText("ui:dialog.aiToolbox.fields.notes")
+    const notesInput = screen.getByLabelText(
+      "exportTools:provider.fields.notes",
+    )
     await user.type(notesInput, "edited note")
 
     await user.click(
@@ -742,7 +744,7 @@ describe("AiToolboxExportDialog", () => {
     mockFetchModelIds.mockClear()
 
     const baseUrlInput = screen.getByLabelText(
-      "ui:dialog.aiToolbox.fields.baseUrl",
+      "exportTools:aiToolbox.fields.baseUrl",
     )
     await user.clear(baseUrlInput)
     await user.type(baseUrlInput, "https://y.test/v1")
@@ -807,7 +809,7 @@ describe("AiToolboxExportDialog", () => {
       )
       if (scenario === "customized-source") {
         const field = await screen.findByLabelText(
-          "ui:dialog.aiToolbox.fields.baseUrl",
+          "exportTools:aiToolbox.fields.baseUrl",
         )
         await user.clear(field)
         await user.type(field, "https://custom.test")

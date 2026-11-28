@@ -1528,13 +1528,11 @@ describe("AutoCheckin account actions", () => {
       }),
     )
 
-    expect(
-      await screen.findByText("ui:dialog.delete.title"),
-    ).toBeInTheDocument()
+    expect(await screen.findByText("account:delete.title")).toBeInTheDocument()
 
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.delete.confirmDelete",
+        name: "account:delete.confirmDelete",
       }),
     )
 
@@ -1622,7 +1620,7 @@ describe("AutoCheckin account actions", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.delete.confirmDelete",
+        name: "account:delete.confirmDelete",
       }),
     )
 
@@ -1640,7 +1638,7 @@ describe("AutoCheckin account actions", () => {
       PRODUCT_ANALYTICS_RESULTS.Failure,
       { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
     )
-    expect(screen.getByText("ui:dialog.delete.title")).toBeInTheDocument()
+    expect(screen.getByText("account:delete.title")).toBeInTheDocument()
     expect(statusCalls).toBe(1)
   })
 

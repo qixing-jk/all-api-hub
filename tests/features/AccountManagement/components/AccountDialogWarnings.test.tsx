@@ -61,7 +61,9 @@ it("announces token completion guidance without making the editable form a live 
   expect(
     screen.queryByRole("heading", { name: "tokenCreation.setupTitle" }),
   ).not.toBeInTheDocument()
-  const actions = screen.getByRole("group", { name: "form.accessToken" })
+  const actions = screen.getByRole("group", {
+    name: "accountDialog:form.credentials.accessToken.label",
+  })
   const [siteAction, createAction] = within(actions).getAllByRole("button")
   expect(siteAction).toHaveTextContent("tokenCreation.openSite")
   expect(siteAction).toHaveAttribute("data-variant", "outline")
@@ -303,7 +305,7 @@ describe("AccountDialog warnings", () => {
       />,
     )
     expect(
-      screen.getByText("form.nanoGptApiKeyGuidanceTitle"),
+      screen.getByText("accountDialog:form.credentials.nanoGpt.guidanceTitle"),
     ).toBeInTheDocument()
     expect(
       screen.queryByText("accessTokenVerification.rotationWarning"),

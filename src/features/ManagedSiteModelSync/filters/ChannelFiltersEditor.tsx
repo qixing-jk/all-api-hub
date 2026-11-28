@@ -87,32 +87,32 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
   const { t } = useTranslation("managedSiteChannels")
   const probeOptions = CHANNEL_MODEL_FILTER_PROBE_IDS.map((probeId) => ({
     value: probeId,
-    label: t(`filters.probes.options.${probeId}`),
+    label: t(`managedSiteChannels:modelRules.probes.options.${probeId}`),
   }))
 
   if (isLoading) {
     return (
-      <div className="text-muted-foreground gap-y-density-2 flex min-h-[160px] items-center justify-center gap-x-2">
+      <div className="flex min-h-[160px] items-center justify-center gap-x-2 gap-y-density-2 text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        {t("filters.loading")}
+        {t("managedSiteChannels:modelRules.loading")}
       </div>
     )
   }
 
   return (
     <div className="space-y-density-4">
-      <div className="gap-y-density-2 flex items-center justify-between gap-x-2">
-        <Label className="text-muted-foreground text-xs font-medium">
-          {t("filters.viewMode.label")}
+      <div className="flex items-center justify-between gap-x-2 gap-y-density-2">
+        <Label className="text-xs font-medium text-muted-foreground">
+          {t("managedSiteChannels:modelRules.viewMode.label")}
         </Label>
-        <div className="gap-y-density-2 flex gap-x-2">
+        <div className="flex gap-x-2 gap-y-density-2">
           <Button
             type="button"
             size="sm"
             variant={viewMode === "visual" ? "secondary" : "ghost"}
             onClick={onClickViewVisual}
           >
-            {t("filters.viewMode.visual")}
+            {t("managedSiteChannels:modelRules.viewMode.visual")}
           </Button>
           <Button
             type="button"
@@ -121,7 +121,7 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
             onClick={onClickViewJson}
             data-testid={testIds?.viewJsonButton}
           >
-            {t("filters.viewMode.json")}
+            {t("managedSiteChannels:modelRules.viewMode.json")}
           </Button>
         </div>
       </div>
@@ -129,16 +129,16 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
       {viewMode === CHANNEL_FILTER_EDITOR_VIEW_MODES.Visual ? (
         !filters.length ? (
           <div className="text-center">
-            <div className="bg-muted mb-density-3 mx-auto flex h-12 w-12 items-center justify-center rounded-full">
-              <Settings2 className="text-muted-foreground h-5 w-5" />
+            <div className="mx-auto mb-density-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <Settings2 className="h-5 w-5 text-muted-foreground" />
             </div>
             <p className="text-base font-semibold">
-              {t("filters.empty.title")}
+              {t("managedSiteChannels:modelRules.empty.title")}
             </p>
-            <p className="text-muted-foreground mb-density-6 text-sm">
-              {t("filters.empty.description")}
+            <p className="mb-density-6 text-sm text-muted-foreground">
+              {t("managedSiteChannels:modelRules.empty.description")}
             </p>
-            <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-2 gap-y-density-2 sm:grid-cols-2">
               <Button
                 type="button"
                 variant="dashed"
@@ -149,7 +149,7 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                   onAddFilter(CHANNEL_MODEL_FILTER_RULE_KINDS.Pattern)
                 }
               >
-                {t("filters.addPatternRule")}
+                {t("managedSiteChannels:modelRules.addPatternRule")}
               </Button>
               <Button
                 type="button"
@@ -162,11 +162,11 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                 }
                 disabled={!probeRulesSupported}
               >
-                {t("filters.addProbeRule")}
+                {t("managedSiteChannels:modelRules.addProbeRule")}
               </Button>
             </div>
             {!probeRulesSupported && probeRulesUnsupportedMessage ? (
-              <p className="text-muted-foreground mt-density-3 text-xs">
+              <p className="mt-density-3 text-xs text-muted-foreground">
                 {probeRulesUnsupportedMessage}
               </p>
             ) : null}
@@ -176,24 +176,30 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
             {filters.map((filter, index) => (
               <div
                 key={filter.id}
-                className="border-border space-y-density-5 py-density-5 rounded-lg border px-5"
+                className="space-y-density-5 rounded-lg border border-border px-5 py-density-5"
               >
-                <div className="gap-y-density-4 grid gap-x-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] md:items-end">
+                <div className="grid gap-x-4 gap-y-density-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] md:items-end">
                   <div className="space-y-density-2">
-                    <Label>{t("filters.labels.name")}</Label>
+                    <Label>
+                      {t("managedSiteChannels:modelRules.labels.name")}
+                    </Label>
                     <Input
                       value={filter.name}
                       onChange={(event) =>
                         onFieldChange(filter.id, "name", event.target.value)
                       }
-                      placeholder={t("filters.placeholders.name")}
+                      placeholder={t(
+                        "managedSiteChannels:modelRules.placeholders.name",
+                      )}
                       onClear={() => onFieldChange(filter.id, "name", "")}
                       clearButtonLabel={t("common:actions.clear")}
                     />
                   </div>
                   <div className="space-y-density-2">
-                    <Label>{t("filters.labels.enabled")}</Label>
-                    <div className="border-input py-density-2 flex items-center justify-between rounded-lg border px-3 text-sm">
+                    <Label>
+                      {t("managedSiteChannels:modelRules.labels.enabled")}
+                    </Label>
+                    <div className="flex items-center justify-between rounded-lg border border-input px-3 py-density-2 text-sm">
                       <span className="text-muted-foreground">
                         {filter.enabled
                           ? t("common:status.enabled")
@@ -208,13 +214,15 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                       />
                     </div>
                   </div>
-                  <div className="gap-y-density-1 flex justify-end gap-x-1">
+                  <div className="flex justify-end gap-x-1 gap-y-density-1">
                     <Button
                       type="button"
                       size="icon"
                       variant="ghost"
                       onClick={() => onMoveFilter(filter.id, "up")}
-                      aria-label={t("filters.actions.moveUp")}
+                      aria-label={t(
+                        "managedSiteChannels:modelRules.actions.moveUp",
+                      )}
                       disabled={index === 0}
                       className="text-muted-foreground"
                     >
@@ -225,7 +233,9 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                       size="icon"
                       variant="ghost"
                       onClick={() => onMoveFilter(filter.id, "down")}
-                      aria-label={t("filters.actions.moveDown")}
+                      aria-label={t(
+                        "managedSiteChannels:modelRules.actions.moveDown",
+                      )}
                       disabled={index === filters.length - 1}
                       className="text-muted-foreground"
                     >
@@ -236,7 +246,9 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                       size="icon"
                       variant="ghost"
                       onClick={() => onRemoveFilter(filter.id)}
-                      aria-label={t("filters.labels.delete")}
+                      aria-label={t(
+                        "managedSiteChannels:modelRules.labels.delete",
+                      )}
                       className="text-muted-foreground hover:text-destructive-text"
                     >
                       <X className="h-4 w-4" />
@@ -244,9 +256,11 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                   </div>
                 </div>
 
-                <div className="gap-y-density-4 grid gap-x-4 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.45fr)_minmax(180px,0.4fr)]">
+                <div className="grid gap-x-4 gap-y-density-4 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.45fr)_minmax(180px,0.4fr)]">
                   <div className="space-y-density-2">
-                    <Label>{t("filters.labels.ruleType")}</Label>
+                    <Label>
+                      {t("managedSiteChannels:modelRules.labels.ruleType")}
+                    </Label>
                     <Select
                       value={
                         filter.kind ?? CHANNEL_MODEL_FILTER_RULE_KINDS.Pattern
@@ -262,18 +276,22 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                         <SelectItem
                           value={CHANNEL_MODEL_FILTER_RULE_KINDS.Pattern}
                         >
-                          {t("filters.ruleTypeOptions.pattern")}
+                          {t(
+                            "managedSiteChannels:modelRules.ruleTypeOptions.pattern",
+                          )}
                         </SelectItem>
                         <SelectItem
                           value={CHANNEL_MODEL_FILTER_RULE_KINDS.Probe}
                           disabled={!probeRulesSupported}
                         >
-                          {t("filters.ruleTypeOptions.probe")}
+                          {t(
+                            "managedSiteChannels:modelRules.ruleTypeOptions.probe",
+                          )}
                         </SelectItem>
                       </SelectContent>
                     </Select>
                     {!probeRulesSupported && probeRulesUnsupportedMessage ? (
-                      <p className="text-muted-foreground text-xs">
+                      <p className="text-xs text-muted-foreground">
                         {probeRulesUnsupportedMessage}
                       </p>
                     ) : null}
@@ -281,7 +299,9 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                   <div className="space-y-density-2">
                     {isProbeChannelModelFilterRule(filter) ? (
                       <>
-                        <Label>{t("filters.labels.probes")}</Label>
+                        <Label>
+                          {t("managedSiteChannels:modelRules.labels.probes")}
+                        </Label>
                         <CompactMultiSelect
                           options={probeOptions}
                           selected={filter.probeIds}
@@ -291,22 +311,32 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                             onFieldChange(filter.id, "probeIds", value)
                           }
                           bulkActionsMinOptions={5}
-                          placeholder={t("filters.placeholders.probes")}
-                          searchPlaceholder={t(
-                            "filters.placeholders.probeSearch",
+                          placeholder={t(
+                            "managedSiteChannels:modelRules.placeholders.probes",
                           )}
-                          emptyMessage={t("filters.probes.empty")}
+                          searchPlaceholder={t(
+                            "managedSiteChannels:modelRules.placeholders.probeSearch",
+                          )}
+                          emptyMessage={t(
+                            "managedSiteChannels:modelRules.probes.empty",
+                          )}
                         />
-                        <p className="text-muted-foreground text-xs">
-                          {t("filters.hints.probesAllPass")}
+                        <p className="text-xs text-muted-foreground">
+                          {t(
+                            "managedSiteChannels:modelRules.hints.probesAllPass",
+                          )}
                         </p>
                       </>
                     ) : (
                       <>
-                        <div className="gap-y-density-3 flex flex-wrap items-center justify-between gap-x-3">
-                          <Label>{t("filters.labels.pattern")}</Label>
-                          <div className="text-muted-foreground gap-y-density-2 flex items-center gap-x-2 text-sm">
-                            <span>{t("filters.labels.regex")}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-3">
+                          <Label>
+                            {t("managedSiteChannels:modelRules.labels.pattern")}
+                          </Label>
+                          <div className="flex items-center gap-x-2 gap-y-density-2 text-sm text-muted-foreground">
+                            <span>
+                              {t("managedSiteChannels:modelRules.labels.regex")}
+                            </span>
                             <Switch
                               size={"sm"}
                               id={`filter-regex-${filter.id}`}
@@ -326,22 +356,28 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                               event.target.value,
                             )
                           }
-                          placeholder={t("filters.placeholders.pattern")}
+                          placeholder={t(
+                            "managedSiteChannels:modelRules.placeholders.pattern",
+                          )}
                           onClear={() =>
                             onFieldChange(filter.id, "pattern", "")
                           }
                           clearButtonLabel={t("common:actions.clear")}
                         />
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-xs text-muted-foreground">
                           {filter.isRegex
-                            ? t("filters.hints.regex")
-                            : t("filters.hints.substring")}
+                            ? t("managedSiteChannels:modelRules.hints.regex")
+                            : t(
+                                "managedSiteChannels:modelRules.hints.substring",
+                              )}
                         </p>
                       </>
                     )}
                   </div>
                   <div className="space-y-density-2">
-                    <Label>{t("filters.labels.action")}</Label>
+                    <Label>
+                      {t("managedSiteChannels:modelRules.labels.action")}
+                    </Label>
                     <Select
                       value={filter.action}
                       onValueChange={(value: ChannelFilterAction) =>
@@ -353,10 +389,14 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value={CHANNEL_FILTER_ACTIONS.Include}>
-                          {t("filters.actionOptions.include")}
+                          {t(
+                            "managedSiteChannels:modelRules.actionOptions.include",
+                          )}
                         </SelectItem>
                         <SelectItem value={CHANNEL_FILTER_ACTIONS.Exclude}>
-                          {t("filters.actionOptions.exclude")}
+                          {t(
+                            "managedSiteChannels:modelRules.actionOptions.exclude",
+                          )}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -364,7 +404,9 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                 </div>
 
                 <div className="space-y-density-2">
-                  <Label>{t("filters.labels.description")}</Label>
+                  <Label>
+                    {t("managedSiteChannels:modelRules.labels.description")}
+                  </Label>
                   <Textarea
                     value={filter.description ?? ""}
                     onChange={(event) =>
@@ -374,7 +416,9 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                         event.target.value,
                       )
                     }
-                    placeholder={t("filters.placeholders.description")}
+                    placeholder={t(
+                      "managedSiteChannels:modelRules.placeholders.description",
+                    )}
                     rows={2}
                     onClear={() => onFieldChange(filter.id, "description", "")}
                     clearButtonLabel={t("common:actions.clear")}
@@ -383,7 +427,7 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
               </div>
             ))}
 
-            <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-2 gap-y-density-2 sm:grid-cols-2">
               <Button
                 type="button"
                 variant="dashed"
@@ -394,7 +438,7 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                   onAddFilter(CHANNEL_MODEL_FILTER_RULE_KINDS.Pattern)
                 }
               >
-                {t("filters.addPatternRule")}
+                {t("managedSiteChannels:modelRules.addPatternRule")}
               </Button>
               <Button
                 type="button"
@@ -407,11 +451,11 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
                 }
                 disabled={!probeRulesSupported}
               >
-                {t("filters.addProbeRule")}
+                {t("managedSiteChannels:modelRules.addProbeRule")}
               </Button>
             </div>
             {!probeRulesSupported && probeRulesUnsupportedMessage ? (
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 {probeRulesUnsupportedMessage}
               </p>
             ) : null}
@@ -419,18 +463,20 @@ export default function ChannelFiltersEditor(props: ChannelFiltersEditorProps) {
         )
       ) : (
         <div className="space-y-density-2">
-          <Label>{t("filters.jsonEditor.label")}</Label>
+          <Label>{t("managedSiteChannels:modelRules.jsonEditor.label")}</Label>
           <Textarea
             data-testid={testIds?.jsonEditor}
             value={jsonText}
             onChange={(event) => onChangeJsonText(event.target.value)}
-            placeholder={t("filters.jsonEditor.placeholder")}
+            placeholder={t(
+              "managedSiteChannels:modelRules.jsonEditor.placeholder",
+            )}
             rows={10}
             onClear={() => onChangeJsonText("")}
             clearButtonLabel={t("common:actions.clear")}
           />
-          <p className="text-muted-foreground text-xs">
-            {t("filters.jsonEditor.hint")}
+          <p className="text-xs text-muted-foreground">
+            {t("managedSiteChannels:modelRules.jsonEditor.hint")}
           </p>
         </div>
       )}

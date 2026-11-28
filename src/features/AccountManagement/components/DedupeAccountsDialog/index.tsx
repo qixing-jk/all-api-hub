@@ -59,7 +59,7 @@ export default function DedupeAccountsDialog({
   onReviewAccount,
   onDeleteAccount,
 }: DedupeAccountsDialogProps) {
-  const { t } = useTranslation(["ui", "account", "common", "messages"])
+  const { t } = useTranslation(["account", "common", "messages"])
   const accountData = useAccountDataContext()
   const accounts = accountData.accounts ?? EMPTY_ACCOUNTS
   const pinnedAccountIds = accountData.pinnedAccountIds ?? EMPTY_STRING_LIST
@@ -200,7 +200,7 @@ export default function DedupeAccountsDialog({
       const { deletedCount } = await toast.promise(
         accountMutations.deleteAccounts(idsToDelete),
         {
-          loading: t("ui:dialog.dedupeAccounts.deleting"),
+          loading: t("account:dedupe.deleting"),
           success: (result) =>
             t("messages:toast.success.duplicateCleanupSuccess", {
               count: result.deletedCount,
@@ -251,26 +251,26 @@ export default function DedupeAccountsDialog({
         closeOnEsc={!isWorking}
         showCloseButton={!isWorking}
         size="lg"
-        title={t("ui:dialog.dedupeAccounts.title")}
+        title={t("account:dedupe.title")}
         header={
           <div className="flex min-w-0 flex-col gap-x-1 gap-y-density-1 pr-8">
             <div className="flex items-center gap-x-2 gap-y-density-2">
               <ScanSearch className="h-5 w-5 shrink-0 text-theme-600 dark:text-theme-400" />
               <h2 className="text-lg font-semibold text-foreground">
-                {t("ui:dialog.dedupeAccounts.title")}
+                {t("account:dedupe.title")}
               </h2>
             </div>
             <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
-              {t("ui:dialog.dedupeAccounts.description")}
+              {t("account:dedupe.description")}
             </p>
             <div className="mt-density-2 flex flex-wrap gap-x-2 gap-y-density-2">
               <Badge variant="secondary">
-                {t("ui:dialog.dedupeAccounts.exactTitle")} · {groups.length}
+                {t("account:dedupe.exactTitle")} · {groups.length}
               </Badge>
               <Badge
                 variant={scan.suspectedGroups.length ? "warning" : "secondary"}
               >
-                {t("ui:dialog.dedupeAccounts.suspected.title")} ·{" "}
+                {t("account:dedupe.suspected.title")} ·{" "}
                 {scan.suspectedGroups.length}
               </Badge>
             </div>
@@ -296,7 +296,7 @@ export default function DedupeAccountsDialog({
                   ACCOUNT_MANAGEMENT_TEST_IDS.dedupePreviewDeleteButton
                 }
               >
-                {t("ui:dialog.dedupeAccounts.previewDelete")}
+                {t("account:dedupe.previewDelete")}
               </Button>
             )}
           </ActionGroup>
@@ -352,14 +352,14 @@ export default function DedupeAccountsDialog({
         onClose={() => {
           if (!isWorking) setIsConfirmOpen(false)
         }}
-        title={t("ui:dialog.dedupeAccounts.confirm.title")}
-        description={t("ui:dialog.dedupeAccounts.confirm.description", {
+        title={t("account:dedupe.confirm.title")}
+        description={t("account:dedupe.confirm.description", {
           deleteCount: idsToDelete.length,
           groups: groups.length,
         })}
         cancelLabel={t("common:actions.cancel")}
-        confirmLabel={t("ui:dialog.dedupeAccounts.confirm.confirmDelete")}
-        workingLabel={t("ui:dialog.dedupeAccounts.deleting")}
+        confirmLabel={t("account:dedupe.confirm.confirmDelete")}
+        workingLabel={t("account:dedupe.deleting")}
         onConfirm={() => void handleConfirmDelete()}
         isWorking={isWorking}
         size="lg"

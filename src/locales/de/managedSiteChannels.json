@@ -423,89 +423,6 @@
       "unsupportedOption": "Diese Option wird nicht unterstützt."
     }
   },
-  "filter": {
-    "statusLabel": "Nach Status filtern"
-  },
-  "filters": {
-    "actionOptions": {
-      "exclude": "Passende Modelle ausschließen",
-      "include": "Passende Modelle einbeziehen"
-    },
-    "actions": {
-      "moveDown": "Filter nach unten verschieben",
-      "moveUp": "Filter nach oben verschieben",
-      "save": "Filter speichern"
-    },
-    "addPatternRule": "Musterregel hinzufügen",
-    "addProbeRule": "Sondenregel hinzufügen",
-    "empty": {
-      "description": "Fügen Sie Einschluss-/Ausschlussregeln mit optionalem Regex hinzu, um synchronisierte Modelle zu steuern.",
-      "title": "Noch keine Filter"
-    },
-    "hints": {
-      "probesAllPass": "Ein Modell erfüllt diese Regel nur, wenn jede ausgewählte Sonde erfolgreich ist. Sonden verwenden die Kanalbasis-URL und den aufgelösten Kanalschlüssel.",
-      "regex": "Regex-Regeln unterstützen den erweiterten Abgleich mit der Syntax JavaScript.",
-      "substring": "Einfache Regeln gleichen die Groß- und Kleinschreibung von Teilzeichenfolgen innerhalb von Modellnamen ab.",
-      "unsupportedChannelType": "Probe-Regeln sind für diesen Kanaltyp nicht verfügbar, da er keiner unterstützten Verifizierungs-API zugeordnet werden kann."
-    },
-    "jsonEditor": {
-      "hint": "Das JSON muss ein Array aus Muster- oder Sondenregelobjekten sein. Musterregeln verwenden kind: \"pattern\", name und pattern. Sondenregeln verwenden kind: \"probe\", name und probeIds. Anmeldeinformationsfelder wie apiKey, key und baseUrl werden ignoriert.",
-      "label": "Erweiterter JSON-Editor",
-      "placeholder": "Fügen Sie hier ein Array von Filterregelobjekten ein oder bearbeiten Sie es, um schnell dieselbe Konfiguration kanalübergreifend wiederzuverwenden."
-    },
-    "labels": {
-      "action": "Aktion",
-      "delete": "Filter löschen",
-      "description": "Beschreibung",
-      "enabled": "Aktiviert",
-      "name": "Filtername",
-      "pattern": "Übereinstimmungsmuster",
-      "probes": "Verifizierungsproben",
-      "regex": "Regex-Modus",
-      "ruleType": "Regeltyp"
-    },
-    "loading": "Kanalfilter werden geladen...",
-    "messages": {
-      "jsonArrayRequired": "JSON muss ein Array von Filterregeln sein.",
-      "jsonInvalid": "Ungültiges Filter-JSON: {{error}}",
-      "jsonItemNotObject": "Filter am Index {{index}} muss ein Objekt sein.",
-      "loadFailed": "Fehler beim Laden der Filter: {{error}}",
-      "saved": "Filter gespeichert",
-      "saveFailed": "Fehler beim Speichern der Filter: {{error}}",
-      "validationName": "Bitte geben Sie für jeden Filter einen Namen an.",
-      "validationPattern": "Filtermuster darf nicht leer sein.",
-      "validationProbeIds": "Wählen Sie für jede Prüfregel mindestens eine Verifizierungsprüfung aus.",
-      "validationRegex": "Ungültiges Regex-Muster: {{error}}"
-    },
-    "modelSyncExclusionHelp": "Nach dem Speichern überspringen die automatische Synchronisierung und „Alle ausführen“ diesen Kanal. „Ausgewählte ausführen“ und „Synchronisieren“ in der Zeile können ihn weiterhin einmalig synchronisieren. „Abbrechen“ verwirft die Änderungen im Dialog.",
-    "placeholders": {
-      "description": "Optionale Hinweise zu dieser Regel",
-      "name": "z.B. Erlaube GPT-4",
-      "pattern": "Exakte Zeichenfolge oder Regex-Muster",
-      "probes": "Sonden auswählen",
-      "probeSearch": "Sonden suchen"
-    },
-    "probes": {
-      "empty": "Keine Sonden gefunden",
-      "options": {
-        "structured-output": "Strukturierte Ausgabe",
-        "text-generation": "Textgenerierung",
-        "tool-calling": "Werkzeugaufruf",
-        "web-search": "Websuche"
-      }
-    },
-    "ruleTypeOptions": {
-      "pattern": "Muster",
-      "probe": "Sonde"
-    },
-    "subtitle": "Filterregeln für {{channel}}",
-    "title": "Kanalfilter",
-    "viewMode": {
-      "json": "JSON bearbeiten",
-      "label": "Bearbeitungsmodus",
-      "visual": "Visuelle Bearbeitung"
-    }
-  },
   "gatewayGuidance": {
     "empty": {
       "description": "Dieses selbstgehostete KI-Gateway hat noch keine Kanäle. Importieren Sie zuerst Kontoschlüssel oder API-Schlüssel, dann kann dieses Gateway eine einheitliche KI-API für externe Clients bereitstellen.",
@@ -516,6 +433,9 @@
     "headerDescription": "Kanäle im selbst gehosteten KI-Gateway verwalten und API-Quellen über einen gemeinsamen Endpunkt nutzen.",
     "openChannelConsole": "Öffnen Sie die Gateway-Kanalverwaltung",
     "unconfiguredValueDescription": "Nach der Konfiguration können Sie verstreute Kontoschlüssel und API-Schlüssel als Gateway-Kanäle importieren und diese dann direkt in All API Hub anzeigen und verwalten."
+  },
+  "listFilters": {
+    "statusLabel": "Nach Status filtern"
   },
   "magpieKeys": {
     "anyProtocol": "Alle Protokolle",
@@ -636,6 +556,86 @@
       "unselected": "Nicht ausgewählt"
     },
     "title": "Kanäle migrieren"
+  },
+  "modelRules": {
+    "actionOptions": {
+      "exclude": "Passende Modelle ausschließen",
+      "include": "Passende Modelle einbeziehen"
+    },
+    "actions": {
+      "moveDown": "Filter nach unten verschieben",
+      "moveUp": "Filter nach oben verschieben",
+      "save": "Filter speichern"
+    },
+    "addPatternRule": "Musterregel hinzufügen",
+    "addProbeRule": "Sondenregel hinzufügen",
+    "empty": {
+      "description": "Fügen Sie Einschluss-/Ausschlussregeln mit optionalem Regex hinzu, um synchronisierte Modelle zu steuern.",
+      "title": "Noch keine Filter"
+    },
+    "hints": {
+      "probesAllPass": "Ein Modell erfüllt diese Regel nur, wenn jede ausgewählte Sonde erfolgreich ist. Sonden verwenden die Kanalbasis-URL und den aufgelösten Kanalschlüssel.",
+      "regex": "Regex-Regeln unterstützen den erweiterten Abgleich mit der Syntax JavaScript.",
+      "substring": "Einfache Regeln gleichen die Groß- und Kleinschreibung von Teilzeichenfolgen innerhalb von Modellnamen ab.",
+      "unsupportedChannelType": "Probe-Regeln sind für diesen Kanaltyp nicht verfügbar, da er keiner unterstützten Verifizierungs-API zugeordnet werden kann."
+    },
+    "jsonEditor": {
+      "hint": "Das JSON muss ein Array aus Muster- oder Sondenregelobjekten sein. Musterregeln verwenden kind: \"pattern\", name und pattern. Sondenregeln verwenden kind: \"probe\", name und probeIds. Anmeldeinformationsfelder wie apiKey, key und baseUrl werden ignoriert.",
+      "label": "Erweiterter JSON-Editor",
+      "placeholder": "Fügen Sie hier ein Array von Filterregelobjekten ein oder bearbeiten Sie es, um schnell dieselbe Konfiguration kanalübergreifend wiederzuverwenden."
+    },
+    "labels": {
+      "action": "Aktion",
+      "delete": "Filter löschen",
+      "description": "Beschreibung",
+      "enabled": "Aktiviert",
+      "name": "Filtername",
+      "pattern": "Übereinstimmungsmuster",
+      "probes": "Verifizierungsproben",
+      "regex": "Regex-Modus",
+      "ruleType": "Regeltyp"
+    },
+    "loading": "Kanalfilter werden geladen...",
+    "messages": {
+      "jsonArrayRequired": "JSON muss ein Array von Filterregeln sein.",
+      "jsonInvalid": "Ungültiges Filter-JSON: {{error}}",
+      "jsonItemNotObject": "Filter am Index {{index}} muss ein Objekt sein.",
+      "loadFailed": "Fehler beim Laden der Filter: {{error}}",
+      "saved": "Filter gespeichert",
+      "saveFailed": "Fehler beim Speichern der Filter: {{error}}",
+      "validationName": "Bitte geben Sie für jeden Filter einen Namen an.",
+      "validationPattern": "Filtermuster darf nicht leer sein.",
+      "validationProbeIds": "Wählen Sie für jede Prüfregel mindestens eine Verifizierungsprüfung aus.",
+      "validationRegex": "Ungültiges Regex-Muster: {{error}}"
+    },
+    "modelSyncExclusionHelp": "Nach dem Speichern überspringen die automatische Synchronisierung und „Alle ausführen“ diesen Kanal. „Ausgewählte ausführen“ und „Synchronisieren“ in der Zeile können ihn weiterhin einmalig synchronisieren. „Abbrechen“ verwirft die Änderungen im Dialog.",
+    "placeholders": {
+      "description": "Optionale Hinweise zu dieser Regel",
+      "name": "z.B. Erlaube GPT-4",
+      "pattern": "Exakte Zeichenfolge oder Regex-Muster",
+      "probes": "Sonden auswählen",
+      "probeSearch": "Sonden suchen"
+    },
+    "probes": {
+      "empty": "Keine Sonden gefunden",
+      "options": {
+        "structured-output": "Strukturierte Ausgabe",
+        "text-generation": "Textgenerierung",
+        "tool-calling": "Werkzeugaufruf",
+        "web-search": "Websuche"
+      }
+    },
+    "ruleTypeOptions": {
+      "pattern": "Muster",
+      "probe": "Sonde"
+    },
+    "subtitle": "Filterregeln für {{channel}}",
+    "title": "Kanalfilter",
+    "viewMode": {
+      "json": "JSON bearbeiten",
+      "label": "Bearbeitungsmodus",
+      "visual": "Visuelle Bearbeitung"
+    }
   },
   "statusLabels": {
     "autoDisabled": "Automatisch deaktiviert",

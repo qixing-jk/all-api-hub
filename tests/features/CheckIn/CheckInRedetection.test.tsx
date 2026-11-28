@@ -153,7 +153,7 @@ describe("shared check-in redetection", () => {
       )
       await user.click(
         screen.getByRole("button", {
-          name: accountDialogLocale.form.redetectCheckInMethods,
+          name: accountDialogLocale.form.checkIn.method.redetect,
         }),
       )
       const message =
@@ -195,7 +195,7 @@ describe("shared check-in redetection", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await waitFor(() =>
@@ -208,7 +208,7 @@ describe("shared check-in redetection", () => {
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: accountDialogLocale.form.redetectCheckInMethods,
+          name: accountDialogLocale.form.checkIn.method.redetect,
         }),
       ).toBeEnabled(),
     )
@@ -225,7 +225,7 @@ describe("shared check-in redetection", () => {
     render(<CheckInRedetectionButton accountId={account.id} />)
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await screen.findByRole("dialog")
@@ -261,7 +261,7 @@ describe("shared check-in redetection", () => {
     await user.click(opener)
     await user.click(
       screen.getByRole("menuitem", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     const dialog = await screen.findByRole("dialog")
@@ -295,7 +295,7 @@ describe("shared check-in redetection", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     expect(await screen.findByRole("dialog")).toBeVisible()
@@ -310,7 +310,7 @@ describe("shared check-in redetection", () => {
     const view = render(<CheckInRedetectionButton accountId={account.id} />)
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await screen.findByRole("dialog")
@@ -330,7 +330,7 @@ describe("shared check-in redetection", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     expect(await screen.findByRole("dialog")).toBeVisible()
@@ -352,7 +352,7 @@ describe("shared check-in redetection", () => {
     render(<CheckInRedetectionButton accountId={account.id} />)
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await screen.findByRole("dialog")
@@ -376,7 +376,7 @@ describe("shared check-in redetection", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await waitFor(() => expect(onUpdated).toHaveBeenCalledOnce())
@@ -393,12 +393,12 @@ describe("shared check-in redetection", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     expect(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectingCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetecting,
       }),
     ).toBeDisabled()
     view.unmount()
@@ -415,7 +415,7 @@ describe("shared check-in redetection", () => {
     render(<CheckInRedetectionButton accountId={account.id} />)
     await user.click(
       screen.getByRole("button", {
-        name: accountDialogLocale.form.redetectCheckInMethods,
+        name: accountDialogLocale.form.checkIn.method.redetect,
       }),
     )
     await screen.findByRole("dialog")

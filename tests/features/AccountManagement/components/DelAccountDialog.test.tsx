@@ -13,7 +13,7 @@ import {
 
 import DelAccountDialog from "~/features/AccountManagement/components/DelAccountDialog"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
-import enUi from "~/locales/en/ui.json"
+import enAccountLocale from "~/locales/en/account.json"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { screen, waitFor } from "~~/tests/test-utils/render"
@@ -38,49 +38,60 @@ vi.mock("~/services/productAnalytics/actions", () => ({
 }))
 
 describe("DelAccountDialog", () => {
-  it("keeps confirmation open after a failed deletion and allows retry", async () => {
-    const user = userEvent.setup()
-    const onClose = vi.fn()
-    const onDeleted = vi.fn()
-    const account = buildDisplaySiteData({ id: "suspected-old" })
-    deleteAccountMock
-      .mockRejectedValueOnce(new Error("Storage unavailable"))
-      .mockResolvedValueOnce(true)
-    rtlRender(
-      <I18nextProvider i18n={testI18n}>
-        <DelAccountDialog
-          isOpen
-          account={account}
-          onClose={onClose}
-          onDeleted={onDeleted}
-        />
-      </I18nextProvider>,
-    )
-    const confirm = screen.getByTestId(
-      ACCOUNT_MANAGEMENT_TEST_IDS.deleteConfirmButton,
-    )
-    await user.click(confirm)
-    await waitFor(() => expect(confirm).toBeEnabled())
-    expect(deleteAccountMock).toHaveBeenCalledWith("suspected-old")
-    expect(onClose).not.toHaveBeenCalled()
-    expect(onDeleted).not.toHaveBeenCalled()
-    await user.click(confirm)
-    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
-    expect(onClose).toHaveBeenCalledTimes(1)
-    expect(deleteAccountMock).toHaveBeenCalledTimes(2)
-  })
+  it.each([
+    {
+      case: "storage rejects the deletion",
+      deleteOnce: async () => {
+        throw new Error("Storage unavailable")
+      },
+    },
+    { case: "storage reports no deletion", deleteOnce: async () => false },
+  ])(
+    "keeps confirmation open and allows retry when $case",
+    async ({ deleteOnce }) => {
+      const user = userEvent.setup()
+      const onClose = vi.fn()
+      const onDeleted = vi.fn()
+      const account = buildDisplaySiteData({ id: "suspected-old" })
+      deleteAccountMock
+        .mockImplementationOnce(deleteOnce)
+        .mockResolvedValueOnce(true)
+      rtlRender(
+        <I18nextProvider i18n={testI18n}>
+          <DelAccountDialog
+            isOpen
+            account={account}
+            onClose={onClose}
+            onDeleted={onDeleted}
+          />
+        </I18nextProvider>,
+      )
+      const confirm = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.deleteConfirmButton,
+      )
+      await user.click(confirm)
+      await waitFor(() => expect(confirm).toBeEnabled())
+      expect(deleteAccountMock).toHaveBeenCalledWith("suspected-old")
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onDeleted).not.toHaveBeenCalled()
+      await user.click(confirm)
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(deleteAccountMock).toHaveBeenCalledTimes(2)
+    },
+  )
 
   beforeAll(() => {
     testI18n.addResource(
       "en",
-      "ui",
-      "dialog.delete.warning",
-      enUi.dialog.delete.warning,
+      "account",
+      "delete.warning",
+      enAccountLocale.delete.warning,
     )
   })
 
   afterAll(() => {
-    testI18n.removeResourceBundle("en", "ui")
+    testI18n.removeResourceBundle("en", "account")
   })
 
   beforeEach(() => {
@@ -106,7 +117,7 @@ describe("DelAccountDialog", () => {
 
     expect(
       screen.getByText(
-        enUi.dialog.delete.warning.replace("{{accountName}}", account.name),
+        enAccountLocale.delete.warning.replace("{{accountName}}", account.name),
       ),
     ).toBeInTheDocument()
   })
@@ -130,7 +141,7 @@ describe("DelAccountDialog", () => {
 
     expect(
       screen.getByText(
-        enUi.dialog.delete.warning.replace("{{accountName}}", account.name),
+        enAccountLocale.delete.warning.replace("{{accountName}}", account.name),
       ),
     ).toBeInTheDocument()
   })

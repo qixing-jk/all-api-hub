@@ -38,7 +38,7 @@ export function RuntimeKeyItem({
   account,
   onOpenDeeplinkExport,
 }: RuntimeKeyItemProps) {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation(["keyManagement", "ui"])
 
   const isActive = runtimeKey.status === ACCOUNT_RUNTIME_KEY_STATUSES.Active
 
@@ -47,19 +47,19 @@ export function RuntimeKeyItem({
       <CardContent
         padding="sm"
         data-expanded={isExpanded}
-        className="dark:hover:bg-secondary hover:bg-surface-subtle cursor-pointer rounded-[var(--corner-inner-radius)] transition-colors data-[expanded=true]:rounded-b-none"
+        className="cursor-pointer rounded-[var(--corner-inner-radius)] transition-colors hover:bg-surface-subtle data-[expanded=true]:rounded-b-none dark:hover:bg-secondary"
         onClick={onToggle}
         data-testid={getCopyKeyDialogRuntimeKeyItemTestId(runtimeKey.id)}
       >
         <div className="flex items-center justify-between">
-          <div className="space-y-density-1-5 min-w-0 flex-1">
-            <h4 className="text-foreground truncate text-sm font-medium">
+          <div className="min-w-0 flex-1 space-y-density-1-5">
+            <h4 className="truncate text-sm font-medium text-foreground">
               {runtimeKey.label}
             </h4>
             <div className="flex items-center space-x-1.5">
-              <UsersRound className="text-faint-foreground h-3 w-3" />
+              <UsersRound className="h-3 w-3 text-faint-foreground" />
               <Badge variant="secondary" size="sm">
-                {t("dialog.copyKey.defaultGroup")}
+                {t("keyManagement:copyKeyDialog.defaultGroup")}
               </Badge>
             </div>
           </div>
@@ -67,15 +67,15 @@ export function RuntimeKeyItem({
           <div className="ml-3 flex items-center space-x-2">
             <Badge variant={isActive ? "success" : "secondary"} size="sm">
               {isActive
-                ? t("dialog.copyKey.enabled")
-                : t("dialog.copyKey.disabled")}
+                ? t("keyManagement:copyKeyDialog.enabled")
+                : t("keyManagement:copyKeyDialog.disabled")}
             </Badge>
 
             <IconButton
               variant="ghost"
               size="sm"
               aria-label={
-                isExpanded ? t("dialog.collapse") : t("dialog.expand")
+                isExpanded ? t("ui:dialog.collapse") : t("ui:dialog.expand")
               }
             >
               {isExpanded ? (

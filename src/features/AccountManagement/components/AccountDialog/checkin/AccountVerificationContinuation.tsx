@@ -47,19 +47,19 @@ export function AccountVerificationContinuation({
     checkIn.continueWhenVerificationRequired ??
     globalContinueWhenVerificationRequired
   return (
-    <div className="gap-y-density-2 flex flex-col gap-x-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-x-4 gap-y-density-2 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex-1">
         <Label htmlFor={controlId}>
-          {t("form.continueWhenVerificationRequired")}
+          {t("accountDialog:form.checkIn.verificationContinuation.label")}
         </Label>
-        <p className="text-muted-foreground mt-density-1 text-xs">
-          {t("form.continueWhenVerificationRequiredDesc")}
+        <p className="mt-density-1 text-xs text-muted-foreground">
+          {t("accountDialog:form.checkIn.verificationContinuation.desc")}
         </p>
         <WorkflowTransitionButton
           type="button"
           variant="link"
           size="sm"
-          className="text-muted-foreground mt-density-1 hover:text-foreground h-auto min-h-0 justify-start p-0 text-xs font-medium"
+          className="mt-density-1 h-auto min-h-0 justify-start p-0 text-xs font-medium text-muted-foreground hover:text-foreground"
           onClick={() => {
             // A background tab keeps this form and its unsaved draft mounted.
             void openSettingsTabInNewTab(BASIC_SETTINGS_TAB_IDS.CheckinRedeem, {
@@ -69,7 +69,9 @@ export function AccountVerificationContinuation({
             })
           }}
         >
-          {t("form.continueWhenVerificationRequiredOpenSettings")}
+          {t(
+            "accountDialog:form.checkIn.verificationContinuation.openSettings",
+          )}
         </WorkflowTransitionButton>
       </div>
       <Select
@@ -87,7 +89,9 @@ export function AccountVerificationContinuation({
         <SelectTrigger
           className="w-full sm:w-56"
           id={controlId}
-          aria-label={t("form.continueWhenVerificationRequired")}
+          aria-label={t(
+            "accountDialog:form.checkIn.verificationContinuation.label",
+          )}
         >
           <SelectValue />
         </SelectTrigger>
@@ -95,15 +99,15 @@ export function AccountVerificationContinuation({
           <SelectItem value={VERIFICATION_CONTINUATION_VALUES.inherit}>
             {t(
               resolvedContinueWhenVerificationRequired
-                ? "form.continueWhenVerificationRequiredInheritOn"
-                : "form.continueWhenVerificationRequiredInheritOff",
+                ? "accountDialog:form.checkIn.verificationContinuation.inheritOn"
+                : "accountDialog:form.checkIn.verificationContinuation.inheritOff",
             )}
           </SelectItem>
           <SelectItem value={VERIFICATION_CONTINUATION_VALUES.enabled}>
-            {t("form.continueWhenVerificationRequiredOn")}
+            {t("accountDialog:form.checkIn.verificationContinuation.on")}
           </SelectItem>
           <SelectItem value={VERIFICATION_CONTINUATION_VALUES.disabled}>
-            {t("form.continueWhenVerificationRequiredOff")}
+            {t("accountDialog:form.checkIn.verificationContinuation.off")}
           </SelectItem>
         </SelectContent>
       </Select>

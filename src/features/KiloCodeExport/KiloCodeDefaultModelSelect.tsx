@@ -27,8 +27,10 @@ import { cn } from "~/lib/utils"
 
 const MAX_RENDERED_KILO_CODE_MODELS = 100
 
-export interface KiloCodeDefaultModelSelectProps
-  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> {
+export interface KiloCodeDefaultModelSelectProps extends Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "onChange"
+> {
   value: string
   modelIds: string[]
   onChange: (value: string) => void
@@ -132,7 +134,7 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
   },
   ref,
 ) {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("exportTools")
   const [open, setOpen] = React.useState(false)
   const [search, setSearch] = React.useState("")
   const { customValue, matchingCount, renderedModelIds, visibleMatchingCount } =
@@ -152,13 +154,13 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
     count: matchingCount,
   }
   const resolvedSearchPlaceholder =
-    searchPlaceholder ?? t("searchableSelect.searchPlaceholder")
+    searchPlaceholder ?? t("ui:searchableSelect.searchPlaceholder")
   const emptyMessage =
     modelIds.length === 0
       ? allowCustomValue
-        ? t("searchableSelect.noOptionsAllowCustom")
-        : t("searchableSelect.noOptions")
-      : t("searchableSelect.empty")
+        ? t("ui:searchableSelect.noOptionsAllowCustom")
+        : t("ui:searchableSelect.noOptions")
+      : t("ui:searchableSelect.empty")
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
@@ -190,7 +192,7 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
           data-placeholder={value ? undefined : ""}
           disabled={disabled}
           className={cn(
-            "dark:border-border dark:hover:bg-card/80 border-border-strong bg-card text-foreground hover:bg-surface-subtle focus-visible:ring-ring data-placeholder:text-faint-foreground aria-invalid:border-destructive-border aria-invalid:focus-visible:ring-destructive-text/40 gap-y-density-2 flex w-full items-center justify-between gap-x-2 rounded-md border px-3 text-sm whitespace-nowrap shadow-xs transition-colors outline-none focus-visible:border-transparent focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60",
+            "flex w-full items-center justify-between gap-x-2 gap-y-density-2 rounded-md border border-border-strong bg-card px-3 text-sm whitespace-nowrap text-foreground shadow-xs transition-colors outline-none hover:bg-surface-subtle focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive-border aria-invalid:focus-visible:ring-destructive-text/40 data-placeholder:text-faint-foreground dark:border-border dark:hover:bg-card/80",
             !value && "text-muted-foreground",
             className,
           )}
@@ -230,10 +232,10 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
           {isLimited ? (
             <div
               role="status"
-              className="text-muted-foreground py-density-2 shrink-0 border-b px-3 text-xs"
+              className="shrink-0 border-b px-3 py-density-2 text-xs text-muted-foreground"
             >
               {t(
-                "dialog.kiloCode.messages.modelSearchLimited",
+                "exportTools:kiloCode.messages.modelSearchLimited",
                 limitedMessageValues,
               )}
             </div>
@@ -258,8 +260,8 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
             modelIds.length > 0 &&
             matchingCount === 0 &&
             !loading ? (
-              <div className="text-muted-foreground px-3 py-2 text-xs">
-                {t("searchableSelect.empty")}
+              <div className="px-3 py-2 text-xs text-muted-foreground">
+                {t("ui:searchableSelect.empty")}
               </div>
             ) : null}
             <CommandGroup>
@@ -276,7 +278,7 @@ export const KiloCodeDefaultModelSelect = React.forwardRef<
                     )}
                   />
                   <span className="min-w-0 flex-1 truncate">
-                    {t("searchableSelect.useValue", { value: customValue })}
+                    {t("ui:searchableSelect.useValue", { value: customValue })}
                   </span>
                 </CommandItem>
               ) : null}

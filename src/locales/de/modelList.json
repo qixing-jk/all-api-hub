@@ -1,16 +1,18 @@
 {
-  "accountGroupFilterAllIncluded": "Alle Gruppen für dieses Konto einschließen",
-  "accountGroupFilterClearAll": "Alles löschen",
-  "accountGroupFilterDescription": "Kontospezifische Gruppen vom Preisvergleich ausschließen. Standardmäßig behält jedes Konto alle verfügbaren Gruppen bei.",
-  "accountGroupFilterNoGroups": "Derzeit sind keine Kontogruppen zum Filtern verfügbar.",
-  "accountGroupFilterNoGroupsIncluded": "Für dieses Konto sind keine Gruppen enthalten",
-  "accountGroupFilterResetAll": "Alles zurücksetzen",
-  "accountGroupFilterSelectAll": "Alles auswählen",
-  "accountGroupFilterSelectedSummary": "{{selected}} ausgewählt / {{total}}",
-  "accountGroupFilterTitle": "Kontogruppenfilter",
-  "accountGroupFilterTrigger": "Kontogruppen filtern",
-  "accountGroupFilterTriggerCount_one": "{{count}} Konto gefiltert",
-  "accountGroupFilterTriggerCount_other": "{{count}} Konten gefiltert",
+  "accountGroupFilter": {
+    "allIncluded": "Alle Gruppen für dieses Konto einschließen",
+    "clearAll": "Alles löschen",
+    "description": "Kontospezifische Gruppen vom Preisvergleich ausschließen. Standardmäßig behält jedes Konto alle verfügbaren Gruppen bei.",
+    "noGroups": "Derzeit sind keine Kontogruppen zum Filtern verfügbar.",
+    "noGroupsIncluded": "Für dieses Konto sind keine Gruppen enthalten",
+    "resetAll": "Alles zurücksetzen",
+    "selectAll": "Alles auswählen",
+    "selectedSummary": "{{selected}} ausgewählt / {{total}}",
+    "title": "Kontogruppenfilter",
+    "trigger": "Kontogruppen filtern",
+    "triggerCount_one": "{{count}} Konto gefiltert",
+    "triggerCount_other": "{{count}} Konten gefiltert"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "Die Modellliste hat ein nicht unterstütztes Format zurückgegeben.",

@@ -1,17 +1,19 @@
 {
-  "accountGroupFilterAllIncluded": "Incluir todos os grupos desta conta",
-  "accountGroupFilterClearAll": "Limpar tudo",
-  "accountGroupFilterDescription": "Exclua grupos específicos de contas da comparação de preços. Por padrão, cada conta mantém todos os seus grupos disponíveis.",
-  "accountGroupFilterNoGroups": "Não há grupos de contas disponíveis para filtrar no momento.",
-  "accountGroupFilterNoGroupsIncluded": "Nenhum grupo está incluído para esta conta",
-  "accountGroupFilterResetAll": "Redefinir tudo",
-  "accountGroupFilterSelectAll": "Selecionar tudo",
-  "accountGroupFilterSelectedSummary": "Grupos selecionados: {{selected}}/{{total}}",
-  "accountGroupFilterTitle": "Filtro de grupos das contas",
-  "accountGroupFilterTrigger": "Filtrar grupos das contas",
-  "accountGroupFilterTriggerCount_one": "{{count}} conta filtrada",
-  "accountGroupFilterTriggerCount_many": "{{count}} contas filtradas",
-  "accountGroupFilterTriggerCount_other": "{{count}} contas filtradas",
+  "accountGroupFilter": {
+    "allIncluded": "Incluir todos os grupos desta conta",
+    "clearAll": "Limpar tudo",
+    "description": "Exclua grupos específicos de contas da comparação de preços. Por padrão, cada conta mantém todos os seus grupos disponíveis.",
+    "noGroups": "Não há grupos de contas disponíveis para filtrar no momento.",
+    "noGroupsIncluded": "Nenhum grupo está incluído para esta conta",
+    "resetAll": "Redefinir tudo",
+    "selectAll": "Selecionar tudo",
+    "selectedSummary": "Grupos selecionados: {{selected}}/{{total}}",
+    "title": "Filtro de grupos das contas",
+    "trigger": "Filtrar grupos das contas",
+    "triggerCount_one": "{{count}} conta filtrada",
+    "triggerCount_many": "{{count}} contas filtradas",
+    "triggerCount_other": "{{count}} contas filtradas"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "A lista de modelos retornou um formato não compatível.",

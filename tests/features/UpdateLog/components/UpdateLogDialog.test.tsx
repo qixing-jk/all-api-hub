@@ -91,7 +91,7 @@ describe("UpdateLogDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.updateLog.starPrompt",
+        name: "about:changelog.starPrompt",
       }),
     )
 
@@ -102,7 +102,7 @@ describe("UpdateLogDialog", () => {
     expect(createTabSpy).toHaveBeenCalledTimes(1)
     expect(
       screen.queryByRole("button", {
-        name: "ui:dialog.updateLog.starPrompt",
+        name: "about:changelog.starPrompt",
       }),
     ).not.toBeInTheDocument()
   })
@@ -118,11 +118,11 @@ describe("UpdateLogDialog", () => {
     render(<UpdateLogDialog isOpen onClose={() => {}} version="4.8.0" />)
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.updateLog.starPrompt",
+        name: "about:changelog.starPrompt",
       }),
     )
     expect(
-      screen.getByRole("button", { name: "ui:dialog.updateLog.starPrompt" }),
+      screen.getByRole("button", { name: "about:changelog.starPrompt" }),
     ).toBeVisible()
     expect(deferSpy).not.toHaveBeenCalled()
   })
@@ -140,14 +140,14 @@ describe("UpdateLogDialog", () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByText("ui:dialog.updateLog.loading")).toBeVisible()
+    expect(screen.getByText("about:changelog.loading")).toBeVisible()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_000)
     })
 
     expect(
-      screen.getByText("ui:dialog.updateLog.missingSection", {
+      screen.getByText("about:changelog.missingSection", {
         exact: false,
       }),
     ).toBeVisible()
@@ -166,7 +166,7 @@ describe("UpdateLogDialog", () => {
       await Promise.resolve()
     })
 
-    const iframe = screen.getByTitle("ui:dialog.updateLog.title")
+    const iframe = screen.getByTitle("about:changelog.title")
     fireEvent.load(iframe)
 
     await act(async () => {
@@ -174,12 +174,12 @@ describe("UpdateLogDialog", () => {
     })
 
     expect(
-      screen.queryByText("ui:dialog.updateLog.missingSection", {
+      screen.queryByText("about:changelog.missingSection", {
         exact: false,
       }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("ui:dialog.updateLog.loading"),
+      screen.queryByText("about:changelog.loading"),
     ).not.toBeInTheDocument()
   })
 })

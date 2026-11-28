@@ -61,7 +61,7 @@ function getBookmarkNodeLabel(node: NativeBookmarkTreeNode, t: TFunction) {
     return node.url
   }
 
-  return t("ui:dialog.bookmarkAccountImport.untitledFolder")
+  return t("account:bookmarkImport.untitledFolder")
 }
 
 /** Builds a compact source label that keeps bookmark rows scannable. */
@@ -222,10 +222,10 @@ function getNodeSelectionState(
 
 /** Formats compact folder metadata without exposing bookmark titles twice. */
 function formatFolderSummary(node: BookmarkTreeNodeRendererData) {
-  const folderText = node.t("ui:dialog.bookmarkAccountImport.folderCount", {
+  const folderText = node.t("account:bookmarkImport.folderCount", {
     count: Math.max(0, node.folderCount - 1),
   })
-  const bookmarkText = node.t("ui:dialog.bookmarkAccountImport.bookmarkCount", {
+  const bookmarkText = node.t("account:bookmarkImport.bookmarkCount", {
     count: node.bookmarkCount,
   })
 
@@ -250,14 +250,14 @@ function BookmarkTreeNode({
     <div
       style={style}
       className={cn(
-        "group gap-y-density-2 flex min-w-0 items-center gap-x-2 rounded-md py-0.5 pr-2 text-sm",
+        "group flex min-w-0 items-center gap-x-2 gap-y-density-2 rounded-md py-0.5 pr-2 text-sm",
         node.isFocused && "bg-primary-soft",
       )}
       title={node.data.url}
     >
       <button
         type="button"
-        className="dark:hover:bg-secondary text-muted-foreground hover:bg-muted hover:text-secondary-foreground grid size-(--density-control-tight) shrink-0 place-content-center rounded disabled:opacity-0"
+        className="grid size-(--density-control-tight) shrink-0 place-content-center rounded text-muted-foreground hover:bg-muted hover:text-secondary-foreground disabled:opacity-0 dark:hover:bg-secondary"
         onClick={(event) => {
           event.stopPropagation()
           if (isFolder) node.toggle()
@@ -266,8 +266,8 @@ function BookmarkTreeNode({
           isFolder
             ? node.data.t(
                 node.isOpen
-                  ? "ui:dialog.bookmarkAccountImport.actions.collapseFolder"
-                  : "ui:dialog.bookmarkAccountImport.actions.expandFolder",
+                  ? "account:bookmarkImport.actions.collapseFolder"
+                  : "account:bookmarkImport.actions.expandFolder",
               )
             : undefined
         }
@@ -288,36 +288,36 @@ function BookmarkTreeNode({
         data-testid={`${ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportScopeCheckbox}-${node.id}`}
       />
       {isFolder ? (
-        <Folder className="text-link size-4 shrink-0" aria-hidden="true" />
+        <Folder className="size-4 shrink-0 text-link" aria-hidden="true" />
       ) : (
         <AccountSiteIcon
-          className="text-link size-4 shrink-0"
+          className="size-4 shrink-0 text-link"
           aria-hidden="true"
         />
       )}
       <div className="min-w-0 flex-1">
-        <div className="gap-y-density-2 flex min-w-0 items-baseline gap-x-2">
+        <div className="flex min-w-0 items-baseline gap-x-2 gap-y-density-2">
           <span
             className={cn(
               "min-w-0 truncate",
               isFolder
-                ? "dark:text-foreground text-secondary-foreground font-medium"
-                : "dark:text-foreground text-secondary-foreground",
+                ? "font-medium text-secondary-foreground dark:text-foreground"
+                : "text-secondary-foreground dark:text-foreground",
             )}
           >
             {node.data.name}
           </span>
           {folderSummary ? (
-            <span className="text-muted-foreground shrink-0 text-xs">
+            <span className="shrink-0 text-xs text-muted-foreground">
               {folderSummary}
             </span>
           ) : null}
           {bookmarkSource ? (
             <>
-              <span className="dark:text-muted-foreground text-faint-foreground shrink-0 text-xs">
+              <span className="shrink-0 text-xs text-faint-foreground dark:text-muted-foreground">
                 |
               </span>
-              <span className="text-muted-foreground min-w-0 truncate text-xs">
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {bookmarkSource}
               </span>
             </>
@@ -419,7 +419,7 @@ export function BookmarkTreeSelector({
     <div
       ref={containerRef}
       className={cn(
-        "border-border bg-card py-density-2 flex min-h-[240px] flex-col overflow-hidden rounded-lg border px-2",
+        "flex min-h-[240px] flex-col overflow-hidden rounded-lg border border-border bg-card px-2 py-density-2",
         className,
       )}
     >
@@ -428,21 +428,19 @@ export function BookmarkTreeSelector({
         aria-hidden="true"
         className="pointer-events-none invisible absolute h-(--density-tree-row) min-h-[calc(var(--font-size-sm--line-height)+0.25rem)] w-0"
       />
-      <div className="mb-density-2 gap-y-density-2 flex shrink-0 flex-col gap-x-2 sm:flex-row sm:items-center">
+      <div className="mb-density-2 flex shrink-0 flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-center">
         <Input
           type="text"
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           onClear={() => setSearchQuery("")}
-          clearButtonLabel={t(
-            "ui:dialog.bookmarkAccountImport.actions.clearSearch",
-          )}
-          placeholder={t("ui:dialog.bookmarkAccountImport.searchPlaceholder")}
-          aria-label={t("ui:dialog.bookmarkAccountImport.searchLabel")}
+          clearButtonLabel={t("account:bookmarkImport.actions.clearSearch")}
+          placeholder={t("account:bookmarkImport.searchPlaceholder")}
+          aria-label={t("account:bookmarkImport.searchLabel")}
           leftIcon={<Search className="size-4" aria-hidden="true" />}
           containerClassName="min-w-0 flex-1"
         />
-        <div className="gap-y-density-2 flex shrink-0 flex-wrap gap-x-2">
+        <div className="flex shrink-0 flex-wrap gap-x-2 gap-y-density-2">
           <Button
             type="button"
             variant="secondary"
@@ -453,7 +451,7 @@ export function BookmarkTreeSelector({
               ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportSelectAllButton
             }
           >
-            {t("ui:dialog.bookmarkAccountImport.actions.selectAll")}
+            {t("account:bookmarkImport.actions.selectAll")}
           </Button>
           <Button
             type="button"
@@ -462,7 +460,7 @@ export function BookmarkTreeSelector({
             disabled={!hasVisibleNodes}
             onClick={() => onSetNodeSelection(visibleNodeIds, "deselect")}
           >
-            {t("ui:dialog.bookmarkAccountImport.actions.clearSelected")}
+            {t("account:bookmarkImport.actions.clearSelected")}
           </Button>
           <Button
             type="button"
@@ -471,7 +469,7 @@ export function BookmarkTreeSelector({
             disabled={!hasVisibleNodes}
             onClick={() => onSetNodeSelection(visibleNodeIds, "invert")}
           >
-            {t("ui:dialog.bookmarkAccountImport.actions.invertSelected")}
+            {t("account:bookmarkImport.actions.invertSelected")}
           </Button>
           <Button
             type="button"
@@ -480,7 +478,7 @@ export function BookmarkTreeSelector({
             onClick={() => treeRef.current?.closeAll()}
             leftIcon={<ChevronsDownUp className="size-4" />}
           >
-            {t("ui:dialog.bookmarkAccountImport.actions.collapseAll")}
+            {t("account:bookmarkImport.actions.collapseAll")}
           </Button>
           <Button
             type="button"
@@ -489,7 +487,7 @@ export function BookmarkTreeSelector({
             onClick={() => treeRef.current?.openAll()}
             leftIcon={<ChevronsUpDown className="size-4" />}
           >
-            {t("ui:dialog.bookmarkAccountImport.actions.expandAll")}
+            {t("account:bookmarkImport.actions.expandAll")}
           </Button>
         </div>
       </div>
@@ -518,8 +516,8 @@ export function BookmarkTreeSelector({
             {BookmarkTreeNode}
           </Tree>
         ) : (
-          <div className="dark:text-secondary-foreground border-border text-muted-foreground grid h-full place-content-center rounded-md border border-dashed px-4 text-center text-sm">
-            {t("ui:dialog.bookmarkAccountImport.searchEmpty")}
+          <div className="grid h-full place-content-center rounded-md border border-dashed border-border px-4 text-center text-sm text-muted-foreground dark:text-secondary-foreground">
+            {t("account:bookmarkImport.searchEmpty")}
           </div>
         )}
       </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import toast from "~/lib/notify"
 import {
   CCSWITCH_APP_IDS,
   CCSWITCH_APPS,
@@ -43,6 +44,69 @@ describe("ccSwitch", () => {
   })
 
   describe("openInCCSwitch", () => {
+    it.each([
+      {
+        case: "missing credential",
+        overrides: { credential: null as unknown as CredentialExportData },
+        message: "exportTools:provider.messages.missingCredentials",
+      },
+      {
+        case: "unsupported app",
+        overrides: { app: "unknown" as typeof CCSWITCH_APP_IDS.Codex },
+        message: "exportTools:ccswitch.messages.invalidApp",
+      },
+      {
+        case: "invalid endpoint",
+        overrides: { endpoint: "ftp://x.test" },
+        message: "exportTools:ccswitch.messages.invalidEndpoint",
+      },
+      {
+        case: "invalid homepage",
+        overrides: { homepage: "ftp://x.test" },
+        message: "exportTools:provider.messages.invalidHomepage",
+      },
+      {
+        case: "missing API key",
+        overrides: { credential: { ...mockCredential, apiKey: "" } },
+        message: "exportTools:provider.messages.missingCredentials",
+      },
+    ])(
+      "shows feedback without opening the client for $case",
+      ({ overrides, message }) => {
+        const openSpy = vi.spyOn(window, "open").mockReturnValue(null)
+
+        expect(
+          openInCCSwitch({
+            credential: mockCredential,
+            app: CCSWITCH_APP_IDS.Codex,
+            ...overrides,
+          }),
+        ).toBe(false)
+        expect(toast.error).toHaveBeenLastCalledWith(message)
+        expect(openSpy).not.toHaveBeenCalled()
+
+        openSpy.mockRestore()
+      },
+    )
+
+    it("reports a failed browser handoff", () => {
+      const openSpy = vi.spyOn(window, "open").mockImplementation(() => {
+        throw new Error("Cannot open client")
+      })
+
+      expect(
+        openInCCSwitch({
+          credential: mockCredential,
+          app: CCSWITCH_APP_IDS.Codex,
+        }),
+      ).toBe(false)
+      expect(toast.error).toHaveBeenLastCalledWith(
+        "exportTools:ccswitch.messages.unableToOpen",
+      )
+
+      openSpy.mockRestore()
+    })
+
     it.each([
       CCSWITCH_APP_IDS.OpenCode,
       CCSWITCH_APP_IDS.OpenClaw,

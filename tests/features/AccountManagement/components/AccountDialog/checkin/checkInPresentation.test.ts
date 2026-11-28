@@ -285,7 +285,7 @@ describe("check-in presentation", () => {
     ).toMatchObject({
       selectedMethodId: methodId,
       triggerLabel: "methods.generic.name",
-      attentionMessage: "form.checkInSelectionStale",
+      attentionMessage: "form.checkIn.selection.stale",
       redetectionHint: null,
     })
   })
@@ -324,10 +324,10 @@ describe("check-in presentation", () => {
 
       expect(updated.selection).toEqual(config.selection)
       expect(presentation.triggerLabel).toContain(
-        "form.checkInMethodNeedsConfirmation:methods.generic.name",
+        "form.checkIn.method.needsConfirmation:methods.generic.name",
       )
       expect(presentation.attentionMessage).toBe(
-        "form.checkInSelectionUnconfirmed",
+        "form.checkIn.selection.unconfirmed",
       )
       expect(presentation.redetectionHint).toBeNull()
     },
@@ -375,8 +375,8 @@ describe("check-in presentation", () => {
       selectedMethodId: undefined,
       description: null,
       triggerLabel:
-        "form.automaticCheckInSelectionWithDetail:form.checkInMethodNeedsChoice",
-      attentionMessage: "form.checkInSelectionAutomaticNeedsChoice",
+        "form.checkIn.selection.automaticLabelWithDetail:form.checkIn.method.needsChoice",
+      attentionMessage: "form.checkIn.selection.automaticNeedsChoice",
     })
   })
 

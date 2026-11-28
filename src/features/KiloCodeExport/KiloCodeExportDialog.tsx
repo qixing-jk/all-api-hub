@@ -73,7 +73,7 @@ export function KiloCodeExportDialog({
   initialSelectedSiteIds,
   initialSelectedTokenIdsBySite,
 }: KiloCodeExportDialogProps) {
-  const { t } = useTranslation(["ui", "common", "messages"])
+  const { t } = useTranslation(["exportTools", "common", "messages"])
   const { enabledAccounts: accounts, enabledDisplayData: displayData } =
     useAccountData()
 
@@ -307,11 +307,11 @@ export function KiloCodeExportDialog({
     ? getModelInventory(selectedDefaultProvider.selectionId)
     : null
   const copyActionLabel = isKiloV7Export
-    ? t("ui:dialog.kiloCode.actions.copyKiloV7Provider")
-    : t("ui:dialog.kiloCode.actions.copyLegacyApiConfigs")
+    ? t("exportTools:kiloCode.actions.copyKiloV7Provider")
+    : t("exportTools:kiloCode.actions.copyLegacyApiConfigs")
   const downloadActionLabel = isKiloV7Export
-    ? t("ui:dialog.kiloCode.actions.downloadKiloV7Settings")
-    : t("ui:dialog.kiloCode.actions.downloadLegacySettings")
+    ? t("exportTools:kiloCode.actions.downloadKiloV7Settings")
+    : t("exportTools:kiloCode.actions.downloadLegacySettings")
   const modelStatusSignature = accountExportSelections
     .map(
       (selection) =>
@@ -376,10 +376,10 @@ export function KiloCodeExportDialog({
         header={
           <div className="pr-8">
             <div className="text-base font-semibold text-foreground">
-              {t("ui:dialog.kiloCode.title")}
+              {t("exportTools:kiloCode.title")}
             </div>
             <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
-              {t("ui:dialog.kiloCode.description")}
+              {t("exportTools:kiloCode.description")}
             </p>
           </div>
         }
@@ -417,21 +417,21 @@ export function KiloCodeExportDialog({
       >
         <Alert
           variant="primary"
-          title={t("ui:dialog.kiloCode.help.perSiteTitle")}
-          description={t("ui:dialog.kiloCode.help.perSiteDescription")}
+          title={t("exportTools:kiloCode.help.perSiteTitle")}
+          description={t("exportTools:kiloCode.help.perSiteDescription")}
         />
 
         <FormField
-          label={t("ui:dialog.kiloCode.labels.selectedSites")}
+          label={t("exportTools:kiloCode.labels.selectedSites")}
           description={selectionSummary}
         >
           <CompactMultiSelect
-            aria-label={t("ui:dialog.kiloCode.labels.selectedSites")}
+            aria-label={t("exportTools:kiloCode.labels.selectedSites")}
             options={siteOptions}
             selected={selectedSiteIds}
             onChange={setSelectedSiteIds}
             size="default"
-            placeholder={t("ui:dialog.kiloCode.placeholders.selectSites")}
+            placeholder={t("exportTools:kiloCode.placeholders.selectSites")}
             clearable
           />
         </FormField>
@@ -460,7 +460,7 @@ export function KiloCodeExportDialog({
         )}
 
         <FormField
-          label={t("ui:dialog.kiloCode.labels.exportTarget")}
+          label={t("exportTools:kiloCode.labels.exportTarget")}
           htmlFor="kilo-code-account-export-target"
         >
           <Select
@@ -479,10 +479,10 @@ export function KiloCodeExportDialog({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={KILO_CODE_EXPORT_TARGETS.KiloV7}>
-                {t("ui:dialog.kiloCode.targets.kiloV7")}
+                {t("exportTools:kiloCode.targets.kiloV7")}
               </SelectItem>
               <SelectItem value={KILO_CODE_EXPORT_TARGETS.Legacy}>
-                {t("ui:dialog.kiloCode.targets.legacy")}
+                {t("exportTools:kiloCode.targets.legacy")}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -491,26 +491,26 @@ export function KiloCodeExportDialog({
         {isKiloV7Export && (
           <div className="grid gap-x-3 gap-y-density-3 sm:grid-cols-2">
             <FormField
-              label={t("ui:dialog.kiloCode.labels.defaultProvider")}
+              label={t("exportTools:kiloCode.labels.defaultProvider")}
               htmlFor="kilo-code-account-default-provider"
             >
               <SearchableSelect
                 id="kilo-code-account-default-provider"
-                aria-label={t("ui:dialog.kiloCode.labels.defaultProvider")}
+                aria-label={t("exportTools:kiloCode.labels.defaultProvider")}
                 data-testid={KILO_CODE_EXPORT_TEST_IDS.defaultProvider}
                 value={v7DefaultModel?.selectionId ?? ""}
                 options={defaultProviderOptions}
                 onChange={(selectionId) => {
                   selectV7DefaultProvider(selectionId)
                 }}
-                placeholder={t("ui:dialog.kiloCode.labels.defaultProvider")}
+                placeholder={t("exportTools:kiloCode.labels.defaultProvider")}
                 disabled={!preparedCatalog}
               />
             </FormField>
 
-            <FormField label={t("ui:dialog.kiloCode.labels.defaultModel")}>
+            <FormField label={t("exportTools:kiloCode.labels.defaultModel")}>
               <KiloCodeDefaultModelSelect
-                aria-label={t("ui:dialog.kiloCode.labels.defaultModel")}
+                aria-label={t("exportTools:kiloCode.labels.defaultModel")}
                 value={v7DefaultModel?.modelId ?? ""}
                 modelIds={selectedDefaultProvider?.modelIds ?? []}
                 loading={
@@ -538,7 +538,7 @@ export function KiloCodeExportDialog({
                 onChange={(modelId) => {
                   selectV7DefaultModel(modelId)
                 }}
-                placeholder={t("ui:dialog.kiloCode.placeholders.modelId")}
+                placeholder={t("exportTools:kiloCode.placeholders.modelId")}
                 allowCustomValue
                 disabled={!selectedDefaultProvider}
               />
@@ -548,9 +548,9 @@ export function KiloCodeExportDialog({
 
         {!isKiloV7Export && (
           <FormField
-            label={t("ui:dialog.kiloCode.labels.currentApiConfigName")}
+            label={t("exportTools:kiloCode.labels.currentApiConfigName")}
             description={t(
-              "ui:dialog.kiloCode.descriptions.currentApiConfigName",
+              "exportTools:kiloCode.descriptions.currentApiConfigName",
               {
                 filename: legacyFilename,
               },
@@ -564,7 +564,7 @@ export function KiloCodeExportDialog({
               <SelectTrigger className="min-w-[240px]">
                 <SelectValue
                   placeholder={t(
-                    "ui:dialog.kiloCode.placeholders.currentApiConfigName",
+                    "exportTools:kiloCode.placeholders.currentApiConfigName",
                   )}
                 />
               </SelectTrigger>
@@ -582,16 +582,16 @@ export function KiloCodeExportDialog({
         {invalidSelection && hasExportableProfiles && (
           <Alert
             variant="destructive"
-            title={t("ui:dialog.kiloCode.messages.invalidProfile")}
+            title={t("exportTools:kiloCode.messages.invalidProfile")}
           />
         )}
 
         {isDownloadTooLarge && (
           <Alert
             variant="warning"
-            title={t("ui:dialog.kiloCode.warning.title")}
+            title={t("exportTools:kiloCode.warning.title")}
             description={t(
-              "ui:dialog.kiloCode.messages.settingsFileTooLargeMultiple",
+              "exportTools:kiloCode.messages.settingsFileTooLargeMultiple",
             )}
           />
         )}
@@ -599,9 +599,9 @@ export function KiloCodeExportDialog({
         {hasExportableProfiles && missingModelIdCount > 0 && (
           <Alert
             variant="warning"
-            title={t("ui:dialog.kiloCode.messages.modelIdRequiredTitle")}
+            title={t("exportTools:kiloCode.messages.modelIdRequiredTitle")}
             description={t(
-              "ui:dialog.kiloCode.messages.modelIdRequiredDescription",
+              "exportTools:kiloCode.messages.modelIdRequiredDescription",
               {
                 count: missingModelIdCount,
               },
@@ -612,9 +612,9 @@ export function KiloCodeExportDialog({
         {!hasExportableProfiles && (
           <Alert
             variant="default"
-            title={t("ui:dialog.kiloCode.messages.nothingToExportTitle")}
+            title={t("exportTools:kiloCode.messages.nothingToExportTitle")}
             description={t(
-              "ui:dialog.kiloCode.messages.nothingToExportDescription",
+              "exportTools:kiloCode.messages.nothingToExportDescription",
             )}
           />
         )}
@@ -623,8 +623,8 @@ export function KiloCodeExportDialog({
 
         <Alert
           variant="warning"
-          title={t("ui:dialog.kiloCode.warning.title")}
-          description={t("ui:dialog.kiloCode.warning.description")}
+          title={t("exportTools:kiloCode.warning.title")}
+          description={t("exportTools:kiloCode.warning.description")}
         />
       </Modal>
       {defaultTokenQuickCreateSite ? (

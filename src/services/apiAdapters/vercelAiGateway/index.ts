@@ -54,7 +54,9 @@ export const vercelAiGatewayCapabilities: SiteTypeCapabilities = {
         })
         const selected = teams.find((team) => team.id === userId.trim())
         if (!selected)
-          throw new Error(t("accountDialog:form.vercelTeamLoadFailed"))
+          throw new Error(
+            t("accountDialog:form.credentials.vercel.team.loadFailed"),
+          )
         return selected.id
       },
       getValidationFailureMessage: getErrorMessage,

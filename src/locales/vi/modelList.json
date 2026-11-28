@@ -1,15 +1,17 @@
 {
-  "accountGroupFilterAllIncluded": "Giữ lại tất cả các nhóm của tài khoản này",
-  "accountGroupFilterClearAll": "Xóa hết",
-  "accountGroupFilterDescription": "Loại trừ các nhóm không tham gia so sánh giá theo từng tài khoản; mặc định sẽ giữ lại tất cả các nhóm khả dụng của mỗi tài khoản.",
-  "accountGroupFilterNoGroups": "Hiện không có nhóm tài khoản nào để lọc.",
-  "accountGroupFilterNoGroupsIncluded": "Tài khoản này hiện không có nhóm nào được giữ lại",
-  "accountGroupFilterResetAll": "Khôi phục tất cả",
-  "accountGroupFilterSelectAll": "Chọn tất cả",
-  "accountGroupFilterSelectedSummary": "Đã chọn {{selected}} / {{total}}",
-  "accountGroupFilterTitle": "Lọc nhóm tài khoản",
-  "accountGroupFilterTrigger": "Lọc nhóm tài khoản",
-  "accountGroupFilterTriggerCount_other": "{{count}} tài khoản",
+  "accountGroupFilter": {
+    "allIncluded": "Giữ lại tất cả các nhóm của tài khoản này",
+    "clearAll": "Xóa hết",
+    "description": "Loại trừ các nhóm không tham gia so sánh giá theo từng tài khoản; mặc định sẽ giữ lại tất cả các nhóm khả dụng của mỗi tài khoản.",
+    "noGroups": "Hiện không có nhóm tài khoản nào để lọc.",
+    "noGroupsIncluded": "Tài khoản này hiện không có nhóm nào được giữ lại",
+    "resetAll": "Khôi phục tất cả",
+    "selectAll": "Chọn tất cả",
+    "selectedSummary": "Đã chọn {{selected}} / {{total}}",
+    "title": "Lọc nhóm tài khoản",
+    "trigger": "Lọc nhóm tài khoản",
+    "triggerCount_other": "{{count}} tài khoản"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "Danh sách mô hình trả về định dạng không được hỗ trợ.",

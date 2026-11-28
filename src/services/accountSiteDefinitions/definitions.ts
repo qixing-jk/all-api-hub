@@ -1350,9 +1350,11 @@ const ACCOUNT_SITE_DEFINITIONS = [
       // not API-accessible, so the form guides manual key creation.
       accountForm: {
         defaultSiteName: REQUESTY_DISPLAY_NAME,
-        accessTokenLabelKey: "form.requestyManageKey",
-        accessTokenGuidanceTitleKey: "form.requestyManageKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.requestyManageKeyGuidance",
+        accessTokenLabelKey: "form.credentials.requesty.managementKey.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.requesty.managementKey.guidanceTitle",
+        accessTokenGuidanceKey:
+          "form.credentials.requesty.managementKey.guidance",
         // The console's Clerk session can mint a manage key from a temp
         // window; failures fall back to the guidance above.
         autoCreateAccessToken: true,
@@ -1451,10 +1453,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: OPENROUTER_WEB_ORIGIN,
         defaultSiteName: OPENROUTER_DISPLAY_NAME,
-        accessTokenLabelKey: "form.openrouterManagementKey",
+        accessTokenLabelKey: "form.credentials.openrouter.label",
         accessTokenGuidanceTitleKey:
-          "form.openrouterManagementKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.openrouterManagementKeyGuidance",
+          "form.credentials.openrouter.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.openrouter.guidance",
       },
       manualAddGuideAnchor: ACCOUNT_SITE_MANUAL_ADD_GUIDE_ANCHORS.OpenRouter,
       detection: { hostnames: OPENROUTER_HOSTNAMES },
@@ -1692,9 +1694,11 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: AIMLAPI_WEB_ORIGIN,
         defaultSiteName: AIMLAPI_DISPLAY_NAME,
-        accessTokenLabelKey: "form.aimlApiManagementKey",
-        accessTokenGuidanceTitleKey: "form.aimlApiManagementKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.aimlApiManagementKeyGuidance",
+        accessTokenLabelKey: "form.credentials.aimlApi.managementKey.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.aimlApi.managementKey.guidanceTitle",
+        accessTokenGuidanceKey:
+          "form.credentials.aimlApi.managementKey.guidance",
       },
       detection: { hostnames: AIMLAPI_HOSTNAMES },
       // Console routes verified 2026-10-24 against the Nuxt router table: the
@@ -1806,9 +1810,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: VERCEL_WEB_ORIGIN,
         defaultSiteName: VERCEL_AI_GATEWAY_DISPLAY_NAME,
-        accessTokenLabelKey: "form.vercelAccessToken",
-        accessTokenGuidanceTitleKey: "form.vercelAccessTokenGuidanceTitle",
-        accessTokenGuidanceKey: "form.vercelAccessTokenGuidance",
+        accessTokenLabelKey: "form.credentials.vercel.accessToken.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.vercel.accessToken.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.vercel.accessToken.guidance",
       },
       // `vercel.com` serves every Vercel product; only the AI Gateway account
       // surface is adapted, so detection stays hostname-scoped and the account
@@ -2115,9 +2120,9 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         fixedSiteUrl: NOVITA_WEB_ORIGIN,
         defaultSiteName: NOVITA_DISPLAY_NAME,
         preserveUserExchangeRateOnDetection: true,
-        accessTokenLabelKey: "form.novitaApiKey",
-        accessTokenGuidanceTitleKey: "form.novitaApiKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.novitaApiKeyGuidance",
+        accessTokenLabelKey: "form.credentials.novita.label",
+        accessTokenGuidanceTitleKey: "form.credentials.novita.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.novita.guidance",
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Novita,
@@ -2186,9 +2191,10 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         // The deployment publishes no provider exchange rate; detection only
         // supplies the shared default and never overwrites a user choice.
         preserveUserExchangeRateOnDetection: true,
-        accessTokenLabelKey: "form.teamoRouterApiKey",
-        accessTokenGuidanceTitleKey: "form.teamoRouterApiKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.teamoRouterApiKeyGuidance",
+        accessTokenLabelKey: "form.credentials.teamoRouter.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.teamoRouter.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.teamoRouter.guidance",
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.TeamRouter,
@@ -2453,10 +2459,10 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: NANOGPT_WEB_ORIGIN,
         defaultSiteName: NANOGPT_DISPLAY_NAME,
-        accessTokenLabelKey: "form.nanoGptApiKey",
+        accessTokenLabelKey: "form.credentials.nanoGpt.label",
         clearAccessTokenOnSiteChange: true,
-        accessTokenGuidanceTitleKey: "form.nanoGptApiKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.nanoGptApiKeyGuidance",
+        accessTokenGuidanceTitleKey: "form.credentials.nanoGpt.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.nanoGpt.guidance",
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.NanoGpt,

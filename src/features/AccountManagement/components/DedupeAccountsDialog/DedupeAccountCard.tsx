@@ -209,13 +209,11 @@ export function DedupeAccountCard({
           )}
           {isRecommended && (
             <Badge size="sm" variant="secondary">
-              {t("ui:dialog.dedupeAccounts.recommended")}
+              {t("account:dedupe.recommended")}
             </Badge>
           )}
           <Badge size="sm" variant={isKeep ? "success" : "destructive"}>
-            {isKeep
-              ? t("ui:dialog.dedupeAccounts.keep")
-              : t("common:actions.delete")}
+            {isKeep ? t("account:dedupe.keep") : t("common:actions.delete")}
           </Badge>
 
           <Button
@@ -234,8 +232,8 @@ export function DedupeAccountCard({
             }}
           >
             {detailsOpen
-              ? t("ui:dialog.dedupeAccounts.detailsToggle.hide")
-              : t("ui:dialog.dedupeAccounts.detailsToggle.show")}
+              ? t("account:dedupe.detailsToggle.hide")
+              : t("account:dedupe.detailsToggle.show")}
           </Button>
         </div>
       </div>
@@ -245,7 +243,7 @@ export function DedupeAccountCard({
           <dl className="grid grid-cols-1 gap-x-4 gap-y-density-2 sm:grid-cols-2">
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.health")}
+                {t("account:dedupe.details.health")}
               </dt>
               <dd className="flex items-center gap-x-2 gap-y-density-2 text-secondary-foreground">
                 <span
@@ -258,7 +256,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5 sm:col-span-2">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.healthReason")}
+                {t("account:dedupe.details.healthReason")}
               </dt>
               <dd className="break-words text-secondary-foreground">
                 {account.health?.reason || t("common:labels.notAvailable")}
@@ -267,7 +265,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.lastSync")}
+                {t("account:dedupe.details.lastSync")}
               </dt>
               <dd className="text-secondary-foreground">
                 <DateTime
@@ -280,7 +278,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.updatedAt")}
+                {t("account:dedupe.details.updatedAt")}
               </dt>
               <dd className="text-secondary-foreground">
                 <DateTime
@@ -293,7 +291,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.createdAt")}
+                {t("account:dedupe.details.createdAt")}
               </dt>
               <dd className="text-secondary-foreground">
                 <DateTime
@@ -306,7 +304,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.userId")}
+                {t("account:dedupe.details.userId")}
               </dt>
               <dd className="text-secondary-foreground">
                 {account.account_info?.id ?? t("common:labels.notAvailable")}
@@ -349,7 +347,7 @@ export function DedupeAccountCard({
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
                 <FinancialMetricLabel kind={FINANCIAL_METRIC_KINDS.Consumption}>
-                  {t("ui:dialog.dedupeAccounts.details.todayConsumption")}
+                  {t("account:dedupe.details.todayConsumption")}
                 </FinancialMetricLabel>
               </dt>
               <dd className="break-all text-secondary-foreground">
@@ -417,7 +415,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.todayRequests")}
+                {t("account:dedupe.details.todayRequests")}
               </dt>
               <dd className="break-all text-secondary-foreground">
                 {resolveTodayMetricValue(
@@ -429,7 +427,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5 sm:col-span-2">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.todayTokens")}
+                {t("account:dedupe.details.todayTokens")}
               </dt>
               <dd className="break-all text-secondary-foreground">
                 {tokenPresentation.value === null ? (
@@ -459,7 +457,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.checkinDetection")}
+                {t("account:dedupe.details.checkinDetection")}
               </dt>
               <dd className="text-secondary-foreground">
                 {builtInCheckInSelected
@@ -470,7 +468,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.autoCheckin")}
+                {t("account:dedupe.details.autoCheckin")}
               </dt>
               <dd className="text-secondary-foreground">
                 {autoCheckinEnabled
@@ -481,7 +479,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5 sm:col-span-2">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.customCheckinUrl")}
+                {t("account:dedupe.details.customCheckinUrl")}
               </dt>
               <dd className="font-mono break-all text-secondary-foreground">
                 {account.checkIn?.customCheckIn?.url ||
@@ -491,7 +489,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5 sm:col-span-2">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.notes")}
+                {t("account:dedupe.details.notes")}
               </dt>
               <dd className="break-words text-secondary-foreground">
                 {account.notes || t("common:labels.notAvailable")}
@@ -500,7 +498,7 @@ export function DedupeAccountCard({
 
             <div className="space-y-0.5 sm:col-span-2">
               <dt className="text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("ui:dialog.dedupeAccounts.details.excludeFromTotalBalance")}
+                {t("account:dedupe.details.excludeFromTotalBalance")}
               </dt>
               <dd className="text-secondary-foreground">
                 {account.excludeFromTotalBalance === true
@@ -513,17 +511,17 @@ export function DedupeAccountCard({
             <FinancialObservationDetails>
               <dl className="space-y-2">
                 <div>
-                  <dt>{t("ui:dialog.dedupeAccounts.details.accountId")}</dt>
+                  <dt>{t("account:dedupe.details.accountId")}</dt>
                   <dd className="font-mono break-all">{account.id}</dd>
                 </div>
                 <div>
-                  <dt>{t("ui:dialog.dedupeAccounts.details.siteType")}</dt>
+                  <dt>{t("account:dedupe.details.siteType")}</dt>
                   <dd>
                     {account.site_type || t("common:labels.notAvailable")}
                   </dd>
                 </div>
                 <div>
-                  <dt>{t("ui:dialog.dedupeAccounts.details.authType")}</dt>
+                  <dt>{t("account:dedupe.details.authType")}</dt>
                   <dd>{account.authType || t("common:labels.notAvailable")}</dd>
                 </div>
               </dl>

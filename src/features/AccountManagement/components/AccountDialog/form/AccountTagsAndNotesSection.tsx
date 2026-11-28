@@ -36,7 +36,7 @@ export function AccountTagsAndNotesSection({
   notes: string
   onNotesChange: (value: string) => void
 }) {
-  const { t } = useTranslation(["accountDialog", "common"])
+  const { t } = useTranslation(["accountDialog", "ui"])
   return (
     <AccountFormSection
       continuous={continuous}
@@ -49,7 +49,10 @@ export function AccountTagsAndNotesSection({
       }
       testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionTagsNotes}
     >
-      <FormField label={t("form.tags")} description={t("form.tagsDescription")}>
+      <FormField
+        label={t("accountDialog:form.tags.label")}
+        description={t("accountDialog:form.tags.description")}
+      >
         <TagPicker
           tags={tags}
           tagCountsById={tagCountsById}
@@ -58,16 +61,16 @@ export function AccountTagsAndNotesSection({
           onCreateTag={createTag}
           onRenameTag={renameTag}
           onDeleteTag={deleteTag}
-          placeholder={t("form.tagsPlaceholder")}
+          placeholder={t("ui:tagPicker.placeholder")}
         />
       </FormField>
 
-      <FormField label={t("form.notes")}>
+      <FormField label={t("accountDialog:form.notes.label")}>
         <div className="relative">
           <Textarea
             value={notes}
             onChange={(e) => onNotesChange(e.target.value)}
-            placeholder={t("form.notesPlaceholder")}
+            placeholder={t("accountDialog:form.notes.placeholder")}
             rows={2}
           />
         </div>

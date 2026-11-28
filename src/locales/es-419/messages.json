@@ -28,14 +28,6 @@
     "managementKeyRequired": "AI/ML API requiere una clave de administración. Créala en \"Management keys\" y pégala aquí.",
     "networkFallback": "No se pudo conectar con AI/ML API. Revisa la red e inténtalo de nuevo."
   },
-  "aiToolbox": {
-    "attemptingRedirect": "Intentando redirigir a AI Toolbox",
-    "invalidApp": "Aplicación de destino de AI Toolbox no compatible",
-    "invalidBaseUrl": "URL base de API no válida o faltante",
-    "invalidHomepage": "URL de página principal no válida o faltante",
-    "missingCredentials": "Falta información requerida de cuenta o clave",
-    "unableToOpen": "No se puede abrir AI Toolbox; asegúrate de que esté instalado"
-  },
   "autodetect": {
     "currentTabNeedsReload": "La extensión no puede conectarse al script de detección de esta página. Recarga la página y vuelve a intentar la detección automática. Si sigue fallando, verifica que la extensión tenga acceso a este sitio.",
     "failed": "La detección automática falló: {{error}}",
@@ -61,29 +53,9 @@
     "windowCreationUnavailable": "Este flujo necesita que el navegador abra una ventana temporal, pero la creación de ventanas no está disponible. Permite ventanas creadas por extensiones o reintenta en un navegador que las admita.",
     "windowNotFound": "No se encontró la ventana o pestaña"
   },
-  "ccswitch": {
-    "attemptingRedirect": "Intentando redirigir a CC Switch",
-    "invalidApp": "Aplicación de destino de CC Switch no compatible",
-    "invalidEndpoint": "Endpoint de API no válido o faltante",
-    "invalidHomepage": "URL de página principal no válida o faltante",
-    "missingCredentials": "Falta información requerida de cuenta o clave",
-    "unableToOpen": "No se puede abrir CC Switch; asegúrate de que esté instalado"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Intentando redirigir a Cherry Studio",
-    "missingCredentials": "Falta información requerida de cuenta o clave",
-    "unableToOpen": "No se puede abrir; asegúrate de que Cherry Studio esté instalado"
-  },
   "claudecodehub": {
     "configMissing": "Primero configura la dirección de Claude Code Hub y el token de administrador en la configuración básica",
     "noChannelsToSync": "No hay proveedores para sincronizar"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "Primero configura la URL base de Claude Code Router en la configuración",
-    "importFailed": "No se pudo importar el proveedor a Claude Code Router",
-    "importSuccess": "Se importó correctamente el proveedor {{name}} a Claude Code Router",
-    "modelsMissing": "Proporciona al menos un modelo",
-    "updateSuccess": "Se actualizó correctamente el proveedor {{name}} de Claude Code Router"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI rechazó la solicitud. Revisa si la clave de administración se ingresó incorrectamente demasiadas veces o si el acceso está restringido en el servidor.",
@@ -144,14 +116,6 @@
   "grsai": {
     "openApiTokenRejected": "Este es el Token que aparece en la página de información del usuario de Grsai. Está pensado para las API abiertas de la plataforma y la consola no lo acepta. Usa la detección automática para leer la sesión de la consola ya iniciada, o pega el token de sesión de la consola.",
     "sessionExpired": "La sesión de la consola de Grsai guardada ha caducado (una sesión dura unos 30 días). Inicia sesión de nuevo en la consola de Grsai y luego añade la cuenta con la detección automática."
-  },
-  "kelivo": {
-    "copied": "Código de importación de Kelivo móvil copiado. Pégalo en la importación de proveedores de Kelivo móvil.",
-    "copyFailed": "No se pudo copiar el código de importación de Kelivo. Revisa el permiso del portapapeles e inténtalo de nuevo.",
-    "customGoogleEndpointUnsupported": "Los códigos de importación de Kelivo no pueden conservar direcciones personalizadas de la API de Google.",
-    "invalidBaseUrl": "La Base URL debe ser una dirección HTTP o HTTPS válida.",
-    "missingCredentials": "Se requiere un nombre de proveedor y una clave API completa.",
-    "unsupportedApiType": "Este protocolo de API no se puede exportar a Kelivo."
   },
   "magpie": {
     "configMissing": "Primero configura la dirección de Magpie Web y la clave de administración Web en la configuración."

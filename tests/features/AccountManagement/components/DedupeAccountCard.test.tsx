@@ -245,9 +245,7 @@ describe("DedupeAccountCard today statistics", () => {
         },
       })
       const summary = (
-        await screen.findByText(
-          "ui:dialog.dedupeAccounts.details.todayConsumption",
-        )
+        await screen.findByText("account:dedupe.details.todayConsumption")
       ).closest("dt")!.parentElement!
       expect(summary).toHaveTextContent(amount)
       expect(summary).toHaveTextContent("account:financial.legacy")
@@ -270,9 +268,7 @@ describe("DedupeAccountCard today statistics", () => {
       },
     })
     const summary = (
-      await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
-      )
+      await screen.findByText("account:dedupe.details.todayConsumption")
     ).closest("dt")!.parentElement!
     expect(summary).toHaveTextContent(/USD\s*3\.25/)
     expect(summary).not.toHaveTextContent("account:financial.lastKnown")
@@ -291,9 +287,7 @@ describe("DedupeAccountCard today statistics", () => {
       .today_income
     renderAccountCard(account)
     const summary = (
-      await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
-      )
+      await screen.findByText("account:dedupe.details.todayConsumption")
     ).closest("dt")!.parentElement!
     expect(summary).toHaveTextContent(
       "account:todayMetricAvailability.pendingRefresh",
@@ -441,7 +435,7 @@ describe("DedupeAccountCard today statistics", () => {
     expect(balance).toHaveTextContent("9,007,199,254,740,993 Token")
     expect(balance).not.toHaveTextContent("999999")
     const consumption = screen
-      .getByText("ui:dialog.dedupeAccounts.details.todayConsumption")
+      .getByText("account:dedupe.details.todayConsumption")
       .closest("dt")!.parentElement
     expect(consumption).toHaveTextContent(/CNY\s*1.23456789/)
     expect(consumption).not.toHaveTextContent("account:financial.legacy")
@@ -483,7 +477,7 @@ describe("DedupeAccountCard today statistics", () => {
     await screen.findByText("Ordinary account")
     expect(screen.getByText("upstream-user-id")).toBeInTheDocument()
     expect(
-      screen.getByText("ui:dialog.dedupeAccounts.details.userId"),
+      screen.getByText("account:dedupe.details.userId"),
     ).toBeInTheDocument()
     expect(screen.queryByText("credential-secret")).not.toBeInTheDocument()
   })
@@ -492,9 +486,7 @@ describe("DedupeAccountCard today statistics", () => {
     "does not render legacy compatibility values for %s",
     async (siteType) => {
       renderCard(siteType)
-      await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
-      )
+      await screen.findByText("account:dedupe.details.todayConsumption")
 
       expect(screen.queryByText("987654321")).not.toBeInTheDocument()
       expect(screen.queryByText("876543210")).not.toBeInTheDocument()
@@ -546,7 +538,7 @@ describe("DedupeAccountCard today statistics", () => {
         />,
       )
       const label = await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
+        "account:dedupe.details.todayConsumption",
       )
       expect(label.closest("dt")?.nextElementSibling).toHaveTextContent(
         counter === "zero" ? "0" : "—",
@@ -611,7 +603,7 @@ describe("DedupeAccountCard today statistics", () => {
       )
 
       const consumptionLabel = await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
+        "account:dedupe.details.todayConsumption",
       )
       expect(
         consumptionLabel.closest("dt")?.nextElementSibling,
@@ -627,7 +619,7 @@ describe("DedupeAccountCard today statistics", () => {
       }
       expect(screen.getByText("876543210")).toBeInTheDocument()
       const tokensDetail = screen.getByText(
-        "ui:dialog.dedupeAccounts.details.todayTokens",
+        "account:dedupe.details.todayTokens",
       ).parentElement
       expect(tokensDetail).toHaveTextContent("765432109")
       expect(tokensDetail).toHaveTextContent("654321098")
@@ -671,12 +663,12 @@ describe("DedupeAccountCard today statistics", () => {
       />,
     )
 
-    await screen.findByText("ui:dialog.dedupeAccounts.details.todayConsumption")
+    await screen.findByText("account:dedupe.details.todayConsumption")
 
     expect(screen.queryByText("987654321")).not.toBeInTheDocument()
     expect(screen.getByText("876543210")).toBeInTheDocument()
     const tokensDetail = screen.getByText(
-      "ui:dialog.dedupeAccounts.details.todayTokens",
+      "account:dedupe.details.todayTokens",
     ).parentElement
     expect(tokensDetail).toHaveTextContent("765432109")
     expect(tokensDetail).toHaveTextContent("654321098")
@@ -776,9 +768,9 @@ describe("DedupeAccountCard today statistics", () => {
     )
 
     for (const label of [
-      "ui:dialog.dedupeAccounts.details.todayConsumption",
-      "ui:dialog.dedupeAccounts.details.todayRequests",
-      "ui:dialog.dedupeAccounts.details.todayTokens",
+      "account:dedupe.details.todayConsumption",
+      "account:dedupe.details.todayRequests",
+      "account:dedupe.details.todayTokens",
     ]) {
       const detail = (await screen.findByText(label)).closest("dt")!
         .parentElement as HTMLElement
@@ -839,9 +831,7 @@ describe("DedupeAccountCard today statistics", () => {
     )
 
     const consumptionDetail = (
-      await screen.findByText(
-        "ui:dialog.dedupeAccounts.details.todayConsumption",
-      )
+      await screen.findByText("account:dedupe.details.todayConsumption")
     ).closest("dt")!.parentElement as HTMLElement
     expect(
       within(consumptionDetail).getByLabelText(

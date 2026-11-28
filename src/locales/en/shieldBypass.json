@@ -141,6 +141,19 @@
     "turnstilePageBody": "The site is waiting for human verification. Select “Open verification window” to finish the captcha. The extension will then check the task result.",
     "verificationEnded": "This verification has ended. No further action is needed."
   },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "Never remind",
+      "notNow": "Not now",
+      "openSettings": "Open settings"
+    },
+    "descriptionDisabledTempWindowOnly": "Automatic refresh for {{accountName}} encountered site verification, but automatic tasks cannot currently open temporary pages. Turn this on in Settings > Data Refresh.",
+    "descriptionDisabledWithCookieInterceptor": "Automatic refresh for {{accountName}} encountered site verification, but automatic tasks cannot currently open temporary pages. Turn this on in Settings > Data Refresh.",
+    "descriptionPermissionTempWindowOnly": "Automatic refresh for {{accountName}} needs to open a temporary page for site verification. Grant the required permission in Settings > Permissions.",
+    "descriptionPermissionWithCookieInterceptor": "Automatic refresh for {{accountName}} needs the Cookies, Web Request, and Web Request Blocking permissions for site verification. Grant them in Settings > Permissions.",
+    "titleTempWindowOnly": "Automatic refresh needs site verification",
+    "titleWithCookieInterceptor": "Automatic refresh needs site verification"
+  },
   "titlePrefix": "All API Hub · Shield Bypass",
   "toast": {
     "actions": {

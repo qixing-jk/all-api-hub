@@ -142,6 +142,19 @@
     "turnstilePageBody": "O site está aguardando uma verificação humana. Abra a janela de verificação para resolver o captcha. A extensão verificará o resultado em seguida.",
     "verificationEnded": "Esta verificação terminou. Nenhuma ação adicional é necessária."
   },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "Não lembrar novamente",
+      "notNow": "Agora não",
+      "openSettings": "Abrir configurações"
+    },
+    "descriptionDisabledTempWindowOnly": "A atualização automática para {{accountName}} encontrou verificação de site, mas as tarefas automáticas não podem abrir páginas temporárias no momento. Ative isso em Configurações > Atualização de dados.",
+    "descriptionDisabledWithCookieInterceptor": "A atualização automática para {{accountName}} encontrou verificação de site, mas as tarefas automáticas não podem abrir páginas temporárias no momento. Ative isso em Configurações > Atualização de dados.",
+    "descriptionPermissionTempWindowOnly": "A atualização automática para {{accountName}} precisa abrir uma página temporária para verificação do site. Conceda a permissão necessária em Configurações > Permissões.",
+    "descriptionPermissionWithCookieInterceptor": "A atualização automática para {{accountName}} precisa das permissões Cookies, Solicitação da Web e Bloqueio de Solicitação da Web para verificação do site. Conceda-as em Configurações > Permissões.",
+    "titleTempWindowOnly": "A atualização automática precisa de verificação do site",
+    "titleWithCookieInterceptor": "A atualização automática precisa de verificação do site"
+  },
   "titlePrefix": "All API Hub · Bypass de proteção",
   "toast": {
     "actions": {

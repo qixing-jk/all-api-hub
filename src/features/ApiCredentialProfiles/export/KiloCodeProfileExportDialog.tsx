@@ -69,11 +69,11 @@ function translateProviderProtocol(
 ) {
   switch (protocol) {
     case KILO_CODE_PROVIDER_PROTOCOLS.OpenAIResponses:
-      return t("ui:dialog.kiloCode.protocols.openAIResponses")
+      return t("exportTools:kiloCode.protocols.openAIResponses")
     case KILO_CODE_PROVIDER_PROTOCOLS.AnthropicMessages:
-      return t("ui:dialog.kiloCode.protocols.anthropicMessages")
+      return t("exportTools:kiloCode.protocols.anthropicMessages")
     default:
-      return t("ui:dialog.kiloCode.protocols.openAICompatible")
+      return t("exportTools:kiloCode.protocols.openAICompatible")
   }
 }
 const exportDialogSurface =
@@ -96,7 +96,7 @@ export function KiloCodeProfileExportDialog({
   onClose,
   profile,
 }: KiloCodeProfileExportDialogProps) {
-  const { t } = useTranslation(["ui", "common"])
+  const { t } = useTranslation(["exportTools", "common"])
   const selectionId = `profile:${profile.id}`
   const runtimeKey = useMemo<KiloCodeRuntimeKeyExportInput>(
     () => ({
@@ -270,7 +270,7 @@ export function KiloCodeProfileExportDialog({
 
   const handleCopyApiConfigs = async () => {
     if (!canExport) {
-      toast.error(t("ui:dialog.kiloCode.messages.modelIdRequiredTitle"))
+      toast.error(t("exportTools:kiloCode.messages.modelIdRequiredTitle"))
       return
     }
     if (typeof navigator === "undefined") return
@@ -291,7 +291,7 @@ export function KiloCodeProfileExportDialog({
       await navigator.clipboard.writeText(
         JSON.stringify(output.copyPayload, null, 2),
       )
-      toast.success(t("ui:dialog.kiloCode.messages.copiedExportConfig"))
+      toast.success(t("exportTools:kiloCode.messages.copiedExportConfig"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: actionInsights,
       })
@@ -306,7 +306,7 @@ export function KiloCodeProfileExportDialog({
 
   const handleDownloadSettings = async () => {
     if (!canExport) {
-      toast.error(t("ui:dialog.kiloCode.messages.modelIdRequiredTitle"))
+      toast.error(t("exportTools:kiloCode.messages.modelIdRequiredTitle"))
       return
     }
 
@@ -339,13 +339,13 @@ export function KiloCodeProfileExportDialog({
       })
       downloadBlob(blob, output.filename)
 
-      toast.success(t("ui:dialog.kiloCode.messages.downloadedSettings"))
+      toast.success(t("exportTools:kiloCode.messages.downloadedSettings"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: actionInsights,
       })
     } catch (error) {
       logger.error("Failed to download Kilo Code settings file", error)
-      toast.error(t("ui:dialog.kiloCode.messages.downloadFailed"))
+      toast.error(t("exportTools:kiloCode.messages.downloadFailed"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
         insights: actionInsights,
@@ -363,7 +363,7 @@ export function KiloCodeProfileExportDialog({
           <KiloCodeIcon size="lg" className="text-muted-foreground" />
           <div className="min-w-0">
             <div className="text-base font-semibold text-foreground">
-              {t("ui:dialog.kiloCode.title")}
+              {t("exportTools:kiloCode.title")}
             </div>
             <p className="truncate text-sm text-muted-foreground dark:text-secondary-foreground">
               {profile.name} · {profile.baseUrl}
@@ -390,8 +390,8 @@ export function KiloCodeProfileExportDialog({
               disabled={!canExport}
             >
               {isKiloV7Target
-                ? t("ui:dialog.kiloCode.actions.copyKiloV7Provider")
-                : t("ui:dialog.kiloCode.actions.copyLegacyApiConfigs")}
+                ? t("exportTools:kiloCode.actions.copyKiloV7Provider")
+                : t("exportTools:kiloCode.actions.copyLegacyApiConfigs")}
             </Button>
             <Button
               type="button"
@@ -399,8 +399,8 @@ export function KiloCodeProfileExportDialog({
               disabled={!canExport}
             >
               {isKiloV7Target
-                ? t("ui:dialog.kiloCode.actions.downloadKiloV7Settings")
-                : t("ui:dialog.kiloCode.actions.downloadLegacySettings")}
+                ? t("exportTools:kiloCode.actions.downloadKiloV7Settings")
+                : t("exportTools:kiloCode.actions.downloadLegacySettings")}
             </Button>
           </ActionGroup>
         </ProductAnalyticsScope>
@@ -410,7 +410,7 @@ export function KiloCodeProfileExportDialog({
         {invalidProfile ? (
           <Alert
             variant="destructive"
-            title={t("ui:dialog.kiloCode.messages.invalidProfile")}
+            title={t("exportTools:kiloCode.messages.invalidProfile")}
           />
         ) : null}
 
@@ -423,10 +423,10 @@ export function KiloCodeProfileExportDialog({
             }
             title={
               modelStatus === KILO_CODE_MODEL_STATUSES.Error
-                ? t("ui:dialog.kiloCode.messages.loadModelsFailed")
-                : t("ui:dialog.kiloCode.messages.noModelsTitle")
+                ? t("exportTools:kiloCode.messages.loadModelsFailed")
+                : t("exportTools:kiloCode.messages.noModelsTitle")
             }
-            description={t("ui:dialog.kiloCode.messages.noModelsDescription")}
+            description={t("exportTools:kiloCode.messages.noModelsDescription")}
           >
             <Button
               ref={retryButtonRef}
@@ -434,7 +434,7 @@ export function KiloCodeProfileExportDialog({
               variant="outline"
               onClick={handleRetryModels}
             >
-              {t("ui:dialog.kiloCode.actions.retryModels")}
+              {t("exportTools:kiloCode.actions.retryModels")}
             </Button>
           </Alert>
         ) : null}
@@ -442,15 +442,15 @@ export function KiloCodeProfileExportDialog({
         {isDownloadTooLarge ? (
           <Alert
             variant="warning"
-            title={t("ui:dialog.kiloCode.warning.title")}
+            title={t("exportTools:kiloCode.warning.title")}
             description={t(
-              "ui:dialog.kiloCode.messages.settingsFileTooLargeSingle",
+              "exportTools:kiloCode.messages.settingsFileTooLargeSingle",
             )}
           />
         ) : null}
 
         <FormField
-          label={t("ui:dialog.kiloCode.labels.exportTarget")}
+          label={t("exportTools:kiloCode.labels.exportTarget")}
           htmlFor="kilo-code-export-target"
         >
           <Select
@@ -470,10 +470,10 @@ export function KiloCodeProfileExportDialog({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={KILO_CODE_EXPORT_TARGETS.KiloV7}>
-                {t("ui:dialog.kiloCode.targets.kiloV7")}
+                {t("exportTools:kiloCode.targets.kiloV7")}
               </SelectItem>
               <SelectItem value={KILO_CODE_EXPORT_TARGETS.Legacy}>
-                {t("ui:dialog.kiloCode.targets.legacy")}
+                {t("exportTools:kiloCode.targets.legacy")}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -482,7 +482,7 @@ export function KiloCodeProfileExportDialog({
         {isKiloV7Target ? (
           <>
             <FormField
-              label={t("ui:dialog.kiloCode.labels.providerProtocol")}
+              label={t("exportTools:kiloCode.labels.providerProtocol")}
               htmlFor="kilo-code-provider-protocol"
             >
               <Select
@@ -509,16 +509,16 @@ export function KiloCodeProfileExportDialog({
               </Select>
             </FormField>
             <FormField
-              label={t("ui:dialog.kiloCode.labels.defaultModel")}
-              description={t("ui:dialog.kiloCode.descriptions.modelId")}
+              label={t("exportTools:kiloCode.labels.defaultModel")}
+              description={t("exportTools:kiloCode.descriptions.modelId")}
             >
               <KiloCodeDefaultModelSelect
                 ref={v7ModelSelectorRef}
-                aria-label={t("ui:dialog.kiloCode.labels.defaultModel")}
+                aria-label={t("exportTools:kiloCode.labels.defaultModel")}
                 value={validV7Default?.modelId ?? v7DefaultModelId}
                 modelIds={preparedV7ModelIds}
                 onChange={handleV7ModelChange}
-                placeholder={t("ui:dialog.kiloCode.placeholders.modelId")}
+                placeholder={t("exportTools:kiloCode.placeholders.modelId")}
                 loading={isLoadingModels}
                 onRetryFetch={handleRetryModels}
                 fetchResult={modelFetchResult}
@@ -529,18 +529,18 @@ export function KiloCodeProfileExportDialog({
           </>
         ) : (
           <FormField
-            label={t("ui:dialog.kiloCode.labels.legacyModelId")}
-            description={t("ui:dialog.kiloCode.descriptions.modelId")}
+            label={t("exportTools:kiloCode.labels.legacyModelId")}
+            description={t("exportTools:kiloCode.descriptions.modelId")}
           >
             <SearchableSelect
               ref={legacyModelSelectorRef}
-              aria-label={t("ui:dialog.kiloCode.labels.legacyModelId")}
+              aria-label={t("exportTools:kiloCode.labels.legacyModelId")}
               value={legacyModelId}
               onChange={(value) => {
                 selectLegacyModel(value)
                 setIsDownloadTooLarge(false)
               }}
-              placeholder={t("ui:dialog.kiloCode.placeholders.modelId")}
+              placeholder={t("exportTools:kiloCode.placeholders.modelId")}
               loading={isLoadingModels}
               onRetryFetch={handleRetryModels}
               fetchResult={modelFetchResult}
@@ -561,7 +561,7 @@ export function KiloCodeProfileExportDialog({
               data-testid={KILO_CODE_EXPORT_TEST_IDS.removeManualModel}
               onClick={handleRemoveManualModel}
             >
-              {t("ui:dialog.kiloCode.actions.removeManualModel")}
+              {t("exportTools:kiloCode.actions.removeManualModel")}
             </Button>
           </div>
         ) : null}
@@ -570,8 +570,8 @@ export function KiloCodeProfileExportDialog({
 
         <Alert
           variant="warning"
-          title={t("ui:dialog.kiloCode.warning.title")}
-          description={t("ui:dialog.kiloCode.warning.description")}
+          title={t("exportTools:kiloCode.warning.title")}
+          description={t("exportTools:kiloCode.warning.description")}
         />
       </div>
     </Modal>

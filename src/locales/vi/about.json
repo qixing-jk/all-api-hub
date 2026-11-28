@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "Đã gắn sao",
+  "changelog": {
+    "loading": "Đang tải nhật ký cập nhật...",
+    "missingSection": "Nhật ký của v{{version}} đang tải chậm. Bạn có thể mở nhật ký đầy đủ.",
+    "openFullChangelog": "Xem nhật ký đầy đủ",
+    "starPrompt": "Tặng một Star trên GitHub để ủng hộ việc cải tiến liên tục",
+    "title": "Nội dung cập nhật",
+    "updatedTo": "Đã cập nhật lên v{{version}}"
+  },
   "copyrightAck": "Bản quyền và Lời cảm ơn",
   "description": "Xem phiên bản, lịch sử thay đổi và liên kết dự án; nhận trợ giúp hoặc báo lỗi.",
   "devMaintenance": "Phát triển và bảo trì",
