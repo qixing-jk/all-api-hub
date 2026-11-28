@@ -247,94 +247,128 @@ test("popup account recommendations precede general guidance", async ({
   }
 })
 
-test("slow detection hint uses available width", async ({
-  context,
-  page,
-  extensionId,
-  extensionDir,
-}) => {
-  installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
-  await context.route(SPONSOR_REMOTE_CATALOG_V5_URL, (route) =>
-    route.fulfill({ json: sponsorCatalog }),
-  )
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  const worker = await getServiceWorker(context)
-  await seedUserPreferences(worker, {
-    preferencesVersion: DEFAULT_PREFERENCES.preferencesVersion,
-    openChangelogOnUpdate: false,
-  })
-  await seedStoredAccounts(worker, [])
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(
-    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#account`,
-  )
-  await waitForExtensionRoot(page)
-  // Hold the detection transport pending so the real slow-state timer can fire.
-  await page.evaluate((action) => {
-    const runtimes = new Set([
-      globalThis.chrome?.runtime,
-      (globalThis as typeof globalThis & { browser?: typeof chrome }).browser
-        ?.runtime,
-    ])
-    for (const runtime of runtimes) {
-      if (!runtime) continue
-      const original = runtime.sendMessage.bind(runtime)
-      Object.defineProperty(runtime, "sendMessage", {
-        configurable: true,
-        value: (message: { action?: string }) =>
-          message?.action === action
-            ? new Promise(() => {})
-            : original(message),
-      })
-    }
-  }, RuntimeActionIds.CookieInterceptorTrackUrl)
-  await page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.addAccountButton).click()
-  const dialog = page.getByRole("dialog")
-  await dialog
-    .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteUrlInput)
-    .fill("https://example.com")
-  await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectButton).click()
-  const alert = dialog
-    .getByRole("status")
-    .filter({ hasText: "Auto-detect is taking longer" })
-  await expect(alert).toBeVisible({ timeout: 15_000 })
-  const help = alert.getByRole("button", {
-    name: "Troubleshooting guide",
-    exact: true,
-  })
-  const message = alert.locator("p")
-  await captureVisualViews({
+for (const language of ["en", "zh-CN"]) {
+  test(`slow detection hint uses available width (${language})`, async ({
+    context,
     page,
-    ready: help,
-    id: "slow-detection",
+    extensionId,
     extensionDir,
-  })
-  for (const width of [1440, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: 1000 })
-    const textBounds = (await message.boundingBox())!
-    const buttonBounds = (await help.boundingBox())!
-    if (width >= 768) {
-      expect(buttonBounds.x).toBeGreaterThan(textBounds.x + textBounds.width)
-      const buttonCenter = buttonBounds.y + buttonBounds.height / 2
-      expect(buttonCenter).toBeGreaterThanOrEqual(textBounds.y)
-      expect(buttonCenter).toBeLessThanOrEqual(textBounds.y + textBounds.height)
-    } else {
-      expect(buttonBounds.y).toBeGreaterThanOrEqual(
-        textBounds.y + textBounds.height,
-      )
+  }, testInfo) => {
+    installExtensionPageGuards(page)
+    await forceExtensionLanguage(page, language)
+    await stubLlmMetadataIndex(context)
+    await context.route(SPONSOR_REMOTE_CATALOG_V5_URL, (route) =>
+      route.fulfill({ json: sponsorCatalog }),
+    )
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const worker = await getServiceWorker(context)
+    await seedUserPreferences(worker, {
+      preferencesVersion: DEFAULT_PREFERENCES.preferencesVersion,
+      openChangelogOnUpdate: false,
+    })
+    await seedStoredAccounts(worker, [])
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#account`,
+    )
+    await waitForExtensionRoot(page)
+    // Hold the detection transport pending so the real slow-state timer can fire.
+    await page.evaluate((action) => {
+      const runtimes = new Set([
+        globalThis.chrome?.runtime,
+        (globalThis as typeof globalThis & { browser?: typeof chrome }).browser
+          ?.runtime,
+      ])
+      for (const runtime of runtimes) {
+        if (!runtime) continue
+        const original = runtime.sendMessage.bind(runtime)
+        Object.defineProperty(runtime, "sendMessage", {
+          configurable: true,
+          value: (message: { action?: string }) =>
+            message?.action === action
+              ? new Promise(() => {})
+              : original(message),
+        })
+      }
+    }, RuntimeActionIds.CookieInterceptorTrackUrl)
+    await page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.addAccountButton).click()
+    const dialog = page.getByRole("dialog")
+    await dialog
+      .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteUrlInput)
+      .fill("https://example.com")
+    await dialog
+      .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectButton)
+      .click()
+    const alert = dialog.getByRole("status").filter({
+      hasText:
+        language === "en" ? "Auto-detect is taking longer" : "自动识别耗时较长",
+    })
+    await expect(alert).toBeVisible({ timeout: 15_000 })
+    const help = alert.getByRole("button", {
+      name: language === "en" ? "Troubleshooting guide" : "排查指南",
+      exact: true,
+    })
+    const message = alert.locator("p")
+    await captureVisualViews({
+      page,
+      ready: help,
+      id: `slow-detection-${language}`,
+      extensionDir,
+    })
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await message.scrollIntoViewIfNeeded()
+      const iconError = await alert.evaluate((element) => {
+        const copy = element.querySelector("p")!
+        const icon = element
+          .querySelector("[aria-hidden=true] svg")!
+          .getBoundingClientRect()
+        return Math.abs(
+          icon.y +
+            icon.height / 2 -
+            (copy.getBoundingClientRect().y +
+              parseFloat(getComputedStyle(copy).lineHeight) / 2),
+        )
+      })
+      expect(
+        iconError,
+        "slow hint icon follows the first text line",
+      ).toBeLessThanOrEqual(1)
+      if (width === 1440 || width === 390) {
+        await dialog.screenshot({
+          path: testInfo.outputPath(`dialog-${width}.png`),
+          animations: "disabled",
+        })
+        await alert.screenshot({
+          path: testInfo.outputPath(`hint-${width}.png`),
+          animations: "disabled",
+        })
+      }
+      const textBounds = (await message.boundingBox())!
+      const buttonBounds = (await help.boundingBox())!
+      if (width >= 768) {
+        expect(buttonBounds.x).toBeGreaterThan(textBounds.x + textBounds.width)
+        const buttonCenter = buttonBounds.y + buttonBounds.height / 2
+        expect(
+          Math.abs(buttonCenter - (textBounds.y + textBounds.height / 2)),
+          "slow hint copy and action share a center line",
+        ).toBeLessThanOrEqual(1)
+      } else {
+        expect(buttonBounds.y).toBeGreaterThanOrEqual(
+          textBounds.y + textBounds.height,
+        )
+      }
+      expect(
+        await alert.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1)
     }
-    expect(
-      await alert.evaluate(
-        (element) => element.scrollWidth - element.clientWidth,
-      ),
-    ).toBeLessThanOrEqual(1)
-  }
-  const opened = context.waitForEvent("page")
-  await help.click()
-  await expect.poll(async () => (await opened).url()).toContain("auto-detect")
-})
+    const opened = context.waitForEvent("page")
+    await help.click()
+    await expect.poll(async () => (await opened).url()).toContain("auto-detect")
+  })
+}
 
 for (const siteType of [
   SITE_TYPES.NEW_API,
