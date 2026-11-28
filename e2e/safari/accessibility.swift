@@ -120,6 +120,7 @@ if ["activate", "open-settings"].contains(args[1]) {
 }
 var dialogs: [[String: Any]] = []
 var pressed = false
+let actionMode = ["press", "enable", "extension-enabled", "close-window", "authenticate"].contains(args[1])
 for app in NSWorkspace.shared.runningApplications {
     let name = app.localizedName ?? ""
     if args.count > 2 && name != args[2] { continue }
@@ -130,7 +131,11 @@ for app in NSWorkspace.shared.runningApplications {
         let elements = args[1] == "popover" ? allElements.filter { attribute($0, "AXRole") as? String == "AXPopover" }.flatMap { descendants($0) } : allElements
         if args[1] == "popover" && elements.isEmpty { continue }
         let buttons = elements.filter { attribute($0, "AXRole") as? String == "AXButton" }
-        dialogs.append(["app": name, "text": elements.map { text($0) }.joined(separator: "\n"), "roles": Array(Set(elements.compactMap { attribute($0, "AXRole") as? String })).sorted(), "tree": snapshot(window), "buttons": buttons.map { (attribute($0, "AXTitle") as? String) ?? (attribute($0, "AXDescription") as? String) ?? "" }])
+        // Action commands return only an exit status; avoid reading an unused
+        // accessibility snapshot before locating and operating their control.
+        if !actionMode {
+            dialogs.append(["app": name, "text": elements.map { text($0) }.joined(separator: "\n"), "roles": Array(Set(elements.compactMap { attribute($0, "AXRole") as? String })).sorted(), "tree": snapshot(window), "buttons": buttons.map { (attribute($0, "AXTitle") as? String) ?? (attribute($0, "AXDescription") as? String) ?? "" }])
+        }
         let scopeRole = args.count > 4 ? (args[4] == "toolbar" ? "AXToolbar" : args[4] == "popover" ? "AXPopover" : "") : ""
         let targets = scopeRole.isEmpty ? elements : allElements.filter { attribute($0, "AXRole") as? String == scopeRole }.flatMap { descendants($0) }
         if args.count > 3 && args[1] == "extension-enabled", let checkbox = installedExtensionCheckbox(elements, args[3]) {
@@ -158,6 +163,6 @@ for app in NSWorkspace.shared.runningApplications {
     }
     if pressed { break }
 }
-if ["press", "enable", "extension-enabled", "close-window", "authenticate"].contains(args[1]) { exit(pressed ? 0 : 1) }
+if actionMode { exit(pressed ? 0 : 1) }
 let data = try JSONSerialization.data(withJSONObject: dialogs, options: [.sortedKeys])
 print(String(data: data, encoding: .utf8)!)
