@@ -90,7 +90,7 @@ export default function ManagedSiteModelSyncSettings() {
             title={t("managedSiteModelSync:settings.interval")}
             description={t("managedSiteModelSync:settings.intervalDesc")}
             rightContent={
-              <div className="gap-y-density-2 flex items-center gap-x-2">
+              <div className="flex items-center gap-x-2 gap-y-density-2">
                 <Input
                   type="number"
                   min="1"
@@ -109,7 +109,7 @@ export default function ManagedSiteModelSyncSettings() {
                   disabled={intervalHoursField.isCommitting}
                   className="w-24"
                 />
-                <span className="text-muted-foreground text-sm">
+                <span className="text-sm text-muted-foreground">
                   {t("managedSiteModelSync:settings.intervalUnit")}
                 </span>
               </div>
@@ -174,7 +174,7 @@ export default function ManagedSiteModelSyncSettings() {
               "managedSiteModelSync:settings.channelProcessingTimeoutDesc",
             )}
             rightContent={
-              <div className="gap-y-density-2 flex items-center gap-x-2">
+              <div className="flex items-center gap-x-2 gap-y-density-2">
                 <Input
                   type="number"
                   min="0"
@@ -193,7 +193,7 @@ export default function ManagedSiteModelSyncSettings() {
                   disabled={channelProcessingTimeoutField.isCommitting}
                   className="w-24"
                 />
-                <span className="text-muted-foreground text-sm">
+                <span className="text-sm text-muted-foreground">
                   {t(
                     "managedSiteModelSync:settings.channelProcessingTimeoutUnit",
                   )}
@@ -260,7 +260,7 @@ export default function ManagedSiteModelSyncSettings() {
             title={t("managedSiteModelSync:settings.allowedModels")}
             description={t("managedSiteModelSync:settings.allowedModelsDesc")}
           >
-            <div className="space-y-density-2 w-full">
+            <div className="w-full space-y-density-2">
               <span role="status" aria-live="polite" className="sr-only">
                 {optionsLoading
                   ? t("managedSiteModelSync:settings.allowedModelsLoading")
@@ -286,13 +286,13 @@ export default function ManagedSiteModelSyncSettings() {
                 }
               />
               {!optionsLoading && optionsError ? (
-                <p className="text-destructive-text text-xs">
+                <p className="text-xs text-destructive-text">
                   {t("managedSiteModelSync:settings.allowedModelsLoadFailed", {
                     error: optionsError,
                   })}
                 </p>
               ) : (
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   {t("managedSiteModelSync:settings.allowedModelsHint")}
                 </p>
               )}
@@ -329,7 +329,7 @@ export default function ManagedSiteModelSyncSettings() {
                 onClick={handleNavigateToExecution}
                 variant="default"
                 size="sm"
-                className="gap-y-density-2 flex items-center gap-x-2"
+                className="flex items-center gap-x-2 gap-y-density-2"
               >
                 <span>
                   {t("managedSiteModelSync:settings.viewExecutionButton")}
@@ -352,7 +352,7 @@ export default function ManagedSiteModelSyncSettings() {
                 "managedSiteModelSync:settings.globalChannelModelFiltersDialogTitle",
               )}
             </p>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               {t(
                 "managedSiteModelSync:settings.globalChannelModelFiltersDialogSubtitle",
               )}
@@ -367,7 +367,7 @@ export default function ManagedSiteModelSyncSettings() {
               onClick={handleCloseGlobalChannelModelFilters}
               disabled={isSavingGlobalChannelModelFilters}
             >
-              {t("managedSiteChannels:filters.actions.cancel")}
+              {t("common:actions.cancel")}
             </Button>
             <Button
               onClick={handleSaveGlobalChannelModelFilters}

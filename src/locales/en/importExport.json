@@ -161,7 +161,6 @@
     },
     "hidePassword": "Hide password",
     "manual": {
-      "confirmCancel": "Cancel",
       "confirmContinue": "Continue",
       "confirmDownloadDescription": "Selected cloud data will be written to this device. Existing local data in those sections may be replaced; this action does not use Smart Merge.",
       "confirmDownloadTitle": "Restore selected data?",

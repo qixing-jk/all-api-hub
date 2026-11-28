@@ -232,7 +232,7 @@ describe("AutoCheckin account actions", () => {
       expect(await screen.findByText("Alpha")).toBeInTheDocument()
 
       await user.click(
-        screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+        screen.getByRole("button", { name: "common:actions.refresh" }),
       )
 
       await waitFor(() =>
@@ -243,7 +243,7 @@ describe("AutoCheckin account actions", () => {
       )
       expect(screen.getByText("Alpha")).toBeInTheDocument()
       expect(
-        screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+        screen.getByRole("button", { name: "common:actions.refresh" }),
       ).not.toBeDisabled()
     },
   )
@@ -1524,7 +1524,7 @@ describe("AutoCheckin account actions", () => {
     )
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "account:actions.delete",
+        name: "common:actions.delete",
       }),
     )
 
@@ -1616,7 +1616,7 @@ describe("AutoCheckin account actions", () => {
     )
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "account:actions.delete",
+        name: "common:actions.delete",
       }),
     )
 
@@ -1969,7 +1969,7 @@ describe("AutoCheckin account actions", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       }),
     )
 

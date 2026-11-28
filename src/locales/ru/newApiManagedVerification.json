@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Очистите сеансы расширения и повторите попытку.",
-      "close": "Закрыть",
       "configureTotp": "Настройте автоматическую проверку",
       "openSite": "Открыть сайт",
-      "retry": "Повторить попытку",
       "retryAfterPasskey": "Повторить после проверки ключа доступа",
       "saveAndRetry": "Сохраните и повторите попытку",
       "submitLoginCode": "Отправить код входа",

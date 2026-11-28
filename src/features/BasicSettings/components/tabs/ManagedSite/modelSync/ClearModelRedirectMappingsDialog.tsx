@@ -64,14 +64,14 @@ export function ClearModelRedirectMappingsDialog({
             <div className="text-base font-semibold">
               {t("bulkClear.preview.title")}
             </div>
-            <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("bulkClear.preview.description")}
             </div>
           </div>
         }
         footer={
-          <div className="gap-y-density-3 flex flex-col items-stretch justify-between gap-x-3 sm:flex-row sm:items-center">
-            <div className="dark:text-secondary-foreground text-muted-foreground min-w-0 text-sm break-words">
+          <div className="flex flex-col items-stretch justify-between gap-x-3 gap-y-density-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 text-sm break-words text-muted-foreground dark:text-secondary-foreground">
               {t("bulkClear.preview.selectedCount", {
                 selected: selectedCount,
                 total: totalCount,
@@ -92,7 +92,7 @@ export function ClearModelRedirectMappingsDialog({
                 onClick={handleClose}
                 disabled={isClearing}
               >
-                {t("bulkClear.actions.close")}
+                {t("common:actions.close")}
               </Button>
               <Button
                 type="button"
@@ -110,11 +110,11 @@ export function ClearModelRedirectMappingsDialog({
         }
       >
         <div className="space-y-density-4">
-          <div className="gap-y-density-2 flex flex-wrap items-center justify-between gap-x-2">
-            <div className="dark:text-foreground text-secondary-foreground text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-density-2">
+            <div className="text-sm text-secondary-foreground dark:text-foreground">
               {t("bulkClear.preview.channelListLabel")}
             </div>
-            <div className="gap-y-density-2 flex items-center gap-x-2">
+            <div className="flex items-center gap-x-2 gap-y-density-2">
               <Button
                 type="button"
                 variant="outline"
@@ -149,25 +149,25 @@ export function ClearModelRedirectMappingsDialog({
           />
 
           {isLoading && (
-            <div className="dark:text-secondary-foreground border-border text-muted-foreground py-density-3 rounded-md border px-3 text-sm">
+            <div className="rounded-md border border-border px-3 py-density-3 text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("bulkClear.status.loading")}
             </div>
           )}
 
           {loadError && (
-            <div className="border-destructive-border bg-destructive-soft text-destructive-soft-foreground py-density-3 rounded-md border px-3 text-sm">
+            <div className="rounded-md border border-destructive-border bg-destructive-soft px-3 py-density-3 text-sm text-destructive-soft-foreground">
               {t("bulkClear.status.loadFailed", { error: loadError })}
             </div>
           )}
 
           {!isLoading && !loadError && (
-            <div className="border-border space-y-density-2 py-density-3 max-h-[60vh] overflow-y-auto rounded-md border px-3 md:max-h-[min(70vh,48rem)]">
+            <div className="max-h-[60vh] space-y-density-2 overflow-y-auto rounded-md border border-border px-3 py-density-3 md:max-h-[min(70vh,48rem)]">
               {channels.length === 0 ? (
-                <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
+                <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
                   {t("bulkClear.status.noChannels")}
                 </div>
               ) : filteredChannelItems.length === 0 ? (
-                <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
+                <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
                   {t("bulkClear.search.noResults")}
                 </div>
               ) : (
@@ -181,9 +181,9 @@ export function ClearModelRedirectMappingsDialog({
                   return (
                     <div
                       key={getManagedResourceRefKey(channel.ref)}
-                      className="hover:bg-surface-subtle dark:hover:bg-card/50 space-y-density-2 py-density-2 rounded-md px-2"
+                      className="space-y-density-2 rounded-md px-2 py-density-2 hover:bg-surface-subtle dark:hover:bg-card/50"
                     >
-                      <div className="gap-y-density-3 flex items-start gap-x-3">
+                      <div className="flex items-start gap-x-3 gap-y-density-3">
                         <Checkbox
                           aria-label={`${channel.name} (#${channel.ref.resourceId})`}
                           data-testid={`${BASIC_SETTINGS_TEST_IDS.managedSiteModelRedirectBulkClearChannelCheckboxPrefix}-${channel.ref.resourceId}`}
@@ -196,8 +196,8 @@ export function ClearModelRedirectMappingsDialog({
                           disabled={checkboxDisabled}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="gap-y-density-2 flex items-center justify-between gap-x-2">
-                            <div className="text-foreground truncate text-sm font-medium">
+                          <div className="flex items-center justify-between gap-x-2 gap-y-density-2">
+                            <div className="truncate text-sm font-medium text-foreground">
                               {channel.name}
                             </div>
                             {!meta.isInvalid ? (
@@ -215,14 +215,14 @@ export function ClearModelRedirectMappingsDialog({
                               </Badge>
                             )}
                           </div>
-                          <div className="dark:text-secondary-foreground text-muted-foreground text-xs">
+                          <div className="text-xs text-muted-foreground dark:text-secondary-foreground">
                             #{channel.ref.resourceId}
                           </div>
                         </div>
                       </div>
 
                       {mappingIsEmpty ? (
-                        <div className="dark:text-secondary-foreground text-muted-foreground text-xs">
+                        <div className="text-xs text-muted-foreground dark:text-secondary-foreground">
                           {t("bulkClear.preview.mappingEmptyInline")}
                         </div>
                       ) : (
@@ -233,11 +233,11 @@ export function ClearModelRedirectMappingsDialog({
                         >
                           <>
                             {meta.isInvalid && (
-                              <div className="text-warning-text mb-density-2 text-xs">
+                              <div className="mb-density-2 text-xs text-warning-text">
                                 {t("bulkClear.preview.mappingInvalid")}
                               </div>
                             )}
-                            <pre className="text-secondary-foreground max-h-[40vh] overflow-auto text-xs wrap-break-word whitespace-pre-wrap md:max-h-[min(50vh,32rem)]">
+                            <pre className="max-h-[40vh] overflow-auto text-xs wrap-break-word whitespace-pre-wrap text-secondary-foreground md:max-h-[min(50vh,32rem)]">
                               {meta.previewText}
                             </pre>
                           </>
@@ -254,15 +254,15 @@ export function ClearModelRedirectMappingsDialog({
             !loadError &&
             selectedCount === 0 &&
             channels.length > 0 && (
-              <div className="text-destructive-text text-sm">
+              <div className="text-sm text-destructive-text">
                 {t("bulkClear.status.emptySelection")}
               </div>
             )}
 
           {resultErrors.length > 0 && (
-            <div className="border-warning-border bg-warning-soft text-warning-soft-foreground py-density-3 rounded-md border px-3 text-sm">
+            <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-density-3 text-sm text-warning-soft-foreground">
               <div className="font-medium">{t("bulkClear.result.title")}</div>
-              <ul className="mt-density-2 space-y-density-1 list-disc pl-5">
+              <ul className="mt-density-2 list-disc space-y-density-1 pl-5">
                 {resultErrors.map((err, index) => (
                   <li key={`${err}-${index}`}>{err}</li>
                 ))}
@@ -284,7 +284,7 @@ export function ClearModelRedirectMappingsDialog({
           count: selectedCount,
         })}
         warningTitle={t("bulkClear.confirm.warningTitle")}
-        cancelLabel={t("bulkClear.actions.cancel")}
+        cancelLabel={t("common:actions.cancel")}
         confirmLabel={t("bulkClear.actions.confirm")}
         workingLabel={t("bulkClear.status.clearing")}
         confirmButtonTestId={
@@ -296,7 +296,7 @@ export function ClearModelRedirectMappingsDialog({
         isWorking={isClearing}
         details={
           selectedCount > 0 ? (
-            <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("bulkClear.confirm.details", { count: selectedCount })}
             </div>
           ) : undefined

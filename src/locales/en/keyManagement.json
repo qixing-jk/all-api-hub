@@ -380,7 +380,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Saved selected keys. Review the highlighted associations in the API credential library.",
     "batchSaveToApiProfilesFailed": "Failed to save selected keys to API credential library",
     "batchSaveToApiProfilesPartialFailed": "Saved {{savedCount}} of {{totalCount}} selected keys. {{failedCount}} could not be saved.",
-    "copyFailed": "Copy failed",
     "keyCopied": "Key {{name}} copied to clipboard",
     "keyDeleted": "Key {{name}} deleted",
     "keyDeletedSimple": "Key deleted",
@@ -437,7 +436,6 @@
     "detailsLoadFailed": "Could not load key details.",
     "editor": {
       "actions": {
-        "cancel": "Cancel",
         "save": "Save key"
       },
       "aimlapi": {
@@ -757,7 +755,6 @@
   "noKeys": "No key data yet",
   "noMatchingKeys": "No matching keys found",
   "oneTimeKey": {
-    "close": "Close",
     "closeConfirm": {
       "cancel": "Return to the key",
       "confirm": "Close anyway",

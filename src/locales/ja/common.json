@@ -40,6 +40,10 @@
   "dialogErrorBoundary": {
     "description": "このダイアログを表示できませんでした。閉じても、ページのほかの操作は続けられます。再試行するには、ほかの作業を保存してからページを再読み込みしてください。"
   },
+  "feedback": {
+    "copyFailed": "コピーに失敗しました",
+    "operationFailed": "操作に失敗しました: {{error}}"
+  },
   "labels": {
     "apiKey": "API キー",
     "notAvailable": "N/A",

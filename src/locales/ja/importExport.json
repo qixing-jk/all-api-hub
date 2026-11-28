@@ -161,7 +161,6 @@
     },
     "hidePassword": "パスワードを隠す",
     "manual": {
-      "confirmCancel": "キャンセル",
       "confirmContinue": "続行",
       "confirmDownloadDescription": "選択したクラウドデータをこの端末に書き込みます。対象セクションの既存ローカルデータは置き換えられる場合があります。この操作ではスマートマージを使用しません。",
       "confirmDownloadTitle": "選択したデータを復元しますか？",

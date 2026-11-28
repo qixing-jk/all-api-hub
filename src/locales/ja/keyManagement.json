@@ -370,7 +370,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "選択したキーを保存しました。API 認証情報庫で強調表示された関連付けを確認してください。",
     "batchSaveToApiProfilesFailed": "選択したキーを API 認証情報庫に保存できませんでした",
     "batchSaveToApiProfilesPartialFailed": "選択した {{totalCount}} 件のうち {{savedCount}} 件を保存しました。{{failedCount}} 件は保存できませんでした。",
-    "copyFailed": "コピーに失敗しました",
     "keyCopied": "キー {{name}} をクリップボードにコピーしました",
     "keyDeleted": "キー {{name}} を削除しました",
     "keyDeletedSimple": "キーを削除しました",
@@ -427,7 +426,6 @@
     "detailsLoadFailed": "キーの詳細を読み込めませんでした。",
     "editor": {
       "actions": {
-        "cancel": "キャンセル",
         "save": "キーを保存"
       },
       "aimlapi": {
@@ -747,7 +745,6 @@
   "noKeys": "まだキーデータがありません",
   "noMatchingKeys": "一致するキーが見つかりません",
   "oneTimeKey": {
-    "close": "閉じる",
     "closeConfirm": {
       "cancel": "キーの確認に戻る",
       "confirm": "そのまま閉じる",

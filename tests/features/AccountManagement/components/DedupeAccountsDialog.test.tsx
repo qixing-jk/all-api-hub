@@ -482,7 +482,7 @@ describe("DedupeAccountsDialog", () => {
       .getByText("ui:dialog.dedupeAccounts.keep:")
       .closest("div")
     const deleteRow = within(confirmDialog)
-      .getByText("ui:dialog.dedupeAccounts.delete:")
+      .getByText("common:actions.delete:")
       .closest("div")
 
     expect(keepRow).toHaveTextContent("Example · del")

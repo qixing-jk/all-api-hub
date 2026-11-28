@@ -110,7 +110,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
     <div ref={setNodeRef} style={style} className={isDragging ? "z-10" : ""}>
       <div
         className={cn(
-          "border-input bg-background gap-density-2 py-density-2 flex items-center rounded-md border px-2 shadow-xs",
+          "flex items-center gap-density-2 rounded-md border border-input bg-background px-2 py-density-2 shadow-xs",
           isDragging && "opacity-50",
           itemClassName,
         )}
@@ -122,7 +122,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
             size="xs"
             aria-label={dragHandleLabel}
             disabled={isDragDisabled}
-            className="text-faint-foreground hover:text-secondary-foreground shrink-0"
+            className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
             {...listeners}
             {...attributes}
           >
@@ -138,7 +138,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
           aria-label={removeLabel}
           onClick={removeItem}
           disabled={isDeleteDisabled?.(item, index)}
-          className="text-faint-foreground hover:text-secondary-foreground shrink-0"
+          className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
         >
           <X className="h-4 w-4" />
         </IconButton>
@@ -174,7 +174,7 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
   const resolvedDragHandleLabel =
     dragHandleLabel ?? t("repeatableInput.actions.reorder")
   const resolvedRemoveLabel = removeLabel ?? t("repeatableInput.actions.remove")
-  const resolvedAddLabel = addLabel ?? t("repeatableInput.actions.add")
+  const resolvedAddLabel = addLabel ?? t("common:actions.add")
 
   const sensors = useSensors(
     useSensor(PointerSensor, {

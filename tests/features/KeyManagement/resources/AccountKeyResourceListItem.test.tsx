@@ -922,9 +922,7 @@ describe("AccountKeyResourceListItem", () => {
           screen.getByRole("button", { name: "common:actions.copyKey" }),
         )
         await waitFor(() =>
-          expect(errorToast).toHaveBeenCalledWith(
-            "keyManagement:messages.copyFailed",
-          ),
+          expect(errorToast).toHaveBeenCalledWith("common:feedback.copyFailed"),
         )
       })
 

@@ -3,8 +3,6 @@
     "action": "Clear model redirect maps",
     "actionDesc": "Set selected channels' model_mapping to an empty object ({}). This cannot be undone.",
     "actions": {
-      "cancel": "Cancel",
-      "close": "Close",
       "confirm": "Clear",
       "continue": "Continue",
       "selectAll": "Select all",

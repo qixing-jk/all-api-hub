@@ -84,7 +84,7 @@ export default function NewApiSettings() {
     reset: resetNewApiConfig,
     fields: {
       baseUrl: {
-        setting: t("newApi.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         update: (value, options) => updateNewApiBaseUrl(value, options),
       },
       adminToken: {
@@ -170,7 +170,7 @@ export default function NewApiSettings() {
         <CardList>
           <CardItem
             id="new-api-base-url"
-            title={t("newApi.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("newApi.urlDesc")}
             rightContent={
               <Input

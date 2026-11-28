@@ -540,8 +540,8 @@ describe("AutoCheckinUiOpenPretrigger", () => {
 
     const user = userEvent.setup()
     await user.click(
-      await screen.findByRole("button", {
-        name: "autoCheckin:uiOpenPretrigger.close",
+      await screen.findByText("common:actions.close", {
+        selector: "button",
       }),
     )
 

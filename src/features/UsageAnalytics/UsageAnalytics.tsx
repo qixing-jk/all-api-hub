@@ -193,7 +193,7 @@ function UsageAnalyticsPage({
                 onClick={() => void loadData({ trackAnalytics: true })}
                 leftIcon={<RefreshCw className="h-4 w-4" />}
               >
-                {t("actions.refresh")}
+                {t("common:actions.refresh")}
               </Button>
               <Button
                 size="sm"
@@ -201,7 +201,7 @@ function UsageAnalyticsPage({
                 onClick={() => void handleExport()}
                 disabled={initialLoadFailed || Boolean(preview)}
               >
-                {t("actions.export")}
+                {t("common:actions.export")}
               </Button>
             </div>
           </ProductAnalyticsScope>

@@ -91,7 +91,6 @@
       "rowsPerPage": "Số hàng mỗi trang",
       "summary": "Hiển thị {{start}}–{{end}} / {{total}}"
     },
-    "refresh": "Làm mới",
     "retryStatusLoad": "Tải lại kết quả",
     "runNow": "Thực hiện ngay",
     "statistics": {
@@ -359,7 +358,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Đóng",
     "completedToast": "Điểm danh tự động: {{success}} vừa điểm danh · {{alreadyChecked}} đã điểm danh trước đó · {{skipped}} bỏ qua.",
     "dialogDescription": "Đã kích hoạt điểm danh tự động được lên lịch hôm nay khi mở giao diện tiện ích mở rộng.",
     "dialogTitle": "Điểm danh tự động đã hoàn tất",

@@ -71,7 +71,7 @@ describe("CC Switch export links from the dialog", () => {
       await screen.findByRole("option", { name: "claude-sonnet-test" }),
     )
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.ccswitch.actions.export" }),
+      screen.getByRole("button", { name: "common:actions.export" }),
     )
     await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1))
     const url = String(openSpy.mock.calls[0]?.[0])

@@ -1431,7 +1431,7 @@ describe("ModelItem", () => {
       screen.getByRole("button", { name: "actions.copySiteUrl" }),
     )
     expect(writeText).toHaveBeenCalledWith("https://api.example.com")
-    expect(toast.error).toHaveBeenCalledWith("messages.copyFailed")
+    expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
   })
 
   it("does not expose representative-account controls for provider-wide catalogs", () => {

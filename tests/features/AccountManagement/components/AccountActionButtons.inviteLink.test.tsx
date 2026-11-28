@@ -65,7 +65,7 @@ describe("AccountActionButtons", () => {
       screen.getByRole("button", { name: "common:actions.more" }),
     )
     await user.click(
-      screen.getByRole("menuitem", { name: "account:actions.refresh" }),
+      screen.getByRole("menuitem", { name: "common:actions.refresh" }),
     )
     await user.click(
       screen.getByRole("button", { name: "common:actions.more" }),
@@ -83,11 +83,11 @@ describe("AccountActionButtons", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("menuitem", { name: "account:actions.refresh" }),
+        screen.getByRole("menuitem", { name: "common:actions.refresh" }),
       ).toBeEnabled()
     })
     expect(
-      screen.getByRole("menuitem", { name: "account:actions.refresh" }),
+      screen.getByRole("menuitem", { name: "common:actions.refresh" }),
     ).not.toHaveAttribute("aria-busy")
   })
 

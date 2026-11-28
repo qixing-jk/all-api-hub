@@ -44,8 +44,6 @@
     "proxyUrl": "プロキシ URL"
   },
   "dialog": {
-    "cancel": "キャンセル",
-    "confirm": "削除",
     "deleteDescription": "この操作は元に戻せません。選択したチャネルは完全に削除されます。",
     "deleteRefreshAction": "チャネル一覧を更新",
     "deleteRefreshRequired": "再度削除する前に、チャネル一覧を更新して最新の状態を確認してください。",
@@ -384,7 +382,6 @@
         "cancelLoad": "読み込みをキャンセル",
         "clear": "保存済み API キーを削除",
         "restore": "保存済み API キーを保持",
-        "retry": "再試行",
         "view": "保存済み API キーを表示"
       },
       "createHint": "新しいチャネルで使用するアップストリーム API キーを入力してください。",
@@ -435,7 +432,6 @@
       "include": "一致したモデルを含める"
     },
     "actions": {
-      "cancel": "キャンセル",
       "moveDown": "フィルターを下へ移動",
       "moveUp": "フィルターを上へ移動",
       "save": "フィルターを保存"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "キャンセル",
-      "close": "閉じる",
       "refreshChannels": "チャネル一覧を更新",
       "refreshPreview": "プレビューを再読み込み",
       "running": "移行中...",
@@ -669,8 +663,6 @@
     "paginationPrev": "前のページ",
     "paginationSummary": "{{total}} 件中 {{start}} - {{end}}",
     "rowActions": {
-      "delete": "削除",
-      "edit": "編集",
       "filters": "チャネルのフィルタールールを編集",
       "migrate": "別サイトへ移行",
       "openSync": "モデル同期画面を開く",
@@ -703,7 +695,6 @@
     "exitMigrationMode": "移行モードを終了",
     "migrateFiltered": "絞り込み中のチャネルをすべて移行",
     "migrateSelected": "選択項目を移行",
-    "refresh": "更新",
     "searchPlaceholder": "名前、URL、またはグループで検索",
     "status": "状態",
     "syncSelected": "選択チャネルのモデルを同期",

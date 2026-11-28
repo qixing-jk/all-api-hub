@@ -3,8 +3,6 @@
     "action": "Borrar mapas de redirección de modelos",
     "actionDesc": "Establece model_mapping de los canales seleccionados como un objeto vacío ({}). Esta acción no se puede deshacer.",
     "actions": {
-      "cancel": "Cancelar",
-      "close": "Cerrar",
       "confirm": "Borrar",
       "continue": "Continuar",
       "selectAll": "Seleccionar todo",

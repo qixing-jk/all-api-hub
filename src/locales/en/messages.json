@@ -48,8 +48,7 @@
     "unexpectedData": "Auto-detection failed, site returned unexpected data. Please enter information manually or ensure you are logged in to the target site"
   },
   "axonhub": {
-    "configMissing": "Please configure AxonHub address, admin email, and password in basic settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Please configure AxonHub address, admin email, and password in basic settings first"
   },
   "background": {
     "cannotCreateWindowOrTab": "Unable to create window or get tab",
@@ -102,8 +101,7 @@
     "sessionUnavailable": "The login session is unavailable. Sign into the same account again; if using an imported Cookie, import it again."
   },
   "donehub": {
-    "configMissing": "Please configure Done Hub address, admin token, and user ID in basic settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Please configure Done Hub address, admin token, and user ID in basic settings first"
   },
   "errors": {
     "api": {
@@ -139,8 +137,7 @@
     }
   },
   "gptLoad": {
-    "configMissing": "Configure the gpt-load deployment address and management key in settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the gpt-load deployment address and management key in settings first"
   },
   "grsai": {
     "openApiTokenRejected": "This is the Token shown on the Grsai user-info page. It is meant for the platform's open APIs, and the console does not accept it. Use Auto-detect to read the signed-in console session, or paste the console session token instead.",
@@ -155,15 +152,14 @@
     "unsupportedApiType": "This API protocol cannot be exported to Kelivo."
   },
   "magpie": {
-    "configMissing": "Configure the Magpie Web address and Web management key in settings first.",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the Magpie Web address and Web management key in settings first."
   },
   "managedSite": {
+    "noChannelsToSync": "No channels to sync",
     "unsupportedModelSync": "{{siteName}} does not support managed-site model sync in this version"
   },
   "newapi": {
-    "configMissing": "Please configure New API address, admin token, and user ID in basic settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Please configure New API address, admin token, and user ID in basic settings first"
   },
   "novita": {
     "apiKeyRequired": "Enter a full Novita API key or sign in to the same account to acquire a console credential. Both credentials can be saved together.",
@@ -176,12 +172,10 @@
   },
   "octopus": {
     "configMissing": "Please configure Octopus address, username, and password in basic settings first",
-    "corsError": "This may be caused by CORS configuration. Please check the CORS whitelist setting in Octopus settings.",
-    "noChannelsToSync": "No channels to sync"
+    "corsError": "This may be caused by CORS configuration. Please check the CORS whitelist setting in Octopus settings."
   },
   "omniroute": {
-    "configMissing": "Configure the OmniRoute deployment address and access token in settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the OmniRoute deployment address and access token in settings first"
   },
   "openrouter": {
     "bootstrap": {
@@ -227,7 +221,6 @@
   },
   "toast": {
     "error": {
-      "copyFailed": "Copy failed",
       "duplicateCleanupFailed": "Failed to delete duplicate accounts: {{error}}",
       "externalCheckInNonePending": "There are no external check-in stations that haven't been opened today.",
       "externalCheckInPartialFailed_one": "{{failedCount}} of {{totalCount}} external check-in failed.",
@@ -281,8 +274,7 @@
     "selectGroupTitle": "Choose a key group"
   },
   "veloera": {
-    "configMissing": "Please configure Veloera address, admin token, and user ID in basic settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Please configure Veloera address, admin token, and user ID in basic settings first"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway requires a Vercel access token for the team that owns the gateway."

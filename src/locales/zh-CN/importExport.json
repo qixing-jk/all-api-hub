@@ -161,7 +161,6 @@
     },
     "hidePassword": "隐藏密码",
     "manual": {
-      "confirmCancel": "取消",
       "confirmContinue": "继续",
       "confirmDownloadDescription": "选中的云端数据将写入本机，对应范围内的现有本地数据可能被替换；此操作不会使用智能合并。",
       "confirmDownloadTitle": "恢复选中的数据？",

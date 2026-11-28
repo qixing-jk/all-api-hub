@@ -402,10 +402,10 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
       panelTestId={AI_TOOLBOX_EXPORT_TEST_IDS.dialog}
       header={
         <div>
-          <div className="text-foreground text-base font-semibold">
+          <div className="text-base font-semibold text-foreground">
             {t("ui:dialog.aiToolbox.title")}
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
             {t("ui:dialog.aiToolbox.description")}
           </p>
         </div>
@@ -426,7 +426,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
             disabled={isSubmitting}
             data-testid={AI_TOOLBOX_EXPORT_TEST_IDS.exportButton}
           >
-            {t("ui:dialog.aiToolbox.actions.export")}
+            {t("common:actions.export")}
           </Button>
         </ActionGroup>
       }
@@ -514,7 +514,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
               ))}
             </SelectContent>
           </Select>
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
             {t("ui:dialog.aiToolbox.descriptions.apiFormat")}
           </p>
         </div>
@@ -553,7 +553,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
             data-testid={AI_TOOLBOX_EXPORT_TEST_IDS.modelPicker}
             searchInputTestId={AI_TOOLBOX_EXPORT_TEST_IDS.modelSearchInput}
           />
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
             {t("ui:dialog.aiToolbox.descriptions.model")}
           </p>
         </div>

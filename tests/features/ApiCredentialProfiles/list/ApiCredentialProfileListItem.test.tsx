@@ -298,7 +298,7 @@ describe("ApiCredentialProfileListItem", () => {
     ).toHaveTextContent("apiCredentialProfiles:telemetry.notProvided")
     await user.click(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     )
     expect(onRefreshTelemetry).toHaveBeenCalledWith(profile)
@@ -747,7 +747,7 @@ describe("ApiCredentialProfileListItem", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     )
 
@@ -1365,7 +1365,7 @@ describe("ApiCredentialProfileListItem", () => {
     expect(telemetryToggle).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).toBeVisible()
     expect(
@@ -1512,7 +1512,7 @@ describe("ApiCredentialProfileListItem", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     )
 
@@ -1603,12 +1603,12 @@ describe("ApiCredentialProfileListItem", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).toBeEnabled()
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).not.toHaveAttribute("aria-busy")
   })

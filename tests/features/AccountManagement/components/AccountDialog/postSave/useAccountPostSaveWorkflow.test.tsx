@@ -95,7 +95,7 @@ describe("post-save workflow recovery and cancellation", () => {
     const { result, ready, saveAccount, execute } = setup()
     ready.mockRejectedValue(new Error("configuration unavailable"))
     await act(execute)
-    expect(mocks.error).toHaveBeenCalledWith("messages.operationFailed")
+    expect(mocks.error).toHaveBeenCalledWith("common:feedback.operationFailed")
     expect(saveAccount).not.toHaveBeenCalled()
     expect(result.current.state.isAutoConfiguring).toBe(false)
   })

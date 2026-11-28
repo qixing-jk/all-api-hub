@@ -40,6 +40,10 @@
   "dialogErrorBoundary": {
     "description": "This dialog could not be displayed. You can close it and continue using the page. Save your other work before reloading the page to try again."
   },
+  "feedback": {
+    "copyFailed": "Copy failed",
+    "operationFailed": "Operation failed: {{error}}"
+  },
   "labels": {
     "apiKey": "API Key",
     "notAvailable": "N/A",

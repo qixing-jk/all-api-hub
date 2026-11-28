@@ -93,7 +93,6 @@
       "rowsPerPage": "Zeilen pro Seite",
       "summary": "{{start}}–{{end}} von {{total}}"
     },
-    "refresh": "Aktualisieren",
     "retryStatusLoad": "Ergebnisse erneut laden",
     "runNow": "Jetzt ausführen",
     "statistics": {
@@ -363,7 +362,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Schließen",
     "completedToast": "Automatischer Check-in: {{success}} eingecheckt · {{alreadyChecked}} bereits eingecheckt · {{skipped}} übersprungen.",
     "dialogDescription": "Der heute geplante tägliche Lauf wurde früh ausgelöst, als die Benutzeroberfläche geöffnet wurde.",
     "dialogTitle": "Automatischer Check-in abgeschlossen",

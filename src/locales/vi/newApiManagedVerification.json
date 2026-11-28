@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Dọn phiên của tiện ích và thử lại",
-      "close": "Đóng",
       "configureTotp": "Thiết lập xác minh tự động",
       "openSite": "Mở trang web",
-      "retry": "Thử lại",
       "retryAfterPasskey": "Thử lại sau khi hoàn thành Passkey",
       "saveAndRetry": "Lưu và thử lại",
       "submitLoginCode": "Gửi mã xác minh đăng nhập",

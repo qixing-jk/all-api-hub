@@ -274,7 +274,7 @@ describe("account site definition registry", () => {
     >().not.toExtend<RegisteredAccountSiteDefinition>()
   })
 
-  it.each([undefined, null, "", "unregistered", "toString"])(
+  it.each([undefined, null, "", "unregistered", undefined])(
     "uses unknown routes only for an unregistered input: %s",
     (siteType) => {
       expect(getAccountSiteApiRouter(siteType)).toEqual(

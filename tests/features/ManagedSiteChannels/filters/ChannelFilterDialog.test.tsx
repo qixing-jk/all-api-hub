@@ -294,7 +294,7 @@ describe("ChannelFilterDialog", () => {
     expect(toggle).toBeDisabled()
     expect(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.cancel",
+        name: "common:actions.cancel",
       }),
     ).toBeDisabled()
     await act(async () => saving.reject(new Error("write failed")))
@@ -422,7 +422,7 @@ describe("ChannelFilterDialog", () => {
     expect(toggle).toBeChecked()
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.cancel",
+        name: "common:actions.cancel",
       }),
     )
     expect(onClose).toHaveBeenCalledTimes(1)

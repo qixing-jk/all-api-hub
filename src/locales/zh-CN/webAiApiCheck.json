@@ -15,7 +15,6 @@
       "fetchModels": "获取模型列表",
       "hideKey": "隐藏 Key",
       "openApiProfiles": "打开 API 凭据库",
-      "retry": "重试",
       "running": "测试中…",
       "saveToProfiles": "保存到 API 凭据库",
       "saving": "保存中…",

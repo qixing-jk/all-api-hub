@@ -58,7 +58,7 @@ export default function DoneHubSettings() {
     reset: resetDoneHubConfig,
     fields: {
       baseUrl: {
-        setting: t("doneHub.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         policy: MANAGED_SITE_CONFIG_TEXT_POLICIES.Trimmed,
         update: (value, options) => updateDoneHubBaseUrl(value, options),
       },
@@ -117,7 +117,7 @@ export default function DoneHubSettings() {
         <CardList>
           <CardItem
             id="done-hub-base-url"
-            title={t("doneHub.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("doneHub.urlDesc")}
             rightContent={
               <Input

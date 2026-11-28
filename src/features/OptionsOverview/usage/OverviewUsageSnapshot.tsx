@@ -253,11 +253,7 @@ export function OverviewUsageSnapshot({
                       {t("usageAnalytics:summary.referenceCost")}
                       {snapshot.todayReferenceCost.coverage.status ===
                         ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
-                        <>
-                          {" "}
-                          ·{" "}
-                          {t("optionsOverview:todayMetricAvailability.partial")}
-                        </>
+                        <> · {t("account:todayMetricAvailability.partial")}</>
                       )}
                     </div>
                   </div>
@@ -382,8 +378,8 @@ function AvailabilityAwareValue({
   if (coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Unavailable) {
     const unavailableLabel = t(
       coverage.legacyUnclassifiedCount > 0
-        ? "optionsOverview:todayMetricAvailability.pendingRefreshHelp"
-        : "optionsOverview:todayMetricAvailability.unavailable",
+        ? "account:todayMetricAvailability.pendingRefreshHelp"
+        : "account:todayMetricAvailability.unavailable",
     )
     if (coverage.legacyUnclassifiedCount > 0) {
       return (
@@ -397,7 +393,7 @@ function AvailabilityAwareValue({
             tabIndex={0}
           >
             <span aria-hidden="true">
-              {t("optionsOverview:todayMetricAvailability.pendingRefresh")}
+              {t("account:todayMetricAvailability.pendingRefresh")}
             </span>
           </span>
         </Tooltip>
@@ -411,15 +407,15 @@ function AvailabilityAwareValue({
   }
 
   if (coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial) {
-    const partialLabel = t("optionsOverview:todayMetricAvailability.partial")
+    const partialLabel = t("account:todayMetricAvailability.partial")
     const qualifier =
       coverage.legacyUnclassifiedCount > 0
-        ? t("optionsOverview:todayMetricAvailability.includesPendingRefresh")
+        ? t("account:todayMetricAvailability.includesPendingRefresh")
         : undefined
     const coverageLabel = t(
       coverage.legacyUnclassifiedCount > 0
-        ? "optionsOverview:todayMetricAvailability.coverageWithRefresh"
-        : "optionsOverview:todayMetricAvailability.coverage",
+        ? "account:todayMetricAvailability.coverageWithRefresh"
+        : "account:todayMetricAvailability.coverage",
       {
         complete: coverage.completeCount,
         partial: coverage.partialCount,
@@ -466,7 +462,7 @@ function UsageMetric({
       value={
         value === null ? (
           <span className="text-sm font-normal text-muted-foreground">
-            {t("optionsOverview:todayMetricAvailability.unavailable")}
+            {t("account:todayMetricAvailability.unavailable")}
           </span>
         ) : (
           formatTokenCount(value)
@@ -494,12 +490,12 @@ function UsageShare({
   t: TFunction
 }) {
   const pendingRefreshLabel = t(
-    "optionsOverview:todayMetricAvailability.pendingRefresh",
+    "account:todayMetricAvailability.pendingRefresh",
   )
   const unavailableLabel = t(
     coverage.legacyUnclassifiedCount > 0
-      ? "optionsOverview:todayMetricAvailability.pendingRefreshHelp"
-      : "optionsOverview:todayMetricAvailability.unavailable",
+      ? "account:todayMetricAvailability.pendingRefreshHelp"
+      : "account:todayMetricAvailability.unavailable",
   )
   const unavailableValue = (
     <span
@@ -526,10 +522,10 @@ function UsageShare({
     coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial &&
     coverage.legacyUnclassifiedCount > 0
   const qualifier = isLegacyPartial
-    ? t("optionsOverview:todayMetricAvailability.includesPendingRefresh")
+    ? t("account:todayMetricAvailability.includesPendingRefresh")
     : undefined
   const coverageLabel = isLegacyPartial
-    ? t("optionsOverview:todayMetricAvailability.coverageWithRefresh", {
+    ? t("account:todayMetricAvailability.coverageWithRefresh", {
         complete: coverage.completeCount,
         partial: coverage.partialCount,
         refresh: coverage.legacyUnclassifiedCount,

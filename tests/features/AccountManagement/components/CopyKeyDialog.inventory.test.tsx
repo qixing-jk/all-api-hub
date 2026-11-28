@@ -227,7 +227,7 @@ describe("CopyKeyDialog inventory", () => {
       await screen.findByText("ui:dialog.copyKey.loadFailed"),
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.retry" }),
+      screen.getByRole("button", { name: "common:actions.retry" }),
     )
 
     expect(await screen.findByText("Example native key")).toBeVisible()

@@ -272,7 +272,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       await navigator.clipboard.writeText(model.model_name)
       toast.success(t("messages.modelNameCopied"))
     } catch {
-      toast.error(t("messages.copyFailed"))
+      toast.error(t("common:feedback.copyFailed"))
     }
   }
 
@@ -295,7 +295,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       await navigator.clipboard.writeText(sourceBaseUrl)
       toast.success(t("messages.siteUrlCopied"))
     } catch {
-      toast.error(t("messages.copyFailed"))
+      toast.error(t("common:feedback.copyFailed"))
     }
   }
 

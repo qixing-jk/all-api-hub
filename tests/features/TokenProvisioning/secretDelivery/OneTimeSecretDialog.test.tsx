@@ -108,9 +108,7 @@ describe("OneTimeSecretDialog", () => {
     ).toBeInTheDocument()
     await userEvent
       .setup()
-      .click(
-        screen.getByRole("button", { name: "keyManagement:oneTimeKey.close" }),
-      )
+      .click(screen.getByText("common:actions.close", { selector: "button" }))
     expect(onClose).toHaveBeenCalledOnce()
   })
   it("shows automatic copy as status and keeps save as the primary footer action", async () => {

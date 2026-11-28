@@ -423,9 +423,7 @@ describe("useKeyManagement singleton credentials and selection", () => {
       await waitFor(() => expect(result.current.isLoading).toBe(false))
       await act(async () => result.current.copyServiceCredential(account))
       expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
-      expect(toast.error).toHaveBeenCalledWith(
-        "keyManagement:messages.copyFailed",
-      )
+      expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
     },
   )
 
@@ -537,9 +535,7 @@ describe("useKeyManagement singleton credentials and selection", () => {
     await act(async () => {
       await result.current.copyServiceCredential(account)
     })
-    expect(toast.error).toHaveBeenCalledWith(
-      "keyManagement:messages.copyFailed",
-    )
+    expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
     const pending = deferred<void>()
     vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(
       pending.promise,

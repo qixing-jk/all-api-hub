@@ -3,8 +3,6 @@
     "action": "清空模型重定向映射",
     "actionDesc": "将所选渠道的 model_mapping 设置为空对象（{}）。此操作不可撤销。",
     "actions": {
-      "cancel": "取消",
-      "close": "关闭",
       "confirm": "清空",
       "continue": "继续",
       "selectAll": "全选",
