@@ -2,7 +2,7 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Current E2E implementation: `28e48afb83af0c53df13f9d3a2b39807c1897b1c`.
+Tested E2E implementation: `90e3dd6aa2ba6feee62cd212ee1bef4891a3ff4c`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -22,15 +22,36 @@ retry policy remain intact. No production code changes. Local repeated financial
 and text-size measurements support the file/scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-The first eight-shard hosted experiment is
-[46155872835](https://github.com/qixing-jk/all-api-hub/actions/runs/46155872835).
-Its complete inventory audit passes, but one form-popover case retried after a
-10s wait. This is not a clean stability pass; the matching local reproduction
-and repair are recorded below. Relevant
-scheduling checks now pass 130/130, including `scheduledE2eScheduling.test.ts`:
-its old six-shard expectation was observed failing and updated to eight.
-Raw evidence is under `artifacts/further/`; final recommendation follows the
-completed hosted audit below. No new PR has been requested or opened.
+Final [E2E run 46157726069](https://github.com/qixing-jk/all-api-hub/actions/runs/46157726069)
+passes in **11m06s**, with all 1,012 expected identities accounted for: 1,005
+passes, seven unchanged skips, zero test retries and zero fixture startup
+retries. Firefox 20, DNR 6, bookmarks 3 and isolated performance 2 also pass.
+The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
+it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
+assertions, then passed 20/20 repeats, the full controls file and final CI.
+Relevant scheduling checks pass 130/130, including a corrected stale six-shard
+expectation. Compile, ESLint, Knip and commit/push gates pass.
+
+| Hosted revision | Whole workflow | Aggregate executed job time | Default test / fixture retries |
+| --- | --- | --- | --- |
+| Merged main `fb66c34006`, run 46144798322 | 16m55s | 79.73 min | 0 / 0 |
+| Expanded six shards `cac2cd11e2`, run 46153338507 | 14m17s | 71.20 min | 0 / 0 |
+| First eight shards `28e48afb83`, run 46155872835 | 11m20s | 73.67 min | 1 / 0 |
+| Final eight shards `90e3dd6aa2`, run 46157726069 | **11m06s** | **78.03 min** | **0 / 0** |
+
+Final latency is 22.3% lower than the expanded six-shard run, at 9.6% more
+aggregate runner time; compared with merged main, latency is 34.4% lower and
+aggregate runner time is 2.1% lower. These are observed runs with different
+profiles/runners, not controlled estimates or billed-minute accounting. The two
+eight-shard results support keeping the latency tradeoff; do not claim that
+screenshots or increased sharding reduce total work in isolation.
+
+Review recommendation: retain the changes within the tested smoke-workflow
+scope. No production code, timeout or retry-policy change. Historical density
+loading stalls, Windows launch timeouts and Firefox RDP disconnects remain
+unresolved; this branch fixes the reproduced form-popover wait only. Raw evidence
+is under `artifacts/further/`; preserve it through review. No new PR has been
+requested or opened.
 
 ## Initial retained changes and acceptance
 
@@ -220,7 +241,7 @@ profile is generated at 13:11:59 UTC, so runner, packing and cache differences
 still preclude a controlled whole-CI claim. Final reports and comparisons are
 `artifacts/further/hosted*`. The affected local run contains all expected 98 IDs.
 
-Next experiment: split the financial fixture's native-site matrix into its own
+The next experiment split the financial fixture's native-site matrix into its own
 ordinary serial spec, preserving every test body, and compare 8 smoke shards
 against the measured 6-shard run. The latter adds two setup/download phases;
 accept only after checking whole-workflow latency, total runner time, complete
@@ -280,8 +301,41 @@ the subsequent calendar transition. No sleeps, timeout increases or click
 retries. The same 20-repeat command passes all 20 after the repair in 143.75s,
 with no test or fixture startup retries (before: 174.70s with one failure).
 The full controls file also passes 3/3 in 43.23s without retries, covering both
-320px and 390px plus bookmark geometry. A final hosted run remains pending.
+320px and 390px plus bookmark geometry. The final hosted run below also passes.
 Reproducer: `pnpm exec playwright test e2e/textSizeControls.spec.ts
 --project=chromium --grep 'popovers at 320px' --workers=4 --retries=0
 --repeat-each=20 --trace=retain-on-failure --reporter=json`; retain separate
 output/report paths as in `controls-focus-{before,after}*`.
+
+## Final hosted acceptance
+
+[Run 46157726069](https://github.com/qixing-jk/all-api-hub/actions/runs/46157726069)
+completed successfully on `90e3dd6aa2`. All eight reports match the actual CLI's
+1,012 unique IDs and the baseline after the eight financial file moves, including
+the exact seven-skip set. There are 1,005 passes, no failures/flakes, no multiple
+attempts and no fixture launch retry warnings. The repaired controls file passes
+all three cases in a 30.45s span. Firefox's report has 20/20 expected results;
+permissions pass 6/6 and 3/3; both performance cases pass once on one worker.
+
+Workflow elapsed time is 666s; sum of executed job times is 4,682s (78.03 min).
+Default shard test spans are 567.6 / 410.1 / 454.4 / 540.0 / 327.0 / 488.9 /
+443.3 / 522.5s. The shared profile was generated at 14:51:49 UTC and now includes
+both financial files, unlike the first eight-shard experiment. Build, queue,
+runner and packing differences prevent attributing the 14s change between the
+two eight-shard runs solely to the form fix.
+
+Evidence: `artifacts/further/final-hosted-audit.json`, `final-hosted/` (all eight
+reports), `final-hosted-{run,jobs}.json`, `final-hosted-profile/`,
+`final-performance-summary.json`, `final-firefox-summary.json`, and
+`final-{bookmarks,dnr}.log`. The local evidence utility
+`audit-eight-hosted.py final-hosted` requires all eight reports before checking
+inventory and the unchanged skip set; its `clean` field includes both kinds of
+retry. Retain the first eight-shard failure screenshots/trace under
+`eight-failure-shard-6/` and the local `controls-focus-before-results/` alongside
+the passing reports. Only report/documentation changes follow the tested head.
+
+Remaining measured opportunities: `accountSessionNativeCheckin.spec.ts` is now
+the longest serial file (295.82s for nine cases); financial native balances still
+take 273.78s. Those are candidates for another isolated measurement, not proven
+speedups. Do not add workers or shorten deliberate scenario waits from these
+timings alone. No further implementation is included in this validated round.
