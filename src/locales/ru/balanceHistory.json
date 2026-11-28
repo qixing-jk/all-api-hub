@@ -1,7 +1,7 @@
 {
   "actions": {
     "applySettings": "Применить настройки",
-    "prune": "Чернослив",
+    "prune": "Удалить старые записи",
     "refreshNow": "Обновить сейчас"
   },
   "breakdown": {
@@ -136,7 +136,7 @@
     "estimatedIncome": "Предполагаемый чистый приток",
     "income": "Доход",
     "net": "Чистое изменение",
-    "outcome": "Результат"
+    "outcome": "Расходы"
   },
   "native": {
     "activityCoverage": "{{covered}}/{{total}} дней с записями",
@@ -186,7 +186,7 @@
         "label": "Общий доход"
       },
       "outcomeTotal": {
-        "label": "Итого"
+        "label": "Общие расходы"
       },
       "rangeNet": {
         "label": "Сеть диапазона"
@@ -214,7 +214,7 @@
       "endBalance": "Конечный баланс",
       "estimatedIncomeTotal": "Предполагаемый чистый приток",
       "incomeTotal": "Общий доход",
-      "outcomeTotal": "Итого",
+      "outcomeTotal": "Общие расходы",
       "rangeNet": "Сеть диапазона",
       "snapshotCoverage": "Покрытие моментальных снимков",
       "startBalance": "Стартовый баланс"

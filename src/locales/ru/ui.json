@@ -53,7 +53,7 @@
       "placeholders": {
         "baseUrl": "https://example.com",
         "homepage": "https://example.com",
-        "model": "например Клод-3-опус",
+        "model": "например, claude-3-opus",
         "name": "например Реле Акме",
         "notes": "Добавить примечания к импорту"
       },
@@ -179,7 +179,7 @@
       "placeholders": {
         "endpoint": "https://example.com",
         "homepage": "https://example.com",
-        "model": "например Клод-3-опус",
+        "model": "например, claude-3-opus",
         "name": "например Реле Акме",
         "notes": "Добавить примечания к импорту"
       },
@@ -329,7 +329,7 @@
       "exactTitle": "Точные дубликаты",
       "keep": "Держите",
       "manualPickHint": "Вы можете вручную выбрать, какую учётную запись сохранить в каждом наборе. Выбор вручную отменяет стратегию сохранения.",
-      "previewDelete": "Удаление предварительного просмотра",
+      "previewDelete": "Предпросмотр удаления",
       "recommended": "Рекомендуется",
       "sameCredential": "Тот же ключ управления",
       "strategy": {
@@ -544,7 +544,7 @@
       "remove": "Удалить модель",
       "reorder": "Изменить порядок модели"
     },
-    "description": "Пример: gpt-4o-mini или муншотай/кими-к2:бесплатно, кими-к2.",
+    "description": "Пример: gpt-4o-mini или moonshotai/kimi-k2:free, kimi-k2.",
     "placeholders": {
       "alias": "Псевдоним модели (необязательно)",
       "name": "Имя модели, например claude"

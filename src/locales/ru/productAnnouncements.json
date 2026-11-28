@@ -1,8 +1,8 @@
 {
   "actions": {
     "close": "Закрыть объявления о продуктах",
-    "dismiss": "Уволить",
-    "dismissFor": "Уволить {{title}}",
+    "dismiss": "Скрыть",
+    "dismissFor": "Скрыть «{{title}}»",
     "open": "Объявления о продуктах",
     "openWithRiskCount": "Объявления о продуктах, {{riskCount}} уведомления об активных рисках",
     "restore": "Восстановить",
@@ -15,7 +15,7 @@
   },
   "filters": {
     "active": "Активный",
-    "dismissed": "Уволен"
+    "dismissed": "Скрытые"
   },
   "labels": {
     "critical": "Критический",

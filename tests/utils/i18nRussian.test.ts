@@ -3,6 +3,10 @@ import path from "node:path"
 import { createInstance } from "i18next"
 import { describe, expect, it } from "vitest"
 
+import accountDialog from "~/locales/ru/accountDialog.json"
+import aiApiVerification from "~/locales/ru/aiApiVerification.json"
+import managedSiteChannels from "~/locales/ru/managedSiteChannels.json"
+import ui from "~/locales/ru/ui.json"
 import { createLocaleAssetContents } from "~/locales/runtime-assets"
 
 const localeRoot = path.join(process.cwd(), "src", "locales")
@@ -22,6 +26,33 @@ function flatten(
 }
 
 describe("Russian locale resources", () => {
+  it("keeps technical instructions and examples usable in Russian", () => {
+    const { customParameter, proxy, responsesPath } =
+      managedSiteChannels.editor.doneHub
+    expect(JSON.parse(customParameter.placeholder)).toEqual({
+      overwrite: true,
+      temperature: 0.7,
+    })
+    for (const option of [
+      "overwrite: true",
+      "per_model: true",
+      "pre_add: true",
+    ]) {
+      expect(customParameter.help).toContain(option)
+    }
+    expect(proxy.placeholder).toBe("socks5://127.0.0.1:1080")
+    expect(responsesPath.placeholder).toBe("/v1/responses")
+    expect(responsesPath.help).toContain("disable")
+    expect(accountDialog.nanoGptCredentials.managementHelp).toContain(
+      "usage:read",
+    )
+    expect(
+      aiApiVerification.verifyDialog.intro.probes["text-generation"],
+    ).toContain("«OK»")
+    expect(ui.dialog.aiToolbox.placeholders.model).toContain("claude-3-opus")
+    expect(ui.modelListInput.description).toContain("moonshotai/kimi-k2:free")
+  })
+
   it("preserves interpolation, template variables and markup across every namespace and plural form", async () => {
     const failures: string[] = []
     const tokens = (value: string) =>

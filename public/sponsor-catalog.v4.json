@@ -905,7 +905,7 @@
             "apiCredentialProfileFallback": {
               "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
               "apiKeyCreateUrl": "https://console.byteplus.com/ark/region:ark+ap-southeast-1/apiKey",
-              "apiKeyCreateHint": "Crie uma chave de API da BytePlus ModelArk na mesma região do endpoint de inferência. A URL base preenchida usa a região AP; altere-a se o endpoint estiver em outra região."
+              "apiKeyCreateHint": "Создайте ключ API BytePlus ModelArk в том же регионе, где находится ваш эндпоинт для инференса. В поле базового URL указан адрес региона AP. Измените его, если ваш эндпоинт находится в другом регионе."
             }
           }
         }
