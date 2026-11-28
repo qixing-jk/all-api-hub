@@ -295,6 +295,7 @@ export async function executeTempWindowCheckinPageAction(
       expectedUserId: normalizedExpectedUserId,
       siteType,
       url: resolvedPageUrl,
+      requireVerificationComplete: request.waitForVerificationBeforeClick,
     })
 
     if (!triggerResponse || triggerResponse.success !== true) {

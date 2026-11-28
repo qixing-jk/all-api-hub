@@ -260,7 +260,7 @@ function hasActiveWidgetResponse(
   widget: (typeof WIDGETS)[number],
   activeWidgets: Element[],
 ): boolean {
-  return activeWidgets.some((element) => {
+  return activeWidgets.every((element) => {
     for (
       let scope: Element | null = element;
       scope && scope !== document.body && scope !== document.documentElement;
@@ -277,7 +277,7 @@ function hasActiveWidgetResponse(
       return (
         containedWidgets.every((candidate) =>
           activeWidgets.includes(candidate),
-        ) && fields.some((field) => !!field.value?.trim())
+        ) && fields.every((field) => !!field.value?.trim())
       )
     }
     return false
@@ -291,17 +291,14 @@ function observeVerification(
   resolveInlineScope?: () => Element | undefined,
 ): ObservedVerification | undefined {
   const altcha = observeAltcha(existingWidgets)
-  if (altcha) return altcha
-  const widget = WIDGETS.find((candidate) =>
-    shownVendorWidgets(candidate.widget).some(
-      (element) => !existingWidgets?.has(element),
-    ),
-  )
-  if (widget) {
+  if (altcha?.isPending()) return altcha
+  let completed = altcha
+  for (const widget of WIDGETS) {
     const activeWidgets = shownVendorWidgets(widget.widget).filter(
       (element) => !existingWidgets?.has(element),
     )
-    return {
+    if (!activeWidgets.length) continue
+    const observed: ObservedVerification = {
       provider: widget.provider,
       isPending: () =>
         !hasActiveWidgetResponse(widget, activeWidgets) &&
@@ -312,6 +309,8 @@ function observeVerification(
             VERIFICATION_INTERACTION_STATES.Unknown)
           : VERIFICATION_INTERACTION_STATES.Unknown,
     }
+    if (observed.isPending()) return observed
+    completed ??= observed
   }
 
   // Recognizable interactive captcha containers must also have a rendered
@@ -372,7 +371,7 @@ function observeVerification(
           field.parentElement && isCheckInElementShown(field.parentElement),
       )
     if (fields().length === 1) {
-      return {
+      const observed: ObservedVerification = {
         provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
         // Reacquire the claim scope too: hydration can replace the whole section.
         // Missing or ambiguous evidence cannot release a known pre-click wait.
@@ -384,9 +383,11 @@ function observeVerification(
           interaction?.read(fields()) ??
           VERIFICATION_INTERACTION_STATES.Unknown,
       }
+      if (observed.isPending()) return observed
+      completed ??= observed
     }
   }
-  if (!existingWidgets) return undefined
+  if (!existingWidgets) return completed
 
   const newFields = shownTurnstileDialogFields().filter(
     (field) => !existingWidgets.has(field),
@@ -394,7 +395,7 @@ function observeVerification(
   const dialog =
     newFields.length === 1 &&
     newFields[0]?.closest(VERIFICATION_DIALOG_SELECTOR)
-  if (!dialog) return undefined
+  if (!dialog) return completed
   return {
     provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
     // The site owns submission. A response or closed dialog only ends this wait.
@@ -413,6 +414,19 @@ function observeVerification(
 /** Whether the current native page exposes verification that must not be bypassed. */
 export function hasPageVerification(): boolean {
   return Boolean(observeVerification())
+}
+
+/** Checks current challenges synchronously at the final native mutation boundary. */
+export function getPendingPageVerification(
+  resolveInlineScope: () => Element | undefined,
+): PageVerificationResult | undefined {
+  const observed = observeVerification(undefined, undefined, resolveInlineScope)
+  return observed?.isPending()
+    ? {
+        status: PAGE_VERIFICATION_STATUSES.Required,
+        provider: observed.provider,
+      }
+    : undefined
 }
 
 /** Observes native-page verification; the page owns submission and token use. */

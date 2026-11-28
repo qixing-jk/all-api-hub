@@ -10,6 +10,7 @@ import {
 } from "~/services/checkin/pageAction"
 import {
   capturePageVerificationWidgets,
+  getPendingPageVerification,
   waitForPageVerification,
 } from "~/services/checkin/pageVerification"
 import { detectTurnstileWidget } from "~/services/checkin/turnstile/dom"
@@ -37,6 +38,7 @@ interface TriggerCheckinPageActionRequest {
   trigger?: TurnstilePreTrigger
   prepareOnly?: boolean
   waitForVerificationBeforeClick?: boolean
+  requireVerificationComplete?: boolean
   expectedUserId?: string
   siteType?: AccountSiteType
   url?: string
@@ -87,16 +89,17 @@ export function handleTriggerCheckinPageAction(
         await waitForCheckinPageActionTarget(request.trigger)
       }
       const assist = createTurnstileUserAssist(request.requestId)
+      const resolveInlineScope = () =>
+        resolveCheckinPageActionTarget(
+          request.trigger ?? {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+          },
+        )?.closest("section, form, main") ?? undefined
       if (request.waitForVerificationBeforeClick) {
         const verification = await waitForPageVerification({
           requestId: request.requestId,
           requestAssist: assist.requestAssist,
-          resolveInlineScope: () =>
-            resolveCheckinPageActionTarget(
-              request.trigger ?? {
-                kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
-              },
-            )?.closest("section, form, main") ?? undefined,
+          resolveInlineScope,
         })
         if (verification.status === PAGE_VERIFICATION_STATUSES.Required) {
           sendResponse({
@@ -139,7 +142,25 @@ export function handleTriggerCheckinPageAction(
           return
         }
       }
-      // No asynchronous work separates this identity check from the native click.
+      // Do not await again after this point: identity and verification must both
+      // remain current when the native mutation is dispatched.
+      if (
+        request.waitForVerificationBeforeClick ||
+        request.requireVerificationComplete
+      ) {
+        const verification = getPendingPageVerification(resolveInlineScope)
+        if (verification) {
+          sendResponse({
+            success: true,
+            clicked: false,
+            status: CHECKIN_PAGE_ACTION_STATUSES.Error,
+            reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
+            detection: detectTurnstileWidget(),
+            verification,
+          })
+          return
+        }
+      }
       const existingWidgets = capturePageVerificationWidgets()
       const result = triggerCheckinPageAction({
         requestId: request.requestId,

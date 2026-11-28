@@ -32,6 +32,82 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it("requires every visible Turnstile widget to complete", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div><div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="completed"></div><div><div class="cf-turnstile"></div><input id="pending" type="hidden" name="cf-turnstile-response"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "multiple-turnstile-widgets",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector<HTMLInputElement>("#pending")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+  })
+
+  it("does not claim when inline verification expires during the final identity lookup", async () => {
+    document.body.innerHTML =
+      '<section><button id="checkin">Check in</button><div><input type="hidden" name="cf-turnstile-response" value="completed"></div></section>'
+    vi.mocked(verifyAccountBrowserIdentity).mockImplementationOnce(async () => {
+      document.querySelector<HTMLInputElement>("input")!.value = ""
+      return "target-user"
+    })
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "verification-expired-during-identity",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.SUB2API,
+        requireVerificationComplete: true,
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(claim).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+      }),
+    )
+  })
+
+  it.each(["turnstile", "altcha"])(
+    "waits for hCaptcha even when the first %s widget is completed",
+    async (first) => {
+      document.body.innerHTML = `<section><button>Check in</button><div>${
+        first === "turnstile"
+          ? '<div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="completed">'
+          : '<altcha-widget><div class="altcha" data-state="verified"></div></altcha-widget>'
+      }</div><div><div class="h-captcha"></div><textarea name="h-captcha-response"></textarea></div></section>`
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "multiple-verification-providers",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+      document.querySelector("textarea")!.value = "completed"
+      await vi.advanceTimersByTimeAsync(250)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    },
+  )
+
   it("continues waiting for inline verification after a generic challenge disappears", async () => {
     document.body.innerHTML =
       '<section><button>Check in</button><div><input type="hidden" name="cf-turnstile-response"></div><div id="challenge"><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></div></section>'

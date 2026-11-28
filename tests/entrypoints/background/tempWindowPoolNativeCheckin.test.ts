@@ -385,6 +385,14 @@ describe("tempWindowPool native check-in page action", () => {
       expect(
         actions.filter(([, message]) => !message.prepareOnly),
       ).toHaveLength(pageUser === "target-user" ? 1 : 0)
+      if (pageUser === "target-user") {
+        expect(
+          actions.find(([, message]) => !message.prepareOnly)?.[1],
+        ).toMatchObject({
+          expectedUserId: "target-user",
+          requireVerificationComplete: true,
+        })
+      }
     },
   )
 
