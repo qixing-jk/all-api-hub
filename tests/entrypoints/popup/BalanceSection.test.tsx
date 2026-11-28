@@ -1,12 +1,12 @@
 import { act, fireEvent, within } from "@testing-library/react"
 import React from "react"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import BalanceSection from "~/entrypoints/popup/components/BalanceSection"
 import { UpdateTimeAndWarning } from "~/entrypoints/popup/components/BalanceSection/UpdateTimeAndWarning"
-import { RELATIVE_TIME_REFRESH_INTERVAL_MS } from "~/entrypoints/popup/summaryConfig"
 import AccountBalanceSummary from "~/features/AccountManagement/components/AccountBalanceSummary"
 import { TokenStats } from "~/features/AccountManagement/components/TokenStats"
 import { accountBalanceSnapshot } from "~/services/accounts/balanceSnapshot"
@@ -38,6 +38,7 @@ import {
   buildPeriodConsumption,
   buildPeriodIncome,
 } from "~~/tests/test-utils/financialPeriod"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import {
   buildNetInflow,
   buildNetInflowItem,
@@ -45,14 +46,10 @@ import {
 import { render, screen } from "~~/tests/test-utils/render"
 
 const {
-  formatFullTimeMock,
-  formatRelativeTimeMock,
   mockUseAccountDataContext,
   mockUseUserPreferencesContext,
   trackActionStartedMock,
 } = vi.hoisted(() => ({
-  formatFullTimeMock: vi.fn(),
-  formatRelativeTimeMock: vi.fn(),
   mockUseAccountDataContext: vi.fn(),
   mockUseUserPreferencesContext: vi.fn(),
   trackActionStartedMock: vi.fn(),
@@ -112,20 +109,6 @@ vi.mock("~/components/Tooltip", () => ({
     </div>
   ),
 }))
-
-vi.mock("~/utils/core/formatters", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("~/utils/core/formatters")>()
-
-  return {
-    ...actual,
-    formatFullTime: (...args: Parameters<typeof actual.formatFullTime>) =>
-      formatFullTimeMock(...args),
-    formatRelativeTime: (
-      ...args: Parameters<typeof actual.formatRelativeTime>
-    ) => formatRelativeTimeMock(...args),
-  }
-})
 
 function nativeBalance(accountId: string, value: string) {
   const position = buildNetInflowItem().position
@@ -207,9 +190,6 @@ describe("popup BalanceSection components", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-
-    formatFullTimeMock.mockReturnValue("2026/03/30 16:00:00")
-    formatRelativeTimeMock.mockReturnValue("moments ago")
 
     mockUseUserPreferencesContext.mockReturnValue({
       currencyType: CURRENCIES.USD,
@@ -632,7 +612,11 @@ describe("popup BalanceSection components", () => {
     expect(screen.getByText(/USD\s*10/)).toBeInTheDocument()
   })
 
-  it("shows detected-account naming, refreshes relative time on the interval tick, and renders the tooltip timestamp", () => {
+  it("shows detected-account naming, refreshes relative time on the interval tick, and renders the tooltip timestamp", async () => {
+    vi.setSystemTime(new Date("2026-03-30T08:05:00Z"))
+    const i18n = await createResourceTestI18n({
+      en: { common: { time: { updatedAt: "Updated at {{time}}" } } },
+    })
     mockUseAccountDataContext.mockReturnValue(
       createAccountDataContextValue({
         detectedAccount: {
@@ -644,25 +628,49 @@ describe("popup BalanceSection components", () => {
         ],
       }),
     )
-    formatRelativeTimeMock
-      .mockReturnValueOnce("moments ago")
-      .mockReturnValueOnce("1 minute ago")
-
-    render(<UpdateTimeAndWarning />)
+    render(
+      <I18nextProvider i18n={i18n}>
+        <UpdateTimeAndWarning />
+      </I18nextProvider>,
+    )
 
     expect(screen.getByTestId("tooltip")).toHaveAttribute(
       "data-content",
-      "2026/03/30 16:00:00",
+      new Date("2026-03-30T08:00:00Z").toLocaleString("en"),
     )
-    expect(screen.getByText("common:time.updatedAt")).toBeInTheDocument()
-    expect(screen.getByText("account:currentLoginAdded")).toBeInTheDocument()
+    expect(screen.getByRole("time")).toHaveTextContent(
+      "Updated at 5 minutes ago",
+    )
+    expect(screen.getByText("currentLoginAdded")).toBeInTheDocument()
 
     act(() => {
-      vi.advanceTimersByTime(RELATIVE_TIME_REFRESH_INTERVAL_MS)
+      vi.advanceTimersByTime(60_000)
     })
 
-    expect(formatRelativeTimeMock).toHaveBeenCalledTimes(2)
-    expect(screen.getByText("common:time.updatedAt")).toBeInTheDocument()
+    expect(screen.getByRole("time")).toHaveTextContent(
+      "Updated at 6 minutes ago",
+    )
+  })
+
+  it("uses the detected account's site name when its display data is unavailable", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { account: { currentLoginAdded: "Added: {{siteName}}" } },
+    })
+    const detectedAccount = { id: "unlisted", site_name: "Detected Site" }
+    mockUseAccountDataContext.mockReturnValue(
+      createAccountDataContextValue({
+        detectedAccount,
+        detectedSiteAccounts: [detectedAccount],
+      }),
+    )
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <UpdateTimeAndWarning />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByText("Added: Detected Site")).toBeVisible()
   })
 
   it("filters the account list to the detected site origin when the detected-accounts badge is clicked", () => {

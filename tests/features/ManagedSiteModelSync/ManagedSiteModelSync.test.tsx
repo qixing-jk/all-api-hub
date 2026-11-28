@@ -12,9 +12,11 @@ import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { useManagedSiteModelSyncCommands } from "~/features/ManagedSiteModelSync/commands/useManagedSiteModelSyncCommands"
 import { useManagedSiteModelSyncData } from "~/features/ManagedSiteModelSync/data/useManagedSiteModelSyncData"
 import { MODEL_SYNC_EXCLUSIONS_TARGET_ID } from "~/features/ManagedSiteModelSync/exclusions/targetIds"
 import ManagedSiteModelSync from "~/features/ManagedSiteModelSync/ManagedSiteModelSync"
+import { TAB_VALUE } from "~/features/ManagedSiteModelSync/workspace/modelSyncWorkspace"
 import { OPTIONS_SEARCH_REGISTRY } from "~/features/OptionsSearch/registry"
 import toast from "~/lib/notify"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
@@ -1007,7 +1009,7 @@ describe("ManagedSiteModelSync page", () => {
     ).toBeEnabled()
     unmount()
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
     const manualAlphaRow = screen.getByText("Manual Alpha#201").closest("tr")
     expect(manualAlphaRow).toBeTruthy()
@@ -1386,8 +1388,7 @@ describe("ManagedSiteModelSync page", () => {
   it("keeps the current history snapshot rendered while a manual refresh is loading", async () => {
     let lastExecutionCalls = 0
     let resolveRefresh:
-      | ((value: { success: boolean; data: any }) => void)
-      | undefined
+      ((value: { success: boolean; data: any }) => void) | undefined
 
     mockSendRuntimeMessage.mockImplementation(
       async (type: string, _data?: any) => {
@@ -2199,7 +2200,9 @@ describe("ManagedSiteModelSync page", () => {
     )
 
     render(
-      <ManagedSiteModelSync routeParams={{ channelId: "42", tab: "manual" }} />,
+      <ManagedSiteModelSync
+        routeParams={{ channelId: "42", tab: TAB_VALUE.manual }}
+      />,
     )
 
     expect(await screen.findByText("Route Match#42")).toBeInTheDocument()
@@ -2375,7 +2378,7 @@ describe("ManagedSiteModelSync page", () => {
     },
     {
       label: "manual tab route",
-      routeParams: { tab: "manual" },
+      routeParams: { tab: TAB_VALUE.manual },
       selected: false,
     },
   ])(
@@ -2452,7 +2455,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     const placeholder = await screen.findByText(
       "managedSiteModelSync:execution.manual.loading",
@@ -2496,7 +2499,7 @@ describe("ManagedSiteModelSync page", () => {
     )
     const user = userEvent.setup()
     const view = render(
-      <ManagedSiteModelSync routeParams={{ tab: "manual" }} />,
+      <ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />,
     )
     const firstRow = (
       await screen.findByText("Selected resource#same-id")
@@ -2516,7 +2519,7 @@ describe("ManagedSiteModelSync page", () => {
     }
     view.rerender(
       <I18nextProvider i18n={testI18n}>
-        <ManagedSiteModelSync routeParams={{ tab: "manual" }} />
+        <ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />
       </I18nextProvider>,
     )
 
@@ -2635,19 +2638,19 @@ describe("ManagedSiteModelSync page", () => {
 
   it.each([
     {
-      tab: "history",
+      tab: TAB_VALUE.history,
       messageType: ModelSyncMessageTypes.GetLastExecution,
       rowLabel: "Alpha#101",
       rejectOld: false,
     },
     {
-      tab: "manual",
+      tab: TAB_VALUE.manual,
       messageType: ModelSyncMessageTypes.ListChannels,
       rowLabel: "Manual Alpha#201",
       rejectOld: false,
     },
     {
-      tab: "manual",
+      tab: TAB_VALUE.manual,
       messageType: ModelSyncMessageTypes.ListChannels,
       rowLabel: "Manual Alpha#201",
       rejectOld: true,
@@ -2679,7 +2682,7 @@ describe("ManagedSiteModelSync page", () => {
         screen
           .getAllByRole("button", {
             name:
-              tab === "manual"
+              tab === TAB_VALUE.manual
                 ? "managedSiteModelSync:execution.manual.refresh"
                 : "managedSiteModelSync:execution.actions.refresh",
           })
@@ -3294,7 +3297,7 @@ describe("ManagedSiteModelSync page", () => {
   })
 
   it("supports selecting and clearing all manual rows", async () => {
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
     expect(screen.getByText("Manual Beta#202")).toBeInTheDocument()
@@ -3438,7 +3441,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
 
@@ -3492,7 +3495,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
 
@@ -3513,7 +3516,7 @@ describe("ManagedSiteModelSync page", () => {
   })
 
   it("runs selected manual channels and clears the manual selection after success", async () => {
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
 
@@ -3599,7 +3602,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
     const manualAlphaRow = screen.getByText("Manual Alpha#201").closest("tr")
@@ -3653,7 +3656,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     const automaticallyLockedRefresh = await screen.findByRole("button", {
       name: "managedSiteModelSync:execution.manual.refresh",
@@ -3750,7 +3753,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(
       await screen.findByRole("button", {
@@ -3804,7 +3807,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(
       await screen.findByText("raw backend channel load failure"),
@@ -4561,7 +4564,7 @@ describe("ManagedSiteModelSync page", () => {
       },
     )
 
-    render(<ManagedSiteModelSync routeParams={{ tab: "manual" }} />)
+    render(<ManagedSiteModelSync routeParams={{ tab: TAB_VALUE.manual }} />)
 
     expect(await screen.findByText("Manual Alpha#201")).toBeInTheDocument()
     expect(loggerMocks.error).toHaveBeenCalledWith(
@@ -4867,6 +4870,51 @@ describe("ManagedSiteModelSync page", () => {
       expect(loggerMocks.error).not.toHaveBeenCalled()
     })
   })
+
+  it.each([
+    [TAB_VALUE.history, PRODUCT_ANALYTICS_SOURCE_KINDS.History],
+    [TAB_VALUE.manual, PRODUCT_ANALYTICS_SOURCE_KINDS.Manual],
+  ])(
+    "skips an out-of-date %s selection without sending a sync request",
+    async (source, sourceKind) => {
+      const config = {
+        isConfigMissing: false,
+        isModelSyncUnsupported: false,
+        managedSiteConfigFingerprint: currentConfigFingerprint(),
+        managedSiteType: "new-api" as const,
+      }
+      const selection = {
+        historySelectedKeys: new Set(["stale-channel"]),
+        manualSelectedKeys: new Set(["stale-channel"]),
+        setHistorySelectedKeys: vi.fn(),
+        setManualSelectedKeys: vi.fn(),
+      }
+      const { result } = renderHook(() =>
+        useManagedSiteModelSyncCommands({
+          ...config,
+          data: useManagedSiteModelSyncData({ ...config, refreshKey: 0 }),
+          canUseResource: () => true,
+          selection,
+        }),
+      )
+
+      await act(async () => result.current.handleRunSelected(source))
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "managedSiteModelSync:messages.error.noSelection",
+      )
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalledWith(
+        ModelSyncMessageTypes.TriggerSelected,
+        expect.anything(),
+      )
+      expect(mockCompleteProductAnalyticsAction).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Skipped,
+        expect.objectContaining({
+          insights: expect.objectContaining({ sourceKind, selectedCount: 0 }),
+        }),
+      )
+    },
+  )
 
   it("polls background progress while a sync is still running", async () => {
     vi.useFakeTimers()

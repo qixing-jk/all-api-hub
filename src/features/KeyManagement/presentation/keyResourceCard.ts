@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import type { Badge } from "~/components/ui/badge"
 import type { BudgetConstraint } from "~/services/amounts/budgets"
 import type { InventorySecretAvailability } from "~/services/apiAdapters/contracts/inventorySecret"
+import type { TimeDisplayMode } from "~/utils/core/timeDisplay"
 
 export const KEY_RESOURCE_CARD_STATUSES = {
   Active: "active",
@@ -10,10 +11,18 @@ export const KEY_RESOURCE_CARD_STATUSES = {
   Unknown: "unknown",
 } as const
 
+export const KEY_RESOURCE_DETAIL_STATUSES = {
+  Ready: "ready",
+  Loading: "loading",
+  Error: "error",
+} as const
+
 export type KeyResourceFact = {
   id: string
   label: string
   value: string
+  /** Typed milliseconds or ISO date; the UI owns the live clock and disclosure. */
+  timestamp?: { value: number | string; mode: TimeDisplayMode }
   /** Full typed budget for aligned metrics; value remains the exact fallback. */
   budget?: BudgetConstraint
 }
@@ -57,6 +66,13 @@ export type KeyResourceCardPresentation = {
 }
 
 export type KeyResourceDetailState =
-  | { status: "ready"; facts: KeyResourceFact[] }
-  | { status: "loading" }
-  | { status: "error"; message: string; onRetry?: () => void }
+  | {
+      status: typeof KEY_RESOURCE_DETAIL_STATUSES.Ready
+      facts: KeyResourceFact[]
+    }
+  | { status: typeof KEY_RESOURCE_DETAIL_STATUSES.Loading }
+  | {
+      status: typeof KEY_RESOURCE_DETAIL_STATUSES.Error
+      message: string
+      onRetry?: () => void
+    }

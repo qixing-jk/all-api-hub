@@ -34,11 +34,21 @@ export interface ExecutionStatistics {
   endedAt: number
 }
 
+export const MODEL_SYNC_ITEM_STATUSES = {
+  Success: "success",
+  Failed: "failed",
+  Skipped: "skipped",
+} as const
+
 /** Classifies persisted and live results without treating skipped work as a failure. */
 export function getModelSyncItemStatus(
   item: Pick<ExecutionItemResult, "ok" | "skipReason">,
-): "success" | "failed" | "skipped" {
-  return item.skipReason ? "skipped" : item.ok ? "success" : "failed"
+): (typeof MODEL_SYNC_ITEM_STATUSES)[keyof typeof MODEL_SYNC_ITEM_STATUSES] {
+  return item.skipReason
+    ? MODEL_SYNC_ITEM_STATUSES.Skipped
+    : item.ok
+      ? MODEL_SYNC_ITEM_STATUSES.Success
+      : MODEL_SYNC_ITEM_STATUSES.Failed
 }
 
 /**

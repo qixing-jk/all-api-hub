@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { WebdavSyncRunLifecycle } from "~/services/webdav/sync/webdavSyncRunLifecycle"
+import {
+  WEBDAV_SYNC_RUN_OUTCOMES,
+  WebdavSyncRunLifecycle,
+} from "~/services/webdav/sync/webdavSyncRunLifecycle"
 
 describe("cloud sync run lifecycle", () => {
   it("keeps the shared lease until completion feedback finishes", async () => {
@@ -12,14 +15,16 @@ describe("cloud sync run lifecycle", () => {
     const running = lifecycle.run(async () => {}, { success: () => feedback })
     await Promise.resolve()
     const competing = vi.fn()
-    expect(await lifecycle.run(competing)).toEqual({ kind: "busy" })
+    expect(await lifecycle.run(competing)).toEqual({
+      kind: WEBDAV_SYNC_RUN_OUTCOMES.Busy,
+    })
     expect(competing).not.toHaveBeenCalled()
     expect(lifecycle.getStatus()).toMatchObject({
       isSyncing: true,
       lastSyncStatus: "success",
     })
     complete()
-    expect(await running).toEqual({ kind: "success" })
+    expect(await running).toEqual({ kind: WEBDAV_SYNC_RUN_OUTCOMES.Success })
     expect(lifecycle.getStatus().isSyncing).toBe(false)
   })
 
@@ -30,13 +35,15 @@ describe("cloud sync run lifecycle", () => {
       await lifecycle.run(async () => {
         throw error
       }),
-    ).toEqual({ kind: "error", error })
+    ).toEqual({ kind: WEBDAV_SYNC_RUN_OUTCOMES.Error, error })
     expect(lifecycle.getStatus()).toMatchObject({
       isSyncing: false,
       lastSyncStatus: "error",
       lastSyncError: "sync failed",
     })
-    expect(await lifecycle.run(async () => {})).toEqual({ kind: "success" })
+    expect(await lifecycle.run(async () => {})).toEqual({
+      kind: WEBDAV_SYNC_RUN_OUTCOMES.Success,
+    })
     expect(lifecycle.getStatus()).toMatchObject({
       isSyncing: false,
       lastSyncStatus: "success",

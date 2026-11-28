@@ -22,6 +22,12 @@ describe("SiteAnnouncementsStatusAlert", () => {
     "status.failed",
     "Failure: {{error}}",
   )
+  testI18n.addResource(
+    "en",
+    "siteAnnouncements",
+    "status.lastChecked",
+    "Last checked: {{time}}",
+  )
 
   it("renders nothing for successful checks", () => {
     const { container } = render(
@@ -79,18 +85,15 @@ describe("SiteAnnouncementsStatusAlert", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Failure: timeout")).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveClass("bg-destructive-soft")
-    expect(
-      screen.getByText(/siteAnnouncements:status\.lastChecked/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/^Last checked: /)).toBeInTheDocument()
   })
 
-  it("falls back to a placeholder error detail when the failure reason is missing", async () => {
+  it("shows fallback details when the failure reason and check time are missing", async () => {
     render(
       <SiteAnnouncementsStatusAlert
         status={{
           ...baseStatus,
           status: "error",
-          lastCheckedAt: Date.UTC(2026, 4, 8, 0, 0, 0),
         }}
       />,
     )
@@ -99,5 +102,7 @@ describe("SiteAnnouncementsStatusAlert", () => {
       await screen.findByText(/siteAnnouncements:status\.failedTitle/),
     ).toBeInTheDocument()
     expect(screen.getByText("Failure: -")).toBeInTheDocument()
+    expect(screen.getByText("Last checked: -")).toBeVisible()
+    expect(screen.queryByRole("time")).not.toBeInTheDocument()
   })
 })

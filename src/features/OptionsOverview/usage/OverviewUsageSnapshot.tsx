@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 import { BarChart3 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import { Card, WorkflowTransitionButton } from "~/components/ui"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -26,6 +27,7 @@ import {
   formatAssetAmount,
   formatCurrencyDisplayAmount,
 } from "~/utils/core/money"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 interface OverviewUsageSnapshotProps {
   snapshot: OptionsOverviewUsageSnapshot
@@ -152,14 +154,11 @@ export function OverviewUsageSnapshot({
                   )}
                   {window && <ObservationWindow window={window} />}
                   {!reportedDay && !window && observedAt !== undefined && (
-                    <time
-                      dateTime={new Date(observedAt).toISOString()}
+                    <DateTime
+                      value={new Date(observedAt)}
+                      mode={TIME_DISPLAY_MODES.Relative}
                       className="text-xs text-muted-foreground"
-                    >
-                      {new Date(observedAt).toLocaleString(
-                        i18n.language === "cimode" ? "en" : i18n.language,
-                      )}
-                    </time>
+                    />
                   )}
                   {lastKnown && (
                     <span className="text-xs text-muted-foreground">

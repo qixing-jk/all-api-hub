@@ -8,6 +8,7 @@ import {
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
   AccountTagIcon,
   AccountUserIcon,
@@ -35,11 +36,11 @@ function SiteInfoDetailRow({
   return (
     <div
       className={cn(
-        "gap-y-density-1 mt-0.5 flex min-w-0 items-start gap-x-1",
+        "mt-0.5 flex min-w-0 items-start gap-x-1 gap-y-density-1",
         className,
       )}
     >
-      <Icon className="dark:text-muted-foreground text-faint-foreground mt-0.5 h-3 w-3 shrink-0" />
+      <Icon className="mt-0.5 h-3 w-3 shrink-0 text-faint-foreground dark:text-muted-foreground" />
       <Caption className="truncate" title={title}>
         {children}
       </Caption>
@@ -91,7 +92,12 @@ export function SiteInfoDetails({
           icon={CalendarDays}
           title={`${createdAtLabel}: ${createdAtText}`}
         >
-          {createdAtLabel}: {createdAtText}
+          {createdAtLabel}:{" "}
+          <DateTime
+            value={site.created_at}
+            fallback={t("common:labels.notAvailable")}
+            label={createdAtLabel}
+          />
         </SiteInfoDetailRow>
       )}
 

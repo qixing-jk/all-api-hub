@@ -3,13 +3,16 @@ import { type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Input } from "~/components/ui"
-import { type ExecutionStatistics } from "~/types/managedSiteModelSync"
+import {
+  MODEL_SYNC_ITEM_STATUSES,
+  type ExecutionStatistics,
+} from "~/types/managedSiteModelSync"
 
 export const MODEL_SYNC_FILTER_STATUSES = {
   All: "all",
-  Success: "success",
-  Failed: "failed",
-  Skipped: "skipped",
+  Success: MODEL_SYNC_ITEM_STATUSES.Success,
+  Failed: MODEL_SYNC_ITEM_STATUSES.Failed,
+  Skipped: MODEL_SYNC_ITEM_STATUSES.Skipped,
 } as const
 
 export type FilterStatus =
@@ -53,7 +56,7 @@ export default function FilterBar({
       type="button"
       aria-pressed={status === value}
       onClick={() => onStatusChange(value)}
-      className={`gap-y-density-1-5 py-density-1-5 flex min-h-(--density-control-xs) items-center gap-x-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+      className={`flex min-h-(--density-control-xs) items-center gap-x-1.5 gap-y-density-1-5 rounded-lg px-3 py-density-1-5 text-sm font-medium transition-colors ${
         status === value
           ? selectedClassName
           : "bg-muted text-secondary-foreground hover:bg-secondary dark:bg-secondary dark:hover:bg-surface-strong"
@@ -76,8 +79,8 @@ export default function FilterBar({
   )
 
   return (
-    <div className="gap-y-density-3 flex flex-wrap gap-x-3">
-      <div className="gap-y-density-2 flex flex-wrap gap-x-2">
+    <div className="flex flex-wrap gap-x-3 gap-y-density-3">
+      <div className="flex flex-wrap gap-x-2 gap-y-density-2">
         {renderFilterButton(
           MODEL_SYNC_FILTER_STATUSES.All,
           t("execution.filters.all"),

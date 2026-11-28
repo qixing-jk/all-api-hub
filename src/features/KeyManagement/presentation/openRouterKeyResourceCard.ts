@@ -1,10 +1,8 @@
 import type { TFunction } from "i18next"
 
-import { KEY_RESOURCE_CARD_STATUSES } from "~/features/KeyManagement/presentation/keyResourceCard"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
 import {
   ACCOUNT_KEY_FINANCIAL_FACT_KINDS,
-  ACCOUNT_KEY_RESOURCE_STATUSES,
   type AccountKeyResourceFacts,
   type ResourceDisplayFact,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -16,15 +14,22 @@ import {
   OPENROUTER_KEY_LIMIT_RESETS,
 } from "~/services/apiAdapters/openrouter/keys/keyResourceFields"
 import { SECRET_MASK } from "~/utils/core/formatters"
+import {
+  TIME_DISPLAY_MODES,
+  type TimeDisplayMode,
+} from "~/utils/core/timeDisplay"
 
-import type { AccountKeyResourceCardAdapter } from "./accountKeyResourceCardAdapter"
+import {
+  getAccountKeyResourceStatusPresentation,
+  type AccountKeyResourceCardAdapter,
+} from "./accountKeyResourceCardAdapter"
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
 import type {
   KeyResourceCardPresentation,
   KeyResourceFact,
 } from "./keyResourceCard"
 
-const detailFieldIds = new Set<string>([
+const detailFieldIds = [
   OPENROUTER_KEY_FIELD_IDS.Workspace,
   OPENROUTER_KEY_FIELD_IDS.Creator,
   OPENROUTER_KEY_FIELD_IDS.LimitMode,
@@ -44,6 +49,15 @@ const detailFieldIds = new Set<string>([
   OPENROUTER_KEY_FIELD_IDS.CreatedAt,
   OPENROUTER_KEY_FIELD_IDS.UpdatedAt,
   OPENROUTER_KEY_FIELD_IDS.ExpiresAt,
+] as const
+
+const detailFieldOrder = new Map<string, number>(
+  detailFieldIds.map((fieldId, index) => [fieldId, index]),
+)
+const timestampModeByFieldId = new Map<string, TimeDisplayMode>([
+  [OPENROUTER_KEY_FIELD_IDS.CreatedAt, TIME_DISPLAY_MODES.Auto],
+  [OPENROUTER_KEY_FIELD_IDS.UpdatedAt, TIME_DISPLAY_MODES.Auto],
+  [OPENROUTER_KEY_FIELD_IDS.ExpiresAt, TIME_DISPLAY_MODES.Absolute],
 ])
 
 const financialFactValue = (
@@ -144,32 +158,25 @@ const displayFactValue = (fact: ResourceDisplayFact, t: TFunction) => {
   }
 }
 
-const statusPresentation = (
-  status: AccountKeyResourceFacts["status"],
+/** Attach live time semantics only to valid, explicitly identified native dates. */
+function buildNativeDetailFact(
+  fact: ResourceDisplayFact,
   t: TFunction,
-): Pick<KeyResourceCardPresentation, "status" | "statusLabel"> => {
-  switch (status) {
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Enabled:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Active,
-        statusLabel: t("keyManagement:native.status.enabled"),
-      }
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Disabled:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Inactive,
-        statusLabel: t("keyManagement:native.status.disabled"),
-      }
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Expired:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Inactive,
-        statusLabel: t("keyManagement:native.status.expired"),
-      }
-    default:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Unknown,
-        statusLabel: t("keyManagement:native.status.unknown"),
-      }
+): KeyResourceFact {
+  const detail: KeyResourceFact = {
+    id: fact.fieldId,
+    label: fieldLabel(fact.fieldId, t),
+    value: displayFactValue(fact, t),
   }
+  const mode = timestampModeByFieldId.get(fact.fieldId)
+  if (
+    mode &&
+    fact.kind === RESOURCE_DISPLAY_FACT_KINDS.Text &&
+    Number.isFinite(Date.parse(fact.value))
+  ) {
+    detail.timestamp = { value: fact.value, mode }
+  }
+  return detail
 }
 
 export const buildOpenRouterKeyResourceDetailFacts = (
@@ -189,16 +196,12 @@ export const buildOpenRouterKeyResourceDetailFacts = (
         : [],
     ),
     ...facts.fields
-      .filter((fact) => detailFieldIds.has(fact.fieldId))
-      .map((fact) => ({
-        id: fact.fieldId,
-        label: fieldLabel(fact.fieldId, t),
-        value: displayFactValue(fact, t),
-      })),
+      .filter((fact) => detailFieldOrder.has(fact.fieldId))
+      .map((fact) => buildNativeDetailFact(fact, t)),
   ].sort(
     (left, right) =>
-      [...detailFieldIds].indexOf(left.id) -
-      [...detailFieldIds].indexOf(right.id),
+      (detailFieldOrder.get(left.id) ?? -1) -
+      (detailFieldOrder.get(right.id) ?? -1),
   )
 
 export const buildOpenRouterKeyResourceCardPresentation = (
@@ -225,7 +228,7 @@ export const buildOpenRouterKeyResourceCardPresentation = (
     id: row.rowKey,
     title: row.facts.displayName,
     accountLabel: row.accountName,
-    ...statusPresentation(row.facts.status, t),
+    ...getAccountKeyResourceStatusPresentation(row.facts.status, t),
     secretAvailability: hasAssociatedSecret
       ? INVENTORY_SECRET_AVAILABILITIES.Recoverable
       : INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly,

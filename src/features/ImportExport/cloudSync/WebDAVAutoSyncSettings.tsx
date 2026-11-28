@@ -1,6 +1,7 @@
 import { CircleCheck, CircleX, Clock, RefreshCw } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
   Badge,
   BodySmall,
@@ -31,12 +32,13 @@ import {
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
-import { WEBDAV_SYNC_STRATEGIES, type WebDAVSettings } from "~/types/webdav"
-import { formatTimestamp } from "~/utils/core/formatters"
+import {
+  WEBDAV_SYNC_STATUSES,
+  WEBDAV_SYNC_STRATEGIES,
+  type WebDAVSettings,
+} from "~/types/webdav"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
-/**
- * Unified logger scoped to WebDAV auto-sync settings UI.
- */
 const autoSyncSurface =
   PRODUCT_ANALYTICS_SURFACE_IDS.OptionsWebDavAutoSyncSettings
 
@@ -81,7 +83,7 @@ export default function WebDAVAutoSyncSettings({
       )
     }
 
-    if (lastSyncStatus === "success") {
+    if (lastSyncStatus === WEBDAV_SYNC_STATUSES.Success) {
       return (
         <Badge variant="success">
           <CircleCheck className="mr-1 h-3 w-3" />
@@ -90,7 +92,7 @@ export default function WebDAVAutoSyncSettings({
       )
     }
 
-    if (lastSyncStatus === "error") {
+    if (lastSyncStatus === WEBDAV_SYNC_STATUSES.Error) {
       return (
         <Badge variant="danger">
           <CircleX className="mr-1 h-3 w-3" />
@@ -239,7 +241,10 @@ export default function WebDAVAutoSyncSettings({
               <span className="font-medium">
                 {t("webdav.autoSync.lastSync")}:{" "}
               </span>
-              {formatTimestamp(lastSyncTime)}
+              <DateTime
+                value={lastSyncTime}
+                mode={TIME_DISPLAY_MODES.Relative}
+              />
             </p>
             {lastSyncError && (
               <p className="mt-density-1 text-sm text-destructive-text">

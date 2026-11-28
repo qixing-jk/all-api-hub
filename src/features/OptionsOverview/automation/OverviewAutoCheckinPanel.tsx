@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next"
 import { RefreshCw } from "lucide-react"
 
+import { DateTime } from "~/components/DateTime"
 import { Badge, Button, Card, WorkflowTransitionButton } from "~/components/ui"
 import {
   getAutoCheckinActionLabel,
@@ -15,6 +16,7 @@ import {
   OVERVIEW_NEUTRAL_PANEL_CLASSES,
 } from "~/features/OptionsOverview/workspace/overviewPresentation"
 import { cn } from "~/lib/utils"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 interface OverviewAutoCheckinPanelProps {
   panel: OptionsOverviewAutoCheckinPanel
@@ -45,10 +47,10 @@ export function OverviewAutoCheckinPanel({
   const actionsRow = (
     <div
       className={cn(
-        "gap-y-density-2 flex flex-col gap-x-2",
+        "flex flex-col gap-x-2 gap-y-density-2",
         embedded
           ? ""
-          : "border-border/70 bg-surface-subtle/70 dark:border-foreground/10 dark:bg-foreground/[0.03] py-density-4 border-t px-4 sm:flex-row",
+          : "border-t border-border/70 bg-surface-subtle/70 px-4 py-density-4 sm:flex-row dark:border-foreground/10 dark:bg-foreground/[0.03]",
       )}
     >
       {primaryAction ? (
@@ -82,10 +84,10 @@ export function OverviewAutoCheckinPanel({
       <div
         className={cn(
           "space-y-density-2",
-          embedded ? "py-density-2" : "py-density-5 px-5",
+          embedded ? "py-density-2" : "px-5 py-density-5",
         )}
       >
-        <p className="text-muted-foreground text-sm leading-6">
+        <p className="text-sm leading-6 text-muted-foreground">
           {emptyDescription}
         </p>
         {panel.nextRunAt ? (
@@ -102,11 +104,11 @@ export function OverviewAutoCheckinPanel({
     <>
       <div
         className={cn(
-          "gap-y-density-4 flex flex-1 flex-col",
-          embedded ? "py-density-2" : "py-density-5 px-5",
+          "flex flex-1 flex-col gap-y-density-4",
+          embedded ? "py-density-2" : "px-5 py-density-5",
         )}
       >
-        <div className="space-y-density-2 min-w-0">
+        <div className="min-w-0 space-y-density-2">
           {embedded ? null : (
             <Badge
               variant={AUTO_CHECKIN_STATUS_BADGE_VARIANTS[panel.status]}
@@ -115,15 +117,15 @@ export function OverviewAutoCheckinPanel({
               {getAutoCheckinStatusLabel(panel.status, t)}
             </Badge>
           )}
-          <div className="text-foreground text-xl font-semibold">
+          <div className="text-xl font-semibold text-foreground">
             {panel.successCount}/{panel.totalEligible}
           </div>
-          <div className="dark:text-secondary-foreground text-muted-foreground text-sm leading-6">
+          <div className="text-sm leading-6 text-muted-foreground dark:text-secondary-foreground">
             {t("optionsOverview:autoCheckin.summary")}
           </div>
         </div>
 
-        <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-2 gap-y-density-2 sm:grid-cols-3">
           <OverviewMetricTile
             label={t("optionsOverview:autoCheckin.metrics.success")}
             value={panel.successCount}
@@ -138,10 +140,11 @@ export function OverviewAutoCheckinPanel({
           />
         </div>
 
-        <div className="text-muted-foreground space-y-density-1 text-xs">
+        <div className="space-y-density-1 text-xs text-muted-foreground">
           <TimeLine
             label={t("optionsOverview:autoCheckin.lastRun")}
             value={panel.lastRunAt}
+            relative
             fallback={t("optionsOverview:autoCheckin.notRunYet")}
           />
           <TimeLine
@@ -186,16 +189,24 @@ function TimeLine({
   label,
   value,
   fallback,
+  relative = false,
 }: {
   label: string
   value?: string
   fallback: string
+  relative?: boolean
 }) {
   return (
-    <div className="gap-y-density-3 flex min-w-0 justify-between gap-x-3">
+    <div className="flex min-w-0 justify-between gap-x-3 gap-y-density-3">
       <span className="shrink-0">{label}</span>
-      <span className="text-secondary-foreground truncate font-medium">
-        {value ? new Date(value).toLocaleString() : fallback}
+      <span className="truncate font-medium text-secondary-foreground">
+        <DateTime
+          value={value}
+          mode={
+            relative ? TIME_DISPLAY_MODES.Relative : TIME_DISPLAY_MODES.Absolute
+          }
+          fallback={fallback}
+        />
       </span>
     </div>
   )

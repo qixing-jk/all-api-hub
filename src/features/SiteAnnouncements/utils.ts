@@ -8,10 +8,13 @@ import {
   getAnnouncementPlainText,
 } from "~/services/siteAnnouncements/text"
 import type { SiteAnnouncementRecord } from "~/types/siteAnnouncements"
-import { formatRelativeTime } from "~/utils/core/formatters"
 import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
-import type { UnreadFilter } from "./types"
+import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+  type UnreadFilter,
+} from "./types"
 
 export interface SiteAnnouncementSiteOption {
   value: string
@@ -20,34 +23,17 @@ export interface SiteAnnouncementSiteOption {
   sourceKeys?: string[]
 }
 
-/**
- * Formats an epoch timestamp for display in the current locale.
- */
-export function formatDateTime(value?: number) {
-  if (!value) {
-    return "-"
-  }
+const MAX_DATE_TIMESTAMP_MS = 8.64e15
 
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value))
-}
-
-/**
- * Formats the primary timestamp shown for a cached announcement.
- */
-export function formatAnnouncementTimestamp(record: SiteAnnouncementRecord) {
-  if (
-    typeof record.createdAt === "number" &&
-    Number.isFinite(record.createdAt)
-  ) {
-    return (
-      formatRelativeTime(new Date(record.createdAt)) ||
-      formatDateTime(record.createdAt)
-    )
-  }
-  return formatDateTime(record.firstSeenAt)
+/** Select publication time when valid, otherwise the first discovery time. */
+export function getAnnouncementTimestamp(record: SiteAnnouncementRecord) {
+  const createdAt = record.createdAt
+  return typeof createdAt === "number" &&
+    Number.isFinite(createdAt) &&
+    createdAt > 0 &&
+    createdAt <= MAX_DATE_TIMESTAMP_MS
+    ? createdAt
+    : record.firstSeenAt
 }
 
 /**
@@ -112,7 +98,7 @@ export function matchesUnreadFilter(
   record: SiteAnnouncementRecord,
   unreadFilter: UnreadFilter,
 ) {
-  return unreadFilter === "all" || !record.read
+  return unreadFilter === ANNOUNCEMENT_READ_FILTERS.All || !record.read
 }
 
 /**
@@ -132,7 +118,7 @@ export function filterSiteAnnouncements(
 ) {
   return records.filter((record) => {
     if (
-      siteKey !== "all" &&
+      siteKey !== ALL_ANNOUNCEMENT_SITES &&
       !(siteKeys ?? [siteKey]).includes(record.siteKey)
     ) {
       return false
@@ -146,14 +132,9 @@ export function filterSiteAnnouncements(
 export function sortSiteAnnouncements<T extends SiteAnnouncementRecord>(
   records: T[],
 ): T[] {
-  const publicationTime = (record: SiteAnnouncementRecord) =>
-    typeof record.createdAt === "number" && Number.isFinite(record.createdAt)
-      ? record.createdAt
-      : record.firstSeenAt
-
   return [...records].sort(
     (left, right) =>
-      publicationTime(right) - publicationTime(left) ||
+      getAnnouncementTimestamp(right) - getAnnouncementTimestamp(left) ||
       right.firstSeenAt - left.firstSeenAt,
   )
 }

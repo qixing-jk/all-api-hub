@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import {
+  ACCOUNT_DEDUPE_KEEP_STRATEGIES,
+  ACCOUNT_DEDUPE_REASONS,
   findExactCredentialDuplicateAccountId,
   scanDuplicateAccounts,
 } from "~/services/accounts/identity/accountDedupe"
@@ -26,7 +28,7 @@ describe("scanDuplicateAccounts", () => {
     const otherUser = makeAccount("lz-other", "api2.laozhang.ai", "43")
     const result = scanDuplicateAccounts({
       accounts: [...aliases, otherUser],
-      strategy: "keepMostRecentlyUpdated",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
     })
     expect(result.groups).toHaveLength(1)
     const group = atIndex(result.groups, 0)
@@ -66,7 +68,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [accountA, accountB, accountC],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
@@ -74,7 +76,7 @@ describe("scanDuplicateAccounts", () => {
       key: {
         origin: "https://openrouter.ai",
         siteType: SITE_TYPES.OPENROUTER,
-        reason: "same_credential",
+        reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
       },
       accounts: [accountA, accountB],
     })
@@ -108,7 +110,7 @@ describe("scanDuplicateAccounts", () => {
 
     const result = scanDuplicateAccounts({
       accounts: [accountA, accountB],
-      strategy: "keepMostRecentlyUpdated",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
     })
 
     expect(result.groups).toHaveLength(1)
@@ -138,7 +140,7 @@ describe("scanDuplicateAccounts", () => {
 
     const result = scanDuplicateAccounts({
       accounts: [accountA, accountB],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
@@ -191,7 +193,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts,
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(2)
@@ -234,7 +236,7 @@ describe("scanDuplicateAccounts", () => {
 
       const result = scanDuplicateAccounts({
         accounts: [accountA, accountB],
-        strategy: "keepMostRecentlyUpdated",
+        strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
       })
 
       expect(result.groups).toHaveLength(0)
@@ -263,14 +265,14 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [a1, a2, a3],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
     expect(atIndex(result.groups, 0).key).toEqual({
       id: '["acc-1","acc-2"]',
       origin: "https://api.example.com",
-      reason: "same_origin_user",
+      reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       userId: "1",
     })
     expect(atIndex(result.groups, 0).accounts).toEqual([a1, a2])
@@ -292,18 +294,18 @@ describe("scanDuplicateAccounts", () => {
 
     const result = scanDuplicateAccounts({
       accounts: [historical, detected],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
     const reversedResult = scanDuplicateAccounts({
       accounts: [detected, historical],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
     expect(atIndex(result.groups, 0).key).toEqual({
       id: '["acc-detected","acc-historical"]',
       origin: "https://api.example.com",
-      reason: "same_origin_user",
+      reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       userId: "same-user",
     })
     expect(atIndex(reversedResult.groups, 0).key).toEqual(
@@ -420,14 +422,14 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [a1, a2],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
     expect(atIndex(result.groups, 0).key).toEqual({
       id: '["acc-1","acc-2"]',
       origin: "https://api.example.com",
-      reason: "same_origin_user",
+      reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       userId: "1",
     })
   })
@@ -449,14 +451,14 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [main, console],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
     expect(atIndex(result.groups, 0).key).toEqual({
       id: '["acc-1","acc-2"]',
       origin: "https://console.aihubmix.com",
-      reason: "same_origin_user",
+      reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       userId: "1",
     })
   })
@@ -480,7 +482,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [older, pinned],
       pinnedAccountIds: ["acc-2"],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(atIndex(result.groups, 0).keepAccountId).toBe("acc-2")
@@ -508,7 +510,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [enabled, disabledPinned],
       pinnedAccountIds: ["acc-2"],
-      strategy: "keepEnabled",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepEnabled,
     })
 
     expect(atIndex(result.groups, 0).keepAccountId).toBe("acc-1")
@@ -533,7 +535,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [older, newer],
       pinnedAccountIds: [],
-      strategy: "keepMostRecentlyUpdated",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
     })
 
     expect(atIndex(result.groups, 0).keepAccountId).toBe("acc-2")
@@ -558,7 +560,7 @@ describe("scanDuplicateAccounts", () => {
     const createdAtResult = scanDuplicateAccounts({
       accounts: [olderCreated, newerCreated],
       pinnedAccountIds: [],
-      strategy: "keepMostRecentlyUpdated",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
     })
 
     expect(atIndex(createdAtResult.groups, 0).keepAccountId).toBe("acc-2")
@@ -581,7 +583,7 @@ describe("scanDuplicateAccounts", () => {
     const idResult = scanDuplicateAccounts({
       accounts: [idTieB, idTieA],
       pinnedAccountIds: [],
-      strategy: "keepMostRecentlyUpdated",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated,
     })
 
     expect(atIndex(idResult.groups, 0).keepAccountId).toBe("acc-1")
@@ -607,14 +609,14 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [accountA, accountB, duplicateA],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(1)
     expect(atIndex(result.groups, 0).key).toEqual({
       id: '["acc-1","acc-3"]',
       origin: "https://api.example.com",
-      reason: "same_origin_user",
+      reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       userId: "9007199254740992",
     })
     expect(atIndex(result.groups, 0).accounts).toEqual([accountA, duplicateA])
@@ -637,12 +639,12 @@ describe("scanDuplicateAccounts", () => {
 
     const result = scanDuplicateAccounts({
       accounts,
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups.map((group) => group.key)).toMatchObject([
-      { reason: "same_origin_user", userId: "user-a" },
-      { reason: "same_origin_user", userId: "user-b" },
+      { reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser, userId: "user-a" },
+      { reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser, userId: "user-b" },
     ])
   })
 
@@ -655,7 +657,7 @@ describe("scanDuplicateAccounts", () => {
 
     const result = scanDuplicateAccounts({
       accounts: [missingIdentity],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toEqual([])
@@ -677,7 +679,7 @@ describe("scanDuplicateAccounts", () => {
     const result = scanDuplicateAccounts({
       accounts: [ok, bad],
       pinnedAccountIds: [],
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
 
     expect(result.groups).toHaveLength(0)
