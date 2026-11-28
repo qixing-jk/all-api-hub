@@ -1240,3 +1240,58 @@ on these incomplete cost/coverage comparisons. The new source build and whole
 branch are not a new exact-head full-CI pass: seventh evidence is on `078aa27187`,
 real-site is on `2199362484`, and later commits only merge main, temporarily revert
 and restore that setup, and document the evidence. No PR is opened.
+
+## Ninth investigation: avoid preparing unavailable real-site targets
+
+Baseline `599a29cbeb` merges main `7cabf0a6a1` (release metadata/changelog only)
+into the experimental branch. All eight Chrome versions, daily scheduling,
+three compatibility shards, two workers and existing assertions remain intact.
+
+### Rejected density batching experiment
+
+On the same fresh build, Chrome 114.0.5735.133, two workers, zero retries and
+tracing enabled, run the original three `densitySettings.spec.ts` cases twice.
+The baseline passes 6/6 in 171.12s (sum of test durations 321.90s). Replacing
+individual button visibility/geometry reads with Playwright's visible filter
+and one `evaluateAll` also passes 6/6 but takes 191.98s (sum 363.81s). No test or
+fixture startup retries occur. This does not establish a benefit; revert the
+experiment completely. Do not attribute the difference to a proved root cause
+from one pair. Retain reports and traces as `artifacts/ninth/density-{before,batch}*`.
+The command is `pnpm exec playwright test e2e/densitySettings.spec.ts
+--project=chromium --workers=2 --retries=0 --repeat-each=2 --trace=on
+--reporter=json --output=<unique directory>`, with `AAH_SKIP_E2E_BUILD=1` and
+the fixed Chrome 114 executable. Resize sequencing and reduced-motion behavior
+are unchanged; neither gets a new speed claim.
+
+### Real-site prerequisite check
+
+The existing environment-export command already detects absent required
+secrets. In [baseline run 46188559443](https://github.com/qixing-jk/all-api-hub/actions/runs/46188559443),
+OneHub still spends 58s installing dependencies, preparing Chromium and running
+seven skipped cases. Move that existing command before checkout/setup and emit
+an explicit `runnable` output. Only account, WebDAV and Gist targets with missing
+required credentials bypass setup/execution. They retain a warning and a job
+summary saying no browser tests ran, including missing variable names only.
+Configured targets and managed targets retain their original tests; the latter
+may have partial flows or alternative credentials. Unknown future kinds also
+continue to their test runner. A wrong nonempty credential is not a reason to skip.
+Shared extension building still runs, so an all-unconfigured selection does not
+avoid that cost. No new credential parser or setup abstraction is introduced.
+
+| Outcome | Before | Expected after | Evidence |
+| --- | --- | --- | --- |
+| Missing all OneHub credentials | Setup and seven skipped tests | Explicit prerequisite skip before setup | Actual Bash command test fails before the output exists, then passes; `prerequisites-red.log`, `prerequisites-green-first.log` |
+| One missing account/WebDAV/Gist prerequisite | Test runner skips | Same unavailable target reported without setup | Seven executable Bash cases; no secret values in stdout/stderr/summary |
+| Configured account/WebDAV/Gist | Original tests run | Same credentials exported and original tests run | Nine target cases execute the command, check runnable output and credential preservation |
+| Partial managed credentials or future kind | Runner selects applicable tests | Preserve runner selection | Two executable command cases |
+| Workflow wiring | Check after installation | Gate all seven expensive steps after decision | Scheduling test guards actual YAML ordering and conditions |
+| Responsive density contract | Six original cases pass | Unchanged | Rejected experiment removed; original file has no diff |
+
+`pnpm exec vitest run tests/scripts/scheduledE2eScheduling.test.ts
+tests/scripts/realSiteE2eMatrix.test.ts` passes 63/63 in 2.63s. This includes 20
+new prerequisite/routing cases and the 43 existing selection/scheduling cases.
+Keep all ninth raw outputs in ignored `artifacts/ninth/` for review; preserve
+this decision/evidence entry in Git. No UI rendering change requires new images.
+Hosted verification and measured skipped-job savings are pending at this point;
+the earlier CTFile HTTP 403 and Chrome 148 native-check-in flake remain explicit
+gaps, and this workflow change does not claim to fix either.

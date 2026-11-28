@@ -65,38 +65,8 @@ jobs:
       matrix: ${{ fromJson(needs.real-site-matrix.outputs.matrix) }}
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-
-      - name: Download E2E extension
-        uses: actions/download-artifact@v7
-        with:
-          name: e2e-extension-default
-          path: .output/chrome-mv3-test
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-        with:
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .output/chrome-mv3-test/.node-version
-          cache: "pnpm"
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
-
-      - name: Prepare Chromium
-        uses: ./.github/actions/setup-unit-test-browser
-        with:
-          channel: chromium
-
       - name: Export selected real-site environment
+        id: environment
         env:
           REAL_SITE_ENV_PREFIX: ${{ matrix.env_prefix }}
           REAL_SITE_BASE_URL: ${{ secrets[format('AAH_E2E_{0}_BASE_URL', matrix.env_prefix)] }}
@@ -220,11 +190,59 @@ jobs:
             [ -z "$REAL_SITE_PASSWORD" ] && missing+=("AAH_E2E_${prefix}_PASSWORD")
           fi
 
+          runnable=true
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "::warning::${REAL_SITE_CATEGORY}/${prefix} real-site E2E will skip without required secrets: ${missing[*]}"
+            # These suites require the same credentials for every case. Managed
+            # targets may still exercise partial flows with alternative credentials.
+            case "$REAL_SITE_KIND" in
+              account|webdav|gist)
+                runnable=false
+                printf '**Skipped:** %s/%s real-site E2E. Missing required secrets: %s. No browser tests ran.\n' \
+                  "$REAL_SITE_CATEGORY" "$prefix" "${missing[*]}" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+            esac
           else
             echo "${REAL_SITE_CATEGORY}/${prefix} real-site E2E required secrets are configured."
           fi
+          echo "runnable=$runnable" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout code
+        if: steps.environment.outputs.runnable == 'true'
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Download E2E extension
+        if: steps.environment.outputs.runnable == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-extension-default
+          path: .output/chrome-mv3-test
+
+      - name: Setup pnpm
+        if: steps.environment.outputs.runnable == 'true'
+        uses: pnpm/action-setup@v5
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        if: steps.environment.outputs.runnable == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .output/chrome-mv3-test/.node-version
+          cache: "pnpm"
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: steps.environment.outputs.runnable == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Prepare Chromium
+        if: steps.environment.outputs.runnable == 'true'
+        uses: ./.github/actions/setup-unit-test-browser
+        with:
+          channel: chromium
 
       - name: Export shared inference credentials
         if: matrix.category == 'managed-site'
@@ -241,6 +259,7 @@ jobs:
           done
 
       - name: Run real-site E2E
+        if: steps.environment.outputs.runnable == 'true'
         env:
           AAH_SKIP_E2E_BUILD: "1"
           REAL_SITE_SPEC: ${{ matrix.spec }}
@@ -256,7 +275,7 @@ jobs:
           retention-days: 3
 
       - name: Upload account detection diagnostics
-        if: always() && matrix.kind == 'account'
+        if: always() && matrix.kind == 'account' && steps.environment.outputs.runnable == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: real-site-detection-${{ matrix.env_prefix }}-${{ github.run_attempt }}
