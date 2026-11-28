@@ -118,6 +118,34 @@ if ["activate", "open-settings"].contains(args[1]) {
     }
     exit(0)
 }
+if args.count > 3 && ["press", "enable"].contains(args[1]) {
+    var target: AXUIElement?
+    // Switching settings panes or opening a popover can finish before its
+    // controls appear. Reacquire the tree while waiting, then act only once.
+    let ready = waitUntil(5) {
+        for app in NSWorkspace.shared.runningApplications {
+            if app.localizedName != args[2] { continue }
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            for window in (attribute(root, "AXWindows") as? [AXUIElement]) ?? [] {
+                let elements = descendants(window)
+                let scopeRole = args.count > 4 ? (args[4] == "toolbar" ? "AXToolbar" : args[4] == "popover" ? "AXPopover" : "") : ""
+                let targets = scopeRole.isEmpty ? elements : elements.filter { attribute($0, "AXRole") as? String == scopeRole }.flatMap { descendants($0) }
+                target = targets.first(where: {
+                    let role = attribute($0, "AXRole") as? String ?? ""
+                    let actionable = args[1] == "enable" ? role == "AXCheckBox" : ["AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXPopUpButton"].contains(role)
+                    guard actionable && ((attribute($0, "AXTitle") as? String) == args[3] || (attribute($0, "AXDescription") as? String) == args[3]) else { return false }
+                    let alreadyEnabled = args[1] == "enable" && (attribute($0, "AXValue") as? NSNumber)?.intValue == 1
+                    return alreadyEnabled || (attribute($0, "AXEnabled") as? NSNumber)?.boolValue != false
+                })
+                if target != nil { return true }
+            }
+        }
+        return false
+    }
+    guard ready, let target = target else { exit(1) }
+    let pressed = args[1] == "enable" ? enableCheckbox(target) : AXUIElementPerformAction(target, "AXPress" as CFString) == .success
+    exit(pressed ? 0 : 1)
+}
 var dialogs: [[String: Any]] = []
 var pressed = false
 let actionMode = ["press", "enable", "extension-enabled", "close-window", "authenticate"].contains(args[1])
@@ -136,8 +164,6 @@ for app in NSWorkspace.shared.runningApplications {
         if !actionMode {
             dialogs.append(["app": name, "text": elements.map { text($0) }.joined(separator: "\n"), "roles": Array(Set(elements.compactMap { attribute($0, "AXRole") as? String })).sorted(), "tree": snapshot(window), "buttons": buttons.map { (attribute($0, "AXTitle") as? String) ?? (attribute($0, "AXDescription") as? String) ?? "" }])
         }
-        let scopeRole = args.count > 4 ? (args[4] == "toolbar" ? "AXToolbar" : args[4] == "popover" ? "AXPopover" : "") : ""
-        let targets = scopeRole.isEmpty ? elements : allElements.filter { attribute($0, "AXRole") as? String == scopeRole }.flatMap { descendants($0) }
         if args.count > 3 && args[1] == "extension-enabled", let checkbox = installedExtensionCheckbox(elements, args[3]) {
             pressed = (attribute(checkbox, "AXValue") as? NSNumber)?.intValue == 1
         }
@@ -151,13 +177,6 @@ for app in NSWorkspace.shared.runningApplications {
            let password = readLine() {
             pressed = AXUIElementSetAttributeValue(field, "AXValue" as CFString, password as CFString) == .success
             pressed = pressed && AXUIElementPerformAction(button, "AXPress" as CFString) == .success
-        }
-        if args.count > 3 && ["press", "enable"].contains(args[1]), let target = targets.first(where: {
-            let role = attribute($0, "AXRole") as? String ?? ""
-            let actionable = args[1] == "enable" ? role == "AXCheckBox" : ["AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXPopUpButton"].contains(role)
-            return actionable && ((attribute($0, "AXTitle") as? String) == args[3] || (attribute($0, "AXDescription") as? String) == args[3])
-        }) {
-            pressed = args[1] == "enable" ? enableCheckbox(target) : AXUIElementPerformAction(target, "AXPress" as CFString) == .success
         }
         if pressed { break }
     }
