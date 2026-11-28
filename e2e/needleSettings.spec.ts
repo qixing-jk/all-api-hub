@@ -20,6 +20,11 @@ import {
 } from "~~/e2e/utils/verificationWorkspace"
 import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 
+// Each locale/context-size case owns its browser, storage and mocked routes.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
+
 for (const [language, resource] of [
   ["zh-CN", zhCN],
   ["en", en],

@@ -618,7 +618,7 @@ test("logged-in automatic onboarding fills identity and both credentials before 
     "This site shows the full key only when it is created",
   )
   await page.screenshot({
-    path: ".scratch/aimlapi-integration/artifacts/account-key-badge.png",
+    path: test.info().outputPath("account-key-badge.png"),
     animations: "disabled",
   })
   await regularRow

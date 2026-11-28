@@ -59,6 +59,9 @@ unresolved; this branch fixes the reproduced form-popover wait only. Raw evidenc
 is under `artifacts/further/` and `artifacts/next/`; preserve it through review.
 No new PR has been requested or opened.
 
+The next requested investigation is in progress below under "Third investigation";
+the latest completed hosted acceptance above still describes `3cbbd312a1`.
+
 ## Initial retained changes and acceptance
 
 1. Search once per site type in the native financial state matrix, then assert
@@ -453,3 +456,61 @@ Keep the rejected both-parallel launch failures and the unchanged native wait
 traces locally through review; they explain why additional parallelism and
 deadline changes were not retained. Preserve this spec and scoped ignore rule in
 Git, and preserve unrelated favicon scratch. No new PR is opened.
+
+## Third investigation
+
+Fetched main and merged published base `c02925879e` normally into the experiment
+branch, producing `1b087233ae` from `c252329496`. The new base adds PMPlan support,
+changes shared fixture data and adds browser cases. No merge conflicts or feature
+patch changes. The split financial suite still consumes the central site-type
+and native-balance expectation lists, including PMPlan. This refreshed revision
+is the new iteration baseline; preserve the original merged-main comparison above
+as historical branch evidence, not a same-inventory comparison to the new runs.
+
+Ranked opportunities: serial needle settings (289.39s latest hosted span), the
+partly parallel AIMLAPI authentication file (239.65s), and incidental screenshot
+or network work in their traces. New raw evidence is in `artifacts/third/`.
+The same 22 Chromium cases, four workers and zero retries pass before changes in
+156.52s (trace enabled). Needle-only parallel scheduling passes in 122.94s with
+no test/fixture retries. Needle span is 119.44 to 65.71s; its cumulative case work
+rises 117.27 to 134.52s. The existing profile-reuse guard keeps reused browsers
+sequential. All scenario bodies and assertions remain unchanged.
+
+Full-file AIMLAPI parallelism was rejected: a provisional run takes 125.14s and
+contains one 25s browser-launch timeout/retry, with no extra end-to-end gain.
+Concurrent local inventory/type checking also contaminated that timing, so it
+cannot establish a causal contention regression. The mode change was fully
+reverted. Keep the screenshot path correction to `test.info().outputPath(...)`:
+the old fixed filename could be overwritten by repeated test instances and
+omitted from per-test report artifacts. The failed launch's exact profile had no
+remaining Chrome process when checked; do not terminate unrelated browsers.
+
+Trace analysis also found live product-announcement and LDOH requests in ordinary
+mocked flows, including an external 401. Two new public-fixture browser regressions
+first fail offline with `Failed to fetch`. The shared fixture now supplies the
+bundled announcement feed and an empty site-directory response, following its
+existing sponsor/community defaults. Both page and service-worker fetches pass
+offline, and later scenario routes override the defaults with a tested 503.
+The same check plus original announcement and account-shortcut flows passes 9/9
+in 40.61s, without test/fixture retries. Relevant Vitest checks pass 137/137.
+The change reduces external dependency and uncontrolled feed contents; no separate
+whole-CI speedup is claimed for it.
+
+One AIMLAPI trace spends 20.59s awaiting the manual credential form. Its initial
+temporary page navigation is aborted; the 20s browser readiness deadline matches
+the gap. This is not yet a proven product bug or a validated navigation fix. Keep
+`aimlapi-delay.log` and the baseline trace for follow-up. No readiness deadline or
+production code changed. Screenshot timing is a small share of the local cases;
+no additional screenshot opt-in changes are retained in this investigation.
+
+The retained combination passes three repeats (66/66) in 279.37s with no test or
+fixture launch retries. Cumulative case work is 995.30s. Original top-level
+statements are identical after removing the scheduling declaration and normalizing
+the one screenshot path (`scenario-equivalence.json`). The matching trace-enabled
+single-run comparison above remains the measured local speed comparison; do not
+treat the retry-free repetition with a different trace policy as an extra speedup.
+
+Refreshed hosted baseline: run 46165273223, `1b087233ae`. Candidate hosted
+comparison remains pending. Current CLI collects 1,023
+non-build cases including the two new fixture regressions; verify exact identities
+and skips against all eight reports before completion.

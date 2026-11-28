@@ -4,6 +4,7 @@ import path from "node:path"
 import { test as base, expect as baseExpect, chromium } from "@playwright/test"
 
 import {
+  stubBackgroundRemoteFeeds,
   stubCommunityRemoteCatalog,
   stubSponsorRemoteCatalog,
 } from "~~/e2e/utils/commonUserFlows"
@@ -73,8 +74,7 @@ export const test = base.extend<ExtensionFixtures>({
     }
 
     let context:
-      | Awaited<ReturnType<typeof chromium.launchPersistentContext>>
-      | undefined
+      Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
 
     try {
       const startupStartedAt = Date.now()
@@ -111,6 +111,7 @@ export const test = base.extend<ExtensionFixtures>({
         retryLaunchTimeouts: !reusableUserDataDir,
         waitForReady: async (candidateContext) => {
           await Promise.all([
+            stubBackgroundRemoteFeeds(candidateContext),
             stubSponsorRemoteCatalog(candidateContext),
             stubCommunityRemoteCatalog(candidateContext),
             getExtensionServiceWorker(candidateContext, {

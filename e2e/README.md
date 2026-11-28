@@ -19,6 +19,11 @@ pnpm e2e:ui
 
 Use the [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration) for credentials and browser paths.
 
+The shared extension fixture serves product announcements from the bundled feed
+and supplies an empty LDOH site directory, keeping incidental refreshes independent
+of those live services. Scenarios can register their own routes afterwards to
+test feed contents and failures; these take precedence over the defaults.
+
 The density suites (`densitySettings.spec.ts` and `densityCoverage.spec.ts`) run their behavior and geometry assertions on every test run. Review screenshots use the existing opt-in `captureVisualViews` checkpoints. Capture one viewport case per command so checkpoint IDs remain unique:
 
 ```bash

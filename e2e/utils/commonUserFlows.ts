@@ -26,8 +26,13 @@ import {
   STORAGE_LOCKS,
 } from "~/services/core/storageKeys"
 import { USAGE_HISTORY_STORAGE_KEYS } from "~/services/history/usageHistory/constants"
+import {
+  LDOH_ORIGIN,
+  LDOH_SITES_ENDPOINT,
+} from "~/services/integrations/ldohSiteLookup/constants"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
+import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
 import { SITE_ANNOUNCEMENTS_STORE_SCHEMA_VERSION } from "~/services/siteAnnouncements/constants"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
@@ -54,6 +59,7 @@ import {
 } from "~/types/usageHistory"
 import type { DeepPartial } from "~/types/utils"
 import { deepOverride } from "~/utils"
+import bundledAnnouncements from "~~/public/product-announcements.json" with { type: "json" }
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 import { setPlasmoStorageValue } from "./extensionState"
@@ -224,6 +230,16 @@ export async function stubCommunityRemoteCatalog(context: BrowserContext) {
   await context.route(
     "https://raw.githubusercontent.com/qixing-jk/all-api-hub/main/public/community-resources.v1.json",
     (route) => route.fulfill({ json: { schemaVersion: 1, channels: [] } }),
+  )
+}
+
+/** Keep incidental feed refreshes local; scenario routes registered later override these. */
+export async function stubBackgroundRemoteFeeds(context: BrowserContext) {
+  await context.route(PRODUCT_ANNOUNCEMENT_REMOTE_URL, (route) =>
+    route.fulfill({ json: bundledAnnouncements }),
+  )
+  await context.route(`${LDOH_ORIGIN}${LDOH_SITES_ENDPOINT}`, (route) =>
+    route.fulfill({ json: { sites: [] } }),
   )
 }
 
