@@ -29,6 +29,11 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import sponsorCatalog from "~~/public/sponsor-catalog.v5.json" with { type: "json" }
 
+// Every scenario seeds its own context and owns its routes and capture IDs.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
+
 function accountSectionMenuTrigger(navigation: Locator, name?: string) {
   return navigation
     .getByRole("button", {

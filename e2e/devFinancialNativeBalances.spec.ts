@@ -28,6 +28,12 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
+// Every batch owns its browser and complete fixture inventory. Reused profiles
+// retain file order because their browser storage belongs to one shared profile.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
+
 // Keep every site's details and converted balance covered in bounded batches.
 // Each batch still creates and verifies the complete fixture inventory.
 const nativeBalanceBatchSize = 15

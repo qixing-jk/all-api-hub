@@ -849,3 +849,57 @@ fails on the retained tour retry. Only maintained report text follows the tested
 implementation. Compile, scoped ESLint, Knip and commit/push gates pass. Existing
 owner comments and regression tests cover the lesson; no new framework or durable
 agent instruction is needed.
+
+## Sixth investigation: schedule independent balance and editor cases
+
+Refreshed baseline `1eabb03be7` merges main `c5ad3f9b25` (TeamoRouter PR 1963)
+into previously published `d1c07bddb4` without conflicts. Main adds a provider,
+native-balance expectations and related form/credential behavior, so all new
+measurements use a fresh build. Prior hosted runs are historical comparisons.
+No runner/fixture contract migration is needed; updated balance amounts and
+provider inventory from main remain intact.
+
+The previous hosted run's two long serial files are
+`devFinancialNativeBalances.spec.ts` (284.100s, eight cases) and
+`accountEditorOutline.spec.ts` (218.723s, nine cases). Each case already owns its
+browser context, seeds preferences/accounts, installs its own routes and uses
+distinct capture/evidence names. Enable the existing guarded parallel pattern
+inside those files, retaining default order with `AAH_E2E_USER_DATA_DIR`.
+Worker/shard counts, screenshots, data, assertions, timeouts and retries do not
+change. TypeScript AST comparison confirms every original top-level statement
+is unchanged after excluding the scheduling statement in each file.
+
+| Same-build CLI, four workers, no retries, failure-only traces | Before wall / work seconds | After wall / work seconds | Result |
+| --- | --- | --- | --- |
+| Native balances, complete eight cases | 90.80 / 87.96 | 33.54 / 99.50 | Both 8/8 pass with no test/fixture retries. |
+| Account editor outline, complete nine cases | 62.78 / 59.43 | 24.83 / 70.09 | Both 9/9 pass with no test/fixture retries. |
+
+Wall time falls 63.1% and 60.4%, while cumulative test work rises 13.1% and
+17.9%. This is a latency improvement from scheduling; it does not establish
+lower compute cost. Scope stays at these two measured files. The native suite
+still checks every provider's rows/details/conversion, currency persistence,
+popup/sidepanel layout and fixture cleanup. The editor suite retains recovery,
+slow detection, cookie authentication, check-in path clearing and responsive
+creation/editing behavior. Scoped ESLint passes.
+
+Combined three-repeat acceptance passes 51/51 in 147.68s without test or fixture
+startup retries. A separate real CLI run with a task-owned reusable profile and
+`--workers=4` runs both representative files' cases with one actual worker:
+2/2 pass in 17.00s without retries. The fresh full CLI inventory exactly matches
+the prior 1,030 identities, with no additions, removals or renamed cases.
+
+The unresolved product-tour failure was probed first through its original E2E
+with renderer CPU rate 4, four workers and eight repetitions. All eight pass in
+69.35s, but one browser launch retries; this does not reproduce or fix the
+historical transition stall and is not a clean performance result. The CPU probe
+was removed byte-for-byte and no product-tour change is retained. The previous
+failure screenshot remains at the first compact step after Back/Next. Keep the
+original, probe reports and traces for a focused follow-up; do not infer a cause
+from the successful retry or passing repetitions.
+
+Preserve `artifacts/sixth/` build/refresh logs, original test copies,
+`statement-equivalence.json`, before/after reports and output directories,
+combined repetitions and fresh CLI inventory through review. Existing TDD seams
+remain unchanged; scheduling uses the original behavior tests as the oracle and
+the measured baseline as its performance check. Repeated and hosted acceptance
+are recorded below when complete.
