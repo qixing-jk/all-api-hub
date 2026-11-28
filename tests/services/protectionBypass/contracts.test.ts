@@ -148,6 +148,57 @@ const canonicalTasks = [
 
 describe("protection bypass runtime contracts", () => {
   it.each([
+    [
+      { learnedPagePath: "/check-in", trigger: { kind: "checkin-button" } },
+      true,
+    ],
+    [{ learnedPagePath: "https://other.invalid/check-in" }, false],
+    [{ trigger: "checkin-button" }, false],
+  ])(
+    "validates native page routes and trigger envelopes (%j)",
+    (options, valid) => {
+      expect(
+        isTempContextTask({
+          kind: TEMP_CONTEXT_TASK_KINDS.NativePageAction,
+          params: {
+            originUrl: "https://example.invalid",
+            pageUrl: "https://example.invalid/checkin",
+            siteType: "sub2api",
+            expectedUserId: "example-user",
+            waitForVerificationBeforeClick: true,
+            ...options,
+          },
+        }),
+      ).toBe(valid)
+    },
+  )
+
+  it.each([
+    [undefined, true],
+    [true, true],
+    [false, true],
+    ["false", false],
+    [0, false],
+    [null, false],
+  ])(
+    "validates the native pre-click verification flag (%j)",
+    (waitForVerificationBeforeClick, valid) => {
+      expect(
+        isTempContextTask({
+          kind: TEMP_CONTEXT_TASK_KINDS.NativePageAction,
+          params: {
+            originUrl: "https://example.invalid",
+            pageUrl: "https://example.invalid/checkin",
+            siteType: "sub2api",
+            expectedUserId: "example-user",
+            waitForVerificationBeforeClick,
+          },
+        }),
+      ).toBe(valid)
+    },
+  )
+
+  it.each([
     [undefined, true],
     ["query", true],
     ["json-body", true],

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SITE_TYPES } from "~/constants/siteType"
 import {
   CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS,
   TURNSTILE_MESSAGE_EVENTS,
@@ -10,6 +11,7 @@ import {
   handleTriggerCheckinPageAction,
 } from "~/entrypoints/content/messageHandlers/handlers/checkinPage"
 import { showTurnstileManualAssistToast } from "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts"
+import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import {
   onRuntimeMessage,
@@ -21,12 +23,175 @@ vi.mock("~/utils/browser/runtimeMessages", () => ({
   sendRuntimeMessage: vi.fn(async () => ({ presented: true })),
   onRuntimeMessage: vi.fn(() => vi.fn()),
 }))
+vi.mock("~/services/accountBrowserSession/identityVerification", () => ({
+  verifyAccountBrowserIdentity: vi.fn(),
+}))
 vi.mock(
   "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts",
   () => ({ showTurnstileManualAssistToast: vi.fn() }),
 )
 
 describe("native check-in verification", () => {
+  it.each([
+    { expectedUserId: "", siteType: SITE_TYPES.SUB2API },
+    { expectedUserId: "target-user" },
+    { siteType: SITE_TYPES.SUB2API },
+  ])("rejects an incomplete claim identity binding (%j)", async (binding) => {
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "invalid-claim-identity",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        ...binding,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, reason: "identity_missing" }),
+    )
+    expect(claim).not.toHaveBeenCalled()
+    expect(verifyAccountBrowserIdentity).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    "",
+    '<div hidden><input type="hidden" name="cf-turnstile-response"></div>',
+    '<div><input type="hidden" name="cf-turnstile-response"><input type="hidden" name="cf-turnstile-response"></div>',
+  ])(
+    "does not infer inline verification from absent or ambiguous evidence (%j)",
+    async (markup) => {
+      document.body.innerHTML = `<section><button id="checkin">Check in</button>${markup}</section>`
+      const claim = vi.fn()
+      document.querySelector("button")!.addEventListener("click", claim)
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "unconfirmed-inline-widget",
+          waitForVerificationBeforeClick: true,
+          prepareOnly: true,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+      expect(claim).not.toHaveBeenCalled()
+      expect(sendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["other-user", null, "target-user"])(
+    "checks the current account after waiting for the claim control (%s)",
+    async (currentUser) => {
+      document.body.innerHTML = "<section></section>"
+      vi.mocked(verifyAccountBrowserIdentity).mockResolvedValue(currentUser)
+      const response = vi.fn()
+      const claim = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "identity-at-click",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          url: "https://example.invalid/check-in",
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+            targetWaitMs: 2_000,
+          },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      expect(verifyAccountBrowserIdentity).not.toHaveBeenCalled()
+      document.querySelector("section")!.innerHTML =
+        '<button id="checkin">Check in</button>'
+      document.querySelector("button")!.addEventListener("click", claim)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(verifyAccountBrowserIdentity).toHaveBeenCalledWith({
+        siteType: SITE_TYPES.SUB2API,
+        url: "https://example.invalid/check-in",
+        fresh: true,
+      })
+      expect(claim).toHaveBeenCalledTimes(currentUser === "target-user" ? 1 : 0)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining(
+          currentUser === "target-user"
+            ? { success: true, clicked: true }
+            : {
+                success: false,
+                reason: currentUser ? "identity_mismatch" : "identity_missing",
+              },
+        ),
+      )
+    },
+  )
+
+  it("keeps a replacement inline challenge pending until its current response completes", async () => {
+    document.body.innerHTML =
+      '<section><button id="checkin">Check in</button><div><input type="hidden" name="cf-turnstile-response"></div></section>'
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "replacement-inline-prepare",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    const field = document.querySelector<HTMLInputElement>("input")!
+    const replacement = field.cloneNode() as HTMLInputElement
+    field.replaceWith(replacement)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+    expect(claim).not.toHaveBeenCalled()
+
+    replacement.value = "replacement-verification-completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    expect(claim).not.toHaveBeenCalled()
+  })
+
+  it("prepares the default action after visible verification without clicking", async () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="cf-turnstile"></div>',
+    )
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "default-inline-prepare",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(response).not.toHaveBeenCalled()
+    expect(claim).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+
+    document.querySelector(".cf-turnstile")!.remove()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith({ success: true, clicked: false })
+    expect(claim).not.toHaveBeenCalled()
+  })
+
   it("prepares completed inline verification without consuming the claim click", async () => {
     document.body.innerHTML =
       '<section><button id="checkin">Check in</button><div><input type="hidden" name="cf-turnstile-response" value="completed"></div></section>'

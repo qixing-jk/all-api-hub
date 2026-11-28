@@ -1,3 +1,6 @@
+import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
+import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import type { NativeCheckInPageProbe } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
   inspectCheckinPage,
@@ -10,6 +13,7 @@ import {
   waitForPageVerification,
 } from "~/services/checkin/pageVerification"
 import { detectTurnstileWidget } from "~/services/checkin/turnstile/dom"
+import { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
 import {
   CHECKIN_PAGE_ACTION_REASONS,
   CHECKIN_PAGE_ACTION_STATUSES,
@@ -33,6 +37,9 @@ interface TriggerCheckinPageActionRequest {
   trigger?: TurnstilePreTrigger
   prepareOnly?: boolean
   waitForVerificationBeforeClick?: boolean
+  expectedUserId?: string
+  siteType?: AccountSiteType
+  url?: string
 }
 
 interface TriggerCheckinPageActionSuccessResponse extends CheckinPageActionTriggerResult {
@@ -49,10 +56,20 @@ interface TriggerCheckinPageActionPreparedResponse {
   clicked: false
 }
 
+interface TriggerCheckinPageActionIdentityErrorResponse {
+  success: false
+  reason:
+    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
+    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
+  identity: { userId: string } | null
+  expectedUserId: string | null
+}
+
 type TriggerCheckinPageActionResponse =
   | TriggerCheckinPageActionSuccessResponse
   | TriggerCheckinPageActionErrorResponse
   | TriggerCheckinPageActionPreparedResponse
+  | TriggerCheckinPageActionIdentityErrorResponse
 
 /**
  * Handle native page check-in action trigger requests.
@@ -96,6 +113,32 @@ export function handleTriggerCheckinPageAction(
         sendResponse({ success: true, clicked: false })
         return
       }
+      if (
+        request.expectedUserId !== undefined ||
+        request.siteType !== undefined
+      ) {
+        const expectedUserId = normalizeAccountIdentity(request.expectedUserId)
+        const userId =
+          expectedUserId && isAccountSiteType(request.siteType)
+            ? await verifyAccountBrowserIdentity({
+                siteType: request.siteType,
+                url: request.url,
+                fresh: true,
+              })
+            : null
+        if (!userId || userId !== expectedUserId) {
+          sendResponse({
+            success: false,
+            reason: userId
+              ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
+              : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
+            identity: userId ? { userId } : null,
+            expectedUserId,
+          })
+          return
+        }
+      }
+      // No asynchronous work separates this identity check from the native click.
       const existingWidgets = capturePageVerificationWidgets()
       const result = triggerCheckinPageAction({
         requestId: request.requestId,

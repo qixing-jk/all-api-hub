@@ -216,6 +216,54 @@ describe("tempWindowPool native check-in page action", () => {
     ).toHaveLength(0)
   })
 
+  it.each(["identity_mismatch", "identity_missing"])(
+    "preserves a final page identity rejection without replaying the claim (%s)",
+    async (reason) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const identity =
+        reason === "identity_mismatch" ? { userId: "other" } : null
+      sendMessageMock.mockImplementation(async (tabId, message) =>
+        message.action === RuntimeActionIds.ContentTriggerCheckinPageAction
+          ? { success: false, reason, identity }
+          : original(tabId, message),
+      )
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "final-identity-rejection",
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(response).toHaveBeenCalledWith({
+        success: false,
+        reason,
+        identity,
+        expectedUserId: "target-user",
+        pageUrl: "https://example.invalid/check-in",
+      })
+      const actions = sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      )
+      expect(actions).toHaveLength(1)
+      expect(actions[0]?.[1]).toMatchObject({
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.SUB2API,
+        url: "https://example.invalid/check-in",
+      })
+    },
+  )
+
   it.each([
     undefined,
     { success: false, error: "Verification page closed" },
@@ -568,6 +616,9 @@ describe("tempWindowPool native check-in page action", () => {
           action: RuntimeActionIds.ContentTriggerCheckinPageAction,
           requestId: "req-native-match",
           trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.NEW_API,
+          url: "https://example.invalid/console/personal",
         }),
       )
       expect(sendResponse).toHaveBeenCalledWith(

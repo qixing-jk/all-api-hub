@@ -292,9 +292,27 @@ export async function executeTempWindowCheckinPageAction(
       action: RuntimeActionIds.ContentTriggerCheckinPageAction,
       requestId: tempRequestId,
       trigger: trigger ?? { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      expectedUserId: normalizedExpectedUserId,
+      siteType,
+      url: resolvedPageUrl,
     })
 
     if (!triggerResponse || triggerResponse.success !== true) {
+      if (
+        triggerResponse?.reason ===
+          TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch ||
+        triggerResponse?.reason ===
+          TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
+      ) {
+        sendResponse({
+          success: false,
+          reason: triggerResponse.reason,
+          identity: triggerResponse.identity,
+          expectedUserId: normalizedExpectedUserId,
+          pageUrl: resolvedPageUrl,
+        })
+        return
+      }
       sendResponse({
         success: false,
         reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,

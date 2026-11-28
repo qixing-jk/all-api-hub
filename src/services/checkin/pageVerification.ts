@@ -361,25 +361,24 @@ function observeVerification(
   // Explicitly scoped pre-click waits can identify an inline shadow-DOM
   // Turnstile widget by its native response field beside the claim control.
   if (inlineScope) {
-    const fields = Array.from(
-      inlineScope.querySelectorAll<HTMLInputElement>(
-        `input[type="hidden"]${TURNSTILE_RESPONSE_FIELD_SELECTOR}`,
-      ),
-    ).filter(
-      (field) =>
-        field.parentElement && isCheckInElementShown(field.parentElement),
-    )
-    if (fields.length === 1) {
-      const field = fields[0]!
+    const fields = () =>
+      Array.from(
+        inlineScope.querySelectorAll<HTMLInputElement>(
+          `input[type="hidden"]${TURNSTILE_RESPONSE_FIELD_SELECTOR}`,
+        ),
+      ).filter(
+        (field) =>
+          field.parentElement && isCheckInElementShown(field.parentElement),
+      )
+    if (fields().length === 1) {
       return {
         provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
-        isPending: () =>
-          field.isConnected &&
-          !!field.parentElement &&
-          isCheckInElementShown(field.parentElement) &&
-          !field.value.trim(),
+        // SPA hydration may replace the response field while verification waits.
+        // Only the current fields can establish completion of this challenge.
+        isPending: () => fields().some((field) => !field.value.trim()),
         interactionState: () =>
-          interaction?.read(fields) ?? VERIFICATION_INTERACTION_STATES.Unknown,
+          interaction?.read(fields()) ??
+          VERIFICATION_INTERACTION_STATES.Unknown,
       }
     }
   }
