@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import DedupeAccountsDialog from "~/features/AccountManagement/components/DedupeAccountsDialog"
-import { scanDuplicateAccounts } from "~/services/accounts/identity/accountDedupe"
+import {
+  ACCOUNT_DEDUPE_KEEP_STRATEGIES,
+  ACCOUNT_DEDUPE_REASONS,
+  scanDuplicateAccounts,
+} from "~/services/accounts/identity/accountDedupe"
 import { FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
@@ -293,14 +297,14 @@ describe("DedupeAccountsDialog", () => {
     ]
     const result = scanDuplicateAccounts({
       accounts: openRouterAccounts,
-      strategy: "keepPinned",
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
     })
     expect(result.groups).toMatchObject([
       {
         key: {
           origin: "https://openrouter.ai",
           siteType: "openrouter",
-          reason: "same_credential",
+          reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
         },
         accounts: openRouterAccounts,
       },

@@ -1,13 +1,13 @@
 import { Info, ShieldAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { cn } from "~/lib/utils"
 import {
   SITE_ANNOUNCEMENT_STATUS,
   type SiteAnnouncementSiteState,
 } from "~/types/siteAnnouncements"
-
-import { formatDateTime } from "../utils"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 interface SiteAnnouncementsStatusAlertProps {
   status: SiteAnnouncementSiteState
@@ -35,7 +35,7 @@ export function SiteAnnouncementsStatusAlert({
     <div
       role={unsupported ? "status" : "alert"}
       className={cn(
-        "mb-density-4 gap-y-density-3 py-density-3 flex gap-x-3 rounded-md border px-4 text-sm",
+        "mb-density-4 flex gap-x-3 gap-y-density-3 rounded-md border px-4 py-density-3 text-sm",
         unsupported
           ? "border-info-border bg-info-soft text-info-soft-foreground"
           : "border-destructive-border bg-destructive-soft text-destructive-soft-foreground",
@@ -54,9 +54,15 @@ export function SiteAnnouncementsStatusAlert({
               })}
         </p>
         <p className="mt-density-1 text-xs">
-          {t("status.lastChecked", {
-            time: formatDateTime(status.lastCheckedAt),
-          })}
+          <DateTime
+            value={
+              status.lastCheckedAt ? new Date(status.lastCheckedAt) : undefined
+            }
+            mode={TIME_DISPLAY_MODES.Relative}
+            fallback="-"
+          >
+            {(time) => t("status.lastChecked", { time })}
+          </DateTime>
         </p>
       </div>
     </div>

@@ -44,6 +44,9 @@ export type TelemetryObservationContext = {
   observedAt: number
 }
 
+/** Stable position identity retained by the legacy balance compatibility path. */
+export const LEGACY_TELEMETRY_BALANCE_POSITION_ID = "legacy-balance"
+
 /** Bind observations to a credential without inventing a remote wallet or account. */
 function telemetryScope(
   context: TelemetryObservationContext,
@@ -322,7 +325,7 @@ export function normalizeTelemetryPatchToFacts(
       coverage: FINANCIAL_COVERAGE.Unknown,
       positions: [
         balancePosition({
-          id: "legacy-balance",
+          id: LEGACY_TELEMETRY_BALANCE_POSITION_ID,
           scope,
           asset: { kind: ASSET_KINDS.Unknown },
           value: data.balanceUsd,

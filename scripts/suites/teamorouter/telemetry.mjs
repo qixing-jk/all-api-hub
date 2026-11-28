@@ -2,7 +2,10 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
 
-import { API_CREDENTIAL_PROFILES_TEST_IDS as ids } from "../../../src/features/ApiCredentialProfiles/testIds.ts"
+import {
+  getApiCredentialProfileRowTestId,
+  API_CREDENTIAL_PROFILES_TEST_IDS as ids,
+} from "../../../src/features/ApiCredentialProfiles/testIds.ts"
 import { openExtensionPage } from "../../cdp/ui-driver.mjs"
 import { readCredentialConfig } from "./key-identity.mjs"
 
@@ -13,10 +16,33 @@ export async function runTeamorouterTelemetry({
   serviceWorker,
   evidenceDir,
 }) {
+  const name = process.env.TEAMOROUTER_CREDENTIAL_NAME
+  const { profiles } = await readCredentialConfig(serviceWorker)
+  const matching = profiles.filter((profile) => {
+    const url = URL.parse(profile.baseUrl)
+    return (
+      url?.protocol === "https:" &&
+      /^(api\.)?teamorouter\.(com|cn)$/.test(url.hostname) &&
+      (!name || profile.name === name)
+    )
+  })
+  if (!matching.length)
+    return {
+      skipped: true,
+      reason: "No saved TeamoRouter API credential matches the selection",
+    }
+  if (matching.length !== 1)
+    throw new Error("Select one TeamoRouter credential by its exact name")
+  const [selectedProfile] = matching
+  const profileId = selectedProfile.id
+  const readProfile = async () =>
+    (await readCredentialConfig(serviceWorker)).profiles.find(
+      (profile) => profile.id === profileId,
+    )
   const page = await openExtensionPage({
     context,
     extensionId,
-    route: "options.html#apiCredentialProfiles",
+    route: `options.html#apiCredentialProfiles?profileId=${encodeURIComponent(profileId)}`,
     language: "zh-CN",
     dismissUpdateLog: true,
   })
@@ -31,43 +57,8 @@ export async function runTeamorouterTelemetry({
   ]
   try {
     await page.emulateMedia({ reducedMotion: "reduce" })
-    const rows = page.locator('[data-testid^="api-credential-profile-row-"]')
-    const name = process.env.TEAMOROUTER_CREDENTIAL_NAME
-    const providerRows = rows.filter({
-      hasText: /https:\/\/(api\.)?teamorouter\.(com|cn)(?:\/|\s|$)/,
-    })
-    const matching = name
-      ? providerRows.filter({
-          has: page.getByRole("heading", { name, exact: true }),
-        })
-      : providerRows
-    const ready = await matching
-      .first()
-      .waitFor({ state: "visible", timeout: 30_000 })
-      .then(
-        () => true,
-        () => false,
-      )
-    if (!ready)
-      return {
-        skipped: true,
-        reason:
-          "No saved TeamoRouter API credential; add one through the credential library",
-      }
-    await expect(
-      matching,
-      "Select one TeamoRouter credential by its exact name",
-    ).toHaveCount(1)
-    const rowId = await matching.getAttribute("data-testid")
-    const row = page.getByTestId(rowId)
-    const profileId = rowId.slice("api-credential-profile-row-".length)
-    const readProfile = async () =>
-      (await readCredentialConfig(serviceWorker)).profiles.find(
-        (profile) => profile.id === profileId,
-      )
-    const selectedProfile = await readProfile()
-    if (!selectedProfile)
-      throw new Error("Selected credential was not found in storage")
+    const row = page.getByTestId(getApiCredentialProfileRowTestId(profileId))
+    await expect(row).toBeVisible({ timeout: 60_000 })
     const origin = new URL(selectedProfile.baseUrl).origin
     const bearer = `Bearer ${selectedProfile.apiKey}`
     const before = selectedProfile.telemetrySnapshot?.lastSyncTime ?? 0
@@ -136,12 +127,11 @@ export async function runTeamorouterTelemetry({
       network.every((entry) => entry.method === "GET" && entry.status === 200),
     ).toBe(true)
     const updated = await readProfile()
-    const lastSyncTime = updated.telemetrySnapshot.lastSyncTime
-    const refreshedAt = await page.evaluate(
-      (timestamp) => new Date(timestamp).toLocaleString(),
-      lastSyncTime,
-    )
-    await expect(panel).toContainText(`最近刷新 ${refreshedAt}`)
+    const refreshedAt = new Date(
+      updated.telemetrySnapshot.lastSyncTime,
+    ).toISOString()
+    const refreshedTime = panel.locator(`time[datetime="${refreshedAt}"]`)
+    await expect(refreshedTime).toBeVisible()
     const windowed = network.filter(({ endpoint }) =>
       ["/v1/billing/costs", "/v1/usage"].includes(endpoint),
     )
@@ -158,13 +148,18 @@ export async function runTeamorouterTelemetry({
         firstWindow.end,
       ])
     }
-    for (const id of [
+    const metricIds = [
       ids.telemetryBalance,
       ids.telemetryTodayUsage,
       ids.telemetryTodayRequests,
       ids.telemetryModels,
-    ])
-      await expect(row.getByTestId(id)).not.toContainText("未提供")
+    ]
+    const metrics = []
+    for (const id of metricIds) {
+      const metric = row.getByTestId(id)
+      await expect(metric).not.toContainText("未提供")
+      metrics.push(await metric.innerText())
+    }
     await expect(panel).not.toContainText("请求失败")
     await expect(panel).toContainText("仅统计当前 API Key")
     const visible = await panel.innerText()
@@ -173,12 +168,13 @@ export async function runTeamorouterTelemetry({
       animations: "disabled",
     })
     await page.reload({ waitUntil: "domcontentloaded" })
-    const restored = page.getByTestId(rowId)
-    await expect(restored).toBeVisible({ timeout: 60_000 })
+    await expect(row).toBeVisible({ timeout: 60_000 })
     await expand()
-    await expect(restored.getByTestId(ids.telemetryPanel)).toHaveText(visible, {
-      useInnerText: true,
-    })
+    await expect(refreshedTime).toBeVisible()
+    for (const [index, id] of metricIds.entries())
+      await expect(row.getByTestId(id)).toHaveText(metrics[index], {
+        useInnerText: true,
+      })
     await fs.writeFile(
       path.join(evidenceDir, "telemetry.json"),
       JSON.stringify({ network, visible, persistedAfterReload: true }, null, 2),

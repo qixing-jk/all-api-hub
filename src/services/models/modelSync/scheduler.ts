@@ -28,6 +28,7 @@ import { ModelSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { ChannelModelFilterRule } from "~/types/channelModelFilters"
 import {
   getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
   type ExecutionResult,
 } from "~/types/managedSiteModelSync"
 import {
@@ -127,7 +128,7 @@ function classifyModelSyncResultError(
   result: ExecutionResult,
 ): ProductAnalyticsErrorCategory | undefined {
   const failedItem = result.items.find(
-    (item) => getModelSyncItemStatus(item) === "failed",
+    (item) => getModelSyncItemStatus(item) === MODEL_SYNC_ITEM_STATUSES.Failed,
   )
   if (!failedItem) {
     return undefined
@@ -437,8 +438,8 @@ class ModelSyncScheduler {
       channelProcessingTimeout:
         settings.channelProcessingTimeout !== undefined
           ? normalizeChannelProcessingTimeout(settings.channelProcessingTimeout)
-          : current.channelProcessingTimeout ??
-            DEFAULT_PREFERENCES.managedSiteModelSync!.channelProcessingTimeout,
+          : (current.channelProcessingTimeout ??
+            DEFAULT_PREFERENCES.managedSiteModelSync!.channelProcessingTimeout),
       rateLimit: settings.rateLimit
         ? { ...current.rateLimit, ...settings.rateLimit }
         : { ...current.rateLimit },

@@ -14,6 +14,7 @@ import type { SiteAccount } from "~/types"
 import {
   DEFAULT_USAGE_HISTORY_PREFERENCES,
   USAGE_HISTORY_SCHEDULE_MODE,
+  USAGE_HISTORY_SYNC_STATES,
 } from "~/types/usageHistory"
 import type {
   UsageHistoryScheduleMode,
@@ -21,7 +22,6 @@ import type {
 } from "~/types/usageHistory"
 import { hasAlarmsAPI } from "~/utils/browser/alarms"
 import { getErrorMessage } from "~/utils/core/error"
-import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { createLogger } from "~/utils/core/logger"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 import { matchesDefaultSettings } from "~/utils/preferences/matchesDefaultSettings"
@@ -149,25 +149,21 @@ export default function UsageHistorySyncTab() {
   const tableRows = useMemo<UsageHistoryAccountRow[]>(() => {
     return filteredAccounts.map((account) => {
       const status = store?.accounts?.[account.id]?.status
-      const state = status?.state ?? (store ? "never" : undefined)
+      const state =
+        status?.state ?? (store ? USAGE_HISTORY_SYNC_STATES.Never : undefined)
       const lastSyncAtMs =
         typeof status?.lastSyncAt === "number" ? status.lastSyncAt : null
-      const lastSyncAtLabel = formatLocaleDateTime(
-        lastSyncAtMs,
-        t("status.never"),
-      )
 
       return {
         id: account.id,
         accountName: accountLabelById.get(account.id) ?? account.site_name,
         state,
         lastSyncAtMs,
-        lastSyncAtLabel,
         lastError: status?.lastError,
         lastWarning: status?.lastWarning,
       }
     })
-  }, [accountLabelById, filteredAccounts, store, t])
+  }, [accountLabelById, filteredAccounts, store])
 
   const [isSavingSettings, setIsSavingSettings] = useState(false)
   const saveSettings = useCallback(

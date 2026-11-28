@@ -12,7 +12,10 @@ import {
 } from "~/features/KeyManagement/inventory/KeyResourceCard"
 import type { KeyResourceCredentialAssociation } from "~/features/KeyManagement/inventory/KeyResourceCard"
 import type { AccountKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/accountKeyResourceCardAdapter"
-import type { KeyResourceDetailState } from "~/features/KeyManagement/presentation/keyResourceCard"
+import {
+  KEY_RESOURCE_DETAIL_STATUSES,
+  type KeyResourceDetailState,
+} from "~/features/KeyManagement/presentation/keyResourceCard"
 import { useAccountKeySecretDisclosure } from "~/features/KeyManagement/resources/useAccountKeySecretDisclosure"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import type {
@@ -176,17 +179,20 @@ export function AccountKeyResourceListItem({
       )
     : []
   const detailState: KeyResourceDetailState = completeInventory
-    ? { status: "ready", facts: presentation.detailFacts }
+    ? {
+        status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+        facts: presentation.detailFacts,
+      }
     : isDetailLoading
-      ? { status: "loading" }
+      ? { status: KEY_RESOURCE_DETAIL_STATUSES.Loading }
       : detailFailure
         ? {
-            status: "error",
+            status: KEY_RESOURCE_DETAIL_STATUSES.Error,
             message: cardAdapter.getDetailsLoadFailedMessage(t),
             onRetry: () => onExpandedChange(true),
           }
         : {
-            status: "ready",
+            status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
             facts: additionalFacts,
           }
   const lifecycleActions = [

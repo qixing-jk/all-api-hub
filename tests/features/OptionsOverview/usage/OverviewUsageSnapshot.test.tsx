@@ -354,7 +354,8 @@ it("shows the original site-day observation time when no reporting day or window
     "datetime",
     new Date(observedAt).toISOString(),
   )
-  expect(siteDay.querySelector("time")).toHaveTextContent(
+  expect(siteDay.querySelector("time")).toHaveAttribute(
+    "title",
     new Date(observedAt).toLocaleString("en"),
   )
 })

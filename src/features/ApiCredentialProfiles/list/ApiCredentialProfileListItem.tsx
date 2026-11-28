@@ -12,6 +12,7 @@ import {
 import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
 import { Badge, Button, Heading6, IconButton } from "~/components/ui"
 import {
@@ -60,6 +61,7 @@ import {
   formatLocaleDateTime,
   maskSecretForDisplay,
 } from "~/utils/core/formatters"
+import type { TimeInput } from "~/utils/core/timeDisplay"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 import {
   getHealthStatusDisplay,
@@ -96,20 +98,13 @@ interface ApiCredentialProfileListItemProps {
   onUnlinkAssociatedKey?: (associationId: string) => void
 }
 
-const COMPACT_AUDIT_TIME_FORMAT: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-}
 const GUIDED_IMPORT_HIGHLIGHT_DURATION_MS = 5_000
 const TARGET_PROFILE_HIGHLIGHT_DURATION_MS = 5_000
 
 interface AuditTimeBadgeProps {
   Icon: LucideIcon
   label: string
-  timestamp: number | string | Date | null | undefined
+  timestamp: TimeInput
   fallback: string
 }
 
@@ -127,13 +122,11 @@ function AuditTimeBadge({
       variant="outline"
       size="sm"
       className="max-w-full bg-surface-subtle font-normal text-muted-foreground tabular-nums dark:bg-secondary/50"
-      title={fullLabel}
       aria-label={`${label}: ${fullLabel}`}
     >
       <Icon aria-hidden="true" />
       <span className="truncate">
-        {label}{" "}
-        {formatLocaleDateTime(timestamp, fallback, COMPACT_AUDIT_TIME_FORMAT)}
+        {label} <DateTime value={timestamp} fallback={fallback} label={label} />
       </span>
     </Badge>
   )

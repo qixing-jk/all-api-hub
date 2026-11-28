@@ -2,6 +2,10 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { SiteAnnouncementsOverviewCard } from "~/features/SiteAnnouncements/components/SiteAnnouncementsOverviewCard"
+import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+} from "~/features/SiteAnnouncements/types"
 import type { SiteAnnouncementSiteOption } from "~/features/SiteAnnouncements/utils"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
 
@@ -16,8 +20,8 @@ function renderCard(
   > = {},
 ) {
   const props = {
-    siteKey: "all",
-    unreadFilter: "all" as const,
+    siteKey: ALL_ANNOUNCEMENT_SITES,
+    unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
     siteOptions,
     allSitesCount: 4,
     totalCount: 4,
@@ -66,7 +70,9 @@ describe("SiteAnnouncementsOverviewCard", () => {
 
     await user.click(unreadCounter)
 
-    expect(props.onUnreadFilterChange).toHaveBeenCalledWith("unread")
+    expect(props.onUnreadFilterChange).toHaveBeenCalledWith(
+      ANNOUNCEMENT_READ_FILTERS.Unread,
+    )
   })
 
   it("shows the selected site name on the site trigger", async () => {

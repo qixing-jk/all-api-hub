@@ -30,10 +30,14 @@ import {
   ACCOUNT_KEY_DETAIL_AVAILABILITIES,
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
   ACCOUNT_KEY_EXPIRY_STATES,
+  ACCOUNT_KEY_GROUP_EMPTY_VALUES,
   ACCOUNT_KEY_PERMISSION_ROLES,
+  ACCOUNT_KEY_RESOURCE_STATUSES,
   ACCOUNT_KEY_RESTRICTION_ROLES,
+  type AccountKeyResourceStatus,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const fixtureBudget = (
@@ -576,7 +580,7 @@ it("renders declared restriction and group semantics independently of native fie
           fieldId: "routing",
           kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group,
           value: ["alpha", "beta"],
-          emptyValue: "ungrouped",
+          emptyValue: ACCOUNT_KEY_GROUP_EMPTY_VALUES.Ungrouped,
         },
         {
           fieldId: "permitted",
@@ -626,7 +630,7 @@ it("renders declared restriction and group semantics independently of native fie
           fieldId: "routing",
           kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group,
           value: "",
-          emptyValue: "ungrouped",
+          emptyValue: ACCOUNT_KEY_GROUP_EMPTY_VALUES.Ungrouped,
         },
       ],
     }).contextFact?.value,
@@ -637,6 +641,45 @@ it("renders declared restriction and group semantics independently of native fie
 })
 
 describe("native resource card presentation", () => {
+  it("preserves each adapter's fallback for an unrecognized runtime status", () => {
+    for (const [siteType, expectedStatus] of [
+      [SITE_TYPES.AIHUBMIX, KEY_RESOURCE_CARD_STATUSES.Inactive],
+      [SITE_TYPES.SHAREDCHAT, KEY_RESOURCE_CARD_STATUSES.Inactive],
+      [SITE_TYPES.OPENROUTER, KEY_RESOURCE_CARD_STATUSES.Unknown],
+    ] as const) {
+      const row: NativeKeyManagementRow = {
+        kind: KEY_MANAGEMENT_DISPLAY_ROW_KINDS.AccountKeyResource,
+        rowKey: "unexpected-status",
+        accountId: "account",
+        accountName: "Account",
+        scopeName: "Scope",
+        facts: {
+          ref: {
+            accountId: "account",
+            siteType,
+            scopeKey: "scope",
+            resourceId: "key",
+          },
+          displayName: "Key",
+          maskedLabel: "masked-key",
+          // Malformed runtime data must retain the adapter's existing fallback.
+          status: "unexpected" as AccountKeyResourceStatus,
+          fields: [],
+          actions: { canUpdate: false, canDelete: false },
+        },
+      }
+      expect(
+        getAccountKeyResourceCardAdapter(siteType).buildPresentation(row, t, {
+          hasAssociatedSecret: false,
+        }),
+        siteType,
+      ).toMatchObject({
+        status: expectedStatus,
+        statusLabel: "keyManagement:native.status.unknown",
+      })
+    }
+  })
+
   it("uses common facts without assigning another provider's meaning to fields", () => {
     const row: NativeKeyManagementRow = {
       kind: "account-key-resource",
@@ -740,17 +783,22 @@ describe("native resource card presentation", () => {
 
   it.each([
     [
-      "disabled",
+      ACCOUNT_KEY_RESOURCE_STATUSES.Enabled,
+      KEY_RESOURCE_CARD_STATUSES.Active,
+      "keyManagement:native.status.enabled",
+    ],
+    [
+      ACCOUNT_KEY_RESOURCE_STATUSES.Disabled,
       KEY_RESOURCE_CARD_STATUSES.Inactive,
       "keyManagement:native.status.disabled",
     ],
     [
-      "expired",
+      ACCOUNT_KEY_RESOURCE_STATUSES.Expired,
       KEY_RESOURCE_CARD_STATUSES.Inactive,
       "keyManagement:native.status.expired",
     ],
     [
-      KEY_RESOURCE_CARD_STATUSES.Unknown,
+      ACCOUNT_KEY_RESOURCE_STATUSES.Unknown,
       KEY_RESOURCE_CARD_STATUSES.Unknown,
       "keyManagement:native.status.unknown",
     ],
@@ -777,17 +825,27 @@ describe("native resource card presentation", () => {
           actions: { canUpdate: true, canDelete: false },
         },
       }
-      const adapter = getAccountKeyResourceCardAdapter(row.facts.ref.siteType)
-
-      expect(
-        adapter.buildPresentation(row, t, { hasAssociatedSecret: false }),
-      ).toMatchObject({
-        status: expectedStatus,
-        statusLabel: expectedStatusLabel,
-      })
-      expect(adapter.getDetailsLoadFailedMessage(t)).toBe(
-        "keyManagement:native.detailsLoadFailed",
-      )
+      // Exercise both native and generic projection before sharing their mapping.
+      for (const siteType of [SITE_TYPES.AIHUBMIX, SITE_TYPES.SHAREDCHAT]) {
+        const adapter = getAccountKeyResourceCardAdapter(siteType)
+        expect(
+          adapter.buildPresentation(
+            {
+              ...row,
+              facts: { ...row.facts, ref: { ...row.facts.ref, siteType } },
+            },
+            t,
+            { hasAssociatedSecret: false },
+          ),
+          siteType,
+        ).toMatchObject({
+          status: expectedStatus,
+          statusLabel: expectedStatusLabel,
+        })
+        expect(adapter.getDetailsLoadFailedMessage(t)).toBe(
+          "keyManagement:native.detailsLoadFailed",
+        )
+      }
     },
   )
 })
@@ -833,11 +891,13 @@ it.each([SITE_TYPES.NEW_API, SITE_TYPES.AIHUBMIX])(
           id: "createdAt",
           label: "keyManagement:keyDetails.createTime",
           value: formatLocaleDateTime(createdAt),
+          timestamp: { value: createdAt, mode: TIME_DISPLAY_MODES.Auto },
         },
         {
           id: "accessed_time",
           label: "keyManagement:keyDetails.lastUsedTime",
           value: formatLocaleDateTime(accessedAt),
+          timestamp: { value: accessedAt, mode: TIME_DISPLAY_MODES.Relative },
         },
       ]),
     )
@@ -877,7 +937,9 @@ it.each([SITE_TYPES.NEW_API, SITE_TYPES.SUB2API])(
           kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group,
           value: [],
           emptyValue:
-            siteType === SITE_TYPES.NEW_API ? "account-group" : "ungrouped",
+            siteType === SITE_TYPES.NEW_API
+              ? ACCOUNT_KEY_GROUP_EMPTY_VALUES.AccountGroup
+              : ACCOUNT_KEY_GROUP_EMPTY_VALUES.Ungrouped,
         },
         {
           fieldId: "models",
@@ -1068,7 +1130,8 @@ it("formats explicit display facts without guessing monetary or time units from 
     {
       id: "old-expiry",
       label: "keyManagement:keyDetails.expireTime",
-      value: new Date(86400000).toLocaleDateString(),
+      value: formatLocaleDateTime(new Date(86400000)),
+      timestamp: { value: 86400000, mode: TIME_DISPLAY_MODES.Absolute },
     },
     {
       id: "no-expiry",

@@ -12,7 +12,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import ActionBar from "~/features/ManagedSiteModelSync/commands/ActionBar"
 import { MANAGED_SITE_MODEL_SYNC_ACTIONS } from "~/features/ManagedSiteModelSync/commands/actionState"
 import EmptyResults from "~/features/ManagedSiteModelSync/results/EmptyResults"
-import FilterBar from "~/features/ManagedSiteModelSync/results/FilterBar"
+import FilterBar, {
+  MODEL_SYNC_FILTER_STATUSES,
+} from "~/features/ManagedSiteModelSync/results/FilterBar"
 import ResultsTable from "~/features/ManagedSiteModelSync/results/ResultsTable"
 import OverviewCard from "~/features/ManagedSiteModelSync/status/OverviewCard"
 import ProgressCard from "~/features/ManagedSiteModelSync/status/ProgressCard"
@@ -238,7 +240,7 @@ describe("ManagedSiteModelSync components", () => {
           onRefresh={onRefresh}
         />
         <FilterBar
-          status="all"
+          status={MODEL_SYNC_FILTER_STATUSES.All}
           statistics={{
             total: 3,
             successCount: 2,
@@ -290,7 +292,9 @@ describe("ManagedSiteModelSync components", () => {
     expect(onRunSelected).toHaveBeenCalledTimes(1)
     expect(onRetryFailed).toHaveBeenCalledTimes(1)
     expect(onRefresh).toHaveBeenCalledTimes(1)
-    expect(onStatusChange).toHaveBeenCalledWith("success")
+    expect(onStatusChange).toHaveBeenCalledWith(
+      MODEL_SYNC_FILTER_STATUSES.Success,
+    )
     expect(onKeywordChange).toHaveBeenCalledWith("alpha")
 
     fireEvent.click(
@@ -362,9 +366,24 @@ describe("ManagedSiteModelSync components", () => {
   })
 
   it.each([
-    ["all", "bg-primary", "text-primary-foreground", 3],
-    ["success", "bg-success", "text-success-foreground", 2],
-    ["failed", "bg-destructive", "text-destructive-foreground", 1],
+    [
+      MODEL_SYNC_FILTER_STATUSES.All,
+      "bg-primary",
+      "text-primary-foreground",
+      3,
+    ],
+    [
+      MODEL_SYNC_FILTER_STATUSES.Success,
+      "bg-success",
+      "text-success-foreground",
+      2,
+    ],
+    [
+      MODEL_SYNC_FILTER_STATUSES.Failed,
+      "bg-destructive",
+      "text-destructive-foreground",
+      1,
+    ],
   ] as const)(
     "pairs the selected %s filter with its own foreground",
     (status, background, foreground, count) => {
@@ -385,7 +404,11 @@ describe("ManagedSiteModelSync components", () => {
         />,
       )
 
-      for (const value of ["all", "success", "failed"]) {
+      for (const value of [
+        MODEL_SYNC_FILTER_STATUSES.All,
+        MODEL_SYNC_FILTER_STATUSES.Success,
+        MODEL_SYNC_FILTER_STATUSES.Failed,
+      ]) {
         expect(
           screen.getByRole("button", {
             name: new RegExp(`managedSiteModelSync:execution.filters.${value}`),

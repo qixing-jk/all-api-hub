@@ -14,6 +14,7 @@ import {
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
 import { normalizeSiteAccount } from "~/services/accounts/editing/accountDefaults"
+import { ACCOUNT_DEDUPE_REASONS } from "~/services/accounts/identity/accountDedupe"
 import { balancePosition } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -68,7 +69,7 @@ const renderAccountCard = (account: SiteAccount) => {
         keepAccountId: account.id,
         recommendedKeepAccountId: account.id,
         hasManualOverride: false,
-        reason: "same_origin_user",
+        reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
       }}
       accountLabelById={new Map([[account.id, "Account"]])}
       pinnedAccountIds={[]}
@@ -187,7 +188,7 @@ describe("DedupeAccountCard today statistics", () => {
               keepAccountId: account.id,
               recommendedKeepAccountId: account.id,
               hasManualOverride: false,
-              reason: "same_origin_user",
+              reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
             }}
             accountLabelById={new Map([[account.id, "Account"]])}
             pinnedAccountIds={[]}
@@ -467,7 +468,7 @@ describe("DedupeAccountCard today statistics", () => {
           keepAccountId: account.id,
           recommendedKeepAccountId: account.id,
           hasManualOverride: false,
-          reason: "same_credential",
+          reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
         }}
         accountLabelById={new Map([[account.id, "Ordinary account"]])}
         pinnedAccountIds={[]}
@@ -533,7 +534,7 @@ describe("DedupeAccountCard today statistics", () => {
             keepAccountId: account.id,
             recommendedKeepAccountId: account.id,
             hasManualOverride: false,
-            reason: "same_origin_user",
+            reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
           }}
           accountLabelById={new Map([[account.id, "Account"]])}
           pinnedAccountIds={[]}
@@ -597,7 +598,7 @@ describe("DedupeAccountCard today statistics", () => {
             keepAccountId: account.id,
             recommendedKeepAccountId: account.id,
             hasManualOverride: false,
-            reason: "same_origin_user",
+            reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
           }}
           accountLabelById={new Map([[account.id, "Account"]])}
           pinnedAccountIds={[]}
@@ -658,7 +659,7 @@ describe("DedupeAccountCard today statistics", () => {
           keepAccountId: account.id,
           recommendedKeepAccountId: account.id,
           hasManualOverride: false,
-          reason: "same_origin_user",
+          reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         }}
         accountLabelById={new Map([[account.id, "Account"]])}
         pinnedAccountIds={[]}
@@ -707,7 +708,7 @@ describe("DedupeAccountCard today statistics", () => {
           keepAccountId: account.id,
           recommendedKeepAccountId: account.id,
           hasManualOverride: false,
-          reason: "same_origin_user",
+          reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         }}
         accountLabelById={new Map([[account.id, "Account"]])}
         pinnedAccountIds={[]}
@@ -762,7 +763,7 @@ describe("DedupeAccountCard today statistics", () => {
           keepAccountId: account.id,
           recommendedKeepAccountId: account.id,
           hasManualOverride: false,
-          reason: "same_origin_user",
+          reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         }}
         accountLabelById={new Map([[account.id, "Account"]])}
         pinnedAccountIds={[]}
@@ -825,7 +826,7 @@ describe("DedupeAccountCard today statistics", () => {
           keepAccountId: account.id,
           recommendedKeepAccountId: account.id,
           hasManualOverride: false,
-          reason: "same_origin_user",
+          reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         }}
         accountLabelById={new Map([[account.id, "Account"]])}
         pinnedAccountIds={[]}
