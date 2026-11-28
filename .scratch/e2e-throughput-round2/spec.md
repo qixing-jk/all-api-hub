@@ -1295,3 +1295,91 @@ this decision/evidence entry in Git. No UI rendering change requires new images.
 Hosted verification and measured skipped-job savings are pending at this point;
 the earlier CTFile HTTP 403 and Chrome 148 native-check-in flake remain explicit
 gaps, and this workflow change does not claim to fix either.
+
+### Ninth hosted prerequisite acceptance
+
+[Real-Site E2E 46193667827](https://github.com/qixing-jk/all-api-hub/actions/runs/46193667827)
+on `3463b48be4` completes successfully: 19 configured targets run 77 original
+tests, all first-pass, zero retries. OneHub alone skips at the explicit missing
+credential check. Its job takes 5s versus the retained 58s baseline; checkout,
+download, package/browser setup and test execution all show `skipped` in the
+Actions step records. This is a directly verified 53s removed from an unavailable
+target, not a whole-workflow speed claim. Shared build still takes 65s.
+CTFile's original upload/overwrite/readback/import/cleanup case passes in this
+candidate run without retry; prior HTTP 403 failures remain unexplained and their
+artifacts are retained. Current acceptance is green; no authentication defect is
+claimed fixed. Retain `real-site-{run,jobs,audit}.json` and `real-site.log` locally.
+
+### Cache pressure and bounded module-cache writes
+
+Live cache inventory on 2026-11-29 (Singapore time) contains 200 entries and
+10,697,077,697 bytes. Compiled unit-test modules account for 127 entries and
+9277.7 MiB (9.06 GiB): main 30/2166.1 MiB, PRs 91/6659.0 MiB and the experiment
+branch 6/452.6 MiB. Safari's same pnpm key misses on November 27 and 28, despite
+successful saves, and takes 214s/177s in post-setup. An older warm restore takes
+42s; the new same-branch baseline below misses again and spends 168s saving.
+This is consistent with cache eviction pressure, not proof of which cache
+displaced Safari. No caches are deleted or repository quota changed.
+
+GitHub [documents](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+that PR merge-ref caches cannot serve other PRs. `dcb9ab3159` retains all module
+restores and the existing invalidation keys, but saves only a default-branch
+update or a completely cold prefix (`cache-matched-key` empty). The latter
+exception lets a dependency/configuration/Node-upgrade PR warm its first cache;
+later source commits reuse it without uploading another six snapshots. The
+[official restore output](https://github.com/actions/cache/blob/v5/restore/action.yml)
+distinguishes exact and fallback matches from a true miss. New/changed modules
+still transform, and every test/coverage probe still runs. Long-lived branches
+will re-transform changes since their shared/first snapshot; this is the concrete
+tradeoff for reduced cache churn. Main remains the shared cache producer.
+
+The workflow-contract test fails before the writer restriction, then passes.
+Scheduling/matrix checks now pass 64/64. Retain `cache-{red,green}.log`, cache
+inventory JSON and historical Safari logs under `artifacts/ninth/`. A fixed-profile
+Test baseline runs as [46194251942](https://github.com/qixing-jk/all-api-hub/actions/runs/46194251942)
+on `3463b48be4`, using `durations_cache_key=unit-test-durations-46184841722-1`.
+The candidate must retain complete reports and skip six repeated saves after
+restoring a cache. Existing branch cache warmth prevents claiming a causal
+overall test-speed delta; report actual avoided uploads separately.
+
+### Safari internal accessibility experiment
+
+`1b9b1020b8` keeps all selectors/actions/output and removes full unused AX
+snapshot construction from commands returning only an exit status (`press`,
+`enable`, `extension-enabled`, `close-window`, `authenticate`). Diagnostic
+commands retain their full snapshots. The original smoke/authorization/
+activation/workflow contract tests pass 58/58 locally with
+`AAH_SAFARI_TEST_PYTHON=C:/Users/THINK/.pyenv/pyenv-win/versions/3.10.4/python.exe`.
+The initial eight activation failures used Windows' `python3` Store stub;
+the supported interpreter override resolves them without changing test code.
+Windows cannot compile AppKit Swift, so local contracts are not native acceptance.
+
+The current-build [baseline 46193899422](https://github.com/qixing-jk/all-api-hub/actions/runs/46193899422)
+passes all original native scenarios: job 475s, setup 82s, native test step 189s,
+post-setup cache save 168s. Preserve its report, screenshots and log under
+`artifacts/ninth/safari-before*`; candidate native verification and stage comparison
+are required before retaining this optimization. Compare accessibility stages
+separately from compiler, cache and runner variation.
+
+### Native identity failure evidence
+
+Review of Chrome 148's earlier hosted failure shows `messageKey` absent until
+about 24s after Run Now, then terminal `nativePageTriggerFailed`; the assertion
+continues six more seconds. The passing retry obtains the intended mismatch in
+1.881s. This establishes an internal delayed failure, not its cause. First-attempt
+trace is absent under the existing on-first-retry policy; the preserved trace
+belongs to the successful retry. A 20s load plus 3s document fallback budget is
+consistent with the delay, but not proof that it fired. Local original exact
+Chrome 148.0.7778.178 passes 12/12 at two workers and zero retries in 49.54s.
+
+The original E2E now attaches selected result fields including `rawMessage`,
+fixture counters and scoped tab URLs only on failure, before teardown. Other
+tabs are replaced by a placeholder; query/hash and credential fields are omitted.
+Capture errors cannot mask the original failure. Assertions, timeout, no-click
+and no-PoW checks remain unchanged. At the same approved E2E seam, a temporary
+reason-code mismatch first demonstrates the missing attachment; with the change,
+the identical failure retains validated diagnostics. A second injected capture
+error leaves the assertion as the reported error. After removing both mutations,
+the original case passes in 5.156s with zero retries and no diagnostic attachment.
+Retain `native-diagnostics/validation.md`, JSON reports and before copy locally;
+the maintained test is the regression protection. No root-cause fix is claimed.
