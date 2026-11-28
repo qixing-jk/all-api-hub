@@ -149,17 +149,17 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
   } = options
 
   if (!credential) {
-    toast.error(t("messages:ccswitch.missingCredentials"))
+    toast.error(t("exportTools:provider.messages.missingCredentials"))
     return false
   }
 
   if (!CCSWITCH_APPS.includes(app)) {
-    toast.error(t("messages:ccswitch.invalidApp"))
+    toast.error(t("exportTools:ccswitch.messages.invalidApp"))
     return false
   }
 
   if (ccSwitchRequiresModel(app) && !model?.trim()) {
-    toast.error(t("ui:dialog.ccswitch.notices.modelRequired"))
+    toast.error(t("exportTools:ccswitch.notices.modelRequired"))
     return false
   }
 
@@ -167,18 +167,18 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
     endpointOverride ?? credential.baseUrl,
   )
   if (!normalizedEndpoint) {
-    toast.error(t("messages:ccswitch.invalidEndpoint"))
+    toast.error(t("exportTools:ccswitch.messages.invalidEndpoint"))
     return false
   }
 
   const homepage = normalizeHttpUrl(homepageOverride ?? credential.baseUrl)
   if (!homepage) {
-    toast.error(t("messages:ccswitch.invalidHomepage"))
+    toast.error(t("exportTools:provider.messages.invalidHomepage"))
     return false
   }
 
   if (!credential.apiKey) {
-    toast.error(t("messages:ccswitch.missingCredentials"))
+    toast.error(t("exportTools:provider.messages.missingCredentials"))
     return false
   }
 
@@ -198,11 +198,11 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
 
   try {
     window.open(deeplink, "_blank")
-    toast.success(t("messages:ccswitch.attemptingRedirect"))
+    toast.success(t("exportTools:ccswitch.messages.attemptingRedirect"))
     return true
   } catch (error) {
     logger.warn("Failed to open deep link", error)
-    toast.error(t("messages:ccswitch.unableToOpen"))
+    toast.error(t("exportTools:ccswitch.messages.unableToOpen"))
     return false
   }
 }

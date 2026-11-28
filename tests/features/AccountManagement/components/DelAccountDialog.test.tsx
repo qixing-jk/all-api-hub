@@ -13,7 +13,7 @@ import {
 
 import DelAccountDialog from "~/features/AccountManagement/components/DelAccountDialog"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
-import enUi from "~/locales/en/ui.json"
+import enAccountLocale from "~/locales/en/account.json"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { screen, waitFor } from "~~/tests/test-utils/render"
@@ -73,14 +73,14 @@ describe("DelAccountDialog", () => {
   beforeAll(() => {
     testI18n.addResource(
       "en",
-      "ui",
-      "dialog.delete.warning",
-      enUi.dialog.delete.warning,
+      "account",
+      "delete.warning",
+      enAccountLocale.delete.warning,
     )
   })
 
   afterAll(() => {
-    testI18n.removeResourceBundle("en", "ui")
+    testI18n.removeResourceBundle("en", "account")
   })
 
   beforeEach(() => {
@@ -106,7 +106,7 @@ describe("DelAccountDialog", () => {
 
     expect(
       screen.getByText(
-        enUi.dialog.delete.warning.replace("{{accountName}}", account.name),
+        enAccountLocale.delete.warning.replace("{{accountName}}", account.name),
       ),
     ).toBeInTheDocument()
   })
@@ -130,7 +130,7 @@ describe("DelAccountDialog", () => {
 
     expect(
       screen.getByText(
-        enUi.dialog.delete.warning.replace("{{accountName}}", account.name),
+        enAccountLocale.delete.warning.replace("{{accountName}}", account.name),
       ),
     ).toBeInTheDocument()
   })

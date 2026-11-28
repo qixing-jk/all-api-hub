@@ -153,9 +153,9 @@ describe("NanoGPT registration", () => {
         accountForm: {
           fixedSiteUrl: CONSOLE_ORIGIN,
           defaultSiteName: "NanoGPT",
-          accessTokenLabelKey: "form.nanoGptApiKey",
-          accessTokenGuidanceTitleKey: "form.nanoGptApiKeyGuidanceTitle",
-          accessTokenGuidanceKey: "form.nanoGptApiKeyGuidance",
+          accessTokenLabelKey: "form.credentials.nanoGpt.label",
+          accessTokenGuidanceTitleKey: "form.credentials.nanoGpt.guidanceTitle",
+          accessTokenGuidanceKey: "form.credentials.nanoGpt.guidance",
         },
         detection: { hostnames: ["nano-gpt.com"] },
         routes: {

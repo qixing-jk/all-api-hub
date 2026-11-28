@@ -53,7 +53,9 @@ const start = async () => {
     .mockResolvedValue(undefined)
   render(<CopyKeyDialog isOpen onClose={() => {}} account={ACCOUNT} />)
   await user.click(
-    await screen.findByRole("button", { name: "ui:dialog.copyKey.createKey" }),
+    await screen.findByRole("button", {
+      name: "keyManagement:copyKeyDialog.createKey",
+    }),
   )
   return { user, writeText }
 }
@@ -88,7 +90,9 @@ describe("CopyKeyDialog native creation handoff", () => {
     plan({ ref: creation.ref, facts: null })
     const { writeText } = await start()
     expect(
-      await screen.findByText("ui:dialog.copyKey.noKeyFoundAfterCreate"),
+      await screen.findByText(
+        "keyManagement:copyKeyDialog.noKeyFoundAfterCreate",
+      ),
     ).toBeVisible()
     expect(writeText).not.toHaveBeenCalled()
   })
@@ -125,7 +129,7 @@ describe("CopyKeyDialog native creation handoff", () => {
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.createKey",
+        name: "keyManagement:copyKeyDialog.createKey",
       }),
     )
     expect(await screen.findByDisplayValue("sk-one-time-example")).toBeVisible()
@@ -143,16 +147,20 @@ describe("CopyKeyDialog native creation handoff", () => {
       )
     const { user } = await start()
     expect(
-      await screen.findByText(/ui:dialog.copyKey.createFailed/),
+      await screen.findByText(/keyManagement:copyKeyDialog.createFailed/),
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.createKey" }),
+      screen.getByRole("button", {
+        name: "keyManagement:copyKeyDialog.createKey",
+      }),
     )
     expect(
       await screen.findByText("keyManagement:native.editor.feedback.uncertain"),
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.createKey" }),
+      screen.getByRole("button", {
+        name: "keyManagement:copyKeyDialog.createKey",
+      }),
     )
     expect(create).toHaveBeenCalledTimes(2)
   })
@@ -188,7 +196,7 @@ describe("CopyKeyDialog native creation handoff", () => {
       )
       await user.click(
         await screen.findByRole("button", {
-          name: "ui:dialog.copyKey.createKey",
+          name: "keyManagement:copyKeyDialog.createKey",
         }),
       )
       await user.click(
@@ -233,7 +241,9 @@ describe("CopyKeyDialog native creation handoff", () => {
     })
     expect(createButton).toBeDisabled()
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.createCustomKey" }),
+      screen.getByRole("button", {
+        name: "keyManagement:copyKeyDialog.createCustomKey",
+      }),
     ).toBeDisabled()
     expect(createButton).toHaveAttribute("aria-busy", "true")
 
@@ -252,7 +262,7 @@ describe("CopyKeyDialog native creation handoff", () => {
     const user = userEvent.setup()
     render(<CopyKeyDialog isOpen onClose={() => {}} account={ACCOUNT} />)
     const custom = await screen.findByRole("button", {
-      name: "ui:dialog.copyKey.createCustomKey",
+      name: "keyManagement:copyKeyDialog.createCustomKey",
     })
     await user.click(custom)
     expect(custom).toHaveAccessibleName(
@@ -261,14 +271,18 @@ describe("CopyKeyDialog native creation handoff", () => {
     expect(custom).toHaveAttribute("aria-busy", "true")
     expect(custom).toBeDisabled()
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.createKey" }),
+      screen.getByRole("button", {
+        name: "keyManagement:copyKeyDialog.createKey",
+      }),
     ).toBeDisabled()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     act(() => manualProps.mock.lastCall?.[0].onClose())
     expect(
       screen.queryByRole("button", { name: "Submit native editor" }),
     ).toBeNull()
-    expect(custom).toHaveAccessibleName("ui:dialog.copyKey.createCustomKey")
+    expect(custom).toHaveAccessibleName(
+      "keyManagement:copyKeyDialog.createCustomKey",
+    )
     expect(custom).not.toBeDisabled()
   })
 
@@ -284,7 +298,7 @@ describe("CopyKeyDialog native creation handoff", () => {
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.createKey",
+        name: "keyManagement:copyKeyDialog.createKey",
       }),
     )
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))

@@ -140,6 +140,19 @@
     "turnstilePageBody": "サイトの認証が未完了です。「認証ウィンドウを開く」から認証を完了すると、拡張機能が処理結果を確認します。",
     "verificationEnded": "この検証は終了しました。操作は不要です。"
   },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "今後表示しない",
+      "notNow": "今はしない",
+      "openSettings": "設定を開く"
+    },
+    "descriptionDisabledTempWindowOnly": "{{accountName}} の自動更新でサイト認証が必要になりましたが、自動タスクによる一時ページの表示は現在許可されていません。設定 > データ更新 で有効にしてください。",
+    "descriptionDisabledWithCookieInterceptor": "{{accountName}} の自動更新でサイト認証が必要になりましたが、自動タスクによる一時ページの表示は現在許可されていません。設定 > データ更新 で有効にしてください。",
+    "descriptionPermissionTempWindowOnly": "{{accountName}} の自動更新では、サイト認証用の一時ページを開く必要があります。設定 > 権限 で必要な権限を許可してください。",
+    "descriptionPermissionWithCookieInterceptor": "{{accountName}} の自動更新でサイト認証を行うには、Cookies、Web Request、Web Request Blocking の各権限が必要です。設定 > 権限 で許可してください。",
+    "titleTempWindowOnly": "自動更新にはサイト認証が必要です",
+    "titleWithCookieInterceptor": "自動更新にはサイト認証が必要です"
+  },
   "titlePrefix": "All API Hub · 保護回避",
   "toast": {
     "actions": {

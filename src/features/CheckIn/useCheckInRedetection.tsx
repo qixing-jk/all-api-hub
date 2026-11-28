@@ -215,7 +215,7 @@ export function useCheckInRedetection(
           )
             openerRef.current?.focus()
         }}
-        title={t("form.checkInMethod")}
+        title={t("accountDialog:form.checkIn.method.label")}
         size="sm"
         footer={
           <Button

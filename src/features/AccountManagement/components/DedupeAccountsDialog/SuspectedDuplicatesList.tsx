@@ -36,10 +36,10 @@ export function SuspectedDuplicatesList({
       }
     >
       <h3 id={headingId} className="text-sm font-semibold text-foreground">
-        {t("ui:dialog.dedupeAccounts.suspected.title")}
+        {t("account:dedupe.suspected.title")}
       </h3>
       <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
-        {t("ui:dialog.dedupeAccounts.suspected.description")}
+        {t("account:dedupe.suspected.description")}
       </p>
       {groups.map((group) => (
         <div
@@ -47,19 +47,17 @@ export function SuspectedDuplicatesList({
           className="overflow-hidden rounded-lg border border-border bg-card"
         >
           <div className="space-y-density-1 bg-warning-soft px-3 py-density-3 text-sm [overflow-wrap:anywhere] break-words text-warning-soft-foreground">
-            <div>
-              {t("ui:dialog.dedupeAccounts.userId", { userId: group.userId })}
-            </div>
+            <div>{t("account:dedupe.userId", { userId: group.userId })}</div>
             {group.siteName && (
               <div>
-                {t("ui:dialog.dedupeAccounts.suspected.sameName", {
+                {t("account:dedupe.suspected.sameName", {
                   name: group.siteName,
                 })}
               </div>
             )}
             {group.rootDomain && (
               <div>
-                {t("ui:dialog.dedupeAccounts.suspected.sameDomain", {
+                {t("account:dedupe.suspected.sameDomain", {
                   domain: group.rootDomain,
                 })}
               </div>
@@ -86,7 +84,7 @@ export function SuspectedDuplicatesList({
                 </div>
                 <div className="flex flex-wrap items-end justify-between gap-density-2">
                   <div className="min-w-0 text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                    {t("ui:dialog.dedupeAccounts.details.lastSync")}:{" "}
+                    {t("account:dedupe.details.lastSync")}:{" "}
                     <DateTime
                       value={account.last_sync_time}
                       mode={TIME_DISPLAY_MODES.Relative}
@@ -102,7 +100,7 @@ export function SuspectedDuplicatesList({
                         disabled={isWorking}
                         onClick={() => onReviewAccount(account.id)}
                         aria-label={t(
-                          "ui:dialog.dedupeAccounts.suspected.reviewAccount",
+                          "account:dedupe.suspected.reviewAccount",
                           {
                             name:
                               accountLabelById.get(account.id) ??
@@ -110,7 +108,7 @@ export function SuspectedDuplicatesList({
                           },
                         )}
                       >
-                        {t("ui:dialog.dedupeAccounts.suspected.review")}
+                        {t("account:dedupe.suspected.review")}
                       </Button>
                     )}
                     {onDeleteAccount && (
@@ -122,7 +120,7 @@ export function SuspectedDuplicatesList({
                         disabled={isWorking}
                         onClick={() => onDeleteAccount(account.id)}
                         aria-label={t(
-                          "ui:dialog.dedupeAccounts.suspected.deleteAccount",
+                          "account:dedupe.suspected.deleteAccount",
                           {
                             name:
                               accountLabelById.get(account.id) ??

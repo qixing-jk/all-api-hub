@@ -37,7 +37,7 @@ export function NanoGptCredentialGuide({
   }
   const pair = parseNanoGptCredentials(credential)
   return (
-    <div className="space-y-density-3 col-span-full">
+    <div className="col-span-full space-y-density-3">
       <FormField
         label={t("nanoGptCredentials.managementToken")}
         htmlFor={id}
@@ -51,8 +51,8 @@ export function NanoGptCredentialGuide({
           required={!pair.apiKey}
           data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.nanoGptManagementTokenInput}
           revealLabels={{
-            show: t("form.showAccessToken"),
-            hide: t("form.hideAccessToken"),
+            show: t("accountDialog:form.credentials.accessToken.show"),
+            hide: t("accountDialog:form.credentials.accessToken.hide"),
           }}
           onChange={(event) =>
             onCredentialChange(
@@ -64,15 +64,15 @@ export function NanoGptCredentialGuide({
           }
           leftIcon={<KeyRound className="size-5" />}
         />
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           {t("nanoGptCredentials.managementHelp")}
         </p>
       </FormField>
       {children}
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         {t("nanoGptCredentials.inferenceHelp")}
       </p>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         {t("nanoGptCredentials.identityWarning")}
       </p>
       <Button

@@ -160,16 +160,16 @@ export function AllAccountsGroupFilterMenu({
         <Button
           type="button"
           variant={totalExcludedGroups > 0 ? "secondary" : "outline"}
-          aria-label={t("accountGroupFilterTrigger")}
+          aria-label={t("modelList:accountGroupFilter.trigger")}
           className={cn("w-full justify-between px-3 sm:w-56")}
         >
           <span className="flex items-center gap-x-2 gap-y-density-2">
             <Funnel className="h-4 w-4" />
-            <span>{t("accountGroupFilterTrigger")}</span>
+            <span>{t("modelList:accountGroupFilter.trigger")}</span>
           </span>
           {activeFilteredAccountCount > 0 ? (
             <Badge variant="secondary" size="sm">
-              {t("accountGroupFilterTriggerCount", {
+              {t("modelList:accountGroupFilter.triggerCount", {
                 count: activeFilteredAccountCount,
               })}
             </Badge>
@@ -225,10 +225,10 @@ function AccountGroupFilterContent({
         <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-density-1">
             <div className="text-sm font-semibold text-foreground">
-              {t("accountGroupFilterTitle")}
+              {t("modelList:accountGroupFilter.title")}
             </div>
             <p className="text-xs text-muted-foreground">
-              {t("accountGroupFilterDescription")}
+              {t("modelList:accountGroupFilter.description")}
             </p>
           </div>
           <Button
@@ -238,7 +238,7 @@ function AccountGroupFilterContent({
             onClick={handleResetAll}
             disabled={totalExcludedGroups === 0}
           >
-            {t("accountGroupFilterResetAll")}
+            {t("modelList:accountGroupFilter.resetAll")}
           </Button>
         </div>
       </div>
@@ -246,7 +246,7 @@ function AccountGroupFilterContent({
       <div className="max-h-[70vh] space-y-density-3 overflow-y-auto px-4 py-density-4">
         {accountSections.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-density-6 text-sm text-muted-foreground">
-            {t("accountGroupFilterNoGroups")}
+            {t("modelList:accountGroupFilter.noGroups")}
           </div>
         ) : (
           accountSections.map(
@@ -269,7 +269,7 @@ function AccountGroupFilterContent({
                         {accountName}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {t("accountGroupFilterSelectedSummary", {
+                        {t("modelList:accountGroupFilter.selectedSummary", {
                           selected: selectedGroups.length,
                           total: groups.length,
                         })}
@@ -284,7 +284,7 @@ function AccountGroupFilterContent({
                         onClick={() => handleSelectAllForAccount(accountId)}
                         disabled={selectedGroups.length === groups.length}
                       >
-                        {t("accountGroupFilterSelectAll")}
+                        {t("modelList:accountGroupFilter.selectAll")}
                       </Button>
                       <Button
                         type="button"
@@ -293,7 +293,7 @@ function AccountGroupFilterContent({
                         onClick={() => handleClearAllForAccount(accountId)}
                         disabled={selectedGroups.length === 0}
                       >
-                        {t("accountGroupFilterClearAll")}
+                        {t("modelList:accountGroupFilter.clearAll")}
                       </Button>
                     </div>
                   </div>
@@ -317,8 +317,8 @@ function AccountGroupFilterContent({
                     displayMode="summary"
                     placeholder={t(
                       selectedGroups.length === 0
-                        ? "accountGroupFilterNoGroupsIncluded"
-                        : "accountGroupFilterAllIncluded",
+                        ? "modelList:accountGroupFilter.noGroupsIncluded"
+                        : "modelList:accountGroupFilter.allIncluded",
                     )}
                   />
                 </section>

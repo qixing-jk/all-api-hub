@@ -1,0 +1,309 @@
+{
+  "aiToolbox": {
+    "appOptions": {
+      "claude": "Claude Code",
+      "claudedesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini CLI",
+      "grok": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "透過深連結一鍵匯入當前站點配置到 AI Toolbox",
+    "descriptions": {
+      "apiFormat": "AI Toolbox 會依目標應用重建供應商配置，因此僅當此供應商不使用應用預設協定時才需要指定。"
+    },
+    "fields": {
+      "apiFormat": "介面協定",
+      "baseUrl": "介面地址",
+      "model": "預設模型（可選）"
+    },
+    "formatOptions": {
+      "anthropicMessages": "Anthropic Messages",
+      "automatic": "自動（跟隨應用預設）",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "messages": {
+      "attemptingRedirect": "正在嘗試跳轉到 AI Toolbox",
+      "invalidApp": "不支援的 AI Toolbox 目標應用",
+      "invalidBaseUrl": "介面地址無效或未填寫",
+      "unableToOpen": "無法開啟 AI Toolbox，請確認已安裝"
+    },
+    "placeholders": {
+      "baseUrl": "https://example.com",
+      "name": "例如 Acme 中轉"
+    },
+    "title": "匯出到 AI Toolbox"
+  },
+  "ccswitch": {
+    "appOptions": {
+      "agy": "Antigravity",
+      "claude": "Claude",
+      "claudeDesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini",
+      "grokbuild": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "mcode": "MiniMax Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "透過深連結一鍵匯入當前站點配置到 CC Switch",
+    "fields": {
+      "endpoint": "介面地址",
+      "model": "預設模型"
+    },
+    "messages": {
+      "attemptingRedirect": "正在嘗試跳轉到 CC Switch",
+      "invalidApp": "不支援的 CC Switch 目標應用",
+      "invalidEndpoint": "介面地址無效或未填寫",
+      "unableToOpen": "無法開啟 CC Switch，請確認已安裝"
+    },
+    "notices": {
+      "claudeDesktop": "需要 CC Switch v4.0.26 或更新版本。使用 Anthropic API 格式。模型名稱以 claude- 開頭或未指定模型時匯入為直連卡片；其他模型名稱匯入為透過 CC Switch 本機路由轉發的模型對應卡片。",
+      "hermes": "CC Switch 會將 Hermes 匯入為 Chat Completions 協定。匯出時，供應商名稱會轉換為只含小寫字母、數字和連字號的有效識別碼；如需 Anthropic Messages、Codex Responses 等其他格式，請在匯入後到 CC Switch 中調整。",
+      "modelRequired": "需要 CC Switch v4.0.26 或更新版本。匯出前請選擇或輸入模型。使用 OpenAI Chat Completions API 格式。",
+      "openclaw": "CC Switch 當前不支援透過外部匯入的方式配置 OpenClaw AI 服務的 API 介面格式；如有需要，請在匯入後到 CC Switch 中手動調整。",
+      "opencode": "CC Switch 當前不支援透過外部匯入的方式配置 OpenCode AI 服務的 API 介面格式；如有需要，請在匯入後到 CC Switch 中手動調整。"
+    },
+    "placeholders": {
+      "endpoint": "https://example.com",
+      "name": "例如 Acme 中轉"
+    },
+    "title": "匯出到 CC Switch"
+  },
+  "cherryStudio": {
+    "messages": {
+      "attemptingRedirect": "正在嘗試跳轉到 Cherry Studio",
+      "unableToOpen": "無法開啟，請確保已安裝 Cherry Studio。"
+    }
+  },
+  "claudeCodeRouter": {
+    "description": "在 Claude Code Router 中建立或更新 Provider（必須填寫模型）。",
+    "descriptions": {
+      "models": "每行一個模型，或用逗號分隔。",
+      "providerApiBaseUrl": "需填寫完整的 /v1/chat/completions 端點。",
+      "restartAfterSave": "部分場景下需要重啟才能使配置生效。"
+    },
+    "fields": {
+      "models": "模型列表",
+      "providerApiBaseUrl": "Provider 介面地址",
+      "providerName": "Provider 名稱",
+      "restartAfterSave": "儲存後重啟"
+    },
+    "messages": {
+      "configMissing": "請先在設定中配置 Claude Code Router 基礎 URL",
+      "importFailed": "匯入到 Claude Code Router 失敗",
+      "importSuccess": "已成功將提供商 {{name}} 匯入到 Claude Code Router",
+      "modelsMissing": "請至少填寫一個模型",
+      "updateSuccess": "已成功更新 Claude Code Router 提供商 {{name}}"
+    },
+    "placeholders": {
+      "modelsPicker": "輸入以新增模型",
+      "providerApiBaseUrl": "https://example.com/v1/chat/completions",
+      "providerName": "例如 我的中轉"
+    },
+    "title": "匯入到 Claude Code Router"
+  },
+  "cursorPlus": {
+    "actions": {
+      "copy": "複製提供者設定",
+      "retry": "重試模型探索"
+    },
+    "description": "使用這個 OpenAI 相容金鑰建立 Cursor++ 提供者，並選擇要包含的模型。",
+    "guidance": {
+      "description": "在 Cursor++ 中開啟「編輯提供者設定」，將複製的物件加入 ~/.ccursor/providers.json 的 providers 陣列。",
+      "title": "手動設定"
+    },
+    "labels": {
+      "baseUrl": "提供者 Base URL",
+      "baseUrlDescription": "預設使用目前帳號的 OpenAI 相容端點；所選原生協定使用不同路徑時可以調整。",
+      "models": "模型",
+      "modelsDescription": "預設選取探索到的模型。你可以搜尋、移除或輸入多個模型 ID。",
+      "protocol": "API 協定",
+      "protocolDescription": "此選項決定 Cursor++ 如何呼叫提供者；模型探索仍使用帳號的 OpenAI 相容端點。",
+      "providerName": "提供者名稱"
+    },
+    "messages": {
+      "copyFailed": "無法複製提供者設定：{{error}}",
+      "copySuccess": "已複製 Cursor++ 提供者設定",
+      "invalidBaseUrl": "請輸入有效的 HTTP 或 HTTPS Base URL。"
+    },
+    "placeholders": {
+      "models": "輸入模型 ID",
+      "searchModels": "搜尋或新增模型"
+    },
+    "protocols": {
+      "anthropic": "Anthropic Messages",
+      "gemini": "Gemini",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "status": {
+      "empty": "未傳回任何模型",
+      "error": "無法載入模型",
+      "loaded_one": "已找到 {{count}} 個模型",
+      "loaded_other": "已找到 {{count}} 個模型",
+      "loading": "正在載入可用模型...",
+      "manualRecovery": "請在下方新增一個或多個模型 ID，或重試模型探索。"
+    },
+    "title": "匯出到 Cursor++",
+    "warning": {
+      "description": "複製的 JSON 包含明文 API 金鑰，請妥善保管。",
+      "title": "敏感設定"
+    }
+  },
+  "kelivo": {
+    "actions": {
+      "copy": "複製行動版匯入碼"
+    },
+    "baseUrlDescription": "匯入碼會原樣包含此位址。",
+    "description": "檢查供應商欄位後，可使用 Kelivo 行動版掃描或複製匯入碼。",
+    "desktopNotice": {
+      "description": "Kelivo 電腦版目前沒有供應商匯入功能，請使用上方欄位手動新增供應商。",
+      "title": "Kelivo 電腦版需要手動設定"
+    },
+    "googleBaseUrlDescription": "Kelivo 的 Google 供應商固定使用 Google 官方 API 位址。",
+    "googleNotice": {
+      "description": "Kelivo 的 Google 供應商不接受自訂 Base URL。切換回其他協定時，先前填寫的位址會保留。",
+      "title": "Google 使用固定 API 位址"
+    },
+    "messages": {
+      "copied": "已複製 Kelivo 行動版匯入碼，請在 Kelivo 行動版的供應商匯入中貼上。",
+      "copyFailed": "無法複製 Kelivo 匯入碼，請檢查剪貼簿權限後重試。",
+      "customGoogleEndpointUnsupported": "Kelivo 匯入碼無法保留自訂 Google API 位址。",
+      "invalidBaseUrl": "Base URL 必須是有效的 HTTP 或 HTTPS 位址。",
+      "missingCredentials": "需要提供者名稱和完整 API 金鑰。",
+      "unsupportedApiType": "此 API 協議暫時無法匯出到 Kelivo。"
+    },
+    "mobileQrCode": {
+      "description": "在 Kelivo 行動版開啟供應商匯入並掃描此 QR Code。",
+      "title": "使用 Kelivo 行動版掃描"
+    },
+    "mobileQrCodeLabel": "Kelivo 行動版供應商匯入 QR Code",
+    "protocolDescription": "Kelivo 匯入碼無法包含 OpenAI Responses 設定。如需使用，請先按 OpenAI Compatible 匯入，再到 Kelivo 中開啟 Responses。",
+    "securityNotice": {
+      "description": "QR Code 和複製的匯入碼都包含 API 金鑰，請勿分享到聊天、Issue、日誌或版本庫。",
+      "title": "行動版匯入內容包含 API 金鑰"
+    },
+    "title": "匯出到 Kelivo 行動版"
+  },
+  "kiloCode": {
+    "actions": {
+      "copyKiloV7Provider": "複製 provider 設定",
+      "copyLegacyApiConfigs": "複製舊版 apiConfigs",
+      "createDefaultToken": "建立預設金鑰",
+      "downloadKiloV7Settings": "下載 Kilo 7.x 設定",
+      "downloadLegacySettings": "下載舊版設定",
+      "removeManualModel": "移除手動模型",
+      "retryModels": "重試取得模型"
+    },
+    "description": "根據選中的站點和金鑰生成 Kilo Code / Roo Code 的 providerProfiles 配置。",
+    "descriptions": {
+      "currentApiConfigName": "在下載的 {{filename}} 中將作為 providerProfiles.currentApiConfigName。",
+      "modelId": "推薦選擇（按金鑰，Kilo Code 實際使用通常需要模型 ID）。預設使用該金鑰上游模型列表的第一個。",
+      "selectedSites": "已選站點：{{sites}}，已選金鑰：{{keys}}。"
+    },
+    "help": {
+      "kiloV7ApiKeyEditorNote": "匯入後，Kilo Code 的 provider 編輯頁可能會將 API 金鑰欄位顯示為空白。這是已知的編輯器限制：匯入的內嵌金鑰與編輯器驗證狀態分開儲存，執行時仍可使用該金鑰。",
+      "kiloV7CatalogInstructions": "每個選取的 API 金鑰都會匯出為一個名稱易讀的 provider，其中包含從介面發現並正規化的全部模型 ID，以及為該 provider 手動輸入並保留的模型 ID。被包含在匯出內容中並不保證每個模型都適用於所有工作流程。請先選取預設 model；匯出多個 provider 時，還需選取預設 provider。",
+      "kiloV7CopyInstructions": "點擊「複製 provider 設定」可複製同時包含 provider 和 model 的頂層可合併片段。請將這兩個欄位合併到設定 JSON 中；複製的片段不是完整的匯入檔案。",
+      "kiloV7DownloadInstructions": "點擊「下載 Kilo 7.x 設定」，然後在 Kilo Code 的設定 → About Kilo Code → Import 中匯入下載的 kilo-settings.json，確認匯入內容後儲存。",
+      "legacyCopyInstructions": "點擊「複製舊版 apiConfigs」，將內容貼到 Roo Code 或 Kilo Code 5.x 設定的 providerProfiles.apiConfigs 中。",
+      "legacyDownloadInstructions": "如需完整設定檔，可點擊「下載舊版設定」取得 kilo-code-settings.json，並透過對應版本的設定匯入功能匯入。",
+      "legacySingleModelInstructions": "舊版 Roo Code 和 Kilo Code 5.x 匯出每個設定只支援一個模型。複製或下載前，請先選取要使用的模型。",
+      "perSiteDescription": "選擇要匯出的站點後將自動載入金鑰，並預設選擇第一個金鑰（每個站點支援多選）。",
+      "perSiteTitle": "按站點匯出",
+      "usageTitle": "使用匯出內容"
+    },
+    "labels": {
+      "currentApiConfigName": "當前配置",
+      "defaultModel": "預設模型",
+      "defaultProvider": "預設供應商",
+      "exportTarget": "匯出目標",
+      "legacyModelId": "模型 ID",
+      "modelId": "模型 ID",
+      "providerProtocol": "API 通訊協定",
+      "selectedSites": "已選擇的站點",
+      "selectedTokens": "已選擇的金鑰"
+    },
+    "messages": {
+      "accountNotFound": "未找到帳號。",
+      "copiedExportConfig": "已將匯出設定複製到剪貼簿",
+      "createTokenFailed": "建立金鑰失敗。",
+      "downloadedSettings": "已下載設定檔案",
+      "downloadFailed": "設定檔案下載失敗",
+      "invalidProfile": "此設定檔的基礎 URL 無效或缺少 API 金鑰。請先更新設定檔再匯出。",
+      "loadingTokens": "正在載入金鑰列表…",
+      "loadModelsFailed": "載入該金鑰的模型列表失敗。",
+      "loadTokensFailed": "載入金鑰失敗。",
+      "modelIdRequiredDescription_other": "請為所有已選擇的金鑰選擇或輸入模型 ID 後再匯出（還缺 {{count}} 個）。",
+      "modelIdRequiredTitle": "需要模型 ID",
+      "modelSearchLimited": "僅顯示前 {{visible}} 個（共 {{count}} 個）模型，請繼續輸入以縮小範圍。",
+      "noModelsDescription": "該金鑰未返回可用模型。Kilo Code 實際使用通常需要模型 ID，請手動輸入。",
+      "noModelsTitle": "無模型",
+      "nothingToExportDescription": "請至少選擇一個可匯出的站點/金鑰後再進行複製/下載。",
+      "nothingToExportTitle": "無可匯出的內容",
+      "noTokensDescription": "該站點將被跳過，直到建立金鑰。",
+      "noTokensTitle": "暫無金鑰",
+      "settingsFileTooLargeMultiple": "此檔案超過 Kilo Code 的匯入大小限制。請選取較少的供應商，或複製設定並手動合併。",
+      "settingsFileTooLargeSingle": "此檔案超過 Kilo Code 的匯入大小限制。請複製設定並手動合併。",
+      "tokenCreated": "金鑰建立成功",
+      "v7ProviderModelsRequired": "請輸入模型 ID、重試取得模型，或取消選取此供應商。"
+    },
+    "placeholders": {
+      "currentApiConfigName": "請選擇當前配置",
+      "modelId": "搜尋或輸入模型 ID",
+      "selectSites": "請選擇站點",
+      "selectTokens": "請選擇金鑰"
+    },
+    "protocols": {
+      "anthropicMessages": "Anthropic Messages",
+      "openAICompatible": "OpenAI Compatible",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "targets": {
+      "kiloV7": "Kilo Code 7.x",
+      "legacy": "Roo Code / Kilo Code 5.x（舊版）"
+    },
+    "title": "匯出 Kilo Code JSON",
+    "warning": {
+      "description": "匯出的 JSON 含有明文 API Key，請妥善儲存，切勿洩露。",
+      "title": "明文 API Key"
+    }
+  },
+  "provider": {
+    "descriptions": {
+      "model": "若可用，會自動從 /v1/models 獲取模型列表供選擇；也可以直接輸入自定義模型名稱。"
+    },
+    "fields": {
+      "app": "目標應用",
+      "homepage": "主頁地址",
+      "name": "供應商名稱",
+      "notes": "備註（可選）"
+    },
+    "messages": {
+      "invalidHomepage": "主頁地址無效或未填寫",
+      "missingCredentials": "缺少必要的帳戶或金鑰資訊"
+    },
+    "modelOptions": {
+      "none": "不設定預設模型"
+    },
+    "placeholders": {
+      "homepage": "https://example.com",
+      "model": "例如 claude-3-opus",
+      "notes": "新增匯入說明"
+    }
+  }
+}

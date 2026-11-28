@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import accountDialog from "~/locales/ru/accountDialog.json"
 import aiApiVerification from "~/locales/ru/aiApiVerification.json"
+import exportTools from "~/locales/ru/exportTools.json"
 import managedSiteChannels from "~/locales/ru/managedSiteChannels.json"
 import ui from "~/locales/ru/ui.json"
 import { createLocaleAssetContents } from "~/locales/runtime-assets"
@@ -49,7 +50,7 @@ describe("Russian locale resources", () => {
     expect(
       aiApiVerification.verifyDialog.intro.probes["text-generation"],
     ).toContain("«OK»")
-    expect(ui.dialog.aiToolbox.placeholders.model).toContain("claude-3-opus")
+    expect(exportTools.provider.placeholders.model).toContain("claude-3-opus")
     expect(ui.modelListInput.description).toContain("moonshotai/kimi-k2:free")
   })
 

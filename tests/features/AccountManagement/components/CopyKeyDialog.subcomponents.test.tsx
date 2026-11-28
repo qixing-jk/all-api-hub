@@ -50,13 +50,15 @@ describe("CopyKeyDialog subcomponents", () => {
       </>,
     )
 
-    expect(screen.getByText("ui:dialog.copyKey.noKeys")).toBeVisible()
+    expect(screen.getByText("keyManagement:copyKeyDialog.noKeys")).toBeVisible()
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.createKey" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.createKey",
+      }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", {
-        name: "ui:dialog.copyKey.createCustomKey",
+        name: "keyManagement:copyKeyDialog.createCustomKey",
       }),
     ).not.toBeInTheDocument()
     expect(
@@ -137,7 +139,7 @@ describe("CopyKeyDialog subcomponents", () => {
     )
 
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.getByRole("button", { name: "keyManagement:copyKeyDialog.copy" }),
     ).toBeVisible()
     expect(
       screen.queryByRole("button", { name: "common:actions.export" }),
@@ -154,7 +156,9 @@ describe("CopyKeyDialog subcomponents", () => {
     )
 
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "common:actions.export" }),

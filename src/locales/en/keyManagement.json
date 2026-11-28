@@ -181,6 +181,31 @@
     "helpLabel": "About batch selection",
     "unavailableReason": "This key does not support batch actions."
   },
+  "copyKeyDialog": {
+    "copied": "Copied",
+    "copy": "Copy",
+    "copyFailedManual": "Copy failed, please copy manually",
+    "createCustomKey": "Create custom key",
+    "createFailed": "Failed to create key: {{error}}",
+    "createKey": "Create default key",
+    "createNotSupported": "This account does not support creating keys from this dialog.",
+    "createSuccess": "Key created",
+    "creatingKey": "Creating default key...",
+    "defaultGroup": "Default Group",
+    "disabled": "Disabled",
+    "enabled": "Enabled",
+    "getFailed": "Failed to get",
+    "keyCopied": "Key copied to clipboard",
+    "loadFailed": "Failed to load key list: {{error}}",
+    "loading": "Loading key list...",
+    "managementConfigurationRequired": "Loading and managing the site’s key list requires a management token. Saved API keys can still be used independently.",
+    "noKeyFoundAfterCreate": "No key was found after creating one. Please try again.",
+    "noKeys": "No key data yet",
+    "noKeysDescription": "Create a default key quickly, or create a custom key with advanced settings.",
+    "title": "Key List",
+    "totalKeys_one": "Total {{count}} key",
+    "totalKeys_other": "Total {{count}} keys"
+  },
   "createdKey": {
     "subtitle": "{{name}} has been created. You can copy it now or reveal it again later.",
     "title": "Key created"

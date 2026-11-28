@@ -435,7 +435,7 @@ describe("Requesty credential reuse notice", () => {
   it("tells the user when a stored manage key was reused instead of creating one", async () => {
     onboardRequestyAccount.mockResolvedValueOnce({
       success: true,
-      message: "accountDialog:form.requestyReusedManageKey",
+      message: "accountDialog:form.credentials.requesty.reusedManageKey",
       data: {
         siteType: "requesty",
         accessToken: "stored-manage-key",
@@ -445,7 +445,7 @@ describe("Requesty credential reuse notice", () => {
     const { run } = setup()
     await act(run)
     expect(notifyInfo).toHaveBeenCalledExactlyOnceWith(
-      "accountDialog:form.requestyReusedManageKey",
+      "accountDialog:form.credentials.requesty.reusedManageKey",
     )
   })
 

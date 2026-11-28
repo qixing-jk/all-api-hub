@@ -18,9 +18,8 @@ describe("claudeCodeRouterService", () => {
   })
 
   it("returns config-missing when the router base URL is blank", async () => {
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     await expect(
       importToClaudeCodeRouter({
@@ -30,15 +29,14 @@ describe("claudeCodeRouterService", () => {
     ).resolves.toMatchObject({
       success: false,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.configMissing",
+        "exportTools:claudeCodeRouter.messages.configMissing",
       ),
     })
   })
 
   it("returns models-missing when the provider model list is empty after trimming", async () => {
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     await expect(
       importToClaudeCodeRouter({
@@ -48,7 +46,7 @@ describe("claudeCodeRouterService", () => {
     ).resolves.toMatchObject({
       success: false,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.modelsMissing",
+        "exportTools:claudeCodeRouter.messages.modelsMissing",
       ),
     })
   })
@@ -90,9 +88,8 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     const result = await importToClaudeCodeRouter({
       ...baseOptions,
@@ -102,7 +99,7 @@ describe("claudeCodeRouterService", () => {
     expect(result).toMatchObject({
       success: true,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.updateSuccess",
+        "exportTools:claudeCodeRouter.messages.updateSuccess",
       ),
     })
 
@@ -152,16 +149,15 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     const result = await importToClaudeCodeRouter(baseOptions)
 
     expect(result).toMatchObject({
       success: true,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.importSuccess",
+        "exportTools:claudeCodeRouter.messages.importSuccess",
       ),
     })
 
@@ -201,9 +197,8 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     const result = await importToClaudeCodeRouter({
       ...baseOptions,
@@ -213,7 +208,7 @@ describe("claudeCodeRouterService", () => {
     expect(result).toMatchObject({
       success: true,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.importSuccess",
+        "exportTools:claudeCodeRouter.messages.importSuccess",
       ),
     })
 
@@ -272,16 +267,15 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     const result = await importToClaudeCodeRouter(baseOptions)
 
     expect(result).toMatchObject({
       success: true,
       message: expect.stringContaining(
-        "messages:claudeCodeRouter.importSuccess",
+        "exportTools:claudeCodeRouter.messages.importSuccess",
       ),
     })
 
@@ -314,9 +308,8 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     await expect(importToClaudeCodeRouter(baseOptions)).resolves.toMatchObject({
       success: false,
@@ -345,9 +338,8 @@ describe("claudeCodeRouterService", () => {
 
     vi.stubGlobal("fetch", fetchMock as any)
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     await expect(
       importToClaudeCodeRouter({
@@ -370,9 +362,8 @@ describe("claudeCodeRouterService", () => {
         ) as any,
     )
 
-    const { importToClaudeCodeRouter } = await import(
-      "~/services/integrations/claudeCodeRouterService"
-    )
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
 
     await expect(importToClaudeCodeRouter(baseOptions)).resolves.toMatchObject({
       success: false,

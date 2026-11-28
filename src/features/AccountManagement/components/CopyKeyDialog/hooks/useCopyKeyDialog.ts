@@ -66,8 +66,7 @@ const copyKeyAnalyticsContext = {
 }
 
 type PostCreateFailure =
-  | { kind: "unsupported" | "empty" }
-  | { kind: "failed"; message: string }
+  { kind: "unsupported" | "empty" } | { kind: "failed"; message: string }
 
 /** Resolves persistent create feedback in the current UI language. */
 function presentPostCreateFailure(
@@ -77,12 +76,12 @@ function presentPostCreateFailure(
   if (!failure) return null
   switch (failure.kind) {
     case "unsupported":
-      return t("ui:dialog.copyKey.createNotSupported")
+      return t("keyManagement:copyKeyDialog.createNotSupported")
     case "empty":
-      return t("ui:dialog.copyKey.noKeyFoundAfterCreate")
+      return t("keyManagement:copyKeyDialog.noKeyFoundAfterCreate")
     case "failed":
-      return t("ui:dialog.copyKey.createFailed", {
-        error: failure.message || t("ui:dialog.copyKey.getFailed"),
+      return t("keyManagement:copyKeyDialog.createFailed", {
+        error: failure.message || t("keyManagement:copyKeyDialog.getFailed"),
       })
   }
 }
@@ -97,7 +96,7 @@ export function useCopyKeyDialog(
   isOpen: boolean,
   account: DisplaySiteData | null,
 ) {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("keyManagement")
   const sourceKey = JSON.stringify([
     isOpen,
     account?.id,
@@ -317,7 +316,7 @@ export function useCopyKeyDialog(
         await navigator.clipboard.writeText(resolvedRuntimeKey.secret)
         if (sourceRef.current !== sourceKey) return
         setCopiedRuntimeKeyId(runtimeKey.id)
-        toast.success(t("ui:dialog.copyKey.keyCopied"))
+        toast.success(t("keyManagement:copyKeyDialog.keyCopied"))
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
 
         clearCopiedRuntimeKeyResetTimeout()
@@ -329,7 +328,10 @@ export function useCopyKeyDialog(
         if (sourceRef.current !== sourceKey) return
         logger.error("Failed to copy key to clipboard", { error })
         toast.error(
-          getErrorMessage(error, t("ui:dialog.copyKey.copyFailedManual")),
+          getErrorMessage(
+            error,
+            t("keyManagement:copyKeyDialog.copyFailedManual"),
+          ),
         )
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
@@ -365,7 +367,7 @@ export function useCopyKeyDialog(
         setPostCreateError({ kind: "empty" })
         return
       }
-      toast.success(t("ui:dialog.copyKey.createSuccess"))
+      toast.success(t("keyManagement:copyKeyDialog.createSuccess"))
     },
     [account, copyKey, fetchKeyInventory, sourceKey, t],
   )
@@ -390,8 +392,8 @@ export function useCopyKeyDialog(
     managementConfigurationRequired,
     error:
       loadError !== null
-        ? t("ui:dialog.copyKey.loadFailed", {
-            error: loadError || t("ui:dialog.copyKey.getFailed"),
+        ? t("keyManagement:copyKeyDialog.loadFailed", {
+            error: loadError || t("keyManagement:copyKeyDialog.getFailed"),
           })
         : null,
     postCreateError: presentPostCreateFailure(postCreateFailure, t),

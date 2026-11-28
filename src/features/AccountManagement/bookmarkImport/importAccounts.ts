@@ -73,7 +73,7 @@ function createFailureRow(
     url: candidate.url,
     status: "failed",
     failureCategory,
-    safeMessageKey: `ui:dialog.bookmarkAccountImport.failures.${failureCategory}`,
+    safeMessageKey: `account:bookmarkImport.failures.${failureCategory}`,
     ...(isAccountSiteType(hints?.siteType) ? { siteType: hints.siteType } : {}),
     ...(Object.values(AuthTypeEnum).includes(hints?.authType as AuthTypeEnum)
       ? { authType: hints?.authType as AuthTypeEnum }

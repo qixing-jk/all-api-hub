@@ -71,7 +71,7 @@ describe("channel rule editor dismissal", () => {
     await user.click(toggle)
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 

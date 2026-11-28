@@ -22,7 +22,7 @@ export function formatDedupeGroupIdentityLabel(
   t: TFunction,
 ): string {
   if (key.reason === ACCOUNT_DEDUPE_REASONS.SameCredential) {
-    return `${key.siteType} · ${t("ui:dialog.dedupeAccounts.sameCredential")}`
+    return `${key.siteType} · ${t("account:dedupe.sameCredential")}`
   }
-  return t("ui:dialog.dedupeAccounts.userId", { userId: key.userId })
+  return t("account:dedupe.userId", { userId: key.userId })
 }

@@ -62,7 +62,9 @@ describe("CopyKeyDialog inventory", () => {
       screen.getByText("keyManagement:keyDetails.createResponseOnlySecret"),
     ).toBeVisible()
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "common:actions.export" }),
@@ -98,7 +100,9 @@ describe("CopyKeyDialog inventory", () => {
       screen.getByText("keyManagement:keyDetails.createResponseOnlySecret"),
     ).toBeVisible()
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     ).not.toBeInTheDocument()
   })
 
@@ -122,7 +126,9 @@ describe("CopyKeyDialog inventory", () => {
     ).toBeVisible()
     expect(fetchAccountTokensMock).not.toHaveBeenCalled()
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "common:actions.export" }),
@@ -193,18 +199,20 @@ describe("CopyKeyDialog inventory", () => {
       />,
     )
 
-    expect(await screen.findByText("ui:dialog.copyKey.noKeys")).toBeVisible()
+    expect(
+      await screen.findByText("keyManagement:copyKeyDialog.noKeys"),
+    ).toBeVisible()
     expect(
       screen.getByRole("button", { name: "account:actions.keyManagement" }),
     ).toBeEnabled()
     expect(
       screen.getByRole("button", {
-        name: "ui:dialog.copyKey.createKey",
+        name: "keyManagement:copyKeyDialog.createKey",
       }),
     ).toBeEnabled()
     expect(
       screen.getByRole("button", {
-        name: "ui:dialog.copyKey.createCustomKey",
+        name: "keyManagement:copyKeyDialog.createCustomKey",
       }),
     ).toBeEnabled()
   })
@@ -224,7 +232,7 @@ describe("CopyKeyDialog inventory", () => {
     )
 
     expect(
-      await screen.findByText("ui:dialog.copyKey.loadFailed"),
+      await screen.findByText("keyManagement:copyKeyDialog.loadFailed"),
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", { name: "common:actions.retry" }),
@@ -240,7 +248,7 @@ describe("CopyKeyDialog inventory", () => {
     render(<CopyKeyDialog isOpen={true} onClose={() => {}} account={ACCOUNT} />)
 
     expect(
-      await screen.findByText("ui:dialog.copyKey.loadFailed"),
+      await screen.findByText("keyManagement:copyKeyDialog.loadFailed"),
     ).toBeInTheDocument()
   })
 
@@ -250,7 +258,7 @@ describe("CopyKeyDialog inventory", () => {
     render(<CopyKeyDialog isOpen={true} onClose={() => {}} account={ACCOUNT} />)
 
     expect(
-      await screen.findByText("ui:dialog.copyKey.loadFailed"),
+      await screen.findByText("keyManagement:copyKeyDialog.loadFailed"),
     ).toBeInTheDocument()
     expect(screen.queryByText("invalid_token_payload")).not.toBeInTheDocument()
     expect(screen.queryByText("default")).not.toBeInTheDocument()
@@ -275,7 +283,7 @@ describe("CopyKeyDialog inventory", () => {
 
     expect(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.createKey",
+        name: "keyManagement:copyKeyDialog.createKey",
       }),
     ).toBeDisabled()
     expect(screen.queryByText("default")).not.toBeInTheDocument()
@@ -290,7 +298,7 @@ describe("CopyKeyDialog inventory", () => {
       <CopyKeyDialog isOpen={true} onClose={() => {}} account={ACCOUNT} />,
     )
 
-    await screen.findByText("ui:dialog.copyKey.loading")
+    await screen.findByText("keyManagement:copyKeyDialog.loading")
 
     rerender(
       <CopyKeyDialog
@@ -302,7 +310,7 @@ describe("CopyKeyDialog inventory", () => {
 
     expect(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.createKey",
+        name: "keyManagement:copyKeyDialog.createKey",
       }),
     ).toBeDisabled()
 
@@ -323,7 +331,7 @@ describe("CopyKeyDialog inventory", () => {
       <CopyKeyDialog isOpen={true} onClose={() => {}} account={ACCOUNT} />,
     )
 
-    await screen.findByText("ui:dialog.copyKey.loading")
+    await screen.findByText("keyManagement:copyKeyDialog.loading")
     rerender(
       <CopyKeyDialog isOpen={false} onClose={() => {}} account={ACCOUNT} />,
     )
@@ -334,7 +342,7 @@ describe("CopyKeyDialog inventory", () => {
     })
 
     expect(
-      screen.queryByText("ui:dialog.copyKey.loadFailed"),
+      screen.queryByText("keyManagement:copyKeyDialog.loadFailed"),
     ).not.toBeInTheDocument()
   })
 
@@ -383,7 +391,9 @@ describe("CopyKeyDialog inventory", () => {
       screen.queryByText("keyManagement:financial.used"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.queryByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByText("keyManagement:financial.remaining"),
@@ -413,7 +423,7 @@ describe("CopyKeyDialog inventory", () => {
     ).toBeVisible()
     expect(within(budget).getByText("2,000,000 quota")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.getByRole("button", { name: "keyManagement:copyKeyDialog.copy" }),
     ).toBeVisible()
 
     await user.click(detailsButton)

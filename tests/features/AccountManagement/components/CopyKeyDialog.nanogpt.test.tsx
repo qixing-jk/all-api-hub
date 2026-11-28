@@ -37,7 +37,9 @@ it("discloses a service read failure alongside available native keys", async () 
   expect(
     await screen.findByText(OPENROUTER_KEY_FACTS.displayName),
   ).toBeVisible()
-  expect(screen.getByText("ui:dialog.copyKey.loadFailed")).toBeVisible()
+  expect(
+    screen.getByText("keyManagement:copyKeyDialog.loadFailed"),
+  ).toBeVisible()
 })
 
 it("keeps the saved NanoGPT inference key usable without a management token", async () => {
@@ -62,7 +64,9 @@ it("keeps the saved NanoGPT inference key usable without a management token", as
   )
   expect(await screen.findByText("NanoGPT saved key")).toBeVisible()
   expect(
-    screen.getByText("ui:dialog.copyKey.managementConfigurationRequired"),
+    screen.getByText(
+      "keyManagement:copyKeyDialog.managementConfigurationRequired",
+    ),
   ).toBeVisible()
   expect(
     screen.queryByText("keyManagement:keyDetails.createResponseOnlySecret"),
@@ -73,11 +77,15 @@ it("keeps the saved NanoGPT inference key usable without a management token", as
   try {
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: "ui:dialog.copyKey.copy" }),
+        screen.getByRole("button", {
+          name: "keyManagement:copyKeyDialog.copy",
+        }),
       )
     })
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.copied" }),
+      screen.getByRole("button", {
+        name: "keyManagement:copyKeyDialog.copied",
+      }),
     ).toBeVisible()
     expect(
       screen.getByRole("button", { name: "common:actions.export" }),
@@ -104,10 +112,12 @@ it("does not claim an empty site inventory when management configuration is miss
   )
   expect(
     await screen.findByText(
-      "ui:dialog.copyKey.managementConfigurationRequired",
+      "keyManagement:copyKeyDialog.managementConfigurationRequired",
     ),
   ).toBeVisible()
-  expect(screen.queryByText("ui:dialog.copyKey.noKeys")).not.toBeInTheDocument()
+  expect(
+    screen.queryByText("keyManagement:copyKeyDialog.noKeys"),
+  ).not.toBeInTheDocument()
 })
 
 it("shows a failed inference read when management configuration is also missing", async () => {
@@ -124,5 +134,7 @@ it("shows a failed inference read when management configuration is also missing"
       account={{ ...ACCOUNT, siteType: SITE_TYPES.NANOGPT }}
     />,
   )
-  expect(await screen.findByText("ui:dialog.copyKey.loadFailed")).toBeVisible()
+  expect(
+    await screen.findByText("keyManagement:copyKeyDialog.loadFailed"),
+  ).toBeVisible()
 })

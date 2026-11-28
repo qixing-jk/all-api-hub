@@ -261,7 +261,7 @@ describe("ChannelFilterDialog", () => {
     await user.click(toggle)
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
     expect(mockedSaveChannelFilters).toHaveBeenCalledWith(
@@ -288,7 +288,7 @@ describe("ChannelFilterDialog", () => {
     await user.click(toggle)
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
     expect(toggle).toBeDisabled()
@@ -303,7 +303,7 @@ describe("ChannelFilterDialog", () => {
     expect(toggle).toBeEnabled()
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
     expect(mockedSaveChannelFilters).toHaveBeenLastCalledWith(
@@ -360,7 +360,7 @@ describe("ChannelFilterDialog", () => {
     await user.click(toggle)
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
     const nextChannel = {
@@ -396,7 +396,7 @@ describe("ChannelFilterDialog", () => {
     expect(toggle).toBeChecked()
     await user.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
     await waitFor(() =>
@@ -448,7 +448,7 @@ describe("ChannelFilterDialog", () => {
     )
     expect(
       await screen.findByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     ).toBeDisabled()
     expect(screen.getByRole("switch")).toBeDisabled()
@@ -560,7 +560,7 @@ describe("ChannelFilterDialog", () => {
     })
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -594,7 +594,7 @@ describe("ChannelFilterDialog", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.loadFailed",
+        "managedSiteChannels:modelRules.messages.loadFailed",
       )
     })
 
@@ -614,7 +614,7 @@ describe("ChannelFilterDialog", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.loadFailed",
+        "managedSiteChannels:modelRules.messages.loadFailed",
       )
     })
     expect(mockedFetchChannelFilterSettings).not.toHaveBeenCalled()
@@ -640,13 +640,13 @@ describe("ChannelFilterDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "enable-regex" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationRegex",
+        "managedSiteChannels:modelRules.messages.validationRegex",
       )
     })
 
@@ -663,7 +663,7 @@ describe("ChannelFilterDialog", () => {
     )
 
     const saveButton = await screen.findByRole("button", {
-      name: "managedSiteChannels:filters.actions.save",
+      name: "managedSiteChannels:modelRules.actions.save",
     })
 
     expect(saveButton).not.toHaveAttribute("data-analytics-action")
@@ -702,7 +702,7 @@ describe("ChannelFilterDialog", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -728,7 +728,7 @@ describe("ChannelFilterDialog", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
     expect(mockStartProductAnalyticsAction).toHaveBeenCalledWith({
       featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ManagedSiteChannels,
@@ -771,7 +771,7 @@ describe("ChannelFilterDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "set-first-name" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -790,7 +790,7 @@ describe("ChannelFilterDialog", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -816,13 +816,13 @@ describe("ChannelFilterDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "add-probe-filter" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationName",
+        "managedSiteChannels:modelRules.messages.validationName",
       )
     })
 
@@ -879,13 +879,13 @@ describe("ChannelFilterDialog", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.saveFailed",
+        "managedSiteChannels:modelRules.messages.saveFailed",
       )
     })
 
@@ -948,7 +948,7 @@ describe("ChannelFilterDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "move-first-down" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -972,7 +972,7 @@ describe("ChannelFilterDialog", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -998,7 +998,7 @@ describe("ChannelFilterDialog", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 

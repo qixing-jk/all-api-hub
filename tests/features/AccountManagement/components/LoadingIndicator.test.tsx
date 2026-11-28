@@ -9,7 +9,7 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string) => `ui:${key}`,
+      t: (key: string) => key,
     }),
   }
 })
@@ -19,7 +19,7 @@ describe("LoadingIndicator", () => {
     render(<LoadingIndicator />)
 
     const loadingStatus = screen.getByRole("status", {
-      name: "ui:dialog.copyKey.loading",
+      name: "keyManagement:copyKeyDialog.loading",
     })
 
     expect(loadingStatus).toHaveClass("text-[var(--spinner-default-color)]")
@@ -27,6 +27,8 @@ describe("LoadingIndicator", () => {
       "border-purple-300",
       "border-t-purple-600",
     )
-    expect(screen.getByText("ui:dialog.copyKey.loading")).toBeVisible()
+    expect(
+      screen.getByText("keyManagement:copyKeyDialog.loading"),
+    ).toBeVisible()
   })
 })

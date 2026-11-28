@@ -59,7 +59,7 @@ export function KeyInventoryList({
   onOpenAddTokenDialog,
   supportsApiTokenCreation = false,
 }: KeyInventoryListProps) {
-  const { t } = useTranslation(["ui", "keyManagement"])
+  const { t } = useTranslation("keyManagement")
   const isOpeningEditor = openingEditorAction !== null
 
   if (
@@ -71,11 +71,11 @@ export function KeyInventoryList({
           ...(onCreateDefaultKey
             ? [
                 {
-                  label: t("dialog.copyKey.createKey"),
+                  label: t("keyManagement:copyKeyDialog.createKey"),
                   loadingLabel:
                     openingEditorAction === "default"
                       ? t("keyManagement:native.editor.opening.loading")
-                      : t("ui:dialog.copyKey.creatingKey"),
+                      : t("keyManagement:copyKeyDialog.creatingKey"),
                   onClick: onCreateDefaultKey,
                   icon: <Plus className="h-4 w-4" />,
                   disabled:
@@ -87,7 +87,7 @@ export function KeyInventoryList({
           ...(onOpenAddTokenDialog
             ? [
                 {
-                  label: t("dialog.copyKey.createCustomKey"),
+                  label: t("keyManagement:copyKeyDialog.createCustomKey"),
                   loadingLabel: t(
                     "keyManagement:native.editor.opening.loading",
                   ),
@@ -111,8 +111,8 @@ export function KeyInventoryList({
         <EmptyState
           className="py-density-6"
           icon={<KeyRound className="h-12 w-12" />}
-          title={t("dialog.copyKey.noKeys")}
-          description={t("dialog.copyKey.noKeysDescription")}
+          title={t("keyManagement:copyKeyDialog.noKeys")}
+          description={t("keyManagement:copyKeyDialog.noKeysDescription")}
           actions={actions}
         />
       </div>

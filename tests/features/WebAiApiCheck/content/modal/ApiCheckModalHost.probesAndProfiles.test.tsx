@@ -1824,14 +1824,12 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Created",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -1842,7 +1840,7 @@ describe("ApiCheckModalHost", () => {
     })
     expect(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     ).toBeInTheDocument()
   })
@@ -1873,14 +1871,12 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Created",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -1903,18 +1899,13 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Work",
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
     const renameInput = (await screen.findAllByDisplayValue("Work")).find(
       (input) =>
-        input.getAttribute("placeholder") !==
-        "accountDialog:form.tagsSearchPlaceholder",
+        input.getAttribute("placeholder") !== "ui:tagPicker.searchPlaceholder",
     ) as HTMLInputElement
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")
@@ -1962,9 +1953,7 @@ describe("ApiCheckModalHost", () => {
         name: "webAiApiCheck:modal.placeholders.tags",
       }),
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
     const renameInput = await screen.findByDisplayValue("Work")
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")

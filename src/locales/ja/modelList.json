@@ -1,15 +1,17 @@
 {
-  "accountGroupFilterAllIncluded": "このアカウントの全グループを対象にする",
-  "accountGroupFilterClearAll": "すべて解除",
-  "accountGroupFilterDescription": "価格比較から、各アカウント固有のグループを除外できます。初期状態では各アカウントの利用可能グループをすべて含みます。",
-  "accountGroupFilterNoGroups": "現在、絞り込めるアカウントグループはありません。",
-  "accountGroupFilterNoGroupsIncluded": "このアカウントで対象のグループがありません",
-  "accountGroupFilterResetAll": "すべてリセット",
-  "accountGroupFilterSelectAll": "すべて選択",
-  "accountGroupFilterSelectedSummary": "{{selected}} / {{total}} を選択",
-  "accountGroupFilterTitle": "アカウントグループ絞り込み",
-  "accountGroupFilterTrigger": "アカウントグループを絞り込む",
-  "accountGroupFilterTriggerCount_other": "{{count}} 件のアカウントを絞り込み中",
+  "accountGroupFilter": {
+    "allIncluded": "このアカウントの全グループを対象にする",
+    "clearAll": "すべて解除",
+    "description": "価格比較から、各アカウント固有のグループを除外できます。初期状態では各アカウントの利用可能グループをすべて含みます。",
+    "noGroups": "現在、絞り込めるアカウントグループはありません。",
+    "noGroupsIncluded": "このアカウントで対象のグループがありません",
+    "resetAll": "すべてリセット",
+    "selectAll": "すべて選択",
+    "selectedSummary": "{{selected}} / {{total}} を選択",
+    "title": "アカウントグループ絞り込み",
+    "trigger": "アカウントグループを絞り込む",
+    "triggerCount_other": "{{count}} 件のアカウントを絞り込み中"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "モデル一覧が対応していない形式で返されました。",

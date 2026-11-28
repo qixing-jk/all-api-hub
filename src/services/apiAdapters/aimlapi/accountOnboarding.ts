@@ -180,7 +180,7 @@ function createAimlApiOnboardingSession(
             : params.existingAccount?.accessToken.trim()
               ? aimlApiAccountPersistence.getValidationFailureMessage(error)
               : acquisitionAttempted
-                ? t("accountDialog:form.autoCreateAccessTokenUnconfirmed")
+                ? t("accountDialog:form.credentials.creation.unconfirmed")
                 : t("messages:aimlapi.managementKeyRequired")
       return {
         kind: "detected",

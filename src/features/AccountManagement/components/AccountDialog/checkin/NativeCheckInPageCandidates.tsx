@@ -25,7 +25,7 @@ export function NativeCheckInPageCandidates({
   return (
     <ul
       className="divide-y divide-border-subtle"
-      aria-label={t("form.findCheckInPageCandidates")}
+      aria-label={t("accountDialog:form.checkIn.discovery.candidates")}
     >
       {candidates.map((candidate, index) => {
         const pathId = `${candidateId}-${index}`
@@ -51,10 +51,12 @@ export function NativeCheckInPageCandidates({
                   {sources
                     .map((source) =>
                       source === NATIVE_CHECK_IN_PAGE_SOURCES.Navigation
-                        ? t("form.checkInPageNavigationEvidence")
+                        ? t(
+                            "accountDialog:form.checkIn.page.navigationEvidence",
+                          )
                         : source === NATIVE_CHECK_IN_PAGE_SOURCES.Script
-                          ? t("form.checkInPageScriptEvidence")
-                          : t("form.checkInPageAreaEvidence"),
+                          ? t("accountDialog:form.checkIn.page.scriptEvidence")
+                          : t("accountDialog:form.checkIn.page.areaEvidence"),
                     )
                     .join(" · ")}
                 </p>
@@ -76,10 +78,10 @@ export function NativeCheckInPageCandidates({
               }
             >
               {candidate.state === NATIVE_CHECK_IN_PAGE_STATES.Actionable
-                ? t("form.checkInPageActionable")
+                ? t("accountDialog:form.checkIn.page.actionable")
                 : candidate.state === NATIVE_CHECK_IN_PAGE_STATES.Area
-                  ? t("form.checkInPageArea")
-                  : t("form.checkInPageUnverified")}
+                  ? t("accountDialog:form.checkIn.page.area")
+                  : t("accountDialog:form.checkIn.page.unverified")}
             </InlineMessage>
             <div className="flex flex-wrap items-center justify-end gap-density-2">
               <Button
@@ -90,7 +92,7 @@ export function NativeCheckInPageCandidates({
                 leftIcon={<WorkflowTransitionIcon className="size-3" />}
                 onClick={() => onOpen(candidate.path)}
               >
-                {t("form.checkInPageOpen")}
+                {t("accountDialog:form.checkIn.page.open")}
               </Button>
               <Button
                 type="button"
@@ -99,7 +101,7 @@ export function NativeCheckInPageCandidates({
                 aria-describedby={pathId}
                 onClick={() => onUse(candidate.path)}
               >
-                {t("form.checkInPageUse")}
+                {t("accountDialog:form.checkIn.page.use")}
               </Button>
             </div>
           </li>

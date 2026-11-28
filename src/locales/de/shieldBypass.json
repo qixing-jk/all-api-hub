@@ -141,6 +141,19 @@
     "turnstilePageBody": "Die Website wartet auf eine menschliche Verifizierung. Öffnen Sie das Verifizierungsfenster und lösen Sie das Captcha. Die Erweiterung prüft danach das Ergebnis.",
     "verificationEnded": "Diese Verifizierung ist beendet. Keine weitere Aktion erforderlich."
   },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "Niemals erinnern",
+      "notNow": "Nicht jetzt",
+      "openSettings": "Einstellungen öffnen"
+    },
+    "descriptionDisabledTempWindowOnly": "Automatische Aktualisierung für {{accountName}} hat eine Website-Verifizierung festgestellt, aber automatische Aufgaben können derzeit keine temporären Seiten öffnen. Aktivieren Sie dies unter „Einstellungen“ > „Datenaktualisierung“.",
+    "descriptionDisabledWithCookieInterceptor": "Automatische Aktualisierung für {{accountName}} hat eine Website-Verifizierung festgestellt, aber automatische Aufgaben können derzeit keine temporären Seiten öffnen. Aktivieren Sie dies unter „Einstellungen“ > „Datenaktualisierung“.",
+    "descriptionPermissionTempWindowOnly": "Die automatische Aktualisierung für {{accountName}} muss eine temporäre Seite zur Website-Verifizierung öffnen. Erteilen Sie die erforderliche Berechtigung unter Einstellungen > Berechtigungen.",
+    "descriptionPermissionWithCookieInterceptor": "Die automatische Aktualisierung für {{accountName}} erfordert die Berechtigungen „Cookies“, „Webanfrage“ und „Blockierung von Webanfragen“ zur Website-Verifizierung. Gewähren Sie sie unter Einstellungen > Berechtigungen.",
+    "titleTempWindowOnly": "Automatische Aktualisierung erfordert Website-Überprüfung",
+    "titleWithCookieInterceptor": "Automatische Aktualisierung erfordert Website-Überprüfung"
+  },
   "titlePrefix": "All API Hub · Schutzumgehung",
   "toast": {
     "actions": {

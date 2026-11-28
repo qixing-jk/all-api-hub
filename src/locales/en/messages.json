@@ -26,14 +26,6 @@
     "managementKeyRequired": "AI/ML API needs a management key. Create one under \"Management keys\" and paste it here.",
     "networkFallback": "Could not reach AI/ML API. Check the network and retry."
   },
-  "aiToolbox": {
-    "attemptingRedirect": "Attempting to redirect to AI Toolbox",
-    "invalidApp": "Unsupported AI Toolbox target app",
-    "invalidBaseUrl": "Invalid or missing API base URL",
-    "invalidHomepage": "Invalid or missing homepage URL",
-    "missingCredentials": "Missing required account or key information",
-    "unableToOpen": "Unable to open AI Toolbox, please ensure it is installed"
-  },
   "autodetect": {
     "currentTabNeedsReload": "The extension cannot connect to this page's detection script. Reload the page and retry auto-detect. If it still fails, check that the extension has access to this site.",
     "failed": "Auto-detection failed: {{error}}",
@@ -59,29 +51,9 @@
     "windowCreationUnavailable": "This flow needs the browser to open a temporary window, but window creation is unavailable. Allow extension-created windows or retry in a browser that supports them.",
     "windowNotFound": "Window or tab not found"
   },
-  "ccswitch": {
-    "attemptingRedirect": "Attempting to redirect to CC Switch",
-    "invalidApp": "Unsupported CC Switch target app",
-    "invalidEndpoint": "Invalid or missing API endpoint",
-    "invalidHomepage": "Invalid or missing homepage URL",
-    "missingCredentials": "Missing required account or key information",
-    "unableToOpen": "Unable to open CC Switch, please ensure it is installed"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Attempting to redirect to Cherry Studio",
-    "missingCredentials": "Missing required account or key information",
-    "unableToOpen": "Unable to open, please ensure Cherry Studio is installed"
-  },
   "claudecodehub": {
     "configMissing": "Please configure Claude Code Hub address and admin token in basic settings first",
     "noChannelsToSync": "No providers to sync"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "Please configure Claude Code Router base URL in settings first",
-    "importFailed": "Failed to import provider to Claude Code Router",
-    "importSuccess": "Successfully imported provider {{name}} to Claude Code Router",
-    "modelsMissing": "Please provide at least one model",
-    "updateSuccess": "Successfully updated Claude Code Router provider {{name}}"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI rejected the request. Check whether the management key has been entered incorrectly too many times or whether access is restricted on the server.",
@@ -142,14 +114,6 @@
   "grsai": {
     "openApiTokenRejected": "This is the Token shown on the Grsai user-info page. It is meant for the platform's open APIs, and the console does not accept it. Use Auto-detect to read the signed-in console session, or paste the console session token instead.",
     "sessionExpired": "The saved Grsai console session has expired (a console session lasts about 30 days). Sign in to the Grsai console again, then add the account with Auto-detect."
-  },
-  "kelivo": {
-    "copied": "Kelivo mobile import code copied. Paste it in Kelivo mobile's provider import.",
-    "copyFailed": "Unable to copy the Kelivo import code. Check clipboard permission and try again.",
-    "customGoogleEndpointUnsupported": "Kelivo import codes cannot preserve custom Google API addresses.",
-    "invalidBaseUrl": "The Base URL must be a valid HTTP or HTTPS address.",
-    "missingCredentials": "A provider name and complete API key are required.",
-    "unsupportedApiType": "This API protocol cannot be exported to Kelivo."
   },
   "magpie": {
     "configMissing": "Configure the Magpie Web address and Web management key in settings first."

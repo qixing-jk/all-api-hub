@@ -1,0 +1,309 @@
+{
+  "aiToolbox": {
+    "appOptions": {
+      "claude": "Claude Code",
+      "claudedesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini CLI",
+      "grok": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "Nhập cấu hình trang web hiện tại vào AI Toolbox bằng một cú nhấp chuột thông qua liên kết sâu",
+    "descriptions": {
+      "apiFormat": "AI Toolbox sẽ tái tạo nhà cung cấp cho ứng dụng đích. Chỉ chọn giao thức khi nhà cung cấp này không dùng giao thức mặc định của ứng dụng."
+    },
+    "fields": {
+      "apiFormat": "Giao thức API",
+      "baseUrl": "Địa chỉ cơ sở API",
+      "model": "Mô hình mặc định (tùy chọn)"
+    },
+    "formatOptions": {
+      "anthropicMessages": "Anthropic Messages",
+      "automatic": "Tự động (mặc định của ứng dụng)",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "messages": {
+      "attemptingRedirect": "Đang thử chuyển hướng đến AI Toolbox",
+      "invalidApp": "Ứng dụng mục tiêu AI Toolbox không được hỗ trợ",
+      "invalidBaseUrl": "URL cơ sở API không hợp lệ hoặc chưa được điền",
+      "unableToOpen": "Không thể mở AI Toolbox, vui lòng đảm bảo đã cài đặt"
+    },
+    "placeholders": {
+      "baseUrl": "https://example.com",
+      "name": "Ví dụ Acme Relay"
+    },
+    "title": "Xuất sang AI Toolbox"
+  },
+  "ccswitch": {
+    "appOptions": {
+      "agy": "Antigravity",
+      "claude": "Claude",
+      "claudeDesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini",
+      "grokbuild": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "mcode": "MiniMax Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "Nhập cấu hình trang web hiện tại vào CC Switch bằng một cú nhấp chuột thông qua liên kết sâu",
+    "fields": {
+      "endpoint": "Địa chỉ API",
+      "model": "Mô hình mặc định"
+    },
+    "messages": {
+      "attemptingRedirect": "Đang thử chuyển hướng đến CC Switch",
+      "invalidApp": "Ứng dụng mục tiêu CC Switch không được hỗ trợ",
+      "invalidEndpoint": "Địa chỉ giao diện không hợp lệ hoặc chưa được điền",
+      "unableToOpen": "Không thể mở CC Switch, vui lòng đảm bảo đã cài đặt"
+    },
+    "notices": {
+      "claudeDesktop": "Yêu cầu CC Switch v4.0.26 trở lên. Sử dụng định dạng API Anthropic. Tên mô hình bắt đầu bằng claude- hoặc không chỉ định mô hình sẽ được nhập dưới dạng kết nối trực tiếp; tên khác được nhập dưới dạng ánh xạ mô hình qua bộ định tuyến cục bộ của CC Switch.",
+      "hermes": "CC Switch nhập Hermes bằng giao thức Chat Completions. Khi xuất, tên nhà cung cấp được chuyển thành mã định danh hợp lệ chỉ gồm chữ thường, chữ số và dấu gạch nối. Để sử dụng định dạng khác như Anthropic Messages hoặc Codex Responses, hãy điều chỉnh trong CC Switch sau khi nhập.",
+      "modelRequired": "Yêu cầu CC Switch v4.0.26 trở lên. Chọn hoặc nhập mô hình trước khi xuất. Sử dụng định dạng API OpenAI Chat Completions.",
+      "openclaw": "CC Switch hiện không hỗ trợ định dạng API của dịch vụ OpenClaw AI thông qua nhập bên ngoài; nếu cần, vui lòng điều chỉnh thủ công trong CC Switch sau khi nhập.",
+      "opencode": "CC Switch hiện không hỗ trợ định dạng API của dịch vụ OpenCode AI thông qua nhập bên ngoài; nếu cần, vui lòng điều chỉnh thủ công trong CC Switch sau khi nhập."
+    },
+    "placeholders": {
+      "endpoint": "https://example.com",
+      "name": "Ví dụ Acme Relay"
+    },
+    "title": "Xuất sang CC Switch"
+  },
+  "cherryStudio": {
+    "messages": {
+      "attemptingRedirect": "Đang thử chuyển hướng đến Cherry Studio",
+      "unableToOpen": "Không thể mở, vui lòng đảm bảo đã cài đặt Cherry Studio."
+    }
+  },
+  "claudeCodeRouter": {
+    "description": "Tạo hoặc cập nhật Provider trong Claude Code Router (bắt buộc điền mô hình).",
+    "descriptions": {
+      "models": "Mỗi dòng một mô hình, hoặc phân tách bằng dấu phẩy.",
+      "providerApiBaseUrl": "Cần điền đầy đủ endpoint /v1/chat/completions.",
+      "restartAfterSave": "Trong một số trường hợp, cần khởi động lại để cấu hình có hiệu lực."
+    },
+    "fields": {
+      "models": "Danh sách mô hình",
+      "providerApiBaseUrl": "Địa chỉ API Provider",
+      "providerName": "Tên Provider",
+      "restartAfterSave": "Khởi động lại sau khi lưu"
+    },
+    "messages": {
+      "configMissing": "Vui lòng cấu hình URL cơ sở của Claude Code Router trong phần cài đặt trước",
+      "importFailed": "Nhập vào Claude Code Router thất bại",
+      "importSuccess": "Đã nhập thành công nhà cung cấp {{name}} vào Claude Code Router",
+      "modelsMissing": "Vui lòng điền ít nhất một mô hình",
+      "updateSuccess": "Đã cập nhật thành công nhà cung cấp Claude Code Router {{name}}"
+    },
+    "placeholders": {
+      "modelsPicker": "Nhập để thêm mô hình",
+      "providerApiBaseUrl": "https://example.com/v1/chat/completions",
+      "providerName": "Ví dụ Trạm trung chuyển của tôi"
+    },
+    "title": "Nhập vào Claude Code Router"
+  },
+  "cursorPlus": {
+    "actions": {
+      "copy": "Sao chép cấu hình nhà cung cấp",
+      "retry": "Thử lại khám phá mô hình"
+    },
+    "description": "Tạo nhà cung cấp Cursor++ từ khóa tương thích OpenAI này và chọn các mô hình cần đưa vào.",
+    "guidance": {
+      "description": "Trong Cursor++, mở cấu hình nhà cung cấp và thêm đối tượng đã sao chép vào mảng providers trong ~/.ccursor/providers.json.",
+      "title": "Cấu hình thủ công"
+    },
+    "labels": {
+      "baseUrl": "URL cơ sở của nhà cung cấp",
+      "baseUrlDescription": "Mặc định dùng endpoint tương thích OpenAI của tài khoản này. Hãy điều chỉnh đường dẫn nếu giao thức gốc đã chọn dùng đường dẫn khác.",
+      "models": "Mô hình",
+      "modelsDescription": "Các mô hình được phát hiện sẽ được chọn mặc định. Bạn có thể tìm kiếm, xóa hoặc nhập nhiều ID mô hình.",
+      "protocol": "Giao thức API",
+      "protocolDescription": "Thay đổi cách Cursor++ gọi nhà cung cấp. Khám phá mô hình vẫn dùng endpoint tương thích OpenAI của tài khoản.",
+      "providerName": "Tên nhà cung cấp"
+    },
+    "messages": {
+      "copyFailed": "Không thể sao chép cấu hình nhà cung cấp: {{error}}",
+      "copySuccess": "Đã sao chép cấu hình nhà cung cấp Cursor++",
+      "invalidBaseUrl": "Nhập URL cơ sở HTTP hoặc HTTPS hợp lệ."
+    },
+    "placeholders": {
+      "models": "Nhập ID mô hình",
+      "searchModels": "Tìm kiếm hoặc thêm mô hình"
+    },
+    "protocols": {
+      "anthropic": "Anthropic Messages",
+      "gemini": "Gemini",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "status": {
+      "empty": "Không có mô hình nào được trả về",
+      "error": "Không thể tải mô hình",
+      "loaded_one": "Đã tìm thấy {{count}} mô hình",
+      "loaded_other": "Đã tìm thấy {{count}} mô hình",
+      "loading": "Đang tải các mô hình có sẵn...",
+      "manualRecovery": "Thêm một hoặc nhiều ID mô hình bên dưới hoặc thử khám phá lại."
+    },
+    "title": "Xuất sang Cursor++",
+    "warning": {
+      "description": "JSON được sao chép chứa khóa API dưới dạng văn bản thuần. Hãy giữ riêng tư.",
+      "title": "Cấu hình nhạy cảm"
+    }
+  },
+  "kelivo": {
+    "actions": {
+      "copy": "Sao chép mã nhập di động"
+    },
+    "baseUrlDescription": "Địa chỉ này sẽ được giữ nguyên trong mã nhập.",
+    "description": "Kiểm tra các trường của nhà cung cấp, sau đó quét bằng Kelivo di động hoặc sao chép mã nhập.",
+    "desktopNotice": {
+      "description": "Kelivo trên máy tính hiện chưa hỗ trợ nhập nhà cung cấp. Hãy dùng các trường bên trên để thêm thủ công.",
+      "title": "Kelivo trên máy tính cần cấu hình thủ công"
+    },
+    "googleBaseUrlDescription": "Kelivo sử dụng địa chỉ API chính thức của Google cho nhà cung cấp Google.",
+    "googleNotice": {
+      "description": "Kelivo không chấp nhận Base URL tùy chỉnh cho nhà cung cấp Google. Base URL của giao thức khác sẽ được giữ lại khi bạn chuyển về.",
+      "title": "Google sử dụng địa chỉ API cố định"
+    },
+    "messages": {
+      "copied": "Đã sao chép mã nhập Kelivo di động. Hãy dán mã vào phần nhập nhà cung cấp của Kelivo di động.",
+      "copyFailed": "Không thể sao chép mã nhập Kelivo. Hãy kiểm tra quyền truy cập bảng nhớ tạm rồi thử lại.",
+      "customGoogleEndpointUnsupported": "Mã nhập Kelivo không thể giữ lại địa chỉ API Google tùy chỉnh.",
+      "invalidBaseUrl": "Base URL phải là địa chỉ HTTP hoặc HTTPS hợp lệ.",
+      "missingCredentials": "Cần có tên nhà cung cấp và khóa API đầy đủ.",
+      "unsupportedApiType": "Không thể xuất giao thức API này sang Kelivo."
+    },
+    "mobileQrCode": {
+      "description": "Mở phần nhập nhà cung cấp trong Kelivo di động và quét mã QR này.",
+      "title": "Quét bằng Kelivo di động"
+    },
+    "mobileQrCodeLabel": "Mã QR nhập nhà cung cấp cho Kelivo di động",
+    "protocolDescription": "Mã nhập Kelivo không thể chứa tùy chọn OpenAI Responses. Hãy nhập dưới dạng OpenAI Compatible rồi bật Responses trong Kelivo nếu cần.",
+    "securityNotice": {
+      "description": "Mã QR và mã nhập đã sao chép đều chứa khóa API của bạn. Không chia sẻ trong cuộc trò chuyện, issue, nhật ký hoặc kho mã.",
+      "title": "Nội dung nhập di động chứa khóa API của bạn"
+    },
+    "title": "Xuất sang Kelivo di động"
+  },
+  "kiloCode": {
+    "actions": {
+      "copyKiloV7Provider": "Sao chép cấu hình nhà cung cấp",
+      "copyLegacyApiConfigs": "Sao chép apiConfigs kiểu cũ",
+      "createDefaultToken": "Tạo API Key mặc định",
+      "downloadKiloV7Settings": "Tải cài đặt Kilo 7.x",
+      "downloadLegacySettings": "Tải cài đặt kiểu cũ",
+      "removeManualModel": "Xóa mô hình nhập thủ công",
+      "retryModels": "Thử tìm mô hình lại"
+    },
+    "description": "Tạo cấu hình providerProfiles cho Kilo Code / Roo Code dựa trên các trang web và API Key đã chọn.",
+    "descriptions": {
+      "currentApiConfigName": "Sẽ được dùng làm providerProfiles.currentApiConfigName trong tệp {{filename}} đã tải xuống.",
+      "modelId": "Đề xuất lựa chọn (theo API Key, việc sử dụng thực tế của Kilo Code thường yêu cầu ID mô hình). Mặc định sử dụng mô hình đầu tiên trong danh sách mô hình upstream của API Key đó.",
+      "selectedSites": "Trang web đã chọn: {{sites}}, API Key đã chọn: {{keys}}."
+    },
+    "help": {
+      "kiloV7ApiKeyEditorNote": "Sau khi nhập, Kilo Code có thể hiển thị trống trường API key của provider. Đây là hạn chế đã biết của trình chỉnh sửa: khóa nội tuyến đã nhập được lưu riêng với trạng thái xác thực của trình chỉnh sửa và vẫn dùng được khi chạy.",
+      "kiloV7CatalogInstructions": "Mỗi API key đã chọn trở thành một provider có tên dễ đọc. Provider bao gồm tất cả ID mô hình đã chuẩn hóa được phát hiện từ API và mọi ID được nhập thủ công cho provider đó; việc có trong bản xuất không đảm bảo mọi mô hình hoạt động với mọi quy trình. Chọn model mặc định; khi xuất nhiều provider, hãy chọn cả provider mặc định.",
+      "kiloV7CopyInstructions": "Nhấp vào “Sao chép cấu hình nhà cung cấp” để sao chép một đoạn cấp cao nhất có thể hợp nhất, gồm cả provider và model. Hãy hợp nhất cả hai trường vào JSON cài đặt; đoạn đã sao chép không phải là tệp nhập hoàn chỉnh.",
+      "kiloV7DownloadInstructions": "Nhấp vào “Tải cài đặt Kilo 7.x”, rồi nhập tệp kilo-settings.json đã tải xuống trong Kilo Code tại Cài đặt → About Kilo Code → Import. Xem lại cài đặt đã nhập rồi lưu.",
+      "legacyCopyInstructions": "Nhấp vào “Sao chép apiConfigs kiểu cũ”, rồi dán nội dung vào providerProfiles.apiConfigs trong cài đặt của Roo Code hoặc Kilo Code 5.x.",
+      "legacyDownloadInstructions": "Nếu cần tệp cài đặt đầy đủ, hãy nhấp vào “Tải cài đặt kiểu cũ” để lấy kilo-code-settings.json rồi nhập tệp bằng tính năng nhập cài đặt của phiên bản tương ứng.",
+      "legacySingleModelInstructions": "Bản xuất cho Roo Code và Kilo Code 5.x kiểu cũ hỗ trợ một mô hình cho mỗi hồ sơ. Chọn mô hình cần dùng trước khi sao chép hoặc tải xuống.",
+      "perSiteDescription": "Sau khi chọn trang web để xuất, các API Key sẽ tự động được tải, và API Key đầu tiên được chọn mặc định (hỗ trợ chọn nhiều cho mỗi trang web).",
+      "perSiteTitle": "Xuất theo trang web",
+      "usageTitle": "Sử dụng bản xuất"
+    },
+    "labels": {
+      "currentApiConfigName": "Cấu hình hiện tại",
+      "defaultModel": "Mô hình mặc định",
+      "defaultProvider": "Nhà cung cấp mặc định",
+      "exportTarget": "Đích xuất",
+      "legacyModelId": "ID mô hình",
+      "modelId": "ID mô hình",
+      "providerProtocol": "Giao thức API",
+      "selectedSites": "Các trang web đã chọn",
+      "selectedTokens": "Các API Key đã chọn"
+    },
+    "messages": {
+      "accountNotFound": "Không tìm thấy tài khoản.",
+      "copiedExportConfig": "Đã sao chép cấu hình xuất vào bộ nhớ tạm",
+      "createTokenFailed": "Tạo API Key thất bại.",
+      "downloadedSettings": "Đã tải xuống tệp cài đặt",
+      "downloadFailed": "Tải tệp cài đặt thất bại",
+      "invalidProfile": "Hồ sơ này có URL cơ sở không hợp lệ hoặc thiếu khóa API. Hãy cập nhật hồ sơ trước khi xuất.",
+      "loadingTokens": "Đang tải danh sách API Key...",
+      "loadModelsFailed": "Tải danh sách mô hình của API Key này thất bại.",
+      "loadTokensFailed": "Tải API Key thất bại.",
+      "modelIdRequiredDescription_other": "Vui lòng chọn hoặc nhập model ID cho tất cả API Key đã chọn trước khi xuất (còn thiếu {{count}}).",
+      "modelIdRequiredTitle": "Yêu cầu ID mô hình",
+      "modelSearchLimited": "Chỉ hiển thị {{visible}} mô hình đầu tiên trong tổng số {{count}}. Hãy tiếp tục nhập để thu hẹp danh sách.",
+      "noModelsDescription": "API Key này không trả về mô hình khả dụng. Kilo Code thực tế sử dụng thường yêu cầu ID mô hình, vui lòng nhập thủ công.",
+      "noModelsTitle": "Không có mô hình",
+      "nothingToExportDescription": "Vui lòng chọn ít nhất một trang web/API Key có thể xuất trước khi sao chép/tải xuống.",
+      "nothingToExportTitle": "Không có nội dung để xuất",
+      "noTokensDescription": "Trang web này sẽ bị bỏ qua cho đến khi tạo API Key.",
+      "noTokensTitle": "Chưa có API Key",
+      "settingsFileTooLargeMultiple": "Tệp này vượt quá giới hạn nhập của Kilo Code. Hãy chọn ít nhà cung cấp hơn hoặc sao chép cấu hình và hợp nhất thủ công.",
+      "settingsFileTooLargeSingle": "Tệp này vượt quá giới hạn nhập của Kilo Code. Hãy sao chép cấu hình và hợp nhất thủ công.",
+      "tokenCreated": "Tạo API Key thành công",
+      "v7ProviderModelsRequired": "Hãy nhập ID mô hình, thử tìm mô hình lại hoặc bỏ chọn nhà cung cấp này."
+    },
+    "placeholders": {
+      "currentApiConfigName": "Vui lòng chọn cấu hình hiện tại",
+      "modelId": "Tìm kiếm hoặc nhập ID mô hình",
+      "selectSites": "Vui lòng chọn trang web",
+      "selectTokens": "Vui lòng chọn API Key"
+    },
+    "protocols": {
+      "anthropicMessages": "Anthropic Messages",
+      "openAICompatible": "OpenAI Compatible",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "targets": {
+      "kiloV7": "Kilo Code 7.x",
+      "legacy": "Roo Code / Kilo Code 5.x (kiểu cũ)"
+    },
+    "title": "Xuất JSON Kilo Code",
+    "warning": {
+      "description": "JSON được xuất chứa API Key dạng văn bản rõ, vui lòng lưu trữ cẩn thận và không làm rò rỉ.",
+      "title": "API Key văn bản rõ"
+    }
+  },
+  "provider": {
+    "descriptions": {
+      "model": "Nếu khả dụng, danh sách mô hình sẽ tự động được lấy từ /v1/models để lựa chọn; bạn cũng có thể nhập trực tiếp tên mô hình tùy chỉnh."
+    },
+    "fields": {
+      "app": "Ứng dụng đích",
+      "homepage": "Địa chỉ trang chủ",
+      "name": "Tên nhà cung cấp",
+      "notes": "Ghi chú (tùy chọn)"
+    },
+    "messages": {
+      "invalidHomepage": "Địa chỉ trang chủ không hợp lệ hoặc chưa được điền",
+      "missingCredentials": "Thiếu thông tin tài khoản hoặc khóa cần thiết"
+    },
+    "modelOptions": {
+      "none": "Không đặt mô hình mặc định"
+    },
+    "placeholders": {
+      "homepage": "https://example.com",
+      "model": "Ví dụ claude-3-opus",
+      "notes": "Thêm hướng dẫn nhập"
+    }
+  }
+}

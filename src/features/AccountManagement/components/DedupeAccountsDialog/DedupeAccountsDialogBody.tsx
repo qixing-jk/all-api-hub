@@ -30,11 +30,11 @@ function getDedupeStrategyLabel(
 ) {
   switch (strategy) {
     case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned:
-      return t("ui:dialog.dedupeAccounts.strategy.keepPinned")
+      return t("account:dedupe.strategy.keepPinned")
     case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepEnabled:
-      return t("ui:dialog.dedupeAccounts.strategy.keepEnabled")
+      return t("account:dedupe.strategy.keepEnabled")
     case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated:
-      return t("ui:dialog.dedupeAccounts.strategy.keepMostRecentlyUpdated")
+      return t("account:dedupe.strategy.keepMostRecentlyUpdated")
   }
 }
 
@@ -79,12 +79,12 @@ export function DedupeAccountsDialogBody({
       {groups.length > 0 && (
         <>
           <h3 className="text-sm font-semibold text-foreground">
-            {t("ui:dialog.dedupeAccounts.exactTitle")}
+            {t("account:dedupe.exactTitle")}
           </h3>
           <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 space-y-density-1">
               <div className="text-sm font-medium text-foreground">
-                {t("ui:dialog.dedupeAccounts.strategyLabel")}
+                {t("account:dedupe.strategyLabel")}
               </div>
               <Select
                 value={strategy}
@@ -107,7 +107,7 @@ export function DedupeAccountsDialogBody({
             </div>
 
             <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
-              {t("ui:dialog.dedupeAccounts.summary", {
+              {t("account:dedupe.summary", {
                 groups: groups.length,
                 deleteCount,
               })}
@@ -118,14 +118,14 @@ export function DedupeAccountsDialogBody({
 
       {groups.length > 0 && (
         <div className="text-xs text-muted-foreground">
-          {t("ui:dialog.dedupeAccounts.manualPickHint")}
+          {t("account:dedupe.manualPickHint")}
         </div>
       )}
 
       {groups.length === 0 ? (
         !hasSuspectedGroups && (
           <div className="rounded-lg border border-border bg-surface-subtle px-4 py-density-4 text-sm text-muted-foreground dark:bg-secondary/30 dark:text-secondary-foreground">
-            {t("ui:dialog.dedupeAccounts.empty")}
+            {t("account:dedupe.empty")}
           </div>
         )
       ) : (
@@ -146,7 +146,7 @@ export function DedupeAccountsDialogBody({
         <div className="rounded-lg border border-warning-border bg-warning-soft px-4 py-density-4 text-sm text-warning-soft-foreground">
           <Trans
             t={t}
-            i18nKey="ui:dialog.dedupeAccounts.unscannableHint"
+            i18nKey="account:dedupe.unscannableHint"
             values={{ count: unscannableCount }}
           />
         </div>

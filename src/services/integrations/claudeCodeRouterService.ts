@@ -129,7 +129,7 @@ export async function importToClaudeCodeRouter(options: {
     if (!baseUrl) {
       return {
         success: false,
-        message: t("messages:claudeCodeRouter.configMissing"),
+        message: t("exportTools:claudeCodeRouter.messages.configMissing"),
       }
     }
 
@@ -141,7 +141,7 @@ export async function importToClaudeCodeRouter(options: {
     if (models.length === 0) {
       return {
         success: false,
-        message: t("messages:claudeCodeRouter.modelsMissing"),
+        message: t("exportTools:claudeCodeRouter.messages.modelsMissing"),
       }
     }
 
@@ -189,7 +189,7 @@ export async function importToClaudeCodeRouter(options: {
 
       return {
         success: true,
-        message: t("messages:claudeCodeRouter.updateSuccess", {
+        message: t("exportTools:claudeCodeRouter.messages.updateSuccess", {
           name: providerName,
         }),
       }
@@ -209,7 +209,7 @@ export async function importToClaudeCodeRouter(options: {
 
     return {
       success: true,
-      message: t("messages:claudeCodeRouter.importSuccess", {
+      message: t("exportTools:claudeCodeRouter.messages.importSuccess", {
         name: providerName,
       }),
     }
@@ -217,7 +217,9 @@ export async function importToClaudeCodeRouter(options: {
     logger.error("Import failed", error)
     return {
       success: false,
-      message: error?.message || t("messages:claudeCodeRouter.importFailed"),
+      message:
+        error?.message ||
+        t("exportTools:claudeCodeRouter.messages.importFailed"),
     }
   }
 }

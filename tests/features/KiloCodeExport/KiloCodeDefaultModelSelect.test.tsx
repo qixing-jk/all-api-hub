@@ -7,12 +7,12 @@ import { KILO_CODE_EXPORT_TEST_IDS } from "~/features/KiloCodeExport/kiloCodeExp
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen } from "~~/tests/test-utils/render"
 
-const LIMITED_MESSAGE_KEY = "dialog.kiloCode.messages.modelSearchLimited"
+const LIMITED_MESSAGE_KEY = "kiloCode.messages.modelSearchLimited"
 
 function addLimitedMessageResource() {
   testI18n.addResource(
     "en",
-    "ui",
+    "exportTools",
     LIMITED_MESSAGE_KEY,
     "Showing the first {{visible}} of {{count}} models.",
   )

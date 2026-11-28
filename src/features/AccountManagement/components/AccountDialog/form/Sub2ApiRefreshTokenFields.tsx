@@ -74,23 +74,27 @@ export function Sub2ApiRefreshTokenFields({
     : "text-xs text-warning-text"
   const loginHelp = continuation
     ? getSub2ApiSessionHandoffHelp(t, continuation)
-    : t("form.sub2apiLoginSessionHelp")
+    : t("accountDialog:form.session.sub2api.loginSessionHelp")
   const setupHelp = loginSetup?.hasUserId
-    ? t("form.sub2apiLoginNeedsSetup")
+    ? t("accountDialog:form.session.sub2api.loginNeedsSetup")
     : loginSetup?.loginConfigured
-      ? t("form.sub2apiLoginNeedsUserId")
-      : t("form.sub2apiLoginNeedsUserIdAndSetup")
+      ? t("accountDialog:form.session.sub2api.loginNeedsUserId")
+      : t("accountDialog:form.session.sub2api.loginNeedsUserIdAndSetup")
   const sessionModes = [
     {
       independent: false,
-      label: t("form.sub2apiBrowserSession"),
-      description: t("form.sub2apiBrowserSessionDescription"),
+      label: t("accountDialog:form.session.sub2api.browserSession"),
+      description: t(
+        "accountDialog:form.session.sub2api.browserSessionDescription",
+      ),
       testId: ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiBrowserSessionOption,
     },
     {
       independent: true,
-      label: t("form.sub2apiIndependentSession"),
-      description: t("form.sub2apiIndependentSessionDescription"),
+      label: t("accountDialog:form.session.sub2api.independentSession"),
+      description: t(
+        "accountDialog:form.session.sub2api.independentSessionDescription",
+      ),
       testId: ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiIndependentSessionOption,
     },
   ]
@@ -98,7 +102,7 @@ export function Sub2ApiRefreshTokenFields({
   return (
     <fieldset className="col-span-full min-w-0">
       <legend className="text-sm font-medium text-foreground">
-        {t("form.sub2apiSessionMode")}
+        {t("accountDialog:form.session.sub2api.sessionMode")}
       </legend>
       <div className="mt-density-2 overflow-hidden rounded-lg border border-border bg-card">
         <div className="grid grid-cols-1 divide-y divide-border-subtle sm:grid-cols-2 sm:divide-x sm:divide-y-0 dark:divide-border">
@@ -161,11 +165,16 @@ export function Sub2ApiRefreshTokenFields({
                       />
                       <div>
                         <p className="text-sm font-medium text-foreground">
-                          {t("form.sub2apiSessionConfigured")}
+                          {t(
+                            "accountDialog:form.session.sub2api.sessionConfigured",
+                          )}
                         </p>
                         {typeof expiresAt === "number" && (
                           <p className="text-xs text-muted-foreground">
-                            {t("form.sub2apiTokenExpiresAt")} ·{" "}
+                            {t(
+                              "accountDialog:form.session.sub2api.tokenExpiresAt",
+                            )}{" "}
+                            ·{" "}
                             {formatLocaleDateTime(
                               expiresAt,
                               t("common:labels.notAvailable"),
@@ -178,7 +187,7 @@ export function Sub2ApiRefreshTokenFields({
                     <div className="min-w-[min(100%,10rem)] flex-1 space-y-density-1">
                       {acquireSession && (
                         <p className="text-sm font-medium text-foreground">
-                          {t("form.sub2apiNoSession")}
+                          {t("accountDialog:form.session.sub2api.noSession")}
                         </p>
                       )}
                       <p
@@ -217,7 +226,9 @@ export function Sub2ApiRefreshTokenFields({
                         onClick={loginSetup.onConfigure}
                         {...primaryValidation}
                       >
-                        {t("form.sub2apiLoginSetupAction")}
+                        {t(
+                          "accountDialog:form.session.sub2api.loginSetupAction",
+                        )}
                       </Button>
                     )
                   )}
@@ -236,12 +247,14 @@ export function Sub2ApiRefreshTokenFields({
             {!manualOpen && feedbackId && (
               <p id={feedbackId} className={feedbackClassName}>
                 {canAcquire
-                  ? t("form.sub2apiValidationAcquire")
+                  ? t("accountDialog:form.session.sub2api.validationAcquire")
                   : canConfigure
-                    ? t("form.sub2apiValidationSetup")
+                    ? t("accountDialog:form.session.sub2api.validationSetup")
                     : loginSetup?.loginConfigured && !loginSetup.hasUserId
-                      ? t("form.sub2apiValidationUserId")
-                      : t("form.sub2apiValidationManual")}
+                      ? t("accountDialog:form.session.sub2api.validationUserId")
+                      : t(
+                          "accountDialog:form.session.sub2api.validationManual",
+                        )}
               </p>
             )}
             <Sub2ApiManualSessionFields
@@ -263,7 +276,7 @@ export function Sub2ApiRefreshTokenFields({
               feedbackClassName={feedbackClassName}
             />
             <p className="text-xs text-muted-foreground">
-              {t("form.sub2apiSessionStorage")}
+              {t("accountDialog:form.session.sub2api.sessionStorage")}
             </p>
           </div>
         )}

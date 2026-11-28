@@ -175,6 +175,30 @@
     "helpLabel": "Về việc chọn hàng loạt",
     "unavailableReason": "Khóa này không hỗ trợ thao tác hàng loạt."
   },
+  "copyKeyDialog": {
+    "copied": "Đã sao chép",
+    "copy": "Sao chép",
+    "copyFailedManual": "Sao chép thất bại, vui lòng sao chép thủ công",
+    "createCustomKey": "Tạo API Key tùy chỉnh",
+    "createFailed": "Tạo API Key thất bại: {{error}}",
+    "createKey": "Tạo nhanh API Key mặc định",
+    "createNotSupported": "Tài khoản này hiện không hỗ trợ tạo API Key tại đây.",
+    "createSuccess": "Đã tạo API Key",
+    "creatingKey": "Đang tạo nhanh API Key mặc định...",
+    "defaultGroup": "Nhóm mặc định",
+    "disabled": "Vô hiệu hóa",
+    "enabled": "Kích hoạt",
+    "getFailed": "Lấy dữ liệu thất bại",
+    "keyCopied": "Đã sao chép API Key vào khay nhớ tạm",
+    "loadFailed": "Tải danh sách API Key thất bại: {{error}}",
+    "loading": "Đang lấy danh sách API Key...",
+    "managementConfigurationRequired": "Cần token quản lý để tải và quản lý danh sách khóa của trang web. Các khóa API đã lưu vẫn có thể được sử dụng độc lập.",
+    "noKeyFoundAfterCreate": "Tạo thành công nhưng không lấy được API Key, vui lòng thử lại.",
+    "noKeys": "Chưa có dữ liệu API Key",
+    "noKeysDescription": "Tài khoản này hiện không có API Key khả dụng, bạn có thể tạo nhanh API Key mặc định hoặc tạo tùy chỉnh rồi sao chép.",
+    "title": "Danh sách API Key",
+    "totalKeys_other": "Tổng cộng {{count}} API Key"
+  },
   "createdKey": {
     "subtitle": "Đã tạo {{name}}. Bạn có thể sao chép ngay hoặc hiển thị lại sau này.",
     "title": "Đã tạo khóa"

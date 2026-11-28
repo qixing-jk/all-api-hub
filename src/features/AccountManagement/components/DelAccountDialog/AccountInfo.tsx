@@ -8,19 +8,19 @@ const AccountInfoDetail: FC<{
   value: string
   isUrl?: boolean
 }> = ({ label, value, isUrl }) => (
-  <div className="gap-y-density-1 sm:gap-y-density-3 flex flex-col gap-x-1 sm:flex-row sm:items-start sm:justify-between sm:gap-x-3">
-    <span className="dark:text-secondary-foreground text-muted-foreground shrink-0">
+  <div className="flex flex-col gap-x-1 gap-y-density-1 sm:flex-row sm:items-start sm:justify-between sm:gap-x-3 sm:gap-y-density-3">
+    <span className="shrink-0 text-muted-foreground dark:text-secondary-foreground">
       {label}：
     </span>
     {isUrl ? (
       <span
-        className="text-foreground min-w-0 font-medium break-all"
+        className="min-w-0 font-medium break-all text-foreground"
         title={value}
       >
         {value}
       </span>
     ) : (
-      <span className="text-foreground min-w-0 font-medium [overflow-wrap:anywhere]">
+      <span className="min-w-0 font-medium [overflow-wrap:anywhere] text-foreground">
         {value}
       </span>
     )}
@@ -28,20 +28,20 @@ const AccountInfoDetail: FC<{
 )
 
 export const AccountInfo: FC<{ account: DisplaySiteData }> = ({ account }) => {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("account")
 
   return (
-    <div className="dark:bg-card bg-surface-subtle space-y-density-1 py-density-3 rounded-lg px-3 text-sm">
+    <div className="space-y-density-1 rounded-lg bg-surface-subtle px-3 py-density-3 text-sm dark:bg-card">
       <AccountInfoDetail
-        label={t("dialog.delete.siteName")}
+        label={t("account:delete.siteName")}
         value={account.name}
       />
       <AccountInfoDetail
-        label={t("dialog.delete.username")}
+        label={t("account:delete.username")}
         value={account.username}
       />
       <AccountInfoDetail
-        label={t("dialog.delete.siteUrl")}
+        label={t("account:delete.siteUrl")}
         value={account.baseUrl}
         isUrl
       />

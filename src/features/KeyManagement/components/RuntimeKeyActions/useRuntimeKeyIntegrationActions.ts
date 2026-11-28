@@ -240,7 +240,7 @@ export function useRuntimeKeyIntegrationActions({
     if (!claudeCodeRouterBaseUrl?.trim()) {
       showResultToast({
         success: false,
-        message: t("messages:claudeCodeRouter.configMissing"),
+        message: t("exportTools:claudeCodeRouter.messages.configMissing"),
       })
       return
     }

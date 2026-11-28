@@ -66,7 +66,7 @@ describe("native page configuration exploration", () => {
     const user = userEvent.setup()
     render(<Field />)
     const path = await screen.findByRole("textbox", {
-      name: enAccountDialog.form.checkInPagePath,
+      name: enAccountDialog.form.checkIn.page.path,
     })
     await user.click(screen.getByRole("button", { name: /^Clear$/ }))
     expect(path).toHaveValue("")
@@ -78,7 +78,7 @@ describe("native page configuration exploration", () => {
     const user = userEvent.setup()
     render(<Field siteUrl="https://ai.facai.cloudns.org" />)
     const path = await screen.findByRole("textbox", {
-      name: enAccountDialog.form.checkInPagePath,
+      name: enAccountDialog.form.checkIn.page.path,
     })
     await user.click(screen.getByRole("button", { name: /^Clear$/ }))
     expect(path).toHaveValue("")
@@ -95,25 +95,25 @@ describe("native page configuration exploration", () => {
     const user = userEvent.setup()
     render(<Field />)
     const path = await screen.findByRole("textbox", {
-      name: enAccountDialog.form.checkInPagePath,
+      name: enAccountDialog.form.checkIn.page.path,
     })
     expect(
-      screen.queryByText(enAccountDialog.form.checkInPagePathDesc),
+      screen.queryByText(enAccountDialog.form.checkIn.page.pathDesc),
     ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("button", { name: "About check-in page paths" }),
     )
     expect(
-      screen.getByText(enAccountDialog.form.checkInPagePathDesc),
+      screen.getByText(enAccountDialog.form.checkIn.page.pathDesc),
     ).toBeVisible()
     await user.keyboard("{Escape}")
     await user.clear(path)
     await user.type(path, "https://other.test/invite")
     expect(screen.getByRole("alert")).toHaveTextContent(
-      enAccountDialog.form.checkInPagePathInvalid,
+      enAccountDialog.form.checkIn.page.pathInvalid,
     )
     expect(path).toHaveAccessibleDescription(
-      enAccountDialog.form.checkInPagePathInvalid,
+      enAccountDialog.form.checkIn.page.pathInvalid,
     )
   })
   it("finds labelled candidates read-only and changes the draft only on Use path", async () => {
@@ -140,7 +140,7 @@ describe("native page configuration exploration", () => {
     )
     expect(await screen.findByText("/invite")).toBeInTheDocument()
     expect(
-      screen.getByText(enAccountDialog.form.checkInPageScriptEvidence),
+      screen.getByText(enAccountDialog.form.checkIn.page.scriptEvidence),
     ).toBeVisible()
     expect(
       screen.getByRole("button", { name: "Use this path" }),
@@ -149,10 +149,10 @@ describe("native page configuration exploration", () => {
       screen.getByRole("button", { name: "Open to review" }),
     ).toHaveAccessibleDescription("/invite")
     expect(screen.getByRole("note")).toHaveTextContent(
-      enAccountDialog.form.checkInPageActionable,
+      enAccountDialog.form.checkIn.page.actionable,
     )
     expect(
-      screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+      screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
     ).toHaveValue("/old")
     expect(executeProtectionBypassTask).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -167,7 +167,7 @@ describe("native page configuration exploration", () => {
     )
     await user.click(screen.getByRole("button", { name: "Use this path" }))
     expect(
-      screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+      screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
     ).toHaveValue("/invite")
   })
   it("shows an area-only partial result once and still lets the user adopt its path", async () => {
@@ -190,21 +190,21 @@ describe("native page configuration exploration", () => {
       await screen.findByRole("button", { name: "Find check-in page" }),
     )
     expect(
-      await screen.findByText(enAccountDialog.form.checkInPageArea),
+      await screen.findByText(enAccountDialog.form.checkIn.page.area),
     ).toBeVisible()
     expect(
-      screen.getByText(enAccountDialog.form.findCheckInPagePartial),
+      screen.getByText(enAccountDialog.form.checkIn.discovery.partial),
     ).toBeVisible()
     expect(
-      screen.queryByText(enAccountDialog.form.checkInPageAreaEvidence),
+      screen.queryByText(enAccountDialog.form.checkIn.page.areaEvidence),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText(enAccountDialog.form.checkInPageActionable),
+      screen.queryByText(enAccountDialog.form.checkIn.page.actionable),
     ).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Use this path" }))
     expect(
       screen.getByRole("textbox", {
-        name: enAccountDialog.form.checkInPagePath,
+        name: enAccountDialog.form.checkIn.page.path,
       }),
     ).toHaveValue("/invite")
   })
@@ -212,11 +212,11 @@ describe("native page configuration exploration", () => {
     const user = userEvent.setup()
     render(<Field />)
     await user.type(
-      await screen.findByLabelText(enAccountDialog.form.checkInPagePath),
+      await screen.findByLabelText(enAccountDialog.form.checkIn.page.path),
       " ",
     )
     expect(
-      screen.queryByText(enAccountDialog.form.findCheckInPageCancelled),
+      screen.queryByText(enAccountDialog.form.checkIn.discovery.cancelled),
     ).not.toBeInTheDocument()
   })
   it("opens the same-site candidate without adopting it and clears an open error after retry", async () => {
@@ -242,11 +242,11 @@ describe("native page configuration exploration", () => {
       await screen.findByRole("button", { name: "Find check-in page" }),
     )
     const open = await screen.findByRole("button", {
-      name: enAccountDialog.form.checkInPageOpen,
+      name: enAccountDialog.form.checkIn.page.open,
     })
     await user.click(open)
     expect(
-      await screen.findByText(enAccountDialog.form.checkInPageOpenFailed),
+      await screen.findByText(enAccountDialog.form.checkIn.page.openFailed),
     ).toBeVisible()
     await user.click(open)
     expect(browser.tabs.create).toHaveBeenLastCalledWith(
@@ -257,11 +257,11 @@ describe("native page configuration exploration", () => {
     )
     expect(
       screen.getByRole("textbox", {
-        name: enAccountDialog.form.checkInPagePath,
+        name: enAccountDialog.form.checkIn.page.path,
       }),
     ).toHaveValue("/old")
     expect(
-      screen.queryByText(enAccountDialog.form.checkInPageOpenFailed),
+      screen.queryByText(enAccountDialog.form.checkIn.page.openFailed),
     ).not.toBeInTheDocument()
   })
   it.each(["search", "invalid-edit", "same-path-use", "site-type", "identity"])(
@@ -293,12 +293,12 @@ describe("native page configuration exploration", () => {
         await screen.findByRole("button", { name: "Open to review" }),
       )
       expect(
-        await screen.findByText(enAccountDialog.form.checkInPageOpenFailed),
+        await screen.findByText(enAccountDialog.form.checkIn.page.openFailed),
       ).toBeVisible()
       if (action === "search") await user.click(find)
       else if (action === "invalid-edit")
         await user.type(
-          screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+          screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
           " ",
         )
       else if (action === "site-type")
@@ -307,7 +307,7 @@ describe("native page configuration exploration", () => {
       else
         await user.click(screen.getByRole("button", { name: "Use this path" }))
       expect(
-        screen.queryByText(enAccountDialog.form.checkInPageOpenFailed),
+        screen.queryByText(enAccountDialog.form.checkIn.page.openFailed),
       ).not.toBeInTheDocument()
     },
   )
@@ -353,7 +353,7 @@ describe("native page configuration exploration", () => {
     if (action === "search") await user.click(find)
     else if (action === "invalid-edit")
       await user.type(
-        screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+        screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
         " ",
       )
     else if (action === "same-path-use")
@@ -367,7 +367,7 @@ describe("native page configuration exploration", () => {
       rejectOpen(new Error("Late tab failure"))
     })
     expect(
-      screen.queryByText(enAccountDialog.form.checkInPageOpenFailed),
+      screen.queryByText(enAccountDialog.form.checkIn.page.openFailed),
     ).not.toBeInTheDocument()
   })
   it.each(["cancel", "site-change"])(
@@ -417,7 +417,7 @@ describe("native page configuration exploration", () => {
       })
       expect(screen.queryByText("/invite")).not.toBeInTheDocument()
       expect(
-        screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+        screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
       ).toHaveValue("/old")
     },
   )
@@ -434,19 +434,19 @@ describe("native page configuration exploration", () => {
       await screen.findByRole("button", { name: "Find check-in page" }),
     )
     expect(
-      await screen.findByText(enAccountDialog.form.findCheckInPageFailed),
+      await screen.findByText(enAccountDialog.form.checkIn.discovery.failed),
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Find check-in page" }))
     expect(
-      await screen.findByText(enAccountDialog.form.findCheckInPageEmpty),
+      await screen.findByText(enAccountDialog.form.checkIn.discovery.empty),
     ).toBeVisible()
     expect(
       screen.queryByRole("list", {
-        name: enAccountDialog.form.findCheckInPageCandidates,
+        name: enAccountDialog.form.checkIn.discovery.candidates,
       }),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByLabelText(enAccountDialog.form.checkInPagePath),
+      screen.getByLabelText(enAccountDialog.form.checkIn.page.path),
     ).toHaveValue("/old")
   })
 })
