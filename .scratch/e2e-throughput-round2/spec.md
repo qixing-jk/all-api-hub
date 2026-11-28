@@ -2,7 +2,7 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `a53a899c18a9bcd10061b3b0d89cfaabad81e1e9`.
+Tested E2E implementation: `5f01d36f7350e9e41ac7b44b48c83579f2358ef4`.
 Refreshed iteration baseline: `1b087233ae`, incorporating main `c02925879e`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
@@ -17,20 +17,28 @@ comparisons remains available; this request does not ask for another PR yet.
 
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
-account-session, needle-settings and text-size cases, opt-in review screenshots, a two-file
+account-session, needle-settings, check-in feedback and text-size cases, opt-in review screenshots, a two-file
 financial suite, eight smoke shards and correct collecting-spec attribution for
 helper-defined tests' duration weights. Shared browser fixtures also serve local
 announcement/LDOH responses, and AIMLAPI screenshots use per-test output paths.
+The account-editor animation sampler now resets its delivery budget at the
+requested modal state so slow React work cannot consume the animation wait.
 Assertions, browser/profile isolation,
 deadlines, failure screenshots and retry policy remain intact. No production code
 changes beyond those merged from main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Latest [E2E run 46166343749](https://github.com/qixing-jk/all-api-hub/actions/runs/46166343749)
-passes in **9m59s**, with all 1,023 expected identities accounted for: 1,016
+Latest [E2E run 46170567976](https://github.com/qixing-jk/all-api-hub/actions/runs/46170567976)
+passes in **14m24s**, with all 1,023 expected identities accounted for: 1,016
 passes, seven unchanged skips, zero test retries and zero fixture startup
 retries. Firefox 21, DNR 6, bookmarks 3 and isolated performance 2 also pass.
+This is slower overall than the prior 9m59s run; no whole-workflow speed or
+runner-cost improvement is established for the fourth investigation. The
+feedback file improves from 153.76 to 79.53s on hosted runners and 86.84 to
+39.60s locally. Both affected files pass 57/57 repeated local cases without
+retries, and the original motion failure is reproduced and repaired under CPU
+throttling. See the fourth acceptance section for limits and queue evidence.
 The first eight-shard experiment exposed a 10s protocol-to-tags popover timeout;
 it was reproduced locally (1/20 failures), repaired with focus/unmount readiness
 assertions, then passed 20/20 repeats, the full controls file and final CI.
@@ -47,9 +55,10 @@ commit/push gates pass.
 | Previous clean eight shards `90e3dd6aa2`, run 46157726069 | 11m06s | 78.03 min | 0 / 0 |
 | Account-session scheduling `3cbbd312a1`, run 46161967304 | 11m44s | 81.95 min | 0 / 0 |
 | Refreshed baseline `1b087233ae`, run 46165273223 | 11m01s | 80.35 min | 1 / 0 |
-| Needle scheduling/local feeds `a53a899c18`, run 46166343749 | **9m59s** | **70.45 min** | **0 / 0** |
+| Needle scheduling/local feeds `a53a899c18`, run 46166343749 | 9m59s | 70.45 min | 0 / 0 |
+| Feedback scheduling/motion sampling `5f01d36f73`, run 46170567976 | **14m24s** | **81.95 min** | **0 / 0** |
 
-Latest latency is 62s lower than the refreshed baseline (-9.4%), with 594 fewer
+The third investigation latency was 62s lower than its refreshed baseline (-9.4%), with 594 fewer
 aggregate executed job seconds (-12.3%). Needle-settings span falls 255.10 to
 79.20s, consistent with the local matched experiment. The baseline has one
 animation-test retry, profiles/runners differ, and the candidate adds two actual
@@ -57,18 +66,20 @@ fixture regression cases. These are observed comparisons, not a controlled
 causal estimate or billed-minute accounting. The original merged-main runs have
 fewer cases than the refreshed baseline and remain historical evidence only.
 
-Review recommendation: retain the changes within the tested smoke-workflow
-scope. No task-owned production code, timeout or retry-policy change. Historical density
-loading stalls, Windows launch timeouts and Firefox RDP disconnects remain
-unresolved. The refreshed baseline also has an unreproduced exit-animation
-sampling failure; the candidate's clean pass does not establish its repair.
-This branch fixes the reproduced form-popover wait and feed-isolation gap.
-Raw evidence is under `artifacts/further/`, `artifacts/next/` and
-`artifacts/third/`; preserve it through review.
-No new PR has been requested or opened.
+Review recommendation: retain the small feedback scheduling change on matched
+local throughput and clean hosted file-level evidence, the opt-in screenshots
+for reduced artifacts, and the reproducible motion-sampler repair. Overall CI
+speed and runner-cost improvement remain unproven for this latest iteration.
+Historical density loading stalls, Windows launch timeouts, Firefox RDP
+disconnects and the isolated AIMLAPI 20s wait remain unresolved. This branch
+fixes the reproduced form-popover wait, feed-isolation gap and animation
+sampling race. No task-owned production changes, test-deadline increases or
+retry-policy changes. Raw evidence remains under `artifacts/further/`,
+`artifacts/next/`, `artifacts/third/` and `artifacts/fourth/`; preserve it through
+review. No new PR has been requested or opened.
 
-The latest investigation and its complete acceptance are recorded under
-"Third investigation" and "Third investigation acceptance" below.
+The latest investigation and complete acceptance are recorded under
+"Fourth investigation" and "Fourth investigation acceptance" below.
 
 ## Initial retained changes and acceptance
 
@@ -631,3 +642,53 @@ temporary negative control still fails `Missing open fade: []`; the mutation
 was removed and the validated implementation restored byte-for-byte. This
 confirms the sampler still detects missing animations. Hosted acceptance is
 pending below and is not yet counted as passed.
+
+
+Additional diagnosis while hosted checks ran: the original AIMLAPI invalid-key
+scenario passed 20 repeats. All 20 root-page navigations returned 200 without
+network errors; ordinary durations were about 6–9s. One of the first 12 repeats
+retried a 25s Chromium launch; the next eight passed without retries. The
+historical 20s detection wait remains unreproduced. The attempted sanitized
+log-history attachment was empty, so it establishes no readiness-event cause.
+No AIMLAPI source change is retained. Keep the traces, JSON reports and diagnostic
+patch under `artifacts/fourth/aimlapi-*` for the unresolved investigation.
+
+
+## Fourth investigation acceptance
+
+[Run 46170567976](https://github.com/qixing-jk/all-api-hub/actions/runs/46170567976)
+passes on implementation `5f01d36f73`: 864s wall, 4,917 aggregate executed job
+seconds (81.95 minutes). Actual smoke-only CLI inventory versus all eight JSON
+reports is exact: 1,023 identities, 1,016 passes, the same seven skips, zero
+missing/extra/duplicate tests, zero flaky outcomes and zero fixture launch
+retries. Firefox passes 21/21, DNR 6/6, bookmarks 3/3 and isolated performance
+2/2, each once; the performance report confirms one worker.
+
+| Outcome | Acceptance | Result |
+| --- | --- | --- |
+| Parallel independent check-in feedback cases with reusable-profile guard | Original 14 cases, parser statement comparison, repeated full files and hosted run | Local 86.84 to 39.60s; hosted span 153.759 to 79.532s (-48.3%), work 153.498 to 149.284s. Three local repetitions and hosted all pass without retries. |
+| Opt-in review screenshots with reports and assertions always active | Ordinary 14-case run and two opt-in cases covering all guarded screenshot sites | Ordinary PNGs 33 to 0; opt-in produces six expected images. No independent elapsed-time gain established. Failure screenshot configuration unchanged. |
+| Do not let slow React commit consume animation-event budget | Original assertion under CDP CPU rate 4, plus missing-animation negative control | Original fails 12/12; final bounded reset passes 4/4 without retries. Disabling CSS animation still fails. Full motion file passes 15/15 local repeats and 5/5 hosted. |
+| Preserve full workflow coverage and isolation | Fresh CLI plus eight reports, Firefox/performance HTML and permission logs | Exact identities/skips, no retries. Compile, Knip, ESLint and commit/push hooks pass. |
+
+The prior implementation's run `46166343749` is 599s / 4,227 job seconds,
+so this run is **265s slower overall** with **690 more executed job seconds**.
+This cannot be described as a whole-CI performance win. The default jobs were
+allocated at 17:28:43–17:31:36 UTC, whereas prior default jobs started within one
+second of each other. Relative to workflow creation, default starts span
+77–250s, versus 34–35s before. The frozen duration profile also changed from
+16:38:42.341 to 16:49:43.811 UTC, changing packing. For 188 unchanged files whose
+prior test work exceeds 5s, median work ratio is 1.212; total unchanged-file
+work rises from 12,176.78 to 14,660.34s. These observations show broad variation,
+but do not isolate its cause or justify treating all extra time as queue cost.
+The unchanged test fixtures, worker/shard limits and production code constrain
+the retained change; no extra parallelism is added after this measurement.
+
+Default shard spans are 512.8 / 513.1 / 456.7 / 404.0 / 410.9 / 575.5 / 544.7 /
+516.3s. Preserve `artifacts/fourth/candidate/`, `candidate-{run,jobs,audit}.json`,
+`current-inventory.json`, `profile/`, `hosted-attribution.json`, Firefox and
+performance reports/summaries, DNR/bookmarks logs, and the local diagnostic and
+before/after outputs through review. `audit-hosted.py candidate` reproduces the
+identity/skip/retry audit. Only maintained report text follows the tested commit.
+No new durable instruction or framework is warranted; the fix is documented at
+its owner and the existing screenshot opt-in mechanism is reused.
