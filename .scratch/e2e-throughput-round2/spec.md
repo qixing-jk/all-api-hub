@@ -2,7 +2,9 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested E2E implementation: `88c3968602524b363e642ae4abfa7c9289ca9e43`.
+Previous tested E2E implementation: `88c3968602524b363e642ae4abfa7c9289ca9e43`.
+Current candidate: batch financial fixture persistence on baseline `70ae386e07`;
+hosted acceptance pending below.
 Refreshed iteration baseline: `1eabb03be7`, incorporating main `c5ad3f9b25`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
@@ -28,12 +30,13 @@ Key-management cleanup no longer waits 5s for an absent optional secret dialog,
 and managed-channel submission waits for closure without first timing out on a
 transient disabled frame. Slow-response checks start at the actual create request.
 Assertions, browser/profile isolation,
-deadlines, failure screenshots and retry policy remain intact. No production code
-changes beyond those merged from main. Local repeated financial,
+deadlines, failure screenshots and retry policy remain intact. The current
+iteration adds one atomic account batch API and uses it for financial fixtures;
+other production changes come from merged main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
-Latest [E2E run 46180858089](https://github.com/qixing-jk/all-api-hub/actions/runs/46180858089)
+Previous [E2E run 46180858089](https://github.com/qixing-jk/all-api-hub/actions/runs/46180858089)
 completes successfully in **10m57s**, with all 1,030 expected identities accounted
 for: 1,022 first-attempt passes, seven unchanged skips and one native financial
 state-fixture case that passes only on retry. There are no fixture startup retries.
@@ -83,17 +86,17 @@ opt-in screenshots and reproducible motion-sampler repair. A clean whole-CI
 speed and runner-cost improvement remains unproven for this latest iteration.
 Historical density loading stalls, Windows launch timeouts, Firefox RDP
 disconnects, the isolated AIMLAPI 20s wait, the product-tour transition wait
-and the financial state-fixture creation wait
-remain unresolved. This branch
+remain unresolved. The financial state-fixture creation wait is reproduced
+with delayed storage writes and locally repaired; hosted verification is pending. This branch
 fixes the reproduced form-popover wait, feed-isolation gap and animation
-sampling race. No task-owned production changes, test-deadline increases or
-retry-policy changes. Raw evidence remains under `artifacts/further/`,
+sampling race. The new batch API retains existing locking, normalization and
+guards; no test-deadline increases or retry-policy changes. Raw evidence remains under `artifacts/further/`,
 `artifacts/next/`, `artifacts/third/`, `artifacts/fourth/`, `artifacts/fifth/`
-and `artifacts/sixth/`; preserve it through
+`artifacts/sixth/` and `artifacts/seventh/`; preserve it through
 review. No new PR has been requested or opened.
 
 The latest investigation and acceptance limits are recorded under
-"Sixth investigation" and "Sixth investigation acceptance" below.
+"Seventh investigation" below; previous hosted evidence is in sixth acceptance.
 
 ## Initial retained changes and acceptance
 
@@ -969,3 +972,58 @@ task-owned reusable profile is synthetic local evidence and stays under this
 ignored artifact directory. Only maintained report text follows the tested
 implementation. No additional framework, production change or durable agent
 instruction is warranted by this round.
+
+
+## Seventh investigation
+
+Iteration baseline `70ae386e07` includes the prior scheduling changes and main
+`c5ad3f9b25`; current base check found no missing main commits. The prior hosted
+state-matrix failure waits 10s for all 130 financial accounts. The generator
+called the canonical single-account mutation 130 times, each reading, cloning,
+normalizing and publishing the growing account envelope under the storage lock.
+
+The minimal reproduction preserves the original UI, persisted-value and cleanup
+assertions, but adds 100ms to each real account-envelope write in that test page.
+The original build fails 2/2 at the same 10s enabled-count assertion. This proves
+per-write latency can produce the symptom; it does not identify the exact source
+of the original hosted delay. Candidate batching passes 2/2 with the same trace,
+workers, deadlines and retries, and creation takes 396/399ms. The final original
+E2E retains this delayed-write regression without profiling logs. Its context is
+test-owned and disposed by the existing public fixture.
+
+`accountMutations.addAccounts` creates the complete batch in the existing locked
+transaction; `addAccount` delegates to the same canonical path. IDs, timestamps,
+financial subject rebinding and write guards remain shared. Guards see existing
+accounts plus earlier batch members. An account read, guard or write failure
+aborts the whole batch; empty input is a no-op. No raw setter, schema change,
+additional concurrency or new dependency is introduced. Only the financial
+fixture generator uses batching: its former partial-prefix account failure now
+leaves no new accounts/registry IDs. An unreadable cleanup registry still blocks
+creation. A registry write failure still rolls back only newly created accounts;
+a rollback failure preserves both errors. Other fixture generators retain their
+existing partial-success behavior.
+
+The user explicitly extended the approved seams to the existing account-storage
+public API (batch success, read/write failure and concurrent save), alongside
+existing original E2E and fixture contracts. The initial new API test fails with
+`addAccounts is not a function`; the generator atomic-failure test fails before
+migration and passes afterwards. Retained red/green logs are under `artifacts/seventh/`.
+
+| Outcome | Automated evidence | Result |
+| --- | --- | --- |
+| Publish a complete batch with canonical account creation | Existing full account storage tests and new public-API batch checks | Batch published once, distinct ordered IDs, unchanged input/existing account, existing financial rebinding passes. |
+| Abort on read/write/guard failure; preserve concurrent save | New API tests, using existing storage fault/deferred-write hooks | No partial write, guard sees prior sibling, concurrent single save retained, empty input no-op. |
+| Preserve cleanup and other generators | Financial/basic fixture tests, registry failure/rollback cases, DevPanel section and cleanup tests, check-in discovery fixtures | 356/356 tests across six files pass. |
+| Complete original matrix with slow real writes | Same original E2E, 100ms delay on real account-envelope writes | Before 2/2 failures at unchanged 10s assertion; after 2/2 passes, zero test/fixture retries. |
+| Measure creation without injected latency | Three repeats each, Chromium, four workers, retries zero, trace on | Median 2531.48 to 370.58ms (-85.4%); complete run wall 32.66 to 36.14s, so no whole-case speed claim. |
+| Preserve all financial UI/persistence/cleanup assertions | Complete devFinancialFixtures, devFinancialNativeBalances and devFinancialDisplay CLI | 30/30 pass in 70.44s, zero test/fixture retries; final delayed-write regression included. |
+| Whole CI and supported-browser evidence | E2E and Test Actions on candidate | Pending. |
+
+A supplemental untraced after run passes 3/3 in 26.18s with median creation
+261.07ms; it is not compared against the traced baseline. The matched run above
+corrects that instrumentation difference. Unchanged rendering needs behavior
+acceptance only; no layout or screenshot baseline change is made. Build and raw
+before/after JSON/traces, original/final test copies, red/green logs and
+`local-summary.json` remain local through review under `artifacts/seventh/`.
+Keep this maintained decision/acceptance text in Git. No durable agent-rule
+change is warranted: the regression belongs in the existing API tests and E2E.

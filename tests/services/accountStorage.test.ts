@@ -2393,6 +2393,136 @@ describe("accountStorage core behaviors", () => {
     expect(updated?.tagIds).toEqual([])
   })
 
+  it("addAccounts publishes one complete batch and preserves existing accounts", async () => {
+    const existing = createAccount({ id: "keep", notes: "user data" })
+    seedStorage([existing])
+    const published: string[][] = []
+    storageHooks.beforeSet = async (key, value) => {
+      if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) {
+        published.push(
+          value.accounts.map((account: SiteAccount) => account.site_name),
+        )
+      }
+    }
+    const source = [
+      createAccount({ site_name: "Batch A" }),
+      createAccount({ site_name: "Batch B" }),
+    ]
+    const sourceBefore = structuredClone(source)
+    const ids = await accountMutations.addAccounts(source)
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids).not.toContain(existing.id)
+    expect(published).toEqual([[existing.site_name, "Batch A", "Batch B"]])
+    const saved = await accountStorage.getAllAccounts()
+    expect(saved.find((account) => account.id === existing.id)).toEqual(
+      existing,
+    )
+    expect(
+      ids.map((id) => saved.find((account) => account.id === id)?.site_name),
+    ).toEqual(["Batch A", "Batch B"])
+    expect(source).toEqual(sourceBefore)
+  })
+
+  it("addAccounts rejects the entire batch when a later account violates the guard", async () => {
+    seedStorage([createAccount({ id: "keep" })])
+    const before = structuredClone(
+      storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS),
+    )
+    const write = vi.fn()
+    storageHooks.beforeSet = write
+    const seenNames: string[][] = []
+    await expect(
+      accountMutations.addAccounts(
+        [
+          createAccount({ site_name: "Duplicate" }),
+          createAccount({ site_name: "Duplicate" }),
+        ],
+        {
+          guard: (config, next) => {
+            seenNames.push(config.accounts.map((account) => account.site_name))
+            if (
+              config.accounts.some(
+                (account) => account.site_name === next.site_name,
+              )
+            )
+              throw new AccountWriteRejectedError("duplicate")
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(AccountWriteRejectedError)
+    expect(seenNames).toEqual([["Test Site"], ["Test Site", "Duplicate"]])
+    expect(write).not.toHaveBeenCalled()
+    expect(storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS)).toEqual(before)
+  })
+
+  it.each(["read", "write"])(
+    "addAccounts leaves saved data untouched on a %s failure",
+    async (operation) => {
+      seedStorage([createAccount({ id: "keep" })])
+      const before = structuredClone(
+        storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS),
+      )
+      const error = new Error(`batch ${operation} failed`)
+      const fail = async (key: string) => {
+        if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) throw error
+      }
+      if (operation === "read") storageHooks.beforeGet = fail
+      else storageHooks.beforeSet = fail
+      await expect(
+        accountMutations.addAccounts([
+          createAccount({ site_name: "A" }),
+          createAccount({ site_name: "B" }),
+        ]),
+      ).rejects.toBe(error)
+      expect(storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS)).toEqual(before)
+    },
+  )
+
+  it("addAccounts preserves a concurrent single-account save", async () => {
+    seedStorage([createAccount({ id: "keep" })])
+    const writing = createDeferred<void>()
+    const release = createDeferred<void>()
+    storageHooks.beforeSet = async (key) => {
+      if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) {
+        writing.resolve()
+        await release.promise
+      }
+    }
+    const batch = accountMutations.addAccounts([
+      createAccount({ site_name: "A" }),
+      createAccount({ site_name: "B" }),
+    ])
+    await writing.promise
+    const single = accountMutations.addAccount(
+      createAccount({ site_name: "Concurrent" }),
+    )
+    release.resolve()
+    const [ids, singleId] = await Promise.all([batch, single])
+    const accounts = await accountStorage.getAllAccounts()
+    expect(accounts.map((account) => account.id)).toEqual([
+      "keep",
+      ...ids,
+      singleId,
+    ])
+    expect(accounts.map((account) => account.site_name)).toEqual([
+      "Test Site",
+      "A",
+      "B",
+      "Concurrent",
+    ])
+  })
+
+  it("addAccounts treats an empty batch as a no-op even when storage is unavailable", async () => {
+    storageHooks.beforeGet = async () => {
+      throw new Error("unavailable")
+    }
+    const write = vi.fn()
+    storageHooks.beforeSet = write
+    await expect(accountMutations.addAccounts([])).resolves.toEqual([])
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it("addAccount runs the write guard inside the transaction and aborts on rejection", async () => {
     seedStorage([])
     const seenAccountIds: string[][] = []

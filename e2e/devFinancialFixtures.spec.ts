@@ -5,7 +5,7 @@ import {
 } from "~/features/AccountManagement/testIds"
 import { buildDevFinancialScenarios } from "~/features/DevPanel/fixtureFinancialScenarios"
 import { createUnavailableTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { ACCOUNT_STORAGE_KEYS, STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { AccountStorageConfig } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -469,6 +469,22 @@ test("dev native observation states persist for every type and distinguish missi
   await waitForExtensionRoot(page)
   await page.getByRole("button", { name: "Dev: Open dev panel" }).click()
   const panel = page.getByRole("dialog", { name: "Dev panel", exact: true })
+  // Real storage writes can be slow on shared CI runners. Keep the original
+  // readiness deadline while exercising the complete matrix and cleanup.
+  await page.evaluate((accountKey) => {
+    const api =
+      (globalThis as typeof globalThis & { browser?: typeof chrome }).browser ??
+      globalThis.chrome
+    const original = api.storage.local.set.bind(api.storage.local)
+    Object.defineProperty(api.storage.local, "set", {
+      configurable: true,
+      value: async (items: Record<string, unknown>) => {
+        if (Object.hasOwn(items, accountKey))
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        return original(items)
+      },
+    })
+  }, ACCOUNT_STORAGE_KEYS.ACCOUNTS)
   await panel
     .getByRole("button", {
       name: "Dev: Add native zero, missing and stale scenarios",
