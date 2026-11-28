@@ -2,10 +2,10 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Previous tested E2E implementation: `88c3968602524b363e642ae4abfa7c9289ca9e43`.
-Current candidate: batch financial fixture persistence on baseline `70ae386e07`;
-hosted acceptance pending below.
-Refreshed iteration baseline: `1eabb03be7`, incorporating main `c5ad3f9b25`.
+Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
+Current real-site setup candidate: `5326729192` (same workflow as `2199362484`), after normal merge `8f4033d88a`
+of main `a02649d5fc`. Fixed original branch baseline remains above; individual
+iteration baselines and their exact validation are recorded below.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -35,6 +35,27 @@ iteration adds one atomic account batch API and uses it for financial fixtures;
 other production changes come from merged main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
+
+Current result: [E2E 46184838418](https://github.com/qixing-jk/all-api-hub/actions/runs/46184838418)
+on `078aa27187` passes with all 1,030 expected identities: 1,023 first-attempt
+passes, seven unchanged skips, no duplicates/missing files or fixture retries.
+The 130-account matrix passes once with the slow-write regression retained.
+[Test 46184841722](https://github.com/qixing-jk/all-api-hub/actions/runs/46184841722)
+passes 2,194 files / 35,899 tests, two skipped, with complete six-shard reports
+and coverage upload. Creation median improves 2.53 to 0.37s locally; whole-CI
+speed improvement is not established. Hosted runner allocation delays dominate
+this run (47m03s wall, 76m19s executed jobs).
+
+The user's expanded scope now includes real-site, browser compatibility, Safari
+and the other CI workflows. All eight Chrome versions and their daily cadence
+are retained after tracing their original selection and compatibility history.
+Real-site setup reuses the existing verified Chromium action. Its full hosted
+comparison cuts aggregate browser preparation from 282 to 124s across 20 jobs;
+18 targets pass, OneHub remains seven skips without credentials, and hosted CTFile fails
+with an authentication/HTTP 403 response. The main control subsequently passes;
+the same branch also fails after reverting the setup change. This remains an
+unresolved failure, not clean whole-workflow acceptance.
+See seventh acceptance and eighth investigation below for evidence and limits.
 
 Previous [E2E run 46180858089](https://github.com/qixing-jk/all-api-hub/actions/runs/46180858089)
 completes successfully in **10m57s**, with all 1,030 expected identities accounted
@@ -70,7 +91,8 @@ commit/push gates pass.
 | Needle scheduling/local feeds `a53a899c18`, run 46166343749 | 9m59s | 70.45 min | 0 / 0 |
 | Feedback scheduling/motion sampling `5f01d36f73`, run 46170567976 | 14m24s | 81.95 min | 0 / 0 |
 | Absent/transient-control waits `5721880e19`, run 46177929915 | 12m22s | 81.60 min | 1 / 0 |
-| Native balance/editor scheduling `88c3968602`, run 46180858089 | **10m57s** | **75.33 min** | **1 / 0** |
+| Native balance/editor scheduling `88c3968602`, run 46180858089 | 10m57s | 75.33 min | 1 / 0 |
+| Atomic financial fixture writes `078aa27187`, run 46184838418 | 47m03s (runner queues) | 76.32 min | **0 / 0** |
 
 The third investigation latency was 62s lower than its refreshed baseline (-9.4%), with 594 fewer
 aggregate executed job seconds (-12.3%). Needle-settings span falls 255.10 to
@@ -87,16 +109,13 @@ speed and runner-cost improvement remains unproven for this latest iteration.
 Historical density loading stalls, Windows launch timeouts, Firefox RDP
 disconnects, the isolated AIMLAPI 20s wait, the product-tour transition wait
 remain unresolved. The financial state-fixture creation wait is reproduced
-with delayed storage writes and locally repaired; hosted verification is pending. This branch
+with delayed storage writes and repaired in local and hosted original-case checks. This branch
 fixes the reproduced form-popover wait, feed-isolation gap and animation
 sampling race. The new batch API retains existing locking, normalization and
 guards; no test-deadline increases or retry-policy changes. Raw evidence remains under `artifacts/further/`,
-`artifacts/next/`, `artifacts/third/`, `artifacts/fourth/`, `artifacts/fifth/`
-`artifacts/sixth/` and `artifacts/seventh/`; preserve it through
+`artifacts/next/`, `artifacts/third/`, `artifacts/fourth/`, `artifacts/fifth/`,
+`artifacts/sixth/`, `artifacts/seventh/` and `artifacts/eighth/`; preserve it through
 review. No new PR has been requested or opened.
-
-The latest investigation and acceptance limits are recorded under
-"Seventh investigation" below; previous hosted evidence is in sixth acceptance.
 
 ## Initial retained changes and acceptance
 
@@ -1017,7 +1036,7 @@ migration and passes afterwards. Retained red/green logs are under `artifacts/se
 | Complete original matrix with slow real writes | Same original E2E, 100ms delay on real account-envelope writes | Before 2/2 failures at unchanged 10s assertion; after 2/2 passes, zero test/fixture retries. |
 | Measure creation without injected latency | Three repeats each, Chromium, four workers, retries zero, trace on | Median 2531.48 to 370.58ms (-85.4%); complete run wall 32.66 to 36.14s, so no whole-case speed claim. |
 | Preserve all financial UI/persistence/cleanup assertions | Complete devFinancialFixtures, devFinancialNativeBalances and devFinancialDisplay CLI | 30/30 pass in 70.44s, zero test/fixture retries; final delayed-write regression included. |
-| Whole CI and supported-browser evidence | E2E and Test Actions on candidate | Pending. |
+| Whole CI and supported-browser evidence | E2E and Test Actions on `078aa27187`, exact Chrome 114 local matrix | Completed; see seventh acceptance below. |
 
 A supplemental untraced after run passes 3/3 in 26.18s with median creation
 261.07ms; it is not compared against the traced baseline. The matched run above
@@ -1027,3 +1046,197 @@ before/after JSON/traces, original/final test copies, red/green logs and
 `local-summary.json` remain local through review under `artifacts/seventh/`.
 Keep this maintained decision/acceptance text in Git. No durable agent-rule
 change is warranted: the regression belongs in the existing API tests and E2E.
+
+
+## Seventh investigation acceptance
+
+[Final E2E 46184838418](https://github.com/qixing-jk/all-api-hub/actions/runs/46184838418)
+on `078aa27187` is clean: actual CLI versus all eight JSON reports yields 1,030
+unique identities, 1,023 first-attempt passes, seven unchanged skipped identities,
+no extra/missing/duplicate cases, zero test and fixture-startup retries. Firefox
+21, DNR six, bookmarks three and isolated performance two also pass once. The
+original state matrix passes in 40.137s with the injected 100ms write delay;
+the complete financial fixture file passes all seven cases in a 123.748s span.
+The previous attempt failed creation then retried (20.146 + 91.161s); those are
+historical hosted observations, not matched creation timings.
+
+Whole workflow wall is 2,823s and executed-job total is 4,579s, compared with
+657s / 4,520s previously. Default shards wait 382–2,086s before runner allocation.
+Other repository compatibility, real-site and PR workflows were active in that
+period. Shared capacity contention is plausible; API queue timestamps prove the
+delays but do not establish a specific quota or assign their cause to one job.
+Do not call this whole-CI speedup or compute savings. `queue-summary.json` retains
+each queue and execution interval, separately from actual test spans.
+
+[Full Test 46184841722](https://github.com/qixing-jk/all-api-hub/actions/runs/46184841722)
+on the same head passes all six shards and the expected-file/coverage integrity
+gate: 2,194 files, 35,899 tests passed, two skipped, no errors/failures in JUnit.
+Account storage 290 and fixture generator 17 pass remotely. Local affected tests
+356/356 and original financial E2E 30/30 pass. Exact Chrome 114.0.5735.133 repeats
+the delayed-write state matrix twice in 41.94s with no retries. That experiment
+uses the same retained pre-merge build as the other seventh-round checks; the
+later main merge does not retroactively expand its validated inventory.
+
+Commit gates, affected ESLint/formatting, TypeScript compile and Knip pass.
+Retain `artifacts/seventh/final/`, `final-{run,jobs,audit}.json`, queue summary,
+CLI inventory, unit JUnit/merge logs, permission/Firefox logs, before/after JSON,
+red/green logs, Chrome 114 output and the build metadata through review.
+`python artifacts/seventh/audit-hosted.py final --require-clean` reproduces the
+inventory, unchanged-skip, retry and completed-workflow checks.
+
+## Eighth investigation: all CI workflows and browser checkpoints
+
+The user explicitly extended the scope to scheduled real-site/browser-compatible
+jobs and all CI, and reminded us that different browser versions had exposed
+different defects. No version or frequency reduction is made. Main advanced by
+one unrelated Russian-locale commit; a normal merge integrates `a02649d5fc` as
+`8f4033d88a` before further implementation. Scheduling/build/setup owners are
+unchanged by that merge. Its new locale E2Es are outside seventh-round inventory.
+Compile and Knip pass on current candidate `2199362484`.
+
+The original matrix commit `5e70dc14f0` already states a separate reason for all
+eight versions. The current source still distinguishes native `browser` from
+`chrome` in `browserEnvironment.ts` / `browserAsyncApi.ts`, capability-checks
+`sidePanel.open`, and preserves text selections after native DOM moves. A test
+passing in the minimum and newest browser cannot establish every intermediate
+runtime behavior. The evidence supports keeping these checkpoints while
+optimizing their execution; it does not prove every test needs every checkpoint.
+
+| Chrome checkpoint | Original selection rationale | Concrete retained evidence / assessment |
+| --- | --- | --- |
+| 114 | Side-panel support floor | Older CSS wrapping/subgrid, Cookie partition-key fallback, callback APIs and permission-reload failures; browserApiCompatibility, buttonSizing and accountLoginConfiguration own regressions. |
+| 116 | sidePanel.open plus worker lifetime changes | PR 1765 records the old-worker-close failure on 114 and 116; first supported side-panel operation differs from 114's unavailable branch. |
+| 120 | 30-second alarm support and worker lifecycle | Alarm boundary remains relevant to background scheduling; no evidence in this audit establishes it is redundant. |
+| 122 | Broader extension Promise API support | Hybrid callback/Promise path and older-layout checks exist; PR 1454 validated native button wrapping on 114, 122 and current Chromium. |
+| 144 | Reported messaging compatibility issues | Current moveVerificationPortalHost additionally documents native moveBefore losing textarea selection on 144; verificationTools exercises editor continuity. |
+| 147 | Last checkpoint before native browser namespace rollout | Preserves the pre-rollout branch next to 148; no equivalence proof justifies removing it. |
+| 148 | Native browser namespace / Promise listener boundary | Current browser helpers select a distinct native-Promise path; recent 148 financial sorting exposed an optimistic-update/reload test race. |
+| stable | Current users' moving browser target | Latest retained scheduled log resolves this to Chrome for Testing 158.0.8127.88, distinct from fixed 148. |
+
+Sources: original matrix commit and current parser; PRs
+[1454](https://github.com/qixing-jk/all-api-hub/pull/1454),
+[1624](https://github.com/qixing-jk/all-api-hub/pull/1624),
+[1765](https://github.com/qixing-jk/all-api-hub/pull/1765), and
+[1952](https://github.com/qixing-jk/all-api-hub/pull/1952).
+Chrome's official [side-panel reference](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
+and [worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
+provide API boundary context. Historical failures support relevant regressions;
+they do not automatically prove each was exclusive to the observed version.
+
+Latest completed scheduled sample on `7dce5bd68a`: compatibility run 46093530089
+uses 26 jobs (24 browser shards plus matrix/build), 603.65 executed runner minutes;
+real-site 46095816347 uses 22 jobs / 43.30 minutes; Safari 46096079889 uses one job /
+8.32 minutes. These are execution seconds, not rounded or OS-weighted billing.
+Compatibility's bulk is test execution (roughly 17–29 minutes per shard), while
+its shared cached build takes 17s. Rebuilding consolidation is already present.
+
+### Implemented real-site setup reuse
+
+`2199362484` replaces the repeated Playwright version/cache/install
+configuration with the existing `.github/actions/setup-unit-test-browser`
+action and `channel: chromium`. That action installs the browser, probes its
+actual launch and installs host libraries only for recognized missing-library
+errors. Unexpected crashes/timeouts and failed recovery still fail the job.
+Test/target selection, credentials, cleanup, retries and screenshots are unchanged.
+The existing executable-action tests pass 12/12; existing scheduled/matrix tests
+pass 43/43. No new abstraction or duplicated readiness check is introduced.
+
+[Candidate 46188559443](https://github.com/qixing-jk/all-api-hub/actions/runs/46188559443)
+runs all 20 targets. All 20 preparations succeed using existing host libraries.
+Against the just-completed [main run 46184848558](https://github.com/qixing-jk/all-api-hub/actions/runs/46184848558),
+aggregate preparation including browser cache restore/post falls from 282 to
+124s (-56.0%); per-job median 13.5 to 6.0s. The individual install stage alone was
+208s on main. Different runners/caches prevent treating 158s as a guaranteed
+per-run saving; the directly observed removed work and same-step comparison
+support keeping this small reuse change.
+
+Outcome audit: 18 targets pass, OneHub has the same seven missing-credential
+skips, CTFile fails twice on HTTP 403 with an authentication-failure toast.
+The inspected screenshot is local private evidence; no secrets are republished.
+A [main control 46189362746](https://github.com/qixing-jk/all-api-hub/actions/runs/46189362746)
+using the original setup subsequently passes. This does not explain the transient
+403 or establish that retries fix it. The [candidate targeted control 46189743912](https://github.com/qixing-jk/all-api-hub/actions/runs/46189743912)
+also fails twice with the same 403. Temporarily reverting only the setup change
+on this branch as `16315bad73` and running [old-setup control 46190548596](https://github.com/qixing-jk/all-api-hub/actions/runs/46190548596)
+reproduces the same 403 twice. This falsifies the new setup as a necessary trigger;
+it does not isolate the branch/background-fixture differences from server or
+runner conditions. The exact optimized workflow is restored afterwards. No
+403 ignore, credential change, skip, timeout increase or retry-policy change is
+made. CTFile remains an unresolved medium-priority real-site acceptance gap;
+owner is the existing WebDAV original E2E and connection test. Close it with a
+safe request/status diagnosis and demonstrated real provider pass on the candidate,
+while preserving the failure evidence and meaningful authentication checks.
+The unchanged original CTFile case also passes locally on the current branch
+and shared configured environment in 11.6s (8.4s test body), with one worker and
+zero retries. The real connection, upload overwrite, native readback, download
+import and cleanup all execute. Local credentials/network may differ from hosted
+secrets/runners; this cannot turn the failed hosted evidence into a pass.
+
+### Other cost candidates and boundaries
+
+- Real-site OneHub still installs dependencies/browser before discovering absent
+  credentials and skipping seven tests. Moving prerequisite detection earlier is
+  a candidate, but requires keeping skip visibility and partial management-test
+  credentials distinct. It is not changed in this iteration.
+- Safari's sampled cache-save post-step takes 177s compressing/uploading a 642MB
+  pnpm store, versus 218s native test execution. One cold-cache observation is
+  insufficient to disable caching; compare warm restore benefit and frequency
+  before adding a cache policy. Safari product/API coverage remains intact.
+- Quality, docs, permission-warning, release/nightly and PR jobs are included in
+  the audit inventory. Existing build reuse and path gates must be retained.
+  No release safety gates or default Firefox checks are removed. Samples from
+  unrelated commits/cancelled PRs cannot establish a controlled saving.
+- Browser worker concurrency is being measured locally on exactly the same four
+  financial/density files, same build and fixed Chrome binaries, retries zero.
+  No scheduled default change is accepted on endpoint samples alone. Historical
+  four-worker contention was a real issue, so measure aggregate work and startup
+  retries along with wall time, then require hosted compatibility evidence before
+  promoting a default. The isolated performance phase remains one worker.
+
+Retain local baseline/candidate job JSON and redacted GitHub logs under
+`artifacts/seventh/` (initial audit) and `artifacts/eighth/` (new comparisons),
+including CTFile failure/control evidence. Matrix rationale and measured decisions
+are maintained here rather than in a new durable agent instruction. No new PR.
+
+
+### Completed worker experiment and retained decisions
+
+Fresh current build after the main merge, Windows, fixed Chrome for Testing
+114.0.5735.133 and 158.0.8127.88, the same original four financial/density files,
+33 cases each, retries zero. Commands differ only in browser path, worker count
+and separate output locations. All four runs pass 33/33 without test/fixture
+startup retries. The build dependency is intentionally skipped in each run;
+it is not a skipped product case.
+
+| Browser | Workers | Wall seconds | Sum of test durations |
+| --- | --- | --- | --- |
+| 114 | 2 | 270.82 | 516.65 |
+| 114 | 4 | 202.23 | 734.37 |
+| 158 | 2 | 261.10 | 505.88 |
+| 158 | 4 | 180.22 | 642.51 |
+
+This supports possible feedback-latency gains, but greater contention increases
+aggregate test durations by 42.1% and 27.0%. Windows endpoint samples do not prove
+Ubuntu full-matrix stability or compute savings. Keep the scheduled default of
+two workers, all eight versions, three compatibility shards and one isolated
+performance worker. Manual four-worker dispatch remains available as before.
+Retain `compat{114,158}-w{2,4}.json`, their output directories and
+`concurrency-comparison.json` in `artifacts/eighth/`.
+
+The concurrently completed [main compatibility run 46184827506](https://github.com/qixing-jk/all-api-hub/actions/runs/46184827506)
+is additionally useful evidence for caution: 23 browser jobs pass, while Chrome
+148 shard 2 fails the flaky-test gate after a 30s native-check-in identity-mismatch
+assertion passes only on retry. That is an observed version-specific result in
+one run, not proof the defect can occur only on 148. Keep its failure log under
+`artifacts/eighth/latest-compat148-failure.log` for focused future diagnosis.
+Do not use a reduced version matrix to hide this failure.
+
+Review recommendation: retain the atomic financial-fixture write (local red/green,
+complete clean Test/E2E on its exact implementation head) and small real-site setup
+reuse (all 20 launch probes succeed; observed preparation drops 56%). Keep the
+real-site authentication gap explicit. Do not promote worker defaults, remove
+browser checkpoints, change release gates or discard cold Safari caching based
+on these incomplete cost/coverage comparisons. The new source build and whole
+branch are not a new exact-head full-CI pass: seventh evidence is on `078aa27187`,
+real-site is on `2199362484`, and later commits only merge main, temporarily revert
+and restore that setup, and document the evidence. No PR is opened.
