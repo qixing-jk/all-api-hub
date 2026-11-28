@@ -370,4 +370,17 @@ describe("claudeCodeRouterService", () => {
       message: "Claude Code Router API request failed: 403",
     })
   })
+
+  it("returns generic import feedback when the request fails without a message", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error())
+    vi.stubGlobal("fetch", fetchMock)
+    const { importToClaudeCodeRouter } =
+      await import("~/services/integrations/claudeCodeRouterService")
+
+    await expect(importToClaudeCodeRouter(baseOptions)).resolves.toEqual({
+      success: false,
+      message: "exportTools:claudeCodeRouter.messages.importFailed",
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import CopyKeyDialog from "~/features/AccountManagement/components/CopyKeyDialog"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import enKeyManagement from "~/locales/en/keyManagement.json"
+import { testI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, within } from "~~/tests/test-utils/render"
 
 import {
@@ -262,6 +264,20 @@ describe("CopyKeyDialog inventory", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText("invalid_token_payload")).not.toBeInTheDocument()
     expect(screen.queryByText("default")).not.toBeInTheDocument()
+  })
+
+  it("shows generic load feedback when inventory fails without a message", async () => {
+    testI18n.addResourceBundle("en", "keyManagement", enKeyManagement)
+    try {
+      fetchAccountTokensMock.mockRejectedValueOnce(new Error())
+      render(<CopyKeyDialog isOpen onClose={() => {}} account={ACCOUNT} />)
+
+      expect(
+        await screen.findByText("Failed to load key list: Failed to get"),
+      ).toBeVisible()
+    } finally {
+      testI18n.removeResourceBundle("en", "keyManagement")
+    }
   })
 
   it("clears loaded tokens when the selected account loses manageable credentials", async () => {

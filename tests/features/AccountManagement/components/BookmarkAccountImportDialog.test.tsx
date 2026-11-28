@@ -734,6 +734,37 @@ describe("BookmarkAccountImportDialog", () => {
     }
   })
 
+  it("shows a label for an unnamed bookmark folder", async () => {
+    const user = userEvent.setup()
+    getBrowserBookmarkTreeMock.mockResolvedValueOnce({
+      success: true,
+      tree: [
+        {
+          id: "unnamed",
+          title: "",
+          children: [
+            {
+              id: "relay",
+              title: "Relay",
+              url: "https://relay.example.invalid",
+            },
+          ],
+        },
+      ],
+    })
+    renderDialog()
+
+    await user.click(
+      await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportAllowScanButton,
+      ),
+    )
+
+    expect(
+      await screen.findByText("account:bookmarkImport.untitledFolder"),
+    ).toBeVisible()
+  })
+
   it("shows an empty bookmark scope search state when nothing matches", async () => {
     const user = userEvent.setup()
     getBrowserBookmarkTreeMock.mockResolvedValueOnce({
@@ -1421,49 +1452,54 @@ describe("BookmarkAccountImportDialog", () => {
     )
   })
 
-  it("exposes Add Account recovery actions for failed imports", async () => {
-    const user = userEvent.setup()
-    getBrowserBookmarkTreeMock.mockResolvedValueOnce({
-      success: true,
-      tree: bookmarkTreeWith(["https://failed.example.invalid/path"]),
-    })
-    runBookmarkAccountImportMock.mockResolvedValueOnce({
-      rows: [
-        {
-          candidateId: "bookmark-import:https://failed.example.invalid",
-          url: "https://failed.example.invalid",
-          status: "failed",
-          failureCategory: "detection",
-          safeMessageKey: "account:bookmarkImport.failures.detection",
-        },
-      ],
-      successCount: 0,
-      failureCount: 1,
-      skippedCount: 0,
-    })
+  it.each(["detection", "unknown"] as const)(
+    "exposes Add Account recovery when import fails with %s",
+    async (failureCategory) => {
+      const user = userEvent.setup()
+      getBrowserBookmarkTreeMock.mockResolvedValueOnce({
+        success: true,
+        tree: bookmarkTreeWith(["https://failed.example.invalid/path"]),
+      })
+      runBookmarkAccountImportMock.mockResolvedValueOnce({
+        rows: [
+          {
+            candidateId: "bookmark-import:https://failed.example.invalid",
+            url: "https://failed.example.invalid",
+            status: "failed",
+            failureCategory,
+            safeMessageKey: `account:bookmarkImport.failures.${failureCategory}`,
+          },
+        ],
+        successCount: 0,
+        failureCount: 1,
+        skippedCount: 0,
+      })
 
-    renderDialog()
+      renderDialog()
 
-    await allowBookmarksAndScanSelected(user)
-    await screen.findByText("https://failed.example.invalid")
-    await user.click(
-      screen.getByTestId(
-        ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportImportButton,
-      ),
-    )
+      await allowBookmarksAndScanSelected(user)
+      await screen.findByText("https://failed.example.invalid")
+      await user.click(
+        screen.getByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportImportButton,
+        ),
+      )
 
-    await screen.findByText("account:bookmarkImport.failures.detection")
-    await user.click(
-      screen.getByTestId(
-        ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportOpenFailedAddAccountButton,
-      ),
-    )
+      await screen.findByText(
+        `account:bookmarkImport.failures.${failureCategory}`,
+      )
+      await user.click(
+        screen.getByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportOpenFailedAddAccountButton,
+        ),
+      )
 
-    expect(openAddAccountMock).toHaveBeenCalledWith({
-      source: "bookmark-import",
-      siteUrl: "https://failed.example.invalid",
-    })
-  })
+      expect(openAddAccountMock).toHaveBeenCalledWith({
+        source: "bookmark-import",
+        siteUrl: "https://failed.example.invalid",
+      })
+    },
+  )
 
   it.each([false, true])(
     "retries only incomplete candidates and keeps successful totals (reload fails: %s)",

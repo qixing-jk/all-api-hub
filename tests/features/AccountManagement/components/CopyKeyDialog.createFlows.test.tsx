@@ -137,6 +137,57 @@ describe("CopyKeyDialog native creation handoff", () => {
     expect(screen.getByDisplayValue("sk-one-time-example")).toBeVisible()
   })
 
+  it("confirms an AIHubMix key creation without copying when the response omits plaintext", async () => {
+    const ref = {
+      accountId: AIHUBMIX_ACCOUNT.id,
+      siteType: AIHUBMIX_ACCOUNT.siteType,
+      scopeKey: "account",
+      resourceId: "14",
+    }
+    plan({
+      ref,
+      facts: {
+        ref,
+        displayName: "Created key",
+        maskedLabel: "",
+        status: "enabled",
+        runtimeKey: {
+          legacyTokenId: 14,
+          modelAccess: {
+            groups: null,
+            allowedModelIds: null,
+            suggestedModelIds: [],
+          },
+        },
+        fields: [],
+        actions: { canUpdate: true, canDelete: true },
+      },
+    })
+    fetchAccountTokensMock
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ ...TOKEN, id: 14, key: "", name: "Created key" }])
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, "writeText")
+    render(
+      <CopyKeyDialog isOpen onClose={() => {}} account={AIHUBMIX_ACCOUNT} />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.createKey",
+      }),
+    )
+
+    await waitFor(() =>
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        "keyManagement:copyKeyDialog.createSuccess",
+      ),
+    )
+    expect(screen.getByText("Created key")).toBeVisible()
+    expect(writeText).not.toHaveBeenCalled()
+    writeText.mockRestore()
+  })
+
   it("keeps a definitive failure retryable but never repeats an uncertain write", async () => {
     fetchAccountTokensMock.mockResolvedValue([])
     const create = plan()
