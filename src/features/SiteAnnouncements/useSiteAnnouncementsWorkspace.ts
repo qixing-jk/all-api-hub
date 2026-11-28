@@ -31,7 +31,11 @@ import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { showResultToast } from "~/utils/feedback/operationFeedback"
 
-import type { UnreadFilter } from "./types"
+import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+  type UnreadFilter,
+} from "./types"
 import { useSiteAnnouncementsDevSection } from "./useSiteAnnouncementsDevSection"
 import {
   buildSiteOptions,
@@ -76,9 +80,11 @@ export function useSiteAnnouncementsWorkspace({
   const [status, setStatus] = useState<SiteAnnouncementSiteState[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isChecking, setIsChecking] = useState(false)
-  const [siteKey, setSiteKey] = useState("all")
+  const [siteKey, setSiteKey] = useState(ALL_ANNOUNCEMENT_SITES)
   const [searchQuery, setSearchQuery] = useState("")
-  const [unreadFilter, setUnreadFilter] = useState<UnreadFilter>("all")
+  const [unreadFilter, setUnreadFilter] = useState<UnreadFilter>(
+    ANNOUNCEMENT_READ_FILTERS.All,
+  )
   const [expandedIds, setExpandedIds] = useState<Set<string>>(
     () => new Set(routeParams?.recordId ? [routeParams.recordId] : []),
   )
@@ -180,7 +186,7 @@ export function useSiteAnnouncementsWorkspace({
       filterSiteAnnouncements(records, {
         siteKey,
         siteKeys: selectedSourceKeys,
-        unreadFilter: "all",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     [records, siteKey, selectedSourceKeys],
   )
@@ -222,9 +228,12 @@ export function useSiteAnnouncementsWorkspace({
     const accountIds = visibleRecords.map((record) => record.accountId)
     // A site may have no cached announcements yet. Its polling status still
     // identifies the selected source; never turn that selection into "all".
-    if (unreadFilter === "all") {
+    if (unreadFilter === ANNOUNCEMENT_READ_FILTERS.All) {
       for (const site of status) {
-        if (siteKey !== "all" && !selectedSourceKeys.includes(site.siteKey))
+        if (
+          siteKey !== ALL_ANNOUNCEMENT_SITES &&
+          !selectedSourceKeys.includes(site.siteKey)
+        )
           continue
         accountIds.push(site.accountId)
       }
@@ -232,7 +241,9 @@ export function useSiteAnnouncementsWorkspace({
     return [...new Set(accountIds)]
   }, [visibleRecords, status, siteKey, selectedSourceKeys, unreadFilter])
   const shouldScopeManualCheck =
-    records.length > 0 || siteKey !== "all" || unreadFilter !== "all"
+    records.length > 0 ||
+    siteKey !== ALL_ANNOUNCEMENT_SITES ||
+    unreadFilter !== ANNOUNCEMENT_READ_FILTERS.All
   const canRunManualCheck =
     !isLoading && (!shouldScopeManualCheck || manualCheckAccountIds.length > 0)
   const totalCount = siteScopedRecords.length
@@ -243,7 +254,9 @@ export function useSiteAnnouncementsWorkspace({
   // The empty state splits on what hid the list: an empty cache is a different
   // problem from a site, read-state or search scope with no match.
   const hasSearchQuery = searchQuery.trim().length > 0
-  const hasActiveFilters = siteKey !== "all" || unreadFilter !== "all"
+  const hasActiveFilters =
+    siteKey !== ALL_ANNOUNCEMENT_SITES ||
+    unreadFilter !== ANNOUNCEMENT_READ_FILTERS.All
   const showFilteredEmptyState =
     hasCachedRecords &&
     filteredRecords.length === 0 &&
@@ -398,7 +411,8 @@ export function useSiteAnnouncementsWorkspace({
       entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
     })
     try {
-      const keys = siteKey === "all" ? [undefined] : selectedSourceKeys
+      const keys =
+        siteKey === ALL_ANNOUNCEMENT_SITES ? [undefined] : selectedSourceKeys
       const results = await Promise.allSettled(
         keys.map((key) =>
           sendSiteAnnouncementsMessage(

@@ -21,6 +21,7 @@ import {
   filterExecutionItems,
   getStatusKindFromFilterStatus,
   TAB_INDEX,
+  TAB_VALUE,
 } from "~/features/ManagedSiteModelSync/workspace/modelSyncWorkspace"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
@@ -90,7 +91,7 @@ export function useManagedSiteModelSyncViewModel({
   )
   const routeResourceUnavailable = Boolean(
     routeParams?.resourceRef &&
-      (!routedResourceRef || !canUseResource(routedResourceRef)),
+    (!routedResourceRef || !canUseResource(routedResourceRef)),
   )
   const [filterStatus, setFilterStatus] = useState<FilterStatus>(
     MODEL_SYNC_FILTER_STATUSES.All,
@@ -219,7 +220,10 @@ export function useManagedSiteModelSyncViewModel({
       return
     }
 
-    if (requestedTab === "history" || requestedTab === "manual") {
+    if (
+      requestedTab === TAB_VALUE.history ||
+      requestedTab === TAB_VALUE.manual
+    ) {
       hasInitializedTab.current = true
       setSelectedTab(TAB_INDEX[requestedTab])
     }

@@ -8,7 +8,10 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
-import { selectTelemetryBalances } from "~/services/apiCredentialProfiles/telemetry/facts"
+import {
+  LEGACY_TELEMETRY_BALANCE_POSITION_ID,
+  selectTelemetryBalances,
+} from "~/services/apiCredentialProfiles/telemetry/facts"
 /**
  * Reduces normalized credential telemetry into a single "how much is left"
  * vocabulary shared by quota windows and monetary balances.
@@ -63,8 +66,13 @@ const API_CREDENTIAL_ALLOWANCE_THRESHOLDS = {
   balanceComfortableRunwayDays: 14,
 } as const
 
+export const API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS = {
+  QuotaWindow: "quota-window",
+  Balance: "balance",
+} as const
+
 export type ApiCredentialQuotaWindowAllowanceSignal = {
-  kind: "quota-window"
+  kind: typeof API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow
   id: string
   level: ApiCredentialAllowanceLevel
   /** Lower score means more urgent; only compares signals of equal level. */
@@ -79,7 +87,7 @@ export type ApiCredentialQuotaWindowAllowanceSignal = {
 }
 
 export type ApiCredentialBalanceAllowanceSignal = {
-  kind: "balance"
+  kind: typeof API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance
   id: string
   level: ApiCredentialAllowanceLevel
   /** Lower score means more urgent; only compares signals of equal level. */
@@ -228,7 +236,7 @@ export function getBalanceRunwayDays(
   const balanceSource = balance.position?.amount.source
   const customSource = API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
   const legacyUsd =
-    balance.position?.id === "legacy-balance" &&
+    balance.position?.id === LEGACY_TELEMETRY_BALANCE_POSITION_ID &&
     balanceSource?.kind === EVIDENCE_KINDS.Legacy &&
     todayCost.source?.kind === EVIDENCE_KINDS.Legacy &&
     todayCost.unit.kind === MEASUREMENT_UNIT_KINDS.Money &&
@@ -310,7 +318,7 @@ function buildQuotaAllowanceSignals(
     const remainingPercent = getQuotaWindowRemainingPercent(window)
     const level = getQuotaAllowanceLevel(remainingPercent)
     return {
-      kind: "quota-window",
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow,
       id: `quota:${window.type}:${index}`,
       level,
       urgency:
@@ -349,7 +357,7 @@ function buildBalanceAllowanceSignals(
         ? (Number(budget.remaining.value) / Number(budget.limit.value)) * 100
         : undefined
     return {
-      kind: "balance",
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance,
       id: `balance:${index}`,
       level: budget
         ? getQuotaAllowanceLevel(budgetPercent)

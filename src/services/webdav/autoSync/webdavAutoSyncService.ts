@@ -11,7 +11,10 @@ import {
 import { getCloudSyncProvider } from "~/services/webdav/cloudSyncService"
 import { executeCloudSyncTransaction } from "~/services/webdav/sync/cloudSyncTransaction"
 import { applyWebdavSyncResult } from "~/services/webdav/sync/webdavSyncApply"
-import { WebdavSyncRunLifecycle } from "~/services/webdav/sync/webdavSyncRunLifecycle"
+import {
+  WEBDAV_SYNC_RUN_OUTCOMES,
+  WebdavSyncRunLifecycle,
+} from "~/services/webdav/sync/webdavSyncRunLifecycle"
 import {
   TASK_NOTIFICATION_STATUSES,
   TASK_NOTIFICATION_TASKS,
@@ -245,7 +248,8 @@ class WebdavAutoSyncService {
         },
       },
     )
-    if (outcome.kind === "busy") logger.debug("同步正在进行中，跳过本次执行")
+    if (outcome.kind === WEBDAV_SYNC_RUN_OUTCOMES.Busy)
+      logger.debug("同步正在进行中，跳过本次执行")
   }
 
   /** Execute one sync with local-write notification suppression owned by the scheduler. */
@@ -286,9 +290,9 @@ class WebdavAutoSyncService {
         },
       },
     )
-    if (outcome.kind === "busy")
+    if (outcome.kind === WEBDAV_SYNC_RUN_OUTCOMES.Busy)
       return { success: false, message: "同步正在进行中，请稍后再试" }
-    if (outcome.kind === "error")
+    if (outcome.kind === WEBDAV_SYNC_RUN_OUTCOMES.Error)
       return { success: false, message: getErrorMessage(outcome.error) }
     return { success: true, message: "同步成功" }
   }

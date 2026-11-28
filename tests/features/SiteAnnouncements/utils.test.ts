@@ -1,27 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+} from "~/features/SiteAnnouncements/types"
+import {
   buildSiteOptions,
   filterSiteAnnouncements,
-  formatAnnouncementTimestamp,
-  formatDateTime,
   getAnnouncementSourceUrl,
+  getAnnouncementTimestamp,
   matchSiteAnnouncementQuery,
   sortSiteAnnouncements,
 } from "~/features/SiteAnnouncements/utils"
 import type { SiteAnnouncementRecord } from "~/types/siteAnnouncements"
 
-const { formatRelativeTimeMock, joinUrlMock, getAccountSiteApiRouterMock } =
-  vi.hoisted(() => ({
-    formatRelativeTimeMock: vi.fn(),
-    joinUrlMock: vi.fn((baseUrl: string, path: string) => `${baseUrl}${path}`),
-    getAccountSiteApiRouterMock: vi.fn(() => ({
-      siteAnnouncementsPath: "/dashboard",
-    })),
-  }))
-
-vi.mock("~/utils/core/formatters", () => ({
-  formatRelativeTime: formatRelativeTimeMock,
+const { joinUrlMock, getAccountSiteApiRouterMock } = vi.hoisted(() => ({
+  joinUrlMock: vi.fn((baseUrl: string, path: string) => `${baseUrl}${path}`),
+  getAccountSiteApiRouterMock: vi.fn(() => ({
+    siteAnnouncementsPath: "/dashboard",
+  })),
 }))
 
 vi.mock("~/utils/core/url", async (importOriginal) => ({
@@ -84,17 +81,16 @@ describe("SiteAnnouncements utils", () => {
   )
 
   it("uses publication time independently of site identity and discovery time otherwise", () => {
-    formatRelativeTimeMock.mockReturnValue("2 hours ago")
     for (const siteType of ["new-api", "laozhang", "sub2api"] as const) {
-      expect(formatAnnouncementTimestamp({ ...record, siteType })).toBe(
-        "2 hours ago",
+      expect(getAnnouncementTimestamp({ ...record, siteType })).toBe(
+        record.createdAt,
       )
     }
-    formatRelativeTimeMock.mockClear()
-    expect(
-      formatAnnouncementTimestamp({ ...record, createdAt: undefined }),
-    ).toBe(formatDateTime(record.firstSeenAt))
-    expect(formatRelativeTimeMock).not.toHaveBeenCalled()
+    for (const createdAt of [undefined, NaN, Infinity, 0, -1, 1e20]) {
+      expect(getAnnouncementTimestamp({ ...record, createdAt })).toBe(
+        record.firstSeenAt,
+      )
+    }
   })
 
   it("uses discovery time for missing or non-finite publication dates and keeps equal dates stable", () => {
@@ -142,32 +138,12 @@ describe("SiteAnnouncements utils", () => {
       filterSiteAnnouncements([record, accountRecord], {
         siteKey: record.siteKey,
         siteKeys: options[0]!.sourceKeys,
-        unreadFilter: "all",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toHaveLength(2)
   })
   beforeEach(() => {
     vi.clearAllMocks()
-  })
-
-  it("formats timestamps and falls back when the value is missing", () => {
-    expect(formatDateTime()).toBe("-")
-    expect(formatAnnouncementTimestamp(record)).not.toBe("-")
-  })
-
-  it("falls back to absolute publication time when relative formatting is unavailable", () => {
-    formatRelativeTimeMock
-      .mockReturnValueOnce("2 hours ago")
-      .mockReturnValueOnce("")
-
-    const sub2Record: SiteAnnouncementRecord = {
-      ...record,
-      siteType: "sub2api",
-    }
-    expect(formatAnnouncementTimestamp(sub2Record)).toBe("2 hours ago")
-    expect(formatAnnouncementTimestamp(sub2Record)).toBe(
-      formatDateTime(sub2Record.createdAt),
-    )
   })
 
   it("builds source urls and stable site filter options", () => {
@@ -237,26 +213,26 @@ describe("SiteAnnouncements utils", () => {
 
     expect(
       filterSiteAnnouncements([record, secondRecord], {
-        siteKey: "all",
-        unreadFilter: "all",
+        siteKey: ALL_ANNOUNCEMENT_SITES,
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toEqual([record, secondRecord])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
         siteKey: "site-1",
-        unreadFilter: "unread",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.Unread,
       }),
     ).toEqual([record])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
         siteKey: "site-1",
-        unreadFilter: "all",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toEqual([record])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
-        siteKey: "all",
-        unreadFilter: "unread",
+        siteKey: ALL_ANNOUNCEMENT_SITES,
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.Unread,
       }),
     ).toEqual([record])
   })

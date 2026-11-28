@@ -4,6 +4,7 @@ import { Badge } from "~/components/ui"
 import {
   API_CREDENTIAL_ALLOWANCE_LEVEL_CLASSES,
   API_CREDENTIAL_ALLOWANCE_LEVELS,
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   getAllowanceCountdown,
   getPrimaryAllowanceSignal,
   type ApiCredentialAllowanceLevel,
@@ -46,7 +47,7 @@ export function ApiCredentialProfileAllowanceBadge({
 
   const label = formatAllowanceSignalLabel(t, signal)
   const countdown =
-    signal.kind === "quota-window"
+    signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow
       ? getAllowanceCountdown(signal.resetTime, now)
       : undefined
   const title = [

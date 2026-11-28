@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { I18nextProvider } from "react-i18next"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { ManagedResourceEditorBody } from "~/features/ManagedSiteChannels/editor/ManagedResourceEditorBody"
 import { getManagedResourceFieldPolicy } from "~/features/ManagedSiteChannels/editor/managedResourceFieldPolicy"
@@ -84,6 +84,31 @@ async function setup(overrides: Partial<NewApiChannel> = {}) {
 }
 
 describe("New API advanced channel editing", () => {
+  it("shows the last upstream check as freshness", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { user } = await setup({
+      settings: JSON.stringify({
+        upstream_model_update_last_check_time: (Date.now() - 300_000) / 1000,
+      }),
+    })
+    await user.click(
+      screen.getByRole("button", { name: "Upstream model detection" }),
+    )
+    expect(screen.getByRole("time")).toHaveTextContent("5 minutes ago")
+  })
+
+  it("shows when upstream models have never been checked", async () => {
+    const { user } = await setup({ settings: "{}" })
+    await user.click(
+      screen.getByRole("button", { name: "Upstream model detection" }),
+    )
+    expect(screen.getByText("Not checked yet")).toBeVisible()
+    expect(screen.queryByRole("time")).not.toBeInTheDocument()
+  })
   it("groups advanced fields, links detection switches and preserves edits across collapse", async () => {
     const { user, submit } = await setup({
       settings: JSON.stringify({

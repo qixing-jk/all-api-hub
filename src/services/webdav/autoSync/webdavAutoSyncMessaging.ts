@@ -3,7 +3,7 @@ import { defineExtensionMessaging } from "~/services/runtimeMessaging/extensionM
 import { createRuntimeMessagingLogger } from "~/services/runtimeMessaging/logger"
 import { WebdavAutoSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { RuntimeMessageResponse } from "~/services/runtimeMessaging/result"
-import type { WebDAVSettings } from "~/types/webdav"
+import type { WebDAVSettings, WebDAVSyncStatus } from "~/types/webdav"
 
 export interface WebdavAutoSyncUpdateSettingsRequest {
   settings: Pick<
@@ -25,7 +25,7 @@ export type WebdavAutoSyncStatusResponse = RuntimeMessageResponse<{
   isInitialized: boolean
   isSyncing: boolean
   lastSyncTime: number
-  lastSyncStatus: "success" | "error" | "idle"
+  lastSyncStatus: WebDAVSyncStatus
   lastSyncError: string | null
 }>
 

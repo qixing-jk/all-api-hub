@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import {
+  ALLOWANCE_COUNTDOWN_LABELS,
   API_CREDENTIAL_ALLOWANCE_LEVELS,
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   buildAllowanceOverview,
   buildAllowanceSignals,
   formatRunwayDays,
@@ -325,7 +327,7 @@ describe("buildAllowanceSignals", () => {
       "quota:fiveHour:0",
     ])
     expect(signals[0]).toMatchObject({
-      kind: "quota-window",
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow,
       level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
       remainingPercent: 15,
       windowType: "weekly",
@@ -339,7 +341,7 @@ describe("buildAllowanceSignals", () => {
 
     expect(signals).toHaveLength(1)
     expect(signals[0]).toMatchObject({
-      kind: "balance",
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance,
       level: API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
       amount: 4,
     })
@@ -355,7 +357,7 @@ describe("buildAllowanceSignals", () => {
     )
 
     expect(signals[0]).toMatchObject({
-      kind: "balance",
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance,
       level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
       runwayDays: 2.5,
     })
@@ -370,7 +372,9 @@ describe("buildAllowanceSignals", () => {
       }),
     )
 
-    expect(signals[0]).toMatchObject({ kind: "quota-window" })
+    expect(signals[0]).toMatchObject({
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow,
+    })
   })
 
   it("carries reset time and absolute amounts through to the signal", () => {
@@ -472,26 +476,32 @@ describe("getAllowanceCountdownDisplay", () => {
   it("keeps the two most significant units", () => {
     expect(
       getAllowanceCountdownDisplay(countdownIn(3 * 24 * 3_600_000 + 3_600_000)),
-    ).toEqual({ key: "daysHours", values: { days: 3, hours: 1 } })
+    ).toEqual({
+      key: ALLOWANCE_COUNTDOWN_LABELS.DaysHours,
+      values: { days: 3, hours: 1 },
+    })
     expect(
       getAllowanceCountdownDisplay(countdownIn(2 * 3_600_000 + 14 * 60_000)),
-    ).toEqual({ key: "hoursMinutes", values: { hours: 2, minutes: 14 } })
+    ).toEqual({
+      key: ALLOWANCE_COUNTDOWN_LABELS.HoursMinutes,
+      values: { hours: 2, minutes: 14 },
+    })
   })
 
   it("drops to minutes and below when that is all that is left", () => {
     expect(getAllowanceCountdownDisplay(countdownIn(25 * 60_000))).toEqual({
-      key: "minutes",
+      key: ALLOWANCE_COUNTDOWN_LABELS.Minutes,
       values: { minutes: 25 },
     })
     expect(getAllowanceCountdownDisplay(countdownIn(30_000))).toEqual({
-      key: "imminent",
+      key: ALLOWANCE_COUNTDOWN_LABELS.Imminent,
       values: {},
     })
   })
 
   it("reports an elapsed reset instead of a countdown", () => {
     expect(getAllowanceCountdownDisplay(countdownIn(-60_000))).toEqual({
-      key: "elapsed",
+      key: ALLOWANCE_COUNTDOWN_LABELS.Elapsed,
       values: {},
     })
   })

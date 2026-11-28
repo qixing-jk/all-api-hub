@@ -9,6 +9,8 @@
 import type { TFunction } from "i18next"
 
 import {
+  ALLOWANCE_COUNTDOWN_LABELS,
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   formatRunwayDays,
   getAllowanceCountdownDisplay,
   type ApiCredentialAllowanceCountdown,
@@ -242,22 +244,22 @@ export function formatQuotaWindowAmount(
 ): string {
   const display = getAllowanceCountdownDisplay(countdown)
   switch (display.key) {
-    case "daysHours":
+    case ALLOWANCE_COUNTDOWN_LABELS.DaysHours:
       return t(
         "apiCredentialProfiles:telemetry.quotaWindows.countdown.daysHours",
         display.values,
       )
-    case "hoursMinutes":
+    case ALLOWANCE_COUNTDOWN_LABELS.HoursMinutes:
       return t(
         "apiCredentialProfiles:telemetry.quotaWindows.countdown.hoursMinutes",
         display.values,
       )
-    case "minutes":
+    case ALLOWANCE_COUNTDOWN_LABELS.Minutes:
       return t(
         "apiCredentialProfiles:telemetry.quotaWindows.countdown.minutes",
         display.values,
       )
-    case "elapsed":
+    case ALLOWANCE_COUNTDOWN_LABELS.Elapsed:
       return t("apiCredentialProfiles:telemetry.quotaWindows.countdown.elapsed")
     default:
       return t(
@@ -276,7 +278,7 @@ export function formatAllowanceSignalLabel(
   t: TFunction,
   signal: ApiCredentialAllowanceSignal,
 ): string {
-  if (signal.kind === "quota-window") {
+  if (signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow) {
     return signal.remainingPercent !== undefined &&
       Number.isFinite(signal.remainingPercent)
       ? t("apiCredentialProfiles:telemetry.allowance.quotaRemaining", {

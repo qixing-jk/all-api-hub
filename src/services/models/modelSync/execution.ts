@@ -43,6 +43,7 @@ import type {
 import { DEFAULT_MODEL_REDIRECT_PREFERENCES } from "~/types/managedSiteModelRedirect"
 import {
   getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
   type ExecutionItemResult,
   type ExecutionResult,
   type ScopedExecutionProgress,
@@ -449,16 +450,14 @@ export class ModelSyncExecution {
             ...execution,
             items: [
               ...execution.items,
-              ...skippedResources.map(
-                ({ ref, name }): ExecutionItemResult => ({
-                  resourceRef: ref,
-                  channelName: name,
-                  ok: false,
-                  skipReason: "excluded",
-                  attempts: 0,
-                  finishedAt: execution.statistics.startedAt,
-                }),
-              ),
+              ...skippedResources.map(({ ref, name }): ExecutionItemResult => ({
+                resourceRef: ref,
+                channelName: name,
+                ok: false,
+                skipReason: "excluded",
+                attempts: 0,
+                finishedAt: execution.statistics.startedAt,
+              })),
             ],
             statistics: {
               ...execution.statistics,
@@ -508,7 +507,10 @@ export class ModelSyncExecution {
     }
 
     const failedResourceRefs = lastExecution.items
-      .filter((item) => getModelSyncItemStatus(item) === "failed")
+      .filter(
+        (item) =>
+          getModelSyncItemStatus(item) === MODEL_SYNC_ITEM_STATUSES.Failed,
+      )
       .flatMap((item) => (item.resourceRef ? [item.resourceRef] : []))
 
     if (failedResourceRefs.length === 0) {

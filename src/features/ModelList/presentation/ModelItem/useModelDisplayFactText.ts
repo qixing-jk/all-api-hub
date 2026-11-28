@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { isIsoCalendarDate } from "~/services/models/isoCalendarDate"
 import {
   createModelDisplayLabel,
   isModelDisplayTranslationKey,
@@ -107,11 +108,16 @@ export function useModelDisplayFactText() {
   const formatPrice = (price: ModelDisplayPrice) =>
     `${formatCurrency(price)} / ${formatPriceUnit(price.unit)}`
 
-  const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(i18n.language, {
+  const formatDate = (value: string) => {
+    // Validate the source day before parsing can roll it over or apply an offset.
+    if (!isIsoCalendarDate(value.slice(0, 10))) return "—"
+    const date = new Date(value)
+    if (!Number.isFinite(date.getTime())) return "—"
+    return new Intl.DateTimeFormat(i18n.language, {
       dateStyle: "medium",
       timeZone: "UTC",
-    }).format(new Date(`${value}T00:00:00Z`))
+    }).format(date)
+  }
 
   const formatClock = (value: number) => {
     // OpenRouter encodes UTC pricing bounds as base-100 HHMM integers.

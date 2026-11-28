@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { normalizeSiteAccount } from "~/services/accounts/editing/accountDefaults"
-import { scanDuplicateAccounts } from "~/services/accounts/identity/accountDedupe"
+import {
+  ACCOUNT_DEDUPE_KEEP_STRATEGIES,
+  scanDuplicateAccounts,
+} from "~/services/accounts/identity/accountDedupe"
 import {
   normalizeBackupForMerge,
   parseBackupSummary,
@@ -24,7 +27,10 @@ describe("importable duplicate detection demo", () => {
           !account.checkIn.automaticExecutionEnabled,
       ),
     ).toBe(true)
-    const result = scanDuplicateAccounts({ accounts, strategy: "keepPinned" })
+    const result = scanDuplicateAccounts({
+      accounts,
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
+    })
     expect(result.unscannable).toEqual([])
     expect(result.groups.map((group) => group.deleteAccountIds)).toEqual([
       ["dedupe-demo-exact-old"],

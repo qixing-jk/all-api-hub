@@ -2,6 +2,7 @@ import { Info } from "lucide-react"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import { ExternalUrlText, Heading5, IconButton } from "~/components/ui"
 import {
@@ -10,7 +11,7 @@ import {
 } from "~/features/Verification/api/types"
 import { VerificationHistorySummary } from "~/features/Verification/api/VerificationHistorySummary"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
-import { formatFullTime, formatRelativeTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 /** Shared source identity for account, credential and CLI verification headers. */
 export function VerificationSourceSubtitle({
@@ -99,9 +100,6 @@ export function VerificationDialogHeader({
     historySummary?.verifiedAt != null
       ? new Date(historySummary.verifiedAt)
       : undefined
-  const verificationTimestamp = date ? formatRelativeTime(date) : null
-  const verificationTimestampIso = date ? date.toISOString() : undefined
-  const fullTimestamp = date ? formatFullTime(date) : undefined
 
   return (
     <div className="w-full min-w-0 space-y-density-1-5 pr-8 sm:pr-10">
@@ -122,23 +120,20 @@ export function VerificationDialogHeader({
               </div>
             ) : null}
           </div>
-          {subtitle || verificationTimestamp ? (
+          {subtitle || date ? (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               {subtitle}
-              {verificationTimestamp ? (
+              {date ? (
                 <>
                   {subtitle ? (
                     <span className="text-muted-foreground/50">·</span>
                   ) : null}
-                  <time
-                    dateTime={verificationTimestampIso}
-                    title={
-                      fullTimestamp ?? t("verifyDialog.history.lastVerified")
-                    }
-                    className="cursor-default text-muted-foreground"
-                  >
-                    {verificationTimestamp}
-                  </time>
+                  <DateTime
+                    value={date}
+                    mode={TIME_DISPLAY_MODES.Relative}
+                    label={t("verifyDialog.history.lastVerified")}
+                    className="text-muted-foreground"
+                  />
                 </>
               ) : null}
             </div>
