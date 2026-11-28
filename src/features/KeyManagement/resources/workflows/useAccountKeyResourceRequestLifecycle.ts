@@ -38,6 +38,10 @@ function createRequestLifecycle() {
         controllers.delete(slot)
     },
     getMutation: (identity: string) => mutations.get(identity),
+    hasPendingMutation: () =>
+      [...mutations.values()].some(
+        ({ controller }) => !controller.signal.aborted,
+      ),
     registerMutation: (
       identity: string,
       mutation: InFlightBoundaryMutation,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { useHashNavigation } from "~/entrypoints/options/hooks/useHashNavigation"
+import { registerOptionsNavigationProtection } from "~/utils/navigation/optionsNavigationProtection"
 import {
   pushWithinOptionsPage,
   replaceWithinOptionsPage,
@@ -43,6 +44,30 @@ const parseRouteParams = () =>
   JSON.parse(screen.getByTestId("route-params").textContent ?? "{}")
 
 describe("useHashNavigation", () => {
+  it("blocks local state and URL changes until the protecting workflow releases, without replay", () => {
+    window.history.replaceState(null, "", "/options.html?accountId=source#keys")
+    render(<Probe />)
+    const release = registerOptionsNavigationProtection(() => false)
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "change-menu" }))
+      expect(screen.getByTestId("active-menu")).toHaveTextContent(
+        MENU_ITEM_IDS.KEYS,
+      )
+      expect(parseRouteParams()).toEqual({ accountId: "source" })
+      expect(pushWithinOptionsPage).not.toHaveBeenCalled()
+    } finally {
+      release()
+    }
+    expect(screen.getByTestId("active-menu")).toHaveTextContent(
+      MENU_ITEM_IDS.KEYS,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "change-menu" }))
+    expect(screen.getByTestId("active-menu")).toHaveTextContent(
+      MENU_ITEM_IDS.MODELS,
+    )
+    expect(pushWithinOptionsPage).toHaveBeenCalledTimes(1)
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     window.history.replaceState(null, "", "/options.html")

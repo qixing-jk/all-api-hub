@@ -272,7 +272,7 @@ export default function KeyManagement(props: {
                     : undefined
             }
             onSelectScope={(scope) => {
-              if (routeAssociationId) clearAssociationTarget()
+              if (routeAssociationId && !clearAssociationTarget()) return
               nativeKeys.selectScope(scope)
             }}
             onRetry={() =>
@@ -287,7 +287,7 @@ export default function KeyManagement(props: {
             options={nativeStatusOptions(t)}
             value={nativeKeys.statusFilter}
             onChange={(value) => {
-              if (routeAssociationId) clearAssociationTarget()
+              if (routeAssociationId && !clearAssociationTarget()) return
               nativeKeys.setStatusFilter(
                 value as (typeof ACCOUNT_KEY_STATUS_FILTERS)[keyof typeof ACCOUNT_KEY_STATUS_FILTERS],
               )
