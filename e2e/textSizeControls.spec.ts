@@ -237,7 +237,8 @@ for (const width of [390, 320]) {
     await expectSurfaceToFit(dialog, width)
 
     // SearchableSelect uses Command inside a portal, separate from Radix Select.
-    await dialog.getByRole("combobox").first().click()
+    const protocolTrigger = dialog.getByRole("combobox").first()
+    await protocolTrigger.click()
     const menu = page.locator(
       '[data-slot="popover-content"][data-state="open"]',
     )
@@ -245,6 +246,10 @@ for (const width of [390, 320]) {
     await menu.getByRole("combobox").fill("anthropic")
     await expectSurfaceToFit(menu, width)
     await menu.getByRole("option").filter({ hasText: "Anthropic" }).click()
+    // Wait for the old popover's focus restoration before opening another;
+    // otherwise its delayed close can dismiss the new tags menu.
+    await expect(protocolTrigger).toBeFocused()
+    await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0)
 
     const tagsTrigger = dialog.getByRole("button", {
       name: "Select tags",

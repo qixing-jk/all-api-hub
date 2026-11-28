@@ -2,7 +2,7 @@
 
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
-Tested implementation: `192846ec99a2f424173d8b11d8bcc7b868a60a9b`.
+Current E2E implementation: `28e48afb83af0c53df13f9d3a2b39807c1897b1c`.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -12,7 +12,27 @@ fixtures and implicated original E2E workflows. Local experiments precede any
 remote comparison. Prior authorization for an experimental branch and Actions
 comparisons remains available; this request does not ask for another PR yet.
 
-## Retained changes and acceptance
+## Current review scope
+
+The branch now includes grouped financial searches, isolated performance on the
+short permission job, parallel scheduling for isolated native-check-in/text-size
+cases, opt-in review screenshots, a two-file financial suite and eight smoke
+shards. Assertions, browser/profile isolation, deadlines, failure screenshots and
+retry policy remain intact. No production code changes. Local repeated financial
+and text-size measurements support the file/scheduling changes; screenshot-only
+measurements show reduced artifacts without a demonstrated wall-time gain.
+
+The first eight-shard hosted experiment is
+[46155872835](https://github.com/qixing-jk/all-api-hub/actions/runs/46155872835).
+Its complete inventory audit passes, but one form-popover case retried after a
+10s wait. This is not a clean stability pass; the matching local reproduction
+and repair are recorded below. Relevant
+scheduling checks now pass 130/130, including `scheduledE2eScheduling.test.ts`:
+its old six-shard expectation was observed failing and updated to eight.
+Raw evidence is under `artifacts/further/`; final recommendation follows the
+completed hosted audit below. No new PR has been requested or opened.
+
+## Initial retained changes and acceptance
 
 1. Search once per site type in the native financial state matrix, then assert
    each exact account row's zero, missing and stale state. All site types,
@@ -149,9 +169,10 @@ The screenshot migration preserves automatic failure captures and all behavior,
 layout, request and persistence assertions. The two verification files retain
 original screenshot expressions/paths behind the existing capture flag; the
 text-size suites use `captureVisualViews`, with unique host-root/viewport IDs.
-`check-equivalence.cjs` compares 961 assertion call expressions with the original
-source and verifies that normalizing capture guards makes both verification
-files identical. This supplements actual test execution, not a replacement.
+`check-equivalence.cjs` preserves all 961 original assertion call expressions
+and verifies that normalizing capture guards makes both verification files
+identical. The later protocol-to-tags fix adds exactly two readiness assertions.
+This supplements actual test execution, not a replacement.
 
 Predeclared text capture IDs: `artifacts/further/expected-text-captures.json`
 (30 settings, 6 locales, 4 controls). All 40 passed capture and SHA-256 verification; narrow account, injected modal,
@@ -162,23 +183,23 @@ both original PNG attachments. The webpage needle workflow passed its seven
 checkpoints in `run-vQBhW2/`; an earlier capture command listed one checkpoint
 from an adjacent test and was corrected (its actual test had passed).
 The combined affected suite passes all 98 original cases; a clean repeat also passes all 98 cases, with the timing qualification above.
-The complete hosted inventory/retry audit is still pending. Existing uncertainty about Windows startup timeouts
-must remain visible; green tests after a fixture retry are not clean samples.
+The expanded six-shard hosted inventory/retry audit passed, as recorded below.
+Existing uncertainty about Windows startup timeouts must remain visible; green
+tests after a fixture retry are not clean samples.
 
-The new longest shard still has a serial tail: its workers finish at
+Before the expanded optimization, the longest shard had a serial tail: its workers finished at
 648.5/653.1/720.7/766.7s from the first case. `textSizeSettings.spec.ts` finishes
 last in both the baseline's slowest shard and the candidate's slowest shard.
-This is a better next target for a matched split/scheduling experiment than
-globally increasing workers. It is only a candidate: previous financial and
-density parallelization increased contention/startup retries, as recorded in the
-previous-round spec. Keep the existing assertions and profile isolation, and
-measure total work and retry behavior as well as wall time before retaining it.
+This motivated the measured text-size scheduling experiment above. Previous
+financial and density parallelization increased contention/startup retries, as
+recorded in the previous-round spec; this round instead splits financial cases
+into ordinary files and retains the existing per-runner worker count.
 
 Preserve this spec and the scoped ignore rule in Git. Keep raw timing, trace,
 capture and hosted reports locally through review; keep the three captures in
 `../visual-captures/run-plzTwq/` too. Do not delete unrelated
-`.scratch/browser-tab-site-favicon/` material. Review recommendation: the two
-retained changes are ready for review within the tested smoke-workflow scope.
+`.scratch/browser-tab-site-favicon/` material. The initial two retained changes
+passed the original smoke-workflow review scope.
 Commit/pre-push hooks passed formatting, ESLint, scheduling tests, permission
 warnings, compile and Knip. No new PR has been opened. The prior density/loading
 and launch stability gaps above remain unresolved.
@@ -219,3 +240,48 @@ The unchanged deadlines apply to both files. The repetition passes all 15 cases 
 cumulative work). Retain the ordinary file split on both measurements, and
 measure the eight-shard workflow separately before claiming its benefit. Planner/scheduling regression checks
 pass 106/106, including exhaustive coverage under the configured shard count.
+
+## Eight-shard hosted experiment and newly reproduced timeout
+
+[Run 46155872835](https://github.com/qixing-jk/all-api-hub/actions/runs/46155872835)
+completed on `28e48afb83` in 11m20s, compared with the expanded six-shard run's
+14m17s (-2m57s, -20.7%). Aggregate executed job time increased from 71.20 to
+73.67 minutes (+3.5%), including two additional setup/download phases. Compared
+with merged main, elapsed time is 16m55s to 11m20s (-33.0%). These are observed
+run comparisons, not controlled causal estimates: the new frozen profile was
+generated at 14:25:17 UTC, the new financial file initially uses a median weight,
+and runner contention differs. Source and assertions are preserved across the
+financial move, while each run uses one immutable profile for all its shards.
+
+All eight reports contain exactly the current CLI's 1,012 unique identities.
+After normalizing the eight moved financial cases, they also match the original
+inventory and seven original skips. Results: 1,004 first-attempt passes, one
+retried pass, seven skips, no fixture startup retries. Firefox 20, DNR 6,
+bookmarks 3 and isolated performance 2 passed; the performance report confirms
+one worker and one attempt per case. Failure screenshots were retained despite
+the retried pass. Evidence: `artifacts/further/eight-hosted-audit.json`, all eight
+reports under `eight-hosted/`, the frozen `eight-hosted-profile/`, performance
+summary, Firefox HTML and permission logs.
+
+The retried case is `textSizeControls.spec.ts`, "compact extra large text fits
+selects and form popovers at 320px". Selecting Anthropic closes one Radix
+popover, and the test immediately opens the tags popover before the former
+finishes restoring focus. The tags input then disappears and `fill("Work")`
+waits 10s. The same file already waits for focus restoration between tags and
+calendar; the protocol-to-tags transition lacked that boundary. This failure
+precedes the screenshot checkpoints changed in this branch.
+
+The unchanged case reproduced locally: four workers, zero retries, 20 repeats,
+19 passes and one identical failure in 174.70s. The retained failure trace shows
+13ms between completion of the Anthropic click and starting the tags click.
+The repair waits for the protocol trigger to regain focus and for the previous
+popover to unmount before opening tags, using the same existing assertions as
+the subsequent calendar transition. No sleeps, timeout increases or click
+retries. The same 20-repeat command passes all 20 after the repair in 143.75s,
+with no test or fixture startup retries (before: 174.70s with one failure).
+The full controls file also passes 3/3 in 43.23s without retries, covering both
+320px and 390px plus bookmark geometry. A final hosted run remains pending.
+Reproducer: `pnpm exec playwright test e2e/textSizeControls.spec.ts
+--project=chromium --grep 'popovers at 320px' --workers=4 --retries=0
+--repeat-each=20 --trace=retain-on-failure --reporter=json`; retain separate
+output/report paths as in `controls-focus-{before,after}*`.

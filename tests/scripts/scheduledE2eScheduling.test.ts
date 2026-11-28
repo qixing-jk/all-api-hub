@@ -339,7 +339,7 @@ describe("duration-balanced smoke shards", () => {
     expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
     expect(tests).toContain("AAH_E2E_JSON_REPORT:")
     // The plan must cover exactly the shards the matrix runs.
-    expect(source).toMatch(/AAH_E2E_SHARD_TOTAL: "6"/)
+    expect(source).toMatch(/AAH_E2E_SHARD_TOTAL: "8"/)
     const runStep = tests
       .split("      - name: Run E2E smoke")[1]
       ?.split("      - name:")[0]
