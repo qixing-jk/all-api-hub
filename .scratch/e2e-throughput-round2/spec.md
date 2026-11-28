@@ -339,3 +339,54 @@ the longest serial file (295.82s for nine cases); financial native balances stil
 take 273.78s. Those are candidates for another isolated measurement, not proven
 speedups. Do not add workers or shorten deliberate scenario waits from these
 timings alone. No further implementation is included in this validated round.
+
+## Additional investigation requested after the final handoff
+
+Iteration baseline: `4c467e3b6e`, with E2E behavior identical to the clean hosted
+`90e3dd6aa2` run. Fetched main again: six commits ahead, none behind. Continue the
+agreed CLI/public-browser/existing-E2E seams and experimental Actions authority.
+Raw before/after reports and source snapshots are in `artifacts/next/`.
+
+Ranked experiments: (1) the nine isolated account-session native-check-in cases
+span 295.82s serially in the latest CI; (2) eight needle workflows use isolated
+contexts, ephemeral ports and test-local counters but also run serially;
+(3) inspect Sub2API recovery's three long cases for unnecessary waits before
+changing them. Keep four workers, eight shards, existing deadlines, assertions,
+permission changes and deliberate delayed-subresource scenarios. Compare test
+work as well as wall time and both retry types; retain only measured benefits.
+
+Initial matched Chromium runs (four workers, zero retries, the same 17 cases):
+baseline 237.15s, account-session parallel only 115.33s, both files parallel
+106.17s; all pass without fixture retries. Cumulative case work is
+309.55 / 305.47 / 378.90s. The extra needle parallelism saves only 9s while adding
+24% case work versus session-only, so it is provisional rather than an automatic
+retention. Original statements/test bodies are identical after removing the one
+scheduling statement per file (`parallel-equivalence.json`).
+
+Found a timing attribution defect in the actual hosted reports: one collected
+`balanceDefaultDisplay.spec.ts` case reports its source as
+`scenarios/balanceDefaultDisplay.ts`, and the writer discarded its 7,481ms because
+that helper is not a spec. The CLI regression first failed with "contained no
+test files" for a helper-only report. The repair keeps the outer collecting
+suite as owner through nested suites/spec source locations. All 131 scheduling
+tests pass; replaying the real reports changes exactly one entry from missing
+to 7,481ms (195 to 196 files). It improves measurement accuracy; it does not fix
+test omission or by itself establish significant CI speedup.
+
+The three-repeat comparison supports rejecting needle parallelism: both files
+parallel pass 51/51 in 290.03s but hide two 25s Windows browser-launch timeouts
+followed by fixture retries. Session-only parallel passes the same 51/51 in
+304.63s, with no test or fixture retries and less cumulative case work
+(998.75s vs 1,096.38s). Needle parallel mode is fully reverted. Retain only the
+five-line account-session scheduling change, guarded for reused profiles.
+
+Sub2API's traced baseline passes 3/3 in 79.77s. Its 35 screenshots account for
+2.28s; real login, receiver startup and readiness polling dominate. No screenshot
+or workflow changes are retained there. Raw traces remain under
+`sub2api-profile-results/`. Native pending-subresource and shared-mismatch waits
+are still being profiled; their deliberate scenario conditions are unchanged.
+
+The final scope now consists of account-session scheduling and the collecting
+spec's duration attribution. Complete hosted acceptance remains pending;
+compare against the previous clean eight-shard run 46157726069, retaining the
+original merged-main baseline as branch context.

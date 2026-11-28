@@ -493,6 +493,61 @@ describe("repository spec inventory", () => {
 })
 
 describe("durations manifest writer", () => {
+  it("attributes shared scenario timings to each collecting spec", () => {
+    const reports = temporaryDirectory()
+    const output = path.join(reports, "spec-durations.json")
+    writeFileSync(
+      path.join(reports, "shard-1.json"),
+      JSON.stringify({
+        suites: [
+          {
+            file: "balanceDefaultDisplay.spec.ts",
+            suites: [
+              {
+                file: "scenarios/balanceDefaultDisplay.ts",
+                specs: [
+                  {
+                    file: "scenarios/balanceDefaultDisplay.ts",
+                    tests: [
+                      { results: [{ duration: 7481, status: "passed" }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            file: "other.spec.ts",
+            specs: [
+              {
+                file: "scenarios/balanceDefaultDisplay.ts",
+                tests: [{ results: [{ duration: 2000, status: "passed" }] }],
+              },
+            ],
+          },
+          {
+            file: "setup/build.setup.ts",
+            specs: [
+              {
+                file: "scenarios/build.ts",
+                tests: [{ results: [{ duration: 90000, status: "passed" }] }],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    execFileSync(
+      process.execPath,
+      ["scripts/write-e2e-spec-durations.mjs", reports, output],
+      { stdio: "pipe" },
+    )
+    expect(JSON.parse(readFileSync(output, "utf8")).durations).toEqual({
+      "e2e/balanceDefaultDisplay.spec.ts": 7481,
+      "e2e/other.spec.ts": 2000,
+    })
+  })
+
   it("sums the final attempt of each test per spec file", () => {
     const reports = temporaryDirectory()
     const output = path.join(reports, "spec-durations.json")

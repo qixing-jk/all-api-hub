@@ -20,6 +20,11 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 
+// Each case owns its browser, permission state and ephemeral-port server.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
+
 for (const mode of [
   "pow",
   "turnstile",
