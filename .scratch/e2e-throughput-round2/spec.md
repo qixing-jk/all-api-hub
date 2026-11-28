@@ -26,9 +26,11 @@ performance two, DNR six and bookmarks three also pass. The tenth investigation
 adds measured original-test clock improvements (20, 45 and 83 cases), isolated
 account-recovery scheduling (12 cases), and screenshot-only toast readiness
 (six cases). Additional unit-only changes in `b074777719` are separately tested;
-hosted E2E inputs remain identical. Dedicated compatibility-recorder cache
-acceptance is still running. See the tenth section for the current evidence and
-comparison limits; earlier results below remain historical records.
+hosted E2E inputs remain identical. Compatibility run `46198561643` also passes
+on Chrome 114/stable, 350 cases per browser, with three existing permission
+skips each and no retries. Cold installation succeeds and the dedicated recorder
+cache is 2298627 bytes, versus the prior 293180595-byte broad cache. See the tenth
+section for evidence and comparison limits; earlier results remain historical.
 
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
@@ -1590,7 +1592,7 @@ unchanged. Both changed E2E files pass ESLint and Prettier. Raw reports/traces a
 
 | Outcome / scenario | Preserved behavior / intended change | Result and evidence |
 | --- | --- | --- |
-| Compatibility cache hit or cold installation | Download Chrome normally; cache only recorder; mandatory recorder installation remains | Existing workflow regression red then green; 64 scheduling/matrix checks pass. Hosted cold-cache acceptance pending. |
+| Compatibility recorder cold installation and cache saving | Download Chrome normally; cache only recorder; mandatory recorder installation remains | Workflow regression red then green; 64 checks pass. Hosted `46198561643`: 114/stable each match 350 identities, 347 first-pass and three existing skips. Both cold installations succeed; saved cache is 2298627 bytes. A warm restore was not remeasured. |
 | Token acquisition retry, cancellation and exhausted polling | Same 20 cases finish their bounded fake timers before assertions | Three matched baseline/final runs pass; median file time 21.299s to 0.222s; `unit-access-token/report.md`. |
 | Native login, captcha/manual recovery and agreement handling | Same 45 cases and real DOM events; advance only existing bounded test timers | Three baseline/final runs pass; 32.541s to 0.135s median; `unit-password-ui/report.md`. |
 | White-label account detection after tab-message failure | Same 83 cases; preserve all five retries before temporary-page recovery | Three baseline/final runs pass; 6.656s to 0.656s median; `unit-auto-detect/report.md`. |
@@ -1599,7 +1601,7 @@ unchanged. Both changed E2E files pass ESLint and Prettier. Raw reports/traces a
 | Requested history screenshots | Wait for toast before each view and retain all checkpoints | Original case passes; seven PNGs and hashes verified; mobile view inspected; `verification-capture-audit.json`. |
 | Complete merged-tree E2E inventory | No missing/duplicate test identities or hidden retry failures | E2E `46198558590` on `57297908dc` passes: 1040 default identities, 1033 first-pass and seven unchanged skips; no duplicates/missing/retries. Firefox 21 and performance two also pass with exact identity audits. DNR six and bookmarks three pass by original command/log counts. |
 
-The next remote measurements run the complete E2E workflow plus representative
+The completed remote measurements run the complete E2E workflow plus representative
 Chrome 114/stable compatibility with one shard and two workers. These manual
 inputs do not change the daily eight-version, three-shard defaults. No new PR is
 requested. The prior Chrome 148 native-identity root cause remains unresolved;
@@ -1676,3 +1678,43 @@ HTML, complete run/job logs, current and frozen-profile CLI inventories,
 `default-audit.json`, `focused-audit.json` and `timing-audit.json`. The later
 `b074777719` changes only the two separately validated unit-test files, leaving
 all hosted E2E code and build inputs identical to this tested revision.
+
+### Completed compatibility cache acceptance
+
+[Compatibility 46198561643](https://github.com/qixing-jk/all-api-hub/actions/runs/46198561643)
+passes on the same exact hosted revision `57297908dc`. Browser runtime
+attachments verify Chrome 114.0.5735.133 and stable 158.0.8127.88, each with two
+workers. The frozen duration profile plans 350/346/344 cases across three shards,
+covering the 1040-case inventory in 206 files exactly once. This measurement runs
+only shard one for the two selected versions: each HTML report matches all 350
+expected identities, with 347 first-attempt passes and three existing bookmark
+permission skips. There are no missing/extra/duplicate identities, test or
+fixture retries, global errors, or failure/warning annotations. Performance runs
+on compatibility shard two, so it is not selected by this manual sample; the
+separate default E2E performance job above supplies this round's performance
+acceptance. The other six compatibility versions are not rerun this round.
+
+Both jobs start with a miss on `Linux-X64-playwright-ffmpeg-1.64.1` and install
+ffmpeg successfully in two seconds. Chrome 114 saves a 2298627-byte cache;
+Actions' cache API confirms the size. Stable finds the same immutable key already
+saved when its post-job reservation runs and avoids a duplicate upload. That
+normal concurrent save race has no failure/warning annotation. The prior broad
+cache was 293180595 bytes, so the stored recorder-only archive is 99.216% smaller.
+No separate warm-restore run is performed; saved size is the measured result,
+not a claim of observed warm-restore latency.
+
+The compatibility test steps take 1446s (114) and 1800s (stable), with Playwright
+durations 1445.176s and 1798.670s. The workflow takes 2179s and 3397 aggregate
+executed-job seconds. Earlier runs use a different source/profile/shard
+assignment, so these observations do not establish a whole-suite speedup.
+All eight daily versions, three shards, two workers, assertions and retry/
+timeout settings remain unchanged. Raw logs, reports, runtime attachments,
+frozen-profile plan, cache API response and `summary.json` are retained in
+`artifacts/tenth/hosted-compat/`.
+
+This round is ready for review within the measured scope. Cross-review finds no
+shared-state or omitted-assertion regression in the three E2E/workflow changes.
+Compile, Knip, targeted checks and commit/push hooks pass. The old Chrome 148
+native-identity cause remains unresolved; no new claim closes it. Preserve the
+raw local evidence and unrelated scratch. Final changes and this maintained
+report are published on the authorized experimental branch, without a new PR.
