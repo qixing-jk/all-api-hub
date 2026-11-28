@@ -652,6 +652,27 @@ describe("popup BalanceSection components", () => {
     )
   })
 
+  it("uses the detected account's site name when its display data is unavailable", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { account: { currentLoginAdded: "Added: {{siteName}}" } },
+    })
+    const detectedAccount = { id: "unlisted", site_name: "Detected Site" }
+    mockUseAccountDataContext.mockReturnValue(
+      createAccountDataContextValue({
+        detectedAccount,
+        detectedSiteAccounts: [detectedAccount],
+      }),
+    )
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <UpdateTimeAndWarning />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByText("Added: Detected Site")).toBeVisible()
+  })
+
   it("filters the account list to the detected site origin when the detected-accounts badge is clicked", () => {
     const onFilterCurrentSiteAccounts = vi.fn()
 

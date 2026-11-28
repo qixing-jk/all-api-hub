@@ -36,6 +36,7 @@ vi.mock(
           interval: 60_000,
           concurrency: 1,
           maxRetries: 1,
+          channelProcessingTimeout: 0,
           rateLimit: { requestsPerMinute: 10, burst: 2 },
           allowedModels: [],
           globalChannelModelFilters: [],
@@ -185,6 +186,31 @@ describe("modelSyncScheduler.setupAlarm", () => {
     expect(mockedBrowserApi.createAlarm).toHaveBeenCalled()
   })
 })
+
+it.each([
+  [undefined, 0],
+  [600, 600],
+])(
+  "preserves the appropriate channel timeout (%s) when updating other settings",
+  async (storedTimeout, expectedTimeout) => {
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      managedSiteModelSync: {
+        ...DEFAULT_PREFERENCES.managedSiteModelSync,
+        enabled: false,
+        channelProcessingTimeout: storedTimeout,
+      },
+    })
+
+    await modelSyncScheduler.updateSettings({ concurrency: 2 })
+
+    expect(userPreferences.savePreferences).toHaveBeenLastCalledWith({
+      managedSiteModelSync: expect.objectContaining({
+        concurrency: 2,
+        channelProcessingTimeout: expectedTimeout,
+      }),
+    })
+  },
+)
 
 describe("model sync operation helpers", () => {
   beforeEach(() => {

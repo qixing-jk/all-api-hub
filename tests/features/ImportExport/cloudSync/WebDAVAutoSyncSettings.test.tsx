@@ -171,6 +171,28 @@ describe("WebDAVAutoSyncSettings", () => {
     })
   })
 
+  it("shows a successful automatic sync with its exact completion time available", async () => {
+    const lastSyncTime = 1_700_000_000_000
+    mockSendWebdavAutoSyncMessage.mockResolvedValueOnce({
+      success: true,
+      data: {
+        isSyncing: false,
+        lastSyncTime,
+        lastSyncStatus: WEBDAV_SYNC_STATUSES.Success,
+      },
+    })
+
+    render(<WebDAVAutoSyncSettings />)
+
+    expect(
+      await screen.findByText("importExport:webdav.syncSuccess"),
+    ).toBeVisible()
+    expect(screen.getByRole("time")).toHaveAttribute(
+      "datetime",
+      "2023-11-14T22:13:20.000Z",
+    )
+  })
+
   it.each(["", "   "])(
     "blocks immediate Gist sync without an encryption password: %j",
     async (backupEncryptionPassword) => {

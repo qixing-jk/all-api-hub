@@ -17,6 +17,13 @@ describe("timestamp presentation", () => {
     )
   })
 
+  it("retains exact-time disclosure when i18next uses translation keys as text", () => {
+    const value = now - 300_000
+    expect(getTimeDisplay(value, { now, locale: "cimode" })?.absolute).toBe(
+      getTimeDisplay(value, { now, locale: "en" })?.absolute,
+    )
+  })
+
   it("uses age for recent events and a compact date at the seven-day boundary", () => {
     expect(getTimeDisplay(now - 5 * 60_000, { now, locale: "en" })?.text).toBe(
       "5 minutes ago",

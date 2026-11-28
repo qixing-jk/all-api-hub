@@ -370,6 +370,7 @@ describe("Sub2API account draft credential acquisition", () => {
       .mockReturnValueOnce(old.promise)
       .mockReturnValueOnce(current.promise)
     const { result, rerender } = renderAcquisitionWithSave()
+    await waitFor(() => expect(result.current).not.toBeNull())
     await waitFor(() => expect(deps.hasPanelProof).toHaveBeenCalledTimes(1))
     rerender({ isOpen: true, url: "https://current.example" })
     act(() =>
@@ -391,6 +392,7 @@ describe("Sub2API account draft credential acquisition", () => {
     const pending = createDeferred<boolean>()
     deps.hasPanelProof.mockReturnValueOnce(pending.promise)
     const { result } = renderAcquisitionWithSave()
+    await waitFor(() => expect(result.current).not.toBeNull())
     await waitFor(() => expect(deps.hasPanelProof).toHaveBeenCalledOnce())
     act(() => result.current.session.reset())
     await act(async () => {

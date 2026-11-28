@@ -421,6 +421,25 @@ describe("OverviewAutomationPanel", () => {
       }),
     ).toBeInTheDocument()
   })
+
+  it("shows the scheduled time in the standalone card before the first check-in", () => {
+    const panel = createNotRunAutoCheckinItem().autoCheckinPanel!
+    render(
+      <OverviewAutoCheckinPanel panel={panel} t={t} onNavigate={vi.fn()} />,
+      {
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    expect(
+      screen.getByText("optionsOverview:autoCheckin.empty.notRun.description"),
+    ).toBeVisible()
+    expect(screen.getByRole("time")).toHaveAttribute(
+      "datetime",
+      panel.nextRunAt,
+    )
+  })
   it("navigates from the row shortcut and expands the auto check-in details once", async () => {
     const user = userEvent.setup()
     const item = createAutoCheckinItem()

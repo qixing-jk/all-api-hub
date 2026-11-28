@@ -108,6 +108,27 @@ describe("DateTime", () => {
     expect(await screen.findByRole("tooltip")).toBeVisible()
   })
 
+  it.each(["{Enter}", " "])(
+    "keeps %s on the focused timestamp from activating a surrounding row",
+    async (key) => {
+      const onRowKeyDown = vi.fn()
+      const user = userEvent.setup()
+      renderTime(
+        <div onKeyDown={onRowKeyDown}>
+          <DateTime value={new Date(2026, 10, 28, 14, 25)} />
+        </div>,
+      )
+
+      await user.tab()
+      expect(screen.getByRole("time")).toHaveFocus()
+      expect(await screen.findByRole("tooltip")).toBeVisible()
+      await user.keyboard(key)
+      expect(onRowKeyDown).not.toHaveBeenCalled()
+      await user.keyboard("{ArrowDown}")
+      expect(onRowKeyDown).toHaveBeenCalledOnce()
+    },
+  )
+
   it("refreshes ages while mounted and catches up when the window regains focus", () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 10, 28, 14, 30))

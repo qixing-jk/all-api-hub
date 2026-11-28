@@ -12,6 +12,7 @@ import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { useManagedSiteModelSyncCommands } from "~/features/ManagedSiteModelSync/commands/useManagedSiteModelSyncCommands"
 import { useManagedSiteModelSyncData } from "~/features/ManagedSiteModelSync/data/useManagedSiteModelSyncData"
 import { MODEL_SYNC_EXCLUSIONS_TARGET_ID } from "~/features/ManagedSiteModelSync/exclusions/targetIds"
 import ManagedSiteModelSync from "~/features/ManagedSiteModelSync/ManagedSiteModelSync"
@@ -4869,6 +4870,51 @@ describe("ManagedSiteModelSync page", () => {
       expect(loggerMocks.error).not.toHaveBeenCalled()
     })
   })
+
+  it.each([
+    [TAB_VALUE.history, PRODUCT_ANALYTICS_SOURCE_KINDS.History],
+    [TAB_VALUE.manual, PRODUCT_ANALYTICS_SOURCE_KINDS.Manual],
+  ])(
+    "skips an out-of-date %s selection without sending a sync request",
+    async (source, sourceKind) => {
+      const config = {
+        isConfigMissing: false,
+        isModelSyncUnsupported: false,
+        managedSiteConfigFingerprint: currentConfigFingerprint(),
+        managedSiteType: "new-api" as const,
+      }
+      const selection = {
+        historySelectedKeys: new Set(["stale-channel"]),
+        manualSelectedKeys: new Set(["stale-channel"]),
+        setHistorySelectedKeys: vi.fn(),
+        setManualSelectedKeys: vi.fn(),
+      }
+      const { result } = renderHook(() =>
+        useManagedSiteModelSyncCommands({
+          ...config,
+          data: useManagedSiteModelSyncData({ ...config, refreshKey: 0 }),
+          canUseResource: () => true,
+          selection,
+        }),
+      )
+
+      await act(async () => result.current.handleRunSelected(source))
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "managedSiteModelSync:messages.error.noSelection",
+      )
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalledWith(
+        ModelSyncMessageTypes.TriggerSelected,
+        expect.anything(),
+      )
+      expect(mockCompleteProductAnalyticsAction).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Skipped,
+        expect.objectContaining({
+          insights: expect.objectContaining({ sourceKind, selectedCount: 0 }),
+        }),
+      )
+    },
+  )
 
   it("polls background progress while a sync is still running", async () => {
     vi.useFakeTimers()

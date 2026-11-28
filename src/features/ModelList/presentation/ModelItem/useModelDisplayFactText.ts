@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { isIsoCalendarDate } from "~/services/models/isoCalendarDate"
 import {
   createModelDisplayLabel,
   isModelDisplayTranslationKey,
@@ -108,10 +109,9 @@ export function useModelDisplayFactText() {
     `${formatCurrency(price)} / ${formatPriceUnit(price.unit)}`
 
   const formatDate = (value: string) => {
-    // Providers supply either a calendar day or an ISO instant for release dates.
-    const date = new Date(
-      /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value,
-    )
+    // Validate the source day before parsing can roll it over or apply an offset.
+    if (!isIsoCalendarDate(value.slice(0, 10))) return "—"
+    const date = new Date(value)
     if (!Number.isFinite(date.getTime())) return "—"
     return new Intl.DateTimeFormat(i18n.language, {
       dateStyle: "medium",

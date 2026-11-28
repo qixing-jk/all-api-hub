@@ -218,6 +218,17 @@ describe("automation panel text helpers", () => {
         "autoCheckin",
         {
           id: "lastRun",
+          value: "invalid",
+          valueType: SUMMARY_VALUE_TYPES.datetime,
+        },
+        t,
+      ),
+    ).toBe("optionsOverview:autoCheckin.notRunYet")
+    expect(
+      formatSummaryValue(
+        "autoCheckin",
+        {
+          id: "lastRun",
           value: new Date(Date.now() - 300_000).toISOString(),
           valueType: SUMMARY_VALUE_TYPES.datetime,
         },

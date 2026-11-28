@@ -84,7 +84,7 @@ async function setup(overrides: Partial<NewApiChannel> = {}) {
 }
 
 describe("New API advanced channel editing", () => {
-  it("shows the last upstream check as freshness and preserves missing state", async () => {
+  it("shows the last upstream check as freshness", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
     onTestFinished(() => {
@@ -99,6 +99,15 @@ describe("New API advanced channel editing", () => {
       screen.getByRole("button", { name: "Upstream model detection" }),
     )
     expect(screen.getByRole("time")).toHaveTextContent("5 minutes ago")
+  })
+
+  it("shows when upstream models have never been checked", async () => {
+    const { user } = await setup({ settings: "{}" })
+    await user.click(
+      screen.getByRole("button", { name: "Upstream model detection" }),
+    )
+    expect(screen.getByText("Not checked yet")).toBeVisible()
+    expect(screen.queryByRole("time")).not.toBeInTheDocument()
   })
   it("groups advanced fields, links detection switches and preserves edits across collapse", async () => {
     const { user, submit } = await setup({

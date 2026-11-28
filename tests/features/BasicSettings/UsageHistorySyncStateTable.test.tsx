@@ -47,16 +47,13 @@ describe("UsageHistorySyncStateTable", () => {
       },
     )
 
-    await user.click(
-      within(screen.getByRole("row", { name: /Example Account 1/ })).getByRole(
-        "checkbox",
-      ),
-    )
-    await user.click(
-      within(screen.getByRole("row", { name: /Example Account 2/ })).getByRole(
-        "checkbox",
-      ),
-    )
+    const selectAll = screen.getByRole("checkbox", {
+      name: "usageAnalytics:syncTab.table.selectAll",
+    })
+    await user.click(selectAll)
+    for (const checkbox of screen.getAllByRole("checkbox")) {
+      expect(checkbox).toBeChecked()
+    }
 
     const syncSelectedButton = screen.getByRole("button", {
       name: "usageAnalytics:syncTab.actions.syncSelected",
@@ -71,6 +68,11 @@ describe("UsageHistorySyncStateTable", () => {
         name: "usageAnalytics:syncTab.actions.clearSelection",
       }),
     ).toBeEnabled()
+
+    await user.click(selectAll)
+    for (const checkbox of screen.getAllByRole("checkbox")) {
+      expect(checkbox).not.toBeChecked()
+    }
   })
 
   it("locks selection controls without marking them busy while selected accounts sync", async () => {
