@@ -18,7 +18,6 @@ import {
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
-import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
@@ -61,37 +60,28 @@ test("imports standalone credentials without any source account or management re
     autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
     openChangelogOnUpdate: false,
   })
-  const createGate = createDeferred<void>()
-  let createRequested = false
+  let observedPendingCreate = false
   await context.route(
     `${OCTOPUS_IMPORT_ORIGIN}/api/v1/channel/create`,
     async (route) => {
-      createRequested = true
-      await createGate.promise
+      // Hold the response until the submitted UI is observed. Starting this
+      // assertion before setup/model discovery would consume its wait budget.
+      await expect(
+        page.getByTestId(CHANNEL_DIALOG_TEST_IDS.submitButton),
+      ).toBeDisabled()
+      observedPendingCreate = true
       await route.fallback()
     },
   )
-  try {
-    await Promise.all([
-      runManagedSiteCredentialImportScenario({
-        page,
-        extensionId,
-        siteType: SITE_TYPES.OCTOPUS,
-        label: "Octopus",
-        runPrefix: "AAH E2E standalone",
-        upstream,
-      }),
-      (async () => {
-        await expect.poll(() => createRequested).toBe(true)
-        await expect(
-          page.getByTestId(CHANNEL_DIALOG_TEST_IDS.submitButton),
-        ).toBeDisabled()
-        createGate.resolve()
-      })(),
-    ])
-  } finally {
-    createGate.resolve()
-  }
+  await runManagedSiteCredentialImportScenario({
+    page,
+    extensionId,
+    siteType: SITE_TYPES.OCTOPUS,
+    label: "Octopus",
+    runPrefix: "AAH E2E standalone",
+    upstream,
+  })
+  expect(observedPendingCreate).toBe(true)
   expect(sourceRequests.length).toBeGreaterThan(0)
   expect(new Set(sourceRequests)).toEqual(new Set(["/proxy/v1/models"]))
   expect(fixture.createPayloads).toHaveLength(1)

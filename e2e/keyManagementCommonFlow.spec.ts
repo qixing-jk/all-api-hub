@@ -373,41 +373,28 @@ test("creates a token from key management and reloads it into the visible list",
   })
   await stubNewApiSiteRoutes(context)
 
-  let releaseCreate!: () => void
-  let createRequested = false
-  const createGate = new Promise<void>((resolve) => {
-    releaseCreate = resolve
-  })
+  let observedPendingCreate = false
   await context.route("https://example.com/api/token/", async (route) => {
     if (route.request().method() === "POST") {
-      createRequested = true
-      await createGate
+      // Keep the response pending while checking the actual submitted state.
+      const submit = page.getByTestId(
+        KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
+      )
+      await expect(submit).toBeVisible()
+      await expect(submit).toBeDisabled()
+      observedPendingCreate = true
     }
     await route.fallback()
   })
-  try {
-    await Promise.all([
-      verifyAccountKeyLifecycleUsage({
-        extensionId,
-        page,
-        serviceWorker,
-        account: accountFixture,
-        openFromAccountRow: false,
-        buildTokenName: () => "E2E Created Key",
-      }),
-      (async () => {
-        await expect.poll(() => createRequested).toBe(true)
-        const submit = page.getByTestId(
-          KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
-        )
-        await expect(submit).toBeVisible()
-        await expect(submit).toBeDisabled()
-        releaseCreate()
-      })(),
-    ])
-  } finally {
-    releaseCreate()
-  }
+  await verifyAccountKeyLifecycleUsage({
+    extensionId,
+    page,
+    serviceWorker,
+    account: accountFixture,
+    openFromAccountRow: false,
+    buildTokenName: () => "E2E Created Key",
+  })
+  expect(observedPendingCreate).toBe(true)
 })
 
 test("cleanup of a ready empty key list does not wait for an optional secret dialog", async ({

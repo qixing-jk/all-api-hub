@@ -751,3 +751,37 @@ pass (66.58s) are retained for future work; neither is modified this iteration.
 Keep `artifacts/fifth/` before/after reports, traces, pristine files, red/green
 reports, negative attempts and logs through review. No exploratory product
 change or temporary diagnostic remains. Whole-workflow acceptance is pending.
+
+### Fifth investigation: hosted failure and observation fix
+
+The first hosted attempt on `471f487aef`, [run
+46175260462](https://github.com/qixing-jk/all-api-hub/actions/runs/46175260462),
+fails the newly modified standalone Octopus scenario on both attempts. It
+reports 1,022 passes, seven skips and one failed identity, with no fixture
+startup retries; 620s wall and 4,389 executed job seconds are **not acceptance**.
+Firefox 21, DNR six, bookmarks three and isolated performance two pass once.
+
+The added `createRequested` poll started with the entire scenario, before
+credential creation and model discovery. Its 10s budget expired before the
+submit action: the retained retry trace shows the poll ending after 9.88s,
+while the submit click begins about 11.04s after observation started. This is a
+new test-observation defect, not evidence of failed channel creation or a need
+to extend production/test deadlines.
+
+A temporary 11s model-response delay reproduces this exact poll failure twice
+locally, without browser retries. The repair observes the disabled submit
+button inside the actual intercepted create request before allowing the response
+to continue. Both delayed cases then pass in 43.24s with no retries. The matching
+key-creation test uses the same simpler route-local observation and retains its
+visible/disabled assertions. Both tests assert that the observation occurred;
+the channel scenario still checks exactly one creation payload and the full
+duplicate/reload/cleanup behavior. Concurrent polling/deferred gates are
+removed. The diagnostic delay is removed from the retained tests.
+Both complete affected files then pass two repetitions, 54/54 in 120.59s,
+without test or fixture launch retries. Scoped ESLint and formatting pass.
+
+Preserve the failed run under `artifacts/fifth/candidate/`, its run/jobs/summary,
+`failed-shard4/`, `observer-{red,green}.json`, associated traces and the labelled
+`observer-delay-diagnostic.ts` through review. The remaining question is clean
+full-workflow acceptance of the corrected observation, recorded below when
+complete.
