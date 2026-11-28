@@ -111,6 +111,16 @@ export const WEBDAV_SYNC_STRATEGIES = {
   DOWNLOAD_ONLY: "download_only",
 } as const
 
+/** Completion state shared by the sync lifecycle, status messages and UI. */
+export const WEBDAV_SYNC_STATUSES = {
+  Success: "success",
+  Error: "error",
+  Idle: "idle",
+} as const
+
+export type WebDAVSyncStatus =
+  (typeof WEBDAV_SYNC_STATUSES)[keyof typeof WEBDAV_SYNC_STATUSES]
+
 export type WebDAVSyncStrategy =
   (typeof WEBDAV_SYNC_STRATEGIES)[keyof typeof WEBDAV_SYNC_STRATEGIES]
 

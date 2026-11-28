@@ -31,7 +31,10 @@ import {
   type SiteAnnouncementRecord,
   type SiteAnnouncementSiteState,
 } from "~/types/siteAnnouncements"
-import { resolveWebdavSyncDataSelection } from "~/types/webdav"
+import {
+  resolveWebdavSyncDataSelection,
+  WEBDAV_SYNC_STATUSES,
+} from "~/types/webdav"
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000
 const SECONDS_PER_MINUTE = 60
@@ -381,9 +384,9 @@ function resolveModelSyncRunStatus(
 }
 
 const webdavRunStatusLabels = {
-  error: STATUS_LABELS.failed,
-  success: STATUS_LABELS.success,
-  idle: STATUS_LABELS.notRun,
+  [WEBDAV_SYNC_STATUSES.Error]: STATUS_LABELS.failed,
+  [WEBDAV_SYNC_STATUSES.Success]: STATUS_LABELS.success,
+  [WEBDAV_SYNC_STATUSES.Idle]: STATUS_LABELS.notRun,
 } as const satisfies Record<
   NonNullable<
     OptionsOverviewAutomationRunData["webdavStatus"]

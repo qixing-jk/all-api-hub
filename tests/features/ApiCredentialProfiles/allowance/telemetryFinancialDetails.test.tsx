@@ -80,10 +80,11 @@ describe("credential financial details", () => {
               limit: 100,
               unit: { kind: "quota", code: "requests", label: "Requests" },
               retainedAmounts: {
+                limit: { value: 90, status: "stale", observedAt: 4000 },
                 used: { value: 70, status: "stale", observedAt: 1000 },
                 remaining: { value: 30, status: "stale", observedAt: 2000 },
                 remainingPercent: {
-                  value: 30,
+                  value: 0,
                   status: "stale",
                   observedAt: 3000,
                 },
@@ -93,15 +94,18 @@ describe("credential financial details", () => {
         />
       </I18nextProvider>,
     )
-    expect(await screen.findByText("Last known usage: 70")).toBeVisible()
-    expect(screen.getByText("Last known remaining: 30")).toBeVisible()
-    expect(screen.getByText("Last known remaining: 30%")).toBeVisible()
-    for (const seconds of [1, 2, 3])
+    for (const [label, seconds] of [
+      ["Last known limit: 90", 4],
+      ["Last known usage: 70", 1],
+      ["Last known remaining: 30", 2],
+      ["Last known remaining: 0%", 3],
+    ] as const) {
+      const amountLabel = await screen.findByText(label)
+      expect(amountLabel).toBeVisible()
       expect(
-        document.querySelector(
-          `time[datetime="1970-01-01T00:00:0${seconds}.000Z"]`,
-        ),
-      ).toBeVisible()
+        within(amountLabel.parentElement!).getByRole("time"),
+      ).toHaveAttribute("datetime", `1970-01-01T00:00:0${seconds}.000Z`)
+    }
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
     expect(screen.queryByText("30 Requests left")).not.toBeInTheDocument()
   })

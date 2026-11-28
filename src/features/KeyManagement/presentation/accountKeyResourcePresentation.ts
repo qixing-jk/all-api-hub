@@ -1,8 +1,6 @@
 import type { TFunction } from "i18next"
 
-import { KEY_RESOURCE_CARD_STATUSES } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { isProviderConfirmedAccountCredential } from "~/services/accounts/keys/accountCredentialIdentityFacts"
-import { ACCOUNT_RUNTIME_KEY_STATUSES } from "~/services/accounts/keys/accountRuntimeKeys"
 import { BUDGET_AMOUNT_FIELDS } from "~/services/amounts/financialConstants"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import {
@@ -10,7 +8,7 @@ import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
   ACCOUNT_KEY_EXPIRY_STATES,
   ACCOUNT_KEY_FINANCIAL_FACT_KINDS,
-  ACCOUNT_KEY_RESOURCE_STATUSES,
+  ACCOUNT_KEY_GROUP_EMPTY_VALUES,
   ACCOUNT_KEY_RESTRICTION_ROLES,
   type AccountKeyResourceFacts,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -22,12 +20,16 @@ import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { buildAccountCredentialBadges } from "./accountCredentialBadges"
-import type { AccountKeyResourceCardAdapter } from "./accountKeyResourceCardAdapter"
+import {
+  getAccountKeyResourceStatusPresentation,
+  type AccountKeyResourceCardAdapter,
+} from "./accountKeyResourceCardAdapter"
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
-import type {
-  KeyResourceActionPolicy,
-  KeyResourceBadge,
-  KeyResourceFact,
+import {
+  KEY_RESOURCE_CARD_STATUSES,
+  type KeyResourceActionPolicy,
+  type KeyResourceBadge,
+  type KeyResourceFact,
 } from "./keyResourceCard"
 import {
   KEY_RESOURCE_CARD_KINDS as cardKinds,
@@ -79,7 +81,6 @@ const genericKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
         : (getSiteTypeCapabilities(row.facts.ref.siteType).account
             ?.keyResourceManagement?.inventorySecretAvailability ??
           INVENTORY_SECRET_AVAILABILITIES.Unavailable)
-    const status = row.facts.status
     const contextFact = {
       id: "scope",
       label: t("keyManagement:native.scope.heading"),
@@ -89,20 +90,11 @@ const genericKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
       id: row.rowKey,
       title: row.facts.displayName,
       accountLabel: row.accountName,
-      status:
-        status === ACCOUNT_KEY_RESOURCE_STATUSES.Enabled
-          ? ACCOUNT_RUNTIME_KEY_STATUSES.Active
-          : status === ACCOUNT_KEY_RESOURCE_STATUSES.Unknown
-            ? KEY_RESOURCE_CARD_STATUSES.Unknown
-            : ACCOUNT_RUNTIME_KEY_STATUSES.Inactive,
-      statusLabel:
-        status === ACCOUNT_KEY_RESOURCE_STATUSES.Enabled
-          ? t("keyManagement:native.status.enabled")
-          : status === ACCOUNT_KEY_RESOURCE_STATUSES.Disabled
-            ? t("keyManagement:native.status.disabled")
-            : status === ACCOUNT_KEY_RESOURCE_STATUSES.Expired
-              ? t("keyManagement:native.status.expired")
-              : t("keyManagement:native.status.unknown"),
+      ...getAccountKeyResourceStatusPresentation(
+        row.facts.status,
+        t,
+        KEY_RESOURCE_CARD_STATUSES.Inactive,
+      ),
       secretAvailability: availability,
       maskedLabel: row.facts.maskedLabel,
       ...(availability === INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly
@@ -170,7 +162,7 @@ const nativeDetailFacts = (
               ).factLabels?.[fact.fieldId]?.(t) ??
               (fact.metric
                 ? t(
-                    `keyManagement:financial.${fact.metric === BUDGET_AMOUNT_FIELDS.ByokUsed ? "used" : fact.metric}`,
+                    `keyManagement:financial.${fact.metric === BUDGET_AMOUNT_FIELDS.ByokUsed ? BUDGET_AMOUNT_FIELDS.Used : fact.metric}`,
                   )
                 : t("keyManagement:financial.budget"))),
         value,
@@ -326,7 +318,7 @@ const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
             label: t("keyManagement:keyDetails.group"),
             value:
               displayText(group.value) ||
-              (group.emptyValue === "account-group"
+              (group.emptyValue === ACCOUNT_KEY_GROUP_EMPTY_VALUES.AccountGroup
                 ? t("keyManagement:keyDetails.followsAccountGroup")
                 : t("keyManagement:keyDetails.ungrouped")),
           }

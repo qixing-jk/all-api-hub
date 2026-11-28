@@ -26,7 +26,11 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { WebdavAutoSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
-import { CLOUD_SYNC_PROVIDERS, WEBDAV_SYNC_STRATEGIES } from "~/types/webdav"
+import {
+  CLOUD_SYNC_PROVIDERS,
+  WEBDAV_SYNC_STATUSES,
+  WEBDAV_SYNC_STRATEGIES,
+} from "~/types/webdav"
 import { testI18n } from "~~/tests/test-utils/i18n"
 
 const {
@@ -150,7 +154,7 @@ describe("WebDAVAutoSyncSettings", () => {
             data: {
               isSyncing: false,
               lastSyncTime: 1_700_000_000_000,
-              lastSyncStatus: "error",
+              lastSyncStatus: WEBDAV_SYNC_STATUSES.Error,
               lastSyncError: "sync boom",
             },
           }

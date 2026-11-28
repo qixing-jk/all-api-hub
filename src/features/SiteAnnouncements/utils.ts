@@ -10,7 +10,11 @@ import {
 import type { SiteAnnouncementRecord } from "~/types/siteAnnouncements"
 import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
-import type { UnreadFilter } from "./types"
+import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+  type UnreadFilter,
+} from "./types"
 
 export interface SiteAnnouncementSiteOption {
   value: string
@@ -94,7 +98,7 @@ export function matchesUnreadFilter(
   record: SiteAnnouncementRecord,
   unreadFilter: UnreadFilter,
 ) {
-  return unreadFilter === "all" || !record.read
+  return unreadFilter === ANNOUNCEMENT_READ_FILTERS.All || !record.read
 }
 
 /**
@@ -114,7 +118,7 @@ export function filterSiteAnnouncements(
 ) {
   return records.filter((record) => {
     if (
-      siteKey !== "all" &&
+      siteKey !== ALL_ANNOUNCEMENT_SITES &&
       !(siteKeys ?? [siteKey]).includes(record.siteKey)
     ) {
       return false

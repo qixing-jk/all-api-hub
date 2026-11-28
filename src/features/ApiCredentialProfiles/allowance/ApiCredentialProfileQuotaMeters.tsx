@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -22,6 +23,40 @@ import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 type ApiCredentialProfileQuotaMetersProps = {
   windows: ApiCredentialTelemetryQuotaWindowFact[]
 }
+
+const RETAINED_QUOTA_FIELDS = [
+  {
+    field: "limit",
+    formatLabel: (t, value) =>
+      t("apiCredentialProfiles:telemetry.quotaWindows.retainedLimit", {
+        value,
+      }),
+  },
+  {
+    field: "used",
+    formatLabel: (t, value) =>
+      t("apiCredentialProfiles:telemetry.quotaWindows.retainedUsed", { value }),
+  },
+  {
+    field: "remaining",
+    formatLabel: (t, value) =>
+      t("apiCredentialProfiles:telemetry.quotaWindows.retainedRemaining", {
+        value,
+      }),
+  },
+  {
+    field: "remainingPercent",
+    formatLabel: (t, value) =>
+      t("apiCredentialProfiles:telemetry.quotaWindows.retainedPercent", {
+        value,
+      }),
+  },
+] as const satisfies readonly {
+  field: keyof NonNullable<
+    ApiCredentialTelemetryQuotaWindowFact["retainedAmounts"]
+  >
+  formatLabel: (t: TFunction, value: string) => string
+}[]
 
 /**
  * Renders each provider quota window as a meter instead of a sentence.
@@ -134,45 +169,23 @@ export function ApiCredentialProfileQuotaMeters({
                   className="mt-1 block text-xs text-muted-foreground"
                 />
               )}
-            {(["limit", "used", "remaining", "remainingPercent"] as const).map(
-              (field) => {
-                const amount = window.retainedAmounts?.[field]
-                if (!amount) return null
-                const values = { value: amount.value.toLocaleString() }
-                const label =
-                  field === "limit"
-                    ? t(
-                        "apiCredentialProfiles:telemetry.quotaWindows.retainedLimit",
-                        values,
-                      )
-                    : field === "used"
-                      ? t(
-                          "apiCredentialProfiles:telemetry.quotaWindows.retainedUsed",
-                          values,
-                        )
-                      : field === "remaining"
-                        ? t(
-                            "apiCredentialProfiles:telemetry.quotaWindows.retainedRemaining",
-                            values,
-                          )
-                        : t(
-                            "apiCredentialProfiles:telemetry.quotaWindows.retainedPercent",
-                            values,
-                          )
-                return (
-                  <div
-                    key={field}
-                    className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground"
-                  >
-                    <span className="text-warning-text">{label}</span>
-                    <DateTime
-                      value={new Date(amount.observedAt)}
-                      mode={TIME_DISPLAY_MODES.Relative}
-                    />
-                  </div>
-                )
-              },
-            )}
+            {RETAINED_QUOTA_FIELDS.map(({ field, formatLabel }) => {
+              const amount = window.retainedAmounts?.[field]
+              if (!amount) return null
+              const label = formatLabel(t, amount.value.toLocaleString())
+              return (
+                <div
+                  key={field}
+                  className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground"
+                >
+                  <span className="text-warning-text">{label}</span>
+                  <DateTime
+                    value={new Date(amount.observedAt)}
+                    mode={TIME_DISPLAY_MODES.Relative}
+                  />
+                </div>
+              )
+            })}
           </div>
         )
       })}

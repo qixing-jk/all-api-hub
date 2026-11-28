@@ -141,7 +141,7 @@ export function ManagedSiteModelSyncTabs({
             selectedCount={historySelectedKeys.size}
             failedCount={retryableFailedRefs.length}
             onRunAll={handleRunAll}
-            onRunSelected={() => handleRunSelected("history")}
+            onRunSelected={() => handleRunSelected(TAB_VALUE.history)}
             onRetryFailed={() => void handleRetryFailed(retryableFailedRefs)}
             onRefresh={handleRefresh}
           />
@@ -205,7 +205,7 @@ export function ManagedSiteModelSyncTabs({
             </Button>
             <ActionGroup className="ml-auto">
               <Button
-                onClick={() => handleRunSelected("manual")}
+                onClick={() => handleRunSelected(TAB_VALUE.manual)}
                 variant="secondary"
                 disabled={
                   isAnySyncPending ||

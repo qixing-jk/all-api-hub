@@ -4,12 +4,16 @@ import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { SiteAccount } from "~/types"
 import { getRegistrableDomain } from "~/utils/core/domain"
 
-export type AccountDedupeKeepStrategy =
-  | "keepPinned"
-  | "keepEnabled"
-  | "keepMostRecentlyUpdated"
+export const ACCOUNT_DEDUPE_KEEP_STRATEGIES = {
+  KeepPinned: "keepPinned",
+  KeepEnabled: "keepEnabled",
+  KeepMostRecentlyUpdated: "keepMostRecentlyUpdated",
+} as const
 
-const ACCOUNT_DEDUPE_REASONS = {
+export type AccountDedupeKeepStrategy =
+  (typeof ACCOUNT_DEDUPE_KEEP_STRATEGIES)[keyof typeof ACCOUNT_DEDUPE_KEEP_STRATEGIES]
+
+export const ACCOUNT_DEDUPE_REASONS = {
   SameOriginUser: "same_origin_user",
   SameCredential: "same_credential",
 } as const
@@ -30,8 +34,7 @@ type SameCredentialDuplicateAccountKey = DuplicateAccountKeyBase & {
 }
 
 export type DuplicateAccountKey =
-  | SameOriginUserDuplicateAccountKey
-  | SameCredentialDuplicateAccountKey
+  SameOriginUserDuplicateAccountKey | SameCredentialDuplicateAccountKey
 
 type DuplicateAccountKeyMetadata =
   | Omit<SameOriginUserDuplicateAccountKey, "id">
@@ -176,7 +179,7 @@ function buildKeepComparator(
         () => compareStringAsc(a.id, b.id),
       )
 
-    if (strategy === "keepPinned") {
+    if (strategy === ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned) {
       return compareBy(
         () => compareBooleanDesc(aPinned, bPinned),
         () => compareBooleanDesc(aEnabled, bEnabled),
@@ -185,7 +188,7 @@ function buildKeepComparator(
       )
     }
 
-    if (strategy === "keepEnabled") {
+    if (strategy === ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepEnabled) {
       return compareBy(
         () => compareBooleanDesc(aEnabled, bEnabled),
         () => compareBooleanDesc(aPinned, bPinned),

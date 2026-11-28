@@ -1,7 +1,9 @@
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import FilterBar from "~/features/ManagedSiteModelSync/results/FilterBar"
+import FilterBar, {
+  MODEL_SYNC_FILTER_STATUSES,
+} from "~/features/ManagedSiteModelSync/results/FilterBar"
 import ResultsTable from "~/features/ManagedSiteModelSync/results/ResultsTable"
 import ProgressCard from "~/features/ManagedSiteModelSync/status/ProgressCard"
 import StatisticsCard from "~/features/ManagedSiteModelSync/status/StatisticsCard"
@@ -46,19 +48,29 @@ const statistics = {
 
 describe("visible model-sync skips", () => {
   it("keeps skipped results in all and skipped filters, outside success and failure", () => {
-    expect(filterExecutionItems(items, "all", "")).toHaveLength(3)
     expect(
-      filterExecutionItems(items, "failed", "").map((item) => item.channelName),
+      filterExecutionItems(items, MODEL_SYNC_FILTER_STATUSES.All, ""),
+    ).toHaveLength(3)
+    expect(
+      filterExecutionItems(items, MODEL_SYNC_FILTER_STATUSES.Failed, "").map(
+        (item) => item.channelName,
+      ),
     ).toEqual(["Failed channel"])
     expect(
-      filterExecutionItems(items, "success", "").map(
+      filterExecutionItems(items, MODEL_SYNC_FILTER_STATUSES.Success, "").map(
         (item) => item.channelName,
       ),
     ).toEqual(["Successful channel"])
-    expect(filterExecutionItems(items, "skipped", "")).toEqual([skipped])
-    expect(filterExecutionItems(items, "skipped", "Excluded")).toEqual([
-      skipped,
-    ])
+    expect(
+      filterExecutionItems(items, MODEL_SYNC_FILTER_STATUSES.Skipped, ""),
+    ).toEqual([skipped])
+    expect(
+      filterExecutionItems(
+        items,
+        MODEL_SYNC_FILTER_STATUSES.Skipped,
+        "Excluded",
+      ),
+    ).toEqual([skipped])
   })
 
   it("shows a skip reason and allows a deliberate single-channel sync", async () => {
@@ -101,7 +113,7 @@ describe("visible model-sync skips", () => {
         <StatisticsCard statistics={statistics} />
         <FilterBar
           statistics={statistics}
-          status="all"
+          status={MODEL_SYNC_FILTER_STATUSES.All}
           keyword=""
           onStatusChange={onStatusChange}
           onKeywordChange={vi.fn()}
@@ -124,7 +136,9 @@ describe("visible model-sync skips", () => {
         name: /managedSiteModelSync:execution.filters.skipped/,
       }),
     )
-    expect(onStatusChange).toHaveBeenCalledWith("skipped")
+    expect(onStatusChange).toHaveBeenCalledWith(
+      MODEL_SYNC_FILTER_STATUSES.Skipped,
+    )
   })
 
   it("keeps the skipped count visible during execution", async () => {

@@ -24,6 +24,7 @@ import { SiteAnnouncementsList } from "./components/SiteAnnouncementsList"
 import { SiteAnnouncementsOverviewCard } from "./components/SiteAnnouncementsOverviewCard"
 import { SiteAnnouncementsSearchBar } from "./components/SiteAnnouncementsSearchBar"
 import { SiteAnnouncementsStatusAlert } from "./components/SiteAnnouncementsStatusAlert"
+import { ALL_ANNOUNCEMENT_SITES } from "./types"
 
 interface SiteAnnouncementsPageProps {
   routeParams?: Record<string, string>
@@ -183,7 +184,7 @@ export default function SiteAnnouncementsPage({
         onChange={setSearchQuery}
       />
 
-      {siteKey === "all" && hasAggregateIssues ? (
+      {siteKey === ALL_ANNOUNCEMENT_SITES && hasAggregateIssues ? (
         <InlineMessage
           tone="warning"
           aria-label={t("status.aggregateIssuesTitle")}

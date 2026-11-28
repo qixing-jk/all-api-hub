@@ -14,6 +14,7 @@ import type { SiteAccount } from "~/types"
 import {
   DEFAULT_USAGE_HISTORY_PREFERENCES,
   USAGE_HISTORY_SCHEDULE_MODE,
+  USAGE_HISTORY_SYNC_STATES,
 } from "~/types/usageHistory"
 import type {
   UsageHistoryScheduleMode,
@@ -148,7 +149,8 @@ export default function UsageHistorySyncTab() {
   const tableRows = useMemo<UsageHistoryAccountRow[]>(() => {
     return filteredAccounts.map((account) => {
       const status = store?.accounts?.[account.id]?.status
-      const state = status?.state ?? (store ? "never" : undefined)
+      const state =
+        status?.state ?? (store ? USAGE_HISTORY_SYNC_STATES.Never : undefined)
       const lastSyncAtMs =
         typeof status?.lastSyncAt === "number" ? status.lastSyncAt : null
 

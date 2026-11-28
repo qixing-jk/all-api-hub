@@ -20,6 +20,7 @@ import ManagedSiteChannelLinkButton from "~/features/ManagedSiteWidgets/ManagedS
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
   getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
   type ExecutionHistoryItemResult,
 } from "~/types/managedSiteModelSync"
 
@@ -196,9 +197,9 @@ export default function ResultsTable({
                   </td>
                   {columns.status && (
                     <td className="px-4 py-density-3">
-                      {status === "skipped" ? (
+                      {status === MODEL_SYNC_ITEM_STATUSES.Skipped ? (
                         <CircleMinus className="h-5 w-5 text-muted-foreground" />
-                      ) : status === "success" ? (
+                      ) : status === MODEL_SYNC_ITEM_STATUSES.Success ? (
                         <CircleCheck className="h-5 w-5 text-success-indicator" />
                       ) : (
                         <CircleAlert className="h-5 w-5 text-destructive-indicator" />
@@ -231,7 +232,7 @@ export default function ResultsTable({
                   </td>
                   {columns.message && (
                     <td className="px-4 py-density-3">
-                      {status === "skipped" ? (
+                      {status === MODEL_SYNC_ITEM_STATUSES.Skipped ? (
                         <div>
                           <Badge variant="secondary">
                             {t("execution.status.skipped")}
@@ -240,7 +241,7 @@ export default function ResultsTable({
                             {t("execution.exclusions.skippedReason")}
                           </p>
                         </div>
-                      ) : status === "success" ? (
+                      ) : status === MODEL_SYNC_ITEM_STATUSES.Success ? (
                         <Badge variant="success">
                           {t("execution.status.success")}
                         </Badge>

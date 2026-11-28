@@ -8,7 +8,10 @@ import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import type { ManagedModelChannel } from "~/types/managedResourceModels"
-import { getModelSyncItemStatus } from "~/types/managedSiteModelSync"
+import {
+  getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
+} from "~/types/managedSiteModelSync"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
 
@@ -71,7 +74,8 @@ describe("model sync channel exclusions", () => {
 
     expect(
       history?.items.filter(
-        (item) => getModelSyncItemStatus(item) === "skipped",
+        (item) =>
+          getModelSyncItemStatus(item) === MODEL_SYNC_ITEM_STATUSES.Skipped,
       ),
     ).toEqual([
       expect.objectContaining({

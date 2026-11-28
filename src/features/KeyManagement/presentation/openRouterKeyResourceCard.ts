@@ -1,10 +1,8 @@
 import type { TFunction } from "i18next"
 
-import { KEY_RESOURCE_CARD_STATUSES } from "~/features/KeyManagement/presentation/keyResourceCard"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
 import {
   ACCOUNT_KEY_FINANCIAL_FACT_KINDS,
-  ACCOUNT_KEY_RESOURCE_STATUSES,
   type AccountKeyResourceFacts,
   type ResourceDisplayFact,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -21,14 +19,17 @@ import {
   type TimeDisplayMode,
 } from "~/utils/core/timeDisplay"
 
-import type { AccountKeyResourceCardAdapter } from "./accountKeyResourceCardAdapter"
+import {
+  getAccountKeyResourceStatusPresentation,
+  type AccountKeyResourceCardAdapter,
+} from "./accountKeyResourceCardAdapter"
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
 import type {
   KeyResourceCardPresentation,
   KeyResourceFact,
 } from "./keyResourceCard"
 
-const detailFieldIds = new Set<string>([
+const detailFieldIds = [
   OPENROUTER_KEY_FIELD_IDS.Workspace,
   OPENROUTER_KEY_FIELD_IDS.Creator,
   OPENROUTER_KEY_FIELD_IDS.LimitMode,
@@ -48,10 +49,10 @@ const detailFieldIds = new Set<string>([
   OPENROUTER_KEY_FIELD_IDS.CreatedAt,
   OPENROUTER_KEY_FIELD_IDS.UpdatedAt,
   OPENROUTER_KEY_FIELD_IDS.ExpiresAt,
-])
+] as const
 
-const detailFieldOrder = new Map(
-  [...detailFieldIds].map((fieldId, index) => [fieldId, index]),
+const detailFieldOrder = new Map<string, number>(
+  detailFieldIds.map((fieldId, index) => [fieldId, index]),
 )
 const timestampModeByFieldId = new Map<string, TimeDisplayMode>([
   [OPENROUTER_KEY_FIELD_IDS.CreatedAt, TIME_DISPLAY_MODES.Auto],
@@ -157,34 +158,6 @@ const displayFactValue = (fact: ResourceDisplayFact, t: TFunction) => {
   }
 }
 
-const statusPresentation = (
-  status: AccountKeyResourceFacts["status"],
-  t: TFunction,
-): Pick<KeyResourceCardPresentation, "status" | "statusLabel"> => {
-  switch (status) {
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Enabled:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Active,
-        statusLabel: t("keyManagement:native.status.enabled"),
-      }
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Disabled:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Inactive,
-        statusLabel: t("keyManagement:native.status.disabled"),
-      }
-    case ACCOUNT_KEY_RESOURCE_STATUSES.Expired:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Inactive,
-        statusLabel: t("keyManagement:native.status.expired"),
-      }
-    default:
-      return {
-        status: KEY_RESOURCE_CARD_STATUSES.Unknown,
-        statusLabel: t("keyManagement:native.status.unknown"),
-      }
-  }
-}
-
 /** Attach live time semantics only to valid, explicitly identified native dates. */
 function buildNativeDetailFact(
   fact: ResourceDisplayFact,
@@ -223,7 +196,7 @@ export const buildOpenRouterKeyResourceDetailFacts = (
         : [],
     ),
     ...facts.fields
-      .filter((fact) => detailFieldIds.has(fact.fieldId))
+      .filter((fact) => detailFieldOrder.has(fact.fieldId))
       .map((fact) => buildNativeDetailFact(fact, t)),
   ].sort(
     (left, right) =>
@@ -255,7 +228,7 @@ export const buildOpenRouterKeyResourceCardPresentation = (
     id: row.rowKey,
     title: row.facts.displayName,
     accountLabel: row.accountName,
-    ...statusPresentation(row.facts.status, t),
+    ...getAccountKeyResourceStatusPresentation(row.facts.status, t),
     secretAvailability: hasAssociatedSecret
       ? INVENTORY_SECRET_AVAILABILITIES.Recoverable
       : INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly,

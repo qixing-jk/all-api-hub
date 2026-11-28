@@ -26,6 +26,7 @@ import { OverviewAutoCheckinPanel } from "~/features/OptionsOverview/automation/
 import {
   OPTIONS_OVERVIEW_AUTOMATION_STATUS_LABELS as AUTOMATION_STATUS_LABELS,
   OPTIONS_OVERVIEW_AUTOMATION_ITEM_IDS,
+  OPTIONS_OVERVIEW_SEVERITIES,
   OPTIONS_OVERVIEW_AUTOMATION_SUMMARY_VALUE_TYPES as SUMMARY_VALUE_TYPES,
 } from "~/features/OptionsOverview/ids"
 import type {
@@ -146,7 +147,7 @@ function AutomationItemRow({
                   </span>
                   <Badge
                     variant={
-                      item.status === "info" &&
+                      item.status === OPTIONS_OVERVIEW_SEVERITIES.Info &&
                       item.statusLabel !== AUTOMATION_STATUS_LABELS.running
                         ? "secondary"
                         : OVERVIEW_SEVERITY_BADGE_VARIANTS[item.status]

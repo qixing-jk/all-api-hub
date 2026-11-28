@@ -11,6 +11,12 @@ export const KEY_RESOURCE_CARD_STATUSES = {
   Unknown: "unknown",
 } as const
 
+export const KEY_RESOURCE_DETAIL_STATUSES = {
+  Ready: "ready",
+  Loading: "loading",
+  Error: "error",
+} as const
+
 export type KeyResourceFact = {
   id: string
   label: string
@@ -60,6 +66,13 @@ export type KeyResourceCardPresentation = {
 }
 
 export type KeyResourceDetailState =
-  | { status: "ready"; facts: KeyResourceFact[] }
-  | { status: "loading" }
-  | { status: "error"; message: string; onRetry?: () => void }
+  | {
+      status: typeof KEY_RESOURCE_DETAIL_STATUSES.Ready
+      facts: KeyResourceFact[]
+    }
+  | { status: typeof KEY_RESOURCE_DETAIL_STATUSES.Loading }
+  | {
+      status: typeof KEY_RESOURCE_DETAIL_STATUSES.Error
+      message: string
+      onRetry?: () => void
+    }

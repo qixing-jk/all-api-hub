@@ -6,6 +6,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { DedupeAccountsConfirmDetails } from "~/features/AccountManagement/components/DedupeAccountsDialog/DedupeAccountsConfirmDetails"
 import { DedupeAccountsGroupsList } from "~/features/AccountManagement/components/DedupeAccountsDialog/DedupeAccountsGroupsList"
 import type { DedupeAccountsDialogGroup } from "~/features/AccountManagement/components/DedupeAccountsDialog/types"
+import { ACCOUNT_DEDUPE_REASONS } from "~/services/accounts/identity/accountDedupe"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const t = ((key: string) => key) as TFunction
@@ -32,7 +33,7 @@ describe("DedupeAccountsConfirmDetails", () => {
       key: {
         id: '["detected","historical"]',
         origin: "https://api.example.invalid",
-        reason: "same_origin_user",
+        reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         userId: "same-user",
       },
       keepAccountId: detected.id,
@@ -88,7 +89,7 @@ describe("DedupeAccountsConfirmDetails", () => {
         id: '["local-openrouter-delete","local-openrouter-keep"]',
         origin: "https://openrouter.ai",
         siteType: SITE_TYPES.OPENROUTER,
-        reason: "same_credential",
+        reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
       },
       keepAccountId: keep.id,
       deleteAccountIds: [duplicate.id],
@@ -139,7 +140,7 @@ describe("DedupeAccountsConfirmDetails", () => {
         id: '["local-openrouter-id"]',
         origin: "https://openrouter.ai",
         siteType: SITE_TYPES.OPENROUTER,
-        reason: "same_credential",
+        reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
       },
       keepAccountId: account.id,
       deleteAccountIds: [],

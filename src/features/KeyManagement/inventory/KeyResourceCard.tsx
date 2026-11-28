@@ -19,6 +19,7 @@ import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchS
 import { KeyBudgetDetails } from "~/features/KeyManagement/inventory/KeyBudgetDetails"
 import {
   KEY_RESOURCE_CARD_STATUSES,
+  KEY_RESOURCE_DETAIL_STATUSES,
   type KeyResourceCardPresentation,
   type KeyResourceDetailState,
   type KeyResourceFact,
@@ -493,7 +494,7 @@ export function KeyResourceCard({
   const detailsPanelId = useId()
   const detailsTriggerId = useId()
   const detailState = details ?? {
-    status: "ready" as const,
+    status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
     facts: presentation.detailFacts,
   }
   const detailsLabel = t("actions.details")
@@ -579,7 +580,7 @@ export function KeyResourceCard({
               aria-labelledby={detailsTriggerId}
               className="flex min-w-0 flex-col gap-density-3 border-t border-border pt-density-3"
             >
-              {detailState.status === "loading" ? (
+              {detailState.status === KEY_RESOURCE_DETAIL_STATUSES.Loading ? (
                 <div
                   role="status"
                   className="flex items-center gap-x-2 gap-y-density-2 text-sm"
@@ -588,7 +589,7 @@ export function KeyResourceCard({
                   <span>{t("details.loading")}</span>
                 </div>
               ) : null}
-              {detailState.status === "error" ? (
+              {detailState.status === KEY_RESOURCE_DETAIL_STATUSES.Error ? (
                 <div
                   role="alert"
                   className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2 text-sm"
@@ -608,7 +609,7 @@ export function KeyResourceCard({
                   ) : null}
                 </div>
               ) : null}
-              {detailState.status === "ready" ? (
+              {detailState.status === KEY_RESOURCE_DETAIL_STATUSES.Ready ? (
                 detailState.facts.length > 0 ? (
                   <KeyResourceFactList facts={detailState.facts} />
                 ) : (

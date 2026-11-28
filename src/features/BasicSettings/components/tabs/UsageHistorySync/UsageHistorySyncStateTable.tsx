@@ -41,7 +41,14 @@ export type UsageHistoryAccountRow = {
   lastWarning?: string
 }
 
-type CheckboxState = boolean | "indeterminate"
+const SYNC_STATE_COLUMN_IDS = {
+  Select: "select",
+  AccountName: "accountName",
+  State: "state",
+  LastSyncAt: "lastSyncAt",
+  Message: "message",
+  Actions: "actions",
+} as const
 
 interface UsageHistorySyncStateTableProps {
   rows: UsageHistoryAccountRow[]
@@ -88,13 +95,13 @@ export default function UsageHistorySyncStateTable({
 
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
   const [sorting, setSorting] = useState<SortingState>([
-    { id: "accountName", desc: false },
+    { id: SYNC_STATE_COLUMN_IDS.AccountName, desc: false },
   ])
   const [isSyncingSelection, setIsSyncingSelection] = useState(false)
 
   const getStatusBadgeVariant = (state: UsageHistorySyncState | undefined) => {
     return state === USAGE_HISTORY_SYNC_STATES.Success
-      ? USAGE_HISTORY_SYNC_STATES.Success
+      ? "success"
       : state === USAGE_HISTORY_SYNC_STATES.Unsupported
         ? "warning"
         : state === USAGE_HISTORY_SYNC_STATES.Error
@@ -105,16 +112,14 @@ export default function UsageHistorySyncStateTable({
   const columns = useMemo<ColumnDef<UsageHistoryAccountRow, unknown>[]>(() => {
     return [
       {
-        id: "select",
+        id: SYNC_STATE_COLUMN_IDS.Select,
         header: ({ table }) => (
           <Checkbox
             checked={
               table.getIsAllRowsSelected() ||
               (table.getIsSomeRowsSelected() && "indeterminate")
             }
-            onCheckedChange={(value: CheckboxState) =>
-              table.toggleAllRowsSelected(!!value)
-            }
+            onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
             aria-label={t("syncTab.table.selectAll")}
             disabled={isSyncingAll || isSyncingSelection}
           />
@@ -122,9 +127,7 @@ export default function UsageHistorySyncStateTable({
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
           <Checkbox
             checked={row.getIsSelected()}
-            onCheckedChange={(value: CheckboxState) =>
-              row.toggleSelected(!!value)
-            }
+            onCheckedChange={(value) => row.toggleSelected(!!value)}
             aria-label={t("syncTab.table.selectRow", {
               name: row.original.accountName,
             })}
@@ -137,7 +140,7 @@ export default function UsageHistorySyncStateTable({
         enableHiding: false,
       },
       {
-        accessorKey: "accountName",
+        accessorKey: SYNC_STATE_COLUMN_IDS.AccountName,
         header: t("syncTab.table.columns.account"),
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
           <div
@@ -149,7 +152,7 @@ export default function UsageHistorySyncStateTable({
         ),
       },
       {
-        accessorKey: "state",
+        accessorKey: SYNC_STATE_COLUMN_IDS.State,
         header: t("syncTab.table.columns.state"),
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
           <Badge
@@ -161,7 +164,7 @@ export default function UsageHistorySyncStateTable({
         ),
       },
       {
-        id: "lastSyncAt",
+        id: SYNC_STATE_COLUMN_IDS.LastSyncAt,
         header: t("syncTab.table.columns.lastSyncAt"),
         accessorFn: (row) => row.lastSyncAtMs ?? 0,
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
@@ -179,7 +182,7 @@ export default function UsageHistorySyncStateTable({
         ),
       },
       {
-        id: "message",
+        id: SYNC_STATE_COLUMN_IDS.Message,
         header: t("syncTab.table.columns.message"),
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
           <div className="space-y-density-1">
@@ -202,7 +205,7 @@ export default function UsageHistorySyncStateTable({
         ),
       },
       {
-        id: "actions",
+        id: SYNC_STATE_COLUMN_IDS.Actions,
         header: "",
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => {
           const accountId = row.original.id
@@ -304,7 +307,7 @@ export default function UsageHistorySyncStateTable({
                     key={header.id}
                     className={cn(
                       "px-1.5 whitespace-nowrap sm:px-3",
-                      header.column.id === "actions" &&
+                      header.column.id === SYNC_STATE_COLUMN_IDS.Actions &&
                         cn(
                           "sticky right-0 border-l bg-background",
                           Z_INDEX.tableStickyHeader,
@@ -342,7 +345,7 @@ export default function UsageHistorySyncStateTable({
                       key={cell.id}
                       className={cn(
                         "px-1.5 py-density-3 sm:px-3",
-                        cell.column.id === "actions" &&
+                        cell.column.id === SYNC_STATE_COLUMN_IDS.Actions &&
                           cn(
                             "sticky right-0 border-l bg-background group-hover/row:bg-muted group-has-aria-expanded/row:bg-muted group-data-[state=selected]/row:bg-muted",
                             Z_INDEX.tableStickyCell,

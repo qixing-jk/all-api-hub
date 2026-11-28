@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+} from "~/features/SiteAnnouncements/types"
+import {
   buildSiteOptions,
   filterSiteAnnouncements,
   getAnnouncementSourceUrl,
@@ -134,7 +138,7 @@ describe("SiteAnnouncements utils", () => {
       filterSiteAnnouncements([record, accountRecord], {
         siteKey: record.siteKey,
         siteKeys: options[0]!.sourceKeys,
-        unreadFilter: "all",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toHaveLength(2)
   })
@@ -209,26 +213,26 @@ describe("SiteAnnouncements utils", () => {
 
     expect(
       filterSiteAnnouncements([record, secondRecord], {
-        siteKey: "all",
-        unreadFilter: "all",
+        siteKey: ALL_ANNOUNCEMENT_SITES,
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toEqual([record, secondRecord])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
         siteKey: "site-1",
-        unreadFilter: "unread",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.Unread,
       }),
     ).toEqual([record])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
         siteKey: "site-1",
-        unreadFilter: "all",
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.All,
       }),
     ).toEqual([record])
     expect(
       filterSiteAnnouncements([record, secondRecord], {
-        siteKey: "all",
-        unreadFilter: "unread",
+        siteKey: ALL_ANNOUNCEMENT_SITES,
+        unreadFilter: ANNOUNCEMENT_READ_FILTERS.Unread,
       }),
     ).toEqual([record])
   })

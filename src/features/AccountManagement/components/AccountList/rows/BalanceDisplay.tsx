@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
+import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
 import {
   FinancialMetricIcon,
   type FinancialMetricKind,
@@ -518,7 +519,11 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
                 startValue={0}
                 cashflow={ACCOUNT_CASHFLOW_METRICS.Consumption}
                 suffix={referenceSuffix(consumptionReference)}
-                metric={consumptionValue === null ? undefined : "consumption"}
+                metric={
+                  consumptionValue === null
+                    ? undefined
+                    : FINANCIAL_METRIC_KINDS.Consumption
+                }
                 className="text-3xs sm:text-xs"
                 title={
                   isAccountDisabled
@@ -554,7 +559,11 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
                 startValue={0}
                 cashflow={ACCOUNT_CASHFLOW_METRICS.Income}
                 suffix={referenceSuffix(incomeReference)}
-                metric={incomeValue === null ? undefined : "income"}
+                metric={
+                  incomeValue === null
+                    ? undefined
+                    : FINANCIAL_METRIC_KINDS.Income
+                }
                 className="text-3xs sm:text-xs"
                 title={
                   isAccountDisabled

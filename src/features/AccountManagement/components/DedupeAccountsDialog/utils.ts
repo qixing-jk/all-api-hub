@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import { ACCOUNT_DEDUPE_REASONS } from "~/services/accounts/identity/accountDedupe"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import type { SiteAccount } from "~/types"
 
@@ -20,7 +21,7 @@ export function formatDedupeGroupIdentityLabel(
   key: DedupeAccountsDialogGroup["key"],
   t: TFunction,
 ): string {
-  if (key.reason === "same_credential") {
+  if (key.reason === ACCOUNT_DEDUPE_REASONS.SameCredential) {
     return `${key.siteType} · ${t("ui:dialog.dedupeAccounts.sameCredential")}`
   }
   return t("ui:dialog.dedupeAccounts.userId", { userId: key.userId })

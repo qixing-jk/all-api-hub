@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
 import {
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   buildAllowanceSignals,
   formatRunwayDays,
   type ApiCredentialBalanceAllowanceSignal,
@@ -137,9 +138,11 @@ export function ApiCredentialProfileTelemetryDetails({
   const { t } = useTranslation()
   const facts = snapshot?.facts
   const quotaWindows = facts?.quota?.windows ?? []
+  const balances = selectTelemetryBalances(facts)
   const balanceRunway = buildAllowanceSignals(facts).find(
     (signal): signal is ApiCredentialBalanceAllowanceSignal =>
-      signal.kind === "balance" && signal.runwayDays !== undefined,
+      signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Balance &&
+      signal.runwayDays !== undefined,
   )
 
   return (
@@ -166,8 +169,8 @@ export function ApiCredentialProfileTelemetryDetails({
               {t("apiCredentialProfiles:telemetry.balance")}
             </div>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-density-1-5">
-              {selectTelemetryBalances(facts).length
-                ? selectTelemetryBalances(facts).map((balance, index) => (
+              {balances.length
+                ? balances.map((balance, index) => (
                     <ProviderBalanceValue balance={balance} t={t} key={index} />
                   ))
                 : facts?.usage?.unlimited

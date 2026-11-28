@@ -14,7 +14,10 @@ import {
   KeyResourceSecretDisplay,
 } from "~/features/KeyManagement/inventory/KeyResourceCard"
 import { getAccountKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/accountKeyResourcePresentation"
-import { KEY_RESOURCE_CARD_STATUSES } from "~/features/KeyManagement/presentation/keyResourceCard"
+import {
+  KEY_RESOURCE_CARD_STATUSES,
+  KEY_RESOURCE_DETAIL_STATUSES,
+} from "~/features/KeyManagement/presentation/keyResourceCard"
 import type { KeyResourceCardPresentation } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import enCommon from "~/locales/en/common.json"
@@ -349,7 +352,10 @@ describe("KeyResourceCard", () => {
           presentation={presentation}
           secret={<code>sk-example</code>}
           actions={<button type="button">Edit</button>}
-          details={{ status: "ready", facts: presentation.detailFacts }}
+          details={{
+            status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+            facts: presentation.detailFacts,
+          }}
           isDetailsExpanded={isExpanded}
           onDetailsExpandedChange={setIsExpanded}
         />
@@ -598,7 +604,10 @@ describe("KeyResourceCard", () => {
       <KeyResourceCard
         presentation={presentation}
         actions={<button type="button">Edit composed key</button>}
-        details={{ status: "ready", facts: presentation.detailFacts }}
+        details={{
+          status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+          facts: presentation.detailFacts,
+        }}
         isDetailsExpanded={false}
         onDetailsExpandedChange={vi.fn()}
         renderHeader={(headerProps) => (
@@ -709,7 +718,7 @@ describe("KeyResourceCard", () => {
     const { rerender } = renderKeyResourceCard(
       <KeyResourceCard
         presentation={presentation}
-        details={{ status: "loading" }}
+        details={{ status: KEY_RESOURCE_DETAIL_STATUSES.Loading }}
         isDetailsExpanded={true}
         onDetailsExpandedChange={vi.fn()}
       />,
@@ -719,7 +728,7 @@ describe("KeyResourceCard", () => {
       <KeyResourceCard
         presentation={presentation}
         details={{
-          status: "error",
+          status: KEY_RESOURCE_DETAIL_STATUSES.Error,
           message: "Details unavailable",
           onRetry,
         }}
@@ -734,7 +743,7 @@ describe("KeyResourceCard", () => {
     rerender(
       <KeyResourceCard
         presentation={presentation}
-        details={{ status: "error", message: "" }}
+        details={{ status: KEY_RESOURCE_DETAIL_STATUSES.Error, message: "" }}
         isDetailsExpanded={true}
         onDetailsExpandedChange={vi.fn()}
       />,
@@ -781,7 +790,7 @@ describe("KeyResourceCard", () => {
     renderKeyResourceCard(
       <KeyResourceCard
         presentation={{ ...presentation, secretAvailabilityMessage: undefined }}
-        details={{ status: "ready", facts: [] }}
+        details={{ status: KEY_RESOURCE_DETAIL_STATUSES.Ready, facts: [] }}
         isDetailsExpanded={true}
         onDetailsExpandedChange={vi.fn()}
       />,
@@ -795,7 +804,10 @@ describe("KeyResourceCard", () => {
     const { rerender } = renderKeyResourceCard(
       <KeyResourceCard
         presentation={presentation}
-        details={{ status: "ready", facts: presentation.detailFacts }}
+        details={{
+          status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+          facts: presentation.detailFacts,
+        }}
         isDetailsExpanded={false}
         onDetailsExpandedChange={onDetailsExpandedChange}
       />,
@@ -815,7 +827,10 @@ describe("KeyResourceCard", () => {
     rerender(
       <KeyResourceCard
         presentation={presentation}
-        details={{ status: "ready", facts: presentation.detailFacts }}
+        details={{
+          status: KEY_RESOURCE_DETAIL_STATUSES.Ready,
+          facts: presentation.detailFacts,
+        }}
         isDetailsExpanded={true}
         onDetailsExpandedChange={onDetailsExpandedChange}
       />,

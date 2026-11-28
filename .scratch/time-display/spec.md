@@ -10,6 +10,8 @@ Recent events show relative age for less than seven elapsed days, then a compact
 
 [Local acceptance evidence](artifacts/acceptance.md) is the reviewer entry point for behavior checks, inspected Chrome screenshots, before/after comparisons and unresolved evidence gaps. The original visual baseline is `430f46609e`. Check-in and credential screenshots are final-state evidence only; the baseline runner rejected the old build after source changes. Other consumer panels have component coverage without individual browser screenshots. Firefox and Safari were not run.
 
+The branch also consolidates existing key-card states, announcement filters, dedupe strategies, quota labels, model-sync outcomes and WebDAV status contracts without changing their runtime values. Supporting audits, intermediate attempts and logs remain local under `artifacts/`.
+
 Model-sync handling of non-Error rejections remains a separate behavior follow-up in `src/features/ManagedSiteModelSync/commands/useManagedSiteModelSyncCommands.ts`: replacing direct `error.message` access requires an explicit fallback policy and regression coverage.
 
 Keep `artifacts/` local for review, including unsuccessful capture attempts. No review-only media or execution logs belong in the delivery commits.

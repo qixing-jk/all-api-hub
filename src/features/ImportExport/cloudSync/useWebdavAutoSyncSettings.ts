@@ -24,9 +24,11 @@ import { WebdavAutoSyncMessageTypes } from "~/services/runtimeMessaging/messageT
 import { sendWebdavAutoSyncMessage } from "~/services/webdav/autoSync/webdavAutoSyncMessaging"
 import {
   CLOUD_SYNC_PROVIDERS,
+  WEBDAV_SYNC_STATUSES,
   WEBDAV_SYNC_STRATEGIES,
   type CloudSyncProvider,
   type WebDAVSettings,
+  type WebDAVSyncStatus,
 } from "~/types/webdav"
 import { createLogger } from "~/utils/core/logger"
 
@@ -98,9 +100,9 @@ export function useWebdavAutoSyncSettings({
   // Status
   const [isSyncing, setIsSyncing] = useState(false)
   const [lastSyncTime, setLastSyncTime] = useState(0)
-  const [lastSyncStatus, setLastSyncStatus] = useState<
-    "success" | "error" | "idle"
-  >("idle")
+  const [lastSyncStatus, setLastSyncStatus] = useState<WebDAVSyncStatus>(
+    WEBDAV_SYNC_STATUSES.Idle,
+  )
   const [lastSyncError, setLastSyncError] = useState<string | null>(null)
 
   // Actions
