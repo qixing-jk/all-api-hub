@@ -348,7 +348,6 @@
   "input": "入力:",
   "input1MTokens": "入力（100 万トークン）",
   "keyDialog": {
-    "copyFailed": "コピーに失敗しました",
     "createAnotherKey": "別のキーを作成",
     "createCustomKey": "カスタムキーを作成",
     "createDisabledTitle": "キー作成は利用できません",
@@ -386,7 +385,6 @@
   "lowestPriceWithinAccountFilters": "現在のアカウント絞り込み内で、比較可能な料金のうち、同じモデル・課金方式で最も低い概算価格です。",
   "lowestPriceWithinBillingMode": "比較可能な料金のうち、同じモデル・課金方式で最も低い概算価格です。",
   "messages": {
-    "copyFailed": "コピーに失敗しました",
     "modelNameCopied": "モデル名をコピーしました",
     "modelNamesCopied": "モデル名をコピーしました",
     "siteUrlCopied": "サイト URL をコピーしました"

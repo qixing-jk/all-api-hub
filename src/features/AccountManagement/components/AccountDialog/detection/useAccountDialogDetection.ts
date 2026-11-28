@@ -306,7 +306,7 @@ export function useAccountDialogDetection({
       enterForm(ACCOUNT_DIALOG_FORM_SOURCES.MANUAL)
     } catch (error) {
       toast.error(
-        t("messages.operationFailed", {
+        t("common:feedback.operationFailed", {
           error: getErrorMessage(error),
         }),
       )

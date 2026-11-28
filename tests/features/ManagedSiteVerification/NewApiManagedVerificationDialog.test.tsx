@@ -230,7 +230,7 @@ describe("NewApiManagedVerificationDialog", () => {
     expect(props.onOpenSite).toHaveBeenCalledOnce()
     await user.click(
       screen.getByRole("button", {
-        name: "newApiManagedVerification:dialog.actions.retry",
+        name: "common:actions.retry",
       }),
     )
     expect(props.onRetry).toHaveBeenCalledOnce()
@@ -393,7 +393,7 @@ describe("NewApiManagedVerificationDialog", () => {
     ).toBeInTheDocument()
     expect(
       screen.queryByRole("button", {
-        name: "newApiManagedVerification:dialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeNull()
     expect(
@@ -412,7 +412,7 @@ describe("NewApiManagedVerificationDialog", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "newApiManagedVerification:dialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -431,7 +431,7 @@ describe("NewApiManagedVerificationDialog", () => {
     ).toBeNull()
     expect(
       screen.queryByRole("button", {
-        name: "newApiManagedVerification:dialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeNull()
     expect(
@@ -541,11 +541,13 @@ describe("NewApiManagedVerificationDialog", () => {
       render(<NewApiManagedVerificationDialog {...props} />)
 
       await user.clear(
-        screen.getByLabelText("settings:newApi.fields.baseUrlLabel"),
+        screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
       )
       if (failure !== "required") {
         await user.type(
-          screen.getByLabelText("settings:newApi.fields.baseUrlLabel"),
+          screen.getByLabelText(
+            "settings:managedSiteConnection.fields.baseUrl",
+          ),
           "https://changed.example",
         )
       }
@@ -672,11 +674,11 @@ describe("NewApiManagedVerificationDialog", () => {
     )
 
     expect(
-      screen.getByLabelText("settings:newApi.fields.baseUrlLabel"),
+      screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole("button", {
-        name: "newApiManagedVerification:dialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeNull()
   })
@@ -699,10 +701,10 @@ describe("NewApiManagedVerificationDialog", () => {
     render(<NewApiManagedVerificationDialog {...props} />)
 
     await user.clear(
-      screen.getByLabelText("settings:newApi.fields.baseUrlLabel"),
+      screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
     )
     await user.type(
-      screen.getByLabelText("settings:newApi.fields.baseUrlLabel"),
+      screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
       "https://managed.example",
     )
     await user.click(

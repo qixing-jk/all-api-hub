@@ -215,7 +215,7 @@ export function DedupeAccountCard({
           <Badge size="sm" variant={isKeep ? "success" : "destructive"}>
             {isKeep
               ? t("ui:dialog.dedupeAccounts.keep")
-              : t("ui:dialog.dedupeAccounts.delete")}
+              : t("common:actions.delete")}
           </Badge>
 
           <Button

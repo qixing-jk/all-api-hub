@@ -69,7 +69,7 @@ export function ApiCheckProbeList({
                     ? t("webAiApiCheck:modal.actions.running")
                     : t("webAiApiCheck:modal.actions.stopTest")
                   : probe.attempts > 0
-                    ? t("webAiApiCheck:modal.actions.retry")
+                    ? t("common:actions.retry")
                     : t("aiApiVerification:verifyDialog.actions.runOne"),
               }}
             />

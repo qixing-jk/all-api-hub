@@ -390,7 +390,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "As chaves selecionadas foram salvas. Revise as associações destacadas na biblioteca de credenciais de API.",
     "batchSaveToApiProfilesFailed": "Falha ao salvar as chaves selecionadas na biblioteca de credenciais de API",
     "batchSaveToApiProfilesPartialFailed": "{{savedCount}} de {{totalCount}} chaves selecionadas foram salvas. Não foi possível salvar {{failedCount}}.",
-    "copyFailed": "Falha ao copiar",
     "keyCopied": "Chave {{name}} copiada para a área de transferência",
     "keyDeleted": "Chave {{name}} excluída",
     "keyDeletedSimple": "Chave excluída",
@@ -447,7 +446,6 @@
     "detailsLoadFailed": "Não foi possível carregar os detalhes da chave.",
     "editor": {
       "actions": {
-        "cancel": "Cancelar",
         "save": "Salvar chave"
       },
       "aimlapi": {
@@ -767,7 +765,6 @@
   "noKeys": "Ainda não há dados de chaves",
   "noMatchingKeys": "Nenhuma chave correspondente encontrada",
   "oneTimeKey": {
-    "close": "Fechar",
     "closeConfirm": {
       "cancel": "Voltar para a chave",
       "confirm": "Fechar mesmo assim",

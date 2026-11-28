@@ -400,7 +400,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Сохранены выбранные ключи. Просмотрите выделенные ассоциации в библиотеке учётных данных API.",
     "batchSaveToApiProfilesFailed": "Не удалось сохранить выбранные ключи в библиотеке учётных данных API.",
     "batchSaveToApiProfilesPartialFailed": "Сохранено {{savedCount}} из {{totalCount}} выбранных ключей. {{failedCount}} не удалось сохранить.",
-    "copyFailed": "Не удалось скопировать",
     "keyCopied": "Ключ {{name}} скопирован в буфер обмена.",
     "keyDeleted": "Ключ {{name}} удален.",
     "keyDeletedSimple": "Ключ удален.",
@@ -457,7 +456,6 @@
     "detailsLoadFailed": "Не удалось загрузить сведения о ключе.",
     "editor": {
       "actions": {
-        "cancel": "Отмена",
         "save": "Сохранить ключ"
       },
       "aimlapi": {
@@ -777,7 +775,6 @@
   "noKeys": "Пока нет ключевых данных",
   "noMatchingKeys": "Подходящие ключи не найдены",
   "oneTimeKey": {
-    "close": "Закрыть",
     "closeConfirm": {
       "cancel": "Вернуться к ключу",
       "confirm": "Все равно закрыть",

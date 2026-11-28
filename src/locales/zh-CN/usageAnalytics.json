@@ -1,9 +1,7 @@
 {
   "actions": {
     "applySettings": "应用设置",
-    "export": "导出",
     "openAccountUsageSettings": "用量设置",
-    "refresh": "刷新",
     "syncNow": "立即同步"
   },
   "charts": {

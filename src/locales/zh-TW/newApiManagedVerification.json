@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "清理擴充功能會話並重試",
-      "close": "關閉",
       "configureTotp": "設定自動驗證",
       "openSite": "開啟站點",
-      "retry": "重試",
       "retryAfterPasskey": "完成 Passkey 後重試",
       "saveAndRetry": "儲存並重試",
       "submitLoginCode": "提交登入驗證碼",

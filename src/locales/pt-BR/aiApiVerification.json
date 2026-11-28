@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "Informações do teste",
     "actions": {
-      "close": "Fechar",
       "manageModelKey": "Abrir configuração da chave de modelo",
-      "retry": "Tentar novamente",
       "runAll": "Executar testes padrão",
       "runAllHint": "Executa apenas testes de rotina. Inicie os testes sob demanda separadamente.",
       "running": "Executando...",

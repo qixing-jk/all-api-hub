@@ -515,7 +515,7 @@ describe("UsageAnalytics charts", () => {
 
     const user = userEvent.setup()
     await user.click(
-      screen.getByRole("button", { name: "usageAnalytics:actions.refresh" }),
+      screen.getByRole("button", { name: "common:actions.refresh" }),
     )
 
     await waitFor(() => {

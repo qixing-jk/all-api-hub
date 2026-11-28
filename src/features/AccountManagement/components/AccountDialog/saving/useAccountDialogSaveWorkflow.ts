@@ -475,7 +475,7 @@ export function useAccountDialogSaveWorkflow({
         })
       }
       toast.error(
-        t("messages.operationFailed", { error: getErrorMessage(error) }),
+        t("common:feedback.operationFailed", { error: getErrorMessage(error) }),
       )
       throw error
     } finally {

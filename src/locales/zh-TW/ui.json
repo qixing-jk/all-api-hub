@@ -9,9 +9,6 @@
   },
   "dialog": {
     "aiToolbox": {
-      "actions": {
-        "export": "匯出"
-      },
       "appOptions": {
         "claude": "Claude Code",
         "claudedesktop": "Claude Desktop",
@@ -123,9 +120,6 @@
       "untitledFolder": "未命名資料夾"
     },
     "ccswitch": {
-      "actions": {
-        "export": "匯出"
-      },
       "appOptions": {
         "agy": "Antigravity",
         "claude": "Claude",
@@ -215,7 +209,6 @@
       "noKeyFoundAfterCreate": "建立成功但未獲取到金鑰，請重試。",
       "noKeys": "暫無金鑰資料",
       "noKeysDescription": "該帳號暫無可用金鑰，可快速建立預設金鑰或自定義建立後再複製。",
-      "retry": "重試",
       "title": "金鑰列表",
       "totalKeys_other": "共 {{count}} 個金鑰"
     },
@@ -275,7 +268,6 @@
         "warningOrder": "自定義排序將被自動調整。",
         "warningPinned_other": "將刪除 {{count}} 個已置頂的帳號。"
       },
-      "delete": "刪除",
       "deleting": "正在刪除重複帳號...",
       "description": "辨識精確重複與跨網域疑似重複，核對後再處理。",
       "details": {
@@ -425,7 +417,6 @@
       "messages": {
         "accountNotFound": "未找到帳號。",
         "copiedExportConfig": "已將匯出設定複製到剪貼簿",
-        "copyFailed": "複製失敗",
         "createTokenFailed": "建立金鑰失敗。",
         "downloadedSettings": "已下載設定檔案",
         "downloadFailed": "設定檔案下載失敗",
@@ -625,7 +616,6 @@
   },
   "repeatableInput": {
     "actions": {
-      "add": "新增",
       "remove": "刪除",
       "reorder": "拖動排序"
     }

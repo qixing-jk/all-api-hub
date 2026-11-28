@@ -109,8 +109,8 @@ describe("ClearModelRedirectMappingsDialog", () => {
       )
       expect(clear).not.toHaveBeenCalled()
       await userEvent.click(
-        screen.getByRole("button", {
-          name: "modelRedirect:bulkClear.actions.close",
+        screen.getByText("common:actions.close", {
+          selector: "button",
         }),
       )
       expect(onClose).toHaveBeenCalledOnce()

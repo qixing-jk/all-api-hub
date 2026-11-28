@@ -44,8 +44,6 @@
     "proxyUrl": "Proxy URL"
   },
   "dialog": {
-    "cancel": "Cancel",
-    "confirm": "Delete",
     "deleteDescription": "This action cannot be undone. The selected channels will be removed permanently.",
     "deleteRefreshAction": "Refresh channels",
     "deleteRefreshRequired": "Refresh the channel list to confirm its latest state before deleting again.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Cancel loading",
         "clear": "Remove saved API key",
         "restore": "Keep saved API key",
-        "retry": "Retry",
         "view": "View saved API key"
       },
       "createHint": "Enter the upstream API key for the new channel.",
@@ -435,7 +432,6 @@
       "include": "Include matching models"
     },
     "actions": {
-      "cancel": "Cancel",
       "moveDown": "Move filter down",
       "moveUp": "Move filter up",
       "save": "Save filters"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Cancel",
-      "close": "Close",
       "refreshChannels": "Refresh channel list",
       "refreshPreview": "Refresh preview",
       "running": "Migrating...",
@@ -669,8 +663,6 @@
     "paginationPrev": "Previous page",
     "paginationSummary": "{{start}} - {{end}} of {{total}} channels",
     "rowActions": {
-      "delete": "Delete",
-      "edit": "Edit",
       "filters": "Edit channel filtering rules",
       "migrate": "Migrate to another site",
       "openSync": "Open model sync interface",
@@ -704,7 +696,6 @@
     "exitMigrationMode": "Exit migration mode",
     "migrateFiltered": "Migrate all filtered channels",
     "migrateSelected": "Migrate selected",
-    "refresh": "Refresh",
     "searchPlaceholder": "Search by name, URL or group",
     "status": "Status",
     "syncSelected": "Sync selected channel models",

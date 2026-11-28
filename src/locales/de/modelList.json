@@ -357,7 +357,6 @@
   "input": "Eingabe:",
   "input1MTokens": "Eingabe (1 Mio. Token)",
   "keyDialog": {
-    "copyFailed": "Kopieren fehlgeschlagen",
     "createAnotherKey": "Einen weiteren Schlüssel erstellen",
     "createCustomKey": "Benutzerdefinierten Schlüssel erstellen",
     "createDisabledTitle": "Schlüsselerstellung nicht verfügbar",
@@ -395,7 +394,6 @@
   "lowestPriceWithinAccountFilters": "Innerhalb der aktuellen Kontofilter ist dies der niedrigste Schätzpreis unter den vergleichbaren Angeboten für dasselbe Modell und dieselbe Abrechnungsart.",
   "lowestPriceWithinBillingMode": "Dies ist der niedrigste Schätzpreis unter den vergleichbaren Angeboten für dasselbe Modell und dieselbe Abrechnungsart.",
   "messages": {
-    "copyFailed": "Kopieren fehlgeschlagen",
     "modelNameCopied": "Modellname kopiert",
     "modelNamesCopied": "Modellnamen kopiert",
     "siteUrlCopied": "Website-URL kopiert"

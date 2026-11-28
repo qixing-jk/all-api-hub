@@ -591,7 +591,7 @@ describe("AutoCheckin quick run", () => {
     expect(pendingButton).toBeDisabled()
     expect(pendingButton).toHaveAttribute("aria-busy", "true")
     const refreshButton = screen.getByRole("button", {
-      name: "autoCheckin:execution.refresh",
+      name: "common:actions.refresh",
     })
     expect(refreshButton).toBeDisabled()
     expect(refreshButton).not.toHaveAttribute("aria-busy")

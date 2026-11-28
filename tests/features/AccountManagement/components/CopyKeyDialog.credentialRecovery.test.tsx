@@ -53,7 +53,7 @@ describe("copy key credential recovery guidance", () => {
         await screen.findByText("ui:dialog.copyKey.getFailed"),
       ).toBeVisible()
       expect(
-        screen.getByRole("button", { name: "ui:dialog.copyKey.retry" }),
+        screen.getByRole("button", { name: "common:actions.retry" }),
       ).toBeVisible()
       await user.click(
         screen.getByRole("button", {
@@ -112,7 +112,7 @@ describe("copy key credential recovery guidance", () => {
       name: "accountDialog:login.configureRecovery",
     })
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.retry" }),
+      screen.getByRole("button", { name: "common:actions.retry" }),
     )
     await screen.findByText("default")
     expect(

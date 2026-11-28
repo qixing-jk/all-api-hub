@@ -47,7 +47,7 @@ export default function ClaudeCodeRouterSettings() {
     if (url === claudeCodeRouterBaseUrl) return
     await runPreferenceUpdateWithToast({
       expectedLastUpdated,
-      setting: t("settings:claudeCodeRouter.baseUrlLabel"),
+      setting: t("settings:managedSiteConnection.fields.baseUrl"),
       update: (options) => updateClaudeCodeRouterBaseUrl(url, options),
     })
   }
@@ -81,7 +81,7 @@ export default function ClaudeCodeRouterSettings() {
         <CardList>
           <CardItem
             id="claude-code-router-base-url"
-            title={t("settings:claudeCodeRouter.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("settings:claudeCodeRouter.urlDesc")}
             rightContent={
               <Input

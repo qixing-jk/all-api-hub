@@ -44,8 +44,6 @@
     "proxyUrl": "Proxy-URL"
   },
   "dialog": {
-    "cancel": "Abbrechen",
-    "confirm": "Löschen",
     "deleteDescription": "Diese Aktion kann nicht rückgängig gemacht werden. Die ausgewählten Kanäle werden dauerhaft entfernt.",
     "deleteRefreshAction": "Kanäle aktualisieren",
     "deleteRefreshRequired": "Aktualisiere die Kanalliste, um den aktuellen Stand zu bestätigen, bevor du erneut löschst.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Laden abbrechen",
         "clear": "Gespeicherten API-Schlüssel entfernen",
         "restore": "Gespeicherten API-Schlüssel beibehalten",
-        "retry": "Wiederholen",
         "view": "Gespeicherten API-Schlüssel anzeigen"
       },
       "createHint": "Geben Sie den Upstream-API-Schlüssel für den neuen Kanal ein.",
@@ -435,7 +432,6 @@
       "include": "Passende Modelle einbeziehen"
     },
     "actions": {
-      "cancel": "Abbrechen",
       "moveDown": "Filter nach unten verschieben",
       "moveUp": "Filter nach oben verschieben",
       "save": "Filter speichern"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Abbrechen",
-      "close": "Schließen",
       "refreshChannels": "Kanalliste aktualisieren",
       "refreshPreview": "Vorschau aktualisieren",
       "running": "Migration...",
@@ -669,8 +663,6 @@
     "paginationPrev": "Vorherige Seite",
     "paginationSummary": "Kanäle: {{start}} - {{end}} von insgesamt {{total}}",
     "rowActions": {
-      "delete": "Löschen",
-      "edit": "Bearbeiten",
       "filters": "Kanalfilterregeln bearbeiten",
       "migrate": "Auf eine andere Website migrieren",
       "openSync": "Modellsynchronisierungsoberfläche öffnen",
@@ -704,7 +696,6 @@
     "exitMigrationMode": "Migrationsmodus verlassen",
     "migrateFiltered": "Alle gefilterten Kanäle migrieren",
     "migrateSelected": "Ausgewählte migrieren",
-    "refresh": "Aktualisieren",
     "searchPlaceholder": "Suche nach Name, URL oder Gruppe",
     "status": "Status",
     "syncSelected": "Ausgewählte Kanalmodelle synchronisieren",

@@ -2,10 +2,8 @@
   "dialog": {
     "actions": {
       "cleanupOwnedSessionAndRetry": "Limpiar sesiones de la extensión y reintentar",
-      "close": "Cerrar",
       "configureTotp": "Configurar verificación automática",
       "openSite": "Abrir sitio",
-      "retry": "Reintentar",
       "retryAfterPasskey": "Reintentar después de la passkey",
       "saveAndRetry": "Guardar y reintentar",
       "submitLoginCode": "Enviar código de inicio de sesión",

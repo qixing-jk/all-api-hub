@@ -200,7 +200,7 @@ export function getCheckInRedetectionFeedbackPresentation(
       title:
         feedback.reason === "url-required"
           ? t("messages.urlRequired")
-          : t("messages.operationFailed", {
+          : t("common:feedback.operationFailed", {
               error:
                 feedback.diagnostic.trim() ||
                 t("messages.checkInRedetectUnknown"),

@@ -161,7 +161,6 @@
     },
     "hidePassword": "隱藏密碼",
     "manual": {
-      "confirmCancel": "取消",
       "confirmContinue": "繼續",
       "confirmDownloadDescription": "選取的雲端資料將寫入此裝置，對應範圍內的現有本機資料可能會被取代；此操作不會使用智慧合併。",
       "confirmDownloadTitle": "要恢復選取的資料嗎？",

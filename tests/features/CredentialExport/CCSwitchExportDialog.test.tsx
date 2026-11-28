@@ -128,7 +128,7 @@ describe("CCSwitchExportDialog", () => {
       }),
     )
     const button = screen.getByRole("button", {
-      name: "ui:dialog.ccswitch.actions.export",
+      name: "common:actions.export",
     })
     expect(button).toBeDisabled()
     await waitFor(() =>
@@ -182,7 +182,7 @@ describe("CCSwitchExportDialog", () => {
       }),
     )
     const button = screen.getByRole("button", {
-      name: "ui:dialog.ccswitch.actions.export",
+      name: "common:actions.export",
     })
     expect(button).toBeDisabled()
     expect(model).toBeEnabled()
@@ -827,7 +827,7 @@ describe("CCSwitchExportDialog", () => {
       await user.click(await screen.findByRole("option", { name: appLabel }))
       await user.click(
         screen.getByRole("button", {
-          name: "ui:dialog.ccswitch.actions.export",
+          name: "common:actions.export",
         }),
       )
 
@@ -1012,7 +1012,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1059,7 +1059,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1095,7 +1095,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1148,7 +1148,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1187,7 +1187,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 

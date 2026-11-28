@@ -370,7 +370,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Đã lưu các khóa đã chọn. Hãy kiểm tra các liên kết được đánh dấu trong thư viện thông tin xác thực API.",
     "batchSaveToApiProfilesFailed": "Không thể lưu các khóa đã chọn vào thư viện thông tin xác thực API",
     "batchSaveToApiProfilesPartialFailed": "Đã lưu {{savedCount}}/{{totalCount}} khóa đã chọn. {{failedCount}} khóa chưa được lưu.",
-    "copyFailed": "Sao chép thất bại",
     "keyCopied": "Khóa {{name}} đã được sao chép vào clipboard",
     "keyDeleted": "Khóa {{name}} đã bị xóa",
     "keyDeletedSimple": "Khóa đã bị xóa",
@@ -427,7 +426,6 @@
     "detailsLoadFailed": "Không thể tải chi tiết khóa.",
     "editor": {
       "actions": {
-        "cancel": "Hủy",
         "save": "Lưu khóa"
       },
       "aimlapi": {
@@ -747,7 +745,6 @@
   "noKeys": "Chưa có dữ liệu khóa",
   "noMatchingKeys": "Không tìm thấy khóa khớp",
   "oneTimeKey": {
-    "close": "Đóng",
     "closeConfirm": {
       "cancel": "Quay lại xem khóa",
       "confirm": "Vẫn đóng",

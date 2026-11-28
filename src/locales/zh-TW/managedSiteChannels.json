@@ -44,8 +44,6 @@
     "proxyUrl": "代理位址"
   },
   "dialog": {
-    "cancel": "取消",
-    "confirm": "刪除",
     "deleteDescription": "此操作無法撤銷，所選配置將被永久刪除。",
     "deleteRefreshAction": "重新整理渠道清單",
     "deleteRefreshRequired": "請重新整理渠道清單以確認最新狀態，再繼續刪除。",
@@ -384,7 +382,6 @@
         "cancelLoad": "取消載入",
         "clear": "移除已儲存的 API 金鑰",
         "restore": "保留已儲存的 API 金鑰",
-        "retry": "重試",
         "view": "檢視已儲存金鑰"
       },
       "createHint": "輸入新渠道使用的上游 API 金鑰。",
@@ -435,7 +432,6 @@
       "include": "包含匹配的模型"
     },
     "actions": {
-      "cancel": "取消",
       "moveDown": "下移規則",
       "moveUp": "上移規則",
       "save": "儲存規則"
@@ -549,8 +545,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "取消",
-      "close": "關閉",
       "refreshChannels": "重新整理渠道清單",
       "refreshPreview": "重新整理預覽",
       "running": "遷移中…",
@@ -669,8 +663,6 @@
     "paginationPrev": "上一頁",
     "paginationSummary": "第 {{start}} - {{end}} 條 / 共 {{total}} 條",
     "rowActions": {
-      "delete": "刪除",
-      "edit": "編輯",
       "filters": "編輯渠道過濾規則",
       "migrate": "遷移到其他站點",
       "openSync": "開啟模型同步介面",
@@ -703,7 +695,6 @@
     "exitMigrationMode": "退出遷移模式",
     "migrateFiltered": "遷移目前篩選出的所有渠道",
     "migrateSelected": "遷移所選",
-    "refresh": "重新整理",
     "searchPlaceholder": "按名稱、URL 或分組搜尋",
     "status": "狀態",
     "syncSelected": "同步所選渠道模型",

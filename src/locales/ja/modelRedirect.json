@@ -3,8 +3,6 @@
     "action": "モデルリダイレクトマップをクリア",
     "actionDesc": "選択したチャネルの model_mapping を空オブジェクト ({}) に設定します。この操作は元に戻せません。",
     "actions": {
-      "cancel": "キャンセル",
-      "close": "閉じる",
       "confirm": "クリア",
       "continue": "続行",
       "selectAll": "すべて選択",

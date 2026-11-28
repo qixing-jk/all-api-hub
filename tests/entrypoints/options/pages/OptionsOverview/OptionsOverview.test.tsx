@@ -839,7 +839,7 @@ describe("OptionsOverview", () => {
     renderOverview()
 
     const partialValues = screen.getAllByLabelText(
-      /optionsOverview:todayMetricAvailability\.coverage/,
+      /account:todayMetricAvailability\.coverage/,
     )
     expect(partialValues).toHaveLength(2)
     partialValues.forEach((value) => {
@@ -855,12 +855,11 @@ describe("OptionsOverview", () => {
     )
     act(() => atIndex(partialValues, 0).focus())
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.coverage",
+      "account:todayMetricAvailability.coverage",
     )
     expect(
-      screen.getAllByLabelText(
-        "optionsOverview:todayMetricAvailability.unavailable",
-      ).length,
+      screen.getAllByLabelText("account:todayMetricAvailability.unavailable")
+        .length,
     ).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText("999")).not.toBeInTheDocument()
     expect(screen.queryByText("0%")).not.toBeInTheDocument()
@@ -904,12 +903,12 @@ describe("OptionsOverview", () => {
     renderOverview()
 
     const partialValues = screen.getAllByLabelText(
-      /optionsOverview:todayMetricAvailability\.coverageWithRefresh/,
+      /account:todayMetricAvailability\.coverageWithRefresh/,
     )
     expect(partialValues).toHaveLength(2)
     for (const partialValue of partialValues) {
       expect(partialValue).toHaveTextContent(
-        "optionsOverview:todayMetricAvailability.includesPendingRefresh",
+        "account:todayMetricAvailability.includesPendingRefresh",
       )
     }
     const todayRequestsTile = screen.getByText(
@@ -917,11 +916,9 @@ describe("OptionsOverview", () => {
     ).parentElement as HTMLElement
     expect(
       within(todayRequestsTile).getByLabelText(
-        "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+        "account:todayMetricAvailability.pendingRefreshHelp",
       ),
-    ).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefresh",
-    )
+    ).toHaveTextContent("account:todayMetricAvailability.pendingRefresh")
     expect(screen.queryByText("999")).not.toBeInTheDocument()
   })
 
@@ -958,17 +955,17 @@ describe("OptionsOverview", () => {
     ]) {
       const shareRow = screen.getByText(label).parentElement as HTMLElement
       const shareValue = within(shareRow).getByLabelText(
-        /25%.*optionsOverview:todayMetricAvailability\.includesPendingRefresh/,
+        /25%.*account:todayMetricAvailability\.includesPendingRefresh/,
       )
       expect(shareValue).toHaveTextContent("25%")
       expect(shareValue).toHaveTextContent(
-        "optionsOverview:todayMetricAvailability.includesPendingRefresh",
+        "account:todayMetricAvailability.includesPendingRefresh",
       )
       expect(shareValue).not.toHaveAccessibleName(
-        /optionsOverview:todayMetricAvailability\.coverageWithRefresh/,
+        /account:todayMetricAvailability\.coverageWithRefresh/,
       )
       expect(shareValue).toHaveAccessibleDescription(
-        "optionsOverview:todayMetricAvailability.coverageWithRefresh",
+        "account:todayMetricAvailability.coverageWithRefresh",
       )
     }
   })
@@ -1000,7 +997,7 @@ describe("OptionsOverview", () => {
       const shareLabel = screen.getByText(label)
       expect(
         within(shareLabel.parentElement as HTMLElement).getByLabelText(
-          "optionsOverview:todayMetricAvailability.unavailable",
+          "account:todayMetricAvailability.unavailable",
         ),
       ).toHaveTextContent("—")
     }
@@ -1039,13 +1036,13 @@ describe("OptionsOverview", () => {
       const shareLabel = screen.getByText(label)
       const shareRow = shareLabel.parentElement as HTMLElement
       const shareValue = within(shareRow).getByLabelText(
-        "optionsOverview:todayMetricAvailability.pendingRefresh",
+        "account:todayMetricAvailability.pendingRefresh",
       )
       expect(shareValue).toHaveTextContent(
-        "optionsOverview:todayMetricAvailability.pendingRefresh",
+        "account:todayMetricAvailability.pendingRefresh",
       )
       expect(shareValue).toHaveAccessibleDescription(
-        "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+        "account:todayMetricAvailability.pendingRefreshHelp",
       )
       if (label === "optionsOverview:usage.requestShare") {
         requestShareValue = shareValue
@@ -1058,7 +1055,7 @@ describe("OptionsOverview", () => {
     await user.tab()
     expect(requestShareValue).toHaveFocus()
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+      "account:todayMetricAvailability.pendingRefreshHelp",
     )
   })
 
@@ -1084,15 +1081,15 @@ describe("OptionsOverview", () => {
     )
 
     const legacyTodayCost = screen.getByLabelText(
-      "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+      "account:todayMetricAvailability.pendingRefreshHelp",
     )
     expect(legacyTodayCost).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefresh",
+      "account:todayMetricAvailability.pendingRefresh",
     )
     await user.tab()
     expect(legacyTodayCost).toHaveFocus()
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+      "account:todayMetricAvailability.pendingRefreshHelp",
     )
   })
 
@@ -1150,9 +1147,7 @@ describe("OptionsOverview", () => {
 
     expect(screen.queryByText("0%")).not.toBeInTheDocument()
     expect(
-      screen.getAllByLabelText(
-        "optionsOverview:todayMetricAvailability.unavailable",
-      ),
+      screen.getAllByLabelText("account:todayMetricAvailability.unavailable"),
     ).toHaveLength(2)
   })
 

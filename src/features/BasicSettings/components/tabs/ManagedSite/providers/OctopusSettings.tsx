@@ -55,7 +55,7 @@ export default function OctopusSettings() {
     reset: resetOctopusConfig,
     fields: {
       baseUrl: {
-        setting: t("octopus.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         policy: MANAGED_SITE_CONFIG_TEXT_POLICIES.Trimmed,
         update: (value, options) => updateOctopusBaseUrl(value, options),
       },
@@ -113,7 +113,7 @@ export default function OctopusSettings() {
         <CardList>
           <CardItem
             id="octopus-base-url"
-            title={t("octopus.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("octopus.fields.baseUrlDesc")}
             rightContent={
               <Input

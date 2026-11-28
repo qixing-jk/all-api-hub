@@ -171,9 +171,9 @@ export default function AccountActionButtons({
           size="sm"
           className="touch-manipulation"
           disabled={isAccountDisabled}
-          aria-label={t("actions.edit")}
+          aria-label={t("common:actions.edit")}
           data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton}
-          title={t("actions.edit")}
+          title={t("common:actions.edit")}
           analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.OpenUpdateAccountDialog}
         >
           <EditActionIcon className="h-4 w-4" />
@@ -222,7 +222,7 @@ export default function AccountActionButtons({
                 <AccountActionMenuItem
                   onClick={handleDeleteLocal}
                   icon={Trash2}
-                  label={t("actions.delete")}
+                  label={t("common:actions.delete")}
                   isDestructive={true}
                   testId={ACCOUNT_MANAGEMENT_TEST_IDS.rowDeleteMenuItem}
                 />
@@ -310,7 +310,7 @@ export default function AccountActionButtons({
                 <AccountActionMenuItem
                   onClick={handleRefreshLocal}
                   icon={RefreshActionIcon}
-                  label={t("actions.refresh")}
+                  label={t("common:actions.refresh")}
                   loading={isRefreshMenuPending}
                   loadingLabel={t("common:status.refreshing")}
                   disabled={refreshingAccountId === site.id}
@@ -455,7 +455,7 @@ export default function AccountActionButtons({
                 <AccountActionMenuItem
                   onClick={handleDeleteLocal}
                   icon={Trash2}
-                  label={t("actions.delete")}
+                  label={t("common:actions.delete")}
                   isDestructive={true}
                   testId={ACCOUNT_MANAGEMENT_TEST_IDS.rowDeleteMenuItem}
                 />

@@ -515,7 +515,7 @@ export function useSub2ApiAccountSession({
         return
       }
       toast.error(
-        t("messages.operationFailed", { error: getErrorMessage(error) }),
+        t("common:feedback.operationFailed", { error: getErrorMessage(error) }),
       )
       analytics.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         diagnostics: { failure: buildActionFailureDiagnostics({ error }) },

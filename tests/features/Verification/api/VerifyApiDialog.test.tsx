@@ -9,6 +9,7 @@ import { VerifyApiDialog } from "~/features/Verification/api"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { useVerifyApiDialogViewModel } from "~/features/Verification/api/useVerifyApiDialogViewModel"
 import enVerification from "~/locales/en/aiApiVerification.json"
+import enCommon from "~/locales/en/common.json"
 import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import * as siteCapabilities from "~/services/apiAdapters/registry"
@@ -186,7 +187,7 @@ describe("VerifyApiDialog", () => {
   it("locks the model in an idle test while another single probe is running", async () => {
     const user = userEvent.setup()
     const i18n = await createResourceTestI18n({
-      en: { aiApiVerification: enVerification },
+      en: { aiApiVerification: enVerification, common: enCommon },
     })
     mockFetchAccountTokens.mockResolvedValue([
       buildNewApiToken({ key: "synthetic-key" }),
@@ -264,7 +265,7 @@ describe("VerifyApiDialog", () => {
   it("distinguishes runtime-key loading failure from an empty inventory and retries it", async () => {
     const user = userEvent.setup()
     const i18n = await createResourceTestI18n({
-      en: { aiApiVerification: enVerification },
+      en: { aiApiVerification: enVerification, common: enCommon },
     })
     mockFetchDisplayAccountRuntimeKeys
       .mockRejectedValueOnce(new Error("Unavailable"))
@@ -296,7 +297,7 @@ describe("VerifyApiDialog", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900)
     const user = userEvent.setup()
     const i18n = await createResourceTestI18n({
-      en: { aiApiVerification: enVerification },
+      en: { aiApiVerification: enVerification, common: enCommon },
     })
     mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
     const onManageModelKey = vi.fn()
@@ -1271,7 +1272,7 @@ describe("VerifyApiDialog", () => {
 
     expect(
       within(probeCard).getByRole("button", {
-        name: "aiApiVerification:verifyDialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
 
@@ -2284,7 +2285,7 @@ describe("VerifyApiDialog", () => {
     await waitFor(() => {
       expect(
         within(screen.getByTestId("verify-probe-models")).getByRole("button", {
-          name: "aiApiVerification:verifyDialog.actions.retry",
+          name: "common:actions.retry",
         }),
       ).toBeInTheDocument()
     })
@@ -2379,7 +2380,7 @@ describe("VerifyApiDialog", () => {
     ).toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "aiApiVerification:verifyDialog.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
     expect(

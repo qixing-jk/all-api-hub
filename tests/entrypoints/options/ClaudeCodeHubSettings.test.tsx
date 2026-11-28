@@ -135,7 +135,7 @@ describe("ClaudeCodeHubSettings", () => {
 
     expect(mockedShowUpdateToast).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true }),
-      "settings:claudeCodeHub.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
   })
 

@@ -233,7 +233,7 @@ export default function AutoCheckin(props: {
                 setUiOpenPretriggerDiagnostics({ isOpen: false, payload: null })
               }
             >
-              {t("uiOpenPretrigger.close")}
+              {t("common:actions.close")}
             </Button>
           </div>
         }

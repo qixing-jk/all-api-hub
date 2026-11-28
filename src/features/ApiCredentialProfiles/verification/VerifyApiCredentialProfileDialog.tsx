@@ -70,7 +70,7 @@ export function VerifyApiCredentialProfileDialog(
           data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.verifyDialogCloseButton}
           className="hidden min-[52rem]:inline-flex"
         >
-          {t("aiApiVerification:verifyDialog.actions.close")}
+          {t("common:actions.close")}
         </Button>
         <VerificationRunAllButton
           isRunning={isRunning}
@@ -144,7 +144,7 @@ export function VerifyApiCredentialProfileDialog(
                 : isProbePersisting
                   ? t("aiApiVerification:verifyDialog.actions.running")
                   : probe.attempts > 0
-                    ? t("aiApiVerification:verifyDialog.actions.retry")
+                    ? t("common:actions.retry")
                     : t("aiApiVerification:verifyDialog.actions.runOne")
 
               const resultSummary = isDisabledForModel

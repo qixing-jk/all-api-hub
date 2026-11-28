@@ -575,7 +575,7 @@ describe("WebDAVSettings Gist", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "importExport:webdav.manual.confirmCancel",
+        name: "common:actions.cancel",
       }),
     )
     await waitFor(() => {

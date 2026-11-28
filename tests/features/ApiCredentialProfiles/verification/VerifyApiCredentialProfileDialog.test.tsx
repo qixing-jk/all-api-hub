@@ -1076,11 +1076,11 @@ describe("VerifyApiCredentialProfileDialog", () => {
     for (const probeButton of probeButtons) {
       expect(probeButton).toBeDisabled()
     }
-    expect(
-      screen.getByRole("button", {
-        name: "aiApiVerification:verifyDialog.actions.close",
-      }),
-    ).not.toHaveAttribute("aria-busy")
+    for (const button of screen.getAllByRole("button", {
+      name: "common:actions.close",
+    })) {
+      expect(button).not.toHaveAttribute("aria-busy")
+    }
 
     expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(1)
 
@@ -1223,9 +1223,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
     expect(probeSignal?.aborted).toBe(true)
     await waitFor(() =>
-      expect(probeButton()).toHaveAccessibleName(
-        "aiApiVerification:verifyDialog.actions.retry",
-      ),
+      expect(probeButton()).toHaveAccessibleName("common:actions.retry"),
     )
     expect(
       within(getVerificationHeader(probeCard)).getByText(
@@ -1370,9 +1368,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     persistDeferred.reject(new Error("persist failed"))
 
     await waitFor(() => {
-      expect(initiatingButton()).toHaveAccessibleName(
-        "aiApiVerification:verifyDialog.actions.retry",
-      )
+      expect(initiatingButton()).toHaveAccessibleName("common:actions.retry")
       expect(initiatingButton()).toBeEnabled()
       expect(initiatingButton()).not.toHaveAttribute("aria-busy")
       expect(siblingButton).toBeEnabled()
@@ -1381,9 +1377,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     await user.click(initiatingButton())
     await waitFor(() => {
       expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
-      expect(initiatingButton()).toHaveAccessibleName(
-        "aiApiVerification:verifyDialog.actions.retry",
-      )
+      expect(initiatingButton()).toHaveAccessibleName("common:actions.retry")
       expect(initiatingButton()).toBeEnabled()
       expect(initiatingButton()).not.toHaveAttribute("aria-busy")
     })
@@ -2020,10 +2014,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2089,10 +2082,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2158,10 +2150,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2214,10 +2205,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2301,10 +2291,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2356,10 +2345,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2409,10 +2397,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByText(
-      "aiApiVerification:verifyDialog.actions.close",
-      { selector: "button" },
-    )
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
+    })
     const footer = closeButton.parentElement
     if (!footer) throw new Error("Missing modal footer")
 
@@ -2820,8 +2807,8 @@ describe("VerifyApiCredentialProfileDialog", () => {
       />,
     )
 
-    const closeButton = await screen.findByRole("button", {
-      name: "aiApiVerification:verifyDialog.actions.close",
+    const closeButton = await screen.findByText("common:actions.close", {
+      selector: "button",
     })
     const clearButton = screen.getByRole("button", {
       name: "aiApiVerification:verifyDialog.history.clear",
@@ -3059,7 +3046,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     await waitFor(() =>
       expect(
         text.getByRole("button", {
-          name: "aiApiVerification:verifyDialog.actions.retry",
+          name: "common:actions.retry",
         }),
       ).toBeEnabled(),
     )

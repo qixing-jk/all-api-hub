@@ -73,7 +73,7 @@ export function WebdavManualActions({
         featureId={PRODUCT_ANALYTICS_FEATURE_IDS.WebDavSync}
         surfaceId={webDavSettingsSurface}
       >
-        <div className="gap-y-density-3 flex flex-wrap gap-x-3">
+        <div className="flex flex-wrap gap-x-3 gap-y-density-3">
           <div
             id={
               provider === CLOUD_SYNC_PROVIDERS.GITHUB_GIST
@@ -156,7 +156,7 @@ export function WebdavManualActions({
               disabled={uploading || downloading}
               data-testid={IMPORT_EXPORT_TEST_IDS.webdavManualCancelButton}
             >
-              {t("webdav.manual.confirmCancel")}
+              {t("common:actions.cancel")}
             </Button>
             <Button
               variant="destructive"

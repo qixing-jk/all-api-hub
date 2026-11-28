@@ -3,8 +3,6 @@
     "action": "Xóa toàn bộ ánh xạ chuyển hướng mô hình",
     "actionDesc": "Đặt model_mapping của các kênh đã chọn thành đối tượng trống ({}). Thao tác này không thể hoàn tác.",
     "actions": {
-      "cancel": "Hủy",
-      "close": "Đóng",
       "confirm": "Xóa",
       "continue": "Tiếp tục",
       "selectAll": "Chọn tất cả",
