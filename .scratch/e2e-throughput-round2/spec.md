@@ -3,25 +3,26 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `de72aad8bc`, after merging main `7489e922f9`
-as `792f4afb85`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The twenty-second
-investigation records the current completed local and hosted acceptance.
+Latest fully tested candidate: `3fd5eead50`, containing main `d725e32c38`
+through a normal merge. Fixed original branch baseline remains above; individual
+iteration baselines and their exact validation are recorded below. The whole-branch
+Scout/finish review records the current completed local and hosted acceptance.
 Earlier results describe their recorded revisions and do not replace current
 checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Whole-branch Scout/finish review (2026-11-29):
 `artifacts/scout-finish/review.md` is the current reviewer entry point, with the
-complete 87-file inventory, six-dimension candidate ledger, preserved contracts
+complete original 87-file inventory plus three direct Scout owners (90 files
+in the final branch delta), six-dimension candidate ledger, preserved contracts
 and final validation. The cleanup shares browser-local day setup and bounded
 test-clock advances, types native-balance scenario phases and route mocks, and
 reuses scheduling/capture primitives without changing existing policies or test
 identities. Original focused unit cases pass 173/173 before and after; the fresh
 Chrome build and all 27 affected financial browser cases pass without retries.
 Published history, earlier rejected candidates and unresolved failures remain
-retained. Current-head remote checks and final publication details are recorded
-in the same local review entry after completion.
+retained. Exact implementation Test/E2E and all fourteen strict audit commands
+pass; evidence and final publication details are in the same local review entry.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
 with small, measured changes. Keep coverage, isolation, assertions, deadlines and
@@ -32,7 +33,39 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Current investigation: round 22 at merged `792f4afb85`, containing current main
+Current scope: whole-branch behavior-preserving Scout and finish, including the
+new main free-model filter and MidCode contracts. Cleanup is committed as
+`d61f232f5f`; the normal main merge is `3fd5eead50`. Both independent reviews and
+the final six-dimension scan find no blocking issue or further qualifying local
+cleanup. Only unpublished Scout corrections were folded; published history remains.
+
+[Test 46256142316](https://github.com/qixing-jk/all-api-hub/actions/runs/46256142316)
+and [E2E 46256146175](https://github.com/qixing-jk/all-api-hub/actions/runs/46256146175)
+pass at exact `3fd5eead50`, attempt 1. Test audits 2,225 files, 36,694 explicit
+single passes and two original skips. All 3,575 source records and 249,020
+source-identical coverage identities are preserved. The measured old-main to
+new-main delta exactly explains 262 additions and one replaced ControlPanel title;
+Scout changes no case identity. All six shards use one frozen profile and all
+coverage/JUnit uploads complete.
+
+E2E selects 1,085 identities: default 1,051, Firefox 23, performance two, DNR six
+and bookmarks three. All 1,078 passes and seven original skips are accounted for.
+Detailed reports prove 1,069 single passes; nine permission cases retain only
+command/count/log evidence. Seven new MidCode cases and one free-filter case
+exactly explain the main additions. All eight memberships and profile publication
+match; no retry, omission, duplicate or cleanup warning appears in this run.
+
+Latest Test wall/jobs are 520/2,157 seconds and E2E 732/4,628 seconds. Wall times
+fall while summed job times rise versus round22; changed queues, hardware,
+source and timing weights prevent any aggregate speedup claim. CTFile hosted
+HTTP403 and earlier browser startup/retry/EBUSY evidence remain unresolved.
+Firefox evidence is HTTP/native scope only. This session ran local Chrome and
+hosted Chrome/Firefox; unchanged prior Safari and Chrome114 evidence is reused.
+Full reports: `artifacts/scout-finish/hosted-unit/report.md` and
+`artifacts/scout-finish/hosted-e2e/report.md`. Normal branch pushes are authorized;
+no PR is created. The final evidence-only follow-up reuses the validated code tree.
+
+Previous round-22 investigation: merged `792f4afb85`, containing then-current main
 `7489e922f9` (Loxo) and its preceding Firefox session repair. A fresh fetch before
 commit confirms zero commits behind main. Firefox startup and later online
 requests exposed external catalog access; the bounded fixture repair now passes
