@@ -44,6 +44,10 @@ describe("public site status name probe", () => {
     server.resetHandlers()
     readPublicSiteStatusMock.mockReset()
     server.use(
+      http.get(
+        "https://example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () => {
         return HttpResponse.json({ message: "not found" }, { status: 404 })
       }),

@@ -19,6 +19,14 @@ vi.mock("~/utils/browser/tempWindowFetch", async (importOriginal) => {
 describe("checkSiteTypeMismatch", () => {
   const addDefaultUnsupportedProtectedProbeHandlers = () => {
     server.use(
+      http.get(
+        "https://example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
+        "https://freegg.app/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () =>
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),

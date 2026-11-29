@@ -16,6 +16,10 @@ describe("Shell API public status detection", () => {
         HttpResponse.html("<title>White Label</title>"),
       ),
       http.get(
+        origin + "/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
         origin + "/api/user/info",
         () => new HttpResponse(null, { status: 404 }),
       ),

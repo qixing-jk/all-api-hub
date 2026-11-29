@@ -1970,3 +1970,83 @@ The failed candidate and bounded diagnostic are retained locally for continued
 investigation. These findings already have owners in tests and this report;
 no additional durable agent instructions are warranted. Preserve unrelated
 scratch, and publish only the authorized experimental branch without a new PR.
+
+## Round twelve: remaining waits and incomplete network fixtures
+
+Continue from `b95281dbb3`; the current base check remains ahead of `origin/main`
+with no missing base commits. Preserve the eight daily Chrome versions, three
+compatibility shards, two workers, original cases and business assertions.
+Independent agents inspect unit tests, E2E cases and shared readiness; all heavy
+local measurements run sequentially. Raw evidence is retained under
+`artifacts/twelfth/`, outside Git. No new PR is requested.
+
+### Native check-in clock and site-detection fixture findings
+
+The 17 native check-in pool tests pass in all three original and three final
+runs. Median file duration falls from 9.394s to 2.676s; full CLI wall time falls
+from 10.354s to 3.597s. Three existing real-polling waits (four expanded cases)
+now advance the already-fake clock in 50ms steps until the original response
+arrives, within the same 10s bound. All 36 matcher ASTs, module reset/isolation,
+messages, navigation and listener sequences are preserved. Diagnostic runs
+confirm the same pending timers and no tab/window removal; the 5s idle cleanup
+timer remains pending. Diagnostic code is removed before final measurements.
+See `unit-native-checkin/report.md`, timing samples and diagnostic summaries.
+
+The Shell API signature fixture omitted the newer PMplan `/api/health` probe.
+MSW passed 20 requests through to the real network. The original 22-case local
+run passed but took 100.062s in the file (109.368s CLI), mostly repeated 5s
+network deadlines. Adding only the exact fixture-origin HTTP 404 response
+produces three clean runs with median 5.060s file / 6.171s CLI. Original case
+identities and all 11 matcher ASTs match. The intentional infinite public-status
+response still waits for the real 5s timeout within its original 8s budget.
+The planned fake-clock change to that case is not implemented.
+
+The full original log and a representative MSW event diagnostic prove the
+unhandled request; final diagnostics record 20 health requests and zero
+unhandled requests. A second original benchmark was interrupted after the
+cause was established and is excluded from timing results. Previous hosted
+execution took approximately 5s, so the local 95s reduction establishes removal
+of environment-dependent network delay, not 95s of hosted CI savings. Four
+adjacent detection fixtures show the same omission in the retained hosted log;
+the Rix signature, failed status probe, bypass and site-type mismatch fixtures
+now supply precise negative responses for their existing origins too. Each
+original representative case passes its business assertions but fails a
+temporary zero-unhandled-request assertion with one `/api/health` event. After
+the minimal fixture repairs, all five files / 40 cases pass both diagnostic and
+final uninstrumented runs. No global catch-all handler is added. The original
+intentional stalled-status deadline remains. A diagnostic CLI invocation that
+selected only 22 cases is retained as partial evidence and was followed by the
+explicit five-file command; it is not counted as full coverage. See
+`unit-shell-signature/report.md`, `unit-related-health/` and the original/final
+reports. Cross-review finds no weakened original business assertions.
+
+### Browser experiments in progress
+
+Xingya's failed-session business assertions precede a toast-dismissal wait used
+to stabilize a review screenshot. Only that wait, reduced-motion setup and
+screenshot are now gated by the existing visual-capture flag; the original
+image path and all business assertions remain. Three trace-on samples on the
+same build/browser, one worker and zero retries reduce median case duration
+from 7.754s to 3.309s. The removed toast wait accounts for 4.305-4.312s per
+original case. All seven original cases pass once; opt-in capture passes and
+retains the original 4.314s toast wait and unobstructed Failed/Set up login row
+image, visually inspected. No test/startup retries, global errors, cleanup
+warnings, task processes or new profiles remain. See
+`xingya-measurements/report.md`, original reports, traces and ownership audit.
+
+The public `waitForExtensionRoot` helper identifies popup readiness using only
+the Accounts view; calling it after a successful Bookmarks switch would still
+wait for Accounts. Test that behavior at the existing browser-fixture seam
+before a minimal common-shell selector change. Popup and sidepanel share an
+existing scroll-container marker across Accounts, Bookmarks and Profiles.
+Their fixed 300ms wait accounts for 94 calls / 28.3 cumulative seconds in the
+retained compatibility-shard report. That is an opportunity, not a measured
+wall-time saving. Preserve Options and unknown-page behavior; do not add account
+data, network-idle or broad animation conditions. Original popup/sidepanel,
+layout and lazy-resource cases plus Chrome 114 acceptance remain pending.
+
+The possible sidepanel Suspense race is not reproduced and is not called a
+fixed bug. Needle parallelism remains rejected after its earlier teardown
+failure; passing follow-up probes do not explain it. Import/export's eleven
+serial cases are a researched future scheduling candidate, not a retained
+change this round. Full hosted validation and final disposition remain pending.

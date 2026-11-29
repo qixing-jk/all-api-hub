@@ -398,14 +398,16 @@ for (const scenario of [
       await expect(
         row.getByRole("button", { name: "Set up login" }),
       ).toBeVisible()
-      await expect(
-        page.getByText("Auto check-in completed.", { exact: true }),
-      ).toBeHidden()
-      await page.emulateMedia({ reducedMotion: "reduce" })
-      await row.screenshot({
-        path: testInfo.outputPath("session-required.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+        await expect(
+          page.getByText("Auto check-in completed.", { exact: true }),
+        ).toBeHidden()
+        await page.emulateMedia({ reducedMotion: "reduce" })
+        await row.screenshot({
+          path: testInfo.outputPath("session-required.png"),
+          animations: "disabled",
+        })
+      }
     }
   })
 }

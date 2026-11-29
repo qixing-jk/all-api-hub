@@ -56,6 +56,10 @@ describe("site type detection under a bypass context", () => {
     // The protected probes cannot claim this origin, so the public status name is
     // what identifies the site, and the shell title alone would say New API.
     server.use(
+      http.get(
+        "https://example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () =>
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),

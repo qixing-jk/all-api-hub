@@ -37,6 +37,18 @@ async function settleTempContextReadiness() {
   await vi.advanceTimersByTimeAsync(500)
 }
 
+async function settleCheckinPageDiscovery(response: ReturnType<typeof vi.fn>) {
+  // Discovery can navigate repeatedly. Stop at the reply so the pool's idle
+  // cleanup timer remains pending, without polling the fake clock in real time.
+  for (
+    let elapsed = 0;
+    elapsed < 10_000 && response.mock.calls.length === 0;
+    elapsed += 50
+  ) {
+    await vi.advanceTimersByTimeAsync(50)
+  }
+}
+
 describe("tempWindowPool native check-in page action", () => {
   let createTabMock: ReturnType<typeof vi.fn>
   let createWindowMock: ReturnType<typeof vi.fn>
@@ -202,9 +214,8 @@ describe("tempWindowPool native check-in page action", () => {
         },
         sendResponse,
       )
-      await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled(), {
-        timeout: 10_000,
-      })
+      await settleCheckinPageDiscovery(sendResponse)
+      expect(sendResponse).toHaveBeenCalled()
       await request
       expect(identities).toBe(2)
       expect(sendResponse).toHaveBeenCalledWith(
@@ -255,9 +266,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
       sendResponse,
     )
-    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled(), {
-      timeout: 10_000,
-    })
+    await settleCheckinPageDiscovery(sendResponse)
+    expect(sendResponse).toHaveBeenCalled()
     await request
     expect(sendResponse).toHaveBeenCalledWith(
       expect.objectContaining({ success: false, reason: "identity_mismatch" }),
@@ -299,9 +309,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
       reply,
     )
-    await vi.waitFor(() => expect(reply).toHaveBeenCalled(), {
-      timeout: 10_000,
-    })
+    await settleCheckinPageDiscovery(reply)
+    expect(reply).toHaveBeenCalled()
     await pending
     expect(reply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ success: false, reason: "target_not_found" }),
