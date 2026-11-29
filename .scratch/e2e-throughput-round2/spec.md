@@ -3,9 +3,9 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `02e0a08456`, after merging main `f1f72bbf99`
+Latest fully tested candidate: `a376a0352e`, after merging main `f1f72bbf99`
 as `4c6988ebcb`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The seventeenth
+iteration baselines and their exact validation are recorded below. The eighteenth
 investigation records the latest completed local and hosted acceptance.
 Earlier results describe their recorded revisions and do not replace current
 checks.
@@ -20,7 +20,26 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest accepted E2E result: [46230575343](https://github.com/qixing-jk/all-api-hub/actions/runs/46230575343)
+Latest acceptance: Test [46234094520](https://github.com/qixing-jk/all-api-hub/actions/runs/46234094520)
+and E2E [46234097910](https://github.com/qixing-jk/all-api-hub/actions/runs/46234097910)
+both pass at `a376a0352e`. The scoped Anthropic pagination fixture removes an
+accidental external model request; the same case's CLI median improves
+10.230s to 7.438s, with all 385 original assertions retained and one new model
+discovery assertion. Real-site failure screenshots now survive a passing retry,
+and ordinary E2E records capacity and command timing. Test has 35990 passes
+and two original skips across 2197 files, adding exactly six guard cases.
+All prior test identities and covered points remain. E2E has 1065 passes and
+seven original skips; default/Firefox/performance detailed reports prove single
+attempts, while nine permission cases retain command/count/log evidence only.
+All eight default memberships match one frozen profile. Whole E2E wall falls
+684s to 649s while summed job time rises 4351s to 4871s; these hosted observations
+do not prove aggregate savings. The typography parallel candidate is restored
+after a launch timeout/retry/EBUSY despite faster local medians. See the eighteenth
+section and linked local artifacts for complete evidence and unresolved limits.
+
+Previous round's acceptance follows for continuity:
+
+Previous accepted E2E result: [46230575343](https://github.com/qixing-jk/all-api-hub/actions/runs/46230575343)
 on `02e0a08456` accounts for all 1040 current default cases: 1033 first-pass,
 seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
 performance two, DNR six and bookmarks three also pass. Complete Test
@@ -3386,3 +3405,99 @@ full-suite performance estimate. Independent read-only review finds no broader
 network masking, product changes, deadlines/retry changes or weakened manual
 model/Unsupported checks. Trace/image inspection is finishing; commit hooks
 and complete exact-head Test/E2E will follow on the bounded final batch.
+
+Implementation `a376a0352ed624637ea4cd9f7807710f12af3b91` is committed and
+pushed. Normal staged formatting/ESLint, 85 staged scheduling tests, native
+permission-warning gate, compile and Knip pass. The final committed content
+source matches the measured candidate hash. All eight Chrome 114 images are
+accounted for (seven unique PNGs inspected; one exact duplicate hash), including
+the tooltip, CLI settings, model list, both text modes and Unsupported result.
+The candidate trace confirms the formerly unhandled Anthropic request returns
+HTTP 200 in 2.996ms, while both metadata downloads use the existing 13-byte
+fixture rather than approximately 558KB each. These trace timings support the
+mechanism; the three-run samples establish the performance measurement.
+
+Full Test `46234094520` and E2E `46234097910` are dispatched on that exact
+implementation. Test retains Node 24.22.2 and the original frozen cache key.
+Fresh committed-head CLI inventories confirm 2197 unit files and all five
+browser selections (1040 default/206 files, Firefox21, performance2, DNR6,
+bookmarks3). E2E identities have no omissions, additions or duplicates. The
+unit result is expected to add exactly six guard cases, preserving all prior
+identities. Complete result/coverage, frozen profile, artifact and runtime-log
+audits are pending; source and local review are complete.
+
+## Eighteenth final acceptance
+
+Both workflows complete successfully at exact implementation `a376a0352e`.
+Test `46234094520` has 2197 files and 35992 identities: 35990 passes with one
+explicit successful attempt each, zero retry/repeat indices, and the original
+two skips. Exactly six expected guard identities are added, with none removed,
+renamed, duplicated, moved between shards or changing prior outcome. All five
+intentional loopback HTTP warnings match after normalizing only random ports.
+All six blobs/coverage reports, merged JUnit, LCOV and uploads are complete.
+The 3511 source paths and 245284 coverage identities match; no previously covered
+point is lost. One unrelated VerificationConcurrencyControl branch becomes
+covered; do not attribute that incidental observation to this change.
+
+Every unit shard uses the same original frozen profile SHA256
+`63c8eed77722919e43db3db26b3e13e8953b34ab9625057e44e97a6fc89e6052`,
+Node 24.22.2 and cache key `unit-test-durations-46196554831-1`.
+Unit wall changes 508s to 526s and executed job time 1965s to 2189s; the guard
+repair is not a unit-performance optimization. CPU allocation varies again.
+Complete unit audits are retained under `artifacts/eighteenth/hosted-unit/`.
+
+E2E `46234097910` has all thirteen executed jobs successful. Default contains
+all 1040 identities in 206 files, 1033 single-attempt passes and the same seven
+skips. Firefox21 and performance2 also pass once, with explicit attempts.
+DNR6/bookmarks3 pass in exact-head command/count logs without failure/retry
+warnings; their successful jobs do not retain detailed per-case reports, so do
+not claim independent per-case attempt verification for those nine cases.
+Total browser selection is 1072: 1065 passes and seven existing skips. All logs
+match the exact head, with no startup retry, global error or profile/context
+cleanup warning. All eight memberships match frozen producer artifact
+`15299202525`, profile SHA256
+`bf1082c9211ed1897d0775d550887acc2bcde2800329831db01e179f8278cd88`;
+duration publication completes successfully.
+
+The repaired CLI-simulation case passes once in hosted CI at 14.642s versus
+18.775s previously (-22.01%). Its complete content file work falls 493.448s to
+439.672s, while span rises 140.991s to 191.823s with different concurrent work.
+The unchanged restored typography file also passes all eight cases. Whole E2E
+wall falls 684s to 649s (11m24s to 10m49s), while executed job time rises 4351s
+to 4871s (+11.95%). These independent hosted results have different membership,
+profile weights and runner allocation. Use the controlled local three-run
+comparison to justify the fixture, not a causal whole-CI savings claim.
+
+All ten E2E matrix jobs emit exactly one capacity record; eleven timed commands
+include isolated performance. The same Ubuntu image supplies AMD EPYC 7763,
+9V74, 9V45 and Intel Xeon 8370C/8573C machines, each reporting four logical CPUs
+and roughly 16GB memory. Thus identical runner labels do not imply identical
+models. Bash timing records the command and accounted descendants, not total
+host load, effective quotas or guaranteed complete browser-tree CPU accounting.
+There is no before-change CPU-time baseline. Do not infer spare CPU capacity
+or contention from the recorded ratios. Slowest shards two/five have only
+1.277s/11.053s exclusive final-worker tails, again limiting the opportunity for
+more file splitting alone. Complete runtime, timeline, identity, explicit-attempt,
+profile and publication evidence is in `artifacts/eighteenth/hosted-e2e/`.
+
+| Outcome | Verification | Disposition |
+| --- | --- | --- |
+| Anthropic discovery does not escape synthetic fixture | UI red before exact response; three original/candidate runs; full39, Chrome114 and all8 captures; hosted affected case passes once | Retain precise fixture and existing metadata helper |
+| Real-site passing retries retain first failure PNG | Actual guard red8pass/2fail, then10pass; related158 and hosted158 pass | Retain condition repair; no real-provider failure or hosted upload induced |
+| Hosted E2E capacity and command timing visible | Actual shell exit0/7 check, full10 matrix capacity records and11 timing records | Retain minimal diagnostics; no claimed direct speed gain |
+| Typography independent-case scheduling | Faster median but third candidate has25s launch timeout/retry/EBUSY | Rejected, exact original restored; root cause unresolved |
+| Four sidebar screenshots | Original full-file public-step trace measures303ms total | Leave unchanged; low expected return |
+
+Recommendation: retain the bounded three changes. No product implementation,
+browser version/cadence, shard/worker count, deadline or retry policy changes.
+Real-site, Safari and full eight-version scheduled suites were not rerun for
+this batch; real-site evidence selection is verified through the actual guard
+expression, not an induced provider failure. The launch timeout and prior old-
+Chrome teardown failures remain unresolved; preserve their local logs/profiles.
+
+Keep the tracked spec as the reviewer entry point and all eighteenth local
+reports, traces, captures, failed experiments and downloaded CI evidence under
+its existing ignored artifacts directory. Unrelated scratch remains untouched.
+Existing fixtures and guard tests own the reusable protection; this round does
+not warrant new durable agent instructions. The following report-only commit
+changes no validated implementation, test selection or configuration.
