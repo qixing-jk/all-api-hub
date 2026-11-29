@@ -3501,3 +3501,131 @@ its existing ignored artifacts directory. Unrelated scratch remains untouched.
 Existing fixtures and guard tests own the reusable protection; this round does
 not warrant new durable agent instructions. The following report-only commit
 changes no validated implementation, test selection or configuration.
+
+## Nineteenth investigation: remaining authentication and protocol waits
+
+Begin from accepted implementation `a376a0352e`, report head `83f55fb923`.
+Fresh main fetch remains contained (65 ahead, zero behind), with no owned Chrome
+process before runtime work. Preserve unrelated favicon/status-image scratch.
+Existing approved actual CLI/public browser fixture/original test seams apply.
+Three parallel investigations inspect AIMLAPI authentication step costs, protocol
+fixture completeness and slow unit setup/waits. Only authentication initially
+owns the heavy local runtime slot. Root also reviews the DNR job, whose six
+cases repeatedly consume roughly 150s without report-visible failures. No
+version, cadence, worker/shard policy or product timeout change is proposed.
+
+Retain only bounded measured changes: original assertions and identities stay,
+new bug coverage goes red first, comparable timing candidates use three samples
+before/after, and browser changes retain affected compatibility/opt-in capture
+checks. Previous typography launch timeout/retry and old-Chrome teardown issues
+remain unresolved; successful retries do not count as clean stability evidence.
+
+Protocol audit confirms the two initially suspected sibling files already match
+model URLs including queries and install metadata fixtures. No change is needed
+there. In content-WebAI, however, 23 of39 expanded cases still omit the existing
+metadata helper;16 already use it. A shared beforeEach invocation is a candidate
+only after actual external-response and comparable full-file measurements.
+
+The unit candidate is limited to the existing Shell public-status timeout test:
+it spends5s on the real transport deadline despite synthetic MSW responses.
+The proposed clock refactor waits for actual request entry, verifies4999ms still
+pending and5000ms resolved, and preserves the original Sub2API result. Temporary
+early/late deadline mutations will validate the assertions, with production bytes
+restored immediately. No product timeout changes are retained.
+
+Original AIMLAPI full16+build passes102.449s, but four first-wave cases each wait
+20.35-20.49s for the primary credential form following Auto Detect. This finally
+reproduces the previously unresolved wait; no startup retry/cleanup warning occurs.
+Its shared600ms page wait totals only7.811s across13calls and is not the priority.
+Capture one original full trace next, after the exclusive unit slot, before
+assigning a network/readiness cause or changing any fixture.
+
+Unit slot finishes with22 original cases passing in every sample. Full-file CLI
+median6.366s becomes1.468s (-76.94%). The new4999ms-pending/5000ms-resolved
+assertions fail exactly the target case under both temporary4999ms and5001ms
+production deadlines. Each production mutation is restored byte-for-byte; only
+the test file changes. Six related detection files pass100/100. Formatting and
+ESLint pass. Preserve the8s test failure budget and all original result checks.
+The original full AIMLAPI trace now owns the runtime slot; protocol fixtures
+remain unchanged while waiting for that diagnostic.
+
+Original content trace samples confirm23 missing-fixture cases are not merely
+a static suspicion. Three omitted samples make11 real models.dev requests,
+557706 decoded bytes each,184ms-4102ms/request and approximately10s cumulative
+network time. The already-stubbed CLI control makes two13-byte requests totaling
+roughly8ms. All four original cases pass. Proceed with three full39-case baseline
+samples, a temporary public-response audit red, existing helper in beforeEach,
+the same response audit green, then three full candidate samples and Chrome114.
+No metadata-content assertion is present in this spec; native provider model
+lists and manual choices remain separately asserted with their exact fixtures.
+
+The original AIMLAPI full trace passes16+build in90.516s with no20s field wait,
+root request failures, retries or cleanup warnings. Enabling trace changes the
+observed timing; a cause is still unproven. Prepare one passive-listener-only
+original run after protocol measurements to collect request/navigation failures,
+without API wrappers, extra polling or enabling storage-backed debug logging.
+Restore its temporary diagnostic source after the run. No AIMLAPI fix retained.
+
+User explicitly adds outbound-network leakage auditing/prevention to acceptance.
+Retain all baseline content samples62.138/63.755/58.701s; first original run has
+a25s browser startup timeout, fixture retry and EBUSY removing its initial
+profile. All cases eventually pass, but this sample is not clean; do not discard
+or replace it. Original metadata leak is separately demonstrated by clean trace.
+
+Prevention stays scoped to this synthetic spec: register an abort-and-throw
+fallback for its simulated API origin and the configured metadata origin before
+exact per-scenario routes and the existing metadata helper. Unexpected URL/query
+requests fail without reaching external network; this does not fabricate a
+successful response or block live-site suites. Error text excludes query values
+and credentials. Demonstrate red with original missing metadata setup, green
+after shared exact helper, and negative controls for unexpected API and metadata
+query requests. Preserve provider-specific model fixtures and386original matchers.
+
+The retained fail-fast guard's original four-case run fails exactly the three
+missing-metadata scenarios while the already-stubbed CLI control passes.
+Shared setup turns all four green. Two temporary unexpected-query probes (one
+synthetic API, one metadata) fail at the guard, with sanitized errors; both
+probes are removed. Independent full-source comparison finds423 expect-rooted
+matcher calls before/after, identical; earlier386counts omitted additional
+matcher forms and are superseded for this round. All non-fixture source matches.
+
+Runtime ownership check after the second candidate sees browser activity from
+another worktree (temp12), not this task; do not terminate it or attribute global
+temporary profile names to our test. Keep every original/candidate sample and
+record this possible resource contention. Performance medians are observations
+under imperfect load control. Exact network responses, bytes and negative guard
+checks establish leak prevention separately. No reruns are used to replace slow
+or internally retried samples.
+
+Final candidate full39 samples50.161/58.054/96.524s all pass on first attempt,
+without startup/cleanup warnings. Median62.138s becomes58.054s (-6.6%), but
+external load and the original retried baseline prevent a controlled speed claim.
+The same four traced cases make13 metadata requests before/after: decoded
+response bytes6,134,792 become169, with every candidate response exactly the
+existing `{models:[]}` fixture. Summed response time10,050ms becomes336ms;
+overlapping response time is not whole-command savings. Other observed HTTP
+origins retain identical fixture request counts and bytes. This is an accidental
+external dependency finding, not evidence that credentials were transmitted.
+The scoped guard does not establish global absence of browser or worker traffic.
+
+Chrome114 full39 plus build passes154.793s with no retry, warning or new owned
+profile. Opt-in capture18 plus build passes40.129s with no retry/warning; retain
+all58 PNG outputs for visual review. The423 original matcher expressions and39
+identities remain. DNR timing is deferred without code changes or benefit claims.
+Detailed evidence lives in `artifacts/nineteenth/protocol/report.md` and
+`artifacts/nineteenth/unit/report.md`; final passive authentication diagnosis,
+branch hooks and complete hosted checks remain before acceptance.
+
+Independent visual review inspects21 representative images from58 Chrome114
+outputs, covering desktop/mobile, API model success/empty/loading/retry/manual
+selection and key decoding. Profile/catalog behavior has no captured screenshot;
+its original storage, navigation and model assertions pass unchanged. See
+`artifacts/nineteenth/unit/independent-review.md`. The final passive AIMLAPI run
+passes16 plus build in62.211s with no retry/profile residue; temporary listeners
+are removed and the tracked file is byte-exact restored. This diagnostic is not
+a retained optimization or evidence that the earlier20s wait is fixed.
+
+Retained scope is exactly two test files: common metadata fixture plus scoped
+unmatched-request failure guard, and the existing public-status test's fake-clock
+boundary checks. No product, browser, scheduling or retry settings change.
+Proceed to normal commit hooks and authorized full Test/E2E on the code commit.

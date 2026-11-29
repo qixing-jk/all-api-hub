@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { getAccountSiteType } from "~/services/siteDetection/detectSiteType"
@@ -98,6 +98,10 @@ describe("Shell API public status detection", () => {
   })
 
   it("returns the protected Sub2API match when public status stalls", async () => {
+    let notifyStatusRequest!: () => void
+    const statusRequested = new Promise<void>((resolve) => {
+      notifyStatusRequest = resolve
+    })
     server.use(
       http.get(origin + "/api/v1/auth/me", () =>
         HttpResponse.json(
@@ -106,12 +110,28 @@ describe("Shell API public status detection", () => {
         ),
       ),
       http.get(origin + "/api/status", async () => {
+        notifyStatusRequest()
         await delay("infinite")
         return HttpResponse.json({ success: true, data: { [marker]: true } })
       }),
     )
 
-    await expect(getAccountSiteType(origin)).resolves.toBe(SITE_TYPES.SUB2API)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      let settled = false
+      const detection = getAccountSiteType(origin).then((siteType) => {
+        settled = true
+        return siteType
+      })
+      await statusRequested
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toBe(true)
+      await expect(detection).resolves.toBe(SITE_TYPES.SUB2API)
+    } finally {
+      vi.useRealTimers()
+    }
   }, 8_000)
 
   it.each([

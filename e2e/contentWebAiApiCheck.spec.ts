@@ -17,6 +17,7 @@ import {
 import enVerification from "~/locales/en/aiApiVerification.json" with { type: "json" }
 import enApiCheck from "~/locales/en/webAiApiCheck.json" with { type: "json" }
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
@@ -61,7 +62,6 @@ test("web batch Stop remains clickable after credentials are cleared", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await stubLlmMetadataIndex(context)
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   let requested = false
   await context.route(`${API_BASE_URL}/v1/chat/completions`, async () => {
@@ -92,7 +92,6 @@ test("web context test keeps Stop accessible with the mobile list collapsed", as
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 390, height: 844 })
-  await stubLlmMetadataIndex(context)
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   let requests = 0
   await context.route(`${API_BASE_URL}/v1/chat/completions`, async () => {
@@ -330,6 +329,22 @@ async function installClipboardReadPermissionBridge(
 }
 
 test.beforeEach(async ({ context, page }, testInfo) => {
+  // Register first so explicit fixtures take precedence; missing fixtures must
+  // fail locally instead of silently contacting these external origins.
+  await context.route(
+    (url) =>
+      url.origin === TEST_PAGE_ORIGIN ||
+      url.origin === new URL(MODEL_METADATA_URL).origin,
+    async (route) => {
+      await route.abort("blockedbyclient")
+      const url = new URL(route.request().url())
+      throw new Error(
+        `Unstubbed content API check request: ${url.origin}${url.pathname}`,
+      )
+    },
+  )
+  await stubLlmMetadataIndex(context)
+
   installExtensionPageGuards(
     page,
     [
@@ -441,7 +456,6 @@ test("webpage Q&A runs in background and can be stopped independently", async ({
   )
   const baseUrl = `http://127.0.0.1:${(fixture.server.address() as AddressInfo).port}`
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width: 1280, height: 960 })
@@ -641,7 +655,6 @@ test("web context probe shows progress, measured bounds and cancellation", async
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     const { modal, contentHost } =
@@ -928,7 +941,6 @@ test("web needle test plans automatically, follows a context probe and restores 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     const open = async () => {
@@ -1270,7 +1282,6 @@ test("keeps web probe rows compact when inspecting process diagnostics", async (
     fixture.server.listen(0, "127.0.0.1", resolve),
   )
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width: 1920, height: 1000 })
@@ -1473,7 +1484,6 @@ test("prioritizes extraction until both URL and key are available", async ({
   extensionDir,
   page,
 }) => {
-  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedAutoDetectApiCheckPreferences(worker)
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -1598,7 +1608,6 @@ test("uses the available source space when save options expand", async ({
   extensionDir,
   page,
 }) => {
-  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedAutoDetectApiCheckPreferences(worker)
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -1692,7 +1701,6 @@ test("keeps settings beside the conversation and preserves drafts when the respo
   context,
   page,
 }) => {
-  await stubLlmMetadataIndex(context)
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1920, height: 900 })
@@ -1836,7 +1844,6 @@ test("collapses the sidebars completely while preserving the active test and dra
   context,
   page,
 }) => {
-  await stubLlmMetadataIndex(context)
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1920, height: 900 })
@@ -1916,7 +1923,6 @@ test("keeps page verification actions visible while scrolling at desktop and nar
   context,
   page,
 }) => {
-  await stubLlmMetadataIndex(context)
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1920, height: 800 })
@@ -2181,7 +2187,6 @@ test.describe("verification help on touch screens", () => {
     context,
     page,
   }) => {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width: 1440, height: 840 })
@@ -2435,7 +2440,6 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
   page,
   extensionDir,
 }) => {
-  await stubLlmMetadataIndex(context)
   // Anthropic model discovery adds pagination to the OpenAI fixture's URL.
   await context.route(`${API_BASE_URL}/v1/models?limit=200`, (route) =>
     route.fulfill({
@@ -3395,7 +3399,6 @@ test("runs webpage context and needle requests concurrently with independent can
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     const { modal, contentHost } =
@@ -3508,7 +3511,6 @@ test("recovers an interrupted webpage context request after its worker stops wit
   })
   await cdp.send("ServiceWorker.enable")
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     const { modal, contentHost } =
@@ -3697,7 +3699,6 @@ test("recovers an interrupted webpage needle request after its worker stops with
   })
   await cdp.send("ServiceWorker.enable")
   try {
-    await stubLlmMetadataIndex(context)
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
     await page.emulateMedia({ reducedMotion: "reduce" })
     const { modal, contentHost } =
