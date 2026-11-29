@@ -519,3 +519,19 @@ owns review and remote dispatch; the child cannot push or open a PR. The
 preparation spec and all supporting reports remain local under
 `artifacts/density-capture/` and the child's corresponding artifact directory.
 The original performance baseline and failed run remain unchanged.
+
+## Nightly checkout optimization remote acceptance
+
+The retained candidate is commit `75a15c45ec` and the baseline parent is `8165022876`. The candidate removes the nightly producer checkout refresh, makes the root action checkout shallow, and makes Safari asset checkout shallow. The producer target checkout stays `fetch-depth: 0` because changelog generation needs semver tag history.
+
+| Hosted run | Workflow ref | Result | Whole run | Producer job | Safari job | Executed job work |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `46314698295` | baseline tag at `8165022876` | success | 243s | 164s | 64s | 232s |
+| `46314407885` | candidate `75a15c45ec` | success | 174s | 124s | 33s | 161s |
+| `46315154234` | candidate `75a15c45ec` repeat | success | 186s | 135s | 35s | 175s |
+
+Both candidate runs completed the package, nightly release, Safari upload, usage-note refresh and final nightly-tag steps. The candidate producer checkout steps were 5s plus 18s in both runs, while the baseline measured 24s plus 21s and also ran the redundant refresh step. Safari checkout was 6s and 5s for candidate versus 31s for baseline.
+
+Across the two candidate runs, whole-run elapsed time was 174s and 186s versus 243s for the baseline. Executed job work was 161s and 175s versus 232s. The comparison still contains runner scheduling and cache variation. Safari queue-from-run was 140s and 150s for candidate versus 178s for baseline, and package-extension time was 87s and 102s versus 103s. These observations support a checkout and fetch-work reduction, while the exact wall-time saving should be treated as a range rather than attributed entirely to the YAML change.
+
+The candidate is retained and pushed on `perf/ci-throughput-round3`. The temporary baseline tag `ci-nightly-baseline-20261130` was deleted after both comparisons.
