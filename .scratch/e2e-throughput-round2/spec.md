@@ -2020,7 +2020,7 @@ explicit five-file command; it is not counted as full coverage. See
 `unit-shell-signature/report.md`, `unit-related-health/` and the original/final
 reports. Cross-review finds no weakened original business assertions.
 
-### Browser experiments in progress
+### Retained browser changes and compatibility limits
 
 Xingya's failed-session business assertions precede a toast-dismissal wait used
 to stabilize a review screenshot. Only that wait, reduced-motion setup and
@@ -2034,19 +2034,58 @@ image, visually inspected. No test/startup retries, global errors, cleanup
 warnings, task processes or new profiles remain. See
 `xingya-measurements/report.md`, original reports, traces and ownership audit.
 
-The public `waitForExtensionRoot` helper identifies popup readiness using only
-the Accounts view; calling it after a successful Bookmarks switch would still
-wait for Accounts. Test that behavior at the existing browser-fixture seam
-before a minimal common-shell selector change. Popup and sidepanel share an
-existing scroll-container marker across Accounts, Bookmarks and Profiles.
-Their fixed 300ms wait accounts for 94 calls / 28.3 cumulative seconds in the
-retained compatibility-shard report. That is an opportunity, not a measured
-wall-time saving. Preserve Options and unknown-page behavior; do not add account
-data, network-idle or broad animation conditions. Original popup/sidepanel,
-layout and lazy-resource cases plus Chrome 114 acceptance remain pending.
+The public `waitForExtensionRoot` helper used the Accounts view to identify
+popup readiness. Adding a call after the existing Bookmarks visibility assertion
+reproduces a 30s timeout waiting for `popup-view-accounts`. Popup and sidepanel
+now use their existing common scroll-container marker, which remains across
+Accounts, Bookmarks and Profiles, without the fixed 300ms sleep. Options and
+unknown-page behavior remain unchanged. Two existing popup cases add a helper
+call after their non-Accounts view is visible; all identities and original
+assertions remain. The original Bookmarks case goes red with the old helper
+and green with the fix. An earlier incorrectly anchored grep selected no tests;
+its retained report is a CLI selection error, not a behavior failure.
+
+Matched original popup/sidepanel, layout and lazy-resource workflows run with
+the same build/default Chromium, two workers, zero retries and tracing on.
+Both 42-case runs pass first try: wall 75.086s to 71.608s (-4.63%), summed case
+work 129.587s to 123.057s. The 39 fixed waits previously consume 12.985s; total
+helper time falls from 29.959s to 16.224s, including the two additional regression
+calls. The wall improvement is only 3.478s; this single comparison establishes
+bounded local benefit, not a whole-CI percentage. Original screenshot paths
+and three captures remain, with no startup/test retry or profile residue.
+Cross-review confirms unchanged lazy-loading JS resource sets (144/147/153
+across the original three snapshots) and deltas. Initial resource totals differ
+only in four sponsor images, all present by the next snapshot. The helper
+guarantees the common shell, not data, image or count-up completion; original
+business and layout assertions continue to own those conditions.
+
+Chrome 114 completes all 42 cases in 89.124s with zero test retries but one
+existing fixture startup retry. The cold-dialog case's first persistent-context
+launch times out at 25,001.957ms; its next launch takes 500.878ms and context
+close 150.124ms. The trace retains both attempts. That particular case does
+not call the changed root helper, so this does not show a helper regression
+or a fixed startup problem. Do not call this run a clean first-pass result or
+use it as a speed comparison. All test-owned Chrome processes and new profiles
+are gone without manual kill/delete. Keep the failure visible; no blind rerun,
+timeout increase or new retry is added. See `harness-measurements/` for original
+sources, reports, failure traces, ownership snapshots and per-step accounting.
 
 The possible sidepanel Suspense race is not reproduced and is not called a
 fixed bug. Needle parallelism remains rejected after its earlier teardown
 failure; passing follow-up probes do not explain it. Import/export's eleven
 serial cases are a researched future scheduling candidate, not a retained
 change this round. Full hosted validation and final disposition remain pending.
+
+### Hosted unit acceptance in progress
+
+[Test 46209242048](https://github.com/qixing-jk/all-api-hub/actions/runs/46209242048)
+succeeds on exact `84fc78f9daab2bf931f8f3faa34b8026bf2df044`, Node 24.22.2 and
+the same frozen timing cache as round eleven. Initial artifact audit confirms
+all 2197 files and 35984 identities (35982 passes, two existing skips), with no
+added/removed cases, changed states or changed shard membership. Profile bytes
+match the prior run. The six changed files retain all 57 original cases.
+Hosted Native duration falls from 10.903s to 5.140s; Shell from 5.950s to 5.188s.
+Health-probe warnings fall from 41 to four, removing exactly the 37 from the five
+repaired fixtures. The remaining four belong to two AccountDialog UI fixtures;
+their exact task-log identities and fixture owners are recorded as future work,
+not silently counted as fixed. Final coverage/report audit remains pending.

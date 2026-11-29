@@ -2,9 +2,13 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import type { Page, TestInfo } from "@playwright/test"
 
-import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
+import {
+  OPTIONS_PAGE_PATH,
+  POPUP_PAGE_PATH,
+  SIDEPANEL_PAGE_PATH,
+} from "~/constants/extensionPages"
 import { OPTIONS_TEST_IDS } from "~/entrypoints/options/testIds"
-import { getPopupViewTestId } from "~/entrypoints/popup/testIds"
+import { POPUP_TEST_IDS } from "~/entrypoints/popup/testIds"
 
 interface ExtensionMemorySnapshot {
   usedJSHeapSize: number
@@ -41,7 +45,8 @@ interface ProbeSettleOptions {
 
 const APP_SHELL_SELECTOR_BY_PAGE_PATH: Record<string, string> = {
   [OPTIONS_PAGE_PATH]: `[data-testid="${OPTIONS_TEST_IDS.app}"]`,
-  [POPUP_PAGE_PATH]: `[data-testid="${getPopupViewTestId("accounts")}"]`,
+  [POPUP_PAGE_PATH]: `[data-testid="${POPUP_TEST_IDS.scrollContainer}"]`,
+  [SIDEPANEL_PAGE_PATH]: `[data-testid="${POPUP_TEST_IDS.scrollContainer}"]`,
 }
 const PROBE_POLL_INTERVAL_MS = 50
 
@@ -86,7 +91,8 @@ export function shouldAssertLazyLoading(): boolean {
  */
 export async function waitForExtensionRoot(page: Page) {
   await page.waitForSelector(resolveAppShellSelector(page), { timeout: 30_000 })
-  if (new URL(page.url()).pathname.endsWith(`/${OPTIONS_PAGE_PATH}`)) {
+  const pathname = new URL(page.url()).pathname
+  if (pathname.endsWith(`/${OPTIONS_PAGE_PATH}`)) {
     await page.waitForFunction(
       () => {
         const content = document.querySelector<HTMLElement>(
@@ -110,6 +116,12 @@ export async function waitForExtensionRoot(page: Page) {
       undefined,
       { timeout: 30_000 },
     )
+    return
+  }
+  if (
+    pathname.endsWith(`/${POPUP_PAGE_PATH}`) ||
+    pathname.endsWith(`/${SIDEPANEL_PAGE_PATH}`)
+  ) {
     return
   }
   await page.waitForTimeout(300)
