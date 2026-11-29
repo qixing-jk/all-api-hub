@@ -62,6 +62,8 @@ import {
  * @param props.setSelectedVerificationResults Setter for verification-result filters.
  * @param props.selectedBillingMode Active billing-mode filter value.
  * @param props.setSelectedBillingMode Setter for billing-mode filter.
+ * @param props.showFreeModelsOnly Whether to show only confirmed zero-price offers.
+ * @param props.setShowFreeModelsOnly Setter for the free-model filter.
  * @param props.supportsModelCapabilityFilter Whether metadata-backed capability filters are available.
  * @param props.modelCapabilityMetadataCoverage Metadata match coverage for models before capability filters.
  * @param props.selectedModelCapabilities Active model capability filter values.
@@ -104,6 +106,8 @@ export function ControlPanel({
   setSelectedVerificationResults = () => {},
   selectedBillingMode,
   setSelectedBillingMode,
+  showFreeModelsOnly = false,
+  setShowFreeModelsOnly,
   supportsModelCapabilityFilter = false,
   modelCapabilityMetadataCoverage,
   selectedModelCapabilities = [],
@@ -155,6 +159,8 @@ export function ControlPanel({
     setSelectedVerificationResults,
     selectedBillingMode,
     setSelectedBillingMode,
+    showFreeModelsOnly,
+    setShowFreeModelsOnly,
     supportsModelCapabilityFilter,
     modelCapabilityMetadataCoverage,
     selectedModelCapabilities,
@@ -188,9 +194,9 @@ export function ControlPanel({
         <div className="space-y-density-4" data-testid="model-list-filter-row">
           <section
             aria-label={t("searchModels")}
-            className="dark:border-border border-border-subtle pb-density-4 border-b"
+            className="border-b border-border-subtle pb-density-4 dark:border-border"
           >
-            <div className="gap-y-density-3 grid grid-cols-1 gap-x-3 [@container(min-width:32rem)]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.55fr)] [@container(min-width:48rem)]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.42fr)_auto] [@container(min-width:48rem)]:items-end">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-density-3 [@container(min-width:32rem)]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.55fr)] [@container(min-width:48rem)]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.42fr)_auto] [@container(min-width:48rem)]:items-end">
               <FormField label={t("searchModels")}>
                 <Input
                   type="text"
@@ -215,13 +221,13 @@ export function ControlPanel({
                 </FormField>
               )}
 
-              <div className="gap-y-density-3 flex min-h-(--density-control) items-center gap-x-3 self-end text-xs [@container(min-width:32rem)]:col-span-2 [@container(min-width:32rem)]:justify-end [@container(min-width:48rem)]:col-span-1">
-                <span className="dark:text-secondary-foreground text-muted-foreground gap-y-density-1-5 flex items-center gap-x-1.5">
+              <div className="flex min-h-(--density-control) items-center gap-x-3 gap-y-density-3 self-end text-xs [@container(min-width:32rem)]:col-span-2 [@container(min-width:32rem)]:justify-end [@container(min-width:48rem)]:col-span-1">
+                <span className="flex items-center gap-x-1.5 gap-y-density-1-5 text-muted-foreground dark:text-secondary-foreground">
                   <Cpu className="h-4 w-4" />
                   {t("totalModels", { count: totalModels })}
                 </span>
-                <span className="dark:bg-secondary bg-surface-strong h-3 w-px" />
-                <span className="text-theme-600 dark:text-theme-400 font-medium">
+                <span className="h-3 w-px bg-surface-strong dark:bg-secondary" />
+                <span className="font-medium text-theme-600 dark:text-theme-400">
                   {t(
                     expandGroups && isAllAccountsSource
                       ? "showingGroupQuotes"
@@ -235,37 +241,59 @@ export function ControlPanel({
 
           <section
             aria-labelledby="model-list-filters-heading"
-            className="dark:border-border border-border-subtle pb-density-4 border-b"
+            className="border-b border-border-subtle pb-density-4 dark:border-border"
           >
             <h3
               id="model-list-filters-heading"
-              className="text-foreground mb-density-3 text-sm font-semibold"
+              className="mb-density-3 text-sm font-semibold text-foreground"
             >
               {t("controlPanelSections.filters")}
             </h3>
 
-            <div className="gap-y-density-4 grid grid-cols-1 gap-x-4 [@container(min-width:32rem)]:grid-cols-2 [@container(min-width:48rem)]:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+            <div className="grid grid-cols-1 items-end gap-x-4 gap-y-density-4 [@container(min-width:32rem)]:grid-cols-2 [@container(min-width:48rem)]:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
               {sourceCapabilities.supportsPricing && (
-                <FormField label={t("billingMode")}>
-                  <SearchableSelect
-                    options={billingModeOptions}
-                    value={selectedBillingMode}
-                    onChange={handleBillingModeChange}
-                    placeholder={t("allBillingModes")}
-                  />
+                <FormField
+                  label={t("billingMode")}
+                  wrapLabelAction
+                  labelAction={
+                    setShowFreeModelsOnly && (
+                      <Tooltip content={t("freeModelsOnlyHint")}>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <Switch
+                            checked={showFreeModelsOnly}
+                            onChange={setShowFreeModelsOnly}
+                            aria-label={t("freeModelsOnly")}
+                            aria-description={t("freeModelsOnlyHint")}
+                            size="sm"
+                          />
+                          {t("freeModelsOnly")}
+                        </label>
+                      </Tooltip>
+                    )
+                  }
+                >
+                  {({ id }) => (
+                    <SearchableSelect
+                      id={id}
+                      options={billingModeOptions}
+                      value={selectedBillingMode}
+                      onChange={handleBillingModeChange}
+                      placeholder={t("allBillingModes")}
+                    />
+                  )}
                 </FormField>
               )}
 
               {sourceCapabilities.supportsGroupFiltering &&
                 !isAllAccountsSource && (
                   <div className="space-y-density-2">
-                    <div className="gap-y-density-1-5 flex items-center gap-x-1.5">
+                    <div className="flex items-center gap-x-1.5 gap-y-density-1-5">
                       <Label>{t("userGroup")}</Label>
                       <Tooltip content={t("groupSelectionHint")} anchorAsChild>
                         <button
                           type="button"
                           aria-label={t("groupSelectionHint")}
-                          className="dark:text-muted-foreground text-faint-foreground hover:text-muted-foreground focus-visible:ring-ring dark:hover:text-secondary-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
+                          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-faint-foreground transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none dark:text-muted-foreground dark:hover:text-secondary-foreground"
                         >
                           <HelpHintIcon
                             className="h-4 w-4"
@@ -288,13 +316,13 @@ export function ControlPanel({
 
               {supportsModelCapabilityFilter && (
                 <div className="space-y-density-2">
-                  <div className="gap-y-density-1-5 flex items-center gap-x-1.5">
+                  <div className="flex items-center gap-x-1.5 gap-y-density-1-5">
                     <Label>{t("modelCapabilityFilter.label")}</Label>
                     <Tooltip content={modelCapabilityHint} anchorAsChild>
                       <button
                         type="button"
                         aria-label={modelCapabilityHint}
-                        className="dark:text-muted-foreground text-faint-foreground hover:text-muted-foreground focus-visible:ring-ring dark:hover:text-secondary-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
+                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-faint-foreground transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none dark:text-muted-foreground dark:hover:text-secondary-foreground"
                       >
                         <HelpHintIcon className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -363,10 +391,10 @@ export function ControlPanel({
           featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
           surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListControlPanel}
         >
-          <div className="mt-density-4 gap-y-density-3 flex flex-wrap items-center justify-between gap-x-3">
+          <div className="mt-density-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-density-3">
             <fieldset className="max-w-full shrink-0">
               <legend className="sr-only">{t("displayOptions")}</legend>
-              <div className="gap-y-density-2 flex flex-wrap items-center gap-x-4 text-sm">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-density-2 text-sm">
                 {selectedSource?.kind ===
                   MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
                   sourceCapabilities.supportsGroupFiltering &&
@@ -436,7 +464,7 @@ export function ControlPanel({
               <legend className="sr-only">
                 {t("controlPanelSections.actions")}
               </legend>
-              <div className="gap-y-density-2 flex flex-wrap items-center gap-x-2 [@container(min-width:50rem)]:justify-end">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2 [@container(min-width:50rem)]:justify-end">
                 <Button
                   variant="ghost"
                   size="sm"

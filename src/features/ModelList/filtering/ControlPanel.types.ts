@@ -40,6 +40,8 @@ export interface ControlPanelProps {
   ) => void
   selectedBillingMode: ModelListBillingMode
   setSelectedBillingMode: (mode: ModelListBillingMode) => void
+  showFreeModelsOnly?: boolean
+  setShowFreeModelsOnly?: (show: boolean) => void
   supportsModelCapabilityFilter?: boolean
   modelCapabilityMetadataCoverage?: ModelCapabilityMetadataCoverage
   selectedModelCapabilities?: ModelCapabilitySelectionValue[]

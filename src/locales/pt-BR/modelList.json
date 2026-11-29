@@ -359,6 +359,8 @@
     "description": "Este catálogo foi carregado por uma alternativa baseada na chave da conta e, portanto, permite apenas descobrir e verificar modelos. A opção Atualizar dados tentará novamente o acesso direto pela conta.",
     "title": "Catálogo alternativo pela chave da conta"
   },
+  "freeModelsOnly": "Apenas modelos gratuitos",
+  "freeModelsOnlyHint": "Mostra os modelos com preço zero confirmado nas contas e nos grupos atuais.",
   "groupRatioTooltip": "Multiplicador do grupo {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Multiplicador do grupo indisponível",
   "groupSelectionHint": "Deixe em branco para comparar todos os grupos; a ordenação por preço usa o melhor preço entre os grupos selecionados",

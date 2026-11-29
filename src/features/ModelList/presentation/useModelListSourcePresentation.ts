@@ -40,6 +40,8 @@ type SourcePresentationInput = Pick<
   | "setSortMode"
   | "selectedBillingMode"
   | "setSelectedBillingMode"
+  | "showFreeModelsOnly"
+  | "setShowFreeModelsOnly"
   | "selectedGroups"
   | "showRealPrice"
   | "setShowRealPrice"
@@ -66,6 +68,8 @@ export function useModelListSourcePresentation({
   setSortMode,
   selectedBillingMode,
   setSelectedBillingMode,
+  showFreeModelsOnly,
+  setShowFreeModelsOnly,
   selectedGroups,
   showRealPrice,
   setShowRealPrice,
@@ -131,6 +135,7 @@ export function useModelListSourcePresentation({
       isAllAccountsSource: isAllAccountsScope,
       sortMode,
       selectedBillingMode,
+      showFreeModelsOnly,
       selectedGroups,
       showRealPrice,
     })
@@ -140,6 +145,7 @@ export function useModelListSourcePresentation({
       setSelectedSourceValue: handleSelectedSourceValueChange,
       setSortMode,
       setSelectedBillingMode,
+      setShowFreeModelsOnly,
       setSelectedGroups,
       setShowRealPrice,
       searchTerm,
@@ -151,6 +157,7 @@ export function useModelListSourcePresentation({
     searchTerm,
     setSelectedBillingMode,
     setSelectedGroups,
+    setShowFreeModelsOnly,
     setShowRealPrice,
     setSortMode,
   ])
