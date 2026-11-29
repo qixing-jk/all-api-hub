@@ -63,6 +63,23 @@ vi.mock("~/entrypoints/background/protectionBypassCoordinator", () => ({
 }))
 
 describe("tempWindowFetch helpers (background context)", () => {
+  it("rejects a guarded fetch in extension pages before sending a runtime message", async () => {
+    vi.stubEnv("ENTRYPOINT", "html")
+    await expect(
+      tempWindowFetch(
+        {
+          protectionBypassExecution: testExecution,
+          originUrl: "https://example.invalid",
+          fetchUrl: "https://example.invalid/api/test",
+          fetchOptions: { method: "POST" },
+        },
+        { beforeFetchDispatch: vi.fn() },
+      ),
+    ).rejects.toThrow("Browser fetch guards require background execution")
+    expect(sendRuntimeMessageMock).not.toHaveBeenCalled()
+    expect(executeProtectionBypassTaskMock).not.toHaveBeenCalled()
+  })
+
   it.each(["background", "html"])(
     "keeps native admission guards local in %s",
     async (entrypoint) => {

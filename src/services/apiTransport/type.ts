@@ -217,6 +217,8 @@ export type ApiServiceRequest = ApiTransportRequest
 
 export interface FetchApiOptions {
   endpoint: string
+  /** Process-local guard run immediately before local fetch or browser handoff. */
+  beforeDispatch?: () => Promise<void>
   /** Actual operation semantics can prohibit replay even for a GET endpoint. */
   operationSemantics?: ApiOperationSemantics
   options?: DispatchBoundRequestInit

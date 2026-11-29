@@ -56,6 +56,10 @@ import {
   resolveNexaVlinksCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
 import {
+  TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+  tokenFutureStatusRoute,
+} from "~/services/apiService/sub2api/checkin/tokenFutureCheckInProtocol"
+import {
   createToolcodeCheckInStatusEndpoint,
   resolveToolcodeCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/toolcodeCheckInProtocol"
@@ -143,6 +147,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "freeApi"
   | "xingchi"
   | "vc"
+  | "tokenFuture"
   | "freeGg"
   | "baiApi"
   | "sub2apiPro"
@@ -209,6 +214,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
@@ -773,6 +779,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     supportsStatusReadback: true,
     feedbackStatusRoutes: () => [{ path: createVcCheckInStatusEndpoint() }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.tokenFuture" },
+    discoveryOrigins: ["https://tokenfuture.si"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "TokenFuture",
+    },
+    resetTimeZone: TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: tokenFutureStatusRoute() },
+    ],
     legacy: false,
     newAccountCompatibility: false,
   },

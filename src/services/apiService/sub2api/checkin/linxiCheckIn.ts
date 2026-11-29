@@ -14,8 +14,11 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
-import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
-import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
+import {
+  isCheckInObservationCurrent,
+  readCurrentDatedCheckInObservation,
+  resolveDatedCheckInObservation,
+} from "~/services/checkin/statusObservation"
 
 import {
   LINXI_CHECK_IN_ENDPOINT,
@@ -33,24 +36,14 @@ function readCheckInDate(
   requestedAt: number,
   fallbackTimeZone: string,
 ) {
-  const resetTimeZone = data.timezone ?? fallbackTimeZone
   const day = data.check_in_date
-  if (
-    typeof resetTimeZone !== "string" ||
-    !resetTimeZone ||
-    typeof day !== "string"
+  const observation = resolveDatedCheckInObservation(
+    day,
+    data.timezone ?? fallbackTimeZone,
+    requestedAt,
   )
-    throw invalidResponse(endpoint)
-  try {
-    const timestamp = [Date.now(), requestedAt].find(
-      (instant) =>
-        day === getDayKeyFromUnixSeconds(instant / 1000, resetTimeZone),
-    )
-    if (timestamp !== undefined) return { day, timestamp, resetTimeZone }
-  } catch {
-    /* An unknown site timezone cannot establish today's status. */
-  }
-  throw invalidResponse(endpoint)
+  if (typeof day !== "string" || !observation) throw invalidResponse(endpoint)
+  return { day, ...observation }
 }
 
 /** The site's GET distinguishes a disabled feature from a claim requiring a person. */
@@ -65,7 +58,7 @@ export function parseLinxiStatus(
     typeof data.turnstile_required !== "boolean"
   )
     throw invalidResponse(LINXI_CHECK_IN_STATUS_ENDPOINT)
-  const { timestamp: observedAt, resetTimeZone } = readCheckInDate(
+  const { observedAt, resetTimeZone } = readCheckInDate(
     data,
     LINXI_CHECK_IN_STATUS_ENDPOINT,
     requestedAt,
@@ -87,7 +80,7 @@ export function parseLinxiClaim(
   fallbackTimeZone = LINXI_DEFAULT_RESET_TIME_ZONE,
 ) {
   const data = parseEnvelopeData(response, LINXI_CHECK_IN_ENDPOINT)
-  const { timestamp: completedAt, ...date } = readCheckInDate(
+  const { observedAt: completedAt, ...date } = readCheckInDate(
     data,
     LINXI_CHECK_IN_ENDPOINT,
     requestedAt,
@@ -130,17 +123,17 @@ export function fetchLinxiStatus(
 
 /** Read with the credentials and browser binding already admitted for this attempt. */
 async function readLinxiStatus(request: ApiServiceRequest, endpoint: string) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const requestedAt = Date.now()
-    const response = await fetchApiResponse(request, {
-      endpoint,
-      options: { method: "GET", cache: "no-store" },
-    })
-    const status = parseLinxiStatus(response, requestedAt)
-    if (isCheckInObservationCurrent(status.observedAt, status.resetTimeZone))
-      return status
-  }
-  throw invalidResponse(LINXI_CHECK_IN_STATUS_ENDPOINT)
+  const status = await readCurrentDatedCheckInObservation(
+    async (requestedAt) => {
+      const response = await fetchApiResponse(request, {
+        endpoint,
+        options: { method: "GET", cache: "no-store" },
+      })
+      return parseLinxiStatus(response, requestedAt)
+    },
+  )
+  if (!status) throw invalidResponse(LINXI_CHECK_IN_STATUS_ENDPOINT)
+  return status
 }
 
 /** Submit the ordinary claim once. Uncertain results are reconciled by the executor's GET. */

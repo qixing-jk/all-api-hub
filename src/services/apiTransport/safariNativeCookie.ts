@@ -2,6 +2,10 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { CookieRequestSession } from "~/services/apiTransport/headerOverrides"
 import type { ApiTransportRequest } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
+import {
+  assertFetchDispatchDeadline,
+  type DispatchBoundRequestInit,
+} from "~/utils/browser/requestInitMessage"
 import { getSafariNativeMessagingApi } from "~/utils/browser/safariNativeMessaging"
 import { t } from "~/utils/i18n/core"
 
@@ -89,7 +93,7 @@ interface NativeReply {
 /** Buffered, isolated transport. Never falls back to browser cookies or DNR. */
 export async function fetchSafariNativeCookie(
   input: RequestInfo | URL,
-  init: RequestInit | undefined,
+  init: DispatchBoundRequestInit | undefined,
   headers: Headers,
   session: CookieRequestSession,
   onDispatch?: () => void,
@@ -227,6 +231,7 @@ export async function fetchSafariNativeCookie(
       if (name.startsWith("all-api-hub")) headers.delete(name)
     headers.set("cookie", session.cookieHeader)
     headers.set("origin", session.origin)
+    assertFetchDispatchDeadline(init)
     onDispatch?.()
     let result: NativeReply
     try {

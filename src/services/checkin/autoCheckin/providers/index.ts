@@ -31,6 +31,7 @@ import {
 } from "./registry"
 import { relayForProvider } from "./relayfor"
 import { sidruneProvider } from "./sidrune"
+import { tokenFutureProvider } from "./tokenFuture"
 import { toolcodeProvider } from "./toolcode"
 import { vcProvider } from "./vc"
 import { veloeraProvider } from "./veloera"
@@ -67,6 +68,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: freeApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn]: xingchiProvider,
   [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: vcProvider,
+  [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: tokenFutureProvider,
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: emRankProvider,
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,

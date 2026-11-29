@@ -120,6 +120,8 @@ export async function executeProtectionBypassTask<
   }
   if (localHooks?.beforeNativePageAction)
     throw new Error("Native mutation guards require background execution")
+  if (localHooks?.beforeFetchDispatch)
+    throw new Error("Browser fetch guards require background execution")
   return await sendRuntimeMessage({
     action: RuntimeActionIds.ProtectionBypassExecuteTask,
     ...request,
@@ -227,6 +229,7 @@ export async function getTempWindowFallbackBlockStatus(params: {
  */
 export async function tempWindowFetch(
   params: TempWindowFetchParams,
+  localHooks?: TempContextTaskLocalHooks,
 ): Promise<TempWindowFetch> {
   const payload: TempWindowFetchParams = {
     ...params,
@@ -242,32 +245,41 @@ export async function tempWindowFetch(
   if (
     payload.tempContextTaskKind === TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch
   ) {
-    return await executeProtectionBypassTask({
-      execution,
-      task: {
-        kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
-        params: taskParams,
+    return await executeProtectionBypassTask(
+      {
+        execution,
+        task: {
+          kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+          params: taskParams,
+        },
       },
-    })
+      localHooks,
+    )
   }
   if (
     payload.tempContextTaskKind === TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch
   ) {
-    return await executeProtectionBypassTask({
+    return await executeProtectionBypassTask(
+      {
+        execution,
+        task: {
+          kind: TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch,
+          params: taskParams,
+        },
+      },
+      localHooks,
+    )
+  }
+  return await executeProtectionBypassTask(
+    {
       execution,
       task: {
-        kind: TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch,
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
         params: taskParams,
       },
-    })
-  }
-  return await executeProtectionBypassTask({
-    execution,
-    task: {
-      kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
-      params: taskParams,
     },
-  })
+    localHooks,
+  )
 }
 
 /** Executes the closed New API cookie-session read through the Coordinator. */
@@ -653,16 +665,32 @@ async function fetchViaTempWindow<TResult>(
   }
   abortSignal?.addEventListener("abort", disposeAfterAbort, { once: true })
   let response: TempWindowFetch
+  let guardRejected: { error: unknown } | undefined
+  const guard = context.beforeDispatch
+  const localHooks = guard
+    ? {
+        beforeFetchDispatch: async () => {
+          try {
+            await guard()
+          } catch (error) {
+            guardRejected = { error }
+            throw error
+          }
+        },
+      }
+    : undefined
   try {
     let remoteResponse: unknown
     try {
-      remoteResponse = await tempWindowFetch(payload)
+      remoteResponse = await tempWindowFetch(payload, localHooks)
     } catch (error) {
+      if (guardRejected) throw guardRejected.error
       if (!replaySafe && !isMessageReceiverUnavailableError(error)) {
         lifecycle?.markPossiblyDispatched()
       }
       throw error
     }
+    if (guardRejected) throw guardRejected.error
     try {
       const lifecycleAssessment = lifecycle
         ? lifecycle.applyResultEvidence(remoteResponse)

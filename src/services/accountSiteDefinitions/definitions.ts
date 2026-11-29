@@ -1056,6 +1056,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     checkInPathsByOrigin: {
       [LOXO_ORIGIN]: "/check-in",
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://tokenfuture.si": "/custom/public-benefits",
     },
     accountLogin: {
       passwordIdentity: ACCOUNT_PASSWORD_IDENTITIES.Email,

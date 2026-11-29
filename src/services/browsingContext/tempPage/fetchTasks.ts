@@ -59,7 +59,10 @@ export async function executeTempWindowFetch(
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
-  executionOptions: { contextPageUrl?: string } = {},
+  executionOptions: {
+    contextPageUrl?: string
+    beforeDispatch?: () => Promise<void>
+  } = {},
 ) {
   const {
     originUrl,
@@ -181,15 +184,21 @@ export async function executeTempWindowFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
-    const response = await sendTabMessageWithRetry(tabId, {
-      action: RuntimeActionIds.ContentPerformTempWindowFetch,
-      ...("siteType" in request ? { siteType: request.siteType } : {}),
-      requestId: tempRequestId,
-      expectedOrigin: normalizeOrigin(originUrl),
-      fetchUrl,
-      fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
-      responseType,
-    })
+    const response = await sendTabMessageWithRetry(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        ...("siteType" in request ? { siteType: request.siteType } : {}),
+        requestId: tempRequestId,
+        expectedOrigin: normalizeOrigin(originUrl),
+        fetchUrl,
+        fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
+        responseType,
+      },
+      ...(executionOptions.beforeDispatch
+        ? ([{ beforeSend: executionOptions.beforeDispatch }] as const)
+        : []),
+    )
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)

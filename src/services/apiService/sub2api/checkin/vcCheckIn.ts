@@ -3,12 +3,10 @@ import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
 import { fetchSub2ApiPublicSettings } from "~/services/apiService/sub2api/account/publicSettings"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
 import {
-  classifySiblingStatusDto,
+  assertCompatibleSiblingStatusDto,
   isVcStatusDto,
-  SIBLING_DTO_VERDICTS,
 } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
 import {
   PASSIVE_CHECK_IN_AUTH,
@@ -55,15 +53,12 @@ async function readVcStatus(authenticated: ApiServiceRequest) {
     }),
     VC_CHECK_IN_ENDPOINT,
   )
-  if (!isVcStatusDto(data)) {
-    if (
-      classifySiblingStatusDto(AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn, data) ===
-        SIBLING_DTO_VERDICTS.Foreign &&
-      !Object.hasOwn(data, "checked_in")
-    )
-      throw new ForeignCheckInContractError(VC_CHECK_IN_ENDPOINT, data)
-    throw invalidResponse(VC_CHECK_IN_ENDPOINT)
-  }
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    data,
+    invalidResponse,
+  )
+  if (!isVcStatusDto(data)) throw invalidResponse(VC_CHECK_IN_ENDPOINT)
   const resetTimeZone = data.timezone
   try {
     if (

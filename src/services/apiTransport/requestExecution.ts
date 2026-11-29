@@ -38,10 +38,12 @@ type RequestExecutionControls = Pick<
 interface PreparedHttpRequest {
   url: string
   options: RequestInit
+  beforeDispatch?: () => Promise<void>
 }
 
 interface PreparedRequestExecution {
   options: RequestInit
+  beforeDispatch?: () => Promise<void>
   dispatch: () => Promise<Response>
   onDispatch: () => void
   onResponse: () => void
@@ -108,9 +110,18 @@ export async function executePreparedRequest<T>(
             )
           }
           const options = { ...prepared.options, signal }
+          const guard = prepared.beforeDispatch
+          const beforeDispatch = guard
+            ? async () => {
+                signal?.throwIfAborted()
+                await guard()
+                signal?.throwIfAborted()
+              }
+            : undefined
 
           return await run({
             options,
+            beforeDispatch,
             dispatch: async () => {
               const overrides = normalizeHeaderOverrides(request.requestHeaders)
               const send = (requestOptions: RequestInit) => {
@@ -126,7 +137,11 @@ export async function executePreparedRequest<T>(
                   prepared.url,
                   requestOptions,
                   finalOverrides,
-                  { cookieSession: request.cookieSession, onDispatch },
+                  {
+                    cookieSession: request.cookieSession,
+                    beforeDispatch,
+                    onDispatch,
+                  },
                 )
               }
               const effectiveHeaders = new Headers(options.headers)
