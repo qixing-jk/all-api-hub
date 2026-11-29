@@ -6,7 +6,6 @@ import {
   findLoginProviderConflict,
   getLoginProviderClaim,
   getLoginProviderClaimedByAnother,
-  getLoginProviderConflictMessageParams,
   resolveLoginProviderClaims,
   resolveLoginProviderOwners,
 } from "~/services/accountLogin/providerClaims"
@@ -54,6 +53,58 @@ function agentRouterAccount(
 }
 
 describe("AgentRouter login provider claims", () => {
+  it("does not reserve Linux DO on another origin in the account editor", () => {
+    const owner = agentRouterAccount("owner", { provider: "linuxdo" })
+    const target = {
+      ...agentRouterAccount("target", { siteUrl: "https://other.example" }),
+      login: { methodId: "linuxdo", automaticRecovery: true },
+      authType: AuthTypeEnum.Cookie,
+    }
+    expect(resolveLoginProviderClaims({ accounts: [owner], target })).toEqual(
+      [],
+    )
+  })
+
+  it("reserves a browser OAuth identity for automatic recovery on its origin only", () => {
+    const owner = {
+      ...agentRouterAccount("owner", { siteUrl: "https://a.example/console" }),
+      site_type: SITE_TYPES.SUB2API,
+      login: { methodId: "google", automaticRecovery: true },
+      authType: AuthTypeEnum.AccessToken,
+    }
+    const conflict = (siteUrl: string) =>
+      findLoginProviderConflict({
+        accounts: [owner],
+        siteUrl,
+        siteType: SITE_TYPES.SUB2API,
+        authType: AuthTypeEnum.AccessToken,
+        login: owner.login,
+      })
+    expect(conflict("https://a.example/settings")).toMatchObject({
+      provider: "google",
+      owner: { id: "owner" },
+    })
+    expect(conflict("https://b.example")).toBeNull()
+    expect(conflict("http://a.example")).toBeNull()
+    expect(conflict("https://a.example:444")).toBeNull()
+  })
+
+  it("does not block an ordinary check-in because credential recovery conflicts", () => {
+    const account = {
+      ...agentRouterAccount("b", { siteUrl: "https://sub.example" }),
+      site_type: SITE_TYPES.SUB2API,
+      login: { methodId: "google", automaticRecovery: true },
+    }
+    const owners = resolveLoginProviderOwners([
+      { ...account, id: "a" },
+      account,
+    ])
+    expect(
+      getLoginProviderClaimedByAnother(account, owners, "checkIn"),
+    ).toBeNull()
+    expect(getLoginProviderClaimedByAnother(account, owners)).toBe("google")
+  })
+
   it("claims the provider of an enabled automatic AgentRouter account", () => {
     expect(
       getLoginProviderClaim(
@@ -97,8 +148,8 @@ describe("AgentRouter login provider claims", () => {
       }),
     ])
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("a")
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.LinuxDo)?.id).toBe("c")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("a")
+    expect(owners.get('["https://agentrouter.org","linuxdo"]')?.id).toBe("c")
   })
 
   const evidence = (
@@ -112,6 +163,8 @@ describe("AgentRouter login provider claims", () => {
         id,
         {
           provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+          scope: "https://agentrouter.org",
+          identity: "1",
           outcome:
             entry.outcome === "success"
               ? LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success
@@ -128,7 +181,7 @@ describe("AgentRouter login provider claims", () => {
       evidence({ b: { outcome: "success", at: 100 } }),
     )
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("b")
   })
 
   it("prefers an untried account over one the login rejected", () => {
@@ -137,7 +190,7 @@ describe("AgentRouter login provider claims", () => {
       evidence({ a: { outcome: "identity_mismatch", at: 100 } }),
     )
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("b")
   })
 
   it("prefers the freshest successful login between two proven accounts", () => {
@@ -149,7 +202,7 @@ describe("AgentRouter login provider claims", () => {
       }),
     )
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("b")
   })
 
   it("converges on the working account after a rejected first attempt", () => {
@@ -161,7 +214,9 @@ describe("AgentRouter login provider claims", () => {
       accounts,
       evidence({ a: { outcome: "identity_mismatch", at: 1 } }),
     )
-    expect(afterRejection.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(afterRejection.get('["https://agentrouter.org","github"]')?.id).toBe(
+      "b",
+    )
 
     // "b" then proves it does own the identity, so ownership stays put.
     const afterSuccess = resolveLoginProviderOwners(
@@ -171,7 +226,9 @@ describe("AgentRouter login provider claims", () => {
         b: { outcome: "success", at: 2 },
       }),
     )
-    expect(afterSuccess.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(afterSuccess.get('["https://agentrouter.org","github"]')?.id).toBe(
+      "b",
+    )
   })
 
   it("ignores evidence for a provider the account no longer claims", () => {
@@ -180,13 +237,69 @@ describe("AgentRouter login provider claims", () => {
       {
         b: {
           provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+          scope: "https://agentrouter.org",
+          identity: "1",
           outcome: LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success,
           at: 100,
         },
       },
     )
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("a")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("a")
+  })
+
+  it("ignores a successful login observed for a different deployment", () => {
+    const owners = resolveLoginProviderOwners(
+      [agentRouterAccount("a"), agentRouterAccount("b")],
+      {
+        b: {
+          provider: "github",
+          scope: "https://other.example",
+          identity: "1",
+          outcome: "success",
+          at: 100,
+        },
+      },
+    )
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("a")
+  })
+
+  it.each([
+    { scope: "https://agentrouter.org", identity: "different-user" },
+    {},
+  ])("ignores evidence without the current target identity: %j", (scope) => {
+    const owners = resolveLoginProviderOwners(
+      [agentRouterAccount("a"), agentRouterAccount("b")],
+      {
+        b: {
+          provider: "github",
+          outcome: "success",
+          at: 100,
+          ...scope,
+        } as LoginProviderEvidenceMap[string],
+      },
+    )
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("a")
+  })
+
+  it("shares claims across verified mirrors but not similar hostnames", () => {
+    const accounts = [agentRouterAccount("a", { provider: "linuxdo" })]
+    expect(
+      resolveLoginProviderClaims({
+        accounts,
+        target: agentRouterAccount("b", {
+          siteUrl: "https://ps.air-outer.com",
+        }),
+      }),
+    ).toMatchObject([{ provider: "linuxdo", owner: { id: "a" } }])
+    expect(
+      resolveLoginProviderClaims({
+        accounts,
+        target: agentRouterAccount("b", {
+          siteUrl: "https://agentrouter.org.evil.example",
+        }),
+      }),
+    ).toEqual([])
   })
 
   it("promotes the next claim when the owner stops claiming", () => {
@@ -196,7 +309,7 @@ describe("AgentRouter login provider claims", () => {
       agentRouterAccount("c"),
     ])
 
-    expect(owners.get(ACCOUNT_LOGIN_PROVIDERS.Github)?.id).toBe("b")
+    expect(owners.get('["https://agentrouter.org","github"]')?.id).toBe("b")
   })
 
   it("names the owner only for the account that does not hold the claim", () => {
@@ -291,9 +404,16 @@ describe("AgentRouter login provider claims", () => {
       }),
     ]
 
-    expect(resolveLoginProviderClaims({ accounts, accountId: "a" })).toEqual([
+    expect(
+      resolveLoginProviderClaims({
+        accounts,
+        target: agentRouterAccount("a"),
+        accountId: "a",
+      }),
+    ).toEqual([
       {
         provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+        providerLabel: "Linux DO",
         owner: { id: "b", site_name: "Account b" },
       },
     ])
@@ -303,12 +423,19 @@ describe("AgentRouter login provider claims", () => {
     const accounts = [agentRouterAccount("a"), agentRouterAccount("b")]
 
     // Before any login attempt the id tiebreak holds the claim.
-    expect(resolveLoginProviderClaims({ accounts, accountId: "a" })).toEqual([])
+    expect(
+      resolveLoginProviderClaims({
+        accounts,
+        target: agentRouterAccount("a"),
+        accountId: "a",
+      }),
+    ).toEqual([])
 
     // Once "b" is the one the browser identity logged in as, editing "a"
     // reports "b" as the holder.
     expect(
       resolveLoginProviderClaims({
+        target: agentRouterAccount("a"),
         accounts,
         accountId: "a",
         evidence: evidence({ b: { outcome: "success", at: 100 } }),
@@ -316,14 +443,9 @@ describe("AgentRouter login provider claims", () => {
     ).toEqual([
       {
         provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+        providerLabel: "GitHub",
         owner: { id: "b", site_name: "Account b" },
       },
     ])
-  })
-
-  it("names the provider in the conflict message parameters", () => {
-    expect(
-      getLoginProviderConflictMessageParams(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),
-    ).toEqual({ provider: "Linux DO" })
   })
 })

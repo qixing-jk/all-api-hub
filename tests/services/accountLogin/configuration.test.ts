@@ -7,7 +7,7 @@ import {
   createDefaultAccountStorageConfig,
   normalizeSiteAccount,
 } from "~/services/accounts/editing/accountDefaults"
-import type { SiteAccount } from "~/types"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
 
 const storage = vi.hoisted(() => ({
   value: undefined as unknown,
@@ -35,6 +35,35 @@ const account = normalizeSiteAccount({
 } as SiteAccount)
 
 describe("per-account login configuration", () => {
+  it("permits the same OAuth method across origins and rejects conflicting automatic recovery atomically", async () => {
+    const first = {
+      ...account,
+      site_type: SITE_TYPES.SUB2API,
+      authType: AuthTypeEnum.AccessToken,
+    }
+    const sameOrigin = { ...first, id: "b" }
+    const otherOrigin = { ...first, id: "c", site_url: "https://other.example" }
+    storage.value = {
+      ...createDefaultAccountStorageConfig(),
+      accounts: [first, sameOrigin, otherOrigin],
+    }
+    const login = { methodId: "google", automaticRecovery: true }
+    await accountLoginConfiguration.configure(first, login)
+    await accountLoginConfiguration.configure(otherOrigin, login)
+    await expect(
+      accountLoginConfiguration.configure(sameOrigin, login),
+    ).rejects.toMatchObject({ name: "LoginProviderClaimConflictError" })
+    expect(await accountLoginConfiguration.read(sameOrigin)).toBeNull()
+    expect(await accountLoginConfiguration.read(otherOrigin)).toEqual(login)
+    await accountLoginConfiguration.configure(sameOrigin, {
+      ...login,
+      automaticRecovery: false,
+    })
+    expect(await accountLoginConfiguration.read(sameOrigin)).toEqual({
+      ...login,
+      automaticRecovery: false,
+    })
+  })
   it("persists explicit automatic recovery permission with the account login", async () => {
     await accountLoginConfiguration.configure(account, {
       methodId: "github",

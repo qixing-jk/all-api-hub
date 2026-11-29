@@ -58,6 +58,7 @@ export function createNewApiAccountLogin(
         : {
             id,
             label: NEW_API_OAUTH_PROVIDER_LABELS[id],
+            browserIdentity: true as const,
             configuration: { kind: ACCOUNT_LOGIN_CONFIGURATION_KINDS.None },
           }),
       credentialRecovery: ACCOUNT_LOGIN_CREDENTIAL_KINDS.Cookie,

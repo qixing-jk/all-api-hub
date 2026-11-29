@@ -72,6 +72,7 @@ export const sub2ApiAccountLogin: AccountLoginCapability = {
     return [
       ...policy.providers.map((id) => ({
         ...getSub2ApiOAuthMethod(id),
+        browserIdentity: true as const,
         configuration: { kind: ACCOUNT_LOGIN_CONFIGURATION_KINDS.None },
         credentialRecovery: ACCOUNT_LOGIN_CREDENTIAL_KINDS.Sub2ApiToken,
       })),

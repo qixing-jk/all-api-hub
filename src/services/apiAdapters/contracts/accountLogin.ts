@@ -23,7 +23,7 @@ import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 
 /** Adapters select their identity fields; login does not require saved API credentials. */
 export type AccountLoginTarget = Pick<SiteAccount, "site_url"> &
-  Partial<Pick<SiteAccount, "site_type" | "login">> & {
+  Partial<Pick<SiteAccount, "id" | "site_type" | "login">> & {
     account_info: Partial<
       Pick<SiteAccount["account_info"], "id" | "username" | "access_token">
     >
@@ -87,6 +87,10 @@ export interface AccountLoginMethod {
 
 /** Implemented method facts; deployment discovery separately reports current availability. */
 export interface AccountLoginMethodDefinition extends AccountLoginMethod {
+  /** Uses the browser's current external identity for unattended authentication. */
+  browserIdentity?: true
+  /** Automatic check-in executes this login method itself. */
+  automaticCheckIn?: true
   configuration:
     | { kind: typeof ACCOUNT_LOGIN_CONFIGURATION_KINDS.None }
     | {

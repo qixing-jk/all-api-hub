@@ -1,11 +1,11 @@
 import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
-import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
 import {
   ACCOUNT_SITE_ADAPTER_FAMILIES,
   getAccountSiteDefinition,
   type AccountSiteBackendFamily,
   type AccountSiteType,
 } from "~/services/accountSiteDefinitions"
+import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
 import { claudeCodeHubManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/claudeCodeHub"
 import { gptLoadManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/gptLoad"
 import { magpieManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/magpie"
