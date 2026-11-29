@@ -325,6 +325,7 @@ export function useModelListFilterViewModel({
       (nextSearchTerm.trim() ? 1 : 0) +
       (nextSortMode !== MODEL_LIST_SORT_MODES.DEFAULT ? 1 : 0) +
       (nextSelectedBillingMode !== MODEL_LIST_BILLING_MODES.ALL ? 1 : 0) +
+      (showFreeModelsOnly ? 1 : 0) +
       nextSelectedModelCapabilities.length +
       nextSelectedGroups.length +
       (nextSelectedVerificationResults.length ===

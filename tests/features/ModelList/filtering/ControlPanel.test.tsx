@@ -415,44 +415,76 @@ describe("ControlPanel", () => {
     )
   })
 
-  it("applies model capability filters through the control panel", async () => {
-    const user = userEvent.setup()
-    const setSelectedModelCapabilities = vi.fn()
-    const getFilteredResultCount = vi.fn(() => 3)
+  it.each([
+    { showFreeModelsOnly: false, expectedFilterCount: 4 },
+    { showFreeModelsOnly: true, expectedFilterCount: 5 },
+  ])(
+    "counts active filters with free-only set to $showFreeModelsOnly",
+    async ({ showFreeModelsOnly, expectedFilterCount }) => {
+      const user = userEvent.setup()
+      const setSelectedModelCapabilities = vi.fn()
+      const getFilteredResultCount = vi.fn(() => 3)
 
-    renderControlPanel({
-      supportsModelCapabilityFilter: true,
-      selectedModelCapabilities: [MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT],
-      setSelectedModelCapabilities,
-      getFilteredResultCount,
-    })
+      renderControlPanel({
+        showFreeModelsOnly,
+        supportsModelCapabilityFilter: true,
+        selectedModelCapabilities: [MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT],
+        setSelectedModelCapabilities,
+        getFilteredResultCount,
+      })
 
-    await user.click(
-      screen.getByLabelText("modelCapabilityFilter.options.toolCall"),
-    )
+      await user.click(
+        screen.getByLabelText("modelCapabilityFilter.options.toolCall"),
+      )
 
-    expect(setSelectedModelCapabilities).toHaveBeenLastCalledWith(
-      expect.arrayContaining([
-        MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT,
-        MODEL_CAPABILITY_FILTER_VALUES.TOOL_CALL,
-      ]),
-    )
-    expect(getFilteredResultCount).toHaveBeenCalledWith(
-      expect.objectContaining({
-        selectedModelCapabilities: [
+      expect(setSelectedModelCapabilities).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
           MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT,
           MODEL_CAPABILITY_FILTER_VALUES.TOOL_CALL,
-        ],
-      }),
+        ]),
+      )
+      expect(getFilteredResultCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selectedModelCapabilities: [
+            MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT,
+            MODEL_CAPABILITY_FILTER_VALUES.TOOL_CALL,
+          ],
+        }),
+      )
+      expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionId: PRODUCT_ANALYTICS_ACTION_IDS.FilterModelList,
+          result: PRODUCT_ANALYTICS_RESULTS.Success,
+          insights: expect.objectContaining({
+            mode: PRODUCT_ANALYTICS_MODE_IDS.ModelCapabilityFilter,
+            filterCount: expectedFilterCount,
+            resultCount: 3,
+          }),
+        }),
+      )
+    },
+  )
+
+  it("retains active capability and free-only filters when reporting a sort change", async () => {
+    const user = userEvent.setup()
+    renderControlPanel({
+      showFreeModelsOnly: true,
+      supportsModelCapabilityFilter: true,
+      selectedModelCapabilities: [MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT],
+    })
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "sortBy" }),
+      MODEL_LIST_SORT_MODES.PRICE_ASC,
     )
+
     expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
       expect.objectContaining({
         actionId: PRODUCT_ANALYTICS_ACTION_IDS.FilterModelList,
-        result: PRODUCT_ANALYTICS_RESULTS.Success,
         insights: expect.objectContaining({
-          mode: PRODUCT_ANALYTICS_MODE_IDS.ModelCapabilityFilter,
-          filterCount: 4,
-          resultCount: 3,
+          mode: PRODUCT_ANALYTICS_MODE_IDS.SortFilter,
+          filterCount: 5,
+          resultCount: 7,
         }),
       }),
     )
