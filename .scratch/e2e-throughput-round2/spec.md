@@ -3059,3 +3059,123 @@ versus 79.796s previously, ending 51.221s before the shard finishes. Profile its
 actual actions before proposing scheduling changes; this observation alone
 does not establish a code regression. Retain the interval evidence in the
 hosted report alongside the unresolved token-cleanup investigation.
+
+## Seventeenth investigation: action waits and remaining unit cost
+
+Start at `19328dcd88`, tested browser implementation `2d874bd7a2`. Fresh fetch
+confirms main `f1f72bbf99` remains contained (61 commits ahead, none behind).
+The original branch baseline stays fixed above; the iteration browser baseline
+is complete E2E `46227304125`, and unchanged unit inputs retain complete Test
+`46221920418`. Evidence goes under `artifacts/seventeenth/`.
+
+Investigate `sub2apiLoginRecovery` first: its three unchanged cases span
+221.372s (221.316s cumulative work) on the latest slowest shard, versus about
+79.8s previously. Measure actual actions through the original full-file CLI
+before changing scheduling. Parallel read-only agents inspect sidepanel flows
+and remaining unit-test costs, while one exclusive local runtime slot prevents
+measurement contention. The prior token loopback candidate remains restored,
+with its two unexplained Chrome 114 teardown failures preserved.
+
+Reuse the approved public CLI, browser-fixture, original-E2E and account API
+boundaries. Preserve all cases/assertions, browser versions, cadence, native
+handoffs, timeouts and retry policy. Keep only measured low-complexity changes,
+complete applicable compatibility and full hosted checks, and batch publication
+on the already authorized experimental branch without creating another PR.
+
+The original Sub2API full-file public-step diagnostic passes three browser
+cases plus build in 50.115s (46.910s summed case work), without retries,
+global errors, cleanup warnings or leftover processes. Its 35 screenshots cost
+only 1.537s and clicks do not show the prior two/four-second pattern. Native
+login completion is the larger local wait, but local execution does not
+reproduce the latest hosted slowdown. Investigate only the existing independent
+case scheduling helper first: every case owns its ephemeral server, profile,
+storage and output directory, and history requires retaining the primary tab
+for old-Chrome teardown rather than serial execution. Keep all 39 matcher
+expressions and native flows. The existing reusable-profile project already
+limits itself to one worker.
+
+The unit audit identifies two bounded candidates within existing tests:
+`ImportExportSearchNavigation` still spends a real two-second missing-target
+window, unlike the previously verified BasicSettings fake-clock pattern;
+`ApiCheckModalHost.probesAndProfiles` types a long source URL one character at
+a time although its contract is the submitted saved URL and it already uses
+the shared paste helper for other fields. Compare the complete original files
+before keeping either change. Preserve all identities and assertions; the
+navigation candidate additionally checks that the target is still pending
+immediately before expiry.
+
+Sidepanel review finds one possible click after a real account tab becomes
+active; measure the original actions before deciding whether foregrounding the
+sidepanel is useful. Its screenshots are already opt-in. Financial typography's
+eight isolated cases are another researched scheduling candidate, with unique
+capture IDs and no shared state, but are not part of this round's runtime
+experiments. Avoid unbounded parallelism trials merely because isolation looks
+plausible; retain the prior startup/teardown failure evidence.
+
+Sub2API's three-before/three-after full-file experiment completes cleanly on
+the same build. CLI median is 50.115s to 33.661s (-32.83%), Playwright median
+49.598s to 33.172s. Summed case-work median increases 46.910s to 50.042s
+(+6.68%); the demonstrated benefit is feedback latency, not reduced runner work.
+All eighteen original case executions pass once, with all 39 matcher ASTs
+identical and no startup retries, global errors, cleanup warnings or new
+profiles. The candidate only imports and calls the existing scheduling helper.
+Chrome 114's full three-case command also enables existing capture opt-in, so
+the 35 unchanged review images and one registered checkpoint can be reviewed
+without a separate browser run. Compatibility/capture acceptance is pending.
+
+Chrome 114's combined command passes all three original browser cases plus
+build in 44.969s (Playwright 44.459s), with no retries, launch failures, global
+errors, cleanup warnings or new profiles. The final process audit confirms zero
+E2E Chrome processes before releasing the exclusive runtime slot. All 36 PNGs
+are present; visual inspection and metadata reconciliation are still pending
+at this checkpoint. The test retains its original minimum-browser full-page
+recovery branch, screenshot activation, receiver readiness phases and primary
+tab cleanup policy.
+
+Sub2API capture acceptance is complete: all 35 original PNGs and the registered
+`sub2api-login-recovery` checkpoint were inspected individually. Expected names,
+32 fixed presentation viewport values, the registered 1280x720 viewport/build
+metadata and hashes match. The local report expands all 36 images at
+`artifacts/seventeenth/sub2api/report.md`. English/light and Chinese/dark desktop
+and Popup states, manual validation, login-ready feedback and persisted session
+state remain covered. Independent review confirms the scheduling isolation and
+retained minimum-browser behavior. This does not identify the cause of the
+earlier hosted 221s span or establish reduced runner work.
+
+The two unit candidates pass all 56 original cases in every one of three
+before and three after commands, with no stderr, unhandled-request or React
+act warnings. Same-CLI median wall falls 24.911s to 21.806s (-12.46%); summed
+case time falls 15.009s to 11.985s (-20.15%). The original source-URL clear
+remains before the shared paste helper, and the exact submitted URL assertion
+is unchanged. Navigation uses its original public rendering and history
+boundary, advances the first frame, asserts the missing target remains at
+1999ms, and asserts removal at 2000ms. No product timeout changes. All 148
+profile matcher expressions and the 15 original navigation matchers remain,
+with one additional pre-expiry assertion. The unchanged modal keyboard and
+BasicSettings navigation files pass all 29 related cases. The real Vitest CLI
+still lists 2197 files; retain inventory provenance and local evidence under
+`artifacts/seventeenth/unit-audit/` and `hosted-unit/`.
+
+Direct unit-case medians isolate the intended gains: saving the edited source
+URL falls 1243.047ms to 530.860ms, and missing-target expiry falls 2074.454ms
+to 6.937ms while retaining the actual two-second boundary. Local successful
+Vitest JSON does not expose retry counters; record configured no retries and
+passing identities without inventing attempt metadata. Full hosted blobs will
+provide the explicit retry audit. Independent review and candidate/source hash
+comparison confirm these are the only unit edits.
+
+The original sidepanel diagnostic passes all twelve cases plus build in
+43.544s (40.452s cumulative work), with no retries, startup failures, global
+errors, cleanup warnings, changed inputs or leftover Chrome processes. The
+suspected Bookmarks click takes 977ms; the largest click is 1012ms. Neither
+reproduces the multi-second stall that motivated the hypothesis. Keep the
+sidepanel file unchanged and do not add foregrounding or parallel scheduling
+without a measured benefit. Retain its complete step timings and the deferred
+typography research under `artifacts/seventeenth/sidepanel/`.
+
+Final scope is one existing E2E scheduling-helper call and two bounded unit
+test edits. Every test identity remains, with one added pre-expiry assertion.
+Commit hooks and complete Test/E2E validation are next; Test pins the existing
+Node 24.22.2 and `unit-test-durations-46196554831-1` baseline inputs. Retain all
+browser versions, deadlines and retries, and do not claim the earlier hosted
+Sub2API/sidepanel slowdown has been diagnosed from the fast local result.
