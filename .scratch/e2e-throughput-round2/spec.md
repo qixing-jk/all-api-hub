@@ -3282,3 +3282,107 @@ cause. Preserve `runner-environment-audit.json`, file/worker intervals and the
 complete hosted report as the next investigation inputs; do not infer a useful
 large split from the small terminal tails. The eight-case financial typography
 scheduling candidate remains static research, not an implemented optimization.
+
+## Eighteenth investigation: isolated typography scheduling and runner evidence
+
+Start from `d8d6ab772d`, with fully accepted implementation `02e0a08456`.
+A fresh fetch confirms current main remains contained (63 ahead, zero behind).
+No owned Chrome processes were present before starting the exclusive runtime
+slot. Preserve the prior round's unexplained Chrome 114 cleanup failures and
+all unrelated scratch. Existing approved CLI/browser seams remain sufficient.
+
+Parallel research owns three bounded surfaces: eight independent financial
+typography cases, content-WebAI browser action/capture overhead, and CI
+capacity evidence. Only the typography worker initially executes browser/build
+work; other research is read-only. Compare three original and three candidate
+runs before retaining scheduling changes, with original identities/assertions,
+Chrome 114 and opt-in capture checks. Reuse existing mechanisms only.
+
+The previous hosted slow shards have small terminal tails but broadly slower
+files. Add the existing Test workflow's Node/CPU/model/memory log to ordinary
+E2E matrix runners and Bash time around existing browser commands. These small
+diagnostics do not establish a speedup or host contention: wall/user/system time
+does not measure machine-wide utilization, effective cgroup quota or simultaneous
+browser-tree memory.
+Keep all deadlines, versions, frequencies, shards, worker limits and retries.
+Run related existing workflow/CLI checks and full E2E acceptance if retained;
+full Test is needed only if a retained change affects its behavior or hook gates.
+
+The typography scheduling experiment is rejected and its exact source restored.
+Three original CLI samples have median 52.035s; candidate median is 20.313s,
+but cumulative case work increases 24.80%. The third candidate has a 25s
+Chrome 156 persistent-context launch timeout, fixture startup retry and EBUSY
+removing the failed first-attempt profile. All eventual passes do not count as
+clean acceptance. The process later exits naturally; the empty failure directory
+and full logs are preserved. This resembles the round-fifteen launch failure,
+while round sixteen's Chrome 114 teardown failures are a different observed
+phase. Neither launch root cause nor prior cleanup failures are fixed. See
+`artifacts/eighteenth/typography/report.md`.
+
+CI research finds a concrete real-site evidence-loss bug: its upload step uses
+only failure(), so a passing retry can discard its first-attempt failure PNG.
+Extend the existing workflow guard matrix before changing the condition: the
+original guard fails the retry-pass and cancellation-after-failure cases, with
+eight selected cases passing. Apply the existing ordinary-E2E guard; all ten
+selected cases then pass. The complete three related workflow/CLI test files
+pass 158/158. Existing four smoke titles remain, and six intentional cases are
+added. Retain the red/green source snapshots and reports in
+`artifacts/eighteenth/ci-audit/`. Names, PNG selection, capture defaults,
+retention, credentials and actual live tests remain unchanged. Real provider
+failure/upload is not induced; this is executable condition evidence.
+
+The full original 39-case content-WebAI diagnostic is next. Historical actual
+round-fifteen work is 335.710s, whereas 332.039s in the prior timeline was the
+frozen predicted weight. All 39 cases are slower in round seventeen, so neither
+four remaining unconditional screenshots nor one test can explain the entire
+493.448s cumulative work. Keep the static audit and correction alongside actual
+step measurements; do not remove behavior-sensitive animation or request waits.
+
+Original content-WebAI full-file diagnosis passes all 39 cases plus build in
+51.053s, with 176.681s cumulative case work, no test/launch retries, errors,
+cleanup warnings or leftover owned Chrome. The four unconditional screenshots
+take only 303ms total (106/60/65/72ms), so retain original source rather than
+spending six measurement runs on that negligible local cost. Context launch
+is 21.593s across 39 calls (median 522ms); initial/subsequent readiness probes
+sum 36.342s across 90 calls (median 5ms). Nested step totals overlap and must
+not be added. Preserve these actual measurements in
+`artifacts/eighteenth/content/diagnostic-summary.json`. One 3.055s web-search
+Run click is receiving a focused original trace before making any new claim.
+
+The focused original click trace reproduces 3.435s of disabled-button waiting.
+Its network log identifies an unhandled Anthropic models request to the exact
+`/api/v1/models?limit=200` URL taking 3118.492ms before failure; the existing
+no-query model route does not match it. Two models.dev downloads also remain
+in this case. Product disabling follows active model discovery; no product
+change is proposed. The owning agent is measuring the original case three
+times, adding a UI discovery assertion and verifying red before a case-local
+exact response and the existing metadata fixture. Preserve manual custom-model
+selection and all original results, plus full-file and Chrome 114 capture gates.
+
+The actual smoke shell block was separately executed with successful and failed
+pnpm stand-ins: timed exit codes remain 0 and 7, original spec/grep arguments
+are preserved, and set -e prevents continuation after failure. Both print
+real/user/sys timings. `ci-audit/timed-command-check.json` closes the retained
+review limitation; the existing 158-case suite alone did not test pnpm's nonzero
+exit because its failure check exits in the planner before that command.
+
+The scoped fixture's original three CLI samples are 10.230/11.089/9.932s.
+The new visible Anthropic discovery-option assertion fails against the original
+fixture, with a 10s assertion timeout and no option; this is the expected red,
+not a newly introduced application failure. Add only a case-local exact
+`/v1/models?limit=200` native Anthropic page and `stubLlmMetadataIndex(context)`.
+The original manual custom-model selection and Unsupported web-search assertions
+remain. Candidate CLI samples are 7.576/7.438/7.367s: median 10.230 to 7.438s
+(-27.29%). Complete-file, Chrome 114 capture and network verification are pending
+at this checkpoint. These focused figures do not establish whole-CI savings.
+
+The retained content fixture now passes all 39 original cases plus build in
+48.396s, and the affected Chrome 114 opt-in run passes in 8.508s. All original
+385 matcher expressions remain with one added discovery-option assertion.
+Focused case-time median is 7.210 to 4.357s (-39.57%); original Run clicks take
+2.934/3.937/2.920s while candidate clicks remain below roughly 344ms. The full
+file's single before/after samples are integration evidence, not a controlled
+full-suite performance estimate. Independent read-only review finds no broader
+network masking, product changes, deadlines/retry changes or weakened manual
+model/Unsupported checks. Trace/image inspection is finishing; commit hooks
+and complete exact-head Test/E2E will follow on the bounded final batch.

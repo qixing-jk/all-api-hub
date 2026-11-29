@@ -266,7 +266,8 @@ jobs:
         run: pnpm exec playwright test "$REAL_SITE_SPEC" --project=chromium --reporter=list --no-deps
 
       - name: Upload failure screenshots
-        if: failure()
+        # Keep the original failure evidence when a test passes only on retry.
+        if: ${{ !cancelled() && (failure() || hashFiles('test-results/**/test-failed-*.png') != '') }}
         uses: actions/upload-artifact@v7
         with:
           name: real-site-failure-screenshots-${{ matrix.category }}-${{ matrix.env_prefix }}-${{ github.run_attempt }}

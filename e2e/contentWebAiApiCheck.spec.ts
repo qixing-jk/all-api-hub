@@ -2435,6 +2435,25 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
   page,
   extensionDir,
 }) => {
+  await stubLlmMetadataIndex(context)
+  // Anthropic model discovery adds pagination to the OpenAI fixture's URL.
+  await context.route(`${API_BASE_URL}/v1/models?limit=200`, (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "claude-discovered-fixture",
+            type: "model",
+            display_name: "Claude discovery fixture",
+            created_at: "2025-01-01T00:00:00Z",
+          },
+        ],
+        has_more: false,
+        first_id: "claude-discovered-fixture",
+        last_id: "claude-discovered-fixture",
+      },
+    }),
+  )
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   await page.emulateMedia({ reducedMotion: "reduce" })
   const { contentHost, modal } =
@@ -2661,6 +2680,12 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     exact: true,
   })
   await modelPicker.click()
+  await expect(
+    contentHost.getByRole("option", {
+      name: "claude-discovered-fixture",
+      exact: true,
+    }),
+  ).toBeVisible()
   await contentHost
     .getByPlaceholder("Search...", { exact: true })
     .fill("claude-ui-fixture")

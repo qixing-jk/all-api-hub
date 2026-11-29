@@ -11,59 +11,79 @@ const workflows = [
   "permission-warnings.yml",
 ]
 
-it.each([
+for (const { suite, file, stepName } of [
   {
-    outcome: "failed",
-    failed: true,
-    screenshots: false,
-    cancelled: false,
-    upload: true,
+    suite: "smoke",
+    file: "e2e-smoke.yml",
+    stepName: "Upload Playwright artifacts (failure)",
   },
   {
-    outcome: "retry passed",
-    failed: false,
-    screenshots: true,
-    cancelled: false,
-    upload: true,
+    suite: "real-site",
+    file: "e2e-real-site.yml",
+    stepName: "Upload failure screenshots",
   },
-  {
-    outcome: "passed cleanly",
-    failed: false,
-    screenshots: false,
-    cancelled: false,
-    upload: false,
-  },
-  {
-    outcome: "cancelled",
-    failed: false,
-    screenshots: true,
-    cancelled: true,
-    upload: false,
-  },
-])(
-  "preserves smoke failure artifacts when the run $outcome",
-  ({ failed, screenshots, cancelled, upload }) => {
-    const workflow = readFileSync(".github/workflows/e2e-smoke.yml", "utf8")
-    const step = workflow
-      .split("      - name: Upload Playwright artifacts (failure)")[1]
-      ?.split("      - name:")[0]
-    const guard = step
-      ?.match(/^ {8}if: (.+)$/m)?.[1]
-      ?.trim()
-      .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
-    expect(guard).toBeDefined()
-    expect(
-      runInNewContext(guard ?? "false", {
-        failure: () => failed,
-        cancelled: () => cancelled,
-        hashFiles: (pattern: string) =>
-          pattern === "test-results/**/test-failed-*.png" && screenshots
-            ? "failure-screenshot-hash"
-            : "",
-      }),
-    ).toBe(upload)
-  },
-)
+]) {
+  it.each([
+    {
+      outcome: "failed",
+      failed: true,
+      screenshots: false,
+      cancelled: false,
+      upload: true,
+    },
+    {
+      outcome: "retry passed",
+      failed: false,
+      screenshots: true,
+      cancelled: false,
+      upload: true,
+    },
+    {
+      outcome: "passed cleanly",
+      failed: false,
+      screenshots: false,
+      cancelled: false,
+      upload: false,
+    },
+    {
+      outcome: "cancelled",
+      failed: false,
+      screenshots: true,
+      cancelled: true,
+      upload: false,
+    },
+    {
+      outcome: "cancelled after a failure",
+      failed: true,
+      screenshots: true,
+      cancelled: true,
+      upload: false,
+    },
+  ])(
+    `preserves ${suite} failure artifacts when the run $outcome`,
+    ({ failed, screenshots, cancelled, upload }) => {
+      const workflow = readFileSync(`.github/workflows/${file}`, "utf8")
+      const step = workflow
+        .split(`      - name: ${stepName}`)[1]
+        ?.split("      - name:")[0]
+      const guard = step
+        ?.match(/^ {8}if: (.+)$/m)?.[1]
+        ?.trim()
+        .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+      expect(guard).toBeDefined()
+      expect(
+        runInNewContext(guard ?? "false", {
+          failure: () => failed,
+          cancelled: () => cancelled,
+          hashFiles: (pattern: string) =>
+            pattern === "test-results/**/test-failed-*.png" && screenshots
+              ? "failure-screenshot-hash"
+              : "",
+        }),
+      ).toBe(upload)
+    },
+  )
+}
 
 it("runs smoke performance cases after the short permission suite, including after functional failures", () => {
   const workflow = readFileSync(".github/workflows/e2e-smoke.yml", "utf8")
