@@ -24,14 +24,11 @@ import {
   getServiceWorker,
   holdExtensionWindowNavigation,
 } from "~~/e2e/utils/extensionState"
-import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 // Viewport emulation resizes popups too; keep native window sizing observable.
 test.use({ viewport: null })
-
-parallelizeShardableSpec()
 
 for (const scenario of [
   { matchingIdentity: true, provider: "linuxdo", unattended: false },
