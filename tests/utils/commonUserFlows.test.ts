@@ -113,6 +113,67 @@ describe("E2E external route stubs", () => {
       "https://raw.githubusercontent.com/qixing-jk/all-api-hub/main/public/community-resources.v1.json",
       expect.any(Function),
     )
+    expect(
+      context.route.mock.calls.some(
+        ([matcher]: [unknown]) => typeof matcher === "function",
+      ),
+    ).toBe(false)
+  })
+
+  it("rejects unmatched metadata requests without exposing query values", async () => {
+    const context = { route: vi.fn() } as any
+    await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
+    const guardedUrl = new URL(
+      "/unmatched.json?token=private-query-value",
+      MODEL_METADATA_URL,
+    )
+    const guard = context.route.mock.calls.find(
+      ([matcher]: [unknown]) =>
+        typeof matcher === "function" && matcher(guardedUrl),
+    )
+    expect(guard).toBeDefined()
+    const [matches, handler] = guard!
+    expect(
+      matches(new URL("https://models.dev.example.org/unmatched.json")),
+    ).toBe(false)
+    expect(matches(new URL("http://models.dev/unmatched.json"))).toBe(false)
+    const route = {
+      abort: vi.fn(),
+      fulfill: vi.fn(),
+      request: () => ({ url: () => guardedUrl.href }),
+    }
+
+    const error = await handler(route).catch((error: Error) => error)
+
+    expect(route.abort).toHaveBeenCalledWith("blockedbyclient")
+    expect(route.fulfill).not.toHaveBeenCalled()
+    expect(error.message).toBe(
+      "Unstubbed model metadata request: https://models.dev/unmatched.json",
+    )
+  })
+
+  it("keeps the exact metadata fixture available ahead of its optional guard", async () => {
+    const context = { route: vi.fn() } as any
+    await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
+    // BrowserContext routes registered last take precedence.
+    const selected = [...context.route.mock.calls]
+      .reverse()
+      .find(([matcher]) =>
+        typeof matcher === "function"
+          ? matcher(new URL(MODEL_METADATA_URL))
+          : matcher === MODEL_METADATA_URL,
+      )
+    expect(selected).toBeDefined()
+    const route = { fulfill: vi.fn(), abort: vi.fn() }
+
+    await selected![1](route)
+
+    expect(route.fulfill).toHaveBeenCalledWith({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ models: [] }),
+    })
+    expect(route.abort).not.toHaveBeenCalled()
   })
 
   it("serves a deterministic empty sponsor catalog for E2E pages", async () => {

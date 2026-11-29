@@ -43,6 +43,9 @@ it("commits keyboard edits and decrements the edited limit without a blur race",
   }
   render(<Control />)
   const input = screen.getByRole("spinbutton")
+  await user.click(input)
+  await user.tab()
+  expect(update).not.toHaveBeenCalled()
   await user.clear(input)
   await user.type(input, "6{Enter}")
   expect(update).toHaveBeenLastCalledWith(6)

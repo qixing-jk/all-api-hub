@@ -19,6 +19,7 @@ test("Cubence defaults to Cookie, saves live identity and refreshes after the co
   page,
   extensionId,
 }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   const origin = "https://cubence.com"
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
@@ -28,7 +29,6 @@ test("Cubence defaults to Cookie, saves live identity and refreshes after the co
   })
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await requestAndExpectOptionalPermissions(page, ["cookies"])
   let balance = 12_500_000

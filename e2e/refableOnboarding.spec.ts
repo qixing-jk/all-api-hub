@@ -29,6 +29,7 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
   extensionId,
   extensionDir,
 }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   const origin = "https://refable.ai"
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
@@ -38,7 +39,6 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
   })
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await requestAndExpectOptionalPermissions(page, ["cookies"])
@@ -225,7 +225,21 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
       serviceWorker: worker,
       siteType: "refable",
       baseUrl: origin,
-      predicate: () => true,
+      // Creation is persisted before the first background refresh completes.
+      predicate: ({ account_info }) => {
+        const positions = account_info.balance?.positions
+        const position = positions?.[0]
+        return (
+          positions?.length === 1 &&
+          position?.asset.kind === "currency" &&
+          position.asset.code === "USD" &&
+          position.amount.status === "known" &&
+          position.amount.value === "12.5" &&
+          account_info.today_quota_consumption === 1.25 * QUOTA_PER_USD &&
+          account_info.today_prompt_tokens === 700 &&
+          account_info.today_completion_tokens === 534
+        )
+      },
     })
     expect(saved.authType).toBe("cookie")
     expect(saved.account_info.access_token).toBe("")

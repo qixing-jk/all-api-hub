@@ -190,7 +190,27 @@ export async function forceExtensionLanguage(page: Page, language = "en") {
  * Reuse deterministic external catalog payloads so unrelated background
  * refreshes do not reach the network during these user-flow specs.
  */
-export async function stubLlmMetadataIndex(context: BrowserContext) {
+export async function stubLlmMetadataIndex(
+  context: BrowserContext,
+  {
+    rejectUnmatchedRequests = false,
+  }: { rejectUnmatchedRequests?: boolean } = {},
+) {
+  if (rejectUnmatchedRequests) {
+    // Register first so the exact fixture below wins; other paths on the
+    // metadata origin must fail locally without exposing request queries.
+    const origin = new URL(MODEL_METADATA_URL).origin
+    await context.route(
+      (url) => url.origin === origin,
+      async (route) => {
+        await route.abort("blockedbyclient")
+        const url = new URL(route.request().url())
+        throw new Error(
+          `Unstubbed model metadata request: ${url.origin}${url.pathname}`,
+        )
+      },
+    )
+  }
   await context.route(MODEL_METADATA_URL, (route) =>
     route.fulfill({
       status: 200,

@@ -20,7 +20,14 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest investigated implementation: `e981e7b989` (nineteenth section). Its scoped
+Current investigation: round 21, merged head `c886340c13` includes remote main
+`a3a0d71704`. The remote was fetched again after integration and remains at that
+head. New Refable flows expose an actual metadata-route installation race and
+an initial account-refresh assertion race; their original failing traces are
+retained. Fixes and fresh merged-head acceptance are in progress. Prior results
+below establish their recorded revisions only.
+
+Previous investigated implementation: `e981e7b989` (nineteenth section). Its scoped
 network-isolation and test-clock changes pass local/Chrome114 checks and focused
 hosted cases. Full Actions finish, but strict acceptance does not pass: two
 existing E2E cases require retries and one existing asynchronous callback loses
@@ -3891,3 +3898,67 @@ in `artifacts/twentyfirst/remote/report.md` and avoid duplicating existing work.
 After integration, rebuild, verify affected flows, generate fresh actual CLI
 inventories and run Test/E2E against the merged head with explicit upstream
 identity/coverage changes. Old-head acceptance cannot substitute for these gates.
+
+### New merged-head defects and bounded fixes
+
+Original Refable traces prove that metadata initialization can start while test
+setup is writing preferences, before the existing route is installed. Both
+cases download a real 557706-byte models.dev response. This is an installation
+ordering race, not proof that the preference write triggers the download.
+Install the existing fixture first and opt into a metadata-origin fallback that
+aborts unmatched requests and reports only origin/path. Other callers keep the
+helper's default behavior. The onboarding case also reads the newly saved
+account before its initial background refresh; await its original balance and
+today-statistic facts together, without changing deadlines or assertions.
+
+All 57 original Refable matchers remain. Chromium, Chrome 114 and opt-in captures
+each pass both cases once, with all 336 observed HTTP snapshots fulfilled and
+all nine metadata responses reduced to the local 13-byte fixture. All 13 capture
+checkpoints were inspected. A sentinel-backed real CLI negative probe proves
+unknown metadata routes abort/fail without exposing the query; the probe never
+needs to send a deliberate external request. Baseline failure and candidate
+timings are retained, without a statistical speedup claim. These traces start
+after browser launch and do not establish browser-process-wide egress isolation.
+See `artifacts/twentyfirst/refable/report.md`.
+
+A follow-up six-case original probe confirms six real metadata downloads across
+five cases in four more files: account management, AIMLAPI authentication,
+Cubence onboarding and multi-account performance. Their existing fixtures are
+now installed as the first hook/test action with the same scoped guard. All
+original cases, provider routes and assertions remain. The repeated six-case
+probe passes once with 104 locally fulfilled requests and no external metadata,
+removing 3346236 bytes of observed external downloads. Its single CLI pair is
+42.453s to 39.715s, not a statistical speed claim. All 30 affected cases pass
+with one worker (200.686s including build), with 860 fulfilled HTTP snapshots;
+the six-case Chrome 114 check also passes. Two temporary global profile directory
+entries disappear before attribution, are absent from the owned traces, and
+have no observed matching processes. No owned cleanup warning appears; do not
+call the unproven entries either owned residue or confirmed foreign profiles.
+Static candidates without runtime proof are
+separately recorded in `artifacts/twentyfirst/remote/seed-order-report.md`.
+
+The concurrency-control test now explicitly blurs its unchanged initial value
+and requires no save. A negative control removing the production equality
+guard passes the old case but fails the new assertion; production is restored.
+The original six cases and all 22 matchers remain, plus one assertion. Related
+13 cases pass and local coverage records the equal-value guard. The added
+interaction costs about 16ms rather than claiming a performance improvement.
+See `artifacts/twentyfirst/control/report.md`.
+
+The current-head acceptance scripts also remove stale auxiliary test counts
+and require the existing strict explicit-attempt audit before writing acceptance.
+Isolated controls prove missing/failed attempt evidence blocks finalization and
+changed inventory counts are respected. Upstream dynamic registry additions
+are reconciled by matching test-source blobs, not just changed test filenames;
+coverage compares only identical source blobs across the previous branch and
+new main. Fresh inventories and full remote results still determine acceptance.
+
+Two permanent cases in the existing public fixture-helper test protect the
+optional guard and exact-fixture precedence; the default mode remains covered.
+With the original helper temporarily restored, seven cases pass and the new
+unmatched-request case fails because there is no guard. Restoring the candidate
+gives eight passes. The helper is restored byte-exactly after the negative
+control. These two reviewed additions will be reconciled separately from new
+main's test inventory. The final local remote fetch still identifies main
+`a3a0d71704`, fully contained in the merge. All observed owned browser profile
+paths extracted from the four broader trace runs are removed after completion.

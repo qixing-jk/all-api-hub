@@ -222,13 +222,13 @@ async function readAccountQuickCheckinRuntimeState(
 }
 
 test.beforeEach(async ({ context, page }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   await seedUserPreferences(
     await getServiceWorker(context),
     ISOLATED_ACCOUNT_PREFERENCES,
   )
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
 })
 
 test("keeps account management controls reachable across constrained widths", async ({
