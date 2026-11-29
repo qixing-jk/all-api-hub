@@ -25,9 +25,12 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import mediaPricingRows from "~~/tests/fixtures/newApi/mediaPricing.json" with { type: "json" }
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+parallelizeShardableSpec()
 
 const MODEL_LIST_BASE_URL = "https://models.example.com"
 const PRICE_COMPARISON_BASE_URL_A = "https://comparison-a.example.com"
