@@ -5,7 +5,10 @@ import {
 } from "~/services/apiTransport/safariNativeCookie"
 import { isChromium } from "~/utils/browser"
 import { getChromiumRequestHeaderApi } from "~/utils/browser/requestHeaderApi"
-import { assertFetchDispatchDeadline } from "~/utils/browser/requestInitMessage"
+import {
+  assertFetchDispatchDeadline,
+  type DispatchBoundRequestInit,
+} from "~/utils/browser/requestInitMessage"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorText"
@@ -145,7 +148,7 @@ export function sanitizeHeaderOverrideError(
  */
 export async function fetchWithHeaderOverrides(
   input: RequestInfo | URL,
-  init?: RequestInit,
+  init?: DispatchBoundRequestInit,
   overrides?: HeaderOverrides,
   execution?: HeaderFetchExecution,
 ): Promise<Response> {

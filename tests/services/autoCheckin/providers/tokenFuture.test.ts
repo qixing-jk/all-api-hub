@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { getDeploymentCheckInPagePath } from "~/services/accountSiteDefinitions/registry"
@@ -8,6 +11,7 @@ import { fetchApiResponse } from "~/services/apiTransport/request"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { tokenFutureProvider } from "~/services/checkin/autoCheckin/providers/tokenFuture"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { AUTO_CHECKIN_SKIP_REASON } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -100,6 +104,7 @@ describe("TokenFuture selected check-in", () => {
     vi.mocked(fetchApiResponse).mockClear()
     vi.mocked(fetchApiResponse).mockImplementation(async (request, options) => {
       if (options.options?.method === "POST") {
+        await options.beforeDispatch?.()
         request.observer?.onDispatch()
         return response({
           already_checked_in: false,
@@ -156,6 +161,53 @@ describe("TokenFuture selected check-in", () => {
           .mocked(fetchApiResponse)
           .mock.calls.every(([, options]) => options.options?.method === "GET"),
       ).toBe(true)
+    },
+  )
+
+  it("rejects a direct provider claim without an authoritative status proof", async () => {
+    await expect(
+      tokenFutureProvider.checkIn(account(), context()),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+    })
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "uses fresh eligibility after reset when the site is already checked=%s",
+    async (checked) => {
+      const site = account()
+      const fetchResponse = vi.mocked(fetchApiResponse)
+      fetchResponse.mockResolvedValueOnce(response(status()))
+      const statusProof = await tokenFutureProvider.getStatus!({
+        account: site,
+        observedAt: Date.now(),
+      })
+      if (statusProof?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known)
+        throw new Error("Expected an authoritative status proof")
+      fetchResponse.mockClear()
+      vi.setSystemTime(new Date("2026-11-29T16:00:01Z"))
+      fetchResponse.mockResolvedValueOnce(
+        response({
+          ...status(checked),
+          enabled: checked,
+          server_date: "2026-11-30",
+        }),
+      )
+
+      await expect(
+        tokenFutureProvider.checkIn(site, { ...context(), statusProof }),
+      ).resolves.toMatchObject({
+        status: checked ? "already_checked" : "failed",
+        ...(!checked && {
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+        }),
+        confirmation: { kind: "observed", observedAt: Date.now() },
+      })
+      expect(
+        fetchResponse.mock.calls.map(([, opts]) => opts.options?.method),
+      ).toEqual(["GET"])
     },
   )
 

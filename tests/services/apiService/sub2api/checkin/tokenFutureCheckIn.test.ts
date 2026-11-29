@@ -4,6 +4,7 @@ import { parseClawhudDailyCheckInStatusResponse } from "~/services/apiService/su
 import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { parseFreeApiDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/freeApiCheckIn"
 import { parseGeniusProgrammerDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/geniusProgrammerCheckIn"
+import { fetchLinxiStatus } from "~/services/apiService/sub2api/checkin/linxiCheckIn"
 import {
   fetchTokenFutureStatus,
   parseTokenFutureClaim,
@@ -223,6 +224,44 @@ describe("TokenFuture native check-in", () => {
     ).rejects.toMatchObject({ reason: "precondition_failed" })
     expect(fetchApiResponse).not.toHaveBeenCalled()
   })
+
+  it.each([
+    {
+      name: "TokenFuture",
+      read: fetchTokenFutureStatus,
+      makeStatus: (day: string) => ({ ...nativeStatus, server_date: day }),
+    },
+    {
+      name: "Linxi",
+      read: fetchLinxiStatus,
+      makeStatus: (day: string) => ({
+        enabled: true,
+        checked_in_today: false,
+        turnstile_required: false,
+        check_in_date: day,
+        timezone: "Asia/Shanghai",
+      }),
+    },
+  ])(
+    "rejects $name status when both permitted reads cross the reset",
+    async ({ read, makeStatus }) => {
+      const fetchResponse = vi.mocked(fetchApiResponse)
+      fetchResponse
+        .mockImplementationOnce(async () => {
+          vi.setSystemTime(new Date("2026-11-29T16:00:01Z"))
+          return response(makeStatus("2026-11-29"))
+        })
+        .mockImplementationOnce(async () => {
+          vi.setSystemTime(new Date("2026-11-30T16:00:01Z"))
+          return response(makeStatus("2026-11-30"))
+        })
+
+      await expect(read(request)).rejects.toThrow(/invalid/i)
+      expect(
+        fetchResponse.mock.calls.map(([, opts]) => opts.options?.method),
+      ).toEqual(["GET", "GET"])
+    },
+  )
 
   it("refreshes a previous day's admission and skips a completed new day", async () => {
     const admission = parseTokenFutureStatus(response(nativeStatus))
