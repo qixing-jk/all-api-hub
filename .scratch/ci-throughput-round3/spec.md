@@ -2,7 +2,7 @@
 
 Baseline: `03024ff200db2bc35271bdf92379753f77d0a8a6` (main, 2026-11-29).
 Branch: `perf/ci-throughput-round3`.
-Implementation: `aebfba4093eda44acaef80b975ffd89da3e4c868`.
+Implementation: `0bea9a38bf` (unpublished rebase of `aebfba4093`).
 
 Recommendation: ready for review within the locally verified scope. All three
 workers have completed. Retain two narrow test optimizations; reject the
@@ -140,3 +140,28 @@ useful evidence and rejected experiments; no task-owned file is deleted.
 Unrelated scratch and the original empty Git index are preserved. The work
 adds no durable agent rule: bounded clock control and grouping repeated fixture
 searches are already documented, and regression assertions belong in tests.
+
+## Remote acceptance continuation
+
+The user's active goal now requires continued CI optimization judged by remote
+results, and authorizes remote experiments as needed. Local measurements and
+code analysis screen candidates; they are not final performance acceptance.
+The initial local-only publication boundary above is superseded for this phase.
+Push the experimental branch and use manual Actions runs; no PR is requested.
+
+Fresh main advanced to `96c7f0759acfecf0edd39ee93881f49e3799ab3a`, adding only
+review documentation/configuration. Review policy was read, with no runtime,
+dependency or test contract migration. The two unpublished commits were
+rebased, preserving their patch content exactly (`git range-diff` reports both
+equal). Recovery ref: `recovery/ci-round3-before-refresh`. The original measured
+baseline stays fixed; current-main is an additional remote comparison base.
+
+Remote baseline ref: `perf/ci-round3-baseline-20261129` at that exact main SHA.
+Run full Test and E2E on baseline and candidate, compare original case inventory,
+assertions/outcomes, warnings/retries and source-identical coverage, then report
+case, step, job, queue, summed-runner and whole-workflow timings separately.
+Use the same explicit timing key and Node version for Test. E2E has no exact-key
+dispatch input: collect and compare its frozen profiles and actual memberships
+before attributing any whole-run difference. Cache/runners remain uncontrolled
+unless their recorded evidence establishes otherwise. Candidate remote results
+and subsequent critical-path experiments are pending.
