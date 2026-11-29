@@ -3715,3 +3715,116 @@ negative controls and downloaded artifacts under the existing ignored nineteenth
 directory, with this tracked spec as the review entry. No new durable agent rule
 is warranted: existing fixtures, tests and acceptance checks own these lessons.
 The following report-only commit changes no tested implementation or selection.
+
+## Twentieth investigation: asynchronous completion and first-failure evidence
+
+Start from report `b353659ffc`, implementation `e981e7b989`. Fresh main fetch is
+contained (67 ahead, zero behind); preserve unrelated favicon/status scratch.
+Round19 Actions green did not satisfy strict acceptance: two UI tests retried,
+and an unawaited scheduled callback lost incidental coverage. Three fresh agents
+investigate the original Dahl rename test, density navigation, and check-in
+route discovery. One exclusive heavy runtime slot starts with Dahl; browser
+investigations prepare read-only instrumentation until explicitly granted it.
+
+Use the same original public test interfaces and assertions. For Dahl, observe
+scheduled website synchronization before any explicit collection refresh can
+perform the same work, and prove the observation fails when scheduling is
+temporarily disabled. Restore production bytes immediately. For UI failures,
+retain the original failing assertion/deadline and collect first-attempt public
+DOM/request timing during a bounded three-repeat diagnostic. No claim that
+successful repeats fix either failure. Distinguish pending lazy content, hidden
+transition content, renderer delay and the actual detection scan phases before
+choosing a correction. Keep browser versions, workers/shards and retry policy.
+
+Dahl negative control confirms the gap: disabling the scheduled callback still
+passes the original case, but fails the new website-label observation before
+the explicit collection refresh. Production bytes are restored. All original60
+cases/133 matchers remain plus one result assertion; seven related files pass
+111 cases. Three-run CLI medians2.840s become3.013s and target4.997ms becomes
+57.280ms. This bounded52ms verification cost is intentional, not a speedup.
+
+Original check-in repeat3 passes with21 fulfilled HTTP requests each, complete
+native-page/scan flow and1.433-1.491s Detecting-to-hint time. Density1280 repeat3
+passes normally and with2x CDP CPU slowdown; the latter needs115.96-117.59s per
+case and bookmark row waits2.98-8.16s, approaching the original10s limit. No
+deadline or production change is justified by these successful diagnostics.
+The temporary DOM timeline was reset by the final page reload and pagehide
+exports did not recover earlier documents; retained traces, not the incomplete
+timeline, support navigation/row timing. Preserve that instrumentation limit.
+
+The missing first-failure trace is itself a verified diagnostic gap. Evaluate
+the installed Playwright's existing `retain-on-failure-and-retries` mode only
+for these two specs (nine original cases): unlike `on-first-retry`, it records
+the failing first attempt while retaining the passing-retry evidence. Ordinary
+first-pass traces are discarded, but recording still costs runtime. Measure
+three unchanged CLI samples per configuration without a forcing `--trace` flag;
+an explicit synthetic first-attempt failure must demonstrate old/new artifact
+retention, distinct from reproducing the original UI flakes. Retain only if the
+measured cost is reasonable, without global tracing or new instrumentation.
+
+Independent installed-code review also identifies `trace` as a worker-scoped
+option: selecting it for only two files may restart workers when mixed with
+ordinary specs. The nine-case local comparison measures recording cost but not
+all mixed-suite worker switching. Any retained candidate therefore also needs
+whole E2E execution evidence and explicit review of worker indices; do not claim
+no global cost from a focused passing comparison alone.
+
+Reject file-wide tracing after two candidate samples45.307/42.827s versus
+original33.973/32.598/60.253s; the third original sample contains a25s browser
+startup timeout/retry/EBUSY and remains in the record. Narrow the candidate to
+only the two historically failed cases through derived Playwright test objects,
+retaining the original nine identities and35 static matcher expressions. This
+also separates the first check-in case's worker pool from its other five cases;
+all have independent contexts and fixture state, but compatibility and mixed-suite
+execution must validate the scheduling change.
+
+Three genuine narrow samples38.636/42.781/50.738s pass without startup/cleanup
+warnings. Median42.781s versus33.973s adds8.808s; cumulative case-work median
+125.414s versus108.367s adds17.047s, and four worker indices become five. This
+is a measured diagnostic cost, not an optimization claim. Other worktrees run
+Chrome during portions of the experiment, so resource control is imperfect.
+An accidentally mislabelled narrow1 actually used original source, as hashes
+prove; retain its55.082s and original launch retry separately, without counting
+it as candidate data or replacing any baseline. Corrected runner guards verify
+the actual candidate source before subsequent measurements.
+
+Read-only launch review locates both25s stalls before `launchPersistentContext`
+returns, not in the project's worker-readiness wait. Browser logs show launch
+and PID but do not distinguish CDP connection or default-page initialization.
+Later EBUSY and another-worktree snapshot do not prove the cause. Preserve the
+failed profiles and lack of a fix. See `artifacts/twentieth/unit/launch-readonly-review.md`.
+
+Continue only the narrow two-case trace candidate through synthetic retention
+green, one mixed-neighbor comparison, Chrome114 and complete hosted evaluation.
+Its purpose is to replace the existing first-failure evidence gap; no additional
+recording variants, global tracing, timeout changes or speculative UI fixes.
+
+### Twentieth local decision
+
+Reject the narrow trace policy as well. Although the synthetic first failure and
+passing retry both retain valid traces, the mixed11-case original/candidate pair
+takes39.971/58.883s, cumulative work138.965/185.637s, with four/five worker indices.
+All identities pass, and ordinary first-pass traces are discarded. Chrome114
+also passes all9 cases plus build in123.250s without retry or cleanup warnings,
+but its two concurrent workers use four indices because pools switch. These
+observations and the prior three samples expose meaningful recording/scheduling
+cost for a change intended only to gather diagnostics. Do not add that cost to
+CI merely to avoid reporting the unresolved first-failure evidence gap.
+
+Both E2E files are byte-exact restored and independently checked against HEAD.
+No trace-policy, retry, screenshot, timeout, product, browser-version or worker
+configuration change is retained. The full E2E inventory/audit scripts prepared
+for the candidate were not executed; only the prior-run trace-attachment negative
+control was exercised. There will be no additional whole E2E dispatch for the
+rejected candidate. Original UI flakes and local browser startup stalls remain
+unresolved; passing diagnostics do not establish a fix.
+
+Retained implementation is exactly the one-line public scheduled-rename result
+assertion. Its negative control, three before/after samples and111 related cases
+pass, with independent review in `artifacts/twentieth/checkin/dahl-independent-review.md`.
+Detailed rejected experiments remain in
+`artifacts/twentieth/checkin/trace-evidence-report.md`,
+`artifacts/twentieth/checkin/report.md` and `artifacts/twentieth/density/report.md`.
+Normal hooks and full Test must now verify all current identities and preserve
+every covered point from both the eighteenth and nineteenth runs. The full
+browser acceptance state remains the separately recorded eighteenth baseline.

@@ -797,6 +797,7 @@ describe("Dahl account contract", () => {
       transfer_direction: editActions.Rename,
       local_name: "Extension key",
     })
+    await vi.waitFor(() => expect(labels["7"]).toBe("Extension key"))
     await collection.list()
     expect(labels["7"]).toBe("Extension key")
     expect(send).toHaveBeenCalled()
