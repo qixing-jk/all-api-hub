@@ -3,9 +3,9 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `a970c19e46`, after merging main `f1f72bbf99`
+Latest fully tested candidate: `a03df46b28`, after merging main `f1f72bbf99`
 as `4c6988ebcb`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The fourteenth
+iteration baselines and their exact validation are recorded below. The fifteenth
 investigation records the latest completed local and hosted acceptance.
 Earlier results describe their recorded revisions and do not replace current
 checks.
@@ -20,23 +20,27 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest accepted E2E result: [46217359078](https://github.com/qixing-jk/all-api-hub/actions/runs/46217359078)
-on `a970c19e46` accounts for all 1040 current default cases: 1033 first-pass,
+Latest accepted E2E result: [46221924361](https://github.com/qixing-jk/all-api-hub/actions/runs/46221924361)
+on `a03df46b28` accounts for all 1040 current default cases: 1033 first-pass,
 seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
 performance two, DNR six and bookmarks three also pass. Complete Test
-`46217355243` on the same head passes 2197 files, 35982 cases and two existing skips,
+`46221920418` on the same head passes 2197 files, 35984 cases and two existing skips,
 with no retries and complete six-shard coverage/uploads. Round twelve adds
 precise native detection fixtures, opt-in Xingya capture and shared popup/sidepanel
 shell readiness. Round thirteen adds bounded unit clock advances, the remaining
 network fixtures, a reproduced old-Chrome screenshot repair and browser-local
 daily financial fixtures. Round fourteen adds measured import/export scheduling,
 eight bounded test-clock advances and three exact fixture responses; local and
-complete hosted results are below. Original unit identities
+complete hosted results are below. Round fifteen activates the settings tab
+before input, schedules isolated financial-display cases concurrently and fixes
+remaining accidental network probes, including a development-fixture metadata
+leak. Full Test/E2E and opt-in captures pass; overall E2E wall increases 687s to
+722s despite the two focused groups improving. Original unit identities
 and business assertions remain. Needle parallelism is rejected after a Chrome 114
 teardown timeout; restoring its original scheduling and a separate traced
 probe pass, but do not prove that failure fixed. The preceding round's recorder
 cache remains 2298627 bytes versus 293180595 bytes, with its distinct 114/stable
-hosted evidence retained below. See the fourteenth section for current acceptance,
+hosted evidence retained below. See the fifteenth section for current acceptance,
 rejected experiments and limits; earlier results remain historical.
 
 The branch now includes grouped financial searches, isolated performance on the
@@ -54,7 +58,8 @@ transient disabled frame. Slow-response checks start at the actual create reques
 Assertions, browser/profile isolation,
 deadlines, failure screenshots and retry policy remain intact. The current
 iteration adds one atomic account batch API and uses it for financial fixtures;
-other production changes come from merged main. Local repeated financial,
+development-fixture metadata isolation is also repaired in round fifteen. Other
+production changes come from merged main. Local repeated financial,
 needle-settings and text-size measurements support the scheduling changes; screenshot-only
 measurements show reduced artifacts without a demonstrated wall-time gain.
 
@@ -2725,7 +2730,7 @@ business assertion. On the same new build, the uninstrumented full-file baseline
 is 63.853s; three candidates take 16.939/17.541/17.353s (median 17.353s, -72.8%).
 All pass without retries, startup/cleanup warnings or new profiles. Chrome 114
 passes all five in 17.831s. Capture and action-step verification are recorded
-separately below once complete. The measured activation benefit does not prove
+separately below. The measured activation benefit does not prove
 the underlying browser compositor/throttling mechanism.
 
 Final action-step evidence confirms the narrower effect: eleven clicks fall
@@ -2748,3 +2753,92 @@ unchanged historical skips; complete E2E must retain its original 1072 selected
 cases across all projects. Independent reviews cover the fixture/source repair
 and final browser changes. Full hosted acceptance remains pending at this
 implementation checkpoint; local captures and failed experiments stay retained.
+
+### Hosted verification
+
+Implementation commit `a03df46b280a902f67ef76020eaf32c256eaa690` passes staged
+formatting, lint, six affected unit files, translation checks and the push
+type/unused-code gates. It is pushed to the authorized experimental branch.
+[Test 46221920418](https://github.com/qixing-jk/all-api-hub/actions/runs/46221920418)
+and [E2E 46221924361](https://github.com/qixing-jk/all-api-hub/actions/runs/46221924361)
+are dispatched on that exact head. Test pins Node 24.22.2 and
+`unit-test-durations-46196554831-1` to match the preceding complete unit run.
+The browser version matrix, cadence and concurrency settings are unchanged.
+No new PR is created. Runtime validation uses the implementation commit;
+subsequent report-only commits do not change the tested behavior.
+
+Test `46221920418` completes successfully on exact `a03df46b28`. All 2197
+files and 35986 case identities are accounted for: 35984 passes, the original
+two skips, no failures, retries, missing or duplicate cases/files. The only new
+identities are the two named public development-fixture regressions. All old
+states and shard memberships remain. The seven focused files pass all 141
+cases; their thirteen preceding hosted unhandled requests fall to zero. Total
+warnings fall eighteen to five, all five matching the original intentional
+localhost HTTP/cookie protocol test. No global suppression is introduced.
+
+All six coverage reports, 3511 covered source paths, LCOV and JUnit counts
+remain complete; report integrity, coverage upload and test-result upload pass.
+Frozen profile SHA256 remains
+`63c8eed77722919e43db3db26b3e13e8953b34ab9625057e44e97a6fc89e6052`, with the
+same cache key, Node 24.22.2 and four workers. Actual Test wall time is 529s
+to 513s and executed job time 2130s to 2101s. CPU models differ significantly,
+so this supports clean execution and network isolation, not a controlled
+whole-unit-suite speed claim. Keep `hosted-unit/report.md` and its full identity,
+runtime, request, coverage and frozen-profile audits.
+
+E2E `46221924361` also completes successfully on exact `a03df46b28`, including
+duration publication. All 1040 default browser identities in 206 files match
+the fresh CLI list: 1033 first-attempt passes and seven original skips, with
+no missing, extra or duplicate cases. Firefox's 21, isolated performance's two,
+DNR's six and bookmarks' three pass. Total selected coverage is 1072 cases:
+1065 passes, seven existing skips, no test retries, fixture launch retries,
+global errors or cleanup warnings. All thirteen executed job logs contain the
+tested head. Each of the eight executed shard memberships matches the one
+frozen profile, SHA256
+`02078f68e70a8772f0181ac8507b217c89b2188babc8e99dae343e94a7aed6b4`.
+All eight logs identify producer artifact `15293927797`; the final publication
+successfully saves `e2e-spec-durations-46221924361-1` after collecting the reports.
+
+All 24 focused browser cases pass once. The fifteen financial-display cases
+now span 45.590s on shard three versus 185.821s on shard two previously; summed
+work is 129.488s versus 185.430s. The five serial settings cases span 19.033s
+versus 77.112s; work is 18.992s versus 77.025s. Actual shard membership and
+runner conditions differ, so the controlled local measurements establish the
+attribution and these hosted observations support the same group-level benefit.
+The four normal metadata-ranking cases also pass once on the final build.
+
+Whole E2E wall is 687s to 722s (11m27s to 12m02s), while executed-job time is
+4918s to 4756s. The source change requires rebuilding: its build job takes 61s
+versus the prior cache-hit job's 23s. Retain the actual totals without adjusting
+away setup, and do not claim overall latency or runner savings caused by the
+patch. The longest shard still takes 638s. Keep `hosted-e2e/report.md`, complete
+reports/logs, inventory provenance, frozen-profile membership, focus comparison
+and publication evidence.
+
+| Round-fifteen retained outcome | Original cost or defect | Completed acceptance |
+| --- | --- | --- |
+| Activate the settings tab before user input | Repeated two/four-second clicks in two original browser flows | Same-build full-file CLI 63.853s to 17.353s median; same 5 identities and 57 matchers; Chrome 114 and 8 opt-in images; hosted span 77.112s to 19.033s |
+| Schedule isolated financial-display cases concurrently | Fifteen cases serialize on one worker | Three before/after CLI medians 47.354s to 29.104s; 49 matchers, full Chrome 114 and 22 capture images; hosted span 185.821s to 45.590s |
+| Eliminate accidental fixture network dependency | Eleven local unhandled requests and a real development-fixture metadata probe | Exact failed-response fixtures plus public red/green regression; full hosted warnings 18 to 5 intentional localhost requests |
+| Preserve complete execution and reports | Green jobs alone cannot establish coverage or first-attempt stability | Exact-head Test/E2E complete; all original identities/skips retained, 2 declared unit regressions added, zero retries/omissions/duplicates and complete coverage artifacts |
+
+Review recommendation: retain these bounded changes on controlled local benefit,
+unchanged original assertions, independent review and complete hosted acceptance.
+The rejected settings parallel experiment's startup timeout remains unresolved;
+the activation change does not claim to repair it. Other recorded Chrome 114
+startup, Needle teardown and Chrome 148 identity findings also remain open.
+Daily eight-version coverage, real-site and Safari policies are unchanged and
+are not rerun for this batch. Existing helpers, fixture owners and the permanent
+public regression cover the durable protection; no new test framework or agent
+instruction is added. Preserve task evidence locally and unrelated scratch.
+
+The completed run changes the next priority: shard four remains longest at 638s
+but its case span is 592.277s, reported worker occupancy is 96.5%, and its
+final single-worker tail is only 7.662s. `verificationRecoveryUx` is last; its
+eight serial cases span 71.040s, but most overlap other work. The larger file
+work totals are `densitySettings` at 376.982s and `newApiAccessTokenRecovery`
+at 538.561s, both already parallel. Future investigation should profile their
+actual actions before changing scheduling. `managedSiteChannelsParity` still
+has three unconditional screenshots, but finishes 212.572s before this shard's
+last case; removing capture cost is not automatically a critical-path gain.
+Keep the final timeline evidence in `hosted-e2e/` for the next measured choice.
