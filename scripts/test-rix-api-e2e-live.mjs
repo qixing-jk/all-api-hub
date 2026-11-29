@@ -50,6 +50,7 @@ export async function main(args = process.argv.slice(2)) {
   const { targetUrl, suite, cdpUrl } = parseArgs(args)
   const environment = { cdpUrl, targetUrl: targetUrl }
   return runLiveSuites({
+    feature: "ephone-ai-rix-adaptation",
     suite,
     environment,
     suites: [

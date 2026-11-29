@@ -51,10 +51,7 @@ export function parseArgs(args, env = process.env) {
     extensionPath: path.resolve(
       value("extension-path", ".output/chrome-mv3-dev"),
     ),
-    evidenceDir: path.resolve(
-      env.NANOGPT_EVIDENCE_DIR ||
-        `.scratch/nanogpt-adaptation/evidence/cdp-${Date.now()}`,
-    ),
+    evidenceDir: env.NANOGPT_EVIDENCE_DIR,
   }
 }
 
@@ -66,7 +63,6 @@ export async function main(args = process.argv.slice(2)) {
     throw new Error(
       "NanoGPT requires an inference API key, not a management token",
     )
-  await fs.mkdir(options.evidenceDir, { recursive: true })
   const sanitizeError = (error) => {
     let message = error instanceof Error ? error.message : String(error)
     const secrets = [options.cdpUrl, options.apiKey]
@@ -113,21 +109,36 @@ export async function main(args = process.argv.slice(2)) {
     onboarding: runNanoGptOnboarding,
     "current-tab": runNanoGptCurrentTabDetection,
   }
+  const reportEnvironment = {
+    ...environment,
+    ...(options.evidenceDir ? { captureDirectory: options.evidenceDir } : {}),
+  }
   return runScenarioWithCleanup({
     run: () =>
       runLiveSuites({
         suite: options.suite,
+        feature: "nanogpt-adaptation",
         evidenceDir: options.evidenceDir,
-        environment,
+        environment: reportEnvironment,
         suites: Object.entries(runners).map(([id, run]) => ({
           id,
           covers: [`nanogpt.${id}`],
-          run: async () => {
+          run: async ({ evidenceDir }) => {
             try {
               if (id !== "probe" && !dev)
                 dev = await connectWorktreeExtension(options)
               if (dev) environment.extensionId = dev.extensionId
-              return await run({ ...options, ...dev })
+              const evidencePrefix = options.evidenceDir
+                ? path.basename(evidenceDir)
+                : undefined
+              if (evidencePrefix)
+                reportEnvironment.capturePrefix = evidencePrefix
+              return await run({
+                ...options,
+                ...dev,
+                evidenceDir: options.evidenceDir || evidenceDir,
+                evidencePrefix,
+              })
             } catch (error) {
               // Connection/assertion errors can contain raw endpoint/key values.
               throw sanitizeError(error)

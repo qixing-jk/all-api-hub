@@ -15,6 +15,7 @@ import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/t
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { runLiveSuites } from "./cdp/live-suites.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import {
   createUiCapture,
@@ -38,7 +39,7 @@ const { values } = parseArgs({
     "extension-path": { type: "string", default: ".output/chrome-mv3" },
     "evidence-dir": {
       type: "string",
-      default: ".scratch/apiyi-laozhang-relationship/artifacts/live",
+      default: ".scratch/apiyi-laozhang-relationship/artifacts",
     },
     isolate: { type: "boolean" },
   },
@@ -72,7 +73,11 @@ if (failures.length)
 /** All provider interaction starts in native or extension UI; no seeded accounts. */
 async function runSite(config) {
   const { id, origin } = config
-  const directory = await fs.mkdtemp(path.join(evidenceRoot, `${id}-`))
+  const directory = await createCdpRunDirectory(
+    "apiyi-laozhang-relationship",
+    `cdp-${id}`,
+    { parent: evidenceRoot },
+  )
   let ui,
     user,
     account,
@@ -526,7 +531,7 @@ async function runSite(config) {
           }
         },
       })),
-      evidenceDir: directory,
+      outputDirectory: directory,
       environment,
     })
   } finally {

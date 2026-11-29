@@ -9,6 +9,7 @@ import {
 } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { runLiveSuites } from "./cdp/live-suites.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import {
   REFABLE_SESSION_STATUSES,
   REFABLE_SUITES,
@@ -58,7 +59,7 @@ export function parseArgs(args) {
     mutate: false,
     cdpUrl: undefined,
     extensionPath: path.resolve(".output/chrome-mv3-dev"),
-    evidenceDir: path.resolve(".scratch/refable-adaptation/artifacts"),
+    evidenceDir: undefined,
     expectedUserId: (process.env.REFABLE_USER_ID || "").trim(),
     groupId: undefined,
   }
@@ -97,7 +98,7 @@ Refable 现场端到端测试运行器 (CDP & Protocol Probe)
   --mutate                 显式允许密钥写入；未指定套件时运行 all
   --cdp=<url>              CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
   --extension-path=<path>  CDP 套件精确构建路径；默认 .output/chrome-mv3-dev
-  --evidence-dir=<path>    证据目录 (默认: .scratch/refable-adaptation/artifacts)
+  --evidence-dir=<path>    运行目录的父路径（默认 .scratch/refable-adaptation/artifacts/）
   --group-id=<id>          创建临时密钥时选择的计费分组
   --isolate                使用当前 worktree 的隔离调试 profile
   --help, -h               显示帮助说明
@@ -135,9 +136,12 @@ Refable 现场端到端测试运行器 (CDP & Protocol Probe)
 /** Validate configuration before executing the selected suites. */
 export async function main(args = process.argv.slice(2)) {
   const options = parseArgs(args)
-  await fs.mkdir(options.evidenceDir, { recursive: true })
-  options.evidenceDir = await fs.mkdtemp(
-    path.join(options.evidenceDir, "refable-run-"),
+  options.evidenceDir = await createCdpRunDirectory(
+    "refable-adaptation",
+    `cdp-${options.suite}`,
+    {
+      parent: options.evidenceDir,
+    },
   )
   const environment = {
     targetUrl: REFABLE_SITE_ORIGIN,
@@ -180,7 +184,7 @@ export async function main(args = process.argv.slice(2)) {
     report = await runLiveSuites({
       suite: options.suite,
       environment,
-      evidenceDir: options.evidenceDir,
+      outputDirectory: options.evidenceDir,
       suites: [
         {
           id: REFABLE_SUITES.Probe,

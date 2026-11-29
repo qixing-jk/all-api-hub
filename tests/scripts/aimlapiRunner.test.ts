@@ -1,3 +1,6 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { main } from "~~/scripts/test-aimlapi-e2e-live.mjs"
@@ -10,7 +13,17 @@ const mocks = vi.hoisted(() => ({
   automatic: vi.fn(),
   keys: vi.fn(),
   close: vi.fn(),
+  parent: "",
 }))
+vi.mock("~~/scripts/cdp/live-suites.mjs", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("~~/scripts/cdp/live-suites.mjs")>()
+  return {
+    ...actual,
+    runLiveSuites: (options: Parameters<typeof actual.runLiveSuites>[0]) =>
+      actual.runLiveSuites({ ...options, evidenceDir: mocks.parent }),
+  }
+})
 vi.mock("~~/scripts/cdp/client.mjs", () => ({
   connectWorktreeExtension: mocks.connect,
   defaultCdpUrl: () => "http://localhost:9337",
@@ -31,14 +44,18 @@ vi.mock("~~/scripts/suites/aimlapi/key-parity.mjs", () => ({
   runAimlapiKeyParity: mocks.keys,
 }))
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetAllMocks()
+  mocks.parent = await fs.mkdtemp(path.join(os.tmpdir(), "aah-aimlapi-test-"))
   vi.spyOn(console, "log").mockImplementation(() => {})
   mocks.connect.mockResolvedValue({ close: mocks.close })
   mocks.probe.mockResolvedValue({ ok: true, checked: 1, failed: [] })
   mocks.auth.mockResolvedValue([{ name: "valid-key", status: "passed" }])
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await fs.rm(mocks.parent, { recursive: true, force: true })
+})
 
 it("all executes every suite including real automatic onboarding", async () => {
   await main([

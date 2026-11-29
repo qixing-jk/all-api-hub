@@ -35,12 +35,9 @@ export async function main(args = process.argv.slice(2)) {
     throw new Error("PM-Plan native writes require --isolate")
   const suite =
     known.find((arg) => arg.startsWith("--suite="))?.slice(8) ?? "all"
-  const evidenceParent = path.resolve(
-    known.find((arg) => arg.startsWith("--evidence-dir="))?.slice(15) ??
-      ".scratch/pmplan/artifacts/live",
-  )
-  await fs.mkdir(evidenceParent, { recursive: true })
-  const evidenceDir = await fs.mkdtemp(path.join(evidenceParent, "run-"))
+  const evidenceParent = known
+    .find((arg) => arg.startsWith("--evidence-dir="))
+    ?.slice(15)
   const environment = {
     targetUrl: PMPLAN_WEB_ORIGIN,
     build: known.includes("--prod") ? "production" : "development",
@@ -53,7 +50,7 @@ export async function main(args = process.argv.slice(2)) {
           : ".output/chrome-mv3-dev",
       ),
     })
-  const run = async (id, work) => {
+  const run = async (evidenceDir, id, work) => {
     const suiteEvidence = path.join(evidenceDir, id)
     await fs.mkdir(suiteEvidence, { recursive: true })
     const dev = await connect()
@@ -66,8 +63,9 @@ export async function main(args = process.argv.slice(2)) {
     })
   }
   return runLiveSuites({
+    feature: "pmplan",
     suite,
-    evidenceDir,
+    evidenceDir: evidenceParent,
     environment,
     suites: [
       {
@@ -80,7 +78,8 @@ export async function main(args = process.argv.slice(2)) {
           "pricing.sort-estimate",
           "pricing.narrow-layout",
         ],
-        run: () => run("pricing", (dev) => runPmplanPricing(dev)),
+        run: ({ evidenceDir }) =>
+          run(evidenceDir, "pricing", (dev) => runPmplanPricing(dev)),
       },
       {
         id: "upstream",
@@ -90,8 +89,8 @@ export async function main(args = process.argv.slice(2)) {
           "keys.edit.clear.reopen",
           "notices.account-source",
         ],
-        run: () =>
-          run("upstream", (dev) =>
+        run: ({ evidenceDir }) =>
+          run(evidenceDir, "upstream", (dev) =>
             runPmplanUpstream({
               ...dev,
               write: known.includes("--write"),
@@ -108,7 +107,8 @@ export async function main(args = process.argv.slice(2)) {
           "native.usage",
           "native.checkin",
         ],
-        run: () => run("probe", (dev) => runPmplanProbe(dev)),
+        run: ({ evidenceDir }) =>
+          run(evidenceDir, "probe", (dev) => runPmplanProbe(dev)),
       },
       {
         id: "ui",
@@ -120,8 +120,8 @@ export async function main(args = process.argv.slice(2)) {
           "account-and-runtime-models",
           "navigation.action-gates",
         ],
-        run: () =>
-          run("ui", (dev) =>
+        run: ({ evidenceDir }) =>
+          run(evidenceDir, "ui", (dev) =>
             runPmplanUi({
               ...dev,
               write: known.includes("--write"),

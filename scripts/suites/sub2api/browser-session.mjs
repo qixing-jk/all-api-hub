@@ -9,6 +9,7 @@ import {
 } from "../../../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "../../cdp/client.mjs"
 import { applyIsolateFlag } from "../../cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "../../cdp/run-directory.mjs"
 import {
   assertAccountDetectionOutcome,
   detectAccountSiteType,
@@ -33,11 +34,10 @@ export async function runBrowserSessionAcceptance(args) {
     args.find((arg) => arg.startsWith("--expected-id="))?.slice(14) ??
     process.env.AAH_PANEL_PROOF_TEST_USER_ID
   assert(expectedId, "An independently verified --expected-id is required")
-  const output = path.resolve(
-    ".scratch/sub2api-panel-proof/artifacts",
-    `browser-live-${Date.now()}`,
+  const output = await createCdpRunDirectory(
+    "sub2api-panel-proof",
+    "cdp-browser-session",
   )
-  await fs.mkdir(output, { recursive: true })
   const dev = await connectWorktreeExtension({
     extensionPath: path.resolve(".output/chrome-mv3-dev"),
   })

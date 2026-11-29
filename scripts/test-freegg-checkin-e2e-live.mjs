@@ -28,7 +28,6 @@ const token = process.env.FREEGG_ACCESS_TOKEN?.trim()
 // Assertion against independently verified native identity; never a form prefill.
 const expectedUserId = process.env.FREEGG_EXPECTED_USER_ID
 const extensionPath = path.resolve(".output/chrome-mv3")
-const evidenceRoot = path.resolve("test-results/freegg-live")
 
 /** Read-only token validation, independent of the native browser Cookie session. */
 async function ledger() {
@@ -60,14 +59,13 @@ async function ledger() {
 }
 
 /** Complete ordinary detection and existing-token continuation, then daily operation. */
-async function onboardingAndCheckin() {
+async function onboardingAndCheckin({ evidenceDir }) {
   const resetAt = process.argv.includes("--await-reset")
     ? planReset(Date.now())
     : undefined
   const checkPreparation = () => {
     if (resetAt !== undefined) assertPreparationWindow(resetAt, Date.now())
   }
-  const evidenceDir = await fs.mkdtemp(path.join(evidenceRoot, "workflow-"))
   await ledger()
   const dev = await connectWorktreeExtension({ extensionPath })
   const requests = []
@@ -480,11 +478,13 @@ async function onboardingAndCheckin() {
     )
 }
 
-await fs.mkdir(evidenceRoot, { recursive: true })
 await runLiveSuites({
   suite:
     process.argv.find((arg) => arg.startsWith("--suite="))?.slice(8) ?? "all",
-  evidenceDir: evidenceRoot,
+  feature: "freegg-daily-allowance",
+  scenario: process.argv.includes("--await-reset")
+    ? "cdp-reset-claim"
+    : "cdp-completed",
   environment: {
     extensionPath,
     origin,

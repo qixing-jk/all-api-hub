@@ -7,6 +7,7 @@ import { expect } from "@playwright/test"
 
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import {
   getAccounts,
   withStoredValue,
@@ -36,10 +37,11 @@ assert.ok(
 const baseUrl = process.env.XINGYA_ORIGIN || "https://xingya.site"
 const methodId = "xingya:daily-checkin"
 const accessToken = process.env.XINGYA_ACCESS_TOKEN?.trim()
-const evidenceDir = path.resolve(
-  process.env.XINGYA_EVIDENCE_DIR || ".scratch/xingya-checkin/evidence/cdp",
+const evidenceDir = await createCdpRunDirectory(
+  "xingya-checkin",
+  "cdp-checkin",
+  { directory: process.env.XINGYA_EVIDENCE_DIR },
 )
-await fs.mkdir(evidenceDir, { recursive: true })
 
 /** Read-only status preflight through the deployment's own route. */
 async function readStatus(bearer) {

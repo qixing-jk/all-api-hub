@@ -60,6 +60,10 @@ Provider field and section rules live in provider modules behind the existing na
 
 ## Acceptance and evidence gaps
 
+### Catalog pricing validation (2026-11-28)
+
+Authenticated Edge CDP verified single-channel prices for both zero and nonzero rates, and confirmed that restricted models remain visible and unavailable. Multi-channel minima and custom plan handling were verified from source and controlled fixtures. Keep those provenance claims separate when changing price labels, model eligibility or scenario estimates. The live run did not execute inference or verify actual billing. [Maintained catalog cases](../../tests/services/apiService/pmplan/models.test.ts)
+
 ### Reset-card redemption follow-up (2026-11-28)
 
 Approved scope: detect native `PMRC-XXXX-XXXX-XXXX-XXXX` reset-card codes, confirm the target PM-Plan account, claim the card, and report that it has not been used. Card use, quota resets, card inventory management and makeup cards remain excluded. Source at the pinned upstream revision generates four groups from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, normalizes input case and trims whitespace, and claims through `POST /api/reset-cards/redeem` with `{code}` returning `{ok:true,id}`. Claiming and using are separate mutations. No read-only validity endpoint or embedded deployment identity exists.

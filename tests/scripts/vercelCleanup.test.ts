@@ -37,7 +37,7 @@ function finalize(overrides: Record<string, unknown> = {}) {
     fs: { writeFile: vi.fn().mockResolvedValue(undefined) },
     out: "evidence",
     page: { close: vi.fn().mockResolvedValue(undefined) },
-    browser: { close: vi.fn().mockResolvedValue(undefined) },
+    dev: { close: vi.fn().mockResolvedValue(undefined) },
     process: { exitCode: 0, argv: [] },
     console: { log: vi.fn() },
     ...overrides,
@@ -69,7 +69,7 @@ it("finds the run's disposable key after creation succeeds but its first read fa
     "disposable key deleted and absence confirmed",
   )
   expect(context.fs.writeFile).toHaveBeenCalled()
-  expect(context.browser.close).toHaveBeenCalled()
+  expect(context.dev.close).toHaveBeenCalled()
 })
 
 it("retains cleanup failure evidence and closes the browser", async () => {
@@ -80,7 +80,7 @@ it("retains cleanup failure evidence and closes the browser", async () => {
   await run()
   expect(context.result).toMatchObject({ cleanupError: "offline" })
   expect(context.fs.writeFile).toHaveBeenCalled()
-  expect(context.browser.close).toHaveBeenCalled()
+  expect(context.dev.close).toHaveBeenCalled()
   expect(context.process.exitCode).toBe(1)
 })
 
@@ -90,5 +90,5 @@ it("closes the browser even when evidence cannot be written", async () => {
     fs: { writeFile: vi.fn().mockRejectedValue(new Error("disk full")) },
   })
   await expect(run()).rejects.toThrow("disk full")
-  expect(context.browser.close).toHaveBeenCalled()
+  expect(context.dev.close).toHaveBeenCalled()
 })

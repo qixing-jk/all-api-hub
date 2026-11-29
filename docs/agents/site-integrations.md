@@ -291,7 +291,7 @@ FoxCode (`foxcode`) is an account-only Cookie adapter at `https://foxcode.rjj.cc
 - **Models and prices:** `model_square_config` binds model lists to channels; `/api/model-pricing` publishes token USD/M and per-call prices. Channel quota multipliers apply to the price estimate. Missing prices, unknown pricing fields or complex group overrides explicitly produce unavailable prices. Personal discounts and unverified billing tiers are not reconstructed. Runtime key catalog discovery uses the native binding rather than probing a paid inference request.
 - **Other features:** dashboard announcements retain upstream ID and publication time with local read state. `/api/user/referral` yields `/auth/register?aff=<encoded-code>`. Redemption navigates to `/redeem` without automated grants. No verified check-in method or admin gateway capability is advertised.
 
-Run `pnpm e2e:cdp:foxcode -- --isolate` against the current-worktree build. `--mutate` creates, edits and deletes one owned key, without inference or monetary writes. An optional `FOXCODE_SESSION_FILE` accepts a verified identity and only origin-scoped authorized cookies. Raw local screenshots and protocol evidence live outside Git under `.scratch/foxcode-adaptation/evidence/`.
+Run `pnpm e2e:cdp:foxcode -- --isolate` against the current-worktree build. `--mutate` creates, edits and deletes one owned key, without inference or monetary writes. An optional `FOXCODE_SESSION_FILE` accepts a verified identity and only origin-scoped authorized cookies. Raw local screenshots and protocol evidence live outside Git under `.scratch/foxcode-adaptation/artifacts/`.
 
 ## Vercel AI Gateway account contract
 

@@ -1,8 +1,16 @@
 import { runLiveSuites } from "../../cdp/live-suites.mjs"
 
 /** Keep model-sync coverage visible when the backend cannot reach a test upstream. */
-export function runMagpieScenarios({ suite, hasUpstream, run, environment }) {
+export function runMagpieScenarios({
+  suite,
+  hasUpstream,
+  run,
+  environment,
+  evidenceParent,
+}) {
   return runLiveSuites({
+    feature: "magpie-adaptation",
+    evidenceDir: evidenceParent,
     suite: suite === "ui" ? "all" : suite,
     environment,
     suites: ["management", "imports", "model-sync", "key-pool"].map((id) => ({

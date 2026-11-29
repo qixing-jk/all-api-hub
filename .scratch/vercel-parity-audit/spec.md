@@ -50,8 +50,8 @@ Status: implementation and local acceptance complete; ready for local commit
 - 原生 `/api/user` 为 200 且有身份。分别在新 tab 打开原生/扩展当前路径，1440×1000 下打开创建表单。只展开原生预算，不保存；finally 关闭新建 tabs，保留原有 tabs 和表单。
 - 已运行：`pnpm exec vitest run tests/services/apiService/vercelAiGateway/protocol.test.ts tests/services/apiAdapters/vercelAiGateway tests/services/accountSiteOnboarding/contentSession/vercel.test.ts`：4 文件、50 测试通过。
 - 未改产品实现，因此未运行 build、完整套件或写操作验收。dev 挂载与当前源码协议测试分别说明，不把 dev 产物等同于一次全新 production build。
-- 复现脚本：`node .scratch/vercel-parity-audit/audit-ui.mjs`。要求上述 profile 已运行、原生已登录、现有 extension keys tab 指向 Vercel 账号、英文 UI；脚本固定发现现有页面，不执行 onboarding 或任何创建/保存/删除动作。
-- 本地证据（包含账号 UI，不进 Git）：`.scratch/vercel-ai-gateway/evidence/parity-2026-10-26/{result.json,native-create.png,extension-create.png}`。脚本复跑会覆盖这组文件；需保留其他状态时先换输出目录。第一次 native 按钮匹配失败，修正 selector 后原生/扩展均成功；不将失败尝试当作产品故障。另一次开启 screenshot animations=disabled 的复跑在扩展截图等待中超时，已恢复普通截图；此前成功的表单文本与截图仍保留，截图超时不计作产品流程失败。
+- 复现时从当前 worktree 启动 `pnpm browser:cdp:isolate`，在英文界面打开 Vercel AI Gateway Keys 和当前 dev 扩展对应账号的 Keys 页。将两个打开的页面地址传给 `node .scratch/vercel-parity-audit/audit-ui.mjs --isolate --native-url="<Vercel Keys URL>" --extension-url="<extension Keys URL>"`。脚本核对当前构建和选定页面，只打开表单查看。若页面缺失或采集失败，结果会记入报告，命令以非零状态退出。
+- 历史本地证据（包含账号 UI）：`.scratch/vercel-ai-gateway/evidence/parity-2026-10-26/{result.json,native-create.png,extension-create.png}`。每次复跑在已忽略的 `.scratch/vercel-ai-gateway/artifacts/<UTC timestamp>-cdp-parity-ui/` 下单独保存结果。第一次 native 按钮匹配失败，修正 selector 后原生/扩展均成功；不将失败尝试当作产品故障。另一次开启 screenshot animations=disabled 的复跑在扩展截图等待中超时，已恢复普通截图；此前成功的表单文本与截图仍保留，截图超时不计作产品流程失败。
 - 原有 Vercel scratch、凭据、截图及其他未跟踪文件全部保留。只有本审计说明及复现脚本纳入任务变更；本地证据继续供预算/编辑等未解决问题复核，暂无清理建议。
 
 ## 官方依据
@@ -105,7 +105,7 @@ Status: implementation and local acceptance complete; ready for local commit
 
 实际验证：`pnpm exec vitest run` 指定 Vercel 协议/适配器、内容会话、账户表单/路由/注册、共享 bootstrap 和密钥展示/Header 测试，共 **12 文件 / 289 测试通过**（含新建表单异步团队加载回归）；`pnpm exec tsc --noEmit` 最终增量复核通过。受影响源码 ESLint 已通过，提交钩子会运行最后的格式和提取门。
 
-实机重复运行器：`node .scratch/vercel-parity-audit/verify-workflows.mjs --mutate --capture-account`。前提：temp5 专用 Edge profile、CDP 9291、当前 checkout 的 dev 输出已挂载、英文 UI、一个有效 PAT 的保存账号。`--mutate` 只创建唯一名称的一次性密钥，finally 删除并读回确认；不传该参数只打开配置表单。`--capture-account` 额外打开已有账号编辑器；`--account-only --fresh-account` 单独打开全新手动添加表单查看自动团队选择，均不保存账号。源代码不保存凭据，原始截图/载荷在已忽略的 `.scratch/vercel-ai-gateway/evidence/`。
+实机重复运行器：`node .scratch/vercel-parity-audit/verify-workflows.mjs --isolate --mutate --capture-account`。使用当前 worktree 的隔离浏览器，挂载当前 dev 构建，切换英文 UI，并准备一个含有效 PAT 的保存账号。`--mutate` 只创建唯一名称的一次性密钥，finally 删除并读回确认；不传该参数只打开配置表单。`--capture-account` 额外打开已有账号编辑器；`--account-only --fresh-account` 单独打开全新手动添加表单查看自动团队选择，均不保存账号。源代码不保存凭据，每次运行在已忽略的 `.scratch/vercel-ai-gateway/artifacts/<UTC timestamp>-cdp-parity-workflows/` 下单独保存原始截图和载荷。
 
 已完成核心实机全链证据：[最终预算与提醒读回](../vercel-ai-gateway/evidence/parity-acceptance-1793015594772/result.json)，含创建、修改、重开、移除、50/100 → 75% 提醒、清理断言；同次后续可选新建账号阶段失败，没有把整次执行记为全通过。已有账号编辑器单独通过：[saved-account](../vercel-ai-gateway/evidence/parity-acceptance-1793015918989/result.json)。新建路径暴露 Radix 异步选项发出的空事件覆盖自动选择，已先用真实 form 回归测试复现，再保持受控值且只接受当前团队选项；修复后 [fresh-account](../vercel-ai-gateway/evidence/parity-acceptance-1793016409637/result.json) 单独通过。已查看最终创建、编辑与 390×844 窄屏图，提交按钮可见。开发者 [BEFORE | AFTER 对照报告](../visual-comparisons/run-yF5d2E/report.md) 和 [并排图](../visual-comparisons/run-yF5d2E/comparison.png) 已保留；后图启用了自定义预算，前图无此功能，状态差异在对比元数据明确记录。
 

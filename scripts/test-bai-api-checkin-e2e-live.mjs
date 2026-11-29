@@ -6,6 +6,7 @@ import path from "node:path"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -26,9 +27,6 @@ loadLocalEnv()
 applyIsolateFlag(process.argv)
 const methodId = "bai-api:daily-checkin"
 const origin = process.env.BAI_API_ORIGIN || "https://byeapi.top"
-const evidenceDir = path.resolve(
-  process.env.BAI_API_EVIDENCE_DIR || ".scratch/byeapi-checkin/evidence/cdp",
-)
 
 const timezone = () =>
   encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -44,7 +42,11 @@ async function readFixtureToken(serviceWorker, accountId) {
 
 async function main() {
   const execute = process.argv.includes("--execute")
-  fs.mkdirSync(evidenceDir, { recursive: true })
+  const evidenceDir = await createCdpRunDirectory(
+    "byeapi-checkin",
+    execute ? "cdp-checkin" : "cdp-completed",
+    { directory: process.env.BAI_API_EVIDENCE_DIR },
+  )
   const dev = await connectDevExtension()
   const probe = await dev.context.newPage()
   let fixtureId

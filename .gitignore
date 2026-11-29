@@ -1,68 +1,48 @@
-
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-.pnpm-store
-/node_modules
-/.pnp
-.pnp.js
-
-# testing
-/coverage
-/playwright-report
-/test-results
-/diagnostics-results
-# Vitest shard inputs and outputs: blob reports, and the durations manifest the
-# shard sequencer reads (CI restores both from the Actions cache).
-/.vitest-reports
-/.vitest-durations
-# E2E per-spec timings: JSON reports each shard emits, and the manifest the shard
-# planner reads (CI restores both from the Actions cache).
-/.e2e-durations
-
-# playwright-cli
-.playwright-cli/
-.playwright/
-.playwright-profiles/
-
-# misc
-.DS_Store
-*.pem
-
-# Python caches
-__pycache__/
-*.py[cod]
-
-# local env files
-.env*.local
-
-out/
-build/
-dist/
-
-# plasmo
-.plasmo
-
-# typescript
-.tsbuildinfo
+# Dependencies and build output
+node_modules/
+/.pnpm-store/
+/.output/
+/config/.output/
+/.wxt/
+/config/.wxt/
+/out/
+/build/
+/dist/
 /tsconfig.tsbuildinfo
-
-# eslint incremental lint results (CI restores them from the Actions cache)
 /.eslintcache
 
-# 文档项目的依赖和构建产物
-/docs/node_modules/
+# Test runs and CI timing data
+/coverage/
+/playwright-report/
+/test-results/
+/diagnostics-results/
+/.vitest/
+/.vitest-reports/
+/.vitest-durations/
+/.e2e-durations/
+/.playwright-cli/
+/.playwright/
+/.playwright-profiles/
+
+# VuePress
 /docs/docs/.vuepress/dist/
 /docs/docs/.vuepress/.cache/
 /docs/docs/.vuepress/.temp/
 /docs/docs/.vuepress/public/data/changelog-index.json
 
-# 其他可能的文档生成器特定忽略项 (例如 Docusaurus 的 build 目录)
-# /docs/build/
+# Local environment, signing material and browser state
+.env
+.env.*
+.env*.local
+!.env.example
+*.pem
+/.crx-signing-key.pem.b64
+/.browser-data/
+/web-ext.config.ts
+/src/public/react-devtools-backend.js
 
-
-# Logs
-logs
+# Logs and interpreter caches
+logs/
 *.log
 *.pid
 npm-debug.log*
@@ -70,59 +50,11 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+__pycache__/
+*.py[cod]
+.DS_Store
 
-node_modules
-.output
-stats.html
-stats-*.json
-.wxt
-/.browser-data/
-web-ext.config.ts
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-# Share only portable JetBrains module and directory-exclusion settings.
-/.idea/*
-!/.idea/modules.xml
-!/.idea/all-api-hub.iml
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-.env
-.env.*
-src/public/react-devtools*
-.ace-tool/
-/All API Hub – AI Relay & New API Manager/
-
-# Local Scout audit records
-.scratch/**/scout-audit-*.md
-
-# Local screenshot comparison runs
-.scratch/visual-comparisons/
-.scratch/visual-captures/
-.scratch/docs-screenshot-updates/
-
-# Novita adaptation generated evidence
-.scratch/novita-adaptation/artifacts/
-# Authenticated RelayFor identity and screenshot evidence stays local.
-.scratch/relayfor-parity-audit/
-
-# NanoGPT probe captures contain the signed-in account identity and the
-# browser bridge connector token, so only the spec is tracked.
-.scratch/nanogpt-adaptation/evidence/
-.scratch/nanogpt-adaptation/scripts/
-/.vitest/
-# TeamoRouter adaptation generated evidence
-.scratch/teamorouter-adaptation/artifacts/
-.scratch/teamorouter-adaptation/evidence/
-
-# Refable adaptation generated evidence
-.scratch/refable-adaptation/artifacts/
-
-# Keep the integration contract visible; raw sources, accounts and captures stay local.
-.scratch/midcode-adaptation/*
-!.scratch/midcode-adaptation/spec.md
+# Editor metadata
+/.vscode/*
+!/.vscode/extensions.json
+/.idea/

@@ -4,6 +4,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
 
+import { createCdpRunDirectory } from "../../cdp/run-directory.mjs"
 import { withTemporaryAccount } from "../../cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "../../cdp/ui-driver.mjs"
 import { testAccountCardFlow } from "../../flows/account-card.mjs"
@@ -90,6 +91,7 @@ export async function runAimlapiUiTest({
   siteUrl = "https://aimlapi.com",
   managementKey = "",
   apiKey = "",
+  evidenceDir: outputDirectory,
 }) {
   console.log("\n🖥️ 开始执行 AI/ML API 扩展端到端 UI 交互验证 (CDP)...")
 
@@ -190,10 +192,12 @@ export async function runAimlapiUiTest({
             )
           }
 
-          const artifactsRoot = ".scratch/aimlapi-integration/artifacts"
-          await fs.mkdir(artifactsRoot, { recursive: true })
-          const evidenceDir = await fs.mkdtemp(
-            path.join(artifactsRoot, "pricing-"),
+          const evidenceDir = await createCdpRunDirectory(
+            "aimlapi-integration",
+            "cdp-pricing",
+            {
+              directory: outputDirectory,
+            },
           )
           await page
             .getByRole("textbox", { name: "Search Models", exact: true })

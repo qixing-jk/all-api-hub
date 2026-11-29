@@ -18,6 +18,7 @@ import {
   connectExtensionById,
 } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -116,16 +117,16 @@ const runId = randomUUID().slice(0, 8)
 const accountName = `AAH Cubence ${runId}`
 const keyName = `aah-cubence-${runId}`
 const defaultKeyName = `${keyName}-default`
-const evidenceDir = path.resolve(
-  process.env.CUBENCE_EVIDENCE_DIR ||
-    `.scratch/cubence-adaptation/evidence/ui-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "cubence-adaptation",
+  "cdp-ui",
+  { directory: process.env.CUBENCE_EVIDENCE_DIR },
 )
 execFileSync("git", [
   "check-ignore",
   "-q",
   path.join(evidenceDir, "index.json"),
 ])
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = process.env.CUBENCE_EXTENSION_ID
   ? await connectExtensionById({
       extensionId: process.env.CUBENCE_EXTENSION_ID,
