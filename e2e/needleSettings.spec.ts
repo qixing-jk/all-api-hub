@@ -14,6 +14,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import {
   showVerificationSettings,
   showVerificationTest,
@@ -21,9 +22,7 @@ import {
 import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 
 // Each locale/context-size case owns its browser, storage and mocked routes.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 for (const [language, resource] of [
   ["zh-CN", zhCN],

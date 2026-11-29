@@ -6,7 +6,11 @@ import {
   SIDEPANEL_PAGE_PATH,
 } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
-import { ACCOUNT_SITE_TYPE_VALUES, SITE_TYPES } from "~/constants/siteType"
+import {
+  ACCOUNT_SITE_TYPE_VALUES,
+  SITE_TYPES,
+  type AccountSiteType,
+} from "~/constants/siteType"
 import { getAccountManagementListItemTestId } from "~/features/AccountManagement/testIds"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { AccountStorageConfig } from "~/types"
@@ -26,20 +30,32 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 // Every batch owns its browser and complete fixture inventory. Reused profiles
 // retain file order because their browser storage belongs to one shared profile.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
+
+const NATIVE_BALANCE_PHASES = {
+  Rows: "native balance rows",
+  Details: "native balance details",
+  Conversion: "currency conversion",
+  Switching: "currency switching",
+} as const
+
+type NativeBalanceScenario = {
+  phase: (typeof NATIVE_BALANCE_PHASES)[keyof typeof NATIVE_BALANCE_PHASES]
+  siteTypes: readonly AccountSiteType[]
+  suffix: string
+}
 
 // Keep every site's details and converted balance covered in bounded batches.
 // Each batch still creates and verifies the complete fixture inventory.
 const nativeBalanceBatchSize = 15
-const nativeBalanceBatches = [
-  "native balance details",
-  "currency conversion",
+const nativeBalanceBatches: NativeBalanceScenario[] = [
+  NATIVE_BALANCE_PHASES.Details,
+  NATIVE_BALANCE_PHASES.Conversion,
 ].flatMap((phase) =>
   Array.from(
     {
@@ -57,11 +73,12 @@ const nativeBalanceBatches = [
     }),
   ),
 )
-for (const { phase, siteTypes, suffix } of [
-  { phase: "native balance rows", siteTypes: [], suffix: "" },
+const nativeBalanceScenarios: NativeBalanceScenario[] = [
+  { phase: NATIVE_BALANCE_PHASES.Rows, siteTypes: [], suffix: "" },
   ...nativeBalanceBatches,
-  { phase: "currency switching", siteTypes: [], suffix: "" },
-] as const) {
+  { phase: NATIVE_BALANCE_PHASES.Switching, siteTypes: [], suffix: "" },
+]
+for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
   test(`dev site balance scenarios cover every account type with ${phase}${suffix}`, async ({
     page,
     context,
@@ -70,7 +87,8 @@ for (const { phase, siteTypes, suffix } of [
   }) => {
     if (
       process.env.AAH_VISUAL_CAPTURE_DIR &&
-      (phase === "native balance rows" || phase === "native balance details")
+      (phase === NATIVE_BALANCE_PHASES.Rows ||
+        phase === NATIVE_BALANCE_PHASES.Details)
     ) {
       const { timeout } = test.info()
       if (timeout > 0) test.setTimeout(timeout + 60_000)
@@ -119,14 +137,15 @@ for (const { phase, siteTypes, suffix } of [
     if (!config) throw new Error("Missing native scenarios")
     if (
       process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR &&
-      (phase === "native balance rows" || phase === "currency switching")
+      (phase === NATIVE_BALANCE_PHASES.Rows ||
+        phase === NATIVE_BALANCE_PHASES.Switching)
     ) {
       const directory = process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR
       await mkdir(directory, { recursive: true })
       await writeFile(
         path.join(
           directory,
-          phase === "native balance rows"
+          phase === NATIVE_BALANCE_PHASES.Rows
             ? "native-scenarios.json"
             : "currency-scenarios.json",
         ),
@@ -169,7 +188,7 @@ for (const { phase, siteTypes, suffix } of [
       await expect(row(type)).toBeVisible()
       return row(type)
     }
-    if (phase === "native balance rows") {
+    if (phase === NATIVE_BALANCE_PHASES.Rows) {
       for (const account of config.accounts) {
         const visibleRow = await show(account.site_type)
         const expected =
@@ -221,7 +240,7 @@ for (const { phase, siteTypes, suffix } of [
           })
         }
       }
-    } else if (phase === "native balance details") {
+    } else if (phase === NATIVE_BALANCE_PHASES.Details) {
       const detailTexts: Record<string, readonly string[]> = {
         [SITE_TYPES.FREEMODEL]: ["5 hours", "Weekly"],
         [SITE_TYPES.KRILL]: ["Daily"],
@@ -352,7 +371,7 @@ for (const { phase, siteTypes, suffix } of [
       await page.getByRole("button", { name: "CNY (¥)" }).click()
       await page.goto(`chrome-extension://${extensionId}/options.html#account`)
       await waitForExtensionRoot(page)
-      if (phase === "currency conversion") {
+      if (phase === NATIVE_BALANCE_PHASES.Conversion) {
         for (const account of config.accounts.filter((account) =>
           siteTypes.some((type) => type === account.site_type),
         )) {

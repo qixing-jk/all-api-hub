@@ -38,6 +38,7 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
 import {
   expectVerificationComposerBelowIntroduction,
@@ -55,9 +56,7 @@ const captureReviewScreenshots = Boolean(process.env.AAH_VISUAL_CAPTURE_DIR)
 
 // Each case owns its extension context and dynamic-port server. Keep this large
 // suite from occupying one worker after the other specs in its shard finish.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 for (const source of ["profile", "account"] as const) {
   test(`mobile ${source} toolbar titles and composer fit without wasted space`, async ({
@@ -197,8 +196,6 @@ for (const source of ["profile", "account"] as const) {
         path: test.info().outputPath("mobile-rail-mid-transition.png"),
         animations: "allow",
       })
-    }
-    if (captureReviewScreenshots) {
       for (let frame = 0; frame <= 6; frame++) {
         await rail.evaluate((element, fraction) => {
           const animation = element.getAnimations()[0]!
@@ -1618,8 +1615,6 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
         path: test.info().outputPath("qa-zh-idle.png"),
         animations: "disabled",
       })
-    }
-    if (captureReviewScreenshots) {
       await page
         .getByRole("group", { name: "当前测试 · 问答测试", exact: true })
         .screenshot({
@@ -2637,9 +2632,6 @@ test("the shared verification tools run an on-demand drawing test", async ({
         path: test.info().outputPath("verification-tools-full.png"),
         contentType: "image/png",
       })
-    }
-
-    if (captureReviewScreenshots) {
       await page.getByTestId("verification-tools-panel").screenshot({
         path: test.info().outputPath("verification-tools.png"),
       })
@@ -2683,8 +2675,6 @@ test("the shared verification tools run an on-demand drawing test", async ({
         path: test.info().outputPath("drawing-settings-expanded-zh-CN.png"),
         animations: "disabled",
       })
-    }
-    if (captureReviewScreenshots) {
       await chinesePage.getByRole("dialog").screenshot({
         path: test.info().outputPath("verification-dialog-zh-CN.png"),
         animations: "disabled",
@@ -2903,8 +2893,6 @@ test("an edited probe prompt persists and is used by the next run", async ({
         path: test.info().outputPath("conversation-detail.png"),
         animations: "disabled",
       })
-    }
-    if (captureReviewScreenshots) {
       await dialog.screenshot({
         path: test.info().outputPath("three-column-profile-result.png"),
         animations: "disabled",
@@ -3099,8 +3087,6 @@ test("account verification configuration aligns fields without empty grid cells"
       path: test.info().outputPath("account-config-desktop.png"),
       animations: "disabled",
     })
-  }
-  if (captureReviewScreenshots) {
     await page.locator('[data-slot="modal-panel"]').screenshot({
       path: test.info().outputPath("account-dialog-desktop.png"),
       animations: "disabled",

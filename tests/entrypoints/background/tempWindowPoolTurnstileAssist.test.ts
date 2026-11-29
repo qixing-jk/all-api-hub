@@ -13,6 +13,7 @@ import { createTempContextTurnstileAssist } from "~/services/browsingContext/tem
 import { TURNSTILE_ASSIST_PRESENTATIONS } from "~/services/checkin/turnstile/assistPresentation"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 const originalBrowser = (globalThis as any).browser
@@ -479,13 +480,10 @@ describe("tempWindowPool Turnstile assist turns", () => {
       reply,
     )
     // Stop at the response without draining the pool's delayed cleanup timer.
-    for (
-      let elapsed = 0;
-      elapsed < 10_000 && !reply.mock.calls.length;
-      elapsed += 50
-    ) {
-      await vi.advanceTimersByTimeAsync(50)
-    }
+    await advanceTempWindowTimersUntil(
+      () => reply.mock.calls.length > 0,
+      10_000,
+    )
     expect(reply).toHaveBeenCalled()
     await pending
     expect(reply).toHaveBeenCalledExactlyOnceWith(
@@ -532,13 +530,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     )
     // Advance discovery only until the content wait is registered. This test
     // still controls the verification timeout response below.
-    for (
-      let elapsed = 0;
-      elapsed < 10_000 && !contentWaits.size;
-      elapsed += 50
-    ) {
-      await vi.advanceTimersByTimeAsync(50)
-    }
+    await advanceTempWindowTimersUntil(() => contentWaits.size > 0, 10_000)
     expect(contentWaits.size).toBe(1)
     contentWaits.get(createdContexts[0]!.tabId)!.resolve({
       success: true,

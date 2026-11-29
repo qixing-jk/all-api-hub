@@ -11,6 +11,18 @@ Earlier results describe their recorded revisions and do not replace current
 checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
+Whole-branch Scout/finish review (2026-11-29):
+`artifacts/scout-finish/review.md` is the current reviewer entry point, with the
+complete 87-file inventory, six-dimension candidate ledger, preserved contracts
+and final validation. The cleanup shares browser-local day setup and bounded
+test-clock advances, types native-balance scenario phases and route mocks, and
+reuses scheduling/capture primitives without changing existing policies or test
+identities. Original focused unit cases pass 173/173 before and after; the fresh
+Chrome build and all 27 affected financial browser cases pass without retries.
+Published history, earlier rejected candidates and unresolved failures remain
+retained. Current-head remote checks and final publication details are recorded
+in the same local review entry after completion.
+
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
 with small, measured changes. Keep coverage, isolation, assertions, deadlines and
 retry policy. Existing agreed seams remain actual CI/runner CLI, public browser

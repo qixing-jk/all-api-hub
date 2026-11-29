@@ -18,6 +18,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 
 import {
   checkAimlapiRejectedCredential,
@@ -340,9 +341,7 @@ async function setupAuthenticationScenario({
 test.describe("authentication matrix", () => {
   // These credential combinations share no saved account or browser state.
   // Give each its own ordinary deadline and retry instead of one 180s budget.
-  test.describe.configure({
-    mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-  })
+  parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
   const expectBillingCredentials = (
     requests: Awaited<

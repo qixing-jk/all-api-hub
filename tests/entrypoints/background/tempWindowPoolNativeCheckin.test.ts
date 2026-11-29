@@ -10,6 +10,7 @@ import {
 } from "~/types/turnstile"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 const originalBrowser = (globalThis as any).browser
@@ -37,18 +38,6 @@ async function settleTempContextReadiness() {
   await vi.advanceTimersByTimeAsync(500)
   await Promise.resolve()
   await vi.advanceTimersByTimeAsync(500)
-}
-
-async function settleCheckinPageDiscovery(response: ReturnType<typeof vi.fn>) {
-  // Discovery can navigate repeatedly. Stop at the reply so the pool's idle
-  // cleanup timer remains pending, without polling the fake clock in real time.
-  for (
-    let elapsed = 0;
-    elapsed < 10_000 && response.mock.calls.length === 0;
-    elapsed += 50
-  ) {
-    await vi.advanceTimersByTimeAsync(50)
-  }
 }
 
 describe("tempWindowPool native check-in page action", () => {
@@ -492,7 +481,10 @@ describe("tempWindowPool native check-in page action", () => {
         },
         sendResponse,
       )
-      await settleCheckinPageDiscovery(sendResponse)
+      await advanceTempWindowTimersUntil(
+        () => sendResponse.mock.calls.length > 0,
+        10_000,
+      )
       expect(sendResponse).toHaveBeenCalled()
       await request
       expect(identities).toBe(2)
@@ -544,7 +536,10 @@ describe("tempWindowPool native check-in page action", () => {
       },
       sendResponse,
     )
-    await settleCheckinPageDiscovery(sendResponse)
+    await advanceTempWindowTimersUntil(
+      () => sendResponse.mock.calls.length > 0,
+      10_000,
+    )
     expect(sendResponse).toHaveBeenCalled()
     await request
     expect(sendResponse).toHaveBeenCalledWith(
@@ -587,7 +582,10 @@ describe("tempWindowPool native check-in page action", () => {
       },
       reply,
     )
-    await settleCheckinPageDiscovery(reply)
+    await advanceTempWindowTimersUntil(
+      () => reply.mock.calls.length > 0,
+      10_000,
+    )
     expect(reply).toHaveBeenCalled()
     await pending
     expect(reply).toHaveBeenCalledExactlyOnceWith(

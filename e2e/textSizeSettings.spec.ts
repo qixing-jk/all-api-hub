@@ -26,15 +26,14 @@ import {
   closeExtensionViews,
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { showVerificationSettings } from "~~/e2e/utils/verificationWorkspace"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 test.use({ actionTimeout: 10_000 })
 // Each viewport/host-root scenario owns its browser and preference storage.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 /** Fixed input heights must fit their line box; wrapping actions must fit all lines. */
 async function expectControlsToFit(scope: Locator) {

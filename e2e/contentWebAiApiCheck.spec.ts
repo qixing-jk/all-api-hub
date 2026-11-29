@@ -33,6 +33,7 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { expectTooltipUnobstructed } from "~~/e2e/utils/tooltipVisibility"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
 import {
@@ -53,9 +54,7 @@ const API_KEY = "sk-e2e-content-api-check-key"
 
 // Every case owns its browser context, storage and routes. Reused profiles must
 // remain sequential; ordinary CI can schedule these independent cases freely.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 test("web batch Stop remains clickable after credentials are cleared", async ({
   context,
@@ -2118,8 +2117,6 @@ test("keeps page verification actions visible while scrolling at desktop and nar
           (element) => element.scrollWidth - element.clientWidth,
         ),
       ).toBeLessThanOrEqual(1)
-    }
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
       await modal
         .getByRole("dialog", { name: "API Testing", exact: true })
         .screenshot({
@@ -3339,14 +3336,10 @@ for (const state of [
         .click()
       await expect(selector).toContainText("manual-unlisted-model")
       await selector.click()
-    }
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
       await modal.screenshot({
         path: test.info().outputPath(`${state}__expanded.png`),
         animations: "disabled",
       })
-    }
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
       await dropdown.screenshot({
         path: test.info().outputPath(`${state}__dropdown.png`),
         animations: "disabled",
@@ -3435,8 +3428,6 @@ test("runs webpage context and needle requests concurrently with independent can
         path: test.info().outputPath("needle-during-context.png"),
         animations: "disabled",
       })
-    }
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
       await modal.screenshot({
         path: test.info().outputPath("needle-workspace-during-context.png"),
         animations: "disabled",

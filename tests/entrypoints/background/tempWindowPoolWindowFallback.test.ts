@@ -30,6 +30,7 @@ import {
 } from "~/utils/browser/cookieHelper"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 vi.mock("~/services/browsingContext/tempPage/checkinFeedbackScan", () => ({
@@ -4551,13 +4552,10 @@ describe("tempWindowPool window fallback", () => {
     )
 
     // Preserve the response bound without waiting on the real clock.
-    for (
-      let elapsed = 0;
-      elapsed < 1_500 && !sendResponse.mock.calls.length;
-      elapsed += 50
-    ) {
-      await vi.advanceTimersByTimeAsync(50)
-    }
+    await advanceTempWindowTimersUntil(
+      () => sendResponse.mock.calls.length > 0,
+      1_500,
+    )
     expect(sendResponse).toHaveBeenCalledWith({
       success: true,
       data: expect.objectContaining({ siteType: "new-api" }),

@@ -22,6 +22,7 @@ import {
 } from "~/services/amounts/financialConstants"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { freezeBrowserLocalDay } from "~~/e2e/utils/browserLocalDay"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -44,16 +45,7 @@ test.beforeEach(async ({ page, context }) => {
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
-  // Keep seeded daily facts and the UI on the same browser-local day across midnight.
-  const window = await page.evaluate(() => {
-    const day = new Date()
-    return {
-      start: day.setHours(0, 0, 0, 0),
-      end: day.setHours(12, 0, 0, 0),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }
-  })
-  await page.clock.setFixedTime(window.end)
+  const window = await freezeBrowserLocalDay(page)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     currencyDisplay: "original",

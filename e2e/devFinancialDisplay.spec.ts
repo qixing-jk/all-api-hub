@@ -14,6 +14,7 @@ import {
 import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteBalances"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { nativeBalanceExpectations } from "~~/e2e/scenarios/nativeBalanceExpectations"
+import { freezeBrowserLocalDay } from "~~/e2e/utils/browserLocalDay"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -269,16 +270,7 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
-  // Keep seeded daily facts and the UI on the same browser-local day across midnight.
-  const window = await page.evaluate(() => {
-    const day = new Date()
-    return {
-      start: day.setHours(0, 0, 0, 0),
-      end: day.setHours(12, 0, 0, 0),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }
-  })
-  await page.clock.setFixedTime(window.end)
+  const window = await freezeBrowserLocalDay(page)
   const worker = await getServiceWorker(context)
   const now = window.end
   const samples = buildDevSiteFinancialScenarios(now)

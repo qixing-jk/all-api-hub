@@ -24,11 +24,10 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 
 // Each scenario owns its browser, stored history, routes and report paths.
-test.describe.configure({
-  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-})
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 // Feedback collection uses real extension storage and UI with controlled site responses.
 // Storage read faults verify collection recovery. No check-in command is triggered.
