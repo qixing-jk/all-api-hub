@@ -12,8 +12,10 @@ density-test candidates were rejected after controlled local measurements;
 the original source is restored. A later sidepanel scheduling candidate passes
 local screening, but its serial remote E2E run fails a density case and does
 not establish aggregate improvement. Independent remote audit confirms only
-the sidepanel file gain; retention awaits failure diagnosis and the branch
-decision. Do not treat this candidate as accepted.
+the sidepanel file gain. Failure diagnosis establishes a loading-state failure
+and retry budget exhaustion, but no root cause; a bounded diagnostic capture
+is being prepared before the branch decision. Do not treat this candidate as
+accepted.
 
 Continue the measured CI optimization after PR #1976 using three Orca workers.
 The existing acceptance boundaries are the actual CI/runner CLI, public browser
@@ -434,7 +436,7 @@ the previously disclosed command/count/log evidence limitation.
 
 Original failures, screenshots, retry trace, reports and timing inputs remain
 local under `artifacts/remote-sidepanel/`. Independent read-only density failure
-diagnosis writes to `artifacts/density-failure/` and remains incomplete. The
+diagnosis is complete at `artifacts/density-failure/`. The
 coordinator's interim checked facts are retained at
 [artifacts/coordinator-remote-result.md](artifacts/coordinator-remote-result.md).
 No timeout, assertion, inventory or retry policy has been weakened.
@@ -477,3 +479,43 @@ the local profile does not provide that justification. Retain original traces,
 source/build manifests, consumer inventory and exact commands locally at
 [artifacts/verification-tail/report.md](artifacts/verification-tail/report.md).
 No implementation or remote run was added for this investigation.
+
+## Density failure diagnosis and bounded next capture
+
+The independent [density diagnosis](artifacts/density-failure/report.md) finds
+no established storage race or radio defect. The original attempt successfully
+displayed the bookmark at default density. During the compact-density revisit,
+its screenshot shows the options loading spinner and no settled empty state.
+First-attempt trace, storage mutation history, pending-route markers and browser
+errors are absent, so the remaining readiness condition cannot be identified.
+
+The retry completes all twelve row checks, which take 70.266 seconds; twenty
+navigation/reload calls take another 42.887 seconds. The persisted Comfortable
+assertion completes at 180.117 seconds, and teardown begins at 180.147 seconds.
+Focus, ArrowLeft and the Default assertion then execute during teardown; this
+does not demonstrate an independently failing keyboard contract. Later Compact
+and Reset assertions are not reached. Neither deadline nor retry is changed.
+
+Both changed E2E files run in another job, with separate per-test profiles;
+there is no direct shared-context path to density. Among 111 matched passing
+non-density cases on shard 4, 104 are slower in the candidate, with median ratio
+1.222. Different CPU models and additional retry tracing confound attribution;
+the observed slowdown does not identify a product defect.
+
+The next authorized step is one diagnostic capture of the original boundary,
+with first-attempt tracing and bounded ID-only storage, navigation and pending
+state observations installed before seeding. Preserve original identities,
+assertions, viewports, navigation, deadlines, retries and four-worker shard
+scope. First validate a passing local smoke and a controlled negative check
+that demonstrates pre-teardown capture while preserving the failed assertion.
+Then run one complete hosted E2E invocation on a fresh experimental ref; a
+passing diagnostic is still inconclusive about the original failure. This is
+reliability investigation, not accepted throughput work.
+
+Temporary instrumentation is being prepared in the separate Orca child
+`G:/Development_Data/WorkSpaces/orca/all-api-hub/ci-density-capture`, based on
+`032f599cd1`; it must remain outside this retained performance branch. Parent
+owns review and remote dispatch; the child cannot push or open a PR. The
+preparation spec and all supporting reports remain local under
+`artifacts/density-capture/` and the child's corresponding artifact directory.
+The original performance baseline and failed run remain unchanged.
