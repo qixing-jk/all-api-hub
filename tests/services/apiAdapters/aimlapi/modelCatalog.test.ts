@@ -74,6 +74,34 @@ function mockCatalog(ids = ["moonshot/kimi-k3-1-pro"]) {
 }
 
 describe("AIMLAPI catalog pricing", () => {
+  it("retains models and known endpoints when upstream types match inherited properties", async () => {
+    const info = { name: "Fixture", developer: "Provider" }
+    server.use(
+      http.get("https://api.aimlapi.com/v1/models", () =>
+        HttpResponse.json({
+          data: [
+            { id: "provider/new-model", type: "toString", info },
+            { id: "provider/chat-model", type: endpointTypes.Chat, info },
+            { id: "provider/chat-model", type: "constructor", info },
+          ],
+        }),
+      ),
+    )
+
+    const result = await aimlApiProviderModelCatalog.fetchPricing({})
+
+    expect(isValidProviderModelCatalogPricing(result, SITE_TYPES.AIMLAPI)).toBe(
+      true,
+    )
+    expect(result.data).toMatchObject([
+      { model_name: "provider/new-model", supported_endpoint_types: [] },
+      {
+        model_name: "provider/chat-model",
+        supported_endpoint_types: ["openai"],
+      },
+    ])
+  })
+
   it.each([
     "normal",
     "reversed",

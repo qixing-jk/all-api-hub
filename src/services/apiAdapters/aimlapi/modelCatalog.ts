@@ -43,22 +43,22 @@ const AIMLAPI_PROVIDER_CATALOG_CACHE_TTL_MS = 10 * 60 * 1000
  * endpoint types. The deployment publishes its own route names, so this table
  * is the only place that translation happens.
  */
-const ENDPOINT_TYPES: Readonly<Record<string, string>> = {
-  [endpointTypes.Chat]: "openai",
-  [endpointTypes.Responses]: "openai-response",
-  [endpointTypes.ImageGeneration]: "openai",
-  [endpointTypes.ImageEditing]: "openai",
-  [endpointTypes.Embeddings]: "openai",
-  [endpointTypes.Messages]: "anthropic",
-  [endpointTypes.VideoGeneration]: "openai",
-  [endpointTypes.TextToSpeech]: "openai",
-  [endpointTypes.SpeechToText]: "openai",
-  [endpointTypes.AudioGeneration]: "openai",
-  [endpointTypes.Ocr]: "openai",
-}
+const ENDPOINT_TYPES: ReadonlyMap<string, string> = new Map([
+  [endpointTypes.Chat, "openai"],
+  [endpointTypes.Responses, "openai-response"],
+  [endpointTypes.ImageGeneration, "openai"],
+  [endpointTypes.ImageEditing, "openai"],
+  [endpointTypes.Embeddings, "openai"],
+  [endpointTypes.Messages, "anthropic"],
+  [endpointTypes.VideoGeneration, "openai"],
+  [endpointTypes.TextToSpeech, "openai"],
+  [endpointTypes.SpeechToText, "openai"],
+  [endpointTypes.AudioGeneration, "openai"],
+  [endpointTypes.Ocr, "openai"],
+])
 
 const endpointTypesFor = (type: string): string[] => {
-  const mapped = ENDPOINT_TYPES[type]
+  const mapped = ENDPOINT_TYPES.get(type)
   return mapped ? [mapped] : []
 }
 
