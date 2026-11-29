@@ -2842,3 +2842,145 @@ actual actions before changing scheduling. `managedSiteChannelsParity` still
 has three unconditional screenshots, but finishes 212.572s before this shard's
 last case; removing capture cost is not automatically a critical-path gain.
 Keep the final timeline evidence in `hosted-e2e/` for the next measured choice.
+
+## Sixteenth investigation: remaining action costs on the critical shard
+
+Starting head is `c73b16c583`, with tested implementation `a03df46b28`.
+Fetched main remains `f1f72bbf99` and is fully contained in this branch. Reuse
+the completed Test `46221920418` and E2E `46221924361` as iteration baselines;
+the original branch baseline remains fixed above. Evidence goes under
+`artifacts/sixteenth/`. Preserve unrelated scratch and the existing approved
+CLI, browser-fixture and original-test boundaries.
+
+The current critical shard is already 96.5% occupied according to case time,
+including waits, with a final single-worker tail of only 7.662s. Investigate
+actual actions in its two large already-parallel files: three density cases
+sum to 376.982s and thirteen token-recovery cases to 538.561s. Begin with
+trace-disabled public-step timing and the same complete existing flows. Do not
+assume the previous page-activation change applies: token recovery deliberately
+keeps a real site active for current-tab detection and native window handoff.
+
+Three agents investigate density actions, token-recovery actions and other CI
+setup/capture opportunities in parallel; heavy local experiments use one
+exclusive slot. Retain every original identity, assertion, native handoff,
+browser version, timeout and retry policy. Measure minimal candidates before
+keeping them, preserve failed experiments, and batch validated work before
+authorized experimental-branch publication and applicable complete CI checks.
+
+The parallel CI audit finds no additional workflow rewrite with a demonstrated
+payoff. In scheduled compatibility run `46203320363`, the eight duplicated
+performance artifacts total 1,623,151 bytes against 1,001,313,668 bytes of main
+reports (0.16%). Main uploads take 2-4s each; adding artifact exclusions would
+not remove those upload actions. Keep failure diagnostics and the eight daily
+versions. Docs Check `46206342835` takes 37s, including 14s checkout, but the
+pinned VuePress default theme enables the git plugin for actual updated-time
+and contributor metadata. A shallow clone is not behavior-equivalent. Quality
+`46206342961` takes 93s from job start to completion; 89s in the earlier report
+used a narrower step boundary. Extra jobs repeat setup without an established
+gain. Existing branch work already addresses the real-site browser install
+and Safari cache-writing opportunities observed on main. Detailed evidence is
+kept locally in `artifacts/sixteenth/ci-research/report.md`.
+
+Public-step profiling also rejects screenshot removal as the token-recovery
+optimization: eight screenshots total only 0.188s locally. Seven standard New
+API cases instead wait about 8.86s each for the real credential page. Investigate
+whether the extension worker can reach the synthetic deployment's route facts;
+page-only routing must not accidentally turn each recovery variant into an
+external-network timeout. Preserve the real delayed cue, credential privacy,
+popup handoff, user-window identity and automatic highlight removal.
+
+Density's original diagnostic spends 13.811-15.027s per case in twelve row
+visibility waits, versus only 0.442-0.674s in its 99 dimension evaluations.
+The retained candidate is a spec-scoped reduced-motion context setting, using
+the existing browser fixture. The dedicated `optionsPageMotion` suite keeps
+its explicit default-motion checks. Three complete before/after runs on the
+same validated build `e21b4980f8c8ca2140e3f510ea656ad12c561b1a1bd36bf41dc988132c19307a`
+give CLI medians 56.430s to 47.493s (-15.84%), and summed case work 81.274s to
+68.342s (-15.91%). All eighteen executions pass once with no launch retries,
+global errors, cleanup warnings or new profiles. All 24 matcher expressions
+remain identical. All nine before/after geometry comparisons retain identical
+font and width values; the maximum height difference is 0.0000305176px, within
+the existing rounding assertions. Chrome 114 passes the complete three-case
+file in 66.004s. Its opt-in 320px run passes in 47.314s, with all twelve declared
+PNG/metadata checkpoints accounted for and visually inspected. The unchanged
+`optionsPageMotion` file passes all eleven browser cases in 61.675s. These
+commands have no test/startup retries, global errors, cleanup warnings or new
+profiles; the final process audit finds no remaining E2E Chrome process. Keep
+the full measurement/geometry/capture evidence in `artifacts/sixteenth/density/`.
+The much slower hosted baseline remains a separate observation; hosted
+acceptance is pending at this checkpoint.
+
+Token recovery's original one-case public network/page diagnostic completes
+cleanly in 24.218s. It observes a native page initially reaching
+`chrome-error://chromewebdata/`, followed by distinct temporary and user pages
+at the credential URL. Its credential-page wait is 4.863s, versus about 8.86s
+in the original full-file diagnostic, so a fixed four-second network budget
+alone does not establish the whole delay. The candidate extends the existing
+per-case loopback server to serve both profile and security deployments to
+native tabs and the extension worker. The actual route bundle, delayed cue,
+native handoff and all 62 original matcher expressions stay intact. The first
+diagnostic command mistakenly anchored Playwright's full grep title to the
+test title alone and selected no tests; retain that discovery-only failure
+separately from the corrected successful browser diagnostic.
+
+The original `newApiAccountRecoveryUserFlow` file owns the dedicated same-URL
+wrong-window, delayed-activation and slow-candidate checks. Three of its four
+account flows also assert two credential-page requests (rendered inspection
+plus user tab), while automatic success asserts zero. Run that file unchanged
+to retain explicit fallback coverage. The token file's thirteenth case checks
+read-only rendered states and zero writes, not window identity. Moving seven
+security fixtures from synthetic HTTPS origins to HTTP loopback does not
+establish TLS coverage; preserve the Secure/HttpOnly/SameSite cookie contract
+and the real cookie-header requirement, and verify all original cases in
+Chrome 114 as well as bundled Chromium.
+
+The token candidate's three complete same-build Playwright durations are
+118.085/119.163/120.626s, versus 137.861/130.461/127.211s originally: median
+130.461s to 119.163s (-8.66%). Median summed browser work falls from 252.305s
+to 228.870s (-9.29%). Every original case passes once in all six commands,
+with unchanged hashes within each run, no skips, retries, global errors or
+new profiles. The candidate's first public-step diagnostic reduces the seven
+standard security-page waits from about 8.86s each to six at 1.853-1.857s and
+one at 2.854s. All nine recovery waits total 64.250s before and 16.192s after.
+The whole-file improvement is smaller than this focused wait reduction;
+retain measured totals rather than treating the 48.058s step difference as
+whole-suite savings. Compatibility, related fallback and capture checks are
+pending at this checkpoint.
+
+The first candidate Chrome 114 gate is **not clean**: eleven browser cases pass,
+but the server-failure and empty-HTTP-504 cases report context teardown exceeding
+their unchanged 90.970s and 90.929s budgets. The complete command exits 1 after
+227.197s (Playwright 226.673s). Each failed case retains a temporary profile with two Chrome child
+processes after the parent exits. Reports contain only teardown errors and no
+body assertion errors, but lack public-step detail, so body completion remains
+an inference. Stop acceptance and preserve the original JSON, screenshots,
+logs and process ownership. A single original-file Chrome 114 diagnostic
+control with public-step/process logging will distinguish candidate-specific
+behavior from an existing old-browser shutdown issue. Do not raise timeouts,
+ignore teardown failures or treat a successful rerun as a fix.
+
+The original-file Chrome 114 control passes all thirteen browser cases plus
+build in 131.335s (Playwright 130.837s). Every context closes in 132-572ms;
+the two corresponding scenarios close in 489ms and 527ms. No new profiles or
+test Chrome processes remain. This control does not reproduce the candidate
+failure and cannot establish that the candidate is unrelated. The only next
+runtime experiment is the unchanged candidate under the same public-step and
+browser-process diagnostic logging. No speculative cleanup or timeout change
+is added. A static Playwright review identifies waiting for process/stdio
+closure with orphaned extension renderers as a plausible shutdown mechanism,
+but the original failed run has insufficient logging to prove that mechanism.
+
+The unchanged candidate's diagnostic control also passes thirteen cases plus
+build in 124.937s (Playwright 124.442s). Context closure is 147-573ms, including
+495ms and 527ms for the two prior failures. It does not reproduce or explain
+those failures. **Do not retain the token fixture change in round sixteen.**
+Restore the original spec, preserving its candidate, measurements, failure
+screenshots, process logs and the two inactive failure profiles for a future
+diagnosis. The planned related-identity and opt-in capture gates were not run
+after this failure and remain unverified for the rejected candidate. Local
+bundled-Chromium gains and a later passing Chrome 114 diagnostic are not clean
+compatibility acceptance. This is a bounded cost/benefit decision: the only
+retained implementation is density's three-line setting with completed local,
+minimum-browser, motion and screenshot checks. Full hosted E2E is next; the
+previous complete Test run remains applicable because no product/unit source
+or unit infrastructure changes in this round.

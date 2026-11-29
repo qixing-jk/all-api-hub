@@ -31,6 +31,9 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
 
+// Measure settled density geometry; optionsPageMotion covers animated navigation.
+test.use({ contextOptions: { reducedMotion: "reduce" } })
+
 const dimensions = (locator: Locator) =>
   locator.evaluate((el) => {
     const style = getComputedStyle(el)
