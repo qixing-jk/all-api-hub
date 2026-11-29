@@ -165,3 +165,31 @@ dispatch input: collect and compare its frozen profiles and actual memberships
 before attributing any whole-run difference. Cache/runners remain uncontrolled
 unless their recorded evidence establishes otherwise. Candidate remote results
 and subsequent critical-path experiments are pending.
+
+The first remote comparison is running at candidate `28bfaed874` and baseline
+`96c7f0759a`: Test baseline/candidate runs `46264284307`/`46264286964`, E2E
+baseline/candidate runs `46264289682`/`46264292308`. Both branches were pushed
+with normal pre-push compile/Knip checks. Three fresh workers own the two remote
+audits and the next E2E critical-path candidate. Fresh actual CLI inventories
+for unit files and all five browser groups are frozen to the tested head in
+`artifacts/remote-inventory/`, before any next-candidate source edits.
+
+## Merge CPU attribution
+
+The coordinator executed the previously proposed official-merge CPU profile
+against the same six preserved blobs, holding the shared benchmark mutex.
+Node 24.22.2 / Vitest 5.1.0 completed in 30.984s with every coverage, LCOV and
+timestamp-normalized JUnit hash equal to the prior replay. Profiling overhead
+means this sample is attribution evidence, not a before/after benchmark.
+
+Sampled self time attributes 12.376s to Vitest's bundled flatted parser module,
+including 10.246s in its parse function and 1.966s boxing string values. GC uses
+2.860s; Istanbul coverage merging uses 2.125s. The inspected installed
+`readBlobs` implementation calls its bundled parser directly. The project's
+existing faster decoder already serves its completeness/duration utility;
+it does not replace the official merge's private parser. Avoid another heap
+setting, dependency patch or custom loader without a supported integration
+and measured net benefit. E2E remains the observed full-CI critical path.
+Detailed profile, command, raw outputs and reproducible analysis remain at
+`artifacts/merge-profile/analysis.json`, with the driver at
+`artifacts/profile-merge.ps1`. No dependency or runtime code was modified.
