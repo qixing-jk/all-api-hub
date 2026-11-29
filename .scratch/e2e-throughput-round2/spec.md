@@ -1718,3 +1718,148 @@ Compile, Knip, targeted checks and commit/push hooks pass. The old Chrome 148
 native-identity cause remains unresolved; no new claim closes it. Preserve the
 raw local evidence and unrelated scratch. Final changes and this maintained
 report are published on the authorized experimental branch, without a new PR.
+
+## Eleventh investigation: bounded query waits and remaining serial files
+
+Start at `8993316406`; normal merge `4c6988ebcb` incorporates main
+`f1f72bbf99` before measurements. The two upstream commits reorganize feature
+translation namespaces and update the live-browser cleanup instructions. Their
+250 changed files include two E2E copy-key migrations, but no shared CI runner,
+browser fixture, dependency or workflow change. The merge is clean. A fresh
+`pnpm build:e2e` completes in 11.1s; all new browser comparisons use this same
+merged build. The fixed original branch baseline remains at the top of this
+report; this is a separate iteration baseline.
+
+Three agents independently review original unit waits, recent E2E case/step
+timings, and same-inventory 114/stable compatibility evidence. Retain research
+under `artifacts/eleventh/{unit-research,e2e-research,ci-research}/`. Heavy timing
+experiments run sequentially on this machine so concurrent browser/build work
+does not bias the original/candidate comparison. No extra browsers, workers,
+shards, retry allowances or timeout increases are selected.
+
+### Selected experiments and acceptance boundaries
+
+| Original surface | Intended execution change | Required preserved behavior and evidence |
+| --- | --- | --- |
+| PM-API provider, 36 unit cases | Advance existing bounded fake timers instead of waiting in real time | Same original assertions; real MSW request/reply ordering; one native click; unconfirmed/manual results; cross-day and failed confirmation evidence; three matched runs and timer cleanup audit. |
+| Model-data hook, 72 unit cases | Remove default retry delay only in the test QueryClient | Preserve actual retry/fallback counts and production policy; unchanged hook assertions; three matched runs with representative retry sequence audit. |
+| Model-list common flows, 14 E2E cases | Schedule independent cases using the existing parallel helper | Per-case browser/state/route isolation, pricing and identity assertions, 80-account list geometry, original screenshots; before/after at two workers and Chrome 114 acceptance. |
+| Needle flows, eight E2E cases | Schedule independent cases using the existing parallel helper | Per-case dynamic-port servers, cross-page ownership, cancellation/disconnect, selected retry scope, history and finally cleanup; original screenshots; before/after and Chrome 114 acceptance. |
+
+These refactor the original tests at the already authorized boundaries; they do
+not change production deadlines or request semantics. Original identities and
+behavior assertions remain the oracle. A failing or non-beneficial experiment
+is retained as evidence and restored, rather than accepted through new retries.
+
+### Other measured costs do not yet justify a shared-harness change
+
+Previous compatibility run `46198561643` executes identical 350-case inventories
+on 114 and stable but on independent hosted machines. Stable is slower in 315
+of 347 passed cases, median ratio 1.195. Worker API probes account for 268.291s
+versus 459.178s across 331 fresh contexts. Stable's first probe has median
+1.364s; its later cached probes take about 3ms. On 114 the first probe often
+returns before APIs are attached, with a later probe covering startup. This
+does not establish redundant expensive cache validation or a safe probe to
+remove. Worker replacement/permission recovery and the bounded startup deadline
+remain protected. The current build's background bundle is 5.20MB; this alone
+does not establish why startup differs or justify delaying application startup.
+
+The same reports contain 94 non-Options root sleeps, totaling 28.3s per browser.
+Replacing them requires a valid popup/sidepanel readiness contract and broader
+fixture acceptance. That remains a candidate, not an implemented optimization.
+The latest main Quality run `46200950288` spends 29s in setup, 26s type-checking,
+13s linting, 6s in Knip and 20s across i18n checks; no cache defect is demonstrated.
+The Xingya screenshot-obstruction wait is smaller and left for a separate
+measurement. Native-focus AgentRouter cases and module-isolation-heavy suites
+are less attractive parallelization candidates than the two isolated files.
+
+### Completed original-unit comparisons
+
+Baseline `4c6988ebcb`, Node 24.22.2, pnpm 12.6.0, Vitest 5.1.0, Windows,
+one worker and no coverage. Each original file runs three times before and three
+times after, with no other local browser/build benchmark competing. All samples
+pass all original identities: 36 PM-API cases and 72 model-data hook cases, zero
+failures/skips. The original 62 and 287 assertion matchers, arguments and negation/
+async modifiers remain unchanged. This is a local original-file comparison,
+not a whole-workflow speedup.
+
+| Median of three samples | File before / after | Full CLI before / after |
+| --- | --- | --- |
+| PM-API provider | 11.094s / 0.082s | 13.778s / 2.667s |
+| Model-data hook | 29.469s / 6.438s | 31.835s / 8.750s |
+
+PM-API's three final-failure cases previously mocked only Date, leaving their
+one-second polling wait real. They now advance the actual bounded timers before
+awaiting the unchanged outcome. The unconfirmed native click similarly drains
+the existing eight-second confirmation window. Temporary diagnostics execute
+both complete original/candidate files with real MSW request/response events:
+request failure, identity mismatch and cross-day final evidence preserve their
+GET/POST order; no earlier unchecked status is reused after the final failure,
+and no native click is replayed. Fake timers have no pending work before cleanup,
+and real timers are restored after all cases.
+
+The unconfirmed-click diagnostic has an explicit timing difference: real HTTP
+processing makes the old polling wakeup exceed the eight-second deadline, while
+the zero-latency fake clock also executes the read at exactly eight seconds,
+allowed by the unchanged inclusive `<= deadline` loop. This adds one boundary
+GET, preserves the original failed/manual result and one-click assertion, and
+does not introduce simulated network delay to force identical counts. The
+three final-failure cases now advance through the real timer duration rather
+than keeping Date fixed during a real sleep; final evidence assertions remain.
+
+Model-data tests now set the QueryClient's retry delay to zero by default without
+altering its retries or the hook's production retry policy. The first blanket
+zero-delay experiment failed two of 72 original cases: they explicitly observe
+the first attempt before a retry. Those two tests retain the original 1000ms
+delay through the local wrapper parameter. All original assertions stay intact;
+the failing candidate is retained in `unit-model-data/experiment.*`. A temporary
+QueryCache diagnostic records the same 29 actual retries before/after, with
+identical per-test query hashes, order and failure counts.
+
+Diagnostics are removed from final sources. ESLint, Prettier and diff checks
+pass. Retain reports, three baseline/final samples, original files, final diffs,
+network/retry diagnostics and environment metadata under
+`artifacts/eleventh/unit-pmapi/` and `unit-model-data/`. The raw comparison scripts
+remain local under `unit-research/`; they are review evidence rather than new
+CI infrastructure.
+
+### Model-list scheduling retained; Needle parallel experiment rejected
+
+Both experiments use the same freshly built `4c6988ebcb` extension, the default
+Chromium, two workers, zero retries and trace off. No other local heavy benchmark
+runs concurrently. Each file is measured once in its original form and once
+with only the existing `parallelizeShardableSpec()` import/call. The identities,
+assertions, screenshots and cleanup are byte-for-byte identical after removing
+those two added statements. Do not use these single samples as CPU-efficiency
+or whole-CI claims.
+
+| File | Original / parallel wall | Original / parallel summed case work | Decision |
+| --- | --- | --- | --- |
+| Model-list common flows, 14 cases | 71.016s / 38.558s | 67.398s / 71.537s | Retain: all first-pass, wall -45.7%, summed work +6.1%. |
+| Needle, eight cases | 46.384s / 27.862s | 44.346s / 49.414s | Reject: default browser passes but Chrome 114 cleanup fails below. |
+
+The combined Chrome 114 run, both files in parallel, passes 21/22 cases. Needle's
+`row, Non-streaming` case fails with `Tearing down "context" exceeded the test
+timeout of 61130ms` (reported duration 69076ms). Its final three review images
+exist and the error names context teardown; no test or startup retry occurs.
+The report was trace-off and cannot establish whether context close or profile
+removal stalls. Request/server-cleanup causality is not proved. Increasing the
+budget or accepting a retry would conceal this risk, so the Needle file is
+restored exactly to its original source.
+
+The final combined Chrome 114 run keeps model-list parallel and Needle original,
+with two workers, retries zero and trace on: all 22 cases pass. This verifies
+the retained combination; it does not prove the rejected teardown issue fixed.
+The model-list fourteen cases also pass in the earlier failed combined run.
+Cross-review confirms isolated case browsers, mutable routes/storage and test
+output paths, including the two 80-account list cases. No task-owned Chrome 114
+process, `all-api-hub-e2e` browser command line or newly created test profile
+remains after final acceptance; no broad process kill or cleanup was needed.
+
+ESLint, Prettier and diff checks pass. Keep `artifacts/eleventh/e2e-measurements/`
+with original sources, build metadata, before/after reports, the rejected
+`chrome114.*` reports and screenshots, and the accepted
+`chrome114-needle-restored.*` report/traces. The initial unquoted PowerShell
+reporter argument failed before executing tests and is retained separately as a
+CLI invocation error, not a baseline measurement. No timeout/retry or browser
+matrix settings are changed. Final shared-CI acceptance remains pending.
