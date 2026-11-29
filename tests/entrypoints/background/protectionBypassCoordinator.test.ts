@@ -384,6 +384,47 @@ describe("ProtectionBypassCoordinator", () => {
     ).resolves.toEqual({ success: true })
   })
 
+  it("retains the caller's local admission guard through native task authorization", async () => {
+    const beforeNativePageAction = vi.fn(
+      async () => "account_unavailable" as const,
+    )
+    const coordinator = createProtectionBypassCoordinator({
+      readPolicy: async () => allowedPolicy,
+      resolveCapability: async () => ({ kind: "available", adapter: "tab" }),
+      validateTaskResource: async () => true,
+      recordDecision: async () => {},
+      executeAuthorizedTask: async (
+        _task,
+        _source,
+        authorize,
+        respond,
+        _report,
+        hooks,
+      ) => {
+        expect(await authorize()).toMatchObject({ kind: "allowed" })
+        respond({
+          success: false,
+          reason: await hooks?.beforeNativePageAction?.(),
+        })
+      },
+    })
+    await expect(
+      coordinator.execute(
+        {
+          execution: userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+          ),
+          task: {
+            kind: TEMP_CONTEXT_TASK_KINDS.NativePageAction,
+            params: taskParams,
+          },
+        },
+        { beforeNativePageAction },
+      ),
+    ).resolves.toEqual({ success: false, reason: "account_unavailable" })
+    expect(beforeNativePageAction).toHaveBeenCalledOnce()
+  })
+
   it("uses execution.surface as the presentation source", async () => {
     const execution = userCommandExecution(
       PROTECTION_BYPASS_USER_COMMANDS.RefreshAccount,

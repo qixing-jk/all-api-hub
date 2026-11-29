@@ -33,6 +33,27 @@ vi.mock("~/services/apiAdapters/registry", () => ({
 }))
 
 describe("siteRouteResolver", () => {
+  it("opens Loxo's native check-in recovery page and honors an account override", async () => {
+    const target = { baseUrl: "https://loxo.cc", siteType: SITE_TYPES.SUB2API }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://loxo.cc/check-in",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://loxo.cc/check-in")
+    await expect(
+      resolveAccountSiteRouteUrl(
+        { ...target, checkIn: { nativePagePath: "/custom-check-in" } },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).resolves.toBe("https://loxo.cc/custom-check-in")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://another-sub2api.example" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+  })
   it("uses a registered deployment's check-in page before probing its theme", async () => {
     const target = {
       baseUrl: "https://ai.facai.cloudns.org/",

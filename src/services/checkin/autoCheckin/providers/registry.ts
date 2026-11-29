@@ -10,6 +10,7 @@ import {
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
+import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
@@ -45,6 +46,7 @@ import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
   linxiStatusRoute,
 } from "~/services/apiService/sub2api/checkin/linxiCheckInProtocol"
+import { createLoxoCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import {
   createNexaVlinksCheckInStatusEndpoint,
   resolveNexaVlinksCheckInTimezone,
@@ -139,6 +141,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "bizDecipher"
   | "aiRouter"
   | "daigua"
+  | "loxo"
   | "sidrune"
   | "nexavlinks"
   | "xingya"
@@ -190,6 +193,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
@@ -682,6 +686,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       {
         path: createDaiguaCheckInStatusEndpoint(resolveDaiguaCheckInTimezone()),
       },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.loxo" },
+    discoveryOrigins: [LOXO_ORIGIN],
+    id: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Loxo",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createLoxoCheckInStatusEndpoint() },
     ],
     legacy: false,
     newAccountCompatibility: false,

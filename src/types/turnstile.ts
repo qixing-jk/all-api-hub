@@ -84,6 +84,7 @@ export const CHECKIN_PAGE_ACTION_REASONS = {
   NoTarget: "noTarget",
   Throttled: "throttled",
   UnexpectedError: "unexpectedError",
+  VerificationRequired: "verificationRequired",
 } as const
 
 export type CheckinPageActionTriggerReason =
@@ -117,6 +118,9 @@ export const PAGE_VERIFICATION_PROVIDERS = {
   Interactive: "interactive",
 } as const
 
+export type PageVerificationProvider =
+  (typeof PAGE_VERIFICATION_PROVIDERS)[keyof typeof PAGE_VERIFICATION_PROVIDERS]
+
 /** Evidence from observing a native page action, without exporting captcha tokens. */
 export type PageVerificationResult =
   | { status: typeof PAGE_VERIFICATION_STATUSES.NotPresent }
@@ -124,7 +128,7 @@ export type PageVerificationResult =
       status:
         | typeof PAGE_VERIFICATION_STATUSES.Completed
         | typeof PAGE_VERIFICATION_STATUSES.Required
-      provider: (typeof PAGE_VERIFICATION_PROVIDERS)[keyof typeof PAGE_VERIFICATION_PROVIDERS]
+      provider: PageVerificationProvider
     }
 
 /**

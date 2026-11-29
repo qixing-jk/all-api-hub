@@ -122,6 +122,7 @@ import {
   KRILL_HOSTNAMES,
   KRILL_WEB_ORIGIN,
   LAOZHANG_HOSTNAMES,
+  LOXO_ORIGIN,
   MODELFLARE_HOSTNAME,
   MODELFLARE_USER_ID_HEADER_NAME,
   NANOGPT_DISPLAY_NAME,
@@ -1046,6 +1047,9 @@ const ACCOUNT_SITE_DEFINITIONS = [
     scopes: ACCOUNT_AND_MANAGED_SCOPES,
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Sub2Api,
     legacyAccountTokenScope: "account",
+    checkInPathsByOrigin: {
+      [LOXO_ORIGIN]: "/check-in",
+    },
     accountLogin: {
       passwordIdentity: ACCOUNT_PASSWORD_IDENTITIES.Email,
       supportsCredentialRecovery: true,

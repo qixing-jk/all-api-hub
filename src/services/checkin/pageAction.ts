@@ -272,12 +272,27 @@ function isActionable(target: HTMLElement): boolean {
   )
 }
 
-/** Inspection and execution use the same unique active target, including explicit selectors. */
-function resolveCheckinPageActionTarget(
+export const CHECKIN_ACTION_TARGET_READINESS = {
+  Verification: "verification",
+  Actionable: "actionable",
+} as const
+
+type ActionTargetReadiness =
+  (typeof CHECKIN_ACTION_TARGET_READINESS)[keyof typeof CHECKIN_ACTION_TARGET_READINESS]
+
+/** Prefer the target a click would use. Verification can also wait beside a lone disabled target. */
+export function resolveCheckinPageActionTarget(
   trigger: TurnstilePreTrigger,
+  readiness: ActionTargetReadiness = CHECKIN_ACTION_TARGET_READINESS.Actionable,
 ): HTMLElement | null {
-  const targets = resolveCheckinPageActionTargets(trigger).filter(isActionable)
-  return targets.length === 1 ? targets[0]! : null
+  const visible = resolveCheckinPageActionTargets(trigger)
+  const actionable = visible.filter(isActionable)
+  if (actionable.length === 1) return actionable[0]!
+  return readiness === CHECKIN_ACTION_TARGET_READINESS.Verification &&
+    actionable.length === 0 &&
+    visible.length === 1
+    ? visible[0]!
+    : null
 }
 
 /** Read the current action and alternative page links without consuming a click. */
@@ -325,6 +340,7 @@ export async function waitForCheckinPageActionTarget(
     TurnstilePreTrigger,
     { kind: typeof TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector }
   >,
+  readiness: ActionTargetReadiness = CHECKIN_ACTION_TARGET_READINESS.Actionable,
 ): Promise<void> {
   const requested = trigger.targetWaitMs
   const timeout =
@@ -332,7 +348,10 @@ export async function waitForCheckinPageActionTarget(
       ? Math.min(CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS, Math.max(0, requested))
       : 0
   const deadline = Date.now() + timeout
-  while (!resolveCheckinPageActionTarget(trigger) && Date.now() < deadline) {
+  while (
+    !resolveCheckinPageActionTarget(trigger, readiness) &&
+    Date.now() < deadline
+  ) {
     await new Promise((resolve) =>
       setTimeout(
         resolve,

@@ -128,6 +128,7 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
 }
 
 export const TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS = {
+  AccountUnavailable: "account_unavailable",
   Clicked: "clicked",
   IdentityMissing: "identity_missing",
   IdentityMismatch: "identity_mismatch",
@@ -135,6 +136,7 @@ export const TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS = {
   TargetNotFound: "target_not_found",
   Throttled: "throttled",
   TriggerFailed: "trigger_failed",
+  VerificationContinuationDisabled: "verification_continuation_disabled",
 } as const
 
 export type TempWindowCheckinPageActionReason =
@@ -142,11 +144,14 @@ export type TempWindowCheckinPageActionReason =
 
 export interface TempWindowPageAccountIdentity {
   userId: string
-  user: unknown
+  /** Final in-page identity rejections carry only the user ID. */
+  user?: unknown
   siteTypeHint?: AccountSiteType
 }
 
 export interface TempWindowCheckinPageActionParams {
+  /** Wait for an inline challenge before the one native claim click. */
+  waitForVerificationBeforeClick?: boolean
   discoverCheckInPage?: boolean
   /** Previously verified same-origin path; inspect it again before any action. */
   learnedPagePath?: string
@@ -190,6 +195,8 @@ export interface TempWindowCheckinPageAction {
   pageUrl?: string
   success: boolean
   reason: TempWindowCheckinPageActionReason
+  /** The final action was sent, but its reply did not establish whether it clicked. */
+  clickUnconfirmed?: true
   identity?: TempWindowPageAccountIdentity | null
   expectedUserId?: string
   trigger?: CheckinPageActionTriggerResult

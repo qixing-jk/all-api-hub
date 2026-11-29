@@ -12,6 +12,7 @@ import {
   type RemoteFetchLifecycleAssessment,
 } from "~/services/apiTransport/remoteLifecycle"
 import { extractDataFromApiResponseBody } from "~/services/apiTransport/response"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import {
   COOKIE_INTERCEPTOR_PERMISSIONS,
   hasCookieInterceptorPermissions,
@@ -102,6 +103,7 @@ export async function executeProtectionBypassTask<
   TTask extends TempContextTask,
 >(
   request: ProtectionBypassExecuteRequest<TTask>,
+  localHooks?: TempContextTaskLocalHooks,
 ): Promise<TempContextTaskResult<TTask>> {
   // WXT replaces ENTRYPOINT per bundle, so pages never inline the background
   // coordinator through this dynamic import. Unbundled callers retain detection.
@@ -112,8 +114,12 @@ export async function executeProtectionBypassTask<
   ) {
     const { protectionBypassCoordinator } =
       await import("~/entrypoints/background/protectionBypassCoordinator")
-    return await protectionBypassCoordinator.execute(request)
+    return localHooks
+      ? await protectionBypassCoordinator.execute(request, localHooks)
+      : await protectionBypassCoordinator.execute(request)
   }
+  if (localHooks?.beforeNativePageAction)
+    throw new Error("Native mutation guards require background execution")
   return await sendRuntimeMessage({
     action: RuntimeActionIds.ProtectionBypassExecuteTask,
     ...request,
@@ -311,19 +317,23 @@ export async function tempWindowTurnstileFetch(
  */
 export async function tempWindowTriggerCheckinPageAction(
   params: TempWindowCheckinPageActionParams,
+  localHooks?: TempContextTaskLocalHooks,
 ): Promise<TempWindowCheckinPageAction> {
   const {
     protectionBypassExecution: execution,
     tempWindowRequestSource: _ignoredSource,
     ...taskParams
   } = params
-  return await executeProtectionBypassTask({
-    execution,
-    task: {
-      kind: TEMP_CONTEXT_TASK_KINDS.NativePageAction,
-      params: taskParams,
+  return await executeProtectionBypassTask(
+    {
+      execution,
+      task: {
+        kind: TEMP_CONTEXT_TASK_KINDS.NativePageAction,
+        params: taskParams,
+      },
     },
-  })
+    localHooks,
+  )
 }
 
 /**

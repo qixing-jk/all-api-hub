@@ -152,6 +152,7 @@ export function handlePasswordUi(
         return { kind: PASSWORD_UI_KINDS.Manual }
       fields = findPasswordLoginForm()
       if (!fields) return { kind: PASSWORD_UI_KINDS.Manual }
+      const { form } = fields
       fillPasswordInput(fields.identity, credentials.username)
       fillPasswordInput(fields.password, credentials.password)
       const markSubmitted = () =>
@@ -167,6 +168,7 @@ export function handlePasswordUi(
       try {
         verification = await waitForPageVerification({
           requestId,
+          resolveScope: () => form,
           requestAssist: async () => {
             const response = await sendRuntimeMessage({
               action: RuntimeActionIds.TurnstileRequestUserAssist,

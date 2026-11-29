@@ -76,6 +76,8 @@ export const LAOZHANG_HOSTNAMES = [
 
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
 
+export const LOXO_ORIGIN = "https://loxo.cc"
+
 export const MODELFLARE_HOSTNAME = "modelflare.dev"
 
 /**
