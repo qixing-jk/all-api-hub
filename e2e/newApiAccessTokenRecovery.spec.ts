@@ -253,10 +253,14 @@ test("slow account detection shows inline troubleshooting while pending", async 
     await page.setViewportSize({ width: 1249, height: 900 })
     await expect(fullGrantLabel).toBeVisible()
     await expect(shortGrantLabel).toBeHidden()
-    await cookieNotice.screenshot({
-      path: testInfo.outputPath("cookie-notice.png"),
-      animations: "disabled",
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      // Old Chrome needs the background popup foregrounded for screenshot stability.
+      await page.bringToFront()
+      await cookieNotice.screenshot({
+        path: testInfo.outputPath("cookie-notice.png"),
+        animations: "disabled",
+      })
+    }
     const alignment = await cookieNotice.evaluate((element) => {
       const copy = element.querySelector("p")!
       const firstLine = copy.querySelector("span")!

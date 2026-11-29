@@ -11,61 +11,81 @@ const workflows = [
   "permission-warnings.yml",
 ]
 
-it.each([
+for (const { suite, file, stepName } of [
   {
-    outcome: "failed",
-    failed: true,
-    screenshots: false,
-    cancelled: false,
-    upload: true,
+    suite: "smoke",
+    file: "e2e-smoke.yml",
+    stepName: "Upload Playwright artifacts (failure)",
   },
   {
-    outcome: "retry passed",
-    failed: false,
-    screenshots: true,
-    cancelled: false,
-    upload: true,
+    suite: "real-site",
+    file: "e2e-real-site.yml",
+    stepName: "Upload failure screenshots",
   },
-  {
-    outcome: "passed cleanly",
-    failed: false,
-    screenshots: false,
-    cancelled: false,
-    upload: false,
-  },
-  {
-    outcome: "cancelled",
-    failed: false,
-    screenshots: true,
-    cancelled: true,
-    upload: false,
-  },
-])(
-  "preserves smoke failure artifacts when the run $outcome",
-  ({ failed, screenshots, cancelled, upload }) => {
-    const workflow = readFileSync(".github/workflows/e2e-smoke.yml", "utf8")
-    const step = workflow
-      .split("      - name: Upload Playwright artifacts (failure)")[1]
-      ?.split("      - name:")[0]
-    const guard = step
-      ?.match(/^ {8}if: (.+)$/m)?.[1]
-      ?.trim()
-      .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
-    expect(guard).toBeDefined()
-    expect(
-      runInNewContext(guard ?? "false", {
-        failure: () => failed,
-        cancelled: () => cancelled,
-        hashFiles: (pattern: string) =>
-          pattern === "test-results/**/test-failed-*.png" && screenshots
-            ? "failure-screenshot-hash"
-            : "",
-      }),
-    ).toBe(upload)
-  },
-)
+]) {
+  it.each([
+    {
+      outcome: "failed",
+      failed: true,
+      screenshots: false,
+      cancelled: false,
+      upload: true,
+    },
+    {
+      outcome: "retry passed",
+      failed: false,
+      screenshots: true,
+      cancelled: false,
+      upload: true,
+    },
+    {
+      outcome: "passed cleanly",
+      failed: false,
+      screenshots: false,
+      cancelled: false,
+      upload: false,
+    },
+    {
+      outcome: "cancelled",
+      failed: false,
+      screenshots: true,
+      cancelled: true,
+      upload: false,
+    },
+    {
+      outcome: "cancelled after a failure",
+      failed: true,
+      screenshots: true,
+      cancelled: true,
+      upload: false,
+    },
+  ])(
+    `preserves ${suite} failure artifacts when the run $outcome`,
+    ({ failed, screenshots, cancelled, upload }) => {
+      const workflow = readFileSync(`.github/workflows/${file}`, "utf8")
+      const step = workflow
+        .split(`      - name: ${stepName}`)[1]
+        ?.split("      - name:")[0]
+      const guard = step
+        ?.match(/^ {8}if: (.+)$/m)?.[1]
+        ?.trim()
+        .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+      expect(guard).toBeDefined()
+      expect(
+        runInNewContext(guard ?? "false", {
+          failure: () => failed,
+          cancelled: () => cancelled,
+          hashFiles: (pattern: string) =>
+            pattern === "test-results/**/test-failed-*.png" && screenshots
+              ? "failure-screenshot-hash"
+              : "",
+        }),
+      ).toBe(upload)
+    },
+  )
+}
 
-it("runs smoke performance cases once in isolation, including after functional failures", () => {
+it("runs smoke performance cases after the short permission suite, including after functional failures", () => {
   const workflow = readFileSync(".github/workflows/e2e-smoke.yml", "utf8")
   const functional = workflow
     .split("      - name: Run E2E smoke")[1]
@@ -89,17 +109,32 @@ it("runs smoke performance cases once in isolation, including after functional f
   // An explicit status function also schedules this step after a failed test step.
   expect(guard).toContain("!cancelled()")
   for (const e2e_type of ["default", "dnr-required", "bookmarks-required"]) {
-    for (let shard = 1; shard <= 6; shard++) {
+    for (let shard = 1; shard <= 8; shard++) {
       for (const cancelled of [false, true]) {
         expect(
           runInNewContext(guard ?? "false", {
             matrix: { e2e_type, shard },
             cancelled: () => cancelled,
           }),
-        ).toBe(!cancelled && e2e_type === "default" && shard === 2)
+        ).toBe(!cancelled && e2e_type === "bookmarks-required")
       }
     }
   }
+  const download = workflow
+    .split("      - name: Download default extension for performance E2E")[1]
+    ?.split("      - name:")[0]
+  expect(download).toContain("name: e2e-extension-default")
+  expect(download).toContain("path: .output/chrome-mv3-test")
+  expect(download?.match(/^ {8}if: (.+)$/m)?.[1]).toBe(
+    performance?.match(/^ {8}if: (.+)$/m)?.[1],
+  )
+  expect(performance).toContain("AAH_E2E_BUILD_VARIANT: default")
+  const upload = workflow
+    .split("      - name: Upload performance measurements")[1]
+    ?.split("      - name:")[0]
+  expect(upload?.match(/^ {8}if: (.+)$/m)?.[1]).toBe(
+    performance?.match(/^ {8}if: (.+)$/m)?.[1],
+  )
 })
 
 it("runs release-diff regression checks once when ordinary preflight jobs are skipped", () => {
@@ -548,7 +583,7 @@ it("builds PR previews only when a maintainer asks for one", () => {
   expect(existsSync(".github/workflows/pr-build-comment.yml")).toBe(false)
 })
 
-it("leaves setup and artifact headroom beyond both shard-two test deadlines", () => {
+it("leaves setup and artifact headroom for each runner's test deadlines", () => {
   const source = readFileSync(".github/workflows/e2e-smoke.yml", "utf8")
   const job = source
     .split(/^ {2}e2e-smoke:\r?$/m)[1]
@@ -560,10 +595,13 @@ it("leaves setup and artifact headroom beyond both shard-two test deadlines", ()
     ?.split("- name: Run isolated performance E2E")[1]
     ?.split("- name:")[0]
   const smokeDeadline = Number(smoke?.match(/&& (\d+) \|\|/)?.[1])
+  const permissionDeadline = Number(smoke?.match(/\|\| (\d+)/)?.[1])
   const performanceDeadline = Number(
     performance?.match(/timeout-minutes: (\d+)/)?.[1],
   )
-  expect(timeout).toBeGreaterThan(smokeDeadline + performanceDeadline)
+  expect(timeout).toBeGreaterThan(
+    Math.max(smokeDeadline, permissionDeadline + performanceDeadline),
+  )
 })
 
 it("waits for a computed merge SHA and rejects conflicts or exhausted lookups", async () => {

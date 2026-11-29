@@ -294,7 +294,7 @@ describe("pmApiProvider", () => {
         failure === "day-unstable response"
           ? startedAt + 172_800_000
           : startedAt + 8_000
-      vi.useFakeTimers({ toFake: ["Date"] })
+      vi.useFakeTimers()
       vi.setSystemTime(startedAt)
       vi.mocked(userPreferences.getPreferences).mockResolvedValue({
         autoCheckin: { continueWhenVerificationRequired: true },
@@ -340,7 +340,9 @@ describe("pmApiProvider", () => {
         ),
       )
       try {
-        const result = await pmApiProvider.checkIn(account, executionContext())
+        const checkIn = pmApiProvider.checkIn(account, executionContext())
+        await vi.runAllTimersAsync()
+        const result = await checkIn
         vi.setSystemTime(completedAt + 500)
         const confirmed = await confirmCheckInAttempt({
           account,
@@ -474,14 +476,19 @@ describe("pmApiProvider", () => {
       pageUrl: `${origin}/#/console/wallet?tab=daily`,
     })
     mockVerificationRefusal()
-    await expect(
-      pmApiProvider.checkIn(account, executionContext()),
-    ).resolves.toMatchObject({
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageParams: { checkInUrl: `${origin}/#/console/wallet?tab=daily` },
-    })
-    expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+    vi.useFakeTimers()
+    try {
+      const checkIn = pmApiProvider.checkIn(account, executionContext())
+      await vi.runAllTimersAsync()
+      await expect(checkIn).resolves.toMatchObject({
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        messageParams: { checkInUrl: `${origin}/#/console/wallet?tab=daily` },
+      })
+      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("clicks the site action when an account opts in over a global preference that is off", async () => {

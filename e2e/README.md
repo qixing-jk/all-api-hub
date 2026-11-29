@@ -19,6 +19,29 @@ pnpm e2e:ui
 
 Use the [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration) for credentials and browser paths.
 
+The default synthetic Chromium configuration records traces on the first retry;
+a passing retry trace does not show what happened in the original failure. For
+a focused reproduction, request first-attempt tracing with `--trace=on` and verify
+that attempt's own attachment; scoped fixture overrides can still determine the
+effective mode. Before retaining a scoped trace-policy change, measure the
+affected cases together with ordinary specs: `trace` is a
+worker-scoped option, so overrides can split worker pools as well as add recording
+work. Failure-retention modes still record successful first attempts before
+discarding their traces; an empty artifact directory does not imply zero runtime
+cost.
+
+The shared extension fixture serves product announcements from the bundled feed
+and supplies an empty LDOH site directory, keeping incidental refreshes independent
+of those live services. Scenarios can register their own routes afterwards to
+test feed contents and failures; these take precedence over the defaults.
+
+Install scenario metadata routes before seeding preferences or other awaited
+setup. Background initialization can request catalogs during those operations;
+installing a route before the first page navigation can already be too late.
+For deterministic scenarios, `stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })`
+also aborts unmatched requests to the metadata origin and fails the test. This
+scoped guard does not establish browser-process-wide network isolation.
+
 The density suites (`densitySettings.spec.ts` and `densityCoverage.spec.ts`) run their behavior and geometry assertions on every test run. Review screenshots use the existing opt-in `captureVisualViews` checkpoints. Capture one viewport case per command so checkpoint IDs remain unique:
 
 ```bash
@@ -28,13 +51,32 @@ pnpm visual:capture --spec e2e/densityCoverage.spec.ts --grep "secondary surface
 
 See [local screenshot comparison](../docs/development/visual-evidence.md#local-screenshot-comparison) for filtering, metadata and baseline comparison.
 
+Use `captureVisualViews` for new review-only screenshots and keep behavior and
+geometry assertions active in ordinary runs. The text-size suites also expose
+opt-in checkpoints, with viewport and host-root size in their IDs:
+
+```bash
+pnpm visual:capture --spec e2e/textSizeSettings.spec.ts --grep "independent text sizes fit compact layouts and sync across 320px views$" --fixture text-size-settings-v1 --expect-checkpoint compact-extra-large-options-320 --expect-checkpoint compact-extra-large-popup-320 --expect-checkpoint compact-extra-large-sidepanel-320
+```
+
+`contentWebAiApiCheck.spec.ts`, `verificationTools.spec.ts`,
+`checkInFeedbackExecution.spec.ts` and `xingyaCheckin.spec.ts` retain additional
+review screenshots at their original Playwright output paths when
+`AAH_VISUAL_CAPTURE_DIR` is set. `visual:capture` sets that flag and retains these
+images in its `playwright/` directory alongside registered checkpoints. Use a
+narrow test title with registered checkpoints for that command; for another case,
+set the flag when running the ordinary Playwright CLI. Automatic failure
+screenshots and screenshot comparison assertions keep their normal behavior.
+
 ## Firefox extension smoke tests
 
 Run `pnpm e2e:firefox` for desktop Firefox extension UI and browser API checks. The Playwright suite builds `.output/firefox-mv2-test` and installs it in a temporary Firefox profile. Selenium and geckodriver control native browser UI, and the shared Firefox RDP adapter inspects extension documents. Pass a spec path or `--grep` to focus on one workflow.
 
 Install Firefox first. Selenium Manager resolves geckodriver automatically and may download it on the first run. Set `AAH_E2E_FIREFOX_EXECUTABLE_PATH` or `AAH_E2E_GECKODRIVER_PATH` to use specific local binaries. The runner loads these through the shared [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration). `AAH_SKIP_E2E_BUILD=1` explicitly reuses the existing Firefox test artifact; leave it unset for a fresh build.
 
-The smoke profile runs headlessly, fixes desktop pointer capabilities independently of host touch hardware, prevents popup auto-hide during inspection, and disables external networking. It uses bundled resources and synthetic data, without real accounts or credentials. Screenshots of the actual extension browsing contexts are saved under `test-results/firefox/` and retained by the E2E workflow on success and failure. Geometry and behavior assertions are automated; these screenshots are review evidence, not pixel comparison baselines.
+The smoke profile runs headlessly, starts Firefox with `-offline`, fixes desktop pointer capabilities independently of host touch hardware, and prevents popup auto-hide during inspection. Its isolated browser process uses `MOZ_DISABLE_NONLOCAL_CONNECTIONS=1` with the dummy Remote Settings server `data:,#remote-settings-dummy/v1`. The isolation test checks that Remote Settings activity is disabled while native security test bypasses remain disabled. Before installing the extension, the fixture checks the initial offline state and installs an HTTP request guard allowing only `127.0.0.1`, `localhost`, and `[::1]`. The guard remains active when tests enable real local HTTP servers and until the browser quits. Browser/tool setup downloads, DNS, and other protocols are outside the HTTP guard's scope.
+
+The suite uses bundled resources and synthetic data, without real accounts or credentials. Screenshots of the actual extension browsing contexts are saved under `test-results/firefox/` and retained by the E2E workflow on success and failure. Geometry and behavior assertions are automated; these screenshots are review evidence, not pixel comparison baselines.
 
 The suite covers popup bounds, tabs, dialogs, dropdowns and scrolling; native sidebar opening and form survival after popup closure; missing/rejected sidebar API fallback to account creation in Options; and retry after both navigation destinations fail. Installing a temporary sidebar extension can open its sidebar, so the fixture closes it before testing user-initiated handoff. Gesture-sensitive actions use native WebDriver pointer input rather than scripted DOM clicks.
 

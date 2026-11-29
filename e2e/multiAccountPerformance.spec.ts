@@ -47,6 +47,7 @@ for (const count of [10, 100]) {
     context,
     extensionId,
   }, testInfo) => {
+    await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
     // The 100-account path visits four pages, then intentionally reloads the
     // serialized key inventory after clearing search. Keep its outer budget
     // above the existing per-phase readiness limits so they can report the
@@ -89,7 +90,6 @@ for (const count of [10, 100]) {
         ]),
       ),
     )
-    await stubLlmMetadataIndex(context)
     await stubNewApiSiteRoutes(context, {
       baseUrl: "https://performance.example.com",
       models: Array.from({ length: 20 }, (_, index) => `perf-model-${index}`),

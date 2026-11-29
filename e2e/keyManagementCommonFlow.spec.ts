@@ -39,6 +39,7 @@ import { verifyCcSwitchModelExportDeepLink } from "~~/e2e/scenarios/ccSwitchExpo
 import { runManagedSiteTokenChannelStatusScenario } from "~~/e2e/scenarios/managedSiteChannels"
 import {
   deleteTokenFromKeyManagementPage,
+  deleteTokensMatchingNameFromKeyManagementPage,
   getAccountKeyResourceRow,
   openKeyManagementForAccount,
   saveTokenToApiCredentialProfilesFromKeyManagementPage,
@@ -63,6 +64,7 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+import { createPendingPostAssertion } from "~~/e2e/utils/pendingRequest"
 import { isRealSiteTestTokenName } from "~~/e2e/utils/realSite/keyManagement"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -372,6 +374,14 @@ test("creates a token from key management and reloads it into the visible list",
   })
   await stubNewApiSiteRoutes(context)
 
+  const pendingCreate = createPendingPostAssertion(async () => {
+    const submit = page.getByTestId(
+      KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
+    )
+    await expect(submit).toBeVisible()
+    await expect(submit).toBeDisabled()
+  })
+  await context.route("https://example.com/api/token/", pendingCreate.handle)
   await verifyAccountKeyLifecycleUsage({
     extensionId,
     page,
@@ -380,6 +390,39 @@ test("creates a token from key management and reloads it into the visible list",
     openFromAccountRow: false,
     buildTokenName: () => "E2E Created Key",
   })
+  pendingCreate.verify()
+})
+
+test("cleanup of a ready empty key list does not wait for an optional secret dialog", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const serviceWorker = await getServiceWorker(context)
+  const account = await seedMockAccountFixture({ serviceWorker })
+  await stubNewApiSiteRoutes(context)
+  await openKeyManagementForAccount({
+    page,
+    extensionId,
+    accountId: account.accountId,
+  })
+  await expect(
+    page.getByRole("group").getByRole("button", { name: "Refresh Key List" }),
+  ).toBeEnabled()
+  await expect(
+    page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow),
+  ).toHaveCount(0)
+
+  await deleteTokensMatchingNameFromKeyManagementPage({
+    page,
+    nameMatcher: (name) => name.startsWith("AAH E2E absent fixture "),
+  })
+  await expect(
+    page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("group").getByRole("button", { name: "Refresh Key List" }),
+  ).toBeEnabled()
 })
 
 test("cleans stale test-owned tokens before creating a new token", async ({

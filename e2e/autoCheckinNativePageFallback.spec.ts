@@ -38,8 +38,13 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+// Every case owns its browser, scheduler state and ephemeral-port HTTP fixture.
+// A reused browser profile must still have a single owner.
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 const AUTO_CHECKIN_STATUS_STORAGE_KEY = "autoCheckin_status"
 const AUTO_CHECKIN_DAILY_ALARM_NAME = "autoCheckinDaily"
@@ -654,7 +659,7 @@ test("refuses a native grant when stored target identity differs from the server
   context,
   extensionId,
   page,
-}) => {
+}, testInfo) => {
   const worker = await getServiceWorker(context)
   const fixture = await createNativeCheckinFixture(
     false,
@@ -717,6 +722,40 @@ test("refuses a native grant when stored target identity differs from the server
     expect(fixture.counts.nativePageRequestCount).toBeGreaterThan(0)
     expect(fixture.counts.nativePageClickCount).toBe(0)
     expect(fixture.counts.nativePowStartCount).toBe(0)
+  } catch (error) {
+    try {
+      // The first failed attempt has no trace. Retain the underlying failure
+      // before teardown without recording account credentials or unrelated tabs.
+      const result = (await readAutoCheckinStatus(worker).catch(() => null))
+        ?.perAccount?.[NATIVE_ACCOUNT_ID]
+      await testInfo.attach("native-identity-failure", {
+        contentType: "application/json",
+        body: JSON.stringify({
+          result: {
+            status: result?.status ?? null,
+            messageKey: result?.messageKey ?? null,
+            rawMessage: result?.rawMessage ?? null,
+            reasonCode: result?.reasonCode ?? null,
+            retryable: result?.retryable ?? null,
+          },
+          counts: fixture.counts,
+          pages: context.pages().map((view) => {
+            const url = view.url()
+            return {
+              url:
+                url.startsWith(`${fixture.siteUrl}/`) ||
+                url.startsWith(`chrome-extension://${extensionId}/`)
+                  ? url.split(/[?#]/, 1)[0]
+                  : "<non-fixture-page>",
+              closed: view.isClosed(),
+            }
+          }),
+        }),
+      })
+    } catch {
+      // Optional diagnostics must preserve the original assertion or runtime error.
+    }
+    throw error
   } finally {
     await fixture.close()
   }

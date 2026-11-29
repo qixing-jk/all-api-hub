@@ -29,8 +29,11 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createUiCapture } from "~~/scripts/cdp/ui-driver.mjs"
+
+parallelizeShardableSpec()
 
 const presentations = [
   { locale: "en", theme: "light", copy: en },

@@ -718,18 +718,37 @@ class AccountMutations {
     >,
     options: { guard?: AccountWriteGuard } = {},
   ): Promise<string> {
+    const [id] = await this.addAccounts([accountData], options)
+    return id!
+  }
+
+  /**
+   * Appends a complete batch in one account transaction. Each guard sees the
+   * existing accounts and earlier members of this batch; any failure aborts
+   * the whole write. Canonical creation matches the single-account path.
+   */
+  async addAccounts(
+    accountsData: ReadonlyArray<
+      Omit<SiteAccount, "id" | "created_at" | "updated_at" | "user_updated_at">
+    >,
+    options: { guard?: AccountWriteGuard } = {},
+  ): Promise<string[]> {
+    if (accountsData.length === 0) return []
     try {
-      logger.info("开始添加新账号", { siteName: accountData.site_name })
+      logger.info("开始添加账号", { count: accountsData.length })
       return await accountConfigStore.mutate((config) => {
         const now = Date.now()
-        const account = createPersistedSiteAccount({
-          account: accountData,
-          id: safeRandomUUID("account"),
-          now,
+        const ids = accountsData.map((accountData) => {
+          const account = createPersistedSiteAccount({
+            account: accountData,
+            id: safeRandomUUID("account"),
+            now,
+          })
+          options.guard?.(config, account)
+          config.accounts.push(account)
+          return account.id
         })
-        options.guard?.(config, account)
-        config.accounts.push(account)
-        return { result: account.id, changed: true }
+        return { result: ids, changed: true }
       })
     } catch (error) {
       logger.error("添加账号失败", error)

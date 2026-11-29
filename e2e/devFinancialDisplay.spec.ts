@@ -14,6 +14,7 @@ import {
 import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteBalances"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { nativeBalanceExpectations } from "~~/e2e/scenarios/nativeBalanceExpectations"
+import { freezeBrowserLocalDay } from "~~/e2e/utils/browserLocalDay"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -23,7 +24,10 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+parallelizeShardableSpec()
 
 for (const [siteType, label] of [
   [SITE_TYPES.NEW_API, "New API"],
@@ -266,8 +270,9 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
+  const window = await freezeBrowserLocalDay(page)
   const worker = await getServiceWorker(context)
-  const now = Date.now()
+  const now = window.end
   const samples = buildDevSiteFinancialScenarios(now)
   await seedStoredAccounts(
     worker,
@@ -293,11 +298,7 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
             contractVersion: "1",
           },
         } as const,
-        window: {
-          start: new Date(now).setHours(0, 0, 0, 0),
-          end: now,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
+        window,
         coverage: "complete" as const,
       })
       return createStoredAccount({

@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Mock } from "vitest"
 
@@ -18,6 +19,7 @@ import { appendDevCheckInFixtureSnapshots } from "~/services/checkin/autoCheckin
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import type { AutoCheckinProvider } from "~/services/checkin/autoCheckin/providers/contracts"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { server } from "~~/tests/msw/server"
 
 const { data } = vi.hoisted(() => ({ data: new Map<string, unknown>() }))
 vi.mock("@plasmohq/storage", () => ({
@@ -54,6 +56,58 @@ describe("local check-in discovery fixtures", () => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
   })
+
+  it.each([
+    {
+      label: "Multiple methods",
+      requiresSelection: true,
+      decision: {
+        outcome: "ambiguous",
+        methodIds: [
+          AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
+          AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
+        ],
+      },
+    },
+    {
+      label: "Unsupported",
+      requiresSelection: false,
+      decision: { outcome: "unsupported" },
+    },
+  ])(
+    "redetects the registered $label fixture offline with its original decision",
+    async ({ label, requiresSelection, decision }) => {
+      const requests: string[] = []
+      const recordRequest = ({ request }: { request: Request }) => {
+        const url = new URL(request.url)
+        requests.push(`${request.method} ${url.origin}${url.pathname}`)
+      }
+      // Bound a regression at the HTTP boundary while still observing dispatch.
+      server.use(
+        http.get(
+          "https://fixture-checkin.example.invalid/api/v1/settings/public",
+          () => HttpResponse.error(),
+        ),
+      )
+      server.events.on("request:start", recordRequest)
+      try {
+        await addDevCheckInFixtureAccounts()
+        const account = (await accountQueries.getAllAccounts()).find(
+          (candidate) => candidate.site_name === `Dev Check-in: ${label}`,
+        )!
+        await expect(
+          redetectSavedAccountCheckIn(account.id, {}),
+        ).resolves.toMatchObject({
+          applied: true,
+          requiresSelection,
+          discovery: { decision },
+        })
+        expect(requests).toEqual([])
+      } finally {
+        server.events.removeListener("request:start", recordRequest)
+      }
+    },
+  )
 
   it("seeds a repeatable multi-method account and uses real guarded selection persistence", async () => {
     expect(await addDevCheckInFixtureAccounts()).toBe(5)

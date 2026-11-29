@@ -73,10 +73,8 @@ it("reaches a late-registering receiver without reinjecting", async () => {
     .mockRejectedValueOnce(missingReceiver)
   await openNewApiTab()
 
-  await vi.waitFor(
-    () => expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(4),
-    { timeout: 8000 },
-  )
+  await vi.runAllTimersAsync()
+  expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(4)
   expect(injectContentScript).not.toHaveBeenCalled()
 })
 
@@ -91,10 +89,8 @@ it("reinjects once and retries in the top frame when the receiver is missing", a
   vi.mocked(injectContentScript).mockResolvedValue(true)
   await openNewApiTab()
 
-  await vi.waitFor(
-    () => expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(6),
-    { timeout: 8000 },
-  )
+  await vi.runAllTimersAsync()
+  expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(6)
   expect(injectContentScript).toHaveBeenCalledExactlyOnceWith(
     tab.id,
     expectedOrigin,
@@ -117,10 +113,8 @@ it.each([
 
     await expect(openNewApiTab()).resolves.toBeUndefined()
 
-    await vi.waitFor(
-      () => expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(attempts),
-      { timeout: 8000 },
-    )
+    await vi.runAllTimersAsync()
+    expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(attempts)
     expect(injectContentScript).toHaveBeenCalledTimes(
       label === "permission error" ? 0 : 1,
     )
@@ -142,11 +136,13 @@ it.each([
 ] as const)(
   "opens successfully when the tab has %s before it becomes ready",
   async (_label, setup) => {
+    vi.useFakeTimers()
     setup()
 
     await expect(openNewApiTab()).resolves.toBeUndefined()
 
-    await vi.waitFor(() => expect(browser.tabs.get).toHaveBeenCalled())
+    await vi.runAllTimersAsync()
+    expect(browser.tabs.get).toHaveBeenCalled()
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
     expect(injectContentScript).not.toHaveBeenCalled()
   },

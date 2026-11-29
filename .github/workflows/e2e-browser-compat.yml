@@ -91,13 +91,12 @@ jobs:
         run: |
           node -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); console.log('version=' + (pkg.devDependencies?.['@playwright/test'] ?? 'unknown'))" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Playwright browsers
+      - name: Cache Playwright video recorder
+        # Chrome comes from setup-chrome; only the recorder uses Playwright's cache.
         uses: actions/cache@v5
         with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright_version.outputs.version }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
+          path: ~/.cache/ms-playwright/ffmpeg-*
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-ffmpeg-${{ steps.playwright_version.outputs.version }}
 
       - name: Install Playwright video recorder
         run: pnpm exec playwright install ffmpeg

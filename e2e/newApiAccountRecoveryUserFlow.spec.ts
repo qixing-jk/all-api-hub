@@ -11,6 +11,7 @@ import {
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { waitForSavedAccount } from "~~/e2e/utils/realSite/accountAdd"
 import { createCompatibleRealSiteAccountFixturePreparer } from "~~/e2e/utils/realSite/compatibleAccountSaveFlow"
 import type { CompatibleApiRealSiteConfig } from "~~/e2e/utils/realSite/compatibleApi"
@@ -23,6 +24,9 @@ import {
   copyNewApiAccessToken,
   revokeNewApiAccessTokenFromUi,
 } from "~~/scripts/flows/new-api-token-ui.mjs"
+
+// Each case owns its browser context, dynamic-port server and page clipboard.
+parallelizeShardableSpec()
 
 const scenarios = [
   {

@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
@@ -20,6 +21,7 @@ import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { SiteHealthStatus, type SiteAccount } from "~/types"
 import { DEFAULT_BALANCE_HISTORY_PREFERENCES } from "~/types/dailyBalanceHistory"
+import { server } from "~~/tests/msw/server"
 import { accountStorageTestSurface as accounts } from "~~/tests/test-utils/accountStorageTestSurface"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -63,6 +65,9 @@ function dataFor(account: SiteAccount, value: string): AccountData {
 
 describe("editor and background financial refresh ordering", () => {
   beforeEach(async () => {
+    server.use(
+      http.get("https://example.com/api/log/self", () => HttpResponse.error()),
+    )
     await accounts.clearAllData()
   })
   afterEach(() => {

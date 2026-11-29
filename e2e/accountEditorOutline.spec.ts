@@ -26,8 +26,12 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import sponsorCatalog from "~~/public/sponsor-catalog.v5.json" with { type: "json" }
+
+// Every scenario seeds its own context and owns its routes and capture IDs.
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 function accountSectionMenuTrigger(navigation: Locator, name?: string) {
   return navigation

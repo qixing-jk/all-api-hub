@@ -219,6 +219,7 @@ test("Refable native key lifecycle preserves nondefault fields and one-time secr
   extensionId,
   extensionDir,
 }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   test.setTimeout(180_000)
   const origin = "https://refable.ai"
   const worker = await getServiceWorker(context)
@@ -229,7 +230,6 @@ test("Refable native key lifecycle preserves nondefault fields and one-time secr
   })
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)

@@ -100,7 +100,7 @@ describe("ApiCheckModalHost", () => {
       "webAiApiCheck:modal.placeholders.sourceUrl",
     )
     await user.clear(source)
-    await user.type(source, "https://source.example.com/credentials")
+    await pasteIntoField(user, source, "https://source.example.com/credentials")
     await user.click(
       screen.getByRole("button", {
         name: "webAiApiCheck:modal.actions.saveToProfiles",

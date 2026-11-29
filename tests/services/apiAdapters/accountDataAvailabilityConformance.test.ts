@@ -917,6 +917,9 @@ const producerFixturesByFamily = {
       income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
     },
     handlers: [
+      http.get("https://relayfor.example.invalid/api/user/timed-quotas", () =>
+        HttpResponse.error(),
+      ),
       http.get("https://relayfor.example.invalid/api/user/overview", () => {
         collectedRequests.relayForAccount += 1
         return HttpResponse.json({

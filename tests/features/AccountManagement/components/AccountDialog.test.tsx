@@ -1,5 +1,6 @@
 import { fireEvent, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw"
 import { createRef, useState, type ComponentProps, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
@@ -34,6 +35,7 @@ import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { AuthTypeEnum } from "~/types"
 import * as browserUtils from "~/utils/browser"
 import * as browserTabs from "~/utils/browser/tabs"
+import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -789,6 +791,7 @@ describe("AccountDialog", () => {
     ).toHaveBeenCalledTimes(1)
   })
   beforeEach(() => {
+    server.use(http.get("https://api.example.com/", () => HttpResponse.error()))
     vi.resetAllMocks()
     verifyEnteredToken.mockImplementation(() => new Promise(() => {}))
     Object.defineProperty(navigator, "clipboard", {

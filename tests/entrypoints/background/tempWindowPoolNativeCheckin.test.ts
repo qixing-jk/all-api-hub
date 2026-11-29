@@ -10,6 +10,7 @@ import {
 } from "~/types/turnstile"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 const originalBrowser = (globalThis as any).browser
@@ -480,9 +481,11 @@ describe("tempWindowPool native check-in page action", () => {
         },
         sendResponse,
       )
-      await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled(), {
-        timeout: 10_000,
-      })
+      await advanceTempWindowTimersUntil(
+        () => sendResponse.mock.calls.length > 0,
+        10_000,
+      )
+      expect(sendResponse).toHaveBeenCalled()
       await request
       expect(identities).toBe(2)
       expect(sendResponse).toHaveBeenCalledWith(
@@ -533,9 +536,11 @@ describe("tempWindowPool native check-in page action", () => {
       },
       sendResponse,
     )
-    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled(), {
-      timeout: 10_000,
-    })
+    await advanceTempWindowTimersUntil(
+      () => sendResponse.mock.calls.length > 0,
+      10_000,
+    )
+    expect(sendResponse).toHaveBeenCalled()
     await request
     expect(sendResponse).toHaveBeenCalledWith(
       expect.objectContaining({ success: false, reason: "identity_mismatch" }),
@@ -577,9 +582,11 @@ describe("tempWindowPool native check-in page action", () => {
       },
       reply,
     )
-    await vi.waitFor(() => expect(reply).toHaveBeenCalled(), {
-      timeout: 10_000,
-    })
+    await advanceTempWindowTimersUntil(
+      () => reply.mock.calls.length > 0,
+      10_000,
+    )
+    expect(reply).toHaveBeenCalled()
     await pending
     expect(reply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ success: false, reason: "target_not_found" }),

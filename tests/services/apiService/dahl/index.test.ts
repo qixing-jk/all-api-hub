@@ -797,6 +797,7 @@ describe("Dahl account contract", () => {
       transfer_direction: editActions.Rename,
       local_name: "Extension key",
     })
+    await vi.waitFor(() => expect(labels["7"]).toBe("Extension key"))
     await collection.list()
     expect(labels["7"]).toBe("Extension key")
     expect(send).toHaveBeenCalled()
@@ -1250,6 +1251,7 @@ describe("Dahl account contract", () => {
 
   it("does not turn missing balance into zero", async () => {
     server.use(
+      http.get(`${origin}/v1/account/usage`, () => HttpResponse.error()),
       http.get(`${origin}/v1/account`, () =>
         HttpResponse.json({ user: body.user, tokens_on_keys: 0 }),
       ),

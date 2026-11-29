@@ -37,6 +37,7 @@ beforeEach(() => {
     },
   })
   server.use(
+    http.get(`${baseUrl}/api/user/xingya-checkin`, () => HttpResponse.error()),
     http.get(`${baseUrl}/api/user/self`, ({ request }) => {
       authentications.push(request.headers.get("Authorization") ?? "")
       return HttpResponse.json({

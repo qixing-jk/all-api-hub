@@ -14,6 +14,7 @@ import {
   closeExtensionViews,
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test.use({ actionTimeout: 10_000 })
 
@@ -191,7 +192,8 @@ for (const width of [390, 320]) {
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     await forceExtensionLanguage(page, "en")
     await page.setViewportSize({ width, height: 900 })
     await stubLlmMetadataIndex(context)
@@ -235,7 +237,8 @@ for (const width of [390, 320]) {
     await expectSurfaceToFit(dialog, width)
 
     // SearchableSelect uses Command inside a portal, separate from Radix Select.
-    await dialog.getByRole("combobox").first().click()
+    const protocolTrigger = dialog.getByRole("combobox").first()
+    await protocolTrigger.click()
     const menu = page.locator(
       '[data-slot="popover-content"][data-state="open"]',
     )
@@ -243,6 +246,10 @@ for (const width of [390, 320]) {
     await menu.getByRole("combobox").fill("anthropic")
     await expectSurfaceToFit(menu, width)
     await menu.getByRole("option").filter({ hasText: "Anthropic" }).click()
+    // Wait for the old popover's focus restoration before opening another;
+    // otherwise its delayed close can dismiss the new tags menu.
+    await expect(protocolTrigger).toBeFocused()
+    await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0)
 
     const tagsTrigger = dialog.getByRole("button", {
       name: "Select tags",
@@ -268,8 +275,12 @@ for (const width of [390, 320]) {
     const calendar = page.locator('[data-slot="calendar"]')
     await expect(calendar).toBeVisible()
     await expectSurfaceToFit(menu, width)
-    await menu.screenshot({
-      path: testInfo.outputPath(`calendar-extra-large-${width}.png`),
+    await captureVisualViews({
+      page,
+      ready: menu,
+      captureTarget: menu,
+      id: `calendar-extra-large-${width}`,
+      extensionDir,
     })
     await calendar
       .locator("button[data-day]")
@@ -278,8 +289,12 @@ for (const width of [390, 320]) {
       .click()
     await expect(calendar).toBeHidden()
     await expectSurfaceToFit(dialog, width)
-    await dialog.screenshot({
-      path: testInfo.outputPath(`form-extra-large-${width}.png`),
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id: `form-extra-large-${width}`,
+      extensionDir,
     })
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()

@@ -1129,6 +1129,12 @@ describe("useAccountDialog re-detect preservation", () => {
   )
 
   it("stores an unsupported redetection result", async () => {
+    server.use(
+      http.get("https://new-api.example.invalid/api/status", () =>
+        HttpResponse.error(),
+      ),
+      http.get("https://new-api.example.invalid/", () => HttpResponse.error()),
+    )
     const unsupportedCheckIn = buildCheckInConfig({
       automaticExecutionEnabled: true,
       methodKnowledge: {
@@ -1893,6 +1899,14 @@ describe("useAccountDialog re-detect preservation", () => {
       mockDiscoverCheckInMethods.mockReset()
     })
     server.use(
+      http.get(
+        "https://api.example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
+        "https://api.example.com/api/user/xingya-checkin",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get("https://api.example.com/", () =>
         HttpResponse.html("<title>New API</title>"),
       ),

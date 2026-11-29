@@ -19,6 +19,10 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+
+// Each case owns its browser, permission state and ephemeral-port server.
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 for (const mode of [
   "pow",

@@ -1,11 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises"
-import path from "node:path"
-
-import {
-  POPUP_PAGE_PATH,
-  SIDEPANEL_PAGE_PATH,
-} from "~/constants/extensionPages"
-import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ACCOUNT_SITE_TYPE_VALUES, SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
@@ -13,13 +5,9 @@ import {
 } from "~/features/AccountManagement/testIds"
 import { buildDevFinancialScenarios } from "~/features/DevPanel/fixtureFinancialScenarios"
 import { createUnavailableTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { ACCOUNT_STORAGE_KEYS, STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { AccountStorageConfig } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
-import {
-  categorizedNativeBalances,
-  nativeBalanceExpectations,
-} from "~~/e2e/scenarios/nativeBalanceExpectations"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -453,390 +441,6 @@ test("dev balance scenarios persist, open in the real account UI and clean up wi
   ).toHaveCount(0)
 })
 
-// Keep every site's details and converted balance covered in bounded batches.
-// Each batch still creates and verifies the complete fixture inventory.
-const nativeBalanceBatchSize = 15
-const nativeBalanceBatches = [
-  "native balance details",
-  "currency conversion",
-].flatMap((phase) =>
-  Array.from(
-    {
-      length: Math.ceil(
-        ACCOUNT_SITE_TYPE_VALUES.length / nativeBalanceBatchSize,
-      ),
-    },
-    (_, index) => ({
-      phase,
-      siteTypes: ACCOUNT_SITE_TYPE_VALUES.slice(
-        index * nativeBalanceBatchSize,
-        (index + 1) * nativeBalanceBatchSize,
-      ),
-      suffix: ` batch ${index + 1}`,
-    }),
-  ),
-)
-for (const { phase, siteTypes, suffix } of [
-  { phase: "native balance rows", siteTypes: [], suffix: "" },
-  ...nativeBalanceBatches,
-  { phase: "currency switching", siteTypes: [], suffix: "" },
-] as const) {
-  test(`dev site balance scenarios cover every account type with ${phase}${suffix}`, async ({
-    page,
-    context,
-    extensionId,
-    extensionDir,
-  }) => {
-    if (
-      process.env.AAH_VISUAL_CAPTURE_DIR &&
-      (phase === "native balance rows" || phase === "native balance details")
-    ) {
-      const { timeout } = test.info()
-      if (timeout > 0) test.setTimeout(timeout + 60_000)
-    }
-
-    await forceExtensionLanguage(page, "en")
-    await stubLlmMetadataIndex(context)
-    await page.addInitScript(() =>
-      localStorage.setItem("aah_dev_features_unlocked", "true"),
-    )
-    await page.emulateMedia({ reducedMotion: "reduce" })
-    await page.addLocatorHandler(
-      page.getByRole("button", { name: "Later", exact: true }),
-      async (later) => {
-        await later.click()
-      },
-    )
-    const worker = await getServiceWorker(context)
-    await seedStoredAccounts(worker, [])
-    await seedUserPreferences(worker, {
-      themeMode: "light",
-      currencyType: "USD",
-      showTodayCashflow: false,
-      autoRefresh: false,
-      currencyDisplay: "original",
-    })
-    await page.goto(`chrome-extension://${extensionId}/options.html#account`)
-    await waitForExtensionRoot(page)
-    await page.getByRole("button", { name: "Dev: Open dev panel" }).click()
-    const panel = page.getByRole("dialog", { name: "Dev panel", exact: true })
-    await panel
-      .getByRole("button", {
-        name: "Dev: Add native site balance scenarios",
-        exact: true,
-      })
-      .click()
-    await expect(
-      panel.getByRole("button", {
-        name: `Dev: Clear fixture accounts (${ACCOUNT_SITE_TYPE_VALUES.length})`,
-      }),
-    ).toBeEnabled()
-    const config = await getPlasmoStorageJsonValue<AccountStorageConfig>(
-      worker,
-      STORAGE_KEYS.ACCOUNTS,
-    )
-    if (!config) throw new Error("Missing native scenarios")
-    if (
-      process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR &&
-      (phase === "native balance rows" || phase === "currency switching")
-    ) {
-      const directory = process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR
-      await mkdir(directory, { recursive: true })
-      await writeFile(
-        path.join(
-          directory,
-          phase === "native balance rows"
-            ? "native-scenarios.json"
-            : "currency-scenarios.json",
-        ),
-        JSON.stringify(
-          config.accounts.map((account) => ({
-            siteType: account.site_type,
-            balance: account.account_info.balance,
-            allowances: account.account_info.allowances,
-          })),
-          null,
-          2,
-        ),
-      )
-    }
-    expect(config.accounts.map((a) => a.site_type).sort()).toEqual(
-      [...ACCOUNT_SITE_TYPE_VALUES].sort(),
-    )
-    for (const account of config.accounts) {
-      expect(account.checkIn.automaticExecutionEnabled).toBe(false)
-      expect(account.account_info.balance?.subject).toEqual({
-        kind: "account",
-        accountId: account.id,
-      })
-    }
-    const row = (type: string) => {
-      const account = config.accounts.find((a) => a.site_type === type)
-      if (!account) throw new Error(`Missing type ${type}`)
-      return page.getByTestId(getAccountManagementListItemTestId(account.id))
-    }
-    await panel
-      .getByRole("button", { name: "Dev: View account list", exact: true })
-      .click()
-    await waitForExtensionRoot(page)
-    // The normal list virtualizes large collections; use its search control to inspect each row.
-    const search = page.getByRole("textbox", {
-      name: "Enter site information or account information to search",
-    })
-    const show = async (type: string) => {
-      await search.fill(`Dev Balance: ${type}`)
-      await expect(row(type)).toBeVisible()
-      return row(type)
-    }
-    if (phase === "native balance rows") {
-      for (const account of config.accounts) {
-        const visibleRow = await show(account.site_type)
-        const expected =
-          nativeBalanceExpectations[
-            account.site_type as keyof typeof nativeBalanceExpectations
-          ]
-        expect(expected, account.site_type).toBeDefined()
-        for (const text of expected)
-          await expect(visibleRow).toContainText(text)
-        for (const [category, amount] of categorizedNativeBalances[
-          account.site_type as keyof typeof categorizedNativeBalances
-        ] ?? []) {
-          await expect(
-            visibleRow
-              .getByRole("group", { name: new RegExp(category, "u") })
-              .getByText(amount, { exact: true }),
-          ).toBeVisible()
-        }
-        await captureVisualViews({
-          page,
-          ready: visibleRow,
-          captureTarget: visibleRow,
-          id: `all-native-${account.site_type.toLowerCase()}`,
-          extensionDir,
-          views: [{ id: "light", width: 1440, height: 1000, theme: "light" }],
-        })
-      }
-      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-        for (const type of [
-          SITE_TYPES.NEW_API,
-          SITE_TYPES.SUB2API,
-          SITE_TYPES.RELAYFOR,
-          SITE_TYPES.KIMI,
-          SITE_TYPES.DAHL,
-          SITE_TYPES.CUBENCE,
-          SITE_TYPES.FREEMODEL,
-        ]) {
-          const visibleRow = await show(type)
-          await captureVisualViews({
-            page,
-            ready: visibleRow,
-            captureTarget: visibleRow,
-            id: `native-${type.toLowerCase()}`,
-            extensionDir,
-            views: [
-              { id: "light", width: 1440, height: 1000, theme: "light" },
-              { id: "dark", width: 390, height: 1000, theme: "dark" },
-            ],
-          })
-        }
-      }
-    } else if (phase === "native balance details") {
-      const detailTexts: Record<string, readonly string[]> = {
-        [SITE_TYPES.FREEMODEL]: ["5 hours", "Weekly"],
-        [SITE_TYPES.KRILL]: ["Daily"],
-        [SITE_TYPES.NANOGPT]: ["Daily", "Weekly", "XNO", "Image"],
-        [SITE_TYPES.FOXCODE]: [
-          "Daily",
-          "Weekly",
-          "Monthly",
-          "Yearly",
-          "All time",
-        ],
-        [SITE_TYPES.SHAREDCHAT]: ["USD", "Daily"],
-        [SITE_TYPES.RIGHT_CODE]: ["USD", "Daily"],
-        [SITE_TYPES.XIAOEN]: ["Permanent credit", "Daily credit"],
-      }
-      const supplementalTexts: Record<string, readonly string[]> = {
-        [SITE_TYPES.DAHL]: [
-          "Token pool",
-          "Tokens on keys",
-          "1.5 M Token",
-          "1 M Token",
-        ],
-        [SITE_TYPES.NOVITA]: ["Pending charges", "Debt", "3.7"],
-      }
-      const details = page.getByRole("dialog", {
-        name: "Balance details",
-        exact: true,
-      })
-      for (const { site_type: type } of config.accounts.filter((account) =>
-        siteTypes.some((type) => type === account.site_type),
-      )) {
-        const visibleRow = await show(type)
-        await visibleRow
-          .getByRole("button", { name: "Balance details", exact: true })
-          .click()
-        await expect(details).toBeVisible()
-        expect(await details.innerText()).not.toMatch(
-          /Credit type unverified|Funding source unverified|Usage scope unverified|Validity unverified|@standard-usd/,
-        )
-        for (const text of detailTexts[type] ?? [])
-          await expect(details).toContainText(text)
-        if (detailTexts[type])
-          await captureVisualViews({
-            page,
-            ready: details,
-            captureTarget: details,
-            id: `all-native-${type.toLowerCase()}-details`,
-            extensionDir,
-            views: [{ id: "light", width: 1440, height: 1000, theme: "light" }],
-          })
-        if (type === SITE_TYPES.NEW_API) {
-          const technical = details.getByText("Technical details (debug)", {
-            exact: true,
-          })
-          await technical.click()
-          const provenance = details.getByText(
-            /new-api\/dev-fixture\/balance@standard-usd\/v1/,
-          )
-          await expect(provenance).toBeVisible()
-          await captureVisualViews({
-            page,
-            ready: provenance,
-            captureTarget: details,
-            id: "new-api-debug-details",
-            extensionDir,
-          })
-          await technical.click()
-        }
-        if (type === SITE_TYPES.FOXCODE && process.env.AAH_VISUAL_CAPTURE_DIR) {
-          await details
-            .getByText("All time", { exact: true })
-            .scrollIntoViewIfNeeded()
-          await captureVisualViews({
-            page,
-            ready: details,
-            captureTarget: details,
-            id: "native-foxcode-yearly-lifetime",
-            extensionDir,
-          })
-        }
-        if (supplementalTexts[type]) {
-          for (const text of supplementalTexts[type])
-            await expect(details).toContainText(text)
-        }
-        if (supplementalTexts[type] || type === SITE_TYPES.NANOGPT) {
-          await captureVisualViews({
-            page,
-            ready: details,
-            captureTarget: details,
-            id: `native-${type.toLowerCase()}-details`,
-            extensionDir,
-          })
-        }
-        if (type === SITE_TYPES.NANOGPT || type === SITE_TYPES.NOVITA) {
-          const isNanoGpt = type === SITE_TYPES.NANOGPT
-          const metric = details.getByText(isNanoGpt ? "8 Image" : "Debt", {
-            exact: true,
-          })
-          await metric.scrollIntoViewIfNeeded()
-          await expect(metric).toBeVisible()
-          await captureVisualViews({
-            page,
-            ready: details,
-            captureTarget: details,
-            id: isNanoGpt
-              ? "native-nanogpt-images"
-              : "native-novita-charges-debt",
-            extensionDir,
-          })
-        }
-        if (type === SITE_TYPES.NANOGPT) {
-          await page.keyboard.press("Escape")
-        } else {
-          await details
-            .getByRole("button", { name: "Close", exact: true })
-            .click()
-        }
-        // A newly filtered row can appear beneath the old cursor and open its hover preview.
-        await page.mouse.move(0, 0)
-        await search.focus()
-        await expect(details).not.toBeVisible()
-      }
-    } else {
-      await page.goto(
-        `chrome-extension://${extensionId}/options.html#${MENU_ITEM_IDS.BASIC}`,
-      )
-      await waitForExtensionRoot(page)
-      await page.getByRole("button", { name: "CNY (¥)" }).click()
-      await page.goto(`chrome-extension://${extensionId}/options.html#account`)
-      await waitForExtensionRoot(page)
-      if (phase === "currency conversion") {
-        for (const account of config.accounts.filter((account) =>
-          siteTypes.some((type) => type === account.site_type),
-        )) {
-          const visibleRow = await show(account.site_type)
-          const expected =
-            nativeBalanceExpectations[
-              account.site_type as keyof typeof nativeBalanceExpectations
-            ]
-          for (const text of expected) {
-            const match = /^\$([\d,.]+)$/.exec(text)
-            const converted = match
-              ? `¥${(Number(match[1]!.replaceAll(",", "")) * 7.2).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-              : text
-            await expect(visibleRow).toContainText(converted)
-          }
-        }
-      } else {
-        await expect(await show(SITE_TYPES.NEW_API)).toContainText("¥72.00")
-        await expect(await show(SITE_TYPES.SUB2API)).toContainText("¥88.85")
-        await expect(await show(SITE_TYPES.KIMI)).toContainText("¥8.00")
-        await expect(await show(SITE_TYPES.DAHL)).toContainText("2.5 M Token")
-        await page.reload()
-        await waitForExtensionRoot(page)
-        await expect(await show(SITE_TYPES.NEW_API)).toContainText("¥72.00")
-        await expect(await show(SITE_TYPES.SUB2API)).toContainText("¥88.85")
-        for (const [entry, width] of [
-          [POPUP_PAGE_PATH, 390],
-          [SIDEPANEL_PAGE_PATH, 320],
-        ] as const) {
-          await page.setViewportSize({ width, height: 1000 })
-          await page.goto(`chrome-extension://${extensionId}/${entry}`)
-          await waitForExtensionRoot(page)
-          await expect(await show(SITE_TYPES.RELAYFOR)).toContainText(
-            "Permanent credit",
-          )
-          await expect(await show(SITE_TYPES.NEW_API)).toContainText("¥72.00")
-          await expect(await show(SITE_TYPES.SUB2API)).toContainText("¥88.85")
-          expect(
-            await page.evaluate(
-              () => document.documentElement.scrollWidth > innerWidth,
-            ),
-          ).toBe(false)
-          await captureVisualViews({
-            page,
-            ready: row(SITE_TYPES.SUB2API),
-            id: `native-${entry.replace(".html", "")}`,
-            extensionDir,
-          })
-        }
-      }
-    }
-    await page.goto(`chrome-extension://${extensionId}/options.html#account`)
-    await waitForExtensionRoot(page)
-    await page.getByRole("button", { name: "Dev: Open dev panel" }).click()
-    await panel
-      .getByRole("button", {
-        name: `Dev: Clear fixture accounts (${ACCOUNT_SITE_TYPE_VALUES.length})`,
-      })
-      .click()
-    await expect(
-      panel.getByRole("button", { name: "Dev: Clear fixture accounts (0)" }),
-    ).toBeDisabled()
-  })
-}
-
 test("dev native observation states persist for every type and distinguish missing from zero", async ({
   page,
   context,
@@ -865,6 +469,22 @@ test("dev native observation states persist for every type and distinguish missi
   await waitForExtensionRoot(page)
   await page.getByRole("button", { name: "Dev: Open dev panel" }).click()
   const panel = page.getByRole("dialog", { name: "Dev panel", exact: true })
+  // Real storage writes can be slow on shared CI runners. Keep the original
+  // readiness deadline while exercising the complete matrix and cleanup.
+  await page.evaluate((accountKey) => {
+    const api =
+      (globalThis as typeof globalThis & { browser?: typeof chrome }).browser ??
+      globalThis.chrome
+    const original = api.storage.local.set.bind(api.storage.local)
+    Object.defineProperty(api.storage.local, "set", {
+      configurable: true,
+      value: async (items: Record<string, unknown>) => {
+        if (Object.hasOwn(items, accountKey))
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        return original(items)
+      },
+    })
+  }, ACCOUNT_STORAGE_KEYS.ACCOUNTS)
   await panel
     .getByRole("button", {
       name: "Dev: Add native zero, missing and stale scenarios",
@@ -886,23 +506,28 @@ test("dev native observation states persist for every type and distinguish missi
   await panel
     .getByRole("button", { name: "Dev: View account list", exact: true })
     .click()
-  const show = async (name: string) => {
+  const search = page.getByRole("textbox", {
+    name: "Enter site information or account information to search",
+  })
+  const stateRow = (name: string) => {
     const account = fixtures.find((a) => a.site_name === `Dev Balance: ${name}`)
     if (!account) throw new Error(`Missing state ${name}`)
-    await page
-      .getByRole("textbox", {
-        name: "Enter site information or account information to search",
-      })
-      .fill(account.site_name)
-    const row = page.getByTestId(getAccountManagementListItemTestId(account.id))
+    return page.getByTestId(getAccountManagementListItemTestId(account.id))
+  }
+  const show = async (name: string) => {
+    await search.fill(`Dev Balance: ${name}`)
+    const row = stateRow(name)
     await expect(row).toBeVisible()
     return row
   }
   for (const type of ACCOUNT_SITE_TYPE_VALUES) {
+    // All three states fit together; one real search avoids repeating its debounce.
+    await search.fill(`Dev Balance: ${type} ·`)
     const allowanceOnly =
       fixtures.find((a) => a.site_name === `Dev Balance: ${type} · missing`)!
         .account_info.balance!.positions.length === 0
-    const zero = await show(`${type} · zero`)
+    const zero = stateRow(`${type} · zero`)
+    await expect(zero).toBeVisible()
     await expect(zero).not.toContainText("Unavailable")
     const zeroAccount = fixtures.find(
       (account) => account.site_name === `Dev Balance: ${type} · zero`,
@@ -924,11 +549,13 @@ test("dev native observation states persist for every type and distinguish missi
     await expect(
       zero.getByText(expectedZero, { exact: true }).first(),
     ).toBeVisible()
-    const missing = await show(`${type} · missing`)
+    const missing = stateRow(`${type} · missing`)
+    await expect(missing).toBeVisible()
     await expect(
       missing.getByRole("button").filter({ has: page.getByRole("group") }),
     ).toContainText(allowanceOnly ? "N/A" : "Unavailable")
-    const stale = await show(`${type} · stale`)
+    const stale = stateRow(`${type} · stale`)
+    await expect(stale).toBeVisible()
     await expect(
       stale.getByRole("button").filter({ has: page.getByRole("group") }),
     ).toContainText("Last known")

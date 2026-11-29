@@ -120,6 +120,11 @@ describe("key management refresh readiness", () => {
       isVisible: vi.fn().mockResolvedValue(Boolean(loadErrorText)),
       innerText: vi.fn().mockResolvedValue(loadErrorText ?? ""),
     }
+    const absentDialog = {
+      waitFor: vi.fn().mockRejectedValue(new Error("not visible")),
+      isVisible: vi.fn().mockResolvedValue(false),
+      click: vi.fn(),
+    }
 
     const page = {
       getByRole: vi.fn((role: string) => {
@@ -135,13 +140,10 @@ describe("key management refresh readiness", () => {
         }
         throw new Error(`Unexpected role query: ${role}`)
       }),
-      getByTestId: vi.fn(() => ({
-        waitFor: vi.fn().mockRejectedValue(new Error("not visible")),
-        isVisible: vi.fn().mockResolvedValue(false),
-      })),
+      getByTestId: vi.fn(() => absentDialog),
     }
 
-    return { page: page as any, headerRefreshButton }
+    return { page: page as any, headerRefreshButton, absentDialog }
   }
 
   it("reads the refresh action from the header action group", async () => {
@@ -168,5 +170,18 @@ describe("key management refresh readiness", () => {
         nameMatcher: () => false,
       }),
     ).rejects.toThrow("Could not load scopes")
+  })
+
+  it("does not wait for or click absent creation dialogs when cleaning an empty key list", async () => {
+    const { page, absentDialog } = createKeyManagementPage()
+
+    await deleteTokensMatchingNameFromKeyManagementPage({
+      page,
+      nameMatcher: () => false,
+    })
+
+    expect(absentDialog.isVisible).toHaveBeenCalled()
+    expect(absentDialog.waitFor).not.toHaveBeenCalled()
+    expect(absentDialog.click).not.toHaveBeenCalled()
   })
 })

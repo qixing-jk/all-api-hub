@@ -30,6 +30,7 @@ import {
 } from "~/utils/browser/cookieHelper"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 vi.mock("~/services/browsingContext/tempPage/checkinFeedbackScan", () => ({
@@ -4521,7 +4522,6 @@ describe("tempWindowPool window fallback", () => {
   })
 
   it("completes an unknown-domain session read without nested site detection or acquire", async () => {
-    vi.useRealTimers()
     tempContextMode = "tab"
     createTabMock.mockResolvedValueOnce({ id: 649 })
     getSiteTypeMock.mockImplementation(() => new Promise(() => {}))
@@ -4551,15 +4551,15 @@ describe("tempWindowPool window fallback", () => {
       sendResponse,
     )
 
-    await vi.waitFor(
-      () => {
-        expect(sendResponse).toHaveBeenCalledWith({
-          success: true,
-          data: expect.objectContaining({ siteType: "new-api" }),
-        })
-      },
-      { timeout: 1_500 },
+    // Preserve the response bound without waiting on the real clock.
+    await advanceTempWindowTimersUntil(
+      () => sendResponse.mock.calls.length > 0,
+      1_500,
     )
+    expect(sendResponse).toHaveBeenCalledWith({
+      success: true,
+      data: expect.objectContaining({ siteType: "new-api" }),
+    })
     await execution
 
     expect(getSiteTypeMock).not.toHaveBeenCalled()
@@ -5417,7 +5417,6 @@ describe("tempWindowPool window fallback", () => {
     tempContextMode = "tab"
     isProtectionBypassFirefoxEnvMock.mockReturnValue(true)
     createTabMock.mockResolvedValueOnce({ id: 808 })
-    vi.useRealTimers()
     sendMessageMock.mockImplementation(
       async (_tabId: number, message: { action: string }) => {
         switch (message.action) {
@@ -5455,7 +5454,7 @@ describe("tempWindowPool window fallback", () => {
       await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
-    await handleTempWindowTurnstileFetch(
+    const pending = handleTempWindowTurnstileFetch(
       {
         originUrl: "https://example.com",
         pageUrl: "https://example.com/checkin",
@@ -5470,6 +5469,9 @@ describe("tempWindowPool window fallback", () => {
       },
       sendResponse,
     )
+
+    await vi.advanceTimersByTimeAsync(500)
+    await pending
 
     const fetchCall = sendMessageMock.mock.calls.find(
       ([, message]) =>
@@ -5516,7 +5518,6 @@ describe("tempWindowPool window fallback", () => {
     tempContextMode = "tab"
     isProtectionBypassFirefoxEnvMock.mockReturnValue(true)
     createTabMock.mockResolvedValueOnce({ id: 811 })
-    vi.useRealTimers()
     sendMessageMock.mockImplementation(
       async (_tabId: number, message: { action: string }) => {
         switch (message.action) {
@@ -5554,7 +5555,7 @@ describe("tempWindowPool window fallback", () => {
       await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
-    await handleTempWindowTurnstileFetch(
+    const pending = handleTempWindowTurnstileFetch(
       {
         originUrl: "https://example.com",
         pageUrl: "https://example.com/checkin",
@@ -5568,6 +5569,9 @@ describe("tempWindowPool window fallback", () => {
       },
       sendResponse,
     )
+
+    await vi.advanceTimersByTimeAsync(500)
+    await pending
 
     const fetchCall = sendMessageMock.mock.calls.find(
       ([, message]) =>
@@ -5612,7 +5616,6 @@ describe("tempWindowPool window fallback", () => {
     tempContextMode = "tab"
     isProtectionBypassFirefoxEnvMock.mockReturnValue(true)
     createTabMock.mockResolvedValueOnce({ id: 811 })
-    vi.useRealTimers()
     sendMessageMock.mockImplementation(
       async (_tabId: number, message: { action: string }) => {
         switch (message.action) {
@@ -5650,7 +5653,7 @@ describe("tempWindowPool window fallback", () => {
       await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
-    await handleTempWindowTurnstileFetch(
+    const pending = handleTempWindowTurnstileFetch(
       {
         originUrl: "https://example.com",
         pageUrl: "https://example.com/checkin",
@@ -5667,6 +5670,9 @@ describe("tempWindowPool window fallback", () => {
       },
       sendResponse,
     )
+
+    await vi.advanceTimersByTimeAsync(500)
+    await pending
 
     const fetchCall = sendMessageMock.mock.calls.find(
       ([, message]) =>
@@ -5714,7 +5720,6 @@ describe("tempWindowPool window fallback", () => {
     tempContextMode = "tab"
     isProtectionBypassFirefoxEnvMock.mockReturnValue(true)
     createTabMock.mockResolvedValueOnce({ id: 812 })
-    vi.useRealTimers()
     sendMessageMock.mockImplementation(
       async (_tabId: number, message: { action: string }) => {
         switch (message.action) {
@@ -5752,7 +5757,7 @@ describe("tempWindowPool window fallback", () => {
       await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
-    await handleTempWindowTurnstileFetch(
+    const pending = handleTempWindowTurnstileFetch(
       {
         originUrl: "https://example.com",
         pageUrl: "https://example.com/checkin",
@@ -5764,6 +5769,9 @@ describe("tempWindowPool window fallback", () => {
       },
       sendResponse,
     )
+
+    await vi.advanceTimersByTimeAsync(500)
+    await pending
 
     const fetchCall = sendMessageMock.mock.calls.find(
       ([, message]) =>

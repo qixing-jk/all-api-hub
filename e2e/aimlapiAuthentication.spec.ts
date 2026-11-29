@@ -18,6 +18,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 
 import {
   checkAimlapiRejectedCredential,
@@ -43,6 +44,7 @@ const key = {
 }
 
 test.beforeEach(async ({ context }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   // A reusable test profile can retain a real console session. Each scenario
   // starts signed out; the logged-in scenario installs its own synthetic cookie.
   await context.clearCookies({
@@ -165,7 +167,6 @@ test("editing an AIMLAPI account offers one credential detection action", async 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await forceExtensionLanguage(page, "en")
   await installExtensionPageGuards(page)
-  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     refreshOnOpen: false,
@@ -215,7 +216,6 @@ test("live runner verifies pasted credentials, saves and cleans its onboarding a
     warnOnDuplicateAccountAdd: false,
     tempWindowFallback: { enabled: false },
   })
-  await stubLlmMetadataIndex(context)
   const requests: { path: string; credential: string }[] = []
   await context.route("https://api.aimlapi.com/**", async (route) => {
     const request = route.request()
@@ -290,7 +290,6 @@ async function setupAuthenticationScenario({
     // those reads in tabs; native window presentation has separate E2E coverage.
     tempWindowFallback: { enabled: false, tempContextMode: "tab" },
   })
-  await stubLlmMetadataIndex(context)
   const requests: { path: string; credential: string }[] = []
   await context.route("https://api.aimlapi.com/**", async (route) => {
     const request = route.request()
@@ -342,9 +341,7 @@ async function setupAuthenticationScenario({
 test.describe("authentication matrix", () => {
   // These credential combinations share no saved account or browser state.
   // Give each its own ordinary deadline and retry instead of one 180s budget.
-  test.describe.configure({
-    mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
-  })
+  parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
   const expectBillingCredentials = (
     requests: Awaited<
@@ -501,7 +498,6 @@ test("logged-in automatic onboarding fills identity and both credentials before 
     warnOnDuplicateAccountAdd: false,
     tempWindowFallback: { enabled: true },
   })
-  await stubLlmMetadataIndex(context)
   await context.addCookies([
     {
       url: "https://aimlapi.com",
@@ -618,7 +614,7 @@ test("logged-in automatic onboarding fills identity and both credentials before 
     "This site shows the full key only when it is created",
   )
   await page.screenshot({
-    path: ".scratch/aimlapi-integration/artifacts/account-key-badge.png",
+    path: test.info().outputPath("account-key-badge.png"),
     animations: "disabled",
   })
   await regularRow
@@ -637,7 +633,6 @@ test("AIMLAPI budget details preserve unknown and independently reported counter
   await forceExtensionLanguage(page, "en")
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1600, height: 1100 })
-  await stubLlmMetadataIndex(context)
   const counters = [
     {},
     { spent_usd: 2 },

@@ -149,11 +149,10 @@ it.each([
     ).resolves.toEqual({
       kind: "ready",
     })
-    await expect(invoke({ phase: PASSWORD_UI_PHASES.Submit })).resolves.toEqual(
-      {
-        kind: "submitted",
-      },
-    )
+    vi.useFakeTimers()
+    const submission = invoke({ phase: PASSWORD_UI_PHASES.Submit })
+    await vi.runAllTimersAsync()
+    await expect(submission).resolves.toEqual({ kind: "submitted" })
     expect(opened).toBe(1)
     expect(submitted).toHaveBeenCalledTimes(1)
     expect(
@@ -180,7 +179,10 @@ it("fills and submits the native login form without an API login mutation", asyn
   await expect(invoke({ phase: PASSWORD_UI_PHASES.Prepare })).resolves.toEqual({
     kind: "ready",
   })
-  await expect(invoke({ phase: PASSWORD_UI_PHASES.Submit })).resolves.toEqual({
+  vi.useFakeTimers()
+  const submission = invoke({ phase: PASSWORD_UI_PHASES.Submit })
+  await vi.runAllTimersAsync()
+  await expect(submission).resolves.toEqual({
     kind: "submitted",
   })
   expect(
@@ -246,7 +248,10 @@ it.each(["legacy", "modern", "sub2api"])(
     await expect(call(PASSWORD_UI_PHASES.Prepare)).resolves.toEqual({
       kind: "ready",
     })
-    await expect(call(PASSWORD_UI_PHASES.Submit)).resolves.toEqual({
+    vi.useFakeTimers()
+    const submission = call(PASSWORD_UI_PHASES.Submit)
+    await vi.runAllTimersAsync()
+    await expect(submission).resolves.toEqual({
       kind: "submitted",
     })
     expect(accepted).toHaveBeenCalledTimes(1)
@@ -278,11 +283,12 @@ it.each(["checked", "disabled"])(
         : new Response(null, { status: 401 }),
     )
     await invoke({ phase: PASSWORD_UI_PHASES.Prepare })
-    await expect(invoke({ phase: PASSWORD_UI_PHASES.Submit })).resolves.toEqual(
-      {
-        kind: state === "checked" ? "submitted" : "manual",
-      },
-    )
+    vi.useFakeTimers()
+    const submission = invoke({ phase: PASSWORD_UI_PHASES.Submit })
+    await vi.runAllTimersAsync()
+    await expect(submission).resolves.toEqual({
+      kind: state === "checked" ? "submitted" : "manual",
+    })
     expect(clicked).not.toHaveBeenCalled()
     expect(submitted).toHaveBeenCalledTimes(state === "checked" ? 1 : 0)
     expect(
@@ -294,6 +300,7 @@ it.each(["checked", "disabled"])(
 )
 
 it("does not fall back to API when a visible verification widget is present", async () => {
+  vi.useFakeTimers()
   document.body.innerHTML =
     '<div class="cf-turnstile"><iframe src="https://challenges.cloudflare.com/widget"></iframe></div>'
   fetchMock.mockImplementation(async (path) =>
@@ -301,7 +308,9 @@ it("does not fall back to API when a visible verification widget is present", as
       ? Response.json({ success: true, data: {} })
       : new Response(null, { status: 401 }),
   )
-  await expect(invoke({ phase: PASSWORD_UI_PHASES.Prepare })).resolves.toEqual({
+  const preparation = invoke({ phase: PASSWORD_UI_PHASES.Prepare })
+  await vi.runAllTimersAsync()
+  await expect(preparation).resolves.toEqual({
     kind: "manual",
   })
 })
@@ -448,7 +457,10 @@ it("uses the native Sub2API email form and verifies its website token without ex
   await expect(subInvoke(PASSWORD_UI_PHASES.Prepare)).resolves.toEqual({
     kind: "ready",
   })
-  await expect(subInvoke(PASSWORD_UI_PHASES.Submit)).resolves.toEqual({
+  vi.useFakeTimers()
+  const submission = subInvoke(PASSWORD_UI_PHASES.Submit)
+  await vi.runAllTimersAsync()
+  await expect(submission).resolves.toEqual({
     kind: "submitted",
   })
   expect(document.querySelector<HTMLInputElement>("#email")!.value).toBe(
@@ -466,6 +478,7 @@ it("uses the native Sub2API email form and verifies its website token without ex
 })
 
 it("does not use API fallback on an existing native second-factor screen", async () => {
+  vi.useFakeTimers()
   document.body.innerHTML =
     '<form><input autocomplete="one-time-code"><button>Verify</button></form>'
   fetchMock.mockImplementation(async (path) =>
@@ -473,7 +486,9 @@ it("does not use API fallback on an existing native second-factor screen", async
       ? Response.json({ success: true, data: {} })
       : new Response(null, { status: 401 }),
   )
-  await expect(invoke({ phase: PASSWORD_UI_PHASES.Prepare })).resolves.toEqual({
+  const preparation = invoke({ phase: PASSWORD_UI_PHASES.Prepare })
+  await vi.runAllTimersAsync()
+  await expect(preparation).resolves.toEqual({
     kind: "manual",
   })
 })
