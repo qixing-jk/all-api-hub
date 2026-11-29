@@ -20,13 +20,13 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Current investigation: round 21, merged head `c886340c13` includes remote main
-`a3a0d71704`. The remote was fetched again after integration and remains at that
-head. New Refable flows expose an actual metadata-route installation race and
-an initial account-refresh assertion race; their original failing traces are
-retained. Fixes and fresh merged-head acceptance are in progress. Prior results
-below establish their recorded revisions only.
-
+Current investigation: round 22 at merged `792f4afb85`, containing current main
+`7489e922f9` (Loxo) and its preceding Firefox session repair. A fresh fetch before
+commit confirms zero commits behind main. Firefox startup and later online
+requests exposed external catalog access; the bounded fixture repair now passes
+all 23 Firefox cases and strict observed HTTP-response gates locally. Chrome and
+Chrome 114 integration checks also pass. Final integrated Test/E2E acceptance is
+pending; round21's changelog coverage gap remains recorded below.
 Previous investigated implementation: `e981e7b989` (nineteenth section). Its scoped
 network-isolation and test-clock changes pass local/Chrome114 checks and focused
 hosted cases. Full Actions finish, but strict acceptance does not pass: two
@@ -4022,3 +4022,61 @@ Review both sides of the passwordUi test overlap (branch clock/commit waiting
 and upstream absolute session URLs). Independently inspect the new Firefox
 loopback test's network policy before alleging or fixing additional egress.
 Fresh full Test/E2E on the integrated implementation are required.
+
+The compact-handler regression and round21 report/guide are committed as
+`3a247ba922`. Main3d merges cleanly as `005232b106`: the passwordUi overlap keeps
+both the branch's bounded clock waits and upstream absolute session URLs;
+22 staged unit files and all applicable merge checks pass.
+
+During that merge, main advances again to `7489e922f9df7fa47169db78d7170a0cb3de11c7`
+(Loxo check-in#1931). Preserve the in-flight Firefox diagnostic's exact005 head,
+then merge Loxo as `792f4afb85`. Its only overlap keeps the existing bounded
+check-in discovery clock helper and all upstream native verification cases.
+16 staged unit files, i18n checks, a fresh Chrome build and both permission-check
+cases pass. Main7489 is fully contained. The two newer main baselines are kept
+separately for source-identical coverage; prior run evidence is not overwritten.
+
+The original new Firefox OAuth case passes at005 (fresh Firefox157.0.1 build,
+CLI30.192s/case8.433s), but a temporary privileged HTTP observer proves actual
+non-cached200 responses from models.dev, the community catalog and sponsor
+catalog. Other existing Firefox specs also enable online mode; this is not a
+claim that OAuth uniquely introduced the issue. Metadata request initiation
+precedes the diagnostic observer, so its observation window cannot establish
+full startup isolation. The fixture installs the addon before setting offline,
+and later online toggles permit further external catalog requests. Original
+fixture/source bytes are restored after diagnosis. See
+`artifacts/twentysecond/base/oauth-original-network.json`.
+
+The bounded proposed repair moves offline setup before addon installation and
+adds a browser-owned HTTP request guard there, allowing only declared local
+fixture hosts even when tests switch online. It preserves real local servers,
+native browser session requests and all original assertions. A permanent public
+fixture regression will use a disallowed127.0.0.2 local server for safe red/green
+evidence without deliberately probing the internet. Full Firefox and affected
+Chromium flows must pass before retaining the candidate. This policy does not
+claim DNS or browser-process-wide network isolation.
+
+The retained repair also starts Firefox with native `-offline` and asserts that
+initial state before addon installation. Child-only
+`MOZ_DISABLE_NONLOCAL_CONNECTIONS=1` plus the installed release's dummy Remote
+Settings server suppress its remote settings activity without enabling native
+security bypasses. The exact-host HTTP observer remains necessary because the
+native nonlocal filter permits more than the three fixture hosts. A newer-main
+Mozilla environment switch proved unsupported in installed Firefox157 and was
+removed; those unsuccessful network audits remain evidence.
+
+All23 original-plus-one Firefox cases pass on first attempts in176.906s, with
+zero external HTTP responses observed and161 external request cancellations.
+All owned profiles are removed. The public regression uses real127.0.0.1 and
+127.0.0.2 servers and has effective red/green proofs for the guard, startup flag
+and Remote Settings configuration. Native security bypass flags remain false.
+Deleting the explicit dummy preference was an ineffective mutation; changing it
+to the original remote server while retaining the socket restriction produces
+the actual configuration failure. Final restored regression passes17.599s.
+Chromium andChrome114 retain all four selected integration cases plus build,
+first-pass32.243s and35.149s respectively. Representative screenshots reviewed.
+These timings are individual observations, not a stable performance claim.
+The HTTP observer does not establish process-wide DNS/UDP isolation. See
+`artifacts/twentysecond/base/firefox-validation.md` and
+`artifacts/twentysecond/network-review.md` for rejected candidates, exact release
+source evidence and final independent review. Remote current-head checks follow.

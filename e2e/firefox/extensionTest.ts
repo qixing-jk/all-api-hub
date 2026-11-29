@@ -355,11 +355,15 @@ export const test = base.extend<{
   firefoxExtension: async ({ accountStorage }, run, testInfo) => {
     const port = await debuggerPort()
     const options = new firefox.Options()
-      .addArguments(`--start-debugger-server=${port}`, "-headless")
+      .addArguments(`--start-debugger-server=${port}`, "-headless", "-offline")
       .windowSize({ width: 1280, height: 1000 })
       .setPreference("devtools.chrome.enabled", true)
       .setPreference("devtools.debugger.remote-enabled", true)
       .setPreference("devtools.debugger.prompt-connection", false)
+      .setPreference(
+        "services.settings.server",
+        "data:,#remote-settings-dummy/v1",
+      )
       .setPreference("ui.popup.disable_autohide", true)
       .setPreference("intl.accept_languages", "en-US, en")
       // Keep the desktop suite independent of the host's touch-screen hardware.
@@ -370,7 +374,9 @@ export const test = base.extend<{
     }
     const service = new firefox.ServiceBuilder(
       process.env.AAH_E2E_GECKODRIVER_PATH,
-    ).addArguments("--allow-system-access")
+    )
+      .addArguments("--allow-system-access")
+      .setEnvironment({ ...process.env, MOZ_DISABLE_NONLOCAL_CONNECTIONS: "1" })
     const driver = (await new Builder()
       .forBrowser("firefox")
       .setFirefoxOptions(options)
@@ -380,19 +386,32 @@ export const test = base.extend<{
     let extension: FirefoxExtension | undefined
     try {
       await driver.manage().setTimeouts({ script: 15_000, pageLoad: 30_000 })
+      await driver.setContext(firefox.Context.CHROME)
+      // Register before addon startup; tests can then go online for real local
+      // servers while HTTP requests outside the fixture hosts stay blocked.
+      const initiallyOffline = await driver.executeScript<boolean>(`
+        const initiallyOffline = Services.io.offline
+        Services.io.manageOfflineStatus = false
+        Services.io.offline = true
+        const fixtureHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
+        Services.obs.addObserver({
+          QueryInterface: ChromeUtils.generateQI(['nsIObserver']),
+          observe(subject) {
+            const channel = subject.QueryInterface(Ci.nsIHttpChannel)
+            if (!fixtureHosts.has(new URL(channel.URI.spec).hostname))
+              channel.cancel(Cr.NS_ERROR_OFFLINE)
+          }
+        }, 'http-on-modify-request')
+        return initiallyOffline
+      `)
+      expect(initiallyOffline).toBe(true)
       const extensionId = await driver.installAddon(
         path.resolve(".output/firefox-mv2-test"),
         true,
       )
-      await driver.setContext(firefox.Context.CHROME)
       const origin = await driver.executeScript<string>(
         "return WebExtensionPolicy.getByID(arguments[0]).getURL('')",
         extensionId,
-      )
-      // Smoke tests use bundled resources and synthetic inputs only. Remote
-      // catalogs must not change screenshots or require external availability.
-      await driver.executeScript(
-        "Services.io.manageOfflineStatus = false; Services.io.offline = true",
       )
       // Persist locale before opening the popup, without borrowing user data.
       await driver.setContext(firefox.Context.CONTENT)
@@ -457,8 +476,11 @@ export const test = base.extend<{
           }
         }
       } finally {
-        adapter?.close()
-        await driver.quit()
+        try {
+          adapter?.close()
+        } finally {
+          await driver.quit()
+        }
       }
     }
   },
