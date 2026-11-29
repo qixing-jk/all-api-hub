@@ -210,7 +210,17 @@ function shownVendorWidgets(
   selector: string,
   root: VerificationRoot = document,
 ): Element[] {
-  return Array.from(root.querySelectorAll(selector)).filter(isShownVendorWidget)
+  return queryIncludingRoot(root, selector).filter(isShownVendorWidget)
+}
+
+/** Include a scoped element when it is itself a matching challenge container. */
+function queryIncludingRoot(
+  root: VerificationRoot,
+  selector: string,
+): Element[] {
+  const matched = Array.from(root.querySelectorAll(selector))
+  if (root instanceof Element && root.matches(selector)) matched.unshift(root)
+  return matched
 }
 
 const VERIFICATION_DIALOG_SELECTOR = 'dialog, [role="dialog"]'
@@ -400,8 +410,6 @@ function hasActiveWidgetResponse(
       )
       if (!fields.length) continue
       const containedWidgets = shownVendorWidgets(widget.widget, scope)
-      if (scope.matches(widget.widget) && isShownVendorWidget(scope))
-        containedWidgets.push(scope)
       return (
         containedWidgets.every((candidate) =>
           activeWidgets.includes(candidate),
@@ -422,10 +430,7 @@ function* observeNonVendorVerification(
   // Recognizable interactive captcha containers must also have a rendered
   // challenge surface; an empty/loading/error container is insufficient.
   const panelSelector = ".captcha-panel, .geetest_panel, .geetest_holder"
-  const panels = Array.from(root.querySelectorAll(panelSelector))
-  if (root instanceof Element && root.matches(panelSelector))
-    panels.unshift(root)
-  for (const panel of panels) {
+  for (const panel of queryIncludingRoot(root, panelSelector)) {
     if (!isCheckInElementShown(panel)) continue
     const currentSurfaces = () =>
       Array.from(panel.querySelectorAll("img, canvas, .gc-picture")).filter(
@@ -498,11 +503,10 @@ function collectVerification(
       surfaces: initialWidgets,
       isPending: () =>
         !hasActiveWidgetResponse(widget, activeWidgets(), readRoot()),
-      interactionState: () =>
-        widget.provider === PAGE_VERIFICATION_PROVIDERS.Turnstile
-          ? (interaction?.read(activeWidgets()) ??
-            VERIFICATION_INTERACTION_STATES.Unknown)
-          : VERIFICATION_INTERACTION_STATES.Unknown,
+      interactionState:
+        widget.provider === PAGE_VERIFICATION_PROVIDERS.Turnstile && interaction
+          ? () => interaction.read(activeWidgets())
+          : undefined,
     }
     observations.push(observed)
   }
@@ -549,8 +553,9 @@ function observeScopedTurnstileFields(
         (currentRoot instanceof Element && isCheckInElementShown(currentRoot))
       )
     },
-    interactionState: () =>
-      interaction?.read(fields()) ?? VERIFICATION_INTERACTION_STATES.Unknown,
+    interactionState: interaction
+      ? () => interaction.read(fields())
+      : undefined,
   }
 }
 
@@ -583,9 +588,9 @@ function observeTurnstileDialogs(
     surfaces: initialDialogFields,
     // The site owns submission. A response or closed dialog only ends this wait.
     isPending: () => currentDialogFields().some((field) => !field.value.trim()),
-    interactionState: () =>
-      interaction?.read(currentDialogFields()) ??
-      VERIFICATION_INTERACTION_STATES.Unknown,
+    interactionState: interaction
+      ? () => interaction.read(currentDialogFields())
+      : undefined,
   }
 }
 
@@ -650,6 +655,7 @@ function trackPostClickDialogs(
   baseline: PageVerificationBaseline,
   interaction: ReturnType<typeof observeTurnstileInteraction>,
 ) {
+  const retained = [...initial]
   const dialogs = new Map<Element, Set<PageVerificationProvider>>()
   for (const { provider, surfaces } of initial) {
     for (const surface of surfaces) {
@@ -662,7 +668,6 @@ function trackPostClickDialogs(
     }
   }
   return () => {
-    const pending: ObservedVerification[] = []
     for (const [dialog, providers] of dialogs) {
       if (!isCheckInElementShown(dialog)) continue
       for (const observation of collectVerification(
@@ -682,10 +687,10 @@ function trackPostClickDialogs(
           continue
         // Each provider keeps its original observer, including ALTCHA's one activation.
         providers.add(observation.provider)
-        pending.push(observation)
+        retained.push(observation)
       }
     }
-    return combineVerificationObservations(pending)
+    return combineVerificationObservations(retained)
   }
 }
 

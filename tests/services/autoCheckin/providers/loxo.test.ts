@@ -401,36 +401,45 @@ describe("Loxo check-in", () => {
     },
   )
 
-  it("keeps a lost native reply unconfirmed when readback is still unchecked", async () => {
-    const assistedAccount = {
-      ...account,
-      checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
-    }
-    respond({ ...status, captcha_required: true })
-    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
-      success: false,
-      reason: "trigger_failed",
-      clickUnconfirmed: true,
-    })
-    respond({ ...status, captcha_required: true })
+  it.each(["unchecked", "unavailable"])(
+    "keeps a lost native reply unconfirmed when readback is %s",
+    async (readback) => {
+      const assistedAccount = {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      }
+      respond({ ...status, captcha_required: true })
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+        success: false,
+        reason: "trigger_failed",
+        clickUnconfirmed: true,
+      })
+      if (readback === "unchecked")
+        respond({ ...status, captcha_required: true })
+      else
+        vi.mocked(fetchApiResponse).mockRejectedValueOnce(
+          new Error("Status read unavailable"),
+        )
 
-    const outcome = await executeSelectedCheckIn({
-      account: assistedAccount,
-      globalAutomaticExecutionEnabled: true,
-      context,
-    })
+      const outcome = await executeSelectedCheckIn({
+        account: assistedAccount,
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
 
-    expect(outcome).toMatchObject({
-      kind: "executed",
-      result: {
-        status: "failed",
-        reasonCode: "manual_verification_required",
-        messageKey: "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
-      },
-    })
-    expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
-    expect(fetchApiResponse).toHaveBeenCalledTimes(2)
-  })
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: {
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          messageKey:
+            "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
+        },
+      })
+      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+      expect(fetchApiResponse).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it.each([
     ["CHECK_IN_ALREADY_DONE", { status: "already_checked" }],

@@ -137,6 +137,26 @@ describe("native check-in verification", () => {
     })
   })
 
+  it("waits when the blocking modal itself is the hCaptcha widget", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button></section><dialog open aria-modal="true" class="h-captcha"><textarea name="h-captcha-response"></textarea></dialog>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      { waitForVerificationBeforeClick: true, prepareOnly: true },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(response).not.toHaveBeenCalled()
+
+    document.querySelector("textarea")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledExactlyOnceWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: ["hcaptcha"],
+    })
+  })
+
   it("follows replacement puzzle surfaces and finishes when the remaining panel is empty", async () => {
     document.querySelector("button")!.addEventListener("click", () => {
       document.body.insertAdjacentHTML(
@@ -165,7 +185,7 @@ describe("native check-in verification", () => {
     )
   })
 
-  it("follows a different provider that mounts in the same verification dialog", async () => {
+  it("keeps watching both providers after a new challenge mounts in the same dialog", async () => {
     document.querySelector("button")!.addEventListener("click", () => {
       document.body.insertAdjacentHTML(
         "beforeend",
@@ -189,16 +209,22 @@ describe("native check-in verification", () => {
       "beforeend",
       `<dialog open>${hcaptcha}</dialog>`,
     )
-    dialog.querySelector<HTMLInputElement>("input")!.value = "completed"
+    const turnstileResponse = dialog.querySelector<HTMLInputElement>("input")!
+    turnstileResponse.value = "completed"
     await vi.advanceTimersByTimeAsync(250)
     expect(response).not.toHaveBeenCalled()
 
+    turnstileResponse.value = ""
     dialog.querySelector("textarea")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+
+    turnstileResponse.value = "renewed"
     await vi.advanceTimersByTimeAsync(250)
     expect(response).toHaveBeenCalledWith(
       expect.objectContaining({
         clicked: true,
-        verification: { status: "completed", provider: "hcaptcha" },
+        verification: { status: "completed", provider: "turnstile" },
       }),
     )
   })

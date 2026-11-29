@@ -1229,6 +1229,11 @@ describe("tempWindowPool native check-in page action", () => {
       error: "Content context closed",
       unconfirmed: true,
     },
+    {
+      reply: "preparation disconnected",
+      error: "Preparation context closed",
+      unconfirmed: false,
+    },
   ])(
     "reports a $reply final action reply without replaying the click",
     async ({ reply, error, unconfirmed }) => {
@@ -1236,7 +1241,8 @@ describe("tempWindowPool native check-in page action", () => {
       sendMessageMock.mockImplementation(async (tabId, message) => {
         if (message.action !== RuntimeActionIds.ContentTriggerCheckinPageAction)
           return sendMessage(tabId, message)
-        if (reply === "disconnected") throw new Error(error)
+        if (reply === "disconnected" || message.prepareOnly)
+          throw new Error(error)
         if (reply === "rejected") return { success: false, error }
         return undefined
       })
@@ -1250,6 +1256,7 @@ describe("tempWindowPool native check-in page action", () => {
           expectedUserId: "target-user",
           siteType: SITE_TYPES.NEW_API,
           requestId: `req-native-trigger-${reply}`,
+          waitForVerificationBeforeClick: reply === "preparation disconnected",
         },
         response,
       )
@@ -1270,9 +1277,11 @@ describe("tempWindowPool native check-in page action", () => {
       expect(
         sendMessageMock.mock.calls.filter(
           ([, message]) =>
-            message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+            message.action ===
+              RuntimeActionIds.ContentTriggerCheckinPageAction &&
+            !message.prepareOnly,
         ),
-      ).toHaveLength(1)
+      ).toHaveLength(reply === "preparation disconnected" ? 0 : 1)
     },
   )
 })

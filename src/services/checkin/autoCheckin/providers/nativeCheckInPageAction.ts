@@ -227,13 +227,11 @@ export async function clickNativeCheckInPageAction<
     await new Promise((resolve) => setTimeout(resolve, STATUS_READBACK_POLL_MS))
   } while (Date.now() <= deadline)
   if (readbackOnly)
-    return observation
-      ? withCheckInConfirmation(
-          account,
-          unconfirmed,
-          nativePageConfirmation(observation),
-        )
-      : unconfirmed
+    return withCheckInConfirmation(
+      account,
+      unconfirmed,
+      nativePageConfirmation(observation),
+    )
   return withCheckInConfirmation(
     account,
     {
