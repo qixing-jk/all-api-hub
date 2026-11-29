@@ -94,6 +94,8 @@ export default function ModelList(props: {
     setPriceComparisonWeights,
     selectedBillingMode,
     setSelectedBillingMode,
+    showFreeModelsOnly,
+    setShowFreeModelsOnly,
     selectedModelCapabilities,
     setSelectedModelCapabilities,
     selectedGroups,
@@ -597,6 +599,8 @@ export default function ModelList(props: {
             setPriceComparisonWeights={setPriceComparisonWeights}
             selectedBillingMode={selectedBillingMode}
             setSelectedBillingMode={setSelectedBillingMode}
+            showFreeModelsOnly={showFreeModelsOnly}
+            setShowFreeModelsOnly={setShowFreeModelsOnly}
             supportsModelCapabilityFilter={supportsModelCapabilityFilter}
             modelCapabilityMetadataCoverage={modelCapabilityMetadataCoverage}
             selectedModelCapabilities={selectedModelCapabilities}

@@ -396,6 +396,8 @@ describe("ControlPanel profile capabilities", () => {
   })
 
   it("keeps pricing controls when group filtering is unsupported", async () => {
+    const user = userEvent.setup()
+    const setShowFreeModelsOnly = vi.fn()
     render(
       <ControlPanel
         selectedSource={
@@ -416,6 +418,8 @@ describe("ControlPanel profile capabilities", () => {
         setSortMode={vi.fn()}
         selectedBillingMode={MODEL_LIST_BILLING_MODES.ALL}
         setSelectedBillingMode={vi.fn()}
+        showFreeModelsOnly={true}
+        setShowFreeModelsOnly={setShowFreeModelsOnly}
         selectedGroups={[]}
         setSelectedGroups={vi.fn()}
         availableGroups={["default"]}
@@ -432,6 +436,12 @@ describe("ControlPanel profile capabilities", () => {
     expect(await screen.findByText("modelList:billingMode")).toBeInTheDocument()
     expect(screen.getByText("modelList:realAmount")).toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
+    const freeOnlySwitch = screen.getByRole("switch", {
+      name: "modelList:freeModelsOnly",
+    })
+    expect(freeOnlySwitch).toBeChecked()
+    await user.click(freeOnlySwitch)
+    expect(setShowFreeModelsOnly).toHaveBeenCalledWith(false)
   })
 
   it("renders group ratio labels, uses the group fallback ratio, and copies visible model names", async () => {

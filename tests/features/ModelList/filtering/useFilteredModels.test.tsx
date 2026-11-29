@@ -18,6 +18,7 @@ import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupCont
 import { getModelItemKey } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import type { ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
+import { normalizeOpenRouterPricingPlan } from "~/services/apiAdapters/openrouter/models/pricingPlan"
 import {
   MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
   type ModelCatalogSnapshot,
@@ -47,6 +48,11 @@ import {
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+import {
+  QUOTA_COMPARISON_SCOPES,
+  QUOTA_ROUNDING_MODES,
+  type QuotaPricingPlan,
+} from "~/services/modelPricing/quotaPricing"
 import * as pricingQuotes from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
@@ -148,6 +154,201 @@ function renderUseFilteredModels(
 }
 
 describe("useFilteredModels", () => {
+  it("filters on complete zero prices, including zero-price groups and per-call models", async () => {
+    const account = createDisplayAccount({ siteType: SITE_TYPES.NEW_API })
+    const paidAccount = createDisplayAccount({
+      id: "paid-account",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const groups = ["default", "zero"]
+    const pricing = createPricingResponse(
+      [
+        { model_name: "free-token" },
+        { model_name: "free-call", quota_type: 1 },
+        { model_name: "group-discount", model_ratio: 1, enable_groups: groups },
+        { model_name: "paid", model_ratio: 1 },
+        { model_name: "identifier:free", model_ratio: 1 },
+        {
+          model_name: "no-pricing",
+          price_metadata: {
+            precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+            source: MODEL_PRICE_SOURCE_KINDS.NONE,
+          },
+        },
+      ],
+      {
+        groupRatios: { default: 1, zero: 0 },
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: groups,
+        },
+      },
+    )
+    const inputs = {
+      selectedSource: createAllAccountsSource(),
+      pricingContexts: [
+        { account, pricing },
+        {
+          account: paidAccount,
+          pricing: createPricingResponse([
+            { model_name: "group-discount", model_ratio: 1 },
+          ]),
+        },
+      ],
+      showFreeModelsOnly: true,
+    }
+    const { result, rerender } = renderUseFilteredModels(inputs)
+    const names = () =>
+      result.current.filteredModels.map((row) => row.model.model_name).sort()
+    await waitFor(() =>
+      expect(names()).toEqual(["free-call", "free-token", "group-discount"]),
+    )
+    const groupDiscount = result.current.filteredModels.find(
+      (row) => row.model.model_name === "group-discount",
+    )
+    expect(groupDiscount).toMatchObject({
+      effectiveGroup: "zero",
+      groupContext: { usableGroups: ["zero"] },
+      source: { account: { id: account.id } },
+    })
+    expect(result.current.accountSummaryCountsByAccountId.get(account.id)).toBe(
+      3,
+    )
+    expect(result.current.getFilteredResultCount({ searchTerm: "free" })).toBe(
+      2,
+    )
+
+    rerender({ ...inputs, expandGroups: true })
+    expect(names()).toEqual(["free-call", "free-token", "group-discount"])
+    expect(
+      result.current.filteredModels.find(
+        (row) => row.model.model_name === "group-discount",
+      )?.comparisonGroup,
+    ).toBe("zero")
+
+    rerender({
+      ...inputs,
+      allAccountsExcludedGroupsByAccountId: { [account.id]: ["zero"] },
+    })
+    expect(names()).toEqual(["free-call", "free-token"])
+  })
+
+  it("uses explicit provider rates, including additional charges and conditional overrides", async () => {
+    const account = createDisplayAccount({ siteType: SITE_TYPES.OPENROUTER })
+    const pricingData = createPricingResponse(
+      [
+        {
+          model_name: "free-catalog-model",
+          pricingPlan: normalizeOpenRouterPricingPlan({
+            prompt: "0",
+            completion: "0",
+            request: "0",
+          }),
+        },
+        {
+          model_name: "partial",
+          pricingPlan: normalizeOpenRouterPricingPlan({ prompt: "0" }),
+        },
+        {
+          model_name: "paid-output",
+          pricingPlan: normalizeOpenRouterPricingPlan({
+            prompt: "0",
+            completion: "0.000001",
+          }),
+        },
+        {
+          model_name: "paid-extra",
+          pricingPlan: normalizeOpenRouterPricingPlan({
+            prompt: "0",
+            completion: "0",
+            web_search: "0.001",
+          }),
+        },
+        {
+          model_name: "unknown-extra",
+          pricingPlan: normalizeOpenRouterPricingPlan({
+            prompt: "0",
+            completion: "0",
+            request: "-1",
+          }),
+        },
+        {
+          model_name: "paid-override",
+          pricingPlan: normalizeOpenRouterPricingPlan({
+            prompt: "0",
+            completion: "0",
+            overrides: [{ min_prompt_tokens: 1000, completion: "0.001" }],
+          }),
+        },
+      ],
+      {
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE,
+        },
+        model_list_source: {
+          kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
+          provider: SITE_TYPES.OPENROUTER,
+          supportsPricing: true,
+        },
+      },
+    )
+    const { result } = renderUseFilteredModels({
+      selectedSource: createAccountSource(account),
+      pricingData,
+      showFreeModelsOnly: true,
+    })
+    await waitFor(() =>
+      expect(
+        result.current.filteredModels.map((row) => row.model.model_name),
+      ).toEqual(["free-catalog-model"]),
+    )
+  })
+
+  it("includes zero point prices only when the quota rates and multipliers are known", async () => {
+    const zeroRate = { amount: 0, per: 1 }
+    const quotaPricing: QuotaPricingPlan = {
+      unit: {
+        id: "points",
+        label: "Points",
+        displayScale: 1,
+        displayLabel: "Points",
+      },
+      rates: { input: zeroRate, output: zeroRate },
+      adjustments: [],
+      comparisonScope: QUOTA_COMPARISON_SCOPES.Unit,
+      rounding: QUOTA_ROUNDING_MODES.Floor,
+      sourceUrl: "https://example.com/pricing",
+    }
+    const account = createDisplayAccount({ siteType: SITE_TYPES.NEW_API })
+    const pricingData = createPricingResponse([
+      { model_name: "zero-points", quotaPricing },
+      {
+        model_name: "some-points",
+        quotaPricing: {
+          ...quotaPricing,
+          rates: { ...quotaPricing.rates, output: { amount: 0.001, per: 1 } },
+        },
+      },
+      {
+        model_name: "missing-multiplier",
+        quotaPricing: {
+          ...quotaPricing,
+          adjustments: [{ id: "tier", label: { en: "Tier" } }],
+        },
+      },
+    ])
+    const { result } = renderUseFilteredModels({
+      selectedSource: createAccountSource(account),
+      pricingData,
+      showFreeModelsOnly: true,
+    })
+    await waitFor(() =>
+      expect(
+        result.current.filteredModels.map((row) => row.model.model_name),
+      ).toEqual(["zero-points"]),
+    )
+  })
+
   it("changes one model's quote without excluding other models or another account", async () => {
     const accountA = createDisplayAccount({
       id: "a",

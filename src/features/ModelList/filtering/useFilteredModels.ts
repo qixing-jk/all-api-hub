@@ -19,11 +19,17 @@ import { type ModelListSortMode } from "~/features/ModelList/filtering/sortModes
 import { summarizeModelListGroupAccess } from "~/features/ModelList/groups/groupAccessSummary"
 import { deriveGroupAvailability } from "~/features/ModelList/groups/groupAvailability"
 import {
+  MODEL_GROUP_ACCESS_STATES,
+  resolveActiveModelGroupContext,
+} from "~/features/ModelList/groups/groupContext"
+import {
   getModelItemKey,
   getModelListSourceIdentityKey,
+  supportsPricingDerivedBehavior,
   type ModelListItem,
 } from "~/features/ModelList/presentation/modelListItems"
 import { type ModelListBillingMode } from "~/features/ModelList/pricing/billingModes"
+import { hasConfirmedFreePricing } from "~/features/ModelList/pricing/freeModelPricing"
 import { type ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
 import {
   createModelListPriceCalculator,
@@ -43,6 +49,7 @@ interface UseFilteredModelsProps {
   modelGroupOverrides?: Record<string, string>
   expandGroups?: boolean
   showUnavailableModels?: boolean
+  showFreeModelsOnly?: boolean
   pricingData: ModelCatalogSnapshot | null
   pricingContexts: AccountPricingContext[]
   selectedSource: ModelManagementSource | null
@@ -80,6 +87,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     modelGroupOverrides,
     expandGroups = false,
     showUnavailableModels = false,
+    showFreeModelsOnly = false,
     pricingData,
     pricingContexts,
     selectedSource,
@@ -268,12 +276,34 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
 
   const isAllAccounts =
     selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
+  const getFreeGroupCandidates = useCallback(
+    (item: ModelListItem, groups?: string[]) => {
+      if (!supportsPricingDerivedBehavior(item)) return []
+      // Undefined is a qualifying offer from a source without local groups.
+      if (
+        item.groupContext.accessState ===
+        MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
+      )
+        return hasConfirmedFreePricing(item.model, 1) ? undefined : []
+
+      const { activePriceableGroups } = resolveActiveModelGroupContext({
+        context: item.groupContext,
+        candidateGroups: getGroupCandidatesForRawItem(item, groups),
+      })
+      return activePriceableGroups.filter((group) => {
+        const ratio = item.groupRatios[group]
+        return ratio !== undefined && hasConfirmedFreePricing(item.model, ratio)
+      })
+    },
+    [getGroupCandidatesForRawItem],
+  )
   const filterPipeline = useMemo(
     () =>
       createModelListFilterPipeline({
         items: rawModelItems,
         filters: {
           showUnavailableModels,
+          showFreeModelsOnly,
           searchTerm,
           selectedBillingMode,
           selectedGroups,
@@ -283,10 +313,12 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
         isAllAccounts,
         accountFilterAccountIds,
         getGroupCandidates: getGroupCandidatesForRawItem,
+        getFreeGroupCandidates,
       }),
     [
       rawModelItems,
       showUnavailableModels,
+      showFreeModelsOnly,
       searchTerm,
       selectedBillingMode,
       selectedGroups,
@@ -295,6 +327,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       isAllAccounts,
       accountFilterAccountIds,
       getGroupCandidatesForRawItem,
+      getFreeGroupCandidates,
     ],
   )
 
