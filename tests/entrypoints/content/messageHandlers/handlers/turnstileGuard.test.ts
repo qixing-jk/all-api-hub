@@ -5,6 +5,7 @@ import {
   handleTriggerCheckinPageAction,
 } from "~/entrypoints/content/messageHandlers/handlers/checkinPage"
 import { handleWaitForTurnstileToken } from "~/entrypoints/content/messageHandlers/handlers/turnstileGuard"
+import { CHECKIN_ACTION_TARGET_READINESS } from "~/services/checkin/pageAction"
 import {
   PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
@@ -39,7 +40,10 @@ vi.mock("~/utils/core/logger", () => ({
 }))
 
 vi.mock("~/services/checkin/pageVerification", () => ({
-  capturePageVerificationWidgets: vi.fn(() => new Set()),
+  capturePageVerificationBaseline: vi.fn(() => ({
+    widgets: new Set<Element>(),
+    surfaces: new Map<Element, string>(),
+  })),
   waitForPageVerification: vi.fn(async () => ({
     status: PAGE_VERIFICATION_STATUSES.NotPresent,
   })),
@@ -137,7 +141,10 @@ describe("content turnstile guard handler", () => {
         resolve,
       )
     })
-    expect(waitForCheckinPageActionTargetMock).toHaveBeenCalledWith(trigger)
+    expect(waitForCheckinPageActionTargetMock).toHaveBeenCalledWith(
+      trigger,
+      CHECKIN_ACTION_TARGET_READINESS.Actionable,
+    )
     expect(triggerCheckinPageActionMock).not.toHaveBeenCalled()
     expect(response).toMatchObject({ success: true, clicked: false })
   })
@@ -432,7 +439,8 @@ describe("content turnstile guard handler", () => {
   })
 })
 
-vi.mock("~/services/checkin/pageAction", () => ({
+vi.mock("~/services/checkin/pageAction", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/services/checkin/pageAction")>()),
   triggerCheckinPageAction: triggerCheckinPageActionMock,
   waitForCheckinPageActionTarget: waitForCheckinPageActionTargetMock,
   inspectCheckinPage: inspectCheckinPageMock,
