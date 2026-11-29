@@ -769,6 +769,8 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     nativePagePath: VC_CHECK_IN_PAGE_PATH,
     resetTimeZone: VC_CHECK_IN_RESET_TIME_ZONE,
     reportsResetTimeZone: true,
+    // Defer to verified methods when the VC probe is inconclusive.
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     supportsStatusReadback: true,
     feedbackStatusRoutes: () => [{ path: createVcCheckInStatusEndpoint() }],
     legacy: false,
