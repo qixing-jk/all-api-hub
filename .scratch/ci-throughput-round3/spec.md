@@ -8,7 +8,8 @@ Recommendation: retain the two narrow test optimizations. Full remote Test
 and E2E integrity acceptance is complete at `28bfaed874`. Focused gains are
 corroborated remotely, while aggregate CI speedup remains unproven. Both
 density-test candidates were rejected after controlled local measurements;
-the original source is restored.
+the original source is restored. A later sidepanel scheduling candidate passes
+local screening; its serial remote E2E comparison is still incomplete.
 
 Continue the measured CI optimization after PR #1976 using three Orca workers.
 The existing acceptance boundaries are the actual CI/runner CLI, public browser
@@ -317,3 +318,82 @@ whose final approximately 17 seconds are sidepanel work. This is an untested
 candidate, not an established optimization. No further experiment, push, PR or
 merge was started during this final relay. Preserve all original evidence and
 unrelated favicon/status-UI scratch.
+
+## Sidepanel scheduling and serial remote continuation
+
+The owner continued the objective until remote gains are sufficient or no new
+high-value opportunities remain. Orchestrator retains the independent S2
+review and PR shipping decision. This pass continues through fresh workers and
+serialized remote comparisons; it does not open a PR.
+
+The sidepanel experiment adds the existing
+`parallelizeShardableSpec({ preserveSharedProfileOrder: true })` helper to
+`e2e/sidepanelUserFlows.spec.ts`. Its 12 independent cases can share the four
+workers already available to a CI shard. Reused profiles retain file order and
+the existing project worker cap. Each ordinary case still owns its browser,
+storage, routes and resources; the sponsor fixture uses its own ephemeral port
+and closes the server in `finally`. All 48 original matcher expressions and
+every other source statement are unchanged, including virtualization, last-row
+visibility, all 80 reorder controls and the parameterized sponsor journeys.
+
+The original virtualization trace attributes only about 13ms to click
+actionability waiting, so no click/wait shortcut was attempted. The retained
+candidate changes scheduling instead. The complete-file command preserves its
+build dependency and requests four workers for both versions:
+
+| Pair | Original CLI seconds | Candidate CLI seconds |
+| --- | ---: | ---: |
+| 1 | 47.781 | 22.331 |
+| 2 | 78.370 | 22.018 |
+| 3 | 48.232 | 23.326 |
+
+Median CLI time is **48.232 to 22.331 seconds (53.70%)**. Original pair 2 observed
+another Playwright process; original pair 1 ended alongside compilation/Vitest,
+and candidate pair 1 observed compilation and later other test processes. All
+samples remain retained. Pair 3 has clear process snapshots at both endpoints
+and improves from 48.232 to 23.326 seconds (51.64%); these snapshots do not
+establish continuous machine isolation. The result does not depend on the
+inflated second original sample. Candidate case-work sums are 58.068–72.255
+seconds, compared with 44.543 seconds for original pair 3: a faster isolated
+file does not establish reduced runner work. A
+single-worker sanity pair passes at 46.294/48.634 seconds and provides no
+single-worker performance claim.
+
+Normal runner discovery and all eight complete-file executions retain the same
+12 browser identities exactly once, including the three `sponsorTest` cases.
+Across these runs and two diagnostic traces, 98 browser executions and ten
+build executions pass on their first attempt. Both traces preserve the same
+top-level assertions, initial eight rendered rows, visible final account and
+80 drag controls. Raw trace matcher counts are 10/11 because the candidate
+poll initially observes zero rows before observing eight; the original poll
+immediately observes eight. This normal polling difference is retained, not
+treated as a missing assertion or a test retry. All sampled temporary profiles
+are cleaned up. The shared-profile exclusivity guard, scoped ESLint/Prettier
+and coordinator's normal pre-push compile/Knip pass; existing Node color
+warnings and the Knip artifact-ignore hint remain disclosed.
+
+The measured build input hash matches the reusable default artifact:
+`96ff16973904cf15dd52751e157a400fdcd9a771c8f690c10c46b4200d446741`.
+Its build metadata records the older producing commit `2fbf600dcb`; matching
+inputs establish valid reuse rather than a new-build claim. Raw local evidence
+is retained in [artifacts/sidepanel/report.md](artifacts/sidepanel/report.md), with `summary.json`,
+`source-audit.json`, `integrity.json` and the original failure of a diagnostic
+that incorrectly required equal raw poll counts.
+
+The prior remote timeline places this file last on shard 6, with
+17.414/17.097 seconds remaining after its next latest worker. The
+virtualization case occurs earlier in the file; sponsor journeys form its
+literal tail. Advancing the file could remove that idle tail, while scheduling
+and contention can change other durations. Prior whole-workflow completion
+also depends on queued shards. These observations justify measurement, not an
+aggregate speedup claim.
+
+Fresh baseline ref `perf/ci-sidepanel-baseline-20261129` points to original main
+`96c7f0759a`; full E2E [46269578481](https://github.com/qixing-jk/all-api-hub/actions/runs/46269578481)
+started at 2026-11-29 13:50:30 UTC. The candidate will use a separate fresh ref
+after this baseline is terminal. Existing experimental refs now have distinct
+branch timing caches, so the fresh refs are expected to restore main's profile;
+the auditor must verify their actual cache keys, frozen bytes and memberships.
+No exact-profile dispatch input exists. Complete remote integrity and timing
+acceptance remains pending at `artifacts/remote-sidepanel/`; the pre-existing
+comparison and its queue-confounded aggregate result remain preserved.

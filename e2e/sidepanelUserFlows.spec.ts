@@ -51,7 +51,10 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 const SIDEPANEL_URL = (extensionId: string) =>
   `chrome-extension://${extensionId}/${SIDEPANEL_PAGE_PATH}`
