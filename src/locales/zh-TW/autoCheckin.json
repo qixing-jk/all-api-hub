@@ -17,10 +17,16 @@
       "entitlement": "權益獎勵",
       "exchangedFrom": "兌換來源：{{event}}",
       "fulfillmentUnknown": "兌現狀態未知",
+      "giftCredit": "贈金",
       "noExpiry": "無到期時間",
       "observedAt": "觀測於 {{date}}",
       "pendingRedemption": "待兌換",
       "redeemed": "已兌換",
+      "restrictions": {
+        "eligibleGroupsOnly": "僅限符合條件的群組使用",
+        "nonTransferable": "不可轉贈",
+        "nonWithdrawable": "不可提領"
+      },
       "targetUnknown": "獎勵去向未知",
       "title": "已確認獎勵",
       "unknownAsset": "未知資產",
@@ -207,9 +213,13 @@
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "小白Code",
       "xingchi": "星馳",
       "xingya": "星芽"
+    },
+    "vcGift": {
+      "description": "獎勵存入贈金帳戶，僅可用於允許贈金的群組，不可提領或轉贈。需要安全驗證時，請前往站點儀表板簽到。"
     }
   },
   "providerFallback": {

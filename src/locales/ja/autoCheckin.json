@@ -17,10 +17,16 @@
       "entitlement": "利用権の報酬",
       "exchangedFrom": "交換元：{{event}}",
       "fulfillmentUnknown": "受取状況不明",
+      "giftCredit": "ボーナス残高",
       "noExpiry": "有効期限なし",
       "observedAt": "確認日時：{{date}}",
       "pendingRedemption": "交換待ち",
       "redeemed": "交換済み",
+      "restrictions": {
+        "eligibleGroupsOnly": "対象グループでのみ利用可能",
+        "nonTransferable": "譲渡不可",
+        "nonWithdrawable": "出金不可"
+      },
       "targetUnknown": "報酬の受取先不明",
       "title": "確認済みの報酬",
       "unknownAsset": "不明な資産",
@@ -207,9 +213,13 @@
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "星芽"
+    },
+    "vcGift": {
+      "description": "報酬はギフト残高に入り、対象グループでのみ利用できます。出金や譲渡はできません。セキュリティ認証が必要な場合はサイトのダッシュボードでチェックインしてください。"
     }
   },
   "providerFallback": {

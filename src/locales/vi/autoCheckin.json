@@ -17,10 +17,16 @@
       "entitlement": "Phần thưởng quyền sử dụng",
       "exchangedFrom": "Quy đổi từ {{event}}",
       "fulfillmentUnknown": "Chưa rõ trạng thái nhận",
+      "giftCredit": "Số dư quà tặng",
       "noExpiry": "Không hết hạn",
       "observedAt": "Ghi nhận lúc {{date}}",
       "pendingRedemption": "Chờ quy đổi",
       "redeemed": "Đã quy đổi",
+      "restrictions": {
+        "eligibleGroupsOnly": "Chỉ dùng cho các nhóm đủ điều kiện",
+        "nonTransferable": "Không thể chuyển nhượng",
+        "nonWithdrawable": "Không thể rút"
+      },
       "targetUnknown": "Chưa rõ nơi nhận phần thưởng",
       "title": "Phần thưởng đã xác nhận",
       "unknownAsset": "Tài sản chưa rõ",
@@ -207,9 +213,13 @@
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Phần thưởng được cộng vào ví quà tặng, chỉ dùng cho các nhóm được phép và không thể rút hoặc chuyển. Nếu cần xác minh bảo mật, hãy điểm danh trên bảng điều khiển của trang web."
     }
   },
   "providerFallback": {

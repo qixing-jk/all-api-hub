@@ -264,7 +264,7 @@ class AutoCheckinStorage {
             STORAGE_KEYS.AUTO_CHECKIN_STATUS,
           )) as AutoCheckinStatus | undefined
           assertSupportedStatus(stored)
-          current = stored || null
+          current = stored ?? null
         } catch (error) {
           // Without a trustworthy read there is no base to patch, and writing
           // anyway would drop whatever is stored.
@@ -397,6 +397,9 @@ class AutoCheckinStorage {
           ...(historicalResult
             ? {
                 methodId: historicalResult.methodId,
+                ...(historicalResult.siteDay
+                  ? { siteDay: historicalResult.siteDay }
+                  : {}),
                 executionReceiptId: historicalResult.executionReceiptId,
                 awardExecutionReceiptIds:
                   historicalResult.awardExecutionReceiptIds,

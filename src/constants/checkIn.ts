@@ -33,6 +33,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   SidruneDailyCheckIn: "sidrune:daily-checkin",
   FreeApiDailyCheckIn: "freeapi:daily-checkin",
   XingchiDailyCheckIn: "xingchi:daily-checkin",
+  VcDailyCheckIn: "vc:daily-checkin",
   NexaVlinksDailyCheckIn: "nexavlinks:daily-checkin",
   EmrankDailyCheckIn: "emrank:daily-checkin",
   RelayForDailyCheckIn: "relayfor:daily-checkin",

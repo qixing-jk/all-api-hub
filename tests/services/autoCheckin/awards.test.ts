@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { confirmedAward, mergeConfirmedAwards } from "~/services/amounts/awards"
+import {
+  confirmedAward,
+  mergeConfirmedAwards,
+  type ConfirmedAward,
+} from "~/services/amounts/awards"
 import {
   ASSET_KINDS,
+  AWARD_KINDS,
+  AWARD_RESTRICTIONS,
   EVIDENCE_KINDS,
   FINANCIAL_SUBJECT_KINDS,
   SCOPE_SELECTION_KINDS,
@@ -43,6 +49,75 @@ describe("check-in award presentation facts", () => {
     expect(grant(-1).amount.status).toBe("unavailable")
     expect(grant(0).amount).toMatchObject({ status: "known", value: "0" })
   })
+  it("reads structured gift facts without deriving them from a provider or wallet name", () => {
+    const award = {
+      ...grant("0.9"),
+      kind: "gift-credit",
+      restrictions: [
+        "eligible-groups-only",
+        "non-withdrawable",
+        "non-transferable",
+      ],
+    }
+    const stored = JSON.parse(
+      JSON.stringify({
+        accountId: "account",
+        timestamp: 1234,
+        awards: [award],
+      }),
+    )
+    expect(readCheckinAwards(stored)).toEqual([award])
+    const unspecified = grant("1")
+    expect(readCheckinAwards({ ...stored, awards: [unspecified] })).toEqual([
+      unspecified,
+    ])
+  })
+  it.each([{ restrictions: ["free-form-provider-warning"] }, { kind: "vc" }])(
+    "rejects unrecognized benefit semantics instead of presenting backend text: %j",
+    (facts) => {
+      expect(() =>
+        readCheckinAwards({
+          accountId: "account",
+          timestamp: 1234,
+          awards: [{ ...grant("1"), ...facts }] as ConfirmedAward[],
+        }),
+      ).toThrow()
+    },
+  )
+  it.each([false, true])(
+    "preserves known restrictions when another receipt supplies only an amount (reversed=%s)",
+    (reversed) => {
+      const described: ConfirmedAward = {
+        ...grant(undefined),
+        kind: AWARD_KINDS.GiftCredit,
+        restrictions: [
+          AWARD_RESTRICTIONS.EligibleGroupsOnly,
+          AWARD_RESTRICTIONS.NonTransferable,
+        ],
+      }
+      const priced: ConfirmedAward = {
+        ...grant("0.9"),
+        restrictions: [
+          AWARD_RESTRICTIONS.NonWithdrawable,
+          AWARD_RESTRICTIONS.NonTransferable,
+        ],
+      }
+      const [first, second] = reversed
+        ? [priced, described]
+        : [described, priced]
+      const merged = mergeConfirmedAwards([first], [second])
+      expect(merged).toHaveLength(1)
+      expect(merged[0]).toMatchObject({
+        kind: "gift-credit",
+        amount: { value: "0.9" },
+      })
+      expect([...(merged[0]?.restrictions ?? [])].sort()).toEqual([
+        "eligible-groups-only",
+        "non-transferable",
+        "non-withdrawable",
+      ])
+    },
+  )
   it.each([false, true])(
     "preserves both the confirmed amount and the credited fulfillment (reversed: %s)",
     (reversed) => {

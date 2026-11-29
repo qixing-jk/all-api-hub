@@ -17,6 +17,7 @@ import {
   getCheckInDiscoveryPriority,
   getCheckInResetTimeZone,
   getUnknownCheckInDiscoveryPriority,
+  isCheckInMethodId,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type {
@@ -34,6 +35,17 @@ import type {
   PersistedCheckInMethodId,
 } from "~/types/checkIn"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
+
+/** Return the method's calendar day when its reset timezone is known. */
+export function getCheckInSiteDay(
+  methodId: string | undefined,
+  timestamp: number,
+  observedTimeZone?: string,
+): string | undefined {
+  if (!isCheckInMethodId(methodId) || !Number.isFinite(timestamp)) return
+  const timeZone = getCheckInResetTimeZone(methodId, observedTimeZone)
+  if (timeZone) return getDayKeyFromUnixSeconds(timestamp / 1000, timeZone)
+}
 
 /** Projects known daily status using the method's reset day, including migrated evidence. */
 export function isCheckInMethodStatusCurrent(

@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS,
+  CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
@@ -19,7 +21,10 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
-import { CHECK_IN_CONFIRMATION_KINDS } from "~/services/checkin/autoCheckin/confirmation"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  type CheckInConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { selectCurrentRunResults } from "~/services/checkin/autoCheckin/execution/runResults"
 import { autoCheckinAlarmSchedule } from "~/services/checkin/autoCheckin/scheduling/alarmSchedule"
@@ -196,6 +201,109 @@ describe("execution/runAccountWorkflow", () => {
         results: selected,
       })
       expect(retry?.pendingAccountIds ?? []).toEqual([])
+    },
+  )
+  it("keeps the native grant day when the receipt arrives after the reset", async () => {
+    const completedAt = Date.parse("2026-11-29T15:59:59Z")
+    const observedAt = Date.parse("2026-11-29T16:00:01Z")
+    const account = buildSiteAccount({ site_type: SITE_TYPES.SUB2API })
+    mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+      kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
+      methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+      result: { status: CHECKIN_RESULT_STATUS.SUCCESS },
+      retryable: false,
+      completedAt,
+      confirmation: {
+        kind: CHECK_IN_CONFIRMATION_KINDS.Response,
+        accountId: account.id,
+        siteUrl: account.site_url,
+        userId: String(account.account_info.id),
+        observedAt,
+        completedAt,
+        resetTimeZone: "Asia/Shanghai",
+      },
+    })
+    const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
+      account,
+      account.site_name,
+      TEMP_WINDOW_REQUEST_SOURCES.Background,
+      SCHEDULED_EXECUTION,
+    )
+    expect(outcome.result).toMatchObject({
+      timestamp: observedAt,
+      siteDay: "2026-11-29",
+    })
+  })
+  it.each([
+    {
+      name: "undated response",
+      evidence: { kind: CHECK_IN_CONFIRMATION_KINDS.Response },
+      expectedDay: "2026-11-30",
+    },
+    {
+      name: "observed status with its own calendar",
+      evidence: {
+        kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+        status: {
+          outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+          resetTimeZone: "Etc/UTC",
+          evidence: {
+            source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+            observedAt: Date.parse("2026-11-29T16:00:00Z"),
+          },
+        },
+      },
+      expectedDay: "2026-11-29",
+    },
+    {
+      name: "legacy observation without a timestamp",
+      evidence: {
+        kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+        status: {
+          outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+          resetTimeZone: "Etc/UTC",
+          evidence: {
+            source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration,
+          },
+        },
+      },
+      expectedDay: "2026-11-29",
+    },
+    {
+      name: "unavailable confirmation using the method calendar",
+      evidence: { kind: CHECK_IN_CONFIRMATION_KINDS.Unavailable },
+      expectedDay: "2026-11-30",
+    },
+  ] as const)(
+    "preserves day attribution for $name",
+    async ({ evidence, expectedDay }) => {
+      const observedAt = Date.parse("2026-11-29T16:00:01Z")
+      const account = buildSiteAccount({ site_type: SITE_TYPES.SUB2API })
+      const confirmation: CheckInConfirmation = {
+        accountId: account.id,
+        siteUrl: account.site_url,
+        userId: String(account.account_info.id),
+        observedAt,
+        ...evidence,
+      }
+      mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
+        methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+        result: { status: CHECKIN_RESULT_STATUS.FAILED },
+        retryable: false,
+        completedAt: observedAt - 2000,
+        confirmation,
+      })
+      const { result } = await accountCheckinRunWorkflow.runAccountCheckin(
+        account,
+        account.site_name,
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        SCHEDULED_EXECUTION,
+      )
+      expect(result).toMatchObject({
+        timestamp: observedAt,
+        siteDay: expectedDay,
+      })
     },
   )
   it("reuses only valid daily alarms for the current schedule plan", () => {

@@ -16,9 +16,13 @@ import {
   FINANCIAL_SUBJECT_KINDS,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { getCheckInSiteDay } from "~/services/checkin/autoCheckin/domain"
 import type { SiteAccount } from "~/types"
 import type { CheckinAccountResult } from "~/types/autoCheckin"
-import { formatLocalDayKey } from "~/utils/core/dayKey"
+import { formatLocalDayKey, parseDayKey } from "~/utils/core/dayKey"
+
+/** Identifies the legacy reward projection whose display still supports quota conversion. */
+export const LEGACY_CHECKIN_AWARD_ID = "legacy-reward"
 
 /** Adapt one confirmed grant; unknown amount, scope and expiry never become zero or unrestricted. */
 export function accountAward(
@@ -32,6 +36,8 @@ export function accountAward(
     nativeUnitsPerAsset?: number
     target?: ConfirmedAward["target"]
     fulfillment?: ConfirmedAward["fulfillment"]
+    kind?: ConfirmedAward["kind"]
+    restrictions?: ConfirmedAward["restrictions"]
     event?: ConfirmedAward["event"]
     validity?: ConfirmedAward["validity"]
     scope?: ConfirmedAward["scope"]
@@ -62,6 +68,8 @@ export function accountAward(
     validity: input.validity ?? { kind: BALANCE_VALIDITY_KINDS.Unknown },
     target: input.target ?? AWARD_TARGETS.Unknown,
     fulfillment: input.fulfillment ?? AWARD_FULFILLMENT.Unknown,
+    ...(input.kind ? { kind: input.kind } : {}),
+    ...(input.restrictions ? { restrictions: input.restrictions } : {}),
     ...(input.event ? { event: input.event } : {}),
   })
 }
@@ -92,7 +100,7 @@ export function readCheckinAwards(
         }
   return [
     confirmedAward({
-      id: "legacy-reward",
+      id: LEGACY_CHECKIN_AWARD_ID,
       asset,
       value: reward.asset !== undefined ? reward.amount : reward.quota,
       observedAt: result.timestamp,
@@ -129,6 +137,16 @@ function awardReceiptIds(result: CheckinAccountResult): string[] {
   ]
 }
 
+/** Use stored attribution when available and infer legacy days from the method calendar. */
+function getAwardSiteDay(
+  result: CheckinAccountResult,
+  methodId?: string,
+): string | undefined {
+  if (typeof result.siteDay === "string" && parseDayKey(result.siteDay))
+    return result.siteDay
+  return getCheckInSiteDay(methodId, result.timestamp)
+}
+
 /** Keep confirmed grants and their local receipt provenance when the result status changes. */
 export function preserveCheckinAwards(
   previous: CheckinAccountResult | undefined,
@@ -136,14 +154,20 @@ export function preserveCheckinAwards(
   { preferPreviousResult = false }: { preferPreviousResult?: boolean } = {},
 ): CheckinAccountResult {
   const selected = preferPreviousResult && previous ? previous : incoming
+  const methodId = incoming.methodId ?? previous?.methodId
   if (
     !previous ||
     previous.accountId !== incoming.accountId ||
     (previous.methodId &&
       incoming.methodId &&
-      previous.methodId !== incoming.methodId) ||
-    formatLocalDayKey(new Date(previous.timestamp)) !==
-      formatLocalDayKey(new Date(incoming.timestamp))
+      previous.methodId !== incoming.methodId)
+  )
+    return selected
+  const previousSiteDay = getAwardSiteDay(previous, methodId)
+  const incomingSiteDay = getAwardSiteDay(incoming, methodId)
+  if (
+    (previousSiteDay ?? formatLocalDayKey(new Date(previous.timestamp))) !==
+    (incomingSiteDay ?? formatLocalDayKey(new Date(incoming.timestamp)))
   )
     return selected
   const previousAwards = readCheckinAwards(previous)
@@ -164,6 +188,9 @@ export function preserveCheckinAwards(
       : mergeConfirmedAwards(previousAwards, incomingAwards)
   return {
     ...selected,
+    ...(methodId && (previousSiteDay ?? incomingSiteDay)
+      ? { methodId, siteDay: previousSiteDay ?? incomingSiteDay }
+      : {}),
     awards,
     awardExecutionReceiptIds: [
       ...new Set([...previousReceipts, ...incomingReceipts]),

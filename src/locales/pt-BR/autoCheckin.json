@@ -17,10 +17,16 @@
       "entitlement": "Recompensa de direito de uso",
       "exchangedFrom": "Trocada a partir de {{event}}",
       "fulfillmentUnknown": "Status de entrega desconhecido",
+      "giftCredit": "Saldo de bônus",
       "noExpiry": "Sem expiração",
       "observedAt": "Observado em {{date}}",
       "pendingRedemption": "Resgate pendente",
       "redeemed": "Resgatada",
+      "restrictions": {
+        "eligibleGroupsOnly": "Apenas para grupos habilitados",
+        "nonTransferable": "Não pode ser transferido",
+        "nonWithdrawable": "Não pode ser sacado"
+      },
       "targetUnknown": "Destino da recompensa desconhecido",
       "title": "Recompensas confirmadas",
       "unknownAsset": "Ativo desconhecido",
@@ -215,9 +221,13 @@
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "As recompensas vão para o saldo de bônus e só podem ser usadas nos grupos permitidos. Não podem ser sacadas ou transferidas. Se for necessária uma verificação de segurança, faça o check-in no painel do site."
     }
   },
   "providerFallback": {

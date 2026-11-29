@@ -10,7 +10,11 @@ import {
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
-import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  LOXO_ORIGIN,
+  VC_CHECK_IN_PAGE_PATH,
+  VC_ORIGIN,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
@@ -59,6 +63,10 @@ import {
   createUserCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import {
+  createVcCheckInStatusEndpoint,
+  VC_CHECK_IN_RESET_TIME_ZONE,
+} from "~/services/apiService/sub2api/checkin/vcCheckInProtocol"
 import {
   createXingchiDailyCheckInStatusEndpoint,
   resolveXingchiCheckInTimezone,
@@ -126,6 +134,7 @@ type CheckInMethodDisclosureKey =
   | "methods.login.description"
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
+  | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
   | "denxio"
@@ -133,6 +142,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "clawhud"
   | "freeApi"
   | "xingchi"
+  | "vc"
   | "freeGg"
   | "baiApi"
   | "sub2apiPro"
@@ -160,6 +170,7 @@ export type CheckInMethodPresentationMetadata = {
 }
 
 interface AutoCheckinMethodDefinitionBase {
+  readonly nativePagePath?: string
   /** Calendar used by the site to reset its daily check-in. Defaults to the device calendar. */
   readonly resetTimeZone?: string
   /** The method can verify a deployment-specific reset timezone in its protocol. */
@@ -197,6 +208,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
@@ -742,6 +754,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: {
+    presentation: {
+      sourceNameKey: "methods.sources.vc",
+      disclosureKey: "methods.vcGift.description",
+    },
+    id: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "VC",
+    },
+    discoveryOrigins: [VC_ORIGIN],
+    nativePagePath: VC_CHECK_IN_PAGE_PATH,
+    resetTimeZone: VC_CHECK_IN_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: () => [{ path: createVcCheckInStatusEndpoint() }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.freeApi" },
     discoveryOrigins: ["https://freeapi.site"],
@@ -907,6 +939,15 @@ export function getCheckInResetTimeZone(
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
     definition.resetTimeZone
   )
+}
+
+/** Return the recovery page declared for a verified selected method. */
+export function getCheckInMethodNativePagePath(
+  methodId: CheckInMethodId,
+): string | undefined {
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.nativePagePath
 }
 
 /** Whether persisted observations of this method may carry a site-reported zone. */

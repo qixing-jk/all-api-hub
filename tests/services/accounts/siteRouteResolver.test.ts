@@ -33,6 +33,66 @@ vi.mock("~/services/apiAdapters/registry", () => ({
 }))
 
 describe("siteRouteResolver", () => {
+  it("opens the registered VC dashboard for manual check-in", async () => {
+    const target = {
+      baseUrl: "https://sub.vcnovb.cn",
+      siteType: SITE_TYPES.SUB2API,
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://sub.vcnovb.cn/dashboard",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://sub.vcnovb.cn/dashboard")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://docs.vcnovb.cn" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+  })
+  it("uses a positively matched VC method's recovery route on a compatible deployment", async () => {
+    const baseUrl = "https://custom-vc.example"
+    const target = {
+      baseUrl,
+      siteType: SITE_TYPES.SUB2API,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: { mode: "automatic", methodId: "vc:daily-checkin" },
+        methodKnowledge: {
+          methods: {
+            "vc:daily-checkin": {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 1 },
+              },
+            },
+          },
+        },
+      },
+    } as const
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe(baseUrl + "/dashboard")
+    await expect(
+      resolveAccountSiteRouteUrl(
+        {
+          ...target,
+          checkIn: { ...target.checkIn, nativePagePath: "/manual" },
+        },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).resolves.toBe(baseUrl + "/manual")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        {
+          ...target,
+          checkIn: { ...target.checkIn, methodKnowledge: { methods: {} } },
+        },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+  })
   it("opens Loxo's native check-in recovery page and honors an account override", async () => {
     const target = { baseUrl: "https://loxo.cc", siteType: SITE_TYPES.SUB2API }
     expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(

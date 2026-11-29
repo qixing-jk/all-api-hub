@@ -168,6 +168,12 @@ test("preserves original award assets and fulfillment alongside partial check-in
         awards: [
           award("Welfare wallet", "42", points, {
             fulfillment: "pending-redemption",
+            kind: "gift-credit",
+            restrictions: [
+              "eligible-groups-only",
+              "non-withdrawable",
+              "non-transferable",
+            ],
           }),
         ],
       },
@@ -270,6 +276,25 @@ test("preserves original award assets and fulfillment alongside partial check-in
   await expect(row("Partial campaigns")).toContainText("CNY")
   await expect(row("Welfare wallet")).toContainText("42 credits")
   await expect(row("Welfare wallet")).toContainText("Pending redemption")
+  for (const text of [
+    "Gift credit",
+    "Eligible groups only",
+    "Cannot be withdrawn",
+    "Cannot be transferred",
+  ])
+    await expect(
+      row("Welfare wallet").getByText(text, { exact: true }),
+    ).toBeVisible()
+  await expect(
+    row("Partial campaigns").getByText("Gift credit", { exact: true }),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: row("Welfare wallet"),
+    captureTarget: row("Welfare wallet"),
+    id: "restricted-award",
+    extensionDir,
+  })
   await expect(row("Amount unknown")).toContainText("Amount unknown · credits")
   await expect(row("Legacy reward")).toContainText(
     "Recorded by an older version",
@@ -300,6 +325,9 @@ test("preserves original award assets and fulfillment alongside partial check-in
     }
     await expect(row("Legacy reward")).toContainText(legacy)
     await expect(row("Welfare wallet")).toContainText("+42 credits")
+    await expect(
+      row("Welfare wallet").getByText("Cannot be transferred", { exact: true }),
+    ).toBeVisible()
     await table.screenshot({
       path: testInfo.outputPath(`awards-${mode}.png`),
       animations: "disabled",
@@ -344,6 +372,18 @@ test("preserves original award assets and fulfillment alongside partial check-in
     page,
     ready: nativeAmount,
     id: "checkin-award-narrow-scrolled",
+    extensionDir,
+  })
+  const transferRestriction = row("Welfare wallet").getByText(
+    "Cannot be transferred",
+    { exact: true },
+  )
+  await transferRestriction.scrollIntoViewIfNeeded()
+  await expect(transferRestriction).toBeInViewport({ ratio: 1 })
+  await captureVisualViews({
+    page,
+    ready: transferRestriction,
+    id: "checkin-award-narrow-restriction",
     extensionDir,
   })
   await page.evaluate(() =>
@@ -400,6 +440,64 @@ function fillCopy(
     copy,
   )
 }
+
+test("opens the VC dashboard from a manual verification result", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const target = "https://sub.vcnovb.cn/dashboard"
+  const accountName = "VC captcha fixture"
+  await context.route(target, (route) =>
+    route.fulfill({ body: "VC dashboard fixture" }),
+  )
+  await stubLlmMetadataIndex(context)
+  await seedUserPreferences(worker, {
+    autoCheckin: {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: false,
+      pretriggerDailyOnUiOpen: false,
+    },
+  })
+  await seedStoredAccounts(worker, [
+    createStoredAccount({
+      id: "vc-fixture",
+      site_name: accountName,
+      site_url: "https://sub.vcnovb.cn",
+      site_type: SITE_TYPES.SUB2API,
+    }),
+  ])
+  await seedAutoCheckinStatus(worker, {
+    perAccount: {
+      "vc-fixture": {
+        accountId: "vc-fixture",
+        accountName,
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        methodId: "vc:daily-checkin",
+        retryable: false,
+        timestamp: Date.now(),
+      },
+    },
+  })
+  await forceExtensionLanguage(page, "en")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+  )
+  const row = page.getByRole("row").filter({ hasText: accountName })
+  await row.getByRole("button", { name: "More", exact: true }).click()
+  const opened = context.waitForEvent("page")
+  await page
+    .getByRole("menuitem", { name: "Manual sign-in", exact: true })
+    .click()
+  const native = await opened
+  try {
+    await expect(native).toHaveURL(target)
+  } finally {
+    await native.close()
+  }
+})
 
 for (const language of ["en", "zh-CN"] as const) {
   test(`filters results by status and reason (${language})`, async ({

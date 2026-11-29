@@ -30,6 +30,18 @@ export const AWARD_TARGETS = {
   Unknown: "unknown",
 } as const
 
+/** A verified benefit category, independent of its asset and destination wallet identity. */
+export const AWARD_KINDS = {
+  GiftCredit: "gift-credit",
+} as const
+
+/** Affirmative restrictions only; an omitted restriction never means permission was verified. */
+export const AWARD_RESTRICTIONS = {
+  EligibleGroupsOnly: "eligible-groups-only",
+  NonWithdrawable: "non-withdrawable",
+  NonTransferable: "non-transferable",
+} as const
+
 export const AWARD_FULFILLMENT = {
   Credited: "credited",
   PendingRedemption: "pending-redemption",

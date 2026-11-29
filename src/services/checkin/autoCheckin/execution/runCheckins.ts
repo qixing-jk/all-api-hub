@@ -2,6 +2,7 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
+import { getAccountCheckInAttribution } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
@@ -252,6 +253,8 @@ export async function runCheckins(options: {
 
     const accountSnapshots: AutoCheckinAccountSnapshot[] = []
     const runnableAccounts: SiteAccount[] = []
+    const results: Record<string, CheckinAccountResult> = {}
+    const timestamp = Date.now()
 
     // Build snapshots and determine runnable accounts
     for (const account of enabledAccounts) {
@@ -275,13 +278,22 @@ export async function runCheckins(options: {
           delete snapshot.skipReason
       }
       accountSnapshots.push(snapshot)
-      if (!snapshot.skipReason) {
+      if (snapshot.skipReason) {
+        results[account.id] = {
+          accountId: account.id,
+          accountName: snapshot.accountName,
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            snapshot.skipReason,
+          ),
+          reasonCode: snapshot.skipReason,
+          timestamp,
+          ...getAccountCheckInAttribution(account, timestamp),
+        }
+      } else {
         runnableAccounts.push(account)
       }
     }
-
-    const results: Record<string, CheckinAccountResult> = {}
-    const timestamp = Date.now()
 
     for (const account of disabledAccounts) {
       results[account.id] = {
@@ -293,22 +305,7 @@ export async function runCheckins(options: {
         ),
         reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
         timestamp,
-      }
-    }
-
-    // Record skipped accounts to results
-    for (const snapshot of accountSnapshots) {
-      if (snapshot.skipReason) {
-        results[snapshot.accountId] = {
-          accountId: snapshot.accountId,
-          accountName: snapshot.accountName,
-          status: CHECKIN_RESULT_STATUS.SKIPPED,
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            snapshot.skipReason,
-          ),
-          reasonCode: snapshot.skipReason,
-          timestamp,
-        }
+        ...getAccountCheckInAttribution(account, timestamp),
       }
     }
 

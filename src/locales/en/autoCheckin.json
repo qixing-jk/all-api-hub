@@ -17,10 +17,16 @@
       "entitlement": "Entitlement award",
       "exchangedFrom": "Exchanged from {{event}}",
       "fulfillmentUnknown": "Fulfillment unknown",
+      "giftCredit": "Gift credit",
       "noExpiry": "No expiry",
       "observedAt": "Observed {{date}}",
       "pendingRedemption": "Pending redemption",
       "redeemed": "Redeemed",
+      "restrictions": {
+        "eligibleGroupsOnly": "Eligible groups only",
+        "nonTransferable": "Cannot be transferred",
+        "nonWithdrawable": "Cannot be withdrawn"
+      },
       "targetUnknown": "Award destination unknown",
       "title": "Confirmed awards",
       "unknownAsset": "Unknown asset",
@@ -211,9 +217,13 @@
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
     }
   },
   "providerFallback": {
