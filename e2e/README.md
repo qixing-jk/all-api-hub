@@ -19,6 +19,17 @@ pnpm e2e:ui
 
 Use the [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration) for credentials and browser paths.
 
+The default synthetic Chromium configuration records traces on the first retry;
+a passing retry trace does not show what happened in the original failure. For
+a focused reproduction, request first-attempt tracing with `--trace=on` and verify
+that attempt's own attachment; scoped fixture overrides can still determine the
+effective mode. Before retaining a scoped trace-policy change, measure the
+affected cases together with ordinary specs: `trace` is a
+worker-scoped option, so overrides can split worker pools as well as add recording
+work. Failure-retention modes still record successful first attempts before
+discarding their traces; an empty artifact directory does not imply zero runtime
+cost.
+
 The shared extension fixture serves product announcements from the bundled feed
 and supplies an empty LDOH site directory, keeping incidental refreshes independent
 of those live services. Scenarios can register their own routes afterwards to
