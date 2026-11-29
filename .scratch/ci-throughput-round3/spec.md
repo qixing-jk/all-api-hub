@@ -6,8 +6,9 @@ Implementation: `0bea9a38bf` (unpublished rebase of `aebfba4093`).
 
 Recommendation: retain the two narrow test optimizations. Full remote Test
 and E2E integrity acceptance is complete at `28bfaed874`. Focused gains are
-corroborated remotely, while aggregate CI speedup remains unproven. The next
-density-test candidate is still an experiment requiring its own acceptance.
+corroborated remotely, while aggregate CI speedup remains unproven. Both
+density-test candidates were rejected after controlled local measurements;
+the original source is restored.
 
 Continue the measured CI optimization after PR #1976 using three Orca workers.
 The existing acceptance boundaries are the actual CI/runner CLI, public browser
@@ -279,12 +280,40 @@ run; coordinator review and independent remote integrity audits are complete.
 The broader ongoing goal needs another critical-path optimization pass and
 less-contended remote elapsed-time evidence before an aggregate claim.
 
-The active tail worker owns an uncommitted `e2e/densitySettings.spec.ts`
-experiment: keep each density's fresh reload and the final persistence reload,
-but reuse the mounted Options document for intervening list routes through the
-existing navigation helper. Its original/candidate measurements and source
-snapshots are under `artifacts/tail/`; do not treat the experiment as validated
-or included in the completed remote runs. The receiving coordinator should
-await its report, review it, and either reject it or commit and run remote
-acceptance on its own exact revision. Preserve the original evidence and
+The tail worker completed and rejected both `e2e/densitySettings.spec.ts`
+navigation experiments. The conservative variant retained each density's fresh
+navigation and the final persistence reload, using the existing navigation
+helper only for intervening list routes. Three alternating full-file pairs
+gave these CLI times, including the existing build dependency:
+
+| Pair | Original seconds | Conservative candidate seconds |
+| --- | ---: | ---: |
+| 1 | 71.514 | 68.033 |
+| 2 | 66.007 | 66.848 |
+| 3 | 67.304 | 65.775 |
+
+The median changed from **67.304 to 66.848 seconds**, a **0.455-second / 0.68%**
+reduction using unrounded measurements. Ranges overlap and pair 2 is slower.
+The broader route-reuse variant took **66.482 seconds** and also failed to
+reproduce the initial traced gain. One original sample observed another
+Playwright process at startup; that contamination evidence remains retained.
+Neither variant justified a retained patch or remote trial.
+
+All three viewport identities, all 24 original assertion expressions in order,
+205 traced assertions, and every recorded geometry value across matched pairs
+were preserved. All 23 browser executions and nine build executions passed on
+their first attempt, without test/fixture retries or cleanup warnings. Existing
+Node warnings remain in the logs. The worker restored the density source, and
+the coordinator verified its Git blob matches published head `28bfaed874`:
+`ae3cca16c26481fe7d42bcddbf5cf18c2692729e`. There is no density diff or staged
+source change. Commands, source variants, traces and detailed results remain
+at [artifacts/tail/report.md](artifacts/tail/report.md).
+
+Orchestrator owns the independent cold-start S2 review and the decision on
+shipping or another critical-path experiment. The strongest next investigation
+target is `e2e/sidepanelUserFlows.spec.ts`, especially the late virtualization
+and explicit-reordering case: 25.713 seconds in the newer baseline's shard 6,
+whose final approximately 17 seconds are sidepanel work. This is an untested
+candidate, not an established optimization. No further experiment, push, PR or
+merge was started during this final relay. Preserve all original evidence and
 unrelated favicon/status-UI scratch.
