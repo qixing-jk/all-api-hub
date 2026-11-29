@@ -89,4 +89,15 @@ describe("sharedChatContentSessionExtractor", () => {
       }),
     ).resolves.toBeNull()
   })
+
+  it("returns null when getme has no JSON object for the session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(null)))
+
+    await expect(
+      sharedChatContentSessionExtractor.extract({
+        url: "https://new.sharedchat.cc",
+        siteTypeHint: SITE_TYPES.SHAREDCHAT,
+      }),
+    ).resolves.toBeNull()
+  })
 })
