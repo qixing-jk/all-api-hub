@@ -2378,3 +2378,111 @@ clock experiment and diagnostic requirements in
 are already repaired on this branch; the documented CAPTCHA grace period and
 unattributed large test totals are not new optimization evidence. No extra
 candidate is implemented while this batch's full CI is running.
+
+## Round fourteen: isolated import/export and remaining fixture waits
+
+Continue from `962dc365fc`. Fetch confirms 55 commits ahead of `origin/main`
+and no missing base commits. The user's existing experimental-branch and
+Actions authorization remains; no new PR is requested. Three agents own the
+import/export file, remaining WindowFallback real-clock cases, and two precise
+network fixtures. Heavy local tests run sequentially with an explicit slot.
+Keep all original identities, assertions, browser versions, workers, deadlines
+and retries. Retain raw evidence under `artifacts/fourteenth/` and preserve
+unrelated favicon/UI scratch.
+
+The latest full hosted E2E has all eleven import/export cases serial on one
+worker: 92.663s span, 92.537s summed execution. This supersedes the earlier
+107.020s observation as the current research baseline. Matched local samples
+will test only the existing parallel-file helper, using two workers, retries
+zero and trace off so rendering matches first-attempt CI conditions. Test-owned
+profiles, downloads and WebDAV state are isolated; original business and
+cleanup assertions remain the acceptance oracle.
+
+The eight WindowFallback real-clock cases total 6.163s in the latest full unit
+run, within a 115-case file taking 31.496s. They traverse the same existing
+500ms page-stability rule; retaining fake time may remove roughly 4s of real
+waiting without changing that rule. This remains unmeasured until the matched
+whole-file experiment and request/cleanup diagnostics complete.
+
+Two remaining fixture owners account for 40 unhandled-request warnings across
+122 original cases. AccountDialog's 24 root-page probes need an explicit local
+network error to preserve its static-route fallback. Credential reuse needs
+precise negative responses for fourteen Xingya probes and two modern-PAT probes
+in its non-Xingya legacy-PAT fixture. Red/green request-boundary diagnostics and
+complete original-file checks must establish semantics before retention.
+
+### Completed local import/export experiment
+
+The only retained E2E edit imports and invokes `parallelizeShardableSpec()`.
+All eleven original cases and 105 expect-rooted matcher ASTs remain unchanged.
+Three baseline and three final whole-file runs use the same current Chromium,
+extension build fingerprint, two requested workers, zero retries and trace off.
+Original file scheduling occupies one worker; the candidate uses both. Median
+business span falls 62.492s to 33.225s, and CLI wall 65.559s to 36.259s (44.7%).
+Summed case execution slightly increases 62.393s to 64.626s, so the gain is
+concurrent scheduling rather than fewer steps. All samples pass with no startup
+retry, global error, cleanup warning or new remaining profile. Final Chrome 114
+also passes all eleven cases once, CLI 35.531s. The common fixture/build inputs
+are unchanged, with the valid build fingerprint checked by the CLI dependency.
+See `import-export/report.md`, exact commands, sources and `summary.json`.
+
+### Completed local WindowFallback experiment
+
+The eight cases retain the suite's fake clock instead of switching to real
+time. Unknown-domain session reading advances in 50ms steps under its original
+1500ms response bound. The existing Firefox/header/JSON cases start their
+original operation, advance the same 500ms stable-page interval and await its
+completion. No production interval, payload, timeout or retry changes. All 115
+original identities pass in three baseline and three final samples; 443 original
+expect-rooted matcher ASTs remain identical. Median file time falls 11.694s to
+7.763s; full CLI falls 12.608s to 8.714s. Each of the eight changed cases falls
+from about 551-556ms to 50-53ms. No failed experiment is hidden.
+
+Original/final diagnostics have identical browser/message/header/reply/cleanup
+sequences and arguments. Both retain exactly one 2000ms release timer at case
+completion; fake-timer count is one and the original teardown restores real
+timers. The change does not drain unrelated delayed cleanup. Diagnostics are
+removed before final measurements. See `unit-window-fallback/report.md`, source
+snapshots, actual CLI logs and `summary.json`. Full hosted acceptance is pending.
+
+For credential-reuse fixtures, investigation finds that returning modern-PAT
+404 would cache a legacy dialect across two cases. Preserve the original
+non-cached unavailable-network behavior with `HttpResponse.error()` instead;
+this avoids introducing order dependence merely to suppress a warning. The
+root-page response also remains a network error; the non-Xingya fixture uses
+an exact unsupported response. Full diagnostics remain pending.
+
+Other-CI inspection records Quality's short cached checks and Safari's repeated
+641MB cache-save cost (about 226s). Safari's delay is archive creation, not pnpm
+pruning. Round nine already restricts cache writers on this branch, a change
+not yet in main. No second cache mechanism is added without evidence that it
+improves retention/cost after the existing fix. Keep `ci-research/report.md`
+and the exact retained job/log evidence.
+
+### Completed local network-fixture repair
+
+The final two-file patch adds three exact suite-local handlers: credential-page
+root and modern-PAT probes return network errors, preserving their original
+fallback/unknown results; the non-Xingya fixture returns explicit 404 for that
+capability. The originally proposed modern-PAT 404 is rejected because it would
+cache a dialect across cases. Each of the last two token-generation cases also
+passes independently in a fresh process, still making its dialect probe and
+original token-generation/verification assertions. No broad fallback or internal
+cache reset is introduced.
+
+The first diagnostic throws from afterEach and prevents shared RTL cleanup,
+causing duplicate DOM failures in later tests. This invalid diagnostic is
+retained separately and excluded from baseline counts. The corrected diagnostic
+records per-case events but asserts once in afterAll after removing listeners.
+All 122 original business cases then pass while the two file-level checks fail
+on 30 total unhandled requests (14 root, 14 Xingya, two modern-PAT). Two root
+requests occur after a per-case snapshot, so the suite-wide event collector is
+authoritative. The preceding hosted run had 40 requests; local timing does not
+reproduce that exact count, and it must not be invented.
+
+With the three precise responses, the same full diagnostic passes all 122 cases
+with zero unhandled requests. The final uninstrumented 122-case run also passes,
+with CLI 17.080s recorded as acceptance rather than a speed comparison. Exact
+request differences and AST/identity checks are retained under
+`network-fixtures/`. The new actual Vitest inventory still contains 2197 files.
+Complete hosted validation remains the final gate for this batch.

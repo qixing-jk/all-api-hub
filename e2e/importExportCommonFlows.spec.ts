@@ -58,6 +58,9 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+
+parallelizeShardableSpec()
 
 async function chooseFullReplaceImport(page: Page) {
   for (const testId of [
