@@ -28,6 +28,7 @@ import {
   openAccountAddDialog,
 } from "../../flows/auto-detect.mjs"
 import { readModelCatalog } from "../../flows/model-catalog.mjs"
+import { nanoGptEvidenceName, nanoGptEvidencePath } from "./evidence.mjs"
 import { readNanoGptCredential } from "./probe.mjs"
 
 /** Exercise the current-tab UI against a native session across extension and page reloads. */
@@ -134,17 +135,26 @@ export async function runNanoGptCurrentTabDetection(options) {
               },
             )
             .toBe(true)
-          await capture(`${stage}-passed`, dialog)
+          await capture(
+            nanoGptEvidenceName(options.evidencePrefix, stage + "-passed"),
+            dialog,
+          )
           stages.push({ stage, status: "passed", events })
         } catch (error) {
           stages.push({ stage, status: "failed", error: error.message, events })
-          await capture(`${stage}-failed`).catch((captureError) => {
+          await capture(
+            nanoGptEvidenceName(options.evidencePrefix, stage + "-failed"),
+          ).catch((captureError) => {
             stages.at(-1).captureError = captureError.message
           })
         } finally {
           await Promise.all(pending)
           await fs.writeFile(
-            path.join(options.evidenceDir, "current-tab.json"),
+            nanoGptEvidencePath(
+              options.evidenceDir,
+              options.evidencePrefix,
+              "current-tab.json",
+            ),
             JSON.stringify(stages, null, 2),
           )
           await page.close()
@@ -179,7 +189,12 @@ async function openOptions(options, route = "options.html#account") {
 }
 
 /** The authenticated native session, not a saved extension fixture, is the independent identity. */
-async function readNativeIdentity({ context, expectedUserId, evidenceDir }) {
+async function readNativeIdentity({
+  context,
+  expectedUserId,
+  evidenceDir,
+  evidencePrefix,
+}) {
   const page = await context.newPage()
   try {
     await page.goto(NANOGPT_WEB_ORIGIN, {
@@ -215,7 +230,7 @@ async function readNativeIdentity({ context, expectedUserId, evidenceDir }) {
         "Unexpected console identity; do not replace session",
       )
     await fs.writeFile(
-      path.join(evidenceDir, "native-session.json"),
+      nanoGptEvidencePath(evidenceDir, evidencePrefix, "native-session.json"),
       JSON.stringify(native, null, 2),
     )
     return {
@@ -255,7 +270,10 @@ async function detectDraft(options, page, identity, capture) {
   await expect(
     dialog.getByTestId(accounts.nanoGptManagementTokenInput),
   ).toHaveValue("")
-  await capture("01-detected-draft", dialog)
+  await capture(
+    nanoGptEvidenceName(options.evidencePrefix, "01-detected-draft"),
+    dialog,
+  )
   await assertAccountDetectionOutcome({
     page,
     expectedType: "nanogpt",
@@ -279,7 +297,10 @@ async function detectDraft(options, page, identity, capture) {
   try {
     await nativePage.waitForURL(`${NANOGPT_WEB_ORIGIN}/api`, { timeout: 60000 })
     await nativePage.waitForLoadState("domcontentloaded")
-    await capture("02-native-key-page", nativePage)
+    await capture(
+      nanoGptEvidenceName(options.evidencePrefix, "02-native-key-page"),
+      nativePage,
+    )
   } finally {
     await nativePage.close()
   }
@@ -350,9 +371,18 @@ export async function runNanoGptCatalog(options) {
         await expect(page.getByTestId("model-list-page")).toContainText(
           /provider|catalog/i,
         )
-        await capture("03-public-model-catalog")
+        await capture(
+          nanoGptEvidenceName(
+            options.evidencePrefix,
+            "03-public-model-catalog",
+          ),
+        )
         await fs.writeFile(
-          path.join(options.evidenceDir, "rendered-models.json"),
+          nanoGptEvidencePath(
+            options.evidenceDir,
+            options.evidencePrefix,
+            "rendered-models.json",
+          ),
           JSON.stringify(
             {
               evidenceClass: "local_account_fixture_with_live_public_catalog",
@@ -413,7 +443,10 @@ export async function runNanoGptOnboarding(options) {
           getAccountManagementListItemTestId(saved.id),
         )
         await expect(row).toBeVisible()
-        await capture("04-saved-account", row)
+        await capture(
+          nanoGptEvidenceName(options.evidencePrefix, "04-saved-account"),
+          row,
+        )
         await row.getByTestId(accounts.rowEditButton).click()
         const editor = page.getByTestId(accounts.accountDialog)
         await expect(editor.getByTestId(accounts.userIdInput)).toHaveValue(
@@ -445,7 +478,10 @@ export async function runNanoGptOnboarding(options) {
           refreshed.account_info.quota,
           Math.round(Number(credential.balance.usd_balance) * QUOTA_PER_USD),
         )
-        await capture("05-refreshed-account", row)
+        await capture(
+          nanoGptEvidenceName(options.evidencePrefix, "05-refreshed-account"),
+          row,
+        )
         await navigateExtensionPage(
           page,
           `chrome-extension://${options.extensionId}/options.html#models?accountId=${encodeURIComponent(saved.id)}`,

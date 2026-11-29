@@ -11,9 +11,25 @@ const [forkCheckout, ...extra] = process.argv.slice(2)
 if (!forkCheckout || extra.length)
   throw new Error("Usage: node capture-fork.mjs <built fork checkout>")
 const root = path.resolve(forkCheckout)
+const expectedRevision = "12b2a72b22bf5753545b6664d41ddea0289414dd"
+const out = await createCdpRunDirectory(
+  "model-list-hub-enhancement",
+  "fork-preview",
+)
+const reportFile = path.join(out, "fork-capture.json")
+const baseReport = {
+  fork: "kim2020112/all-api-hub",
+  sha: expectedRevision,
+  output: out,
+  startedAt: new Date().toISOString(),
+  status: "pending",
+  screenshots: [],
+}
+await fs.writeFile(reportFile, JSON.stringify(baseReport, null, 2), {
+  flag: "wx",
+})
 const git = (...args) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim()
-const expectedRevision = "12b2a72b22bf5753545b6664d41ddea0289414dd"
 if (
   git("rev-parse", "HEAD") !== expectedRevision ||
   git("status", "--porcelain", "--untracked-files=no")
@@ -21,10 +37,13 @@ if (
   throw new Error(`Build a clean copy of the fork at ${expectedRevision} first`)
 }
 const extension = path.join(root, ".output", "chrome-mv3")
-await fs.access(path.join(extension, "manifest.json"))
-const profile = await fs.mkdtemp(path.join(os.tmpdir(), "modelhub-demo-"))
+let profile
 let context
+let stage = "validate fork checkout"
 try {
+  await fs.access(path.join(extension, "manifest.json"))
+  stage = "launch browser"
+  profile = await fs.mkdtemp(path.join(os.tmpdir(), "modelhub-demo-"))
   context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: true,
@@ -46,6 +65,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message))
   await page.goto(`chrome-extension://${id}/options.html#overview`)
   await page.waitForTimeout(1800)
+  stage = "capture fork favorites"
   const now = Date.now()
   const models = [
     "gpt-4o",
@@ -197,21 +217,23 @@ try {
       "position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9999;background:#fff7db;color:#735215;padding:9px 18px;border:1px solid #dab970;border-radius:8px;font:13px system-ui;white-space:nowrap;pointer-events:none"
     document.body.appendChild(banner)
   })
-  const out = await createCdpRunDirectory(
-    "model-list-hub-enhancement",
-    "fork-preview",
-  )
   await page.screenshot({ path: path.join(out, "fork-favorites.png") })
+  stage = "capture fork catalog"
   await page.getByRole("button", { name: "全部模型", exact: true }).click()
   await page.getByText("模型目录", { exact: true }).waitFor()
   await page.screenshot({ path: path.join(out, "fork-catalog.png") })
+  stage = "capture fork testing"
   await page.getByRole("button", { name: /^模型测试/ }).click()
   await page.getByText("星桥 API（演示）", { exact: true }).first().waitFor()
   await page.screenshot({ path: path.join(out, "fork-testing.png") })
+  stage = "write capture report"
   await fs.writeFile(
-    path.join(out, "fork-capture.json"),
+    reportFile,
     JSON.stringify(
       {
+        ...baseReport,
+        status: "passed",
+        finishedAt: new Date().toISOString(),
         fork: "kim2020112/all-api-hub",
         sha: expectedRevision,
         sourceUiUnmodified: true,
@@ -229,10 +251,26 @@ try {
     ),
   )
   console.log(JSON.stringify({ screenshots: 3, errors, output: out }))
+} catch (error) {
+  await fs.writeFile(
+    reportFile,
+    JSON.stringify(
+      {
+        ...baseReport,
+        status: "failed",
+        failedStage: stage,
+        finishedAt: new Date().toISOString(),
+        error: error instanceof Error ? error.message : String(error),
+      },
+      null,
+      2,
+    ),
+  )
+  throw error
 } finally {
   try {
     await context?.close()
   } finally {
-    await fs.rm(profile, { recursive: true, force: true })
+    if (profile) await fs.rm(profile, { recursive: true, force: true })
   }
 }

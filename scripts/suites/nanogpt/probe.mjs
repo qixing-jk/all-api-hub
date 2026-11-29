@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { NANOGPT_API_ORIGIN } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { NANOGPT_ENDPOINTS } from "../../../src/services/apiService/nanogpt/constants.ts"
+import { nanoGptEvidencePath } from "./evidence.mjs"
 
 /** Stateless direct-host reads: no console cookies, redirects, writes or paid inference. */
 export async function readNanoGptCredential(apiKey) {
@@ -56,7 +57,7 @@ export async function readNanoGptCredential(apiKey) {
   return { balance, usage, subscription }
 }
 
-export async function runNanoGptProbe({ apiKey, evidenceDir }) {
+export async function runNanoGptProbe({ apiKey, evidenceDir, evidencePrefix }) {
   const response = await fetch(
     `${NANOGPT_API_ORIGIN}${NANOGPT_ENDPOINTS.detailedModels}`,
     {
@@ -76,7 +77,7 @@ export async function runNanoGptProbe({ apiKey, evidenceDir }) {
     "No published USD pricing",
   )
   await fs.writeFile(
-    path.join(evidenceDir, "public-catalog.json"),
+    nanoGptEvidencePath(evidenceDir, evidencePrefix, "public-catalog.json"),
     JSON.stringify(catalog, null, 2),
   )
   if (!apiKey)
@@ -87,7 +88,11 @@ export async function runNanoGptProbe({ apiKey, evidenceDir }) {
     }
   const credential = await readNanoGptCredential(apiKey)
   await fs.writeFile(
-    path.join(evidenceDir, "credential-readback.json"),
+    nanoGptEvidencePath(
+      evidenceDir,
+      evidencePrefix,
+      "credential-readback.json",
+    ),
     JSON.stringify(credential, null, 2),
   )
   return { ok: true }

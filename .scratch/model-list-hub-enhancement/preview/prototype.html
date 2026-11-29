@@ -913,7 +913,22 @@
                   (amount(a) ?? Infinity) - (amount(b) ?? Infinity),
           )
       }
-      function render() {
+      function captureOfferFocus() {
+        const active = document.activeElement
+        for (const attribute of ["select", "star", "details", "export"]) {
+          const value = active?.dataset?.[attribute]
+          if (value) return { attribute, value }
+        }
+        return null
+      }
+      function restoreOfferFocus(focus) {
+        if (!focus) return
+        const element = $$(`[data-${focus.attribute}]`).find(
+          (candidate) => candidate.dataset[focus.attribute] === focus.value,
+        )
+        element?.focus()
+      }
+      function render(focus = null) {
         const current = getRows()
         $("#gallery").classList.toggle("hidden", state.variant !== "fork")
         $("#main").classList.toggle("hidden", state.variant === "fork")
@@ -958,6 +973,7 @@
         if (!current.length) {
           $("#results").innerHTML =
             '<div class="empty">没有匹配的供应。清空搜索或关闭筛选后重试。</div>'
+          restoreOfferFocus(focus)
           return
         }
         const minima = new Map()
@@ -991,6 +1007,7 @@
               .join("") +
             "</tbody></table></div>"
         }
+        restoreOfferFocus(focus)
       }
       function setVariant(v) {
         state.variant = v
@@ -1033,17 +1050,19 @@
           render()
         }
         if (b.dataset.star) {
+          const focus = captureOfferFocus()
           const m = b.dataset.star
           state.favorites.has(m)
             ? state.favorites.delete(m)
             : state.favorites.add(m)
-          render()
+          render(focus)
           message(state.favorites.has(m) ? `已收藏 ${m}` : `已取消收藏 ${m}`)
         }
         if (b.dataset.sort) {
+          const focus = captureOfferFocus()
           state.sort = b.dataset.sort
           $("#sort").value = state.sort
-          render()
+          render(focus)
         }
         if (b.dataset.export)
           exportRows([rows.find((r) => r.key === b.dataset.export)])
@@ -1062,9 +1081,10 @@
       })
       document.addEventListener("change", (e) => {
         if (e.target.dataset.select) {
+          const focus = captureOfferFocus()
           const k = e.target.dataset.select
           e.target.checked ? state.selected.add(k) : state.selected.delete(k)
-          render()
+          render(focus)
         }
       })
       $("#source").onchange = (e) => {

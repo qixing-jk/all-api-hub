@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
+import { expect } from "@playwright/test"
 import { chromium } from "playwright"
 
 import { createCdpRunDirectory } from "../../../scripts/cdp/run-directory.mjs"
@@ -39,6 +40,9 @@ try {
   await page
     .getByRole("checkbox", { name: "选择 云帆 API gpt-4o", exact: true })
     .check()
+  await expect(
+    page.getByRole("checkbox", { name: "选择 云帆 API gpt-4o", exact: true }),
+  ).toBeFocused()
   await page.getByRole("button", { name: "导出所选 · 1", exact: true }).click()
   assert.equal(await page.getByRole("dialog").isVisible(), true)
   await page.screenshot({ path: path.join(out, "integrated-export.png") })

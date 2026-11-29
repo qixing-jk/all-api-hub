@@ -109,13 +109,17 @@ export async function main(args = process.argv.slice(2)) {
     onboarding: runNanoGptOnboarding,
     "current-tab": runNanoGptCurrentTabDetection,
   }
+  const reportEnvironment = {
+    ...environment,
+    ...(options.evidenceDir ? { captureDirectory: options.evidenceDir } : {}),
+  }
   return runScenarioWithCleanup({
     run: () =>
       runLiveSuites({
         suite: options.suite,
         feature: "nanogpt-adaptation",
         evidenceDir: options.evidenceDir,
-        environment,
+        environment: reportEnvironment,
         suites: Object.entries(runners).map(([id, run]) => ({
           id,
           covers: [`nanogpt.${id}`],
@@ -124,10 +128,16 @@ export async function main(args = process.argv.slice(2)) {
               if (id !== "probe" && !dev)
                 dev = await connectWorktreeExtension(options)
               if (dev) environment.extensionId = dev.extensionId
+              const evidencePrefix = options.evidenceDir
+                ? path.basename(evidenceDir)
+                : undefined
+              if (evidencePrefix)
+                reportEnvironment.capturePrefix = evidencePrefix
               return await run({
                 ...options,
                 ...dev,
                 evidenceDir: options.evidenceDir || evidenceDir,
+                evidencePrefix,
               })
             } catch (error) {
               // Connection/assertion errors can contain raw endpoint/key values.

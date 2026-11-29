@@ -4,14 +4,21 @@ import path from "node:path"
 import { expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ git: vi.fn(), launch: vi.fn() }))
+const output = vi.hoisted(() => ({ directory: "" }))
 vi.mock("node:child_process", () => ({ execFileSync: mocks.git }))
 vi.mock("playwright", () => ({
   chromium: { launchPersistentContext: mocks.launch },
+}))
+vi.mock("~~/scripts/cdp/run-directory.mjs", () => ({
+  createCdpRunDirectory: vi.fn(async () => output.directory),
 }))
 
 it("loads the pinned fork build from the supplied checkout", async () => {
   const fork = await fs.mkdtemp(path.join(os.tmpdir(), "aah-model-fork-test-"))
   const profile = path.join(fork, "profile")
+  output.directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "aah-model-fork-output-"),
+  )
   const build = path.join(fork, ".output", "chrome-mv3")
   const previousArgv = process.argv
   const entry = ".scratch/model-list-hub-enhancement/preview/capture-fork.mjs"
@@ -45,9 +52,21 @@ it("loads the pinned fork build from the supplied checkout", async () => {
       }),
     )
     await expect(fs.stat(profile)).rejects.toMatchObject({ code: "ENOENT" })
+    const report = JSON.parse(
+      await fs.readFile(
+        path.join(output.directory, "fork-capture.json"),
+        "utf8",
+      ),
+    )
+    expect(report).toMatchObject({
+      status: "failed",
+      failedStage: "launch browser",
+      error: "fixture stops before browser start",
+    })
   } finally {
     process.argv = previousArgv
     vi.restoreAllMocks()
     await fs.rm(fork, { recursive: true, force: true })
+    await fs.rm(output.directory, { recursive: true, force: true })
   }
 })
