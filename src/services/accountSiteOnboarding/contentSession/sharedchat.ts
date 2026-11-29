@@ -1,5 +1,6 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { SHAREDCHAT_GETME_ENDPOINT } from "~/services/apiService/sharedchat/constants"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
 
@@ -20,16 +21,16 @@ const getString = (value: unknown): string =>
  * Reads SharedChat's logged-in web session from the page origin.
  */
 export const sharedChatContentSessionExtractor: ContentSessionExtractor = {
-  id: "sharedchat",
+  id: SITE_TYPES.SHAREDCHAT,
   canExtract: (context) => context.siteTypeHint === SITE_TYPES.SHAREDCHAT,
   async extract() {
     let body: SharedChatGetMeEnvelope
 
     try {
-      const response = await fetch(SHAREDCHAT_GETME_ENDPOINT, {
-        cache: "no-store",
-        credentials: "include",
-      })
+      const response = await fetchSameOriginSession(
+        location.origin,
+        SHAREDCHAT_GETME_ENDPOINT,
+      )
       if (!response.ok) return null
 
       body = (await response.json()) as SharedChatGetMeEnvelope

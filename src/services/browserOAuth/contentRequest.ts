@@ -3,6 +3,10 @@ import {
   BROWSER_OAUTH_REQUEST_FAILURE_REASONS,
   type BrowserOAuthRequestFailureReason,
 } from "~/constants/browserOAuth"
+import {
+  fetchSameOriginSession,
+  InvalidBrowserSessionEndpointError,
+} from "~/services/apiTransport/browserSessionRequest"
 import { BrowserLoginResponseError } from "~/services/browserLogin/contentResponse"
 import { isProtectionResponse } from "~/services/protectionBypass/response"
 
@@ -61,24 +65,27 @@ export async function fetchBrowserOAuthRequest(
   init: RequestInit = {},
   options: { mutationRisk?: boolean } = {},
 ): Promise<Response> {
+  const { origin } = location
   const mutationRisk =
     options.mutationRisk ??
     !["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase())
   let response: Response
   let challenged: boolean
   try {
-    response = await fetch(path, {
+    response = await fetchSameOriginSession(origin, path, {
       ...init,
-      credentials: "include",
       redirect: "error",
-      cache: "no-store",
       signal: AbortSignal.timeout(BROWSER_OAUTH_REQUEST_TIMEOUT_MS),
     })
     // Inspect a clone so callers retain their response status and readable body.
     challenged =
       isProtectionResponse(undefined, response.headers) ||
       isProtectionResponse(await response.clone().text(), response.headers)
-  } catch {
+  } catch (error) {
+    if (error instanceof InvalidBrowserSessionEndpointError)
+      throw new BrowserOAuthRequestError(
+        BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed,
+      )
     throw BrowserOAuthRequestError.fromMutationRisk(mutationRisk)
   }
   if (challenged) {

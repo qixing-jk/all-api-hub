@@ -32,14 +32,16 @@ afterEach(() => vi.unstubAllGlobals())
 
 it("prepares an empty owned private login session without a redundant identity request", async () => {
   fetchMock.mockImplementation(async (url) =>
-    url === "/api/status"
+    url === "https://agentrouter.org/api/status"
       ? Response.json({ success: true, data: { system_name: "Agent Router" } })
       : new Response('<meta name="aliyun_waf_aa" content="challenge">', {
           headers: { "Content-Type": "text/html" },
         }),
   )
   await expect(invoke()).resolves.toEqual({ kind: "ready" })
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/status"])
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "https://agentrouter.org/api/status",
+  ])
 })
 
 it("reports a WAF challenge before submission without treating it as an unknown login result", async () => {
@@ -68,7 +70,9 @@ it.each(["shared", "cached"])(
       kind: "manual",
       reason: "session",
     })
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://agentrouter.org/api/user/self",
+    ])
   },
 )
 
@@ -85,7 +89,9 @@ it.each([200, 403])(
       status: "interaction_required",
       reason: "verification_required",
     })
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/status"])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://agentrouter.org/api/status",
+    ])
   },
 )
 
@@ -125,5 +131,7 @@ it("retains uncertainty and the verification reason after native submission", as
     status: "uncertain",
     reason: "verification_required",
   })
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "https://agentrouter.org/api/user/self",
+  ])
 })

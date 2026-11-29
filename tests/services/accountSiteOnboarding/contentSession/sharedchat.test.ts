@@ -6,6 +6,7 @@ import { sharedChatContentSessionExtractor } from "~/services/accountSiteOnboard
 describe("sharedChatContentSessionExtractor", () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
+    vi.stubGlobal("location", new URL("https://new.sharedchat.cc/list/"))
   })
 
   it("extracts the logged-in SharedChat user through frontend getme", async () => {
@@ -37,10 +38,13 @@ describe("sharedChatContentSessionExtractor", () => {
       accessToken: "shared-user-token",
       siteTypeHint: SITE_TYPES.SHAREDCHAT,
     })
-    expect(fetchMock).toHaveBeenCalledWith("/frontend-api/getme", {
-      cache: "no-store",
-      credentials: "include",
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://new.sharedchat.cc/frontend-api/getme",
+      {
+        cache: "no-store",
+        credentials: "include",
+      },
+    )
   })
 
   it("only extracts explicit SharedChat sessions", () => {

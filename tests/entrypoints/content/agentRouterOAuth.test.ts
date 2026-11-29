@@ -39,12 +39,12 @@ async function runRequestHandler(
 
 describe("AgentRouter OAuth content seam", () => {
   it.each([
-    ["/api/user/logout", '{"success":'],
-    ["/api/oauth/state?mode=login", '{"success":'],
-    ["/api/user/logout", "{}"],
-    ["/api/oauth/state?mode=login", "{}"],
-    ["/api/user/logout", "null"],
-    ["/api/oauth/state?mode=login", "null"],
+    ["https://agentrouter.org/api/user/logout", '{"success":'],
+    ["https://agentrouter.org/api/oauth/state?mode=login", '{"success":'],
+    ["https://agentrouter.org/api/user/logout", "{}"],
+    ["https://agentrouter.org/api/oauth/state?mode=login", "{}"],
+    ["https://agentrouter.org/api/user/logout", "null"],
+    ["https://agentrouter.org/api/oauth/state?mode=login", "null"],
   ])(
     "preserves uncertainty for an unusable mutation response from %s: %s",
     async (endpoint, body) => {
@@ -59,7 +59,7 @@ describe("AgentRouter OAuth content seam", () => {
         return jsonResponse({
           success: true,
           data:
-            path === "/api/status"
+            path === "https://agentrouter.org/api/status"
               ? {
                   github_client_id: "client123",
                   github_oauth: true,
@@ -74,9 +74,16 @@ describe("AgentRouter OAuth content seam", () => {
         }),
       ).resolves.toEqual({ success: false, reason: "uncertain" })
       expect(requests).toEqual(
-        endpoint === "/api/user/logout"
-          ? ["/api/status", "/api/user/logout"]
-          : ["/api/status", "/api/user/logout", "/api/oauth/state?mode=login"],
+        endpoint === "https://agentrouter.org/api/user/logout"
+          ? [
+              "https://agentrouter.org/api/status",
+              "https://agentrouter.org/api/user/logout",
+            ]
+          : [
+              "https://agentrouter.org/api/status",
+              "https://agentrouter.org/api/user/logout",
+              "https://agentrouter.org/api/oauth/state?mode=login",
+            ],
       )
     },
   )
@@ -160,17 +167,17 @@ describe("AgentRouter OAuth content seam", () => {
     })
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/status",
+      "https://agentrouter.org/api/status",
       expect.objectContaining({ credentials: "include", redirect: "error" }),
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/user/logout",
+      "https://agentrouter.org/api/user/logout",
       expect.objectContaining({ credentials: "include", redirect: "error" }),
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      "/api/oauth/state?mode=login",
+      "https://agentrouter.org/api/oauth/state?mode=login",
       expect.objectContaining({ credentials: "include", redirect: "error" }),
     )
     expect(localStorage.getItem("user")).toBeNull()
@@ -221,7 +228,7 @@ describe("AgentRouter OAuth content seam", () => {
       checkedIn: true,
     })
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/user/self",
+      "https://ps.air-outer.com/api/user/self",
       expect.objectContaining({
         headers: expect.objectContaining({ "New-Api-User": "user-1" }),
       }),
@@ -372,8 +379,8 @@ describe("AgentRouter OAuth content seam", () => {
       }),
     ).resolves.toEqual({ success: false, reason: "request_failed" })
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      "/api/status",
-      "/api/user/logout",
+      "https://agentrouter.org/api/status",
+      "https://agentrouter.org/api/user/logout",
     ])
   })
 
@@ -618,7 +625,10 @@ describe("AgentRouter OAuth content seam", () => {
       reason: "request_failed",
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith("/api/status", expect.any(Object))
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://agentrouter.org/api/status",
+      expect.any(Object),
+    )
   })
 
   it("accepts system_name variations matching Agent Router pattern", async () => {

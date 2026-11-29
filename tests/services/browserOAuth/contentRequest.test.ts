@@ -1,11 +1,24 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
   fetchBrowserOAuthRequest,
   runBrowserOAuthContentAction,
 } from "~/services/browserOAuth/contentRequest"
 
+beforeEach(() =>
+  vi.stubGlobal("location", new URL("https://gateway.example/login")),
+)
 afterEach(() => vi.unstubAllGlobals())
+
+it("declines a cross-origin endpoint before dispatching a mutation", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ success: true }))
+  vi.stubGlobal("fetch", fetchMock)
+
+  await expect(
+    fetchBrowserOAuthRequest("//other.example/api/logout", { method: "POST" }),
+  ).rejects.toMatchObject({ reason: "request_failed" })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
 
 it.each([
   [undefined, undefined, "request_failed"],

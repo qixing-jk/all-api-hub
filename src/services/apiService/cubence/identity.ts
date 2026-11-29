@@ -1,35 +1,20 @@
 import type { UserInfo } from "~/services/apiAdapters/contracts/accountBootstrap"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { isRecord } from "~/utils/core/object"
 
 import { withCubenceSession } from "./session"
 import { invalidCubenceResponse, readCubenceResponse } from "./transport"
-
-export const CUBENCE_ME_ENDPOINT = "/api/v1/auth/me"
-
-/** Validate the live endpoint; cached auth-user is not proof of the current session. */
-function parseCubenceUser(
-  body: unknown,
-): Record<string, unknown> & { id: number; username: string } {
-  const user = isRecord(body) ? body.user : undefined
-  if (
-    !isRecord(user) ||
-    typeof user.id !== "number" ||
-    !Number.isSafeInteger(user.id) ||
-    user.id <= 0 ||
-    typeof user.username !== "string" ||
-    user.active !== true
-  )
-    return invalidCubenceResponse(CUBENCE_ME_ENDPOINT)
-  return { ...user, id: user.id, username: user.username }
-}
+import { CUBENCE_ME_ENDPOINT, parseActiveCubenceUser } from "./userPayload"
 
 /** Verify origin and the saved identity before any account read or mutation. */
-async function readUncachedCubenceUser(request: ApiServiceRequest) {
-  const user = parseCubenceUser(
+async function readUncachedCubenceUser(
+  request: ApiServiceRequest,
+): Promise<Record<string, unknown> & { id: number; username: string }> {
+  const user = parseActiveCubenceUser(
     await readCubenceResponse(request, CUBENCE_ME_ENDPOINT),
   )
+  if (typeof user?.username !== "string")
+    return invalidCubenceResponse(CUBENCE_ME_ENDPOINT)
   if (
     request.auth.userId !== undefined &&
     String(request.auth.userId) !== String(user.id)
@@ -41,7 +26,7 @@ async function readUncachedCubenceUser(request: ApiServiceRequest) {
       API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
     )
   }
-  return user
+  return { ...user, id: user.id, username: user.username }
 }
 
 const userReads = new WeakMap<

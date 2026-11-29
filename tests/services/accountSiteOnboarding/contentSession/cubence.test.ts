@@ -55,10 +55,13 @@ describe("Cubence browser identity", () => {
       user,
       siteTypeHint: "cubence",
     })
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/auth/me", {
-      credentials: "include",
-      cache: "no-store",
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://cubence.com/api/v1/auth/me",
+      {
+        credentials: "include",
+        cache: "no-store",
+      },
+    )
     expect(localStorage.getItem).not.toHaveBeenCalled()
   })
 
@@ -66,6 +69,7 @@ describe("Cubence browser identity", () => {
     { ok: false },
     { ok: true, json: async () => ({ user: { ...user, id: "7" } }) },
     { ok: true, json: async () => ({ user: { ...user, active: false } }) },
+    { ok: true, json: async () => ({ user: { id: 7, active: true } }) },
     { ok: true, json: async () => ({ user: null }) },
   ])("rejects expired or invalid sessions", async (response) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response))
@@ -92,6 +96,8 @@ describe("Cubence browser identity", () => {
     expect(read).toHaveBeenCalledWith({
       url: "https://cubence.com/api/v1/auth/me",
     })
+    read.mockResolvedValue({ user: { id: 7, active: true } })
+    expect(await observation.verify(read)).toBe(7)
     read.mockResolvedValue({ user: { ...user, active: false } })
     expect(await observation.verify(read)).toBeNull()
   })

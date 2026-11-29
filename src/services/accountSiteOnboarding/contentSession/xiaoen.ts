@@ -4,27 +4,21 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { XIAOEN_ENDPOINTS } from "~/services/apiService/xiaoen/constants"
 import { parseXiaoenIdentity } from "~/services/apiService/xiaoen/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 export const xiaoenContentSessionExtractor: ContentSessionExtractor = {
-  id: "xiaoen",
-  canExtract({ siteTypeHint, url }) {
-    if (siteTypeHint !== SITE_TYPES.XIAOEN || !url) return false
-    try {
-      return new URL(url).origin === XIAOEN_WEB_ORIGIN
-    } catch {
-      return false
-    }
-  },
+  id: SITE_TYPES.XIAOEN,
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.XIAOEN &&
+    matchesContentSessionOrigin(url, XIAOEN_WEB_ORIGIN),
   async extract() {
     try {
-      const response = await fetch(
-        `${XIAOEN_WEB_ORIGIN}${XIAOEN_ENDPOINTS.Identity}`,
-        {
-          credentials: "include",
-          cache: "no-store",
-        },
+      const response = await fetchSameOriginSession(
+        XIAOEN_WEB_ORIGIN,
+        XIAOEN_ENDPOINTS.Identity,
       )
       if (!response.ok) return null
       const user = parseXiaoenIdentity(await response.json())
