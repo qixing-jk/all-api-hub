@@ -27,6 +27,10 @@ Read only the guidance relevant to the current task; reuse unchanged material al
 - Development setup or shared `.env.local` configuration: [local development](docs/development/setup.md). Use the [shared environment loader](docs/development/setup.md#local-tooling-environment-configuration) for local E2E, live E2E, and CDP. Keep shared credentials in the primary checkout.
 - Test harnesses: [unit and component tests](docs/development/testing.md) or [browser and extension tests](e2e/README.md).
 
+### Review and delivery
+
+- Diff reviews: [review guide](REVIEW.md) for severity, tooling exclusions and invariants.
+
 ## Project boundaries
 
 - Keep `src/entrypoints/**` thin; feature UI belongs in `src/features/**`. Shared code must not import options-page entrypoints. Keep React state ownership outside `src/services/**`.
@@ -45,6 +49,7 @@ Read only the guidance relevant to the current task; reuse unchanged material al
 
 ## Documentation
 
-- Under `docs/docs/`, Chinese is the source; synchronize via `docs_assistant/translate.py`, `.github/workflows/translate-docs.yml`, or scoped manual updates. Finalize source edits first. If affected translated counterparts exist (including root READMEs) and synchronization is undecided, ask once; follow existing decisions directly and report deferred translations separately from source completion.
+- Under `docs/docs/`, Chinese is the source; finalize source edits first. Pushes to `main` affecting `docs/docs/**/*.md` outside `en/` and `ja/` trigger [automatic translation PRs](.github/workflows/translate-docs.yml). Scoped manual sync remains available; report pending translations separately from source completion.
+- Root `README*.md` and public catalogs still require explicit synchronization under the catalog rule below. Catalog Markdown is included in the translation trigger, but that does not synchronize root compatibility lists. If affected translations require an undecided synchronization choice, ask once; reuse existing decisions.
 - When a public catalog's supported entries, names, links, introductions, ordering, or support boundaries change, synchronize `docs/docs/supported-sites.md` and/or `docs/docs/supported-export-tools.md`, their `en/` and `ja/` counterparts, and the root compatibility lists in `README.md`, `README_CN.md`, and `README_JA.md`. Follow [public catalog conventions](docs/agents/site-integrations.md#public-catalog-conventions), including popularity order and evidence; capability-only changes do not require catalog edits when those contents remain accurate.
 - Adding or removing documentation pages requires updating locale navigation in `docs/docs/.vuepress/config.js`.
