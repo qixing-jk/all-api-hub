@@ -123,6 +123,9 @@ import {
   KRILL_WEB_ORIGIN,
   LAOZHANG_HOSTNAMES,
   LOXO_ORIGIN,
+  MIDCODE_DISPLAY_NAME,
+  MIDCODE_HOSTNAMES,
+  MIDCODE_WEB_ORIGIN,
   MODELFLARE_HOSTNAME,
   MODELFLARE_USER_ID_HEADER_NAME,
   NANOGPT_DISPLAY_NAME,
@@ -280,6 +283,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.NANOGPT,
   SITE_TYPES.TEAMO_ROUTER,
   SITE_TYPES.REFABLE,
+  SITE_TYPES.MIDCODE,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -2588,6 +2592,67 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
     },
   },
 
+  {
+    siteType: SITE_TYPES.MIDCODE,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode,
+    onboarding: {
+      displayName: MIDCODE_DISPLAY_NAME,
+      accountForm: {
+        defaultSiteName: MIDCODE_DISPLAY_NAME,
+        preserveUserExchangeRateOnDetection: true,
+        accessTokenLabelKey: "form.credentials.midcode.label",
+        accessTokenGuidanceTitleKey: "form.credentials.midcode.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.midcode.guidance",
+      },
+      accessTokenVerificationGuide: {
+        copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Midcode,
+        showRotationWarning: false,
+      },
+      detection: { hostnames: MIDCODE_HOSTNAMES },
+      routes: {
+        // FanAPI console routes (`web/app/src/pages/user/*`): the SPA renders
+        // `/login`, the dashboard, key management and billing on the saved
+        // origin. No check-in page exists on this deployment.
+        loginPath: "/login",
+        usagePath: "/dashboard",
+        adminCredentialsPath: "/keys",
+        pricingPath: "/models",
+        checkInPath: null,
+        accessTokenPath: "/keys",
+        redeemPath: "/billing",
+        siteAnnouncementsPath: "/dashboard",
+      },
+    },
+    productProfile: {
+      auth: {
+        // Onboarding saves a credential bundle: the inference API key (durable,
+        // and verified to authenticate the whole `/api/user/*` surface) plus the
+        // short-lived console JWT captured from the logged-in tab when present.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        // A key's ordered model groups decide routing and therefore price.
+        groupSemantics:
+          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+      },
+      urls: {
+        recognizedHostnames: MIDCODE_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: MIDCODE_WEB_ORIGIN,
+        duplicateOrigin: MIDCODE_WEB_ORIGIN,
+      },
+    },
+  },
   {
     siteType: SITE_TYPES.UNKNOWN,
     scopes: ACCOUNT_SCOPE,

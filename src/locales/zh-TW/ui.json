@@ -176,6 +176,14 @@
     "items_other": "{{count}} 項",
     "optional": "選填"
   },
+  "resourceSelection": {
+    "fallback": "故障備援 {{position}}",
+    "hideDescription": "收起說明",
+    "other": "其他",
+    "primary": "優先使用",
+    "search": "搜尋分組",
+    "showDescription": "查看說明"
+  },
   "searchableSelect": {
     "empty": "未找到匹配項",
     "fetchDetails": "錯誤詳情",

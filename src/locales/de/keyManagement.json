@@ -629,6 +629,19 @@
         "retryOn": "Ein",
         "validDuration": "Gültigkeit nach Aktivierung (Tage)"
       },
+      "midcode": {
+        "groupOrderHelp": "Innerhalb eines Anbieters werden die Gruppen der Reihe nach verwendet: zuerst die bevorzugte Gruppe, dann die Fallbacks.",
+        "inactiveGroup": "Diese Gruppe ist inaktiv. Bestehende Zuordnungen können entfernt, aber keine neuen hinzugefügt werden.",
+        "inconsistentDiscount": "Rabatt variiert",
+        "modelCount_one": "{{count}} Modell",
+        "modelCount_other": "{{count}} Modelle",
+        "noOfficialPrice": "Kein offizieller Preis",
+        "officialPriceRatio": "{{percent}}% des offiziellen Preises",
+        "todayConsumed": "Heutiger Verbrauch",
+        "totalConsumed": "Gesamtverbrauch",
+        "unassignedProvider": "Nicht zugewiesener Anbieter",
+        "unavailableGroup": "Diese Gruppe kann nicht geändert werden. Bestehende Zuordnungen bleiben erhalten."
+      },
       "modelAllowlist": "Modell-Freigabeliste",
       "nanogpt": {
         "anonymized": "Anonymisiertes Routing",

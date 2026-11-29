@@ -116,6 +116,20 @@ const modelDisplayPriceConditionSchema = z.discriminatedUnion("type", [
 
 const modelDisplayFactSchema = z.discriminatedUnion("type", [
   z.strictObject({
+    type: z.literal(MODEL_DISPLAY_FACT_TYPES.PriceTable),
+    label: modelDisplayLabelSchema,
+    entries: z
+      .array(
+        z.strictObject({
+          label: modelDisplayLabelSchema,
+          rates: pricingPlanSchema.shape.rates.refine(
+            (rates) => Object.keys(rates).length > 0,
+          ),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({
     type: z.literal(MODEL_DISPLAY_FACT_TYPES.Text),
     label: modelDisplayLabelSchema,
     value: z.union([trimmedNonBlankStringSchema, modelDisplayLabelSchema]),

@@ -52,6 +52,7 @@ const classifyApiErrorCode = (
 ): ResourceFailure["code"] | undefined => {
   switch (code) {
     case API_ERROR_CODES.HTTP_401:
+    case API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH:
       return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed
     case API_ERROR_CODES.HTTP_403:
     case API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED:

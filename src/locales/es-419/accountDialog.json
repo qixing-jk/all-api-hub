@@ -33,6 +33,13 @@
       "openProfile": "Abrir perfil de LaoZhang",
       "openProfileFailed": "No se pudo abrir la página. Abre manualmente Perfil de LaoZhang → System token, completa la verificación de seguridad, copia el token y vuelve aquí para ingresarlo."
     },
+    "midcode": {
+      "generateStep": "Abre la página de claves API del sitio, selecciona «Nueva clave», escribe un nombre y marca al menos un grupo de modelos (el orden de selección es la prioridad de llamada), y copia la clave completa de inmediato. También sirve una clave existente.",
+      "openPage": "Abrir la página de claves API",
+      "openPageFailed": "No se pudo abrir la página de claves API. Ábrela desde la consola del sitio.",
+      "pasteStep": "Pega la clave completa. Se mantiene válida a largo plazo y puede guardarse junto con la credencial de sesión del sitio; al iniciar sesión de nuevo y volver a detectar solo se actualiza la sesión, la clave guardada no cambia.",
+      "title": "Método de credenciales"
+    },
     "nanogpt": {
       "description": "Se identificó tu cuenta de NanoGPT. Los datos se conservaron; agrega una clave de inferencia o token de administración para continuar.",
       "openPage": "Abrir claves API de NanoGPT",
@@ -330,6 +337,11 @@
         "failed": "No se pudo crear la clave automáticamente. Créala en la página API Keys y pégala aquí.",
         "label": "Crear una clave de gestión por mí",
         "unconfirmed": "Es posible que la clave se haya creado pero no se pudo leer. Revisa la página API Keys antes de crear otra."
+      },
+      "midcode": {
+        "guidance": "Una clave API lee el saldo, las estadísticas de uso, las claves y los datos de invitación, y puede crear claves, reordenar sus grupos y eliminarlas; se mantiene válida a largo plazo. La credencial de sesión de la consola del sitio se guarda junto a ella para lecturas de cuenta ligadas a la sesión; caduca con la sesión, así que vuelve a iniciar sesión y a detectar para renovarla mientras la clave guardada sigue funcionando.",
+        "guidanceTitle": "Método de credenciales",
+        "label": "Credencial de cuenta de MidCode"
       },
       "nanoGpt": {
         "guidance": "Usa una clave de inferencia existente o créala en la página API. Para monitorear cuotas o administrar claves, crea un token con los permisos necesarios en Configuración → Seguridad.",

@@ -1,7 +1,10 @@
 import type { TFunction } from "i18next"
 
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
-import { type ResourceFieldPresentation } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import {
+  RESOURCE_MULTI_SELECT_LAYOUTS,
+  type ResourceFieldPresentation,
+} from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import {
   RESOURCE_FIELD_TYPES,
   type EditableResourceProjection,
@@ -93,7 +96,7 @@ export const buildVercelAiGatewayFields = (
     },
     {
       fieldId: vercelKeyFields.BudgetAlerts,
-      multiSelectLayout: "cards",
+      multiSelectLayout: RESOURCE_MULTI_SELECT_LAYOUTS.Cards,
       section: "spending" as const,
       order: 40,
       renderer: RESOURCE_FIELD_TYPES.MultiSelect,

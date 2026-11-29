@@ -7,6 +7,8 @@ export type ProviderModelCatalogRequest = {
 
 export type PersonalizedProviderModelCatalogRequest = {
   accountId: string
+  /** Saved provider identity, when the provider can verify credential ownership. */
+  userId?: string | number
   credential: string
   abortSignal?: AbortSignal
 }

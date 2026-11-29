@@ -212,6 +212,9 @@
     "defaultDimensions": "Размеры по умолчанию",
     "inputModalities": "Способы ввода",
     "maximumOutputTokens": "Максимальное количество токенов вывода",
+    "midcodeGroupPrice": "Цена группы",
+    "midcodeNoPublishedPrice": "Цена этого канала не опубликована",
+    "midcodePublishedPrice": "Опубликованная цена (текст сайта)",
     "modelKind": "Тип модели",
     "modelKinds": {
       "decision": "Решение",

@@ -122,3 +122,7 @@ src/public/react-devtools*
 
 # Refable adaptation generated evidence
 .scratch/refable-adaptation/artifacts/
+
+# Keep the integration contract visible; raw sources, accounts and captures stay local.
+.scratch/midcode-adaptation/*
+!.scratch/midcode-adaptation/spec.md

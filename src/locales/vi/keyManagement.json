@@ -618,6 +618,18 @@
         "retryOn": "Bật",
         "validDuration": "Thời hạn sau khi kích hoạt (ngày)"
       },
+      "midcode": {
+        "groupOrderHelp": "Trong mỗi nhà cung cấp, các nhóm được thử theo thứ tự: nhóm đầu tiên được ưu tiên, các nhóm còn lại là dự phòng.",
+        "inactiveGroup": "Nhóm này đã ngừng hoạt động. Có thể xóa liên kết hiện có nhưng không thể thêm mới.",
+        "inconsistentDiscount": "Mức giảm giá khác nhau",
+        "modelCount_other": "{{count}} mô hình",
+        "noOfficialPrice": "Chưa có giá chính thức",
+        "officialPriceRatio": "{{percent}}% giá chính thức",
+        "todayConsumed": "Tiêu thụ hôm nay",
+        "totalConsumed": "Tiêu thụ lũy kế",
+        "unassignedProvider": "Chưa gán nhà cung cấp",
+        "unavailableGroup": "Không thể thay đổi nhóm này. Liên kết hiện có được giữ nguyên."
+      },
       "modelAllowlist": "Danh sách mô hình được phép",
       "nanogpt": {
         "anonymized": "Định tuyến ẩn danh",

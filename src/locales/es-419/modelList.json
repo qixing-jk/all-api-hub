@@ -205,6 +205,9 @@
     "defaultDimensions": "Dimensiones predeterminadas",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de salida",
+    "midcodeGroupPrice": "Precio del grupo",
+    "midcodeNoPublishedPrice": "Este canal no publica ningún precio",
+    "midcodePublishedPrice": "Precio publicado (texto del sitio)",
     "modelKind": "Tipo de modelo",
     "modelKinds": {
       "decision": "Decisión",

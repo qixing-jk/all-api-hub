@@ -640,6 +640,20 @@
         "retryOn": "Activado",
         "validDuration": "Validez tras la activación (días)"
       },
+      "midcode": {
+        "groupOrderHelp": "Dentro de cada proveedor, los grupos se prueban en orden: primero el principal y después las alternativas.",
+        "inactiveGroup": "Este grupo está inactivo. Puedes quitar las asignaciones existentes, pero no agregarlo.",
+        "inconsistentDiscount": "Descuento variable",
+        "modelCount_one": "{{count}} modelo",
+        "modelCount_many": "{{count}} modelos",
+        "modelCount_other": "{{count}} modelos",
+        "noOfficialPrice": "Sin precio oficial",
+        "officialPriceRatio": "{{percent}}% del precio oficial",
+        "todayConsumed": "Consumo de hoy",
+        "totalConsumed": "Consumo acumulado",
+        "unassignedProvider": "Proveedor sin asignar",
+        "unavailableGroup": "Este grupo no se puede modificar. Se conservan las asignaciones existentes."
+      },
       "modelAllowlist": "Lista de modelos permitidos",
       "nanogpt": {
         "anonymized": "Enrutamiento anonimizado",

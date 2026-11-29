@@ -1,7 +1,11 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { chromium } from "@playwright/test"
 import { expect, it, vi } from "vitest"
 
 import { runKimiUiTest } from "~~/scripts/suites/kimi/ui.mjs"
+import { withMidcodeUiAccount } from "~~/scripts/suites/midcode/onboarding.mjs"
 // @ts-expect-error Node-only suite has no declarations.
 import { runRixUiTest } from "~~/scripts/suites/rix/ui.mjs"
 
@@ -25,6 +29,88 @@ vi.mock("~~/scripts/cdp/sandbox.mjs", () => ({
     work: () => unknown,
   ) => work(),
 }))
+
+it.each([200, 401, 403, 429, 500, "malformed"])(
+  "keeps MidCode failed verification distinct from a missing console session (%s)",
+  async (status) => {
+    const browser = await chromium.launch({ headless: true })
+    const evidenceDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "midcode-detection-"),
+    )
+    let token: string | null = "fixture-session"
+    vi.stubGlobal("localStorage", {
+      getItem: () => token,
+      removeItem: () => {
+        token = null
+      },
+      setItem: (_key: string, value: string) => {
+        token = value
+      },
+    })
+    vi.stubGlobal("fetch", async () => ({
+      ok: status === 200 || status === "malformed",
+      status: status === "malformed" ? 200 : status,
+      json: async () =>
+        status === "malformed" ? {} : { id: 404, username: "fixture" },
+    }))
+    mocks.open.mockImplementation(async () => {
+      const page = await browser.newPage()
+      await page.setContent(`<button data-testid="account-management-add-account-button">Add</button>
+      <div data-testid="account-management-account-dialog">
+      <input data-testid="account-management-site-url-input"><button data-testid="account-management-auto-detect-button">Detect</button>
+      <input data-testid="account-management-username-input"><input data-testid="account-management-user-id-input">
+      <p data-testid="account-management-auto-detect-error-message">Detection failed</p>
+      <div data-testid="account-management-account-form-section-auth">API key</div>
+      <button data-testid="account-management-confirm-add-button" onclick="document.querySelector('[data-testid=account-management-user-id-input]').setAttribute('aria-invalid','true')">Save</button>
+      <button onclick="this.parentElement.hidden=true">Cancel</button></div>`)
+      return page
+    })
+    const sitePage = {
+      goto: async () => {},
+      evaluate: async (fn: (value?: unknown) => unknown, value?: unknown) =>
+        fn(value),
+      close: async () => {},
+    }
+    const work = vi.fn(async (_account, outcome) => outcome)
+    try {
+      const result = withMidcodeUiAccount(
+        {
+          context: { newPage: async () => sitePage } as never,
+          extensionId: "fixture",
+          serviceWorker: {} as never,
+          evidenceDir,
+        },
+        work,
+      )
+      if (status === 401) {
+        await expect(result).resolves.toMatchObject({
+          coverage: [
+            { status: "passed" },
+            { status: "blocked" },
+            { status: "blocked" },
+            { status: "blocked" },
+          ],
+        })
+        expect(work).toHaveBeenCalledOnce()
+      } else {
+        await expect(result).rejects.toThrow(
+          status === 200
+            ? "MidCode detection failed despite a verified console session"
+            : status === "malformed"
+              ? "Invalid MidCode console identity"
+              : `MidCode console identity probe failed (${status})`,
+        )
+        expect(work).not.toHaveBeenCalled()
+      }
+      expect(token).toBe("fixture-session")
+    } finally {
+      await browser.close()
+      vi.unstubAllGlobals()
+      vi.clearAllMocks()
+      await fs.rm(evidenceDir, { recursive: true, force: true })
+    }
+  },
+)
 
 it.each(["correct", "wrong-user", "missing-token", "bad-token"])(
   "Rix carries the verified detection into its catalog (%s)",

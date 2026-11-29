@@ -24,6 +24,7 @@ import {
   getKeyResourcePresentationPolicy,
 } from "./keyResourcePresentationPolicy"
 import { buildKrillFields } from "./krillKeyResourceFieldPolicy"
+import { buildMidcodeFields } from "./midcodeKeyResourceFieldPolicy"
 import { buildNanoGptKeyFields } from "./nanoGptKeyResourceFieldPolicy"
 import { name } from "./nativeKeyResourceFieldPrimitives"
 import { buildNewApiFamilyFields } from "./newApiFamilyKeyResourceFieldPolicy"
@@ -75,6 +76,7 @@ const resolveSiteFields = (
     [editorKinds.Daya]: () => buildDayaFields(mode),
     [editorKinds.Pmplan]: () => buildPmplanKeyFields(mode),
     [editorKinds.Pmapi]: buildPmapiFields,
+    [editorKinds.Midcode]: () => buildMidcodeFields(mode),
     [editorKinds.Cubence]: () => buildCubenceFields(mode),
     [editorKinds.AiHubMix]: buildAiHubMixFields,
     [editorKinds.NewApi]: () => buildNewApiFamilyFields(descriptors ?? []),

@@ -40,6 +40,7 @@ export default defineConfig({
       "accountDialog:form.credentials.aimlApi.managementKey.*",
       "accountDialog:form.credentials.nanoGpt.*",
       "accountDialog:form.credentials.teamoRouter.*",
+      "accountDialog:form.credentials.midcode.*",
       "productTour:search.keywords.*",
     ],
     primaryLanguage: DEFAULT_LANG,

@@ -176,6 +176,14 @@
     "items_other": "{{count}} 件",
     "optional": "任意"
   },
+  "resourceSelection": {
+    "fallback": "フォールバック {{position}}",
+    "hideDescription": "説明を閉じる",
+    "other": "その他",
+    "primary": "優先使用",
+    "search": "グループを検索",
+    "showDescription": "説明を表示"
+  },
   "searchableSelect": {
     "empty": "結果が見つかりません",
     "fetchDetails": "エラー詳細",

@@ -177,6 +177,14 @@
     "items_other": "{{count}} Einträge",
     "optional": "Optional"
   },
+  "resourceSelection": {
+    "fallback": "Fallback {{position}}",
+    "hideDescription": "Beschreibung ausblenden",
+    "other": "Andere",
+    "primary": "Bevorzugt",
+    "search": "Gruppen suchen",
+    "showDescription": "Beschreibung anzeigen"
+  },
   "searchableSelect": {
     "empty": "Keine Ergebnisse gefunden",
     "fetchDetails": "Fehlerdetails",

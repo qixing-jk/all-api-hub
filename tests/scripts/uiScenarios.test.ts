@@ -217,3 +217,44 @@ it("does not treat an existing flow's fulfilled { ok: false } as a pass", async 
     scenarios: [{ id: "account", status: "failed" }],
   })
 })
+
+it("preserves aggregate scenario and cleanup causes while excluding arbitrary error fields", async () => {
+  const nested = Object.assign(
+    new Error("readback failed", { cause: new Error("profile unavailable") }),
+    { token: "do-not-persist" },
+  )
+  const aggregate = new AggregateError(
+    [nested, new Error("cleanup failed")],
+    "scenario failed",
+  )
+  ;(aggregate as any).cause = aggregate
+  const report = await runUiScenarios({
+    selected: ["ui"],
+    scenarios: [
+      {
+        id: "ui",
+        covers: ["ui"],
+        run: async () => {
+          throw aggregate
+        },
+      },
+    ],
+  })
+  expect(report.scenarios[0]).toMatchObject({
+    status: "failed",
+    error: {
+      message: "scenario failed",
+      cause: { message: "[Circular error]" },
+      errors: [
+        {
+          message: "readback failed",
+          cause: { message: "profile unavailable" },
+        },
+        { message: "cleanup failed" },
+      ],
+    },
+  })
+  expect(report.scenarios[0]?.reason).toContain("cleanup failed")
+  expect(JSON.stringify(report)).not.toContain("do-not-persist")
+  expect(JSON.stringify(report)).not.toContain('"stack"')
+})

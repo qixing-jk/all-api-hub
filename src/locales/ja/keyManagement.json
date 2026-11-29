@@ -618,6 +618,18 @@
         "retryOn": "オン",
         "validDuration": "有効化後の有効日数"
       },
+      "midcode": {
+        "groupOrderHelp": "同じプロバイダー内で順に使用します。先頭を優先し、残りをフォールバックに使用します。",
+        "inactiveGroup": "このグループは無効です。既存の関連付けは解除できますが、新たに追加はできません。",
+        "inconsistentDiscount": "割引率が異なります",
+        "modelCount_other": "{{count}} モデル",
+        "noOfficialPrice": "公式価格なし",
+        "officialPriceRatio": "公式価格の {{percent}}%",
+        "todayConsumed": "本日の消費",
+        "totalConsumed": "累計消費",
+        "unassignedProvider": "プロバイダー未設定",
+        "unavailableGroup": "このグループは変更できません。既存の関連付けは保持されます。"
+      },
       "modelAllowlist": "モデル許可リスト",
       "nanogpt": {
         "anonymized": "匿名化ルーティング",

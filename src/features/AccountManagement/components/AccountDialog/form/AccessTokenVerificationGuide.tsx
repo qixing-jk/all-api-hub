@@ -151,6 +151,13 @@ export function AccessTokenVerificationGuide({
       openPage: t("accessTokenVerification.teamorouter.openPage"),
       openPageFailed: t("accessTokenVerification.teamorouter.openPageFailed"),
     },
+    [GUIDE_COPIES.Midcode]: {
+      title: t("accessTokenVerification.midcode.title"),
+      pasteStep: t("accessTokenVerification.midcode.pasteStep"),
+      generateStep: t("accessTokenVerification.midcode.generateStep"),
+      openPage: t("accessTokenVerification.midcode.openPage"),
+      openPageFailed: t("accessTokenVerification.midcode.openPageFailed"),
+    },
   } satisfies Record<
     AccountSiteAccessTokenVerificationGuide["copy"],
     {

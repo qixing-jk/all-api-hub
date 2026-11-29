@@ -33,6 +33,13 @@
       "openProfile": "LaoZhang-Profil öffnen",
       "openProfileFailed": "Die Seite konnte nicht geöffnet werden. Öffne LaoZhang Profil → System token manuell, führe die Sicherheitsprüfung durch und kopiere den Token. Kehre dann hierher zurück und gib ihn ein."
     },
+    "midcode": {
+      "generateStep": "Öffne die API-Schlüssel-Seite der Website, wähle „Neuer Schlüssel“, gib einen Namen ein und wähle mindestens eine Modellgruppe (die Reihenfolge ist die Aufrufpriorität), und kopiere den vollständigen Schlüssel sofort. Ein vorhandener Schlüssel funktioniert ebenfalls.",
+      "openPage": "API-Schlüssel-Seite öffnen",
+      "openPageFailed": "Die API-Schlüssel-Seite konnte nicht geöffnet werden. Bitte öffne sie in der Konsole der Website.",
+      "pasteStep": "Füge den vollständigen Schlüssel ein. Er bleibt dauerhaft gültig und kann zusammen mit dem Sitzungszugang der Website gespeichert werden; nach erneutem Anmelden und Erkennen wird nur die Sitzung aktualisiert, der gespeicherte Schlüssel bleibt unberührt.",
+      "title": "Anmeldemethode"
+    },
     "nanogpt": {
       "description": "Dein NanoGPT-Konto wurde erkannt. Die Daten bleiben erhalten; ergänze einen Inferenz-API-Schlüssel oder Management-Token.",
       "openPage": "NanoGPT-API-Schlüssel öffnen",
@@ -330,6 +337,11 @@
         "failed": "Der Schlüssel konnte nicht automatisch erstellt werden. Erstelle ihn auf der Seite API Keys und füge ihn hier ein.",
         "label": "Verwaltungsschlüssel für mich erstellen",
         "unconfirmed": "Der Schlüssel wurde möglicherweise erstellt, konnte aber nicht ausgelesen werden. Prüfe zuerst die Seite API Keys."
+      },
+      "midcode": {
+        "guidance": "Ein API-Schlüssel liest Guthaben, Nutzungsstatistiken, Schlüssel und Einladungsdaten und kann Schlüssel anlegen, ihre Gruppen neu ordnen und löschen; er bleibt dauerhaft gültig. Der Konsolen-Anmeldezugang der Website wird zusätzlich für sitzungsgebundene Kontolesevorgänge gespeichert; er läuft mit der Sitzung ab, daher erneut anmelden und erkennen, während der gespeicherte Schlüssel weiter funktioniert.",
+        "guidanceTitle": "Anmeldemethode",
+        "label": "MidCode-Kontozugangsdaten"
       },
       "nanoGpt": {
         "guidance": "Nutze einen vorhandenen Inferenzschlüssel oder erstelle ihn auf der API-Seite. Für Aboüberwachung oder Schlüsselverwaltung erstelle unter Einstellungen → Sicherheit einen Management-Token mit passenden Rechten.",

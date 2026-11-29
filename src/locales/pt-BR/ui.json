@@ -180,6 +180,14 @@
     "items_other": "{{count}} itens",
     "optional": "Opcional"
   },
+  "resourceSelection": {
+    "fallback": "Alternativa {{position}}",
+    "hideDescription": "Ocultar descrição",
+    "other": "Outros",
+    "primary": "Principal",
+    "search": "Buscar grupos",
+    "showDescription": "Mostrar descrição"
+  },
   "searchableSelect": {
     "empty": "Nenhum resultado encontrado",
     "fetchDetails": "Detalhes do erro",
