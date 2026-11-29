@@ -3962,3 +3962,63 @@ control. These two reviewed additions will be reconciled separately from new
 main's test inventory. The final local remote fetch still identifies main
 `a3a0d71704`, fully contained in the merge. All observed owned browser profile
 paths extracted from the four broader trace runs are removed after completion.
+
+Implementation `a71f9c7181` passes staged checks, both affected unit files,
+the native permission check, compile and Knip, and is pushed to the authorized
+experiment branch. Fresh committed-head CLI inventories contain 2212 unit files
+and 1074 browser cases: default1042 across208files, Firefox21, performance2,
+DNR6 and bookmarks3. The default delta is exactly the two upstream Refable cases.
+Full Test46246034219 and E2E46246038738 are dispatched at that exact head;
+results remain pending. Main is fetched again immediately before dispatch and
+still equals `a3a0d71704`.
+
+The browser-compatibility workflow uses these same default cases plus the
+separate multi-account performance file, so all six fixes also apply when that
+workflow runs this branch. Eight daily Chrome versions, three compatibility
+shards/two workers and eight ordinary shards/four workers remain unchanged.
+Only Chrome114 and bundled Chromium have been locally verified in this round;
+no full eight-version or real-site run is claimed.
+
+### Twenty-first hosted result and remaining test defect
+
+E2E46246038738 completes at `a71f9c7181` with all seven strict audit gates passing:
+1074 selected,1067 passes/seven original skips,61 focused cases and eight complete
+non-overlapping shards using one frozen profile. Detailed reports establish1058
+explicit first passes/seven skips; nine permission cases retain only command,
+count and log evidence. There are no recorded test/launch retries or cleanup
+warnings. Whole wall865s to872s and summed jobs4722s to4438s are observations,
+not causal savings: all ten comparable CPU models differ, jobs queue27–191s,
+and the earlier run has two flaky cases. See `artifacts/twentyfirst/hosted-e2e/report.md`.
+
+Test46246034219 completes with36276 explicit first passes/two original skips
+across2212files. The286 additions are282 explicit upstream cases, two dynamic
+Refable registry cases and two helper guards; no case is lost or duplicated.
+Six blobs/uploads/frozen profile,139 old focus cases and the five intentional
+loopback warnings pass. Source-aware comparison checks3542sources/246861coverage
+identities but finds the old changelog options-only early-return unexercised.
+Preserve this failed strict gate. Whole wall560s and summed jobs1945s are not
+controlled speed evidence. See `artifacts/twentyfirst/hosted-unit/report.md`.
+
+The changelog defect is confirmed at the existing compact-surface test: removing
+the production options guard still lets the original test pass because its
+async preference/theme wrappers can remain loading until unmount. Mount the
+handler using the file's existing wrapper opt-outs, verify no pending-state
+access/consumption or dialog on the compact surface, then retain the original
+options visit and require marker consumption. The same mutant now fails at the
+new assertion. Production is restored byte-exactly; all12 original cases and
+related30 cases pass,36 original matchers remain and local branch coverage is
+restored. No test identity or production behavior changes. Full evidence:
+`artifacts/twentyfirst/changelog/report.md`.
+
+## Twenty-second investigation: integrate new Firefox session behavior
+
+The completion fetch finds new main `3d923e1c0408fb15b6f37acd76283feeebba550d`,
+Firefox browser-session request repair#1971, after the full21 runs were dispatched.
+Its62file changes include product transports and new Chromium/Firefox browser
+cases, so21 acceptance is frozen to its tested head and cannot establish the
+new merged behavior. Preserve21 evidence, commit its bounded changelog regression
+and guide note, then merge new main normally and regenerate actual inventories.
+Review both sides of the passwordUi test overlap (branch clock/commit waiting
+and upstream absolute session URLs). Independently inspect the new Firefox
+loopback test's network policy before alleging or fixing additional egress.
+Fresh full Test/E2E on the integrated implementation are required.

@@ -35,6 +35,13 @@ and supplies an empty LDOH site directory, keeping incidental refreshes independ
 of those live services. Scenarios can register their own routes afterwards to
 test feed contents and failures; these take precedence over the defaults.
 
+Install scenario metadata routes before seeding preferences or other awaited
+setup. Background initialization can request catalogs during those operations;
+installing a route before the first page navigation can already be too late.
+For deterministic scenarios, `stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })`
+also aborts unmatched requests to the metadata origin and fails the test. This
+scoped guard does not establish browser-process-wide network isolation.
+
 The density suites (`densitySettings.spec.ts` and `densityCoverage.spec.ts`) run their behavior and geometry assertions on every test run. Review screenshots use the existing opt-in `captureVisualViews` checkpoints. Capture one viewport case per command so checkpoint IDs remain unique:
 
 ```bash
