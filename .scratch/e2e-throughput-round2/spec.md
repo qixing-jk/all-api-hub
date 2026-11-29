@@ -3,9 +3,9 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `a03df46b28`, after merging main `f1f72bbf99`
+Latest fully tested candidate: `2d874bd7a2`, after merging main `f1f72bbf99`
 as `4c6988ebcb`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The fifteenth
+iteration baselines and their exact validation are recorded below. The sixteenth
 investigation records the latest completed local and hosted acceptance.
 Earlier results describe their recorded revisions and do not replace current
 checks.
@@ -20,12 +20,14 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest accepted E2E result: [46221924361](https://github.com/qixing-jk/all-api-hub/actions/runs/46221924361)
-on `a03df46b28` accounts for all 1040 current default cases: 1033 first-pass,
+Latest accepted E2E result: [46227304125](https://github.com/qixing-jk/all-api-hub/actions/runs/46227304125)
+on `2d874bd7a2` accounts for all 1040 current default cases: 1033 first-pass,
 seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
 performance two, DNR six and bookmarks three also pass. Complete Test
-`46221920418` on the same head passes 2197 files, 35984 cases and two existing skips,
-with no retries and complete six-shard coverage/uploads. Round twelve adds
+`46221920418` on `a03df46b28` passes 2197 files, 35984 cases and two existing skips,
+with no retries and complete six-shard coverage/uploads. That result remains
+applicable: round sixteen changes only one browser spec's motion setting and
+the report, with no product or unit-test inputs changed. Round twelve adds
 precise native detection fixtures, opt-in Xingya capture and shared popup/sidepanel
 shell readiness. Round thirteen adds bounded unit clock advances, the remaining
 network fixtures, a reproduced old-Chrome screenshot repair and browser-local
@@ -35,12 +37,18 @@ complete hosted results are below. Round fifteen activates the settings tab
 before input, schedules isolated financial-display cases concurrently and fixes
 remaining accidental network probes, including a development-fixture metadata
 leak. Full Test/E2E and opt-in captures pass; overall E2E wall increases 687s to
-722s despite the two focused groups improving. Original unit identities
+722s despite the two focused groups improving. Round sixteen applies reduced
+motion only to density geometry tests: three-run local CLI median falls
+56.430s to 47.493s, and hosted summed work falls 376.982s to 296.925s.
+Complete E2E wall falls 722s to 632s, including a 35s build-cache difference;
+the whole reduction is observational, not attributable solely to this setting.
+The token recovery fixture candidate saves 8.66% locally but is restored to
+the original after two unexplained Chrome 114 teardown failures. Original unit identities
 and business assertions remain. Needle parallelism is rejected after a Chrome 114
 teardown timeout; restoring its original scheduling and a separate traced
 probe pass, but do not prove that failure fixed. The preceding round's recorder
 cache remains 2298627 bytes versus 293180595 bytes, with its distinct 114/stable
-hosted evidence retained below. See the fifteenth section for current acceptance,
+hosted evidence retained below. See the sixteenth section for current acceptance,
 rejected experiments and limits; earlier results remain historical.
 
 The branch now includes grouped financial searches, isolated performance on the
@@ -2984,3 +2992,70 @@ retained implementation is density's three-line setting with completed local,
 minimum-browser, motion and screenshot checks. Full hosted E2E is next; the
 previous complete Test run remains applicable because no product/unit source
 or unit infrastructure changes in this round.
+
+Implementation `2d874bd7a2170caeb9dc0ab990858c8cafb19c1f` contains only the
+density setting and this report. Staged formatting/linting and pre-push
+compile/Knip gates pass normally. It is pushed to the authorized experimental
+branch and full E2E `46227304125` is dispatched on that exact head. No new PR
+is created. The actual CLI inventory still contains all 1040 default browser
+cases in 206 files, including the original thirteen token cases and three
+density cases. It matches the preceding full run without omissions, extra
+identities or duplicates. Inventory collection overlaps the commit's metadata
+capture, so retained provenance explicitly reconciles the reviewed source hash
+to the committed file rather than claiming the command began on the new SHA.
+The actual tested browser/fixture inputs are unchanged during collection.
+
+E2E `46227304125` completes successfully on exact implementation `2d874bd7a2`.
+The full eight-shard default inventory is 1040 cases in 206 files: 1033 pass on
+the first attempt and the same seven remain skipped. Firefox's 21, performance's
+two and the two permission jobs' nine pass. Total selected coverage is 1072:
+1065 first-attempt passes plus seven existing skips, with no missing, extra or
+duplicate identities, test retries, launch retries, global errors or cleanup
+warnings. All thirteen executed job logs contain the tested head. Firefox's
+existing user-namespace sandbox warning is unchanged from the preceding run;
+it is not a context/profile teardown error.
+
+All eight actual shard memberships match one frozen profile, SHA256
+`15b0974f689636c266efd9342dec92327fcc51564d04988b8c3d8db309b15736`, downloaded
+from producer artifact `15296950240`. Publication collects the complete reports,
+writes 205 positive file weights (the remaining file retains planner fallback), and
+successfully saves `e2e-spec-durations-46227304125-1`. Preserve the complete
+identity, profile, log, publication and timing audits with the developer-facing
+[hosted report](artifacts/sixteenth/hosted-e2e/report.md).
+
+Density's three hosted cases all pass once: summed work falls 376.982s to
+296.925s (-21.2%), and group span falls 187.921s to 128.870s (-31.4%). The
+local three-run comparison establishes the effect of the scoped setting;
+hosted results support that direction but use different profile membership and
+runner conditions. Actual whole-workflow wall falls 722s to 632s (12m02s to
+10m32s), and aggregate executed-job time falls 4756s to 4643s. Build alone changes
+from 61s to 26s because of cache conditions, so do not attribute the complete
+90s latency difference or 113 runner seconds to this patch.
+
+| Round-sixteen outcome | Completed evidence | Disposition |
+| --- | --- | --- |
+| Density geometry avoids repeated animation waits | Three before/after CLI medians 56.430s to 47.493s; 24 identical matchers; full Chrome 114, 12 inspected capture checkpoints, unchanged 11-case motion suite; hosted 3/3 first-pass | Retain the three-line spec-local setting |
+| Token fixture reaches worker and native tabs | Local full-file median improves 8.66%, but first Chrome 114 candidate has two unexplained teardown failures; diagnostic controls do not reproduce | Restore original spec; retain candidate and failures for later diagnosis; related identity/capture candidate gates not completed |
+| Whole-suite execution and duration publication | Exact-head 1065 passes/7 existing skips, zero retries/omissions/duplicates, all eight memberships/profile IDs correct, complete publication | Accepted; prior full unit result remains applicable to unchanged unit/product inputs |
+| Other workflow cost | Measured artifact duplication negligible; Docs history has a real consumer; existing branch already owns real-site/Safari setup work | No speculative workflow change |
+
+Review recommendation: retain density's bounded improvement. Preserve the token
+shutdown failure as unresolved, alongside the previously recorded old-browser
+startup/teardown and real-site limits. All daily browser versions, cadence,
+workers, shards, deadlines, failure captures and retry policies remain. This
+round does not rerun real-site, Safari or the complete daily compatibility
+matrix. Keep the tracked feature spec as the review entry point and local
+`artifacts/sixteenth/` evidence, including the rejected candidate and two inactive
+failure profiles, while preserving unrelated scratch. Existing fixture options,
+dedicated motion tests and the report cover the durable lesson; no new shared
+framework or agent instruction is warranted. The following report-only commit
+does not alter the exact implementation validated above.
+
+The completed timeline identifies a next investigation rather than another
+unmeasured change: shard five is now slowest at 577s, with 532.570s of case span,
+97.1% reported occupancy (including waits) and only 12.4s of exclusive final
+tail. `sub2apiLoginRecovery` uses one worker for 221.372s across its three cases,
+versus 79.796s previously, ending 51.221s before the shard finishes. Profile its
+actual actions before proposing scheduling changes; this observation alone
+does not establish a code regression. Retain the interval evidence in the
+hosted report alongside the unresolved token-cleanup investigation.
