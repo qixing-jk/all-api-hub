@@ -215,6 +215,10 @@ interface CheckinAccountResultBase {
   accountStateDurability?: CheckinAccountStateDurability
   reward?: CheckInReward
   awards?: ConfirmedAward[]
+  /** Attributed day in the method's reset calendar, independent of observation freshness. */
+  siteDay?: string
+  /** Verified reset calendar used to compare older results without stored day attribution. */
+  resetTimeZone?: string
   timestamp: number
 }
 

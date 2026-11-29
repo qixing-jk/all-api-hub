@@ -1,6 +1,7 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { FREE_API_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/freeApiCheckInProtocol"
 import { USER_CHECK_IN_STATUS_ENDPOINT } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import { VC_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/vcCheckInProtocol"
 import { XINGCHI_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/xingchiCheckInProtocol"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { parseDayKey } from "~/utils/core/dayKey"
@@ -63,6 +64,31 @@ export function isBizDecipherStatusDto(
   )
 }
 
+/** Narrow the VC fingerprint for both sibling classification and its native parser. */
+export function isVcStatusDto(data: Record<string, unknown>): data is Record<
+  string,
+  unknown
+> & {
+  enabled: boolean
+  checked_in: boolean
+  date: string
+  timezone: string
+  resets_at: string
+} {
+  return (
+    typeof data.enabled === "boolean" &&
+    typeof data.checked_in === "boolean" &&
+    typeof data.date === "string" &&
+    Boolean(parseDayKey(data.date)) &&
+    typeof data.timezone === "string" &&
+    typeof data.resets_at === "string" &&
+    Number.isFinite(Date.parse(data.resets_at)) &&
+    !Object.hasOwn(data, "checked_in_today") &&
+    !Object.hasOwn(data, "today_checked_in") &&
+    !Object.hasOwn(data, "claimed_today")
+  )
+}
+
 /**
  * Several deployments serve the `/api/v1/user/checkin(/status)` family with
  * distinct DTOs: FreeAPI and Clawhud read `checked_in_today`, the Genius
@@ -75,6 +101,12 @@ export function isBizDecipherStatusDto(
  * BizDecipher distinguishes its free gift with `free_claimed` and separate wallets.
  */
 export const SIBLING_STATUS_DTO_DISCRIMINATORS = [
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    endpoint: VC_CHECK_IN_ENDPOINT,
+    ownDtoMatches: isVcStatusDto,
+    siblingDtoSample: { enabled: true, checked_in_today: false },
+  },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     endpoint: XINGCHI_CHECK_IN_ENDPOINT,

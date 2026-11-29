@@ -1,3 +1,4 @@
+import { Fragment } from "react"
 import { useTranslation } from "react-i18next"
 
 import { CURRENCIES, QUOTA_PER_USD } from "~/constants/money"
@@ -9,12 +10,17 @@ import { normalizeDecimalUnits } from "~/services/amounts/decimal"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
+  AWARD_KINDS,
+  AWARD_RESTRICTIONS,
   AWARD_TARGETS,
   BALANCE_VALIDITY_KINDS,
   EVIDENCE_KINDS,
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
-import { readCheckinAwards } from "~/services/checkin/autoCheckin/awards"
+import {
+  LEGACY_CHECKIN_AWARD_ID,
+  readCheckinAwards,
+} from "~/services/checkin/autoCheckin/awards"
 import type { CurrencyType } from "~/types"
 import type { CheckinAccountResult } from "~/types/autoCheckin"
 import {
@@ -53,6 +59,17 @@ export default function CheckinAwards({
     [AWARD_TARGETS.Entitlement]: t("execution.awards.entitlement"),
     [AWARD_TARGETS.Unknown]: t("execution.awards.targetUnknown"),
   }
+  const restrictionLabels = {
+    [AWARD_RESTRICTIONS.EligibleGroupsOnly]: t(
+      "execution.awards.restrictions.eligibleGroupsOnly",
+    ),
+    [AWARD_RESTRICTIONS.NonWithdrawable]: t(
+      "execution.awards.restrictions.nonWithdrawable",
+    ),
+    [AWARD_RESTRICTIONS.NonTransferable]: t(
+      "execution.awards.restrictions.nonTransferable",
+    ),
+  }
   const rateAvailable =
     exchangeRate !== undefined &&
     Number.isFinite(exchangeRate) &&
@@ -61,12 +78,22 @@ export default function CheckinAwards({
     <ul aria-label={t("execution.awards.title")} className="space-y-2">
       {awards.map((award, index) => {
         const { asset, amount } = award
+        const descriptions = [
+          ...(award.kind === AWARD_KINDS.GiftCredit
+            ? [t("execution.awards.giftCredit")]
+            : []),
+          ...new Set(
+            (award.restrictions ?? []).map(
+              (restriction) => restrictionLabels[restriction],
+            ),
+          ),
+        ]
         const unit = getAssetLabel(asset, t("execution.awards.unknownAsset"))
         let value = t("execution.awards.amountUnknown", { asset: unit })
         if (isKnownOrStaleObservation(amount)) {
           const legacyValue =
             currencyType !== undefined &&
-            award.id === "legacy-reward" &&
+            award.id === LEGACY_CHECKIN_AWARD_ID &&
             rateAvailable
               ? normalizeDecimalUnits(result.reward?.quota, QUOTA_PER_USD)
               : undefined
@@ -107,6 +134,16 @@ export default function CheckinAwards({
                 </span>
               )}
             </div>
+            {descriptions.length > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {descriptions.map((description, index) => (
+                  <Fragment key={description}>
+                    {index > 0 && " · "}
+                    <span className="inline-block">{description}</span>
+                  </Fragment>
+                ))}
+              </p>
+            )}
             <details className="mt-1 text-xs text-muted-foreground">
               <summary className="w-fit cursor-pointer underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                 {t("execution.awards.details")}

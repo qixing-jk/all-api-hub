@@ -14,6 +14,8 @@ import {
 } from "~/services/apiAdapters/contracts/accountBootstrap"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
+import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { getCheckInMethodNativePagePath } from "~/services/checkin/autoCheckin/providers/registry"
 import { joinUrl } from "~/utils/core/url"
 
 export const SITE_ROUTE_KINDS = ACCOUNT_BOOTSTRAP_ROUTE_KINDS
@@ -26,9 +28,17 @@ function getConfiguredCheckInPageUrl(
   route: SiteRouteKind,
 ): string | null {
   if (route !== SITE_ROUTE_KINDS.CheckIn) return null
-  const path =
+  let path =
     normalizeCheckInPagePath(target.checkIn?.nativePagePath) ??
     getDeploymentCheckInPagePath(target.siteType, target.baseUrl)
+  if (!path && target.checkIn && "methodKnowledge" in target.checkIn) {
+    const methodId = resolveSelectedCheckInMethod({
+      config: target.checkIn,
+      siteType: target.siteType,
+      siteUrl: target.baseUrl,
+    })
+    if (methodId) path = getCheckInMethodNativePagePath(methodId)
+  }
   if (!path) return null
   try {
     return new URL(path, target.baseUrl).href

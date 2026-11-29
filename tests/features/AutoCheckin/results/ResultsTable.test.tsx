@@ -15,6 +15,8 @@ import { observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
+  AWARD_KINDS,
+  AWARD_RESTRICTIONS,
   AWARD_TARGETS,
   BALANCE_VALIDITY_KINDS,
   EVIDENCE_KINDS,
@@ -148,6 +150,53 @@ const confirmedAward = (
 
 describe("AutoCheckin ResultsTable", () => {
   it.each([
+    { walletId: "another-provider:promotional", described: true },
+    { walletId: undefined, described: true },
+    { walletId: "vc:gift", described: false },
+  ])(
+    "renders verified gift facts without inferring them from wallet identity ($walletId, described=$described)",
+    async ({ walletId, described }) => {
+      const i18n = await createResourceTestI18n({
+        en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+      })
+      const award = confirmedAward()
+      award.scope.walletId = walletId
+      if (described) {
+        award.kind = AWARD_KINDS.GiftCredit
+        award.restrictions = [
+          AWARD_RESTRICTIONS.EligibleGroupsOnly,
+          AWARD_RESTRICTIONS.NonWithdrawable,
+          AWARD_RESTRICTIONS.NonTransferable,
+        ]
+      }
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            results={[
+              {
+                ...failedResult,
+                status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+                retryable: undefined,
+                reconciliation: undefined,
+                awards: [award],
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      for (const text of [
+        "Gift credit",
+        "Eligible groups only",
+        "Cannot be withdrawn",
+        "Cannot be transferred",
+      ]) {
+        if (described) expect(screen.getByText(text)).toBeVisible()
+        else expect(screen.queryByText(text)).not.toBeInTheDocument()
+      }
+    },
+  )
+  it.each([
     { currency: undefined, expected: "+CNY 7" },
     { currency: CURRENCIES.USD, expected: "+$1.00" },
   ])(
@@ -173,6 +222,50 @@ describe("AutoCheckin ResultsTable", () => {
       expect(await screen.findByText(expected)).toBeVisible()
     },
   )
+  it("keeps gift classification and each verified restriction independent", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              ...failedResult,
+              accountId: "gift",
+              accountName: "Gift only",
+              awards: [confirmedAward({ kind: AWARD_KINDS.GiftCredit })],
+            },
+            {
+              ...failedResult,
+              accountId: "restricted",
+              accountName: "Transfer restriction only",
+              awards: [
+                confirmedAward({
+                  restrictions: [AWARD_RESTRICTIONS.NonTransferable],
+                }),
+              ],
+            },
+          ]}
+        />
+      </I18nextProvider>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const gift = screen.getByRole("row", { name: /Gift only/ })
+    const restricted = screen.getByRole("row", {
+      name: /Transfer restriction only/,
+    })
+    expect(within(gift).getByText("Gift credit")).toBeVisible()
+    expect(
+      within(gift).queryByText("Cannot be transferred"),
+    ).not.toBeInTheDocument()
+    expect(within(restricted).getByText("Cannot be transferred")).toBeVisible()
+    expect(
+      within(restricted).queryByText("Gift credit"),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText("Cannot be withdrawn")).not.toBeInTheDocument()
+    expect(screen.queryByText("Eligible groups only")).not.toBeInTheDocument()
+  })
   it("reveals exact native amount, source, restrictions and expiry without implying redemption", async () => {
     const user = userEvent.setup()
     const i18n = await createResourceTestI18n({

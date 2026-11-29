@@ -16,6 +16,7 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
+import * as dayKey from "~/utils/core/dayKey"
 import {
   mockedMethods,
   noSelectedCheckIn,
@@ -63,6 +64,115 @@ describe("execution/runResults", () => {
       value: "2",
     })
   })
+  it.each([
+    {
+      previous: "2026-11-29T07:59:00Z",
+      incoming: "2026-11-29T08:01:00Z",
+      retain: true,
+    },
+    {
+      previous: "2026-11-29T15:59:00Z",
+      incoming: "2026-11-29T16:01:00Z",
+      retain: false,
+    },
+    {
+      previous: "2026-11-29T16:00:01Z",
+      incoming: "2026-11-29T16:01:00Z",
+      siteDay: "2026-11-29",
+      retain: false,
+    },
+  ])(
+    "retains VC awards only within the site day ($previous → $incoming, retained=$retain)",
+    ({ previous, incoming, siteDay, retain }) => {
+      const localDay = vi
+        .spyOn(dayKey, "formatLocalDayKey")
+        .mockImplementation((date = new Date()) =>
+          dayKey.getDayKeyFromUnixSeconds(
+            date.getTime() / 1000,
+            "America/Los_Angeles",
+          ),
+        )
+      try {
+        const timestamp = Date.parse(previous)
+        const award = accountAward(buildSiteAccount({ id: "a" }), {
+          id: "daily-gift",
+          operation: "/checkin",
+          field: "award",
+          value: "0.9",
+          asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+          observedAt: timestamp,
+        })
+        const account = {
+          accountId: "a",
+          accountName: "A",
+          methodId: "vc:daily-checkin",
+        }
+        const result = selectCurrentRunResults(
+          {
+            a: {
+              ...account,
+              status: "success",
+              timestamp,
+              siteDay,
+              awards: [award],
+            },
+          },
+          {
+            a: {
+              ...account,
+              status: "already_checked",
+              timestamp: Date.parse(incoming),
+            },
+          },
+        ).a
+        expect(result?.awards).toEqual(retain ? [award] : undefined)
+      } finally {
+        localDay.mockRestore()
+      }
+    },
+  )
+  it("drops a VC grant at the site reset even after a skipped row absorbs it", () => {
+    const localDay = vi
+      .spyOn(dayKey, "formatLocalDayKey")
+      .mockReturnValue("2026-11-29")
+    try {
+      const timestamp = Date.parse("2026-11-29T15:45:00Z")
+      const award = accountAward(buildSiteAccount({ id: "a" }), {
+        id: "gift",
+        operation: "/checkin",
+        field: "amount",
+        value: "0.9",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        observedAt: timestamp,
+      })
+      const skipped = {
+        accountId: "a",
+        accountName: "A",
+        status: "skipped",
+      } as const
+      const first = selectCurrentRunResults(
+        {
+          a: {
+            ...skipped,
+            status: "success",
+            methodId: "vc:daily-checkin",
+            siteDay: "2026-11-29",
+            timestamp,
+            awards: [award],
+          },
+        },
+        { a: { ...skipped, timestamp: Date.parse("2026-11-29T15:55:00Z") } },
+      )
+      expect(first.a?.awards).toEqual([award])
+      const second = selectCurrentRunResults(first, {
+        a: { ...skipped, timestamp: Date.parse("2026-11-29T16:05:00Z") },
+      })
+      expect(second.a?.awards).toBeUndefined()
+    } finally {
+      localDay.mockRestore()
+    }
+  })
+
   it("deduplicates a reliably identified award while retaining a different equal-amount grant", () => {
     const timestamp = Date.UTC(2026, 10, 11, 5)
     const account = buildSiteAccount({ id: "a" })

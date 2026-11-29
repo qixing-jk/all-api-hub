@@ -23,7 +23,7 @@ export type AccountBootstrapRouteTarget = {
   /** Optional explicit intent for rendered fallback after network discovery. */
   pageInspectionExecution?: ProtectionBypassExecution
   siteType: AccountSiteType
-  checkIn?: Pick<CheckInConfig, "nativePagePath">
+  checkIn?: Pick<CheckInConfig, "nativePagePath"> | CheckInConfig
   /** Saved identity/credential for providers whose console routes are team-scoped. */
   userId?: AccountIdentity
   token?: string

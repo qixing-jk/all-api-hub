@@ -8,14 +8,24 @@ import {
 import { getLoginProviderClaimedByAnother } from "~/services/accountLogin/providerClaims"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
-import { CHECK_IN_CONFIRMATION_KINDS } from "~/services/checkin/autoCheckin/confirmation"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  type CheckInConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
-import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import {
+  getAccountCheckInAttribution,
+  resolveSelectedCheckInMethod,
+} from "~/services/checkin/autoCheckin/discovery/inspection"
+import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
-import { getCheckInResetTimeZone } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  getCheckInResetTimeZone,
+  isCheckInMethodId,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { resolveProviderErrorResult } from "~/services/checkin/autoCheckin/providers/shared"
 import { toAutoCheckinSkipReason as toSchedulerSkipReason } from "~/services/checkin/autoCheckin/skipReasons"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
@@ -52,6 +62,32 @@ export type AccountCheckinExecutionOutcome = {
   reused?: true
 }
 
+/** Confirmation owns grant-day attribution; observation time still orders result history. */
+function getConfirmedSiteAttribution(
+  methodId: CheckInMethodId,
+  timestamp: number,
+  confirmation?: CheckInConfirmation,
+): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
+  if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
+    return getCheckInSiteAttribution(
+      methodId,
+      confirmation.completedAt ?? timestamp,
+      confirmation.resetTimeZone,
+    )
+  if (
+    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+    confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+  ) {
+    const { evidence, resetTimeZone } = confirmation.status
+    return getCheckInSiteAttribution(
+      methodId,
+      "observedAt" in evidence ? evidence.observedAt : timestamp,
+      resetTimeZone,
+    )
+  }
+  return {}
+}
+
 /** Executes the selected method and preserves mutation certainty, discovery, and persistence outcomes. */
 export async function executeAccountCheckin(
   account: SiteAccount,
@@ -83,17 +119,28 @@ export async function executeAccountCheckin(
         | "accountStateDurability"
         | "reward"
         | "awards"
+        | "siteDay"
+        | "resetTimeZone"
         | "timestamp"
       >
     >,
-  ): CheckinAccountResult =>
-    ({
+  ): CheckinAccountResult => {
+    const timestamp = partial?.timestamp ?? Date.now()
+    return {
       accountId: account.id,
       accountName,
       status,
-      timestamp: Date.now(),
+      timestamp,
+      ...(!partial?.siteDay
+        ? getAccountCheckInAttribution(
+            account,
+            timestamp,
+            isCheckInMethodId(partial?.methodId) ? partial.methodId : undefined,
+          )
+        : {}),
       ...(partial ?? {}),
-    }) as CheckinAccountResult
+    } as CheckinAccountResult
+  }
 
   // One shared browser login context per provider: only the owning account may
   // run, so stale or imported duplicates are skipped before any network or
@@ -171,6 +218,15 @@ export async function executeAccountCheckin(
             messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
             reasonCode,
             ...(execution.kind ===
+              CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
+            execution.siteDay
+              ? {
+                  methodId: execution.methodId,
+                  siteDay: execution.siteDay,
+                  resetTimeZone: execution.resetTimeZone,
+                }
+              : {}),
+            ...(execution.kind ===
             CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
               ? {
                   retryable: execution.retryable,
@@ -186,6 +242,14 @@ export async function executeAccountCheckin(
       }
     }
     const providerResult = execution.result
+    const confirmation = execution.confirmation
+    const timestamp =
+      confirmation?.observedAt ?? execution.completedAt ?? Date.now()
+    const attribution = getConfirmedSiteAttribution(
+      execution.methodId,
+      timestamp,
+      confirmation,
+    )
     // History compares observation freshness; a grant may belong to an earlier day.
     const result = buildResult(providerResult.status, {
       messageKey: providerResult.messageKey,
@@ -200,17 +264,14 @@ export async function executeAccountCheckin(
       reconciliation: providerResult.reconciliation,
       reward: providerResult.reward,
       awards: providerResult.awards,
-      timestamp:
-        execution.confirmation?.observedAt ??
-        execution.completedAt ??
-        Date.now(),
+      timestamp,
+      ...attribution,
       ...(providerResult.status === CHECKIN_RESULT_STATUS.FAILED ||
       providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
         ? { retryable: execution.retryable === true }
         : {}),
     })
 
-    const confirmation = execution.confirmation
     const completed =
       providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED

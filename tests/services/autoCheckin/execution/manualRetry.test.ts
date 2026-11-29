@@ -17,6 +17,7 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { autoCheckinAlarmSchedule } from "~/services/checkin/autoCheckin/scheduling/alarmSchedule"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
@@ -38,6 +39,81 @@ describe("autoCheckinScheduler.retryAccount", () => {
     vi.restoreAllMocks()
     vi.clearAllMocks()
   })
+
+  it.each([
+    { methodId: "vc:daily-checkin", at: "2026-11-29T16:01:00Z", retains: true },
+    {
+      methodId: "loxo:daily-checkin",
+      at: "2026-11-29T15:01:00Z",
+      retains: false,
+    },
+  ] as const)(
+    "keeps only the selected method's same-day awards on a disabled retry ($methodId)",
+    async ({ methodId, at, retains }) => {
+      const timestamp = Date.parse(at)
+      vi.spyOn(Date, "now").mockReturnValue(timestamp + 1000)
+      const account = buildSiteAccount({
+        id: "vc-disabled",
+        site_type: SITE_TYPES.SUB2API,
+        disabled: true,
+        checkIn: {
+          automaticExecutionEnabled: true,
+          selection: { mode: "manual", methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt: timestamp },
+                },
+                status: {
+                  outcome: "unknown",
+                  reason: "network",
+                  attemptedAt: timestamp,
+                  lastKnown: {
+                    outcome: "known",
+                    availability: "enabled",
+                    today: "checked",
+                    resetTimeZone: "Etc/UTC",
+                    evidence: { source: "probe", observedAt: timestamp - 1000 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+      const award = accountAward(account, {
+        id: "vc-grant",
+        operation: "/checkin",
+        field: "amount",
+        value: "0.9",
+        asset: { kind: "currency", code: "USD" },
+        observedAt: timestamp,
+      })
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      schedulerTestState.storedStatus = {
+        perAccount: {
+          [account.id]: {
+            accountId: account.id,
+            accountName: account.site_name,
+            status: "success",
+            methodId: "vc:daily-checkin",
+            timestamp,
+            siteDay: "2026-11-29",
+            awards: [award],
+          },
+        },
+      }
+      await retryAccountForTest(account.id)
+      expect(mockedAutoCheckinStorage.updateStatus).toHaveBeenCalled()
+      const stored = schedulerTestState.storedStatus
+      const result = stored?.perAccount?.[account.id]
+      expect(result).toMatchObject({ status: "skipped", methodId })
+      expect(result?.awards).toEqual(retains ? [award] : undefined)
+      if (retains) expect(result?.siteDay).toBe("2026-11-29")
+    },
+  )
 
   it("refreshes the account balance after a successful FreeGG allowance claim", async () => {
     const account = buildSiteAccount({

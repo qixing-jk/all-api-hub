@@ -165,6 +165,8 @@ import {
   TEAMO_ROUTER_HOSTNAMES,
   TEAMO_ROUTER_INFERENCE_BASE_URL,
   TEAMO_ROUTER_LOGIN_PATH,
+  VC_CHECK_IN_PAGE_PATH,
+  VC_ORIGIN,
   VERCEL_ACCESS_TOKENS_PATH,
   VERCEL_AI_GATEWAY_API_BASE_URL,
   VERCEL_AI_GATEWAY_DISPLAY_NAME,
@@ -1053,6 +1055,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     legacyAccountTokenScope: "account",
     checkInPathsByOrigin: {
       [LOXO_ORIGIN]: "/check-in",
+      [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
     },
     accountLogin: {
       passwordIdentity: ACCOUNT_PASSWORD_IDENTITIES.Email,

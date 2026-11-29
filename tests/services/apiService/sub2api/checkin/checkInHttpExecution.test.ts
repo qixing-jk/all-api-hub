@@ -56,6 +56,31 @@ const linxiProtocol = {
 
 const protocols = [
   {
+    name: "VC",
+    methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => {
+      const day = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+      const next = new Date(`${day}T00:00:00+08:00`).getTime() + 86_400_000
+      return {
+        enabled: true,
+        checked_in: checked,
+        date: day,
+        timezone: "Asia/Shanghai",
+        resets_at: new Date(next).toISOString(),
+      }
+    },
+    receipt: () => ({
+      awarded: true,
+      record: {
+        id: 4812,
+        date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+        amount: 0.37,
+      },
+    }),
+  },
+  {
     name: "Xingchi",
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     statusPath: "/api/v1/user/checkin",
@@ -270,6 +295,21 @@ async function withHttpSite<T>(
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
+    if (
+      path === "/api/v1/settings/public" &&
+      protocol.methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn
+    ) {
+      if (req.headers.authorization || req.headers.cookie)
+        return void reply(400, {
+          code: 400,
+          message: "Public settings must be credentialless",
+        })
+      return void ok({
+        turnstile_enabled: false,
+        tencent_captcha_enabled: false,
+        aliyun_captcha_enabled: false,
+      })
+    }
     if (req.method === "POST" && path === "/api/v1/auth/refresh")
       return void ok({
         access_token: "renewed",
@@ -532,6 +572,8 @@ describe.each(statusProtocols)("$name status over HTTP", (protocol) => {
 describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   const get = `GET ${protocol.statusPath}`
   const post = `POST ${protocol.claimPath}`
+  const beforeClaim =
+    protocol.name === "VC" ? [get, "GET /api/v1/settings/public"] : []
   it("reports authentication when a renewed imported selection is still rejected", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
@@ -566,6 +608,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       refresh,
       identity,
       get,
+      ...beforeClaim,
       post,
       ...(protocol.name === "Xingchi" ? [get] : []),
     ])
@@ -579,7 +622,15 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "postUnauthorized",
     )
-    expect(trace).toEqual([get, refresh, identity, get, post, get])
+    expect(trace).toEqual([
+      get,
+      refresh,
+      identity,
+      get,
+      ...beforeClaim,
+      post,
+      get,
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "failed", reasonCode: "authentication_required" },
@@ -601,6 +652,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     const { trace, result } = await executeHttpScenario(protocol, "healthy")
     expect(trace).toEqual([
       get,
+      ...beforeClaim,
       post,
       ...(protocol.name === "Xingchi" ? [get] : []),
     ])
@@ -614,7 +666,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "expiresAtClaim",
     )
-    expect(trace).toEqual([get, post, get])
+    expect(trace).toEqual([get, ...beforeClaim, post, get])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "failed", reasonCode: "authentication_required" },
@@ -625,7 +677,15 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "postMalformedAfterGrant",
     )
-    expect(trace).toEqual([get, refresh, identity, get, post, get])
+    expect(trace).toEqual([
+      get,
+      refresh,
+      identity,
+      get,
+      ...beforeClaim,
+      post,
+      get,
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "success" },

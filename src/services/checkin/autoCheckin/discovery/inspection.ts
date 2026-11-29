@@ -1,6 +1,10 @@
-import { CHECK_IN_SELECTION_STATUSES } from "~/constants/checkIn"
+import {
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+  CHECK_IN_SELECTION_STATUSES,
+} from "~/constants/checkIn"
 import type { AccountSiteType } from "~/constants/siteType"
 import {
+  getCheckInSiteAttribution,
   inspectCheckInMethods,
   shouldAutomaticallyDiscoverCheckIn,
 } from "~/services/checkin/autoCheckin/domain"
@@ -74,6 +78,34 @@ export function getSelectedCheckInStatus(input: {
   return methodId
     ? input.config.methodKnowledge.methods[methodId]?.status
     : null
+}
+
+/** Attribute a local result using the selected method's saved reset calendar. */
+export function getAccountCheckInAttribution(
+  account: SiteAccount,
+  timestamp: number,
+  selectedMethodId?: CheckInMethodId,
+): { siteDay?: string; resetTimeZone?: string; methodId?: CheckInMethodId } {
+  const config = account.checkIn
+  if (!config) return {}
+  const methodId =
+    selectedMethodId ??
+    resolveSelectedCheckInMethod({
+      config,
+      siteType: account.site_type,
+      siteUrl: account.site_url,
+    })
+  if (!methodId) return {}
+  const status = config.methodKnowledge.methods[methodId]?.status
+  const lastKnown =
+    status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown
+      ? status.lastKnown
+      : status
+  const resetTimeZone = lastKnown?.resetTimeZone
+  return {
+    methodId,
+    ...getCheckInSiteAttribution(methodId, timestamp, resetTimeZone),
+  }
 }
 
 /** Applies automatic discovery policy to the account's current registry candidates. */

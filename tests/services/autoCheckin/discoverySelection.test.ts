@@ -4,6 +4,7 @@ import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApi, fetchApiResponse } from "~/services/apiTransport/request"
+import type { ApiTransportResponse } from "~/services/apiTransport/type"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
@@ -165,6 +166,62 @@ it.each([
     ).toEqual(result.decision)
   },
 )
+
+it("selects confirmed Sub2API Pro when the VC status probe returns HTML", async () => {
+  vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
+  vi.mocked(fetchApiResponse).mockImplementation(
+    async (_request, options): Promise<ApiTransportResponse<unknown>> => {
+      if (options.endpoint === "/api/v1/redeem/checkin/status") {
+        return {
+          ok: true,
+          status: 200,
+          headers: {},
+          body: {
+            code: 0,
+            message: "",
+            data: {
+              enabled: true,
+              checked_in_today: false,
+              reward_min: 1,
+              reward_max: 2,
+            },
+          },
+        }
+      }
+      if (options.endpoint.startsWith("/api/v1/user/checkin?")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { "content-type": "text/html" },
+          body: "<!doctype html><title>Dashboard</title>",
+        }
+      }
+      return { ok: false, status: 404, headers: {}, body: null }
+    },
+  )
+  const account = discoveryAccount()
+  account.site_type = SITE_TYPES.SUB2API
+  const registry = createAutoCheckinMethodRegistry(
+    autoCheckinMethodRegistry.registrations.filter(
+      ({ id }) =>
+        id === "sub2api-pro:daily-checkin" || id === "vc:daily-checkin",
+    ),
+  )
+  const result = await discoverCheckInMethods({
+    account,
+    config: account.checkIn,
+    registry,
+  })
+  expect(result.detections["vc:daily-checkin"]?.outcome).toBe("unknown")
+  expect(result.detections["sub2api-pro:daily-checkin"]?.outcome).toBe(
+    "matched",
+  )
+  expect(result.decision).toEqual({
+    outcome: "resolved",
+    methodId: "sub2api-pro:daily-checkin",
+  })
+  expect(result.config.selection.methodId).toBe("sub2api-pro:daily-checkin")
+})
 
 it.each(
   [
