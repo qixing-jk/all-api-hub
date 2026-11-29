@@ -77,6 +77,7 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
   alreadyCheckedToday: "autoCheckin:providerFallback.alreadyCheckedToday",
   checkinSuccessful: "autoCheckin:providerFallback.checkinSuccessful",
   checkinFailed: "autoCheckin:providerFallback.checkinFailed",
+  oauthPreparationFailed: "autoCheckin:providerFallback.oauthPreparationFailed",
   checkinDisabled: "autoCheckin:providerWong.checkinDisabled",
   sessionBusy: "autoCheckin:providerFallback.sessionBusy",
   /** A login-based provider was selected but its browser login method is unset. */

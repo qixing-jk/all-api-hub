@@ -55,7 +55,7 @@ it.each([null, [], "unexpected", 17, true])(
       )
       expect(result).toEqual({ status: "uncertain" })
       expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-        "/api/user/self",
+        "https://gateway.example/api/user/self",
         expect.objectContaining({ credentials: "include" }),
       )
     } finally {

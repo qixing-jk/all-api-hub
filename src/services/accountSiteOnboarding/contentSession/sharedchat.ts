@@ -1,17 +1,9 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { SHAREDCHAT_GETME_ENDPOINT } from "~/services/apiService/sharedchat/constants"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
+import { isRecord } from "~/utils/core/object"
 
 import type { ContentSessionExtractor } from "../contracts"
-
-type SharedChatGetMeEnvelope = {
-  code?: unknown
-  data?: {
-    id?: unknown
-    name?: unknown
-    email?: unknown
-    userToken?: unknown
-  }
-}
 
 const getString = (value: unknown): string =>
   typeof value === "string" ? value.trim() : ""
@@ -20,24 +12,24 @@ const getString = (value: unknown): string =>
  * Reads SharedChat's logged-in web session from the page origin.
  */
 export const sharedChatContentSessionExtractor: ContentSessionExtractor = {
-  id: "sharedchat",
+  id: SITE_TYPES.SHAREDCHAT,
   canExtract: (context) => context.siteTypeHint === SITE_TYPES.SHAREDCHAT,
   async extract() {
-    let body: SharedChatGetMeEnvelope
+    let body: unknown
 
     try {
-      const response = await fetch(SHAREDCHAT_GETME_ENDPOINT, {
-        cache: "no-store",
-        credentials: "include",
-      })
+      const response = await fetchSameOriginSession(
+        location.origin,
+        SHAREDCHAT_GETME_ENDPOINT,
+      )
       if (!response.ok) return null
 
-      body = (await response.json()) as SharedChatGetMeEnvelope
+      body = await response.json()
     } catch {
       return null
     }
 
-    if (body.code !== 1 || !body.data || typeof body.data !== "object") {
+    if (!isRecord(body) || body.code !== 1 || !isRecord(body.data)) {
       return null
     }
 

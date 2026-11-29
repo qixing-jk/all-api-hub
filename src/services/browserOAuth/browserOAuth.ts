@@ -147,7 +147,22 @@ async function executeOAuth<Evidence>(
     contentActionFailure(prepareResponse) ??
     flow.parsePreparation(prepareResponse)
   if (!prepared) {
-    throw new Error(`${flow.displayName} OAuth could not be prepared.`)
+    const message = `${flow.displayName} OAuth could not be prepared.`
+    logger.warn(message, {
+      flowId: flow.id,
+      requestId: input.requestId,
+      reason:
+        isRecord(prepareResponse) &&
+        prepareResponse.reason ===
+          BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed
+          ? BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed
+          : BROWSER_LOGIN_FAILURE_REASONS.InvalidResponse,
+    })
+    return {
+      status: BROWSER_OAUTH_STATUS.Failed,
+      reason: BROWSER_LOGIN_FAILURE_REASONS.OAuthPreparationFailed,
+      message,
+    }
   }
   if ("status" in prepared) return prepared
   const authorizationUrl = new URL(prepared.authorizationUrl)

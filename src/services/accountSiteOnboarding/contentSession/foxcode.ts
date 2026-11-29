@@ -4,27 +4,21 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { FOXCODE_ENDPOINTS } from "~/services/apiService/foxcode/constants"
 import { parseFoxCodeIdentity } from "~/services/apiService/foxcode/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 export const foxCodeContentSessionExtractor: ContentSessionExtractor = {
-  id: "foxcode",
-  canExtract({ siteTypeHint, url }) {
-    if (siteTypeHint !== SITE_TYPES.FOXCODE || !url) return false
-    try {
-      return new URL(url).origin === FOXCODE_WEB_ORIGIN
-    } catch {
-      return false
-    }
-  },
+  id: SITE_TYPES.FOXCODE,
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.FOXCODE &&
+    matchesContentSessionOrigin(url, FOXCODE_WEB_ORIGIN),
   async extract() {
     try {
-      const response = await fetch(
-        `${FOXCODE_WEB_ORIGIN}${FOXCODE_ENDPOINTS.Identity}`,
-        {
-          credentials: "include",
-          cache: "no-store",
-        },
+      const response = await fetchSameOriginSession(
+        FOXCODE_WEB_ORIGIN,
+        FOXCODE_ENDPOINTS.Identity,
       )
       if (!response.ok) return null
       const user = parseFoxCodeIdentity(await response.json())

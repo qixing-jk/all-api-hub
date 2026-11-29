@@ -1,9 +1,11 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { NANOGPT_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { NANOGPT_ENDPOINTS } from "~/services/apiService/nanogpt/constants"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 import { isRecord } from "~/utils/core/object"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 /**
  * Reads the signed-in NanoGPT console session.
@@ -20,25 +22,17 @@ import type { ContentSessionExtractor } from "../contracts"
  */
 export const nanoGptContentSessionExtractor: ContentSessionExtractor = {
   id: SITE_TYPES.NANOGPT,
-  canExtract({ siteTypeHint, url }) {
-    if (siteTypeHint !== SITE_TYPES.NANOGPT || !url) return false
-    try {
-      return new URL(url).origin === NANOGPT_WEB_ORIGIN
-    } catch {
-      return false
-    }
-  },
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.NANOGPT &&
+    matchesContentSessionOrigin(url, NANOGPT_WEB_ORIGIN),
   async extract() {
     try {
       const [sessionResponse, localSessionResponse] = await Promise.all([
-        fetch(`${NANOGPT_WEB_ORIGIN}${NANOGPT_ENDPOINTS.session}`, {
-          credentials: "include",
-          cache: "no-store",
-        }),
-        fetch(`${NANOGPT_WEB_ORIGIN}${NANOGPT_ENDPOINTS.localSession}`, {
-          credentials: "include",
-          cache: "no-store",
-        }),
+        fetchSameOriginSession(NANOGPT_WEB_ORIGIN, NANOGPT_ENDPOINTS.session),
+        fetchSameOriginSession(
+          NANOGPT_WEB_ORIGIN,
+          NANOGPT_ENDPOINTS.localSession,
+        ),
       ])
       if (!sessionResponse.ok || !localSessionResponse.ok) return null
 

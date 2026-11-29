@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { emRankContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/emrank"
 import { emRankBrowserIdentity } from "~/services/apiAdapters/emrank/browserIdentity"
@@ -17,6 +17,7 @@ const session = {
   },
 }
 
+beforeEach(() => vi.stubGlobal("location", new URL(context.url)))
 afterEach(() => vi.unstubAllGlobals())
 
 describe("EMRank browser identity", () => {
@@ -48,10 +49,13 @@ describe("EMRank browser identity", () => {
       user: { id: 6088, username: "ld_ko_c803" },
       siteTypeHint: "emrank",
     })
-    expect(fetchMock).toHaveBeenCalledWith("/api/auth/session", {
-      credentials: "include",
-      cache: "no-store",
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://emrank.tech/api/auth/session",
+      {
+        credentials: "include",
+        cache: "no-store",
+      },
+    )
     expect(localStorage.getItem).not.toHaveBeenCalled()
   })
 

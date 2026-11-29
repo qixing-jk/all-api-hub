@@ -15,6 +15,7 @@ export const BROWSER_LOGIN_FAILURE_REASONS = {
   VerificationRequired: "verification_required",
   InvalidResponse: "invalid_response",
   NetworkError: "network_error",
+  OAuthPreparationFailed: "oauth_preparation_failed",
   PageUnavailable: "page_unavailable",
   SessionConflict: "session_conflict",
 } as const

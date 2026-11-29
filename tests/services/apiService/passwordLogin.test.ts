@@ -137,7 +137,7 @@ describe("password login content protocol", () => {
     )
     expect(localStorage.getItem("user")).toBeNull()
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/user/logout",
+      "https://gateway.example/api/user/logout",
       expect.anything(),
     )
     const count = fetchMock.mock.calls.length
@@ -165,7 +165,9 @@ describe("password login content protocol", () => {
     )
     expect(JSON.parse(localStorage.getItem("user")!)).toEqual({ id: 18 })
     expect(
-      fetchMock.mock.calls.some(([url]) => url === "/api/user/logout"),
+      fetchMock.mock.calls.some(
+        ([url]) => url === "https://gateway.example/api/user/logout",
+      ),
     ).toBe(false)
   })
 
@@ -185,7 +187,9 @@ describe("password login content protocol", () => {
     await expect(invoke()).resolves.toEqual({ status: "failed" })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(
-      fetchMock.mock.calls.some(([path]) => path === "/api/user/login"),
+      fetchMock.mock.calls.some(
+        ([url]) => url === "https://gateway.example/api/user/login",
+      ),
     ).toBe(false)
   })
 
@@ -275,7 +279,7 @@ describe("password login content protocol", () => {
     })
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/user/login",
+      "https://gateway.example/api/user/login",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ username: "alice", password: " secret " }),
@@ -285,7 +289,7 @@ describe("password login content protocol", () => {
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      "/api/user/self",
+      "https://gateway.example/api/user/self",
       expect.objectContaining({
         headers: expect.objectContaining({ "New-Api-User": "17" }),
       }),
@@ -339,7 +343,7 @@ describe("password login content protocol", () => {
       identity: "17",
     })
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/user/self",
+      "https://gateway.example/api/user/self",
       expect.objectContaining({
         headers: expect.objectContaining({
           Authorization: "Bearer session-secret",
@@ -372,7 +376,7 @@ describe("password login content protocol", () => {
     expect(result).toEqual({ status: "authenticated", identity: "17" })
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/v1/auth/login",
+      "https://gateway.example/api/v1/auth/login",
       expect.objectContaining({
         body: JSON.stringify({ email: "alice", password: " secret " }),
       }),
@@ -420,7 +424,9 @@ describe("password login content protocol", () => {
     )
     await expect(invoke()).resolves.toEqual({ status: "failed" })
     expect(
-      fetchMock.mock.calls.some(([path]) => path === "/api/user/login"),
+      fetchMock.mock.calls.some(
+        ([url]) => url === "https://gateway.example/api/user/login",
+      ),
     ).toBe(false)
   })
 
@@ -509,7 +515,7 @@ describe("password login content protocol", () => {
       handleClearNewApiPasswordLogin(request, resolve),
     )
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/user/auth/logout",
+      "https://gateway.example/api/user/auth/logout",
       expect.objectContaining({
         headers: expect.objectContaining({ "X-Auth-Session": "wrong-sid" }),
       }),
@@ -544,7 +550,7 @@ describe("password login content protocol", () => {
       "newer-token",
     )
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "/api/v1/auth/logout",
+      "https://gateway.example/api/v1/auth/logout",
       expect.objectContaining({
         body: JSON.stringify({ refresh_token: "owned-refresh" }),
       }),

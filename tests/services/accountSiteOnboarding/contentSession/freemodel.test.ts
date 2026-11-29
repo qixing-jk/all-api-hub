@@ -50,10 +50,13 @@ describe("FreeModel browser session", () => {
       user: { id: 7, name: "Example" },
       siteTypeHint: SITE_TYPES.FREEMODEL,
     })
-    expect(fetchMock).toHaveBeenCalledWith("/api/auth/me", {
-      cache: "no-store",
-      credentials: "include",
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://freemodel.dev/api/auth/me",
+      {
+        cache: "no-store",
+        credentials: "include",
+      },
+    )
   })
 
   it.each([

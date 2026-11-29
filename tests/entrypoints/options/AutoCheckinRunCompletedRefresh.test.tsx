@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import AutoCheckin from "~/entrypoints/options/pages/AutoCheckin"
+import toast from "~/lib/notify"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
+import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
 
@@ -39,6 +41,7 @@ vi.mock("~/lib/notify", () => ({
     dismiss: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
+    warning: vi.fn(),
   },
 }))
 
@@ -51,6 +54,95 @@ afterEach(() => {
 })
 
 describe("AutoCheckin status view refresh", () => {
+  it("shows a manual execution error and refreshes without a completion event", async () => {
+    const user = userEvent.setup()
+    let runFailed = false
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(sendAutoCheckinMessage).mockImplementation(async (type) => {
+      if (type === AutoCheckinMessageTypes.RunNow) {
+        runFailed = true
+        return {
+          success: false,
+          error: "Something went wrong. Try again later.",
+        }
+      }
+      return createStatusResponse(
+        "saved",
+        runFailed ? "Refreshed account" : "Saved account",
+      )
+    })
+    render(<AutoCheckin routeParams={{}} />)
+    expect(await screen.findByText("Saved account")).toBeVisible()
+
+    await user.click(
+      await screen.findByRole("button", { name: /execution\.runNow/i }),
+    )
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "autoCheckin:messages.error.runFailed",
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(await screen.findByText("Refreshed account")).toBeVisible()
+  })
+
+  it.each([
+    {
+      successCount: 0,
+      failedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithFailures",
+    },
+    {
+      successCount: 1,
+      failedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithFailures",
+    },
+    {
+      successCount: 0,
+      failedCount: 0,
+      uncertainCount: 1,
+      warningKey: "runCompletedPendingConfirmation",
+    },
+  ])(
+    "warns when a batch has $failedCount failures and $uncertainCount uncertain results with $successCount successes",
+    async ({ successCount, failedCount, uncertainCount, warningKey }) => {
+      const executed = successCount + failedCount + uncertainCount
+      const user = userEvent.setup()
+      vi.mocked(toast.success).mockClear()
+      vi.mocked(toast.warning).mockClear()
+      vi.mocked(sendAutoCheckinMessage).mockImplementation(async (type) =>
+        type === AutoCheckinMessageTypes.RunNow
+          ? {
+              success: true,
+              summary: {
+                totalEligible: executed,
+                executed,
+                successCount,
+                failedCount,
+                ...(uncertainCount > 0 ? { uncertainCount } : {}),
+                skippedCount: 0,
+                needsRetry: false,
+              },
+            }
+          : createStatusResponse("saved", "Saved account"),
+      )
+      render(<AutoCheckin routeParams={{}} />)
+
+      await user.click(
+        await screen.findByRole("button", { name: /execution\.runNow/i }),
+      )
+
+      await waitFor(() =>
+        expect(toast.warning).toHaveBeenCalledWith(
+          `autoCheckin:messages.warning.${warningKey}`,
+        ),
+      )
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(["rejected", "thrown"])(
     "keeps the last accepted results visible and offers retry after a %s status load",
     async (failure) => {

@@ -47,7 +47,10 @@ describe("Vercel AI Gateway content session", () => {
     async (body) => {
       vi.stubGlobal(
         "fetch",
-        stubFetch({ "/api/user": userBody, "/api/teams": body }),
+        stubFetch({
+          "https://vercel.com/api/user": userBody,
+          "https://vercel.com/api/teams": body,
+        }),
       )
       expect(await vercelContentSessionExtractor.extract(context)).toBeNull()
     },
@@ -69,7 +72,10 @@ describe("Vercel AI Gateway content session", () => {
     async (body) => {
       vi.stubGlobal(
         "fetch",
-        stubFetch({ "/api/user": body, "/api/teams": teamsBody }),
+        stubFetch({
+          "https://vercel.com/api/user": body,
+          "https://vercel.com/api/teams": teamsBody,
+        }),
       )
       expect(await vercelContentSessionExtractor.extract(context)).toBeNull()
     },
@@ -78,8 +84,10 @@ describe("Vercel AI Gateway content session", () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
-        "/api/user": { user: { uid: "u" } },
-        "/api/teams": { teams: [null, 1, { id: " " }, { id: "team_a" }] },
+        "https://vercel.com/api/user": { user: { uid: "u" } },
+        "https://vercel.com/api/teams": {
+          teams: [null, 1, { id: " " }, { id: "team_a" }],
+        },
       }),
     )
     expect(
@@ -97,8 +105,8 @@ describe("Vercel AI Gateway content session", () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
-        "/api/user": userBody,
-        "/api/teams": { teams: [{ id: "a" }, { id: "b" }] },
+        "https://vercel.com/api/user": userBody,
+        "https://vercel.com/api/teams": { teams: [{ id: "a" }, { id: "b" }] },
       }),
     )
     expect(
@@ -109,11 +117,17 @@ describe("Vercel AI Gateway content session", () => {
     ).toBeNull()
   })
   it("returns no session when the team request fails or a route is malformed", async () => {
-    vi.stubGlobal("fetch", stubFetch({ "/api/user": userBody }))
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({ "https://vercel.com/api/user": userBody }),
+    )
     expect(await vercelContentSessionExtractor.extract(context)).toBeNull()
     vi.stubGlobal(
       "fetch",
-      stubFetch({ "/api/user": userBody, "/api/teams": teamsBody }),
+      stubFetch({
+        "https://vercel.com/api/user": userBody,
+        "https://vercel.com/api/teams": teamsBody,
+      }),
     )
     expect(
       await vercelContentSessionExtractor.extract({
@@ -135,8 +149,8 @@ describe("Vercel AI Gateway content session", () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
-        "/api/user": userBody,
-        "/api/teams": {
+        "https://vercel.com/api/user": userBody,
+        "https://vercel.com/api/teams": {
           teams: [{ id: "team_other", slug: "other" }, ...teamsBody.teams],
         },
       }),
@@ -167,8 +181,8 @@ describe("Vercel AI Gateway content session", () => {
 
   it("reads the personal session but identifies the account by its team", async () => {
     const fetchMock = stubFetch({
-      "/api/user": userBody,
-      "/api/teams": teamsBody,
+      "https://vercel.com/api/user": userBody,
+      "https://vercel.com/api/teams": teamsBody,
     })
     vi.stubGlobal("fetch", fetchMock)
 
@@ -187,8 +201,10 @@ describe("Vercel AI Gateway content session", () => {
     vi.stubGlobal(
       "fetch",
       stubFetch({
-        "/api/user": { user: { uid: "console-user", username: "someone" } },
-        "/api/teams": teamsBody,
+        "https://vercel.com/api/user": {
+          user: { uid: "console-user", username: "someone" },
+        },
+        "https://vercel.com/api/teams": teamsBody,
       }),
     )
     expect(await vercelContentSessionExtractor.extract(context)).toMatchObject({
@@ -201,7 +217,10 @@ describe("Vercel AI Gateway content session", () => {
   it("does not extract without a team, because keys and credits are team-scoped", async () => {
     vi.stubGlobal(
       "fetch",
-      stubFetch({ "/api/user": userBody, "/api/teams": { teams: [] } }),
+      stubFetch({
+        "https://vercel.com/api/user": userBody,
+        "https://vercel.com/api/teams": { teams: [] },
+      }),
     )
     expect(await vercelContentSessionExtractor.extract(context)).toBeNull()
   })
