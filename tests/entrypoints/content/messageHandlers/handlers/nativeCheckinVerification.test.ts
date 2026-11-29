@@ -32,6 +32,52 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it.each(["altcha", "turnstile"])(
+    "keeps the owned %s widget pending after it moves into a dialog",
+    async (provider) => {
+      const markup =
+        provider === "altcha"
+          ? '<altcha-widget id="owned"><div class="altcha" data-state="verifying"></div></altcha-widget>'
+          : '<div id="owned" class="cf-turnstile"></div>'
+      document.querySelector("button")!.addEventListener("click", () => {
+        document.body.insertAdjacentHTML("beforeend", markup)
+      })
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: `moved-${provider}`,
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      const widget = document.querySelector("#owned")!
+      const dialog = document.createElement("dialog")
+      dialog.open = true
+      document.body.append(dialog)
+      dialog.append(widget)
+      dialog.insertAdjacentHTML(
+        "beforeend",
+        markup.replace('id="owned"', 'id="unrelated"'),
+      )
+      if (provider === "turnstile")
+        widget.innerHTML =
+          '<iframe src="https://challenges.cloudflare.com/turnstile/widget"></iframe><input name="cf-turnstile-response">'
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).not.toHaveBeenCalled()
+      if (provider === "altcha")
+        widget.querySelector(".altcha")!.setAttribute("data-state", "verified")
+      else widget.querySelector<HTMLInputElement>("input")!.value = "completed"
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          verification: { status: "completed", provider },
+        }),
+      )
+    },
+  )
+
   it.each([
     ["dialog", "complete"],
     ["dialog", "remove"],

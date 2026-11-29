@@ -218,7 +218,9 @@ function observeVendorWidgets(
       const currentScope = scopeOf(element)
       const currentDialog = element.closest(VERIFICATION_DIALOG_SELECTOR)
       return scopes.some(({ widget, containers, dialog }) => {
-        if (currentDialog !== dialog) return false
+        // Moving an owned widget preserves its identity and hydrated subtree,
+        // without admitting independent widgets in the destination dialog.
+        if (currentDialog !== dialog) return widget.contains(element)
         // Learn wrappers around the owned widget, never independent sibling
         // forms. Retaining a wrapper also permits later hydration inside it.
         if (
