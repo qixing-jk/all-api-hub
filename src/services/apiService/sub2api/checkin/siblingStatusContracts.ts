@@ -145,6 +145,32 @@ export const SIBLING_STATUS_DTO_DISCRIMINATORS = [
     siblingDtoSample: { enabled: true, claimed_today: false },
   },
   {
+    methodId: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    endpoint: USER_CHECK_IN_STATUS_ENDPOINT,
+    completionField: "checked_in_today",
+    ownDtoMatches: (data) =>
+      !Object.hasOwn(data, "enabled") &&
+      typeof data.unlocked === "boolean" &&
+      typeof data.checked_in_today === "boolean" &&
+      typeof data.invite_required === "number" &&
+      Number.isFinite(data.invite_required) &&
+      data.invite_required >= 0 &&
+      typeof data.redeem_required === "number" &&
+      Number.isFinite(data.redeem_required) &&
+      data.redeem_required >= 0 &&
+      typeof data.today === "string" &&
+      Boolean(parseDayKey(data.today)) &&
+      typeof data.timezone === "string" &&
+      !Object.hasOwn(data, "today_checked_in") &&
+      !Object.hasOwn(data, "claimed_today"),
+    siblingDtoSample: {
+      enabled: true,
+      checked_in_today: false,
+      total_count: 1,
+      total_amount: 0.1,
+    },
+  },
+  {
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     endpoint: XINGCHI_CHECK_IN_ENDPOINT,
     completionField: "claimed_today",
@@ -210,6 +236,11 @@ const completionFields = [
 const hasMixedCompletionFields = (data: Record<string, unknown>) =>
   completionFields.filter((field) => Object.hasOwn(data, field)).length > 1
 
+const partialStatusSiblings = new Set<CheckInMethodId>([
+  AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
+  AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+])
+
 /** Classify one response while preserving the owning parser's partial DTO rules. */
 function classifyStatusFor(
   entry: SiblingStatusDtoDiscriminator,
@@ -221,11 +252,12 @@ function classifyStatusFor(
   )
   if (conflictingMatch) return SIBLING_DTO_VERDICTS.Mixed
   if (match === entry) return SIBLING_DTO_VERDICTS.Own
-  // FreeAPI and Clawhud share a completion field. Their parsers still own
-  // compatibility with partial native responses carrying that field.
+  // FreeAPI and Clawhud can share partial enabled-status DTOs. Huihui also
+  // uses checked_in_today, but its unlocked status is a distinct contract.
   if (
-    entry.completionField === "checked_in_today" &&
-    Object.hasOwn(data, entry.completionField)
+    match &&
+    partialStatusSiblings.has(entry.methodId) &&
+    partialStatusSiblings.has(match.methodId)
   )
     return SIBLING_DTO_VERDICTS.Unknown
   return match ? SIBLING_DTO_VERDICTS.Foreign : SIBLING_DTO_VERDICTS.Unknown

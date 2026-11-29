@@ -27,6 +27,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   HiyoDailyCheckIn: "hiyo:daily-checkin",
   BizDecipherFreeCheckIn: "bizdecipher:free-checkin",
   ClawhudDailyCheckIn: "clawhud:daily-checkin",
+  HuihuiDailyCheckIn: "huihui:daily-checkin",
   DaiguaDailyCheckIn: "daigua:daily-checkin",
   XiaoenDailyCheckIn: "xiaoen:daily-checkin",
   LoxoDailyCheckIn: "loxo:daily-checkin",

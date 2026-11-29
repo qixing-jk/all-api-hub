@@ -122,6 +122,7 @@ export type AccountCheckInRedetectionFeedback =
       kind: "completed"
       decisionOutcome: CheckInDiscoveryDecision["outcome"]
       selectedMethodDisabled: boolean
+      selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]
       /** Present when the site itself resolves to a type other than the stored one. */

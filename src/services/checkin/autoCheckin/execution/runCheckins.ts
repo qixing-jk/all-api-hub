@@ -13,16 +13,17 @@ import {
   trackBackgroundAutoCheckinRunAnalytics,
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
+  allowSnapshotStatusRecheck,
   attachResultsToSnapshots,
   buildAccountSnapshot,
   buildAnalyticsSnapshots,
+  buildSkippedSnapshotResult,
   isFailedCheckinStatus,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -268,26 +269,16 @@ export async function runCheckins(options: {
       } else if (preparationFailedIds.has(account.id)) {
         snapshot.skipReason = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
       } else if (
-        (!isDailyRun || selectedConfirmations.has(account.id)) &&
-        canConfirmSelectedCheckInMethod(snapshot.skipReason)
+        snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+        ((!isDailyRun || selectedConfirmations.has(account.id)) &&
+          canConfirmSelectedCheckInMethod(snapshot.skipReason))
       ) {
-        const methodId = account.checkIn.selection.methodId
-        const provider =
-          methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-        if (provider?.forExecution && provider.getReadiness(account).ready)
-          delete snapshot.skipReason
+        allowSnapshotStatusRecheck(account, snapshot)
       }
       accountSnapshots.push(snapshot)
       if (snapshot.skipReason) {
         results[account.id] = {
-          accountId: account.id,
-          accountName: snapshot.accountName,
-          status: CHECKIN_RESULT_STATUS.SKIPPED,
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            snapshot.skipReason,
-          ),
-          reasonCode: snapshot.skipReason,
-          timestamp,
+          ...buildSkippedSnapshotResult(snapshot, timestamp),
           ...getAccountCheckInAttribution(account, timestamp),
         }
       } else {

@@ -215,7 +215,14 @@ export async function executeAccountCheckin(
             ? CHECKIN_RESULT_STATUS.FAILED
             : CHECKIN_RESULT_STATUS.SKIPPED,
           {
-            messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+            ...(execution.kind ===
+              CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
+            execution.rawMessage
+              ? { rawMessage: execution.rawMessage }
+              : {
+                  messageKey:
+                    getAutoCheckinSkipReasonTranslationKey(reasonCode),
+                }),
             reasonCode,
             ...(execution.kind ===
               CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&

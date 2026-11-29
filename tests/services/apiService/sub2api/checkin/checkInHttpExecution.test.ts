@@ -112,6 +112,21 @@ const protocols = [
     }),
   },
   {
+    name: "Huihui",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    statusPath: "/api/v1/user/checkin/status",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => ({
+      unlocked: true,
+      checked_in_today: checked,
+      invite_required: 5,
+      redeem_required: 5,
+      timezone: "Asia/Shanghai",
+      today: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+    }),
+    receipt: () => ({ reward_amount: 1 }),
+  },
+  {
     name: "Xingchi",
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     statusPath: "/api/v1/user/checkin",

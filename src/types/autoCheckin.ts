@@ -427,6 +427,8 @@ export interface AutoCheckinAccountSnapshot {
   isCheckedInToday?: boolean
   lastCheckInDate?: string
   skipReason?: AutoCheckinSkipReason
+  /** Native eligibility explanation when the selected method is disabled. */
+  skipMessage?: string
   lastResult?: CheckinAccountResult
 }
 

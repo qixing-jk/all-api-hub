@@ -104,6 +104,7 @@ type ExecuteSelectedCheckInResult =
       methodId?: CheckInMethodId
       siteDay?: string
       resetTimeZone?: string
+      rawMessage?: string
     }
   | {
       /** Execution or local state recovery failed; persisted as an existing failed result. */
@@ -699,9 +700,17 @@ async function continueAfterAccountExecution(
           admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
       )
     ) {
+      const status =
+        latestAccount.checkIn.methodKnowledge.methods[registration.id]?.status
       return {
         kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
         reason: admission.reason,
+        ...(admission.reason ===
+          CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
+        status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+        status.availabilityMessage
+          ? { rawMessage: status.availabilityMessage }
+          : {}),
       }
     }
   }
@@ -957,6 +966,10 @@ async function executeSelectedCheckInOnce(
       reason: admission.reason,
       ...(attribution.siteDay
         ? { methodId: registration.id, ...attribution }
+        : {}),
+      ...(admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
+      statusProof?.availabilityMessage
+        ? { rawMessage: statusProof.availabilityMessage }
         : {}),
     }
   }
