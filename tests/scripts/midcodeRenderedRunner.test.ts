@@ -2,7 +2,27 @@ import { chromium } from "@playwright/test"
 import { expect, it } from "vitest"
 
 import { copyMidcodeInviteLink } from "~~/scripts/suites/midcode/actions.mjs"
-import { findMidcodeModelRow } from "~~/scripts/suites/midcode/models.mjs"
+import {
+  findMidcodeModelRow,
+  matchesMidcodePublishedAmounts,
+} from "~~/scripts/suites/midcode/models.mjs"
+
+it("requires the full set of published CNY amounts", () => {
+  const published = ["¥4.2500 / 1M 输入 + ¥19.5500 / 1M 输出"]
+  expect(
+    matchesMidcodePublishedAmounts("Input ¥4.25/M Output ¥19.55/M", published),
+  ).toBe(true)
+  expect(
+    matchesMidcodePublishedAmounts("Input ¥4.25/M Output ¥19.56/M", published),
+  ).toBe(false)
+  expect(
+    matchesMidcodePublishedAmounts(
+      "Input ¥4.25/M Output ¥19.55/M Cache ¥2.50/M",
+      published,
+    ),
+  ).toBe(false)
+  expect(matchesMidcodePublishedAmounts("No rates", [""])).toBe(false)
+})
 
 it("finds the exact model row beyond mounted substring siblings and a retained scroll offset", async () => {
   const browser = await chromium.launch({ headless: true })

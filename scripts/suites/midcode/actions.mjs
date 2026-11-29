@@ -24,6 +24,38 @@ const MIDCODE_INVITE_COPY_METHODS = {
   ManualCopyDialog: "manual-copy-dialog",
 }
 
+/** Arm the new-page listener before opening the route and own its teardown. */
+export async function withMidcodeRelatedPage(context, open, verify) {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  let target
+  const onPage = (page) => {
+    target = page
+    resolve(page)
+  }
+  return runScenarioWithCleanup({
+    async run() {
+      context.once("page", onPage)
+      const timeout = setTimeout(
+        () => reject(new Error("Related page did not open")),
+        15_000,
+      )
+      try {
+        const [page] = await Promise.all([
+          promise,
+          Promise.resolve().then(open),
+        ])
+        return await verify(page)
+      } finally {
+        clearTimeout(timeout)
+        context.off("page", onPage)
+      }
+    },
+    finalizers: [() => target?.close()],
+    cleanupMessage: "Related page cleanup failed",
+    failureMessage: "Related page check and cleanup failed",
+  })
+}
+
 /**
  * Row actions promised for a MidCode account: invite-link copy, redemption and
  * the declared console routes. Redemption is exercised with an invalid code
@@ -116,20 +148,16 @@ export async function runMidcodeActionsSuite({
         await page
           .getByRole("menuitem", { name: "Related pages", exact: true })
           .hover()
-        const opened = context.waitForEvent("page", { timeout: 15_000 })
-        await page.getByTestId(menuId).click()
-        const target = await opened
-        await runScenarioWithCleanup({
-          run: async () => {
+        await withMidcodeRelatedPage(
+          context,
+          () => page.getByTestId(menuId).click({ timeout: 15_000 }),
+          async (target) => {
             await target.waitForURL(`${MIDCODE_SITE_ORIGIN}${expectedPath}`, {
               waitUntil: "commit",
               timeout: 30_000,
             })
           },
-          finalizers: [() => target.close()],
-          cleanupMessage: "Related page cleanup failed",
-          failureMessage: "Related page check and cleanup failed",
-        })
+        )
       }
 
       // --- Check the announcement workspace and wait for a new successful scan.

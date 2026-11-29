@@ -509,6 +509,85 @@ describe("MidCode account model catalog", () => {
     ).toEqual([])
   })
 
+  it.each([
+    { status: 429, code: "HTTP_429" },
+    { status: 503, code: "HTTP_OTHER" },
+  ])(
+    "surfaces a public catalog HTTP $status response",
+    async ({ status, code }) => {
+      server.use(
+        http.get(`${origin}${MIDCODE_ENDPOINTS.PublicChannels}`, () =>
+          HttpResponse.json({}, { status }),
+        ),
+      )
+      await expect(
+        midcodeProviderModelCatalog.fetchPricing({}),
+      ).rejects.toMatchObject({ statusCode: status, code })
+    },
+  )
+
+  it("does not load personalized prices without a decodable credential", async () => {
+    const read = vi.fn(() => HttpResponse.json({ channels: [channel] }))
+    server.use(http.get(`${origin}${MIDCODE_ENDPOINTS.Channels}`, read))
+    await expect(
+      personalizedCatalog().fetchPricing({
+        ...personalizedRequest,
+        credential: "midcode-credentials:{invalid",
+      }),
+    ).rejects.toMatchObject({ code: "FEATURE_UNSUPPORTED" })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    {
+      billing: "image",
+      price: "¥0.1000 / 张",
+      label: "image with no published size",
+    },
+    {
+      billing: "image",
+      price: "1k ¥0.1000 / 1k ¥0.2000 / 张",
+      label: "duplicate image tiers",
+    },
+    {
+      billing: "audio",
+      price: "¥0.1000 / 次",
+      label: "audio using the request unit",
+    },
+    {
+      billing: "video",
+      price: "unpublished",
+      label: "video with nonnumeric pricing",
+    },
+    {
+      billing: "unknown",
+      price: "¥0.1000 / 次",
+      label: "an unknown billing mode",
+    },
+    {
+      billing: "count",
+      price: `¥${"9".repeat(400)} / 次`,
+      label: "an overflowing rate",
+    },
+  ])(
+    "keeps $label visible with no usable quote",
+    async ({ billing, price }) => {
+      mockChannels([
+        {
+          ...channel,
+          billing_type: billing,
+          price_display: price,
+          group_prices: [],
+        },
+      ])
+      const row = await firstRow()
+      expect(row.price_metadata.precision).toBe("unavailable")
+      expect(row.presentation?.summaryFacts).toEqual([
+        expect.objectContaining({ type: "text", value: price }),
+      ])
+    },
+  )
+
   it("uses the durable API key rather than the console JWT", async () => {
     let authorization = ""
     server.use(

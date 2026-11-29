@@ -34,10 +34,10 @@
       "openProfileFailed": "Could not open the page. Open LaoZhang Profile → System token manually, complete security verification, then copy the token and return here to enter it."
     },
     "midcode": {
-      "generateStep": "Open the site’s API keys page, select “New key”, enter a name and select at least one model group (the selection order is the call priority), then copy the full key immediately. An existing key works as well.",
+      "generateStep": "Open the site’s API keys page, select “New key”, enter a name and select at least one model group. Selection order sets priority within each provider. Copy the full key immediately, or use an existing key.",
       "openPage": "Open API keys page",
       "openPageFailed": "Could not open the API keys page. Please open it in the site console.",
-      "pasteStep": "Paste the full key. It stays valid long-term and can be saved alongside the site session credential; re-signing in and detecting again refreshes the session, and the saved key is unaffected.",
+      "pasteStep": "Paste the full key. Saving also requires your User ID. Sign in to the site console and run Auto Detect to fill the ID, or enter it yourself if you already know it. Signing in again refreshes the console session without affecting the saved key.",
       "title": "Credential method"
     },
     "nanogpt": {

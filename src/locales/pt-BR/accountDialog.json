@@ -34,10 +34,10 @@
       "openProfileFailed": "Não foi possível abrir a página. Abra manualmente Perfil do LaoZhang → System token, conclua a verificação de segurança, copie o token e volte aqui para inseri-lo."
     },
     "midcode": {
-      "generateStep": "Abra a página de chaves de API do site, selecione “Nova chave”, informe um nome e marque ao menos um grupo de modelos (a ordem escolhida é a prioridade de chamada) e copie a chave completa imediatamente. Uma chave existente também funciona.",
+      "generateStep": "Abra a página de chaves de API, selecione “Nova chave”, dê um nome e escolha pelo menos um grupo de modelos. A ordem de seleção define a prioridade dentro de cada provedor. Copie a chave completa imediatamente ou use uma chave existente.",
       "openPage": "Abrir página de chaves de API",
       "openPageFailed": "Não foi possível abrir a página de chaves de API. Abra-a no console do site.",
-      "pasteStep": "Cole a chave completa. Ela permanece válida por longo prazo e pode ser salva junto com a credencial de sessão do site; entrar novamente e detectar de novo atualiza apenas a sessão, e a chave salva não é afetada.",
+      "pasteStep": "Cole a chave completa. Para salvar, você também precisa do seu ID de usuário. Entre no console do site e use a detecção automática para preencher o ID ou informe-o manualmente se já o souber. Entrar novamente atualiza a sessão do console sem afetar a chave salva.",
       "title": "Método de credencial"
     },
     "nanogpt": {

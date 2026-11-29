@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -27,6 +28,7 @@ export function ModelPriceTable({
   >
 }) {
   const { t } = useTranslation("modelList")
+  const tableId = useId()
   const { resolveLabel } = useModelDisplayFactText()
   const labels = pricingMeterLabels(t)
   const units = pricingRateUnitLabels(t)
@@ -62,8 +64,25 @@ export function ModelPriceTable({
         <tbody>
           {fact.entries.map((entry, index) => (
             <tr key={index} className="border-t border-border">
-              <th scope="row" className="py-density-2 pr-4 font-normal">
+              <th
+                scope="row"
+                aria-label={
+                  entry.rulesUnavailable ? resolveLabel(entry.label) : undefined
+                }
+                aria-describedby={
+                  entry.rulesUnavailable ? `${tableId}-${index}` : undefined
+                }
+                className="py-density-2 pr-4 font-normal"
+              >
                 {resolveLabel(entry.label)}
+                {entry.rulesUnavailable && (
+                  <span
+                    id={`${tableId}-${index}`}
+                    className="block text-muted-foreground"
+                  >
+                    {t("unavailablePriceReasons.pricingRulesUnavailable")}
+                  </span>
+                )}
               </th>
               {columns.map(({ meter }) => {
                 const rate = entry.rates[meter]

@@ -57,6 +57,8 @@ it.each([false, true])(
         "user.name=Fixture",
         "-c",
         "user.email=fixture@invalid",
+        "-c",
+        "commit.gpgSign=false",
         "commit",
         "-qm",
         "fixture",

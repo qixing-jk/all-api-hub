@@ -1177,11 +1177,13 @@ describe("useModelData all-accounts loading", () => {
       id: "account-example-a",
       siteType: SITE_TYPES.OPENROUTER,
       token: "management-secret-a",
+      userId: "provider-user-a",
     })
     const secondAccount = createDisplayAccount({
       id: "account-example-b",
       siteType: SITE_TYPES.OPENROUTER,
       token: "management-secret-b",
+      userId: "provider-user-b",
     })
 
     const { result, rerender } = renderHook(
@@ -1208,11 +1210,13 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPersonalizedPricing).toHaveBeenCalledWith({
       accountId: firstAccount.id,
       credential: firstAccount.token,
+      userId: firstAccount.userId,
       abortSignal: expect.any(AbortSignal),
     })
     expect(fetchPersonalizedPricing).toHaveBeenCalledWith({
       accountId: secondAccount.id,
       credential: secondAccount.token,
+      userId: secondAccount.userId,
       abortSignal: expect.any(AbortSignal),
     })
     await act(async () => {

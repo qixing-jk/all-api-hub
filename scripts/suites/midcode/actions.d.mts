@@ -13,6 +13,11 @@ declare const MIDCODE_INVITE_COPY_METHODS: {
 export function runMidcodeActionsSuite(
   options: MidcodeSuiteContext,
 ): Promise<MidcodeSuiteOutcome>
+export function withMidcodeRelatedPage<T>(
+  context: BrowserContext,
+  open: () => Promise<void>,
+  verify: (page: Page) => Promise<T>,
+): Promise<T>
 // One RPC dispatch plus passive network and authoritative balance verification.
 export function checkMidcodeInvalidRedemption(options: {
   context: BrowserContext

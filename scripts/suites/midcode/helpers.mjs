@@ -66,6 +66,7 @@ async function requestMidcodeRoute({
             }
           : {}),
         cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
       })
       const text = await response.text()
       let body

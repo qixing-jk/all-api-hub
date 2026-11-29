@@ -136,7 +136,11 @@ export type ModelDisplayFact =
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable
       label: ModelDisplayLabel
-      entries: { label: ModelDisplayLabel; rates: PricingPlan["rates"] }[]
+      entries: {
+        label: ModelDisplayLabel
+        rates: PricingPlan["rates"]
+        rulesUnavailable?: boolean
+      }[]
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text

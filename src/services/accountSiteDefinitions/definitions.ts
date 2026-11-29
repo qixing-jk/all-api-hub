@@ -2604,6 +2604,7 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
         accessTokenLabelKey: "form.credentials.midcode.label",
         accessTokenGuidanceTitleKey: "form.credentials.midcode.guidanceTitle",
         accessTokenGuidanceKey: "form.credentials.midcode.guidance",
+        clearAccessTokenOnSiteChange: true,
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Midcode,

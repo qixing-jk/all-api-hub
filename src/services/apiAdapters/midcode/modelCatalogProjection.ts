@@ -172,7 +172,11 @@ function priceSections(groups: readonly PricedGroup[], billingType: string) {
   const unpublishedVipFacts: ModelDisplayFact[] = []
   const addEntries = (name: string, plan: PricingPlan) => {
     if (Object.keys(plan.rates).length)
-      entries.push({ label: { fallback: name }, rates: plan.rates })
+      entries.push({
+        label: { fallback: name },
+        rates: plan.rates,
+        ...(plan.source.rulesUnavailable && { rulesUnavailable: true }),
+      })
     for (const rule of plan.rules)
       entries.push({
         label: { fallback: `${name} · ${rule.id}` },

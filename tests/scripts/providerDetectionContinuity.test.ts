@@ -33,10 +33,10 @@ vi.mock("~~/scripts/cdp/sandbox.mjs", () => ({
 it.each([200, 401, 403, 429, 500, "malformed"])(
   "keeps MidCode failed verification distinct from a missing console session (%s)",
   async (status) => {
-    const browser = await chromium.launch({ headless: true })
     const evidenceDir = await fs.mkdtemp(
       path.join(os.tmpdir(), "midcode-detection-"),
     )
+    let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
     let token: string | null = "fixture-session"
     vi.stubGlobal("localStorage", {
       getItem: () => token,
@@ -54,7 +54,7 @@ it.each([200, 401, 403, 429, 500, "malformed"])(
         status === "malformed" ? {} : { id: 404, username: "fixture" },
     }))
     mocks.open.mockImplementation(async () => {
-      const page = await browser.newPage()
+      const page = await browser!.newPage()
       await page.setContent(`<button data-testid="account-management-add-account-button">Add</button>
       <div data-testid="account-management-account-dialog">
       <input data-testid="account-management-site-url-input"><button data-testid="account-management-auto-detect-button">Detect</button>
@@ -73,6 +73,7 @@ it.each([200, 401, 403, 429, 500, "malformed"])(
     }
     const work = vi.fn(async (_account, outcome) => outcome)
     try {
+      browser = await chromium.launch({ headless: true })
       const result = withMidcodeUiAccount(
         {
           context: { newPage: async () => sitePage } as never,
@@ -104,7 +105,7 @@ it.each([200, 401, 403, 429, 500, "malformed"])(
       }
       expect(token).toBe("fixture-session")
     } finally {
-      await browser.close()
+      await browser?.close()
       vi.unstubAllGlobals()
       vi.clearAllMocks()
       await fs.rm(evidenceDir, { recursive: true, force: true })

@@ -26,9 +26,19 @@ export function invalidMidcodeResponse(endpoint: string): never {
  * console JWT, so the bearer sent upstream is the decoded half rather than the
  * stored string.
  */
-function withMidcodeBearer(request: ApiServiceRequest): ApiServiceRequest {
+function withMidcodeBearer(
+  request: ApiServiceRequest,
+  endpoint: string,
+): ApiServiceRequest {
+  if (request.auth.authType !== AuthTypeEnum.AccessToken) return request
   const bearer = resolveMidcodeBearer(request.auth.accessToken)
-  if (!bearer) return request
+  if (!bearer)
+    throw new ApiError(
+      "MidCode account credential is missing or invalid",
+      undefined,
+      endpoint,
+      API_ERROR_CODES.HTTP_401,
+    )
   return {
     ...request,
     auth: {
@@ -47,10 +57,11 @@ export async function fetchMidcodeData(
 ): Promise<unknown> {
   const method = (options.method ?? "GET").toUpperCase()
   const isMutation = !isSafeHttpMethod(method)
+  const authenticatedRequest = withMidcodeBearer(request, endpoint)
   try {
     const body = await fetchApi<unknown>(
       {
-        ...withMidcodeBearer(request),
+        ...authenticatedRequest,
         // Identity/inventory reads do not establish that a mutation was sent.
         observer: isMutation ? request.observer : undefined,
       },

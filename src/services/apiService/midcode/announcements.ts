@@ -1,4 +1,5 @@
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { AuthTypeEnum } from "~/types"
 import type { SiteAnnouncement } from "~/types/siteAnnouncements"
 import { isRecord } from "~/utils/core/object"
 
@@ -14,7 +15,7 @@ export async function fetchMidcodeAnnouncements(
   request: ApiServiceRequest,
 ): Promise<SiteAnnouncement[]> {
   const body = await fetchMidcodeObject(
-    request,
+    { ...request, auth: { authType: AuthTypeEnum.None } },
     MIDCODE_ENDPOINTS.PublicSettings,
   )
   const settings = body.settings

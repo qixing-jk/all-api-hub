@@ -1,6 +1,6 @@
 # MidCode account-site integration
 
-[Site support request #1186](https://github.com/qixing-jk/all-api-hub/issues/1186) reports failed detection while signed in and requests balance refresh, key management and model pricing. The [local acceptance report](artifacts/finish-branch-20261129/report.md) records the tested build, earlier comparisons and remaining evidence gaps. Protocol investigation is current through 2026-11-29.
+[Site support request #1186](https://github.com/qixing-jk/all-api-hub/issues/1186) reports failed detection while signed in and requests balance refresh, key management and model pricing. Protocol investigation is current through 2026-11-29.
 
 ## Scope and site boundary
 
@@ -62,6 +62,8 @@ A single provider uses a direct list. Multiple providers use tabs with selected 
 The shared resource editor receives provider-neutral categories, facts and selection rules. MidCode presentation policy localizes model counts and price-ratio facts. Keeping selection and ordering within a provider matches the native request contract.
 
 ## Validation and remaining limits
+
+The branch was validated in controlled Chromium at `79e4da270e177a6bbc0c4aed73d599d5c2a2dd00` against base `7489e922f9df7fa47169db78d7170a0cb3de11c7` before opening the PR. Earlier authenticated CDP at `d50778360a4ea2b7fc89285656534b1f34e2f025` checked console detection, save and reopen, refresh, recoverable key management, and personalized CNY pricing. Authenticated captures and build fingerprints remain in the worktree's ignored `artifacts/` directory. [PR #1972 and its check history](https://github.com/qixing-jk/all-api-hub/pull/1972/checks) provide a shared record of the review and CI results.
 
 Maintain tests at the public account-completion, native-key editor, catalog
 loader, history-sync and redemption boundaries. Controlled Chromium extension

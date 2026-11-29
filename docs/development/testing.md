@@ -4,6 +4,8 @@
 
 This project uses [Vitest](https://vitest.dev/) for unit and component testing. The `dom` project runs component and browser-dependent tests in jsdom through `tests/setup.ts`; the `node` project runs other TypeScript tests through `tests/setup.node.ts`. Choose the environment needed by the behavior under test; `vitest.config.ts` owns project selection and both setups provide the applicable shared mocks.
 
+The full unit suite also runs Chromium-backed checks for browser tooling. Install the Playwright browser with `pnpm e2e:install` before running the full suite on a fresh machine or after updating Playwright.
+
 ## Running tests
 
 ```bash

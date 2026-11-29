@@ -12,9 +12,55 @@ import { midcodeProviderModelCatalog } from "~/services/apiAdapters/midcode/mode
 import { MODEL_DISPLAY_FACT_TYPES } from "~/services/models/modelDisplayFacts"
 import { server } from "~~/tests/msw/server"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
-import { render, screen } from "~~/tests/test-utils/render"
+import { render, screen, within } from "~~/tests/test-utils/render"
 
 describe("MidCode model price presentation", () => {
+  it("qualifies context-tier reference rates only for the groups that publish them", async () => {
+    const price = "¥2.0000 / 1M 输入 + ¥8.0000 / 1M 输出"
+    server.use(
+      http.get("https://midcode.cc/api/public/channels", () =>
+        HttpResponse.json({
+          channels: [
+            {
+              routing_model: "tiered-model",
+              billing_type: "token",
+              group_prices: [
+                {
+                  group_name: "Tiered",
+                  price_display: price,
+                  gpt_context_pricing: true,
+                  vip_prices: [{ name: "VIP", price_display: price }],
+                },
+                { group_name: "Flat", price_display: price },
+              ],
+            },
+          ],
+        }),
+      ),
+    )
+    const { data } = await midcodeProviderModelCatalog.fetchPricing({})
+    const i18n = await createResourceTestI18n(
+      { en: { modelList: enModelList } },
+      "en",
+    )
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ModelPresentationDetails presentation={data[0]?.presentation} />
+      </I18nextProvider>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const table = within(screen.getByRole("table", { name: "Group price" }))
+    const rules = enModelList.unavailablePriceReasons.pricingRulesUnavailable
+    expect(
+      table.getByRole("rowheader", { name: /^Tiered$/ }),
+    ).toHaveTextContent(rules)
+    expect(
+      table.getByRole("rowheader", { name: /^Tiered · VIP$/ }),
+    ).toHaveTextContent(rules)
+    expect(
+      table.getByRole("rowheader", { name: /^Flat$/ }),
+    ).not.toHaveTextContent(rules)
+  })
   it("renders group and VIP rates as a native currency table with meter units", async () => {
     const i18n = await createResourceTestI18n(
       { en: { modelList: enModelList } },

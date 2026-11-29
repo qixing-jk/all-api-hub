@@ -1,10 +1,11 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
 import { resolveAccountCredentialIdentity } from "~/services/accounts/keys/accountCredentialIdentity"
 import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
+import { getAccountBrowserIdentityCapability } from "~/services/accountSiteOnboarding/registry"
 import {
   ACCOUNT_USER_FEATURE_IDS,
   resolveAccountUserFeatureAvailability,
@@ -18,6 +19,16 @@ import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 
 const capabilities = () => getSiteTypeCapabilities(SITE_TYPES.MIDCODE)
+const baseUrl = "https://midcode.cc"
+const request = {
+  baseUrl,
+  directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,
+  auth: {
+    authType: AuthTypeEnum.AccessToken,
+    userId: "404",
+    accessToken: "a".repeat(64),
+  },
+}
 
 describe("MidCode capability registration", () => {
   it("stays an account-only site on its own adapter family", () => {
@@ -39,6 +50,82 @@ describe("MidCode capability registration", () => {
       readiness.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog &&
         readiness.providerModelCatalog.personalized,
     ).toBeTruthy()
+  })
+
+  it("verifies browser identity using only its current console session", async () => {
+    const context = {
+      origin: baseUrl,
+      siteType: SITE_TYPES.MIDCODE,
+      candidateUserIds: ["404"],
+    }
+    const capability = getAccountBrowserIdentityCapability(context)!
+    const getItem = vi
+      .fn()
+      .mockReturnValueOnce(null)
+      .mockReturnValue(" fixture-console-session ")
+    vi.stubGlobal("localStorage", { getItem })
+    vi.stubGlobal("location", { origin: baseUrl })
+    try {
+      expect(capability.observe(context)).toBeNull()
+      const observed = capability.observe(context)!
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ id: 404, username: "fixture" })
+        .mockRejectedValueOnce(new Error("unavailable"))
+      expect(observed.cacheResult).toBe(false)
+      await expect(observed.verify(read)).resolves.toBe("404")
+      expect(read).toHaveBeenCalledExactlyOnceWith({
+        url: `${baseUrl}/api/user/profile`,
+        headers: { Authorization: "Bearer fixture-console-session" },
+      })
+      await expect(observed.verify(read)).resolves.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("loads verified account info and publishes public notices through the registered capabilities", async () => {
+    server.use(
+      http.get(`${baseUrl}/api/user/profile`, () =>
+        HttpResponse.json({ id: 404, username: " fixture " }),
+      ),
+      http.get(`${baseUrl}/api/user/invite`, () =>
+        HttpResponse.json({ invite_code: "friend+1" }),
+      ),
+      http.get(`${baseUrl}/api/public/settings`, ({ request }) => {
+        expect(request.headers.has("authorization")).toBe(false)
+        return HttpResponse.json({
+          settings: { notice_content: " Maintenance " },
+        })
+      }),
+    )
+    const { bootstrap, inviteLink } = capabilities().account!
+    await expect(bootstrap!.fetchUserInfo(request)).resolves.toEqual({
+      id: "404",
+      username: "fixture",
+      access_token: null,
+    })
+    const facts = await bootstrap!.loadBootstrapFacts(request)
+    await expect(bootstrap!.fetchCheckInSupport(request, facts)).resolves.toBe(
+      false,
+    )
+    await expect(
+      bootstrap!.resolveRoutePath(
+        { baseUrl, siteType: SITE_TYPES.MIDCODE },
+        "accessToken",
+      ),
+    ).resolves.toBe("/keys")
+    await expect(
+      bootstrap!.getOrCreateAccessToken(request),
+    ).rejects.toMatchObject({ code: "FEATURE_UNSUPPORTED" })
+    await expect(inviteLink!.fetchInviteLink({ request })).resolves.toBe(
+      `${baseUrl}/register?ref=friend%2B1`,
+    )
+    await expect(
+      capabilities().site!.announcements!.fetch(request),
+    ).resolves.toEqual([
+      { id: "notice", title: "notice", content: "Maintenance" },
+    ])
   })
 
   it("advertises automatic redemption only because the capability can redeem", () => {

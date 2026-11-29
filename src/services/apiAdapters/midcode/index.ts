@@ -33,21 +33,23 @@ import { midcodeRedemption } from "./redemption"
  * extracted. Either half alone works; the API key is the durable half and the
  * console JWT the automatically acquired one.
  */
-function resolveCredentialBundle(
-  formValue: string,
-  detectedValue: string,
-): { apiKey: string; consoleToken: string } {
+function resolveCredentialBundle(formValue: string, detectedValue: string) {
   const parseInput = (value: string) =>
     isMidcodeConsoleJwt(value)
       ? { apiKey: "", consoleToken: value.trim() }
       : parseMidcodeCredentials(value)
   const fromForm = parseInput(formValue)
   const fromDetected = parseInput(detectedValue)
+  const apiKey = fromForm.apiKey || fromDetected.apiKey
   return {
-    apiKey: fromForm.apiKey || fromDetected.apiKey,
+    apiKey,
     // Re-detection is the recovery path after the saved console JWT expires.
     // Verify the newly observed session below before returning its replacement.
     consoleToken: fromDetected.consoleToken || fromForm.consoleToken,
+    canDropRejectedSavedSession:
+      Boolean(fromDetected.apiKey) &&
+      apiKey === fromDetected.apiKey &&
+      !fromDetected.consoleToken,
   }
 }
 
@@ -115,32 +117,41 @@ export const midcodeCapabilities: SiteTypeCapabilities = {
             new Error("MidCode credential missing"),
           )
 
-        const verify = async (credential: string) => {
-          try {
-            return await fetchMidcodeIdentity(
-              helpers.createServiceRequest({
-                baseUrl: request.url,
-                auth: {
-                  authType: AuthTypeEnum.AccessToken,
-                  accessToken: credential,
-                },
-                context: request.context,
-              }),
-            )
-          } catch (error) {
-            throw helpers.createCompletionError(
-              AUTO_DETECT_FAILURE_REASONS.TokenFetchFailed,
-              error,
-            )
-          }
-        }
-        const identity = await verify(verificationCredential)
+        const verify = (credential: string) =>
+          fetchMidcodeIdentity(
+            helpers.createServiceRequest({
+              baseUrl: request.url,
+              auth: {
+                authType: AuthTypeEnum.AccessToken,
+                accessToken: credential,
+              },
+              context: request.context,
+            }),
+          )
+        const verificationError = (error: unknown) =>
+          helpers.createCompletionError(
+            AUTO_DETECT_FAILURE_REASONS.TokenFetchFailed,
+            error,
+          )
+        const identity = await verify(verificationCredential).catch((error) => {
+          throw verificationError(error)
+        })
         const userId = String(identity.id)
         // Both halves must belong to the same account; a mismatched pair would
         // silently bind one account's key to another account's console session.
         if (bundle.apiKey && bundle.consoleToken) {
-          const other = await verify(bundle.consoleToken)
-          if (String(other.id) !== userId)
+          const other = await verify(bundle.consoleToken).catch((error) => {
+            if (
+              bundle.canDropRejectedSavedSession &&
+              error instanceof ApiError &&
+              error.code === API_ERROR_CODES.HTTP_401
+            ) {
+              return null
+            }
+            throw verificationError(error)
+          })
+          if (!other) bundle.consoleToken = ""
+          else if (String(other.id) !== userId)
             throw helpers.createCompletionError(
               AUTO_DETECT_FAILURE_REASONS.AccountIdentityMismatch,
               new Error(

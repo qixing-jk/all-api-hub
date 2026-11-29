@@ -6,7 +6,11 @@ import type { Worker } from "@playwright/test"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { runScenarioWithCleanup } from "~~/e2e/utils/scenarioErrors"
-import { checkMidcodeInvalidRedemption } from "~~/scripts/suites/midcode/actions.mjs"
+import * as provenance from "~~/scripts/cdp/evidence-provenance.mjs"
+import {
+  checkMidcodeInvalidRedemption,
+  withMidcodeRelatedPage,
+} from "~~/scripts/suites/midcode/actions.mjs"
 import {
   openMidcodeKeyPage,
   readMidcodeRoute,
@@ -41,6 +45,28 @@ describe("MidCode live runner registration", () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
+
+  it.each([false, true])(
+    "cleans up the related-page wait when a menu action fails (page opened: %s)",
+    async (pageOpened) => {
+      const context = new EventEmitter()
+      const target = { close: vi.fn(async () => {}) }
+      const clickError = new Error("menu click failed")
+      await expect(
+        withMidcodeRelatedPage(
+          context as never,
+          async () => {
+            expect(context.listenerCount("page")).toBe(1)
+            if (pageOpened) context.emit("page", target)
+            throw clickError
+          },
+          async () => {},
+        ),
+      ).rejects.toBe(clickError)
+      expect(context.listenerCount("page")).toBe(0)
+      expect(target.close).toHaveBeenCalledTimes(pageOpened ? 1 : 0)
+    },
+  )
 
   it.each(
     [
@@ -83,6 +109,7 @@ describe("MidCode live runner registration", () => {
           "https://midcode.cc/api/user/apikeys/511",
           {
             cache: "no-store",
+            signal: expect.any(AbortSignal),
             headers: {
               Authorization: "Bearer fixture-session",
               ...(method === "GET"
@@ -218,63 +245,99 @@ describe("MidCode live runner registration", () => {
     },
   )
 
-  it("runs every selected suite while the freshly UI-created account still exists", async () => {
-    const evidenceDir = await fs.mkdtemp(
-      path.join(os.tmpdir(), "midcode-runner-"),
-    )
-    vi.stubEnv("MIDCODE_EVIDENCE_DIR", evidenceDir)
-    vi.spyOn(console, "log").mockImplementation(() => {})
-    let accountAlive = false
-    const close = vi.fn(async () => {})
-    browser.connect.mockResolvedValue({
-      context: {},
-      serviceWorker: {},
-      extensionId: "tested",
-      close,
-    })
-    browser.onboarding.mockImplementation(async (_options, work) => {
-      accountAlive = true
-      try {
-        return await work({ id: "new-ui-account" }, { ok: true })
-      } finally {
-        accountAlive = false
-      }
-    })
-    for (const definition of Object.values(SUITE_RUNNERS)) {
-      vi.spyOn(definition, "run").mockImplementation(async (options) => {
-        expect(accountAlive).toBe(true)
-        expect(options.accountId).toBe("new-ui-account")
-        return { ok: true }
-      })
-    }
-    try {
-      const extensionPath = path.join(evidenceDir, "build")
-      await fs.mkdir(extensionPath)
-      await fs.writeFile(
-        path.join(extensionPath, "manifest.json"),
-        '{"version":"1.0.0"}',
+  it.each(["complete", "missing", "skipped"])(
+    "runs selected suites while their account exists and reports %s coverage",
+    async (coverage) => {
+      const evidenceDir = await fs.mkdtemp(
+        path.join(os.tmpdir(), "midcode-runner-"),
       )
-      const report = await main([
-        "--suite=all",
-        `--extension-path=${extensionPath}`,
-      ])
-      expect(report.scenarios).toHaveLength(4)
-      expect(report.ok).toBe(true)
-      expect(report.environment.provenance).toMatchObject({
-        source: {
-          gitHead: expect.stringMatching(/^[0-9a-f]{40}$/),
-          dirtyPaths: expect.any(Array),
-          inputHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-        },
-        build: { artifactHash: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      vi.stubEnv("MIDCODE_EVIDENCE_DIR", evidenceDir)
+      vi.spyOn(console, "log").mockImplementation(() => {})
+      let accountAlive = false
+      const close = vi.fn(async () => {})
+      browser.connect.mockResolvedValue({
+        context: {},
+        serviceWorker: {},
+        extensionId: "tested",
+        close,
       })
-      expect(accountAlive).toBe(false)
-      expect(close).toHaveBeenCalledOnce()
-    } finally {
-      vi.unstubAllEnvs()
-      await fs.rm(evidenceDir, { recursive: true, force: true })
-    }
-  })
+      browser.onboarding.mockImplementation(async (_options, work) => {
+        accountAlive = true
+        try {
+          return await work({ id: "new-ui-account" }, { ok: true })
+        } finally {
+          accountAlive = false
+        }
+      })
+      for (const [id, definition] of Object.entries(SUITE_RUNNERS)) {
+        vi.spyOn(definition, "run").mockImplementation(async (options) => {
+          expect(accountAlive).toBe(true)
+          expect(options.accountId).toBe("new-ui-account")
+          if (id === "keys" && coverage === "missing") return { ok: true }
+          if (id === "keys" && coverage === "skipped")
+            return { skipped: true, reason: "key prerequisite missing" }
+          return {
+            ok: true,
+            coverage: definition.covers.map((id) => ({
+              id,
+              status: "passed" as const,
+            })),
+          }
+        })
+      }
+      try {
+        const extensionPath = path.join(evidenceDir, "build")
+        await fs.mkdir(extensionPath)
+        await fs.writeFile(
+          path.join(extensionPath, "manifest.json"),
+          '{"version":"1.0.0"}',
+        )
+        const mainResult = main([
+          "--suite=all",
+          `--extension-path=${extensionPath}`,
+        ])
+        const report =
+          coverage === "complete"
+            ? await mainResult
+            : await mainResult.catch(async (error) => {
+                expect(error.incompleteOnly).toBe(true)
+                return JSON.parse(await fs.readFile(error.reportFile, "utf8"))
+              })
+        expect(report.scenarios).toHaveLength(4)
+        expect(report.ok).toBe(coverage === "complete")
+        if (coverage === "missing") {
+          expect(report.scenarios[0]).toMatchObject({
+            id: "keys",
+            status: "blocked",
+            coverage: SUITE_RUNNERS.keys!.covers.map((id) => ({
+              id,
+              status: "not_run",
+            })),
+          })
+        } else if (coverage === "skipped") {
+          expect(report.scenarios[0]).toMatchObject({
+            id: "keys",
+            status: "blocked",
+            reason: "key prerequisite missing",
+          })
+          expect(report.scenarios[0].coverage).toBeUndefined()
+        }
+        expect(report.environment.provenance).toMatchObject({
+          source: {
+            gitHead: expect.stringMatching(/^[0-9a-f]{40}$/),
+            dirtyPaths: expect.any(Array),
+            inputHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          },
+          build: { artifactHash: expect.stringMatching(/^[0-9a-f]{64}$/) },
+        })
+        expect(accountAlive).toBe(false)
+        expect(close).toHaveBeenCalledOnce()
+      } finally {
+        vi.unstubAllEnvs()
+        await fs.rm(evidenceDir, { recursive: true, force: true })
+      }
+    },
+  )
 
   it("restores the isolated website session even when the no-session UI assertion fails", async () => {
     const storage = new Map([["token", "owned-session"]])
@@ -289,6 +352,7 @@ describe("MidCode live runner registration", () => {
         argument?: unknown,
       ) => fn(argument),
     }
+    const evaluate = vi.spyOn(sitePage, "evaluate")
     try {
       await expect(
         withMidcodeConsoleSessionAbsent(sitePage as any, async () => {
@@ -297,10 +361,55 @@ describe("MidCode live runner registration", () => {
         }),
       ).rejects.toThrow("guide assertion failed")
       expect(storage.get("token")).toBe("owned-session")
+      expect(evaluate).toHaveBeenCalledTimes(2)
     } finally {
       vi.unstubAllGlobals()
     }
   })
+
+  it.each(["provenance", "onboarding"])(
+    "writes a failed lifecycle report when %s setup throws",
+    async (stage) => {
+      const evidenceDir = await fs.mkdtemp(
+        path.join(os.tmpdir(), "midcode-setup-"),
+      )
+      vi.stubEnv("MIDCODE_EVIDENCE_DIR", evidenceDir)
+      const close = vi.fn(async () => {})
+      const setupError = new Error(`${stage} setup failed`)
+      browser.connect.mockClear().mockResolvedValue({
+        context: {},
+        serviceWorker: {},
+        extensionId: "tested",
+        close,
+      })
+      browser.onboarding.mockClear().mockRejectedValue(setupError)
+      vi.spyOn(provenance, "captureEvidenceProvenance").mockImplementation(
+        async () => {
+          if (stage === "provenance") throw setupError
+          return {} as never
+        },
+      )
+      try {
+        const error = await main(["--suite=keys"]).catch((failure) => failure)
+        const report = JSON.parse(await fs.readFile(error.reportFile, "utf8"))
+        expect(report.lifecycle).toMatchObject({
+          status: "failed",
+          reason: setupError.message,
+        })
+        expect(report.scenarios[0]).toMatchObject({
+          status: "failed",
+          reason: setupError.message,
+        })
+        expect(browser.onboarding).toHaveBeenCalledTimes(
+          stage === "onboarding" ? 1 : 0,
+        )
+        expect(close).toHaveBeenCalledTimes(stage === "onboarding" ? 1 : 0)
+      } finally {
+        vi.unstubAllEnvs()
+        await fs.rm(evidenceDir, { recursive: true, force: true })
+      }
+    },
+  )
 
   it.each([
     {

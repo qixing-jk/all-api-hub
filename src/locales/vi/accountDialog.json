@@ -34,10 +34,10 @@
       "openProfileFailed": "Không thể mở trang. Hãy mở Hồ sơ LaoZhang → System token theo cách thủ công, hoàn tất xác minh bảo mật, sao chép token rồi quay lại đây để nhập."
     },
     "midcode": {
-      "generateStep": "Mở trang khóa API của site, chọn “Khóa mới”, nhập tên và chọn ít nhất một nhóm mô hình (thứ tự chọn là ưu tiên gọi), rồi sao chép ngay khóa đầy đủ. Khóa sẵn có cũng dùng được.",
+      "generateStep": "Mở trang khóa API, chọn “Khóa mới”, nhập tên và chọn ít nhất một nhóm mô hình. Thứ tự chọn quyết định mức ưu tiên trong từng nhà cung cấp. Sao chép toàn bộ khóa ngay hoặc dùng khóa hiện có.",
       "openPage": "Mở trang khóa API",
       "openPageFailed": "Không thể mở trang khóa API. Vui lòng mở từ bảng điều khiển của site.",
-      "pasteStep": "Dán khóa đầy đủ. Khóa có hiệu lực lâu dài và có thể lưu cùng thông tin xác thực phiên của site; đăng nhập lại và nhận diện lại chỉ làm mới phiên, khóa đã lưu không bị ảnh hưởng.",
+      "pasteStep": "Dán toàn bộ khóa. Để lưu, bạn cũng cần ID người dùng. Hãy đăng nhập vào bảng điều khiển của trang web và chạy tự động phát hiện để điền ID, hoặc tự nhập nếu đã biết. Đăng nhập lại sẽ làm mới phiên bảng điều khiển mà không ảnh hưởng đến khóa đã lưu.",
       "title": "Phương thức thông tin xác thực"
     },
     "nanogpt": {

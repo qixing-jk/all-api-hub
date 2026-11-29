@@ -34,10 +34,10 @@
       "openProfileFailed": "No se pudo abrir la página. Abre manualmente Perfil de LaoZhang → System token, completa la verificación de seguridad, copia el token y vuelve aquí para ingresarlo."
     },
     "midcode": {
-      "generateStep": "Abre la página de claves API del sitio, selecciona «Nueva clave», escribe un nombre y marca al menos un grupo de modelos (el orden de selección es la prioridad de llamada), y copia la clave completa de inmediato. También sirve una clave existente.",
+      "generateStep": "Abre la página de claves de API, selecciona «Nueva clave», escribe un nombre y elige al menos un grupo de modelos. El orden de selección define la prioridad dentro de cada proveedor. Copia la clave completa de inmediato o usa una que ya tengas.",
       "openPage": "Abrir la página de claves API",
       "openPageFailed": "No se pudo abrir la página de claves API. Ábrela desde la consola del sitio.",
-      "pasteStep": "Pega la clave completa. Se mantiene válida a largo plazo y puede guardarse junto con la credencial de sesión del sitio; al iniciar sesión de nuevo y volver a detectar solo se actualiza la sesión, la clave guardada no cambia.",
+      "pasteStep": "Pega la clave completa. Para guardar también necesitas tu ID de usuario. Inicia sesión en la consola del sitio y usa la detección automática para completar el ID, o ingrésalo si ya lo conoces. Volver a iniciar sesión actualiza la sesión de la consola sin afectar la clave guardada.",
       "title": "Método de credenciales"
     },
     "nanogpt": {

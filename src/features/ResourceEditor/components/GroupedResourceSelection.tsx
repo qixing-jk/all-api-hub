@@ -56,14 +56,22 @@ function groupOptions(
 /** Keep native choice details and category-local priority in one shared control. */
 export function GroupedResourceSelection({
   t,
+  id,
   label,
+  describedBy,
+  invalid,
+  busy,
   options,
   selectedValues,
   disabled,
   onChange,
 }: {
   t: TFunction
+  id: string
   label: string
+  describedBy?: string
+  invalid: boolean
+  busy: boolean
   options: readonly ResourceFieldOption[]
   selectedValues: readonly string[]
   disabled: boolean
@@ -84,12 +92,6 @@ export function GroupedResourceSelection({
     ? requestedCategory
     : groups[0]?.id
   const showTabs = groups.length > 1
-  if (groups.length === 0)
-    return (
-      <p className="text-sm text-muted-foreground">
-        {t("ui:multiSelect.noOptions")}
-      </p>
-    )
   const renderDetails = (option: ResourceFieldOption) => (
     <ResourceSelectionOptionDetails
       t={t}
@@ -108,12 +110,21 @@ export function GroupedResourceSelection({
   )
   const content = (
     <div
+      id={id}
       ref={focus.selectionRegion}
       role="group"
       aria-label={label}
+      aria-describedby={describedBy}
+      aria-invalid={invalid}
+      aria-busy={busy}
       tabIndex={-1}
       className="min-w-0"
     >
+      {groups.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("ui:multiSelect.noOptions")}
+        </p>
+      )}
       {showTabs && (
         <div className="max-w-full overflow-x-auto">
           <TabsList variant="line" aria-label={label} className="min-w-max">

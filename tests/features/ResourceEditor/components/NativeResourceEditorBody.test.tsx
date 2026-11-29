@@ -429,6 +429,33 @@ describe("NativeResourceEditorBody", () => {
     ).not.toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: "Gamma" })).toBeDisabled()
   })
+  it("associates MidCode routing-group help and validation with an empty group selector", () => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[{ fieldId: "groups", type: "multi-select", options: [] }]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: [] }}
+        fieldIssues={[{ fieldId: "groups", code: "required" }]}
+        onValueChange={vi.fn()}
+      />,
+    )
+    const group = screen.getByRole("group", {
+      name: "keyManagement:dialog.groupLabel",
+    })
+    expect(group).toHaveAttribute("aria-invalid", "true")
+    expect(group).toHaveAccessibleDescription(
+      expect.stringContaining(
+        "keyManagement:native.editor.midcode.groupOrderHelp",
+      ),
+    )
+  })
   it("renders resolved read-only scalar facts without an editable input", () => {
     render(
       <NativeResourceEditorBody

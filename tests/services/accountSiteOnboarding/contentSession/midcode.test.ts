@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { extractContentSession } from "~/services/accountSiteOnboarding/contentSession/extraction"
 import { midcodeContentSessionExtractor as extractor } from "~/services/accountSiteOnboarding/contentSession/midcode"
 
 const context = {
@@ -97,6 +98,18 @@ describe("MidCode console session extraction", () => {
   it("rejects a session the console no longer accepts", async () => {
     respond({ error: "请先登录" }, 401)
     expect(await extractor.extract(context)).toBeNull()
+  })
+
+  it("does not turn an expired console session into a cached account identity", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) =>
+        ({
+          token: "expired.session.value",
+          user: JSON.stringify({ id: 405, username: "previous-account" }),
+        })[key] ?? null,
+    })
+    respond({ error: "请先登录" }, 401)
+    await expect(extractContentSession(context, () => {})).resolves.toBeNull()
   })
 
   it.each([429, 503])(

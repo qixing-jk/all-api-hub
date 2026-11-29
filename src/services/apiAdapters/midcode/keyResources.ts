@@ -292,11 +292,11 @@ export const midcodeKeyResources = defineAccountKeyResourceCapability({
       request: withSignal(config.request, options),
       execute: async (request) => {
         const { secret, item } = await createMidcodeKey(request, command)
-        const detail = item ? toKeyRow(item, request) : null
+        const detail = toKeyRow(item, request)
         return {
           detail,
           // Recoverable keys use the normal inventory reveal/copy controls.
-          ...(detail && !detail.viewable
+          ...(!detail.viewable
             ? {
                 createdSecret: createdSecret(
                   config.account,

@@ -121,6 +121,8 @@ type StubState = {
   channels: object[]
 }
 
+test.use({ isolatedProfile: true })
+
 async function stubMidcodeRoutes(
   context: BrowserContext,
   state: StubState,
@@ -142,10 +144,6 @@ async function stubMidcodeRoutes(
     const url = new URL(route.request().url())
     if (url.pathname === "/favicon.ico")
       return route.fulfill({ status: 204, body: "" })
-    if (url.pathname === "/api/public/settings")
-      return json(route, {
-        settings: { site_name: "MID CODE", notice_content: "维护通知" },
-      })
     return route.fulfill({
       status: 200,
       contentType: "text/html",
@@ -159,11 +157,17 @@ async function stubMidcodeRoutes(
   await context.route(`${SITE_ORIGIN}/api/**`, async (route) => {
     const request = route.request()
     const endpoint = new URL(request.url()).pathname
+    seen.push(`${request.method()} ${endpoint}`)
+    if (endpoint === MIDCODE_ENDPOINTS.PublicSettings)
+      return json(route, {
+        settings: { site_name: "MID CODE", notice_content: "维护通知" },
+      })
+    if (endpoint === MIDCODE_ENDPOINTS.PublicChannels)
+      return json(route, { channels: state.channels })
     const bearer = (request.headers().authorization || "").replace(
       "Bearer ",
       "",
     )
-    seen.push(`${request.method()} ${endpoint}`)
     const authorized =
       state.apiKeys.has(bearer) ||
       (state.consoleSession && bearer === CONSOLE_JWT)
@@ -330,10 +334,12 @@ test("re-detects an expired console account and saves the new session", async ({
   await nativePage.goto(`${SITE_ORIGIN}/dashboard`)
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await waitForExtensionRoot(page)
-  const edit = page
-    .getByTestId(getAccountManagementListItemTestId(accountId))
-    .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton)
-  await edit.click()
+  const row = page.getByTestId(getAccountManagementListItemTestId(accountId))
+  const openEditor = async () => {
+    await row.hover()
+    await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+  }
+  await openEditor()
   const dialog = page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountDialog)
   const credential = dialog.getByTestId(
     ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
@@ -355,7 +361,7 @@ test("re-detects an expired console account and saves the new session", async ({
     .click()
   await expect(dialog).toBeHidden({ timeout: 60_000 })
 
-  await edit.click()
+  await openEditor()
   await expect(credential).toHaveValue(`midcode-console:${CONSOLE_JWT}`)
   await page.screenshot({
     path: testInfo.outputPath("recovered-console-session.png"),
@@ -453,11 +459,12 @@ test("rejects a pasted credential the console does not accept", async ({
     tempWindowFallback: { enabled: false },
   })
   await seedStoredAccounts(worker, [])
-  await stubMidcodeRoutes(context, {
+  const state = {
     apiKeys: new Set([API_KEY]),
     consoleSession: false,
     channels: [channelRow],
-  })
+  }
+  await stubMidcodeRoutes(context, state)
 
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await waitForExtensionRoot(page)
@@ -471,17 +478,32 @@ test("rejects a pasted credential the console does not accept", async ({
   await dialog
     .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput)
     .fill(OTHER_API_KEY)
-  await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectButton).click()
+  await dialog
+    .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput)
+    .fill(String(USER_ID))
+  // The signed-in console supplies live identity for completion. The pasted
+  // API key still has to be verified against that account.
+  state.consoleSession = true
+  const nativePage = await context.newPage()
+  await nativePage.goto(`${SITE_ORIGIN}/dashboard`)
+  const [profileResponse] = await Promise.all([
+    context.waitForEvent("response", {
+      timeout: 30_000,
+      predicate: async (response) =>
+        response.url() === `${SITE_ORIGIN}${MIDCODE_ENDPOINTS.Profile}` &&
+        (await response.request().headerValue("authorization")) ===
+          `Bearer ${OTHER_API_KEY}`,
+    }),
+    dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectButton).click(),
+  ])
+  expect(profileResponse.status()).toBe(401)
 
-  // The console's rejection is surfaced again: the footer offers detection
-  // retry and a save action that validates the missing identity before persistence.
   await expect(
     dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectErrorMessage),
   ).toBeVisible({ timeout: 90_000 })
-  await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.confirmAddButton).click()
   await expect(
-    dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput),
-  ).toHaveAttribute("aria-invalid", "true")
+    dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
+  ).toHaveValue(OTHER_API_KEY)
   await expect(dialog).toBeVisible()
   expect(
     await worker.evaluate(async () => {
@@ -599,9 +621,28 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   const priceTable = display.getByRole("table", { name: "分组价格" })
   await expect(priceTable).toContainText("gpt-pro")
   await expect(priceTable).toContainText("¥4.25")
-  await expect(priceTable).toContainText("gpt-pro · VIP 1")
-  await expect(priceTable).toContainText("gpt-standard · VIP 1")
-  await expect(priceTable).toContainText("¥0.34")
+  await expect(
+    priceTable
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("rowheader", {
+          name: "gpt-pro · VIP 1",
+          exact: true,
+        }),
+      })
+      .getByRole("cell", { name: "¥0.3400", exact: true }),
+  ).toBeVisible()
+  await expect(
+    priceTable
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("rowheader", {
+          name: "gpt-standard · VIP 1",
+          exact: true,
+        }),
+      })
+      .getByRole("cell", { name: "¥0.4080", exact: true }),
+  ).toBeVisible()
   await priceTable.scrollIntoViewIfNeeded()
   await page.screenshot({
     path: testInfo.outputPath("midcode-pricing-details-zh.png"),

@@ -73,25 +73,33 @@ export function midcodeTodayLabel(now = new Date()): string {
   return month && day ? `${month}-${day}` : ""
 }
 
-type MidcodeDayRequestRow = { success: number; failed: number }
+const readCount = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined
 
 /** Today's request count is the sum of that day's success and failed buckets. */
 function parseMidcodeTodayRequests(
   body: Record<string, unknown>,
   todayLabel: string,
-): MidcodeDayRequestRow | null {
+) {
   const rows = body.daily_requests
   if (!Array.isArray(rows)) return null
   const row = rows.find((entry) => isRecord(entry) && entry.day === todayLabel)
   if (!row || !isRecord(row)) return null
-  const count = (value: unknown) =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0
-      ? value
-      : 0
-  return { success: count(row.success), failed: count(row.failed) }
+  const success = readCount(row.success)
+  const failed = readCount(row.failed)
+  return {
+    count: (success ?? 0) + (failed ?? 0),
+    complete: success !== undefined && failed !== undefined,
+  }
 }
 
-type MidcodeTokenTotals = { prompt: number; completion: number }
+type MidcodeTokenTotals = {
+  prompt: number
+  completion: number
+  complete: boolean
+}
 
 /**
  * `/api/user/stats/tokens` groups the current day by model, so today's totals
@@ -103,28 +111,37 @@ async function fetchMidcodeTodayTokenTotals(
 ): Promise<MidcodeTokenTotals | typeof TOKEN_STATS_PAGE_LIMIT> {
   let prompt = 0
   let completion = 0
+  let complete = true
   for (let page = 1; page <= TOKEN_STATS_MAX_PAGES; page += 1) {
     const body = await fetchMidcodeObject(
       request,
       `${MIDCODE_ENDPOINTS.TokenStats}?page=${page}&page_size=${TOKEN_STATS_PAGE_SIZE}`,
     )
     const items = body.items
-    if (!Array.isArray(items)) return TOKEN_STATS_PAGE_LIMIT
+    if (!Array.isArray(items))
+      return invalidMidcodeResponse(MIDCODE_ENDPOINTS.TokenStats)
     for (const item of items) {
-      if (!isRecord(item)) continue
-      const number = (value: unknown) =>
-        typeof value === "number" && Number.isFinite(value) && value > 0
-          ? value
-          : 0
-      prompt +=
-        number(item.non_cached_input_tokens) +
-        number(item.cache_read_tokens) +
-        number(item.cache_creation_tokens)
-      completion += number(item.output_tokens)
+      if (!isRecord(item)) {
+        complete = false
+        continue
+      }
+      const input = readCount(item.non_cached_input_tokens)
+      const cacheRead = readCount(item.cache_read_tokens)
+      const cacheWrite = readCount(item.cache_creation_tokens)
+      const output = readCount(item.output_tokens)
+      if (
+        input === undefined ||
+        cacheRead === undefined ||
+        cacheWrite === undefined ||
+        output === undefined
+      )
+        complete = false
+      prompt += (input ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
+      completion += output ?? 0
     }
     const total = typeof body.total === "number" ? body.total : items.length
     if (items.length === 0 || page * TOKEN_STATS_PAGE_SIZE >= total)
-      return { prompt, completion }
+      return { prompt, completion, complete }
   }
   return TOKEN_STATS_PAGE_LIMIT
 }
@@ -226,17 +243,15 @@ export async function fetchAccountData(
       reason: ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified,
     }
     const todayRequests = parseMidcodeTodayRequests(stats, midcodeTodayLabel())
-    result.today_requests_count = todayRequests
-      ? todayRequests.success + todayRequests.failed
-      : 0
-    todayStatsAvailability.requests = {
-      status: todayRequests
-        ? ACCOUNT_TODAY_METRIC_STATUSES.Complete
-        : ACCOUNT_TODAY_METRIC_STATUSES.Partial,
-      ...(todayRequests
-        ? {}
-        : { reason: ACCOUNT_TODAY_METRIC_REASONS.SourcePartial }),
-    }
+    result.today_requests_count = todayRequests?.count ?? 0
+    todayStatsAvailability.requests = todayRequests?.complete
+      ? { status: ACCOUNT_TODAY_METRIC_STATUSES.Complete }
+      : {
+          status: ACCOUNT_TODAY_METRIC_STATUSES.Partial,
+          reason: todayRequests
+            ? ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload
+            : ACCOUNT_TODAY_METRIC_REASONS.SourcePartial,
+        }
   } catch (error) {
     const reason = statisticsFailureReason(error, request)
     for (const key of ["consumption", "requests"] as const)
@@ -258,9 +273,12 @@ export async function fetchAccountData(
     }
     result.today_prompt_tokens = totals.prompt
     result.today_completion_tokens = totals.completion
-    todayStatsAvailability.tokens = {
-      status: ACCOUNT_TODAY_METRIC_STATUSES.Complete,
-    }
+    todayStatsAvailability.tokens = totals.complete
+      ? { status: ACCOUNT_TODAY_METRIC_STATUSES.Complete }
+      : {
+          status: ACCOUNT_TODAY_METRIC_STATUSES.Partial,
+          reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
+        }
   } catch (error) {
     todayStatsAvailability.tokens = {
       status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,

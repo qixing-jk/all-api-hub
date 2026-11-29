@@ -122,6 +122,7 @@ const modelDisplayFactSchema = z.discriminatedUnion("type", [
       .array(
         z.strictObject({
           label: modelDisplayLabelSchema,
+          rulesUnavailable: z.boolean().optional(),
           rates: pricingPlanSchema.shape.rates.refine(
             (rates) => Object.keys(rates).length > 0,
           ),

@@ -134,6 +134,71 @@ describe("MidCode credential envelope", () => {
 describe("MidCode account data", () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it("rejects an undecodable saved credential before sending an account request", async () => {
+    const profile = vi.fn(() =>
+      HttpResponse.json({ error: "unauthorized" }, { status: 401 }),
+    )
+    server.use(http.get(`${origin}${MIDCODE_ENDPOINTS.Profile}`, profile))
+    await expect(
+      fetchAccountData(
+        accountRequest({
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId: "404",
+            accessToken: "midcode-credentials:{invalid",
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "HTTP_401",
+      message: "MidCode account credential is missing or invalid",
+    })
+    expect(profile).not.toHaveBeenCalled()
+  })
+
+  it("preserves available totals and marks malformed daily counters partial", async () => {
+    mockIdentity()
+    server.use(
+      http.get(`${origin}${MIDCODE_ENDPOINTS.Balance}`, () =>
+        HttpResponse.json({ balance_credits: 0 }),
+      ),
+      http.get(`${origin}${MIDCODE_ENDPOINTS.Stats}`, () =>
+        HttpResponse.json({
+          today_consumed: 1_000_000,
+          daily_requests: [
+            { day: todayLabel(), success: 7, failed: "unknown" },
+          ],
+        }),
+      ),
+      http.get(`${origin}${MIDCODE_ENDPOINTS.TokenStats}`, () =>
+        HttpResponse.json({
+          items: [
+            null,
+            {
+              non_cached_input_tokens: 11,
+              cache_read_tokens: -1,
+              cache_creation_tokens: 0,
+              output_tokens: 3,
+            },
+          ],
+          total: 2,
+        }),
+      ),
+    )
+    const data = await fetchAccountData(accountRequest())
+    const partial = {
+      status: ACCOUNT_TODAY_METRIC_STATUSES.Partial,
+      reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
+    }
+    expect(data).toMatchObject({
+      today_requests_count: 7,
+      today_prompt_tokens: 11,
+      today_completion_tokens: 3,
+      todayStatsAvailability: { requests: partial, tokens: partial },
+    })
+    expect(data.settledConsumption?.[0]?.amount).toMatchObject({ value: "1" })
+  })
+
   it.each(
     [MIDCODE_ENDPOINTS.Stats, MIDCODE_ENDPOINTS.TokenStats].flatMap(
       (endpoint) =>

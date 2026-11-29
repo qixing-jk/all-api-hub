@@ -82,6 +82,7 @@ export async function runMidcodeKeysSuite({
       `MidCode key inventory preflight answered ${baselineResult.status}`,
     )
   const baseline = baselineResult.keys
+  const baselineIds = new Set(baseline.map((key) => key.id))
   const publishedGroups = (
     await readMidcodeRoute({
       serviceWorker,
@@ -100,6 +101,8 @@ export async function runMidcodeKeysSuite({
 
   const runName = `aah-cdp-${Date.now()}`
   const ownedIds = new Set()
+  const isOwnedKey = (key) =>
+    !baselineIds.has(key.id) && (ownedIds.has(key.id) || key.name === runName)
   const page = await openMidcodeKeyPage({
     context,
     extensionId,
@@ -111,8 +114,7 @@ export async function runMidcodeKeysSuite({
       throw new Error(
         `Cannot confirm owned key cleanup: inventory ${current.status}`,
       )
-    for (const key of current.keys ?? []) {
-      if (!ownedIds.has(key.id) && key.name !== runName) continue
+    for (const key of current.keys.filter(isOwnedKey)) {
       const response = await writeMidcodeRoute({
         serviceWorker,
         account,
@@ -129,9 +131,7 @@ export async function runMidcodeKeysSuite({
       throw new Error(
         `Cannot confirm owned key cleanup: inventory ${after.status}`,
       )
-    const leftover = (after.keys ?? []).filter(
-      (key) => ownedIds.has(key.id) || key.name === runName,
-    )
+    const leftover = after.keys.filter(isOwnedKey)
     if (leftover.length)
       throw new Error(
         `Owned key cleanup is unconfirmed: ${leftover.map((key) => key.id).join(",")}`,

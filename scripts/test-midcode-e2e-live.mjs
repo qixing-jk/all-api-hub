@@ -125,9 +125,6 @@ export async function main(args = process.argv.slice(2)) {
     targetUrl: MIDCODE_WEB_ORIGIN,
     cdpUrl: options.cdpUrl,
     extensionPath: options.extensionPath,
-    provenance: await captureEvidenceProvenance({
-      extensionPath: options.extensionPath,
-    }),
   }
   const runRoot = path.join(evidenceRoot, `cdp-extension-${Date.now()}`)
   let report
@@ -150,7 +147,7 @@ export async function main(args = process.argv.slice(2)) {
             }
           const evidenceDir = path.join(runRoot, id)
           await mkdir(evidenceDir, { recursive: true })
-          return definition.run({
+          const outcome = await definition.run({
             context: dev.context,
             extensionId: dev.extensionId,
             serviceWorker: dev.serviceWorker,
@@ -159,6 +156,9 @@ export async function main(args = process.argv.slice(2)) {
             accountId: account?.id,
             onboardingOutcome,
           })
+          if (outcome?.skipped || outcome?.ok === false || outcome?.coverage)
+            return outcome
+          return { ...outcome, coverage: [] }
         },
       })),
     }).then((result) => {
@@ -171,6 +171,9 @@ export async function main(args = process.argv.slice(2)) {
       run: async () => {
         let dependentSuitesStarted = false
         try {
+          environment.provenance = await captureEvidenceProvenance({
+            extensionPath: options.extensionPath,
+          })
           dev = await connectWorktreeExtension(options)
           environment.extensionId = dev.extensionId
           const evidenceDir = path.join(runRoot, "onboarding")
@@ -191,7 +194,8 @@ export async function main(args = process.argv.slice(2)) {
           // Setup failures also need a durable report. Never replay onboarding
           // when its save or any dependent operation may already have run.
           if (dependentSuitesStarted) throw error
-          return runSuites(undefined, undefined, error)
+          await runSuites(undefined, undefined, error)
+          throw error
         }
       },
       finalizers: [

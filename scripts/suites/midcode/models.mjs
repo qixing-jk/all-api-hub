@@ -6,6 +6,7 @@ import {
   MIDCODE_BILLING_TYPES,
   MIDCODE_ENDPOINTS,
 } from "../../../src/services/apiService/midcode/constants.ts"
+import { formatPriceCompact } from "../../../src/services/models/utils/modelPricing.ts"
 import { UI_SCENARIO_STATUSES } from "../../cdp/ui-scenarios.mjs"
 import { testModelCatalogFlow } from "../../flows/model-catalog.mjs"
 import { MIDCODE_MODEL_CASES as cases } from "./coverage.mjs"
@@ -15,6 +16,28 @@ import {
   readMidcodeAccounts,
   readMidcodeRoute,
 } from "./helpers.mjs"
+
+const cnyAmounts = (text) =>
+  new Set(
+    Array.from((text ?? "").matchAll(/[¥￥]\s*(\d+(?:\.\d+)?)/g), ([, value]) =>
+      formatPriceCompact(Number(value), "CNY"),
+    ),
+  )
+
+/** Match one complete published variant at the UI's display precision. */
+export function matchesMidcodePublishedAmounts(rendered, published) {
+  const actual = cnyAmounts(rendered)
+  return (
+    actual.size > 0 &&
+    published.some((text) => {
+      const expected = cnyAmounts(text)
+      return (
+        expected.size === actual.size &&
+        [...expected].every((amount) => actual.has(amount))
+      )
+    })
+  )
+}
 
 /** Validate the full catalog count and search each channel through the virtual list. */
 export async function runMidcodeModelsSuite({
@@ -56,15 +79,19 @@ export async function runMidcodeModelsSuite({
         extensionId,
         accountId: account.id,
         accountName: account.siteName,
-        requirePrices: true,
+        requirePrices: false,
         timeoutMs: 90_000,
       })
       await expect(page.getByTestId(models.sourceSelector)).toContainText(
         account.siteName,
       )
-      await expect(page.getByTestId(models.controlPanel)).toContainText(
-        `Total ${channels.length} model`,
-      )
+      const controls = page.getByTestId(models.controlPanel)
+      await expect(
+        controls.getByText(
+          `Total ${channels.length} ${channels.length === 1 ? "model" : "models"}`,
+          { exact: true },
+        ),
+      ).toBeVisible()
       await page.getByRole("switch", { name: "CNY prices" }).check()
       await captureStep(page, evidenceDir, "models-catalog")
       const search = page.getByRole("textbox", {
@@ -81,13 +108,32 @@ export async function runMidcodeModelsSuite({
             value?.toLowerCase().includes(query.toLowerCase()),
           ),
         )
-        await expect(page.getByTestId(models.controlPanel)).toContainText(
-          `Showing ${matching.length}`,
-        )
+        await expect(
+          controls.getByText(
+            `Showing ${matching.length} ${matching.length === 1 ? "model" : "models"}`,
+            { exact: true },
+          ),
+        ).toBeVisible()
         const row = await findMidcodeModelRow(page, channel)
-        if (channel.price_display?.trim()) {
-          await expect(row).toContainText(/[¥￥]\s*\d/)
-          await expect(row).not.toContainText("Pricing source unavailable")
+        const groupPrices = (channel.group_prices ?? [])
+          .map((group) => group.price_display)
+          .filter((price) => cnyAmounts(price).size > 0)
+        const published = groupPrices.length
+          ? groupPrices
+          : [channel.price_display]
+        if (published.some((text) => cnyAmounts(text).size > 0)) {
+          await expect
+            .poll(
+              async () =>
+                matchesMidcodePublishedAmounts(
+                  await row.innerText(),
+                  published,
+                ),
+              {
+                message: `Rendered CNY prices for ${query} must match a published variant`,
+              },
+            )
+            .toBe(true)
           pricedCount += 1
         }
         expect(await row.innerText()).not.toMatch(/\$\s*\d/)
@@ -101,6 +147,33 @@ export async function runMidcodeModelsSuite({
           await row.getByTestId(models.modelExpandButton).click()
           const table = row.getByRole("table", { name: "Group price" })
           await expect(table).toBeVisible()
+          for (const group of channel.group_prices) {
+            const groupName = group.group_name || group.group_code
+            const entries = [
+              [groupName, group.price_display],
+              ...(group.vip_prices ?? []).map((vip) => [
+                `${groupName} · ${vip.name || vip.code}`,
+                vip.price_display,
+              ]),
+            ]
+            for (const [name, price] of entries) {
+              if (cnyAmounts(price).size === 0) continue
+              const entry = table.getByRole("row").filter({
+                has: page.getByRole("rowheader", { name, exact: true }),
+              })
+              await expect
+                .poll(
+                  async () =>
+                    matchesMidcodePublishedAmounts(await entry.innerText(), [
+                      price,
+                    ]),
+                  {
+                    message: `Rendered CNY prices for ${query} / ${name} must match the published row`,
+                  },
+                )
+                .toBe(true)
+            }
+          }
           await table.scrollIntoViewIfNeeded()
           await captureStep(page, evidenceDir, "models-group-prices")
           await captureStep(
@@ -136,8 +209,7 @@ export async function runMidcodeModelsSuite({
             ...(pricedCount
               ? {}
               : {
-                  reason:
-                    "No channel publishes price text; priced rendering was not exercised",
+                  reason: "No channel publishes comparable CNY amounts",
                 }),
           },
         ],

@@ -171,7 +171,7 @@ export type MidcodeKeyInput = {
 export async function createMidcodeKey(
   request: ApiServiceRequest,
   input: MidcodeKeyInput,
-): Promise<{ secret: string; item: MidcodeKey | null }> {
+): Promise<{ secret: string; item: MidcodeKey }> {
   const body = await fetchMidcodeObject(request, MIDCODE_ENDPOINTS.Keys, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -185,7 +185,8 @@ export async function createMidcodeKey(
   const item = (await fetchMidcodeKeys(request)).find(
     (key) => key.secret === secret,
   )
-  return { secret, item: item ?? null }
+  if (!item) return invalidMidcodeResponse(MIDCODE_ENDPOINTS.Keys)
+  return { secret, item }
 }
 
 /** Replaces the whole ordered group list, which is the console's only key edit. */

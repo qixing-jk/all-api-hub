@@ -36,14 +36,11 @@ export const ONBOARDING_CASES = Object.values(CASES)
 
 /** Temporarily remove only this isolated profile's site token, preserving it in memory. */
 export async function withMidcodeConsoleSessionAbsent(sitePage, work) {
-  const original = await sitePage.evaluate(
-    (storageKey) => localStorage.getItem(storageKey),
-    MIDCODE_TOKEN_STORAGE_KEY,
-  )
-  await sitePage.evaluate(
-    (storageKey) => localStorage.removeItem(storageKey),
-    MIDCODE_TOKEN_STORAGE_KEY,
-  )
+  const original = await sitePage.evaluate((storageKey) => {
+    const token = localStorage.getItem(storageKey)
+    localStorage.removeItem(storageKey)
+    return token
+  }, MIDCODE_TOKEN_STORAGE_KEY)
   return runScenarioWithCleanup({
     run: work,
     finalizers: [
@@ -259,6 +256,7 @@ export async function withMidcodeUiAccount(options, work) {
             getAccountManagementListItemTestId(account.id),
           )
           await expect(row).toBeVisible({ timeout: 30_000 })
+          await row.hover()
           await row.getByTestId(accounts.rowEditButton).click()
           await expect(dialog.getByTestId(accounts.userIdInput)).toHaveValue(
             userId,

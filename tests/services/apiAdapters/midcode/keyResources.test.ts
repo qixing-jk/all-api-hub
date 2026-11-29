@@ -238,6 +238,15 @@ describe("MidCode key resources", () => {
     const editor = await (await openSession()).openCreateEditor("account")
     expect(
       editor.validate({
+        [midcodeFields.Name]: " ",
+        [midcodeFields.Groups]: ["6"],
+      }),
+    ).toMatchObject({
+      valid: false,
+      issues: [{ fieldId: midcodeFields.Name, code: "required" }],
+    })
+    expect(
+      editor.validate({
         ...editor.initialValues,
         [midcodeFields.Name]: "k",
       }),
@@ -381,6 +390,93 @@ describe("MidCode key resources", () => {
     )
   })
 
+  it("lists saved keys with stable locators and keeps incomplete rows usable", async () => {
+    mockKeys([
+      { name: "", created_at: null, last_used_at: null },
+      {
+        id: 512,
+        name: "without joined group metadata",
+        model_groups: [null, { group_id: 0 }, { group_id: 6, priority: 1 }],
+      },
+    ])
+    const collection = await openCollection()
+    await expect(
+      (await openSession()).resolveDefaultScope(),
+    ).resolves.toMatchObject({ scopeKey: "account" })
+    const inventory = await collection.list()
+    expect(inventory.items).toMatchObject([
+      {
+        ref,
+        displayName: "MidCode #511",
+        runtimeKey: { modelAccess: { groups: ["claude"] } },
+      },
+      {
+        ref: { ...ref, resourceId: "512" },
+        displayName: "without joined group metadata",
+        runtimeKey: { modelAccess: { groups: [] } },
+      },
+    ])
+    await expect(
+      collection.get(inventory.items[1]!.ref),
+    ).resolves.toMatchObject({
+      displayName: "without joined group metadata",
+    })
+  })
+
+  it.each([
+    { rows: null, label: "inventory without a key array" },
+    { rows: [null], label: "inventory with a non-object key" },
+    {
+      rows: [{ ...wireRow, id: 0 }],
+      label: "inventory with an invalid key ID",
+    },
+    {
+      rows: [{ ...wireRow, name: null }],
+      label: "inventory with an invalid key name",
+    },
+  ])(
+    "rejects $label without presenting an empty inventory",
+    async ({ rows }) => {
+      server.use(
+        http.get(`${origin}${MIDCODE_ENDPOINTS.Keys}`, () =>
+          HttpResponse.json({ api_keys: rows }),
+        ),
+      )
+      await expect((await openCollection()).list()).rejects.toMatchObject({
+        failure: { code: "unavailable" },
+      })
+    },
+  )
+
+  it("rejects a malformed routing-group list when opening the key editor", async () => {
+    server.use(
+      http.get(`${origin}${MIDCODE_ENDPOINTS.ModelGroups}`, () =>
+        HttpResponse.json({ groups: null }),
+      ),
+    )
+    await expect(
+      (await openSession()).openCreateEditor("account"),
+    ).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+  })
+
+  it("keeps valid routing groups when the catalog includes incomplete entries", async () => {
+    server.use(
+      http.get(`${origin}${MIDCODE_ENDPOINTS.ModelGroups}`, () =>
+        HttpResponse.json({
+          groups: [null, { id: 0 }, { ...groups[0], name: "" }],
+        }),
+      ),
+    )
+    const editor = await (await openSession()).openCreateEditor("account")
+    expect(
+      editor.fields.find((field) => field.fieldId === midcodeFields.Groups),
+    ).toMatchObject({
+      options: [{ value: "6", displayLabel: "claude" }],
+    })
+  })
+
   it("resolves a runtime secret only from a viewable inventory row", async () => {
     mockKeys([{}])
     await expect(
@@ -511,7 +607,7 @@ describe("MidCode key resources", () => {
     },
   )
 
-  it.each([401, 403, 429])(
+  it.each([401, 403, 429, 200])(
     "locks creation after an accepted write whose readback returns %s",
     async (status) => {
       let accepted = false
@@ -521,7 +617,7 @@ describe("MidCode key resources", () => {
       })
       server.use(
         http.get(`${origin}${MIDCODE_ENDPOINTS.Keys}`, () =>
-          accepted
+          accepted && status !== 200
             ? HttpResponse.json({ error: "readback refused" }, { status })
             : HttpResponse.json({ api_keys: [] }),
         ),

@@ -370,7 +370,11 @@ export function NativeResourceChoiceField<TSection extends string>({
       RESOURCE_MULTI_SELECT_LAYOUTS.GroupedOrdered ? (
         <GroupedResourceSelection
           t={t}
+          id={id}
           label={label}
+          describedBy={describedBy}
+          invalid={Boolean(errorMessage)}
+          busy={isAutomaticallyLoadingOptions || waitingForSelectedLabels}
           options={[...optionsByValue.values()].map(
             (option) =>
               presentation.resolveOptionPresentation?.(t, option) ?? option,
