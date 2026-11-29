@@ -1,4 +1,4 @@
-import { REFABLE_SESSION_STATUSES } from "./constants.mjs"
+import type { REFABLE_SESSION_STATUSES } from "./constants.mjs"
 
 export interface RefableSession {
   status: (typeof REFABLE_SESSION_STATUSES)[keyof typeof REFABLE_SESSION_STATUSES]
