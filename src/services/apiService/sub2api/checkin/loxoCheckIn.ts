@@ -12,7 +12,6 @@ import {
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
-import { resolveUserCheckInTimezone } from "./userCheckInProtocol"
 
 const { parseEnvelopeData, invalidResponse } =
   createCheckInCodeEnvelopeParser("Loxo")
@@ -20,9 +19,9 @@ const { parseEnvelopeData, invalidResponse } =
 /** Passive by default; admitted execution reads may use the existing auth lifecycle. */
 export function fetchLoxoCheckInStatus(
   request: ApiServiceRequest,
-  options: Sub2ApiCheckInStatusAuth = { allowAuthenticationRecovery: false },
+  options?: Sub2ApiCheckInStatusAuth,
 ) {
-  const endpoint = createLoxoCheckInStatusEndpoint(resolveUserCheckInTimezone())
+  const endpoint = createLoxoCheckInStatusEndpoint()
   return readAuthenticatedCheckInStatus(
     request,
     LOXO_CHECK_IN_ENDPOINT,

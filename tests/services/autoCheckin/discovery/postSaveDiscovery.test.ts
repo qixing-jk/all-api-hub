@@ -14,19 +14,21 @@ import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/disc
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
-import type { CheckInMethodDetection } from "~/types/checkIn"
+import type { CheckInMethodDetection, CheckInMethodId } from "~/types/checkIn"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { createDeferred } from "~~/tests/test-utils/deferred"
-import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
-const { storageData, storageSet, detectors, checkIn } = vi.hoisted(() => ({
-  storageData: new Map<string, unknown>(),
-  storageSet: vi.fn(),
-  detectors: Array.from({ length: 17 }, () => vi.fn()),
-  checkIn: vi.fn(),
-}))
+const { storageData, storageSet, detectors, checkIn, TEST_ORIGIN } = vi.hoisted(
+  () => ({
+    TEST_ORIGIN: "https://checkin.example",
+    storageData: new Map<string, unknown>(),
+    storageSet: vi.fn(),
+    detectors: new Map<CheckInMethodId, ReturnType<typeof vi.fn>>(),
+    checkIn: vi.fn(),
+  }),
+)
 
 vi.mock("@plasmohq/storage", () => ({
   Storage: class {
@@ -40,47 +42,37 @@ vi.mock("@plasmohq/storage", () => ({
 }))
 
 vi.mock("~/services/checkin/autoCheckin/providers", async () => {
-  const { AUTO_CHECKIN_METHOD_IDS } = await import("~/constants/checkIn")
   const { SITE_TYPES } = await import("~/constants/siteType")
-  const { createAutoCheckinMethodRegistry } =
+  const { createAutoCheckinMethodRegistry, getAutoCheckinCandidateMethodIds } =
     await import("~/services/checkin/autoCheckin/providers/registry")
-  // Candidate IDs come from the real registry, so this fixture has to mirror
-  // every Sub2API candidate or an unlisted one resolves with no detector.
+  const methodIds = getAutoCheckinCandidateMethodIds(
+    SITE_TYPES.SUB2API,
+    TEST_ORIGIN,
+  )
   return {
     autoCheckinMethodRegistry: createAutoCheckinMethodRegistry(
-      [
-        AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
-        // BaiApi is declared after Emrank in the real registry, but this
-        // fixture only covers Sub2API candidates; order still maps to
-        // detectors by index, so preserve existing detector indexes.
-        AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
-        AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
-      ].map((id, index) => ({
-        id,
-        siteTypes: [SITE_TYPES.SUB2API],
-        provider: {
-          getReadiness: () => ({ ready: true as const }),
-          detect: detectors[index],
-          checkIn,
-        },
-      })),
+      methodIds.map((id) => {
+        const detect = vi.fn()
+        detectors.set(id, detect)
+        return {
+          id,
+          siteTypes: [SITE_TYPES.SUB2API],
+          provider: {
+            getReadiness: () => ({ ready: true as const }),
+            detect,
+            checkIn,
+          },
+        }
+      }),
     ),
   }
 })
+
+function detectorFor(id: CheckInMethodId) {
+  const detect = detectors.get(id)
+  if (!detect) throw new Error(`Missing discovery fixture for ${id}`)
+  return detect
+}
 
 const NOW = new Date("2026-09-15T01:00:00Z").getTime()
 const PRO = AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn
@@ -107,7 +99,7 @@ const createAccount = () =>
     now: NOW - 1_000,
     account: {
       site_name: "Test site",
-      site_url: "https://checkin.example",
+      site_url: TEST_ORIGIN,
       site_type: SITE_TYPES.SUB2API,
       authType: AuthTypeEnum.AccessToken,
       account_info: {
@@ -156,10 +148,12 @@ beforeEach(() => {
     .mockImplementation(async (key: string, value: unknown) => {
       storageData.set(key, structuredClone(value))
     })
-  detectors.forEach((detect, index) => {
+  detectors.forEach((detect, methodId) => {
     detect
       .mockReset()
-      .mockResolvedValue(detection(index === 0 ? "matched" : "unsupported"))
+      .mockResolvedValue(
+        detection(methodId === PRO ? "matched" : "unsupported"),
+      )
   })
   checkIn.mockReset()
 })
@@ -171,7 +165,7 @@ afterEach(() => {
 describe("post-save check-in discovery", () => {
   it("retires a pending choice when the account is deleted", async () => {
     saveAccount()
-    atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+    detectorFor(GENIUS).mockResolvedValue(detection("matched"))
     const result = await redetectSavedAccountCheckIn("account", context)
     storageData.set(
       ACCOUNT_STORAGE_KEYS.ACCOUNTS,
@@ -189,7 +183,7 @@ describe("post-save check-in discovery", () => {
     "rejects a pending method choice after %s",
     async (change) => {
       saveAccount()
-      atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+      detectorFor(GENIUS).mockResolvedValue(detection("matched"))
       const result = await redetectSavedAccountCheckIn("account", context)
       await updateAccount((account) => {
         if (change === "disabled") return { ...account, disabled: true }
@@ -237,7 +231,7 @@ describe("post-save check-in discovery", () => {
 
   it("preserves unrelated settings edited while a method choice is open", async () => {
     saveAccount()
-    atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+    detectorFor(GENIUS).mockResolvedValue(detection("matched"))
     const result = await redetectSavedAccountCheckIn("account", context)
     await updateAccount((account) => ({
       ...account,
@@ -256,7 +250,7 @@ describe("post-save check-in discovery", () => {
   it("does not save an explicitly cancelled detection", async () => {
     saveAccount()
     const controller = new AbortController()
-    atIndex(detectors, 0).mockImplementationOnce(async () => {
+    detectorFor(PRO).mockImplementationOnce(async () => {
       controller.abort()
       return detection("matched")
     })
@@ -294,7 +288,7 @@ describe("post-save check-in discovery", () => {
 
   it("returns a choice for multiple matches and persists only the chosen method", async () => {
     saveAccount()
-    atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+    detectorFor(GENIUS).mockResolvedValue(detection("matched"))
     const result = await redetectSavedAccountCheckIn("account", context)
     expect(result?.requiresSelection).toBe(true)
     expect(result?.account.checkIn.selection.methodId).toBeUndefined()
@@ -314,7 +308,7 @@ describe("post-save check-in discovery", () => {
     const account = createAccount()
     account.checkIn.selection = { mode: "manual", methodId: PRO }
     saveAccount(account)
-    atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+    detectorFor(GENIUS).mockResolvedValue(detection("matched"))
     const result = await redetectSavedAccountCheckIn("account", context)
     expect(result?.requiresSelection).toBe(false)
     expect(result?.account.checkIn.selection).toEqual(account.checkIn.selection)
@@ -322,7 +316,7 @@ describe("post-save check-in discovery", () => {
 
   it("rejects a dialog choice when credentials change and preserves unrelated edits", async () => {
     saveAccount()
-    atIndex(detectors, 1).mockResolvedValue(detection("matched"))
+    detectorFor(GENIUS).mockResolvedValue(detection("matched"))
     const result = await redetectSavedAccountCheckIn("account", context)
     await updateAccount((account) => ({
       ...account,
@@ -340,7 +334,7 @@ describe("post-save check-in discovery", () => {
 
   it("does not offer stale discovery results when the account changes during probing", async () => {
     saveAccount()
-    atIndex(detectors, 0).mockImplementationOnce(async () => {
+    detectorFor(PRO).mockImplementationOnce(async () => {
       await updateAccount((account) => ({
         ...account,
         account_info: { ...account.account_info, access_token: "rotated" },
@@ -358,7 +352,9 @@ describe("post-save check-in discovery", () => {
     detectors.forEach((detect) =>
       detect.mockResolvedValue(detection("unsupported")),
     )
-    atIndex(detectors, 4).mockResolvedValue(detection("matched"))
+    detectorFor(AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn).mockResolvedValue(
+      detection("matched"),
+    )
     const result = await discoverSavedAccountCheckIn(
       saveAccount(account),
       context,
@@ -437,7 +433,7 @@ describe("post-save check-in discovery", () => {
     const account = saveAccount()
     const started = createDeferred<void>()
     const response = createDeferred<CheckInMethodDetection>()
-    atIndex(detectors, 0).mockImplementation(() => {
+    detectorFor(PRO).mockImplementation(() => {
       started.resolve()
       return response.promise
     })
@@ -467,7 +463,7 @@ describe("post-save check-in discovery", () => {
     const result = await discoverSavedAccountCheckIn(account, context)
     expect(result?.checkIn.selection.methodId).toBe(PRO)
     expect(result?.checkIn.automaticExecutionEnabled).toBe(false)
-    expect(atIndex(detectors, 0)).toHaveBeenCalledWith(
+    expect(detectorFor(PRO)).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({
           auth: expect.objectContaining({ accessToken: "test-token" }),
@@ -497,9 +493,9 @@ describe("post-save check-in discovery", () => {
     expect(failed?.checkIn.selection.methodId).toBeUndefined()
     expect(failed?.checkIn.methodKnowledge.lastFullDiscoveryAt).toBe(NOW)
     vi.setSystemTime(NOW + 1)
-    detectors.forEach((detect, index) =>
+    detectors.forEach((detect, methodId) =>
       detect.mockResolvedValue(
-        detection(index === 0 ? "matched" : "unsupported", NOW + 1),
+        detection(methodId === PRO ? "matched" : "unsupported", NOW + 1),
       ),
     )
     const recovered = await discoverSavedAccountCheckIn(failed!, context)
@@ -530,13 +526,13 @@ describe("post-save check-in discovery", () => {
     }))
     detectors.forEach((detect) => detect.mockClear())
     await discoverSavedAccountCheckIn(inconclusive!, context)
-    expect(atIndex(detectors, 0)).toHaveBeenCalledOnce()
+    expect(detectorFor(PRO)).toHaveBeenCalledOnce()
   })
 
   it("lets a slow browser-assisted probe finish after the early-discovery budget", async () => {
     const account = saveAccount()
     const started = createDeferred<void>()
-    atIndex(detectors, 0).mockImplementation(() => {
+    detectorFor(PRO).mockImplementation(() => {
       started.resolve()
       return new Promise<CheckInMethodDetection>((resolve) => {
         setTimeout(() => resolve(detection("matched", NOW + 8_000)), 8_000)
@@ -553,7 +549,7 @@ describe("post-save check-in discovery", () => {
     vi.setSystemTime(NOW + 10_000)
     const account = saveAccount()
     const started = createDeferred<void>()
-    atIndex(detectors, 0).mockImplementation(() => {
+    detectorFor(PRO).mockImplementation(() => {
       started.resolve()
       return new Promise(() => {})
     })
@@ -576,7 +572,7 @@ describe("post-save check-in discovery", () => {
       const account = saveAccount()
       const started = createDeferred<void>()
       const response = createDeferred<CheckInMethodDetection>()
-      atIndex(detectors, 0).mockImplementation(() => {
+      detectorFor(PRO).mockImplementation(() => {
         started.resolve()
         return response.promise
       })
@@ -623,7 +619,7 @@ describe("post-save check-in discovery", () => {
     const account = saveAccount()
     const started = createDeferred<void>()
     const response = createDeferred<CheckInMethodDetection>()
-    atIndex(detectors, 0).mockImplementation(() => {
+    detectorFor(PRO).mockImplementation(() => {
       started.resolve()
       return response.promise
     })

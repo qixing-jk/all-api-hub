@@ -502,6 +502,18 @@ export function resolveNativePageFailureResult(params: {
   } satisfies Partial<AutoCheckinProviderOutcome>
 
   if (
+    params.action.reason ===
+    TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled
+  )
+    return {
+      ...base,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: getAutoCheckinSkipReasonTranslationKey(
+        AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      ),
+    }
+
+  if (
     params.action.trigger?.verification?.status ===
     PAGE_VERIFICATION_STATUSES.Required
   ) {

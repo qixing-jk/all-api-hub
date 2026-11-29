@@ -10,6 +10,7 @@ import {
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
+import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
@@ -691,7 +692,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
   },
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.loxo" },
-    discoveryOrigins: ["https://loxo.cc"],
+    discoveryOrigins: [LOXO_ORIGIN],
     id: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
     source: {
@@ -700,7 +701,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: createLoxoCheckInStatusEndpoint(resolveUserCheckInTimezone()) },
+      { path: createLoxoCheckInStatusEndpoint() },
     ],
     legacy: false,
     newAccountCompatibility: false,

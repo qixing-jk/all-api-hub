@@ -385,7 +385,9 @@ describe("ProtectionBypassCoordinator", () => {
   })
 
   it("retains the caller's local admission guard through native task authorization", async () => {
-    const beforeNativePageAction = vi.fn(async () => false)
+    const beforeNativePageAction = vi.fn(
+      async () => "account_unavailable" as const,
+    )
     const coordinator = createProtectionBypassCoordinator({
       readPolicy: async () => allowedPolicy,
       resolveCapability: async () => ({ kind: "available", adapter: "tab" }),
@@ -400,7 +402,10 @@ describe("ProtectionBypassCoordinator", () => {
         hooks,
       ) => {
         expect(await authorize()).toMatchObject({ kind: "allowed" })
-        respond({ success: await hooks?.beforeNativePageAction?.() })
+        respond({
+          success: false,
+          reason: await hooks?.beforeNativePageAction?.(),
+        })
       },
     })
     await expect(
@@ -416,7 +421,7 @@ describe("ProtectionBypassCoordinator", () => {
         },
         { beforeNativePageAction },
       ),
-    ).resolves.toEqual({ success: false })
+    ).resolves.toEqual({ success: false, reason: "account_unavailable" })
     expect(beforeNativePageAction).toHaveBeenCalledOnce()
   })
 

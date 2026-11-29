@@ -272,11 +272,24 @@ function isActionable(target: HTMLElement): boolean {
   )
 }
 
-/** Inspection and execution use the same unique active target, including explicit selectors. */
+export const CHECKIN_ACTION_TARGET_READINESS = {
+  Visible: "visible",
+  Actionable: "actionable",
+} as const
+
+type ActionTargetReadiness =
+  (typeof CHECKIN_ACTION_TARGET_READINESS)[keyof typeof CHECKIN_ACTION_TARGET_READINESS]
+
+/** Preparation can locate a visible target that verification has yet to enable. */
 export function resolveCheckinPageActionTarget(
   trigger: TurnstilePreTrigger,
+  readiness: ActionTargetReadiness = CHECKIN_ACTION_TARGET_READINESS.Actionable,
 ): HTMLElement | null {
-  const targets = resolveCheckinPageActionTargets(trigger).filter(isActionable)
+  const targets = resolveCheckinPageActionTargets(trigger).filter(
+    readiness === CHECKIN_ACTION_TARGET_READINESS.Visible
+      ? isCheckInElementShown
+      : isActionable,
+  )
   return targets.length === 1 ? targets[0]! : null
 }
 
@@ -325,6 +338,7 @@ export async function waitForCheckinPageActionTarget(
     TurnstilePreTrigger,
     { kind: typeof TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector }
   >,
+  readiness: ActionTargetReadiness = CHECKIN_ACTION_TARGET_READINESS.Actionable,
 ): Promise<void> {
   const requested = trigger.targetWaitMs
   const timeout =
@@ -332,7 +346,10 @@ export async function waitForCheckinPageActionTarget(
       ? Math.min(CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS, Math.max(0, requested))
       : 0
   const deadline = Date.now() + timeout
-  while (!resolveCheckinPageActionTarget(trigger) && Date.now() < deadline) {
+  while (
+    !resolveCheckinPageActionTarget(trigger, readiness) &&
+    Date.now() < deadline
+  ) {
     await new Promise((resolve) =>
       setTimeout(
         resolve,

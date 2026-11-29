@@ -136,6 +136,7 @@ export const TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS = {
   TargetNotFound: "target_not_found",
   Throttled: "throttled",
   TriggerFailed: "trigger_failed",
+  VerificationContinuationDisabled: "verification_continuation_disabled",
 } as const
 
 export type TempWindowCheckinPageActionReason =
@@ -143,7 +144,8 @@ export type TempWindowCheckinPageActionReason =
 
 export interface TempWindowPageAccountIdentity {
   userId: string
-  user: unknown
+  /** Final in-page identity rejections carry only the user ID. */
+  user?: unknown
   siteTypeHint?: AccountSiteType
 }
 

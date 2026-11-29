@@ -67,7 +67,9 @@ describe("tempWindowFetch helpers (background context)", () => {
     "keeps native admission guards local in %s",
     async (entrypoint) => {
       vi.stubEnv("ENTRYPOINT", entrypoint)
-      const localHooks = { beforeNativePageAction: async () => false }
+      const localHooks = {
+        beforeNativePageAction: async () => "account_unavailable" as const,
+      }
       const task = tempWindowTriggerCheckinPageAction(
         {
           protectionBypassExecution: testExecution,

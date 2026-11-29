@@ -1,16 +1,21 @@
-import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
+import { isAccountSiteType } from "~/constants/siteType"
 import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import type { NativeCheckInPageProbe } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
+  CHECKIN_ACTION_TARGET_READINESS,
   inspectCheckinPage,
   resolveCheckinPageActionTarget,
   triggerCheckinPageAction,
   waitForCheckinPageActionTarget,
 } from "~/services/checkin/pageAction"
+import type {
+  TriggerCheckinPageActionRequest,
+  TriggerCheckinPageActionResponse,
+} from "~/services/checkin/pageActionMessage"
 import {
-  capturePageVerificationWidgets,
-  getPendingPageVerification,
+  capturePageVerificationBaseline,
+  inspectPageVerification,
   waitForPageVerification,
 } from "~/services/checkin/pageVerification"
 import { detectTurnstileWidget } from "~/services/checkin/turnstile/dom"
@@ -20,7 +25,7 @@ import {
   CHECKIN_PAGE_ACTION_STATUSES,
   PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
-  type CheckinPageActionTriggerResult,
+  type PageVerificationResult,
   type TurnstilePreTrigger,
 } from "~/types/turnstile"
 import { getErrorMessage } from "~/utils/core/error"
@@ -32,46 +37,6 @@ const HYDRATION_WAIT_MS = 1_500
 const HYDRATION_POLL_INTERVAL_MS = 100
 
 const logger = createLogger("CheckinPageHandler")
-
-interface TriggerCheckinPageActionRequest {
-  requestId?: string
-  trigger?: TurnstilePreTrigger
-  prepareOnly?: boolean
-  waitForVerificationBeforeClick?: boolean
-  requireVerificationComplete?: boolean
-  expectedUserId?: string
-  siteType?: AccountSiteType
-  url?: string
-}
-
-interface TriggerCheckinPageActionSuccessResponse extends CheckinPageActionTriggerResult {
-  success: true
-}
-
-interface TriggerCheckinPageActionErrorResponse {
-  success: false
-  error: string
-}
-
-interface TriggerCheckinPageActionPreparedResponse {
-  success: true
-  clicked: false
-}
-
-interface TriggerCheckinPageActionIdentityErrorResponse {
-  success: false
-  reason:
-    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
-    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
-  identity: { userId: string } | null
-  expectedUserId: string | null
-}
-
-type TriggerCheckinPageActionResponse =
-  | TriggerCheckinPageActionSuccessResponse
-  | TriggerCheckinPageActionErrorResponse
-  | TriggerCheckinPageActionPreparedResponse
-  | TriggerCheckinPageActionIdentityErrorResponse
 
 /**
  * Handle native page check-in action trigger requests.
@@ -86,35 +51,62 @@ export function handleTriggerCheckinPageAction(
   const perform = async () => {
     try {
       if (request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector) {
-        await waitForCheckinPageActionTarget(request.trigger)
+        await waitForCheckinPageActionTarget(
+          request.trigger,
+          request.waitForVerificationBeforeClick
+            ? CHECKIN_ACTION_TARGET_READINESS.Visible
+            : CHECKIN_ACTION_TARGET_READINESS.Actionable,
+        )
       }
       const assist = createTurnstileUserAssist(request.requestId)
-      const resolveInlineScope = () =>
-        resolveCheckinPageActionTarget(
+      const verificationRequired = (verification: PageVerificationResult) =>
+        sendResponse({
+          success: true,
+          clicked: false,
+          status: CHECKIN_PAGE_ACTION_STATUSES.Error,
+          reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
+          detection: detectTurnstileWidget(),
+          verification,
+        })
+      const resolveVerificationScope = () => {
+        const target = resolveCheckinPageActionTarget(
           request.trigger ?? {
             kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
           },
-        )?.closest("section, form, main") ?? undefined
+          CHECKIN_ACTION_TARGET_READINESS.Visible,
+        )
+        return (
+          target?.closest("form, section, main, dialog, [role=dialog]") ??
+          target?.parentElement ??
+          undefined
+        )
+      }
+      let preparedVerificationProviders = request.preparedVerificationProviders
       if (request.waitForVerificationBeforeClick) {
         const verification = await waitForPageVerification({
           requestId: request.requestId,
           requestAssist: assist.requestAssist,
-          resolveInlineScope,
+          resolveScope: resolveVerificationScope,
         })
         if (verification.status === PAGE_VERIFICATION_STATUSES.Required) {
-          sendResponse({
-            success: true,
-            clicked: false,
-            status: CHECKIN_PAGE_ACTION_STATUSES.Error,
-            reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
-            detection: detectTurnstileWidget(),
-            verification,
-          })
+          verificationRequired(verification)
           return
         }
+        const inspection = inspectPageVerification(resolveVerificationScope)
+        if ("pending" in inspection) {
+          verificationRequired(inspection.pending)
+          return
+        }
+        preparedVerificationProviders = inspection.completedProviders
       }
       if (request.prepareOnly === true) {
-        sendResponse({ success: true, clicked: false })
+        sendResponse({
+          success: true,
+          clicked: false,
+          ...(preparedVerificationProviders
+            ? { preparedVerificationProviders }
+            : {}),
+        })
         return
       }
       if (
@@ -144,24 +136,17 @@ export function handleTriggerCheckinPageAction(
       }
       // Do not await again after this point: identity and verification must both
       // remain current when the native mutation is dispatched.
-      if (
-        request.waitForVerificationBeforeClick ||
-        request.requireVerificationComplete
-      ) {
-        const verification = getPendingPageVerification(resolveInlineScope)
-        if (verification) {
-          sendResponse({
-            success: true,
-            clicked: false,
-            status: CHECKIN_PAGE_ACTION_STATUSES.Error,
-            reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
-            detection: detectTurnstileWidget(),
-            verification,
-          })
+      if (preparedVerificationProviders) {
+        const inspection = inspectPageVerification(
+          resolveVerificationScope,
+          preparedVerificationProviders,
+        )
+        if ("pending" in inspection) {
+          verificationRequired(inspection.pending)
           return
         }
       }
-      const existingWidgets = capturePageVerificationWidgets()
+      const baseline = capturePageVerificationBaseline()
       const result = triggerCheckinPageAction({
         requestId: request.requestId,
         trigger: request.trigger,
@@ -177,7 +162,7 @@ export function handleTriggerCheckinPageAction(
       const verification = result.clicked
         ? await waitForPageVerification({
             requestId: request.requestId,
-            existingWidgets,
+            baseline,
             requestAssist: assist.requestAssist,
           })
         : undefined

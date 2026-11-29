@@ -258,11 +258,11 @@ const createRecoveredMutationGuard = (input: {
   registration: AutoCheckinMethodRegistration
   revalidateAccount?: RevalidateCheckInAccount
   isAutomaticExecutionEnabled?: () => Promise<boolean>
-}): (() => Promise<boolean>) | undefined => {
+}): AutoCheckinProviderContext["beforeRecoveredMutation"] => {
   const revalidateAccount = input.revalidateAccount
   if (!revalidateAccount) return undefined
 
-  return async () => {
+  return async (onAdmitted) => {
     let latestAccount: SiteAccount | null
     try {
       latestAccount = await revalidateAccount(input.refreshedConfig)
@@ -276,7 +276,9 @@ const createRecoveredMutationGuard = (input: {
       globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
       isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
     })
-    return admission.eligible
+    if (!admission.eligible) return false
+    onAdmitted?.(admission.account)
+    return true
   }
 }
 

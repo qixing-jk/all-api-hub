@@ -17,6 +17,7 @@ vi.mock("~/services/checkin/pageVerification", () => ({
 }))
 vi.mock("~/utils/browser/runtimeMessages", () => ({
   sendRuntimeMessage: deps.send,
+  onRuntimeMessage: vi.fn(() => vi.fn()),
 }))
 const request = {
   origin: "https://gateway.example",
@@ -101,6 +102,24 @@ it("hands verification to the extension and leaves a blocked native form unsubmi
     expect.objectContaining({ requestId: "ui" }),
   )
   expect(submit).not.toHaveBeenCalled()
+})
+
+it("submits the verified login form while a separate form still has a pending challenge", async () => {
+  vi.useFakeTimers()
+  const { waitForPageVerification } = await vi.importActual<
+    typeof import("~/services/checkin/pageVerification")
+  >("~/services/checkin/pageVerification")
+  deps.verification.mockImplementation(waitForPageVerification)
+  document.body.innerHTML =
+    '<form id="login"><input name="username"><input type="password"><button>Login</button><div class="cf-turnstile"><input type="hidden" name="cf-turnstile-response" value="completed"></div></form><form><div class="h-captcha"><textarea name="h-captcha-response"></textarea></div></form>'
+  const submit = vi.fn((event: Event) => event.preventDefault())
+  document.querySelector("#login")!.addEventListener("submit", submit)
+  await invoke("prepare")
+  const result = invoke("submit")
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect(result).resolves.toEqual({ kind: "submitted" })
+  expect(submit).toHaveBeenCalledOnce()
+  expect(deps.send).not.toHaveBeenCalled()
 })
 it("recognizes a user's native submission during verification and does not click submit again", async () => {
   document.body.innerHTML =

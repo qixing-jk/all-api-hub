@@ -115,3 +115,25 @@ Screenshots: `evidence/continuation-setting.png`,
 `evidence/continuation-native-final.png`. Current evidence and baseline comparison
 are in `artifacts/acceptance.md`. The saved test account's scheduled execution
 was turned off after acceptance.
+
+## Shared page verification
+
+Preparation observes the action's form or section and visible blocking dialogs.
+A visible disabled control can locate the verification UI and has to become
+actionable before it can be clicked. Password login supplies its own form as
+the preparation scope. After a click, the observer compares visible widgets and
+challenge resources against the baseline. A form can display a new challenge
+by reusing its existing image element.
+
+Native check-in preparation returns the providers whose verification is still
+present and complete. The final content action verifies current page identity
+and challenge evidence before clicking. Verification responses stay in the
+page. The background reuses the admitted account to resolve the latest
+continuation preference after a wait. Native flows that start verification
+by clicking retain their existing identity-read sequence.
+
+The focused tests cover independent forms, blocking dialogs, a disabled claim
+control, a changed CAPTCHA image, missing or expired verification at the
+final click, and continuation disabled during the wait. Existing native
+check-in and password login have Chromium fixtures. A human-completed Loxo
+claim remains a separate live acceptance gap.

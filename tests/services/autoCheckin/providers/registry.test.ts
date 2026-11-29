@@ -10,6 +10,7 @@ import { baiApiProvider } from "~/services/checkin/autoCheckin/providers/baiApi"
 import { dayaProvider } from "~/services/checkin/autoCheckin/providers/daya"
 import { denxioProvider } from "~/services/checkin/autoCheckin/providers/denxio"
 import { freeggProvider } from "~/services/checkin/autoCheckin/providers/freegg"
+import { loxoProvider } from "~/services/checkin/autoCheckin/providers/loxo"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
 import { nexavlinksProvider } from "~/services/checkin/autoCheckin/providers/nexavlinks"
 import { pmApiProvider } from "~/services/checkin/autoCheckin/providers/pmapi"
@@ -110,7 +111,9 @@ describe("autoCheckinMethodRegistry", () => {
       }),
     )
 
-    expect(registrationContracts).toHaveLength(32)
+    expect(registrationContracts.map(({ id }) => id).sort()).toEqual(
+      Object.values(AUTO_CHECKIN_METHOD_IDS).sort(),
+    )
     expect(registrationContracts).toEqual(
       expect.arrayContaining([
         {
@@ -167,6 +170,11 @@ describe("autoCheckinMethodRegistry", () => {
           id: "bai-api:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.SUB2API],
           provider: baiApiProvider,
+        },
+        {
+          id: "loxo:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.SUB2API],
+          provider: loxoProvider,
         },
         {
           id: "apikey-casa:daily-checkin",

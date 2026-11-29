@@ -13,6 +13,7 @@ import {
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
@@ -38,6 +39,7 @@ import {
   resolveNativePageFailureResult,
 } from "./shared"
 import type { AutoCheckinProviderOutcome } from "./types"
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 const STATUS_READBACK_TIMEOUT_MS = 8_000
 const STATUS_READBACK_POLL_MS = 1_000
@@ -112,6 +114,23 @@ export async function clickNativeCheckInPageAction<
       status: CHECKIN_RESULT_STATUS.SKIPPED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
     }
+  const beforeNativePageAction: NonNullable<
+    TempContextTaskLocalHooks["beforeNativePageAction"]
+  > = async () => {
+    let currentAccount = account
+    if (
+      context.beforeRecoveredMutation &&
+      !(await context.beforeRecoveredMutation((admittedAccount) => {
+        currentAccount = admittedAccount
+      }))
+    )
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+    if (
+      protocol.waitForVerificationBeforeClick &&
+      !(await resolveVerificationContinuation(currentAccount.checkIn))
+    )
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled
+  }
   let action
   try {
     const params = {
@@ -142,11 +161,12 @@ export async function clickNativeCheckInPageAction<
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
     }
-    action = context.beforeRecoveredMutation
-      ? await tempWindowTriggerCheckinPageAction(params, {
-          beforeNativePageAction: context.beforeRecoveredMutation,
-        })
-      : await tempWindowTriggerCheckinPageAction(params)
+    action =
+      context.beforeRecoveredMutation || protocol.waitForVerificationBeforeClick
+        ? await tempWindowTriggerCheckinPageAction(params, {
+            beforeNativePageAction,
+          })
+        : await tempWindowTriggerCheckinPageAction(params)
   } catch {
     // A lost action response is not permission to click again.
     return {

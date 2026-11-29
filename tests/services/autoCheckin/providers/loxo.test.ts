@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
+import { LOXO_CHECK_IN_ERROR_CODES } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { API_TRANSPORT_FETCH_CONTEXT_KINDS } from "~/services/apiTransport/type"
@@ -31,7 +33,7 @@ vi.mock("~/utils/browser/tempWindowFetch", async (original) => ({
 
 const endpoint = "/api/v1/user/check-in"
 const account = buildSiteAccount({
-  site_url: "https://loxo.cc",
+  site_url: LOXO_ORIGIN,
   site_type: SITE_TYPES.SUB2API,
   authType: AuthTypeEnum.AccessToken,
 })
@@ -334,6 +336,7 @@ describe("Loxo check-in", () => {
           throttle: { maxAttempts: 1 },
         }),
       }),
+      expect.objectContaining({ beforeNativePageAction: expect.any(Function) }),
     )
     expect(
       vi
@@ -434,6 +437,9 @@ describe("Loxo check-in", () => {
       } else {
         expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledWith(
           expect.objectContaining({ pageUrl: "https://loxo.cc/custom/daily" }),
+          expect.objectContaining({
+            beforeNativePageAction: expect.any(Function),
+          }),
         )
         expect(result.awards?.[0]?.amount).toMatchObject({
           status: "known",
@@ -445,7 +451,7 @@ describe("Loxo check-in", () => {
 
   it("continues after an explicit CAPTCHA refusal without resubmitting the API claim", async () => {
     respond(status)
-    respond(null, "CHECK_IN_CAPTCHA_REQUIRED")
+    respond(null, LOXO_CHECK_IN_ERROR_CODES.CaptchaRequired)
     vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
       success: true,
       reason: "clicked",
@@ -594,7 +600,9 @@ describe("Loxo check-in", () => {
       .mockResolvedValueOnce(false)
     vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementation(
       async (_params, hooks) => {
-        expect(await hooks?.beforeNativePageAction?.()).toBe(false)
+        expect(await hooks?.beforeNativePageAction?.()).toBe(
+          "account_unavailable",
+        )
         return { success: false, reason: "account_unavailable" }
       },
     )
@@ -619,6 +627,70 @@ describe("Loxo check-in", () => {
     expect(guard).toHaveBeenCalledTimes(2)
     expect(fetchApiResponse).not.toHaveBeenCalled()
   })
+
+  it.each(["account", "global"])(
+    "stops the native action when the %s verification preference is disabled during the wait",
+    async (setting) => {
+      const preference = (enabled: boolean) =>
+        ({
+          autoCheckin: { continueWhenVerificationRequired: enabled },
+        }) as Awaited<ReturnType<typeof userPreferences.getPreferences>>
+      vi.mocked(userPreferences.getPreferences).mockResolvedValue(
+        preference(true),
+      )
+      const original = {
+        ...account,
+        checkIn: {
+          ...account.checkIn,
+          continueWhenVerificationRequired:
+            setting === "account" ? true : undefined,
+        },
+      }
+      let current = original
+      const blocked = vi.fn()
+      respond({ ...status, captcha_required: true })
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementation(
+        async (_params, hooks) => {
+          if (setting === "account") {
+            current = {
+              ...original,
+              checkIn: {
+                ...original.checkIn,
+                continueWhenVerificationRequired: false,
+              },
+            }
+          } else {
+            vi.mocked(userPreferences.getPreferences).mockResolvedValue(
+              preference(false),
+            )
+          }
+          blocked(await hooks?.beforeNativePageAction?.())
+          return {
+            success: false,
+            reason: "verification_continuation_disabled",
+          }
+        },
+      )
+      const result = await executeSelectedCheckIn({
+        account: original,
+        globalAutomaticExecutionEnabled: true,
+        revalidateAccount: async () => current,
+        context,
+      })
+      expect(result).toMatchObject({
+        result: { reasonCode: "manual_verification_required" },
+      })
+      expect(blocked).toHaveBeenCalledExactlyOnceWith(
+        "verification_continuation_disabled",
+      )
+      expect(fetchApiResponse).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          options: expect.objectContaining({ method: "POST" }),
+        }),
+      )
+    },
+  )
 
   it("leaves ambiguous dispatched claims for readback without replay", async () => {
     respond({})
@@ -646,7 +718,7 @@ describe("Loxo check-in", () => {
           502,
           endpoint,
           undefined,
-          "CHECK_IN_ALREADY_DONE",
+          LOXO_CHECK_IN_ERROR_CODES.AlreadyDone,
         ),
         { unattributedMessage: true },
       ),

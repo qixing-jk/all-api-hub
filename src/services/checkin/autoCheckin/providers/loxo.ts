@@ -10,7 +10,10 @@ import {
   fetchLoxoCheckInStatus,
   performLoxoCheckIn,
 } from "~/services/apiService/sub2api/checkin/loxoCheckIn"
-import { LOXO_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
+import {
+  LOXO_CHECK_IN_ENDPOINT,
+  LOXO_CHECK_IN_ERROR_CODES,
+} from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -18,6 +21,7 @@ import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
 } from "~/types/autoCheckin"
 
 import type {
@@ -44,7 +48,7 @@ import { resolveVerificationContinuation } from "./verificationContinuationPrefe
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
-  auth: Sub2ApiCheckInStatusAuth = { allowAuthenticationRecovery: false },
+  auth?: Sub2ApiCheckInStatusAuth,
 ) => {
   const status = await fetchLoxoCheckInStatus(
     createSub2ApiCheckInReadRequest(context),
@@ -74,7 +78,9 @@ async function continueVerification(
     return {
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey: "autoCheckin:skipReasons.manual_verification_required",
+      messageKey: getAutoCheckinSkipReasonTranslationKey(
+        AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      ),
       messageParams: { checkInUrl },
     }
   const handoff = getBoundCheckInPageHandoff(request, checkInUrl ?? "")
@@ -132,14 +138,14 @@ export const loxoProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
     } catch (error) {
       if (error instanceof ApiError && !error.unattributedMessage) {
         switch (error.upstreamCode) {
-          case "CHECK_IN_ALREADY_DONE":
+          case LOXO_CHECK_IN_ERROR_CODES.AlreadyDone:
             return {
               status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
               messageKey: messages.alreadyCheckedToday,
             }
-          case "CHECK_IN_CAPTCHA_REQUIRED":
+          case LOXO_CHECK_IN_ERROR_CODES.CaptchaRequired:
             return continueVerification(site, context, attempt?.request)
-          case "CHECK_IN_DISABLED":
+          case LOXO_CHECK_IN_ERROR_CODES.Disabled:
             return failedSub2ApiCheckIn(
               AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
             )
