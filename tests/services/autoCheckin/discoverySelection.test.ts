@@ -167,61 +167,66 @@ it.each([
   },
 )
 
-it("selects confirmed Sub2API Pro when the VC status probe returns HTML", async () => {
-  vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
-  vi.mocked(fetchApiResponse).mockImplementation(
-    async (_request, options): Promise<ApiTransportResponse<unknown>> => {
-      if (options.endpoint === "/api/v1/redeem/checkin/status") {
-        return {
-          ok: true,
-          status: 200,
-          headers: {},
-          body: {
-            code: 0,
-            message: "",
-            data: {
-              enabled: true,
-              checked_in_today: false,
-              reward_min: 1,
-              reward_max: 2,
+it.each([
+  ["vc:daily-checkin", "/api/v1/user/checkin?", "https://sub.vcnovb.cn"],
+  ["hubway:daily-checkin", "/api/v1/checkins/overview", "https://hubway.cc"],
+] as const)(
+  "selects confirmed Sub2API Pro when the %s probe returns HTML",
+  async (methodId, statusPath, origin) => {
+    vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
+    vi.mocked(fetchApiResponse).mockImplementation(
+      async (_request, options): Promise<ApiTransportResponse<unknown>> => {
+        if (options.endpoint === "/api/v1/redeem/checkin/status") {
+          return {
+            ok: true,
+            status: 200,
+            headers: {},
+            body: {
+              code: 0,
+              message: "",
+              data: {
+                enabled: true,
+                checked_in_today: false,
+                reward_min: 1,
+                reward_max: 2,
+              },
             },
-          },
+          }
         }
-      }
-      if (options.endpoint.startsWith("/api/v1/user/checkin?")) {
-        return {
-          ok: true,
-          status: 200,
-          headers: { "content-type": "text/html" },
-          body: "<!doctype html><title>Dashboard</title>",
+        if (options.endpoint.startsWith(statusPath)) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { "content-type": "text/html" },
+            body: "<!doctype html><title>Dashboard</title>",
+          }
         }
-      }
-      return { ok: false, status: 404, headers: {}, body: null }
-    },
-  )
-  const account = discoveryAccount()
-  account.site_type = SITE_TYPES.SUB2API
-  const registry = createAutoCheckinMethodRegistry(
-    autoCheckinMethodRegistry.registrations.filter(
-      ({ id }) =>
-        id === "sub2api-pro:daily-checkin" || id === "vc:daily-checkin",
-    ),
-  )
-  const result = await discoverCheckInMethods({
-    account,
-    config: account.checkIn,
-    registry,
-  })
-  expect(result.detections["vc:daily-checkin"]?.outcome).toBe("unknown")
-  expect(result.detections["sub2api-pro:daily-checkin"]?.outcome).toBe(
-    "matched",
-  )
-  expect(result.decision).toEqual({
-    outcome: "resolved",
-    methodId: "sub2api-pro:daily-checkin",
-  })
-  expect(result.config.selection.methodId).toBe("sub2api-pro:daily-checkin")
-})
+        return { ok: false, status: 404, headers: {}, body: null }
+      },
+    )
+    const account = discoveryAccount(origin)
+    account.site_type = SITE_TYPES.SUB2API
+    const registry = createAutoCheckinMethodRegistry(
+      autoCheckinMethodRegistry.registrations.filter(
+        ({ id }) => id === "sub2api-pro:daily-checkin" || id === methodId,
+      ),
+    )
+    const result = await discoverCheckInMethods({
+      account,
+      config: account.checkIn,
+      registry,
+    })
+    expect(result.detections[methodId]?.outcome).toBe("unknown")
+    expect(result.detections["sub2api-pro:daily-checkin"]?.outcome).toBe(
+      "matched",
+    )
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: "sub2api-pro:daily-checkin",
+    })
+    expect(result.config.selection.methodId).toBe("sub2api-pro:daily-checkin")
+  },
+)
 
 it.each(
   [

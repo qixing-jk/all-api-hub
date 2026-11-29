@@ -111,6 +111,7 @@ import {
   GRSAI_API_BASE_URL,
   GRSAI_DISPLAY_NAME,
   GRSAI_HOSTNAMES,
+  HUBWAY_ORIGIN,
   KIMI_API_BASE_URL,
   KIMI_CONSOLE_ORIGIN,
   KIMI_DISPLAY_NAME,
@@ -1054,6 +1055,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Sub2Api,
     legacyAccountTokenScope: "account",
     checkInPathsByOrigin: {
+      [HUBWAY_ORIGIN]: "/daily-benefits",
       [LOXO_ORIGIN]: "/check-in",
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
       "https://tokenfuture.si": "/custom/public-benefits",

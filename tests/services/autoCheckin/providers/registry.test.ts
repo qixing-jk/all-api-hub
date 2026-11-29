@@ -444,6 +444,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     ])
     expect(
       autoCheckinMethodRegistry

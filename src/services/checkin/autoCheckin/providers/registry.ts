@@ -11,6 +11,7 @@ import {
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
 import {
+  HUBWAY_ORIGIN,
   LOXO_ORIGIN,
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
@@ -46,6 +47,10 @@ import {
   createHiyoCheckInStatusEndpoint,
   resolveHiyoCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
+import {
+  HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+  HUBWAY_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
 import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
   linxiStatusRoute,
@@ -162,6 +167,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "xingya"
   | "linxi"
   | "apiKeyCasa"
+  | "hubway"
   | "agentRouter"}`
 
 export type CheckInMethodPresentationMetadata = {
@@ -219,6 +225,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
   ])
 
 /**
@@ -894,6 +901,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
       { path: createApiKeyCasaDailyCheckInStatusEndpoint() },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    resetTimeZone: HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+    discoveryOrigins: [HUBWAY_ORIGIN],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.hubway" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "HUBWAY",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: HUBWAY_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },

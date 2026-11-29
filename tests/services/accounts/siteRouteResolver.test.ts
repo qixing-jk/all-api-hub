@@ -114,6 +114,36 @@ describe("siteRouteResolver", () => {
       ),
     ).toBeNull()
   })
+
+  it.each([
+    ["https://hubway.cc/", undefined, "https://hubway.cc/daily-benefits"],
+    [
+      "https://hubway.cc",
+      "/custom-checkin",
+      "https://hubway.cc/custom-checkin",
+    ],
+    ["https://hubway.cc", "", "https://hubway.cc/daily-benefits"],
+    ["https://other-sub2api.example", undefined, null],
+    ["https://hubway.cc.example.test", undefined, null],
+    ["http://hubway.cc", undefined, null],
+    ["https://hubway.cc:8443", undefined, null],
+  ])(
+    "resolves HUBWAY's native page without changing other Sub2API origins: %s %s",
+    async (baseUrl, nativePagePath, expected) => {
+      const target = {
+        baseUrl: baseUrl!,
+        siteType: SITE_TYPES.SUB2API,
+        checkIn: { nativePagePath: nativePagePath ?? undefined },
+      }
+      expect(
+        getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).toBe(expected)
+      await expect(
+        resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).resolves.toBe(expected)
+    },
+  )
+
   it("uses a registered deployment's check-in page before probing its theme", async () => {
     const target = {
       baseUrl: "https://ai.facai.cloudns.org/",
