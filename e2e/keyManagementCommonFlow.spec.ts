@@ -64,6 +64,7 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+import { createPendingPostAssertion } from "~~/e2e/utils/pendingRequest"
 import { isRealSiteTestTokenName } from "~~/e2e/utils/realSite/keyManagement"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -373,19 +374,14 @@ test("creates a token from key management and reloads it into the visible list",
   })
   await stubNewApiSiteRoutes(context)
 
-  let observedPendingCreate = false
-  await context.route("https://example.com/api/token/", async (route) => {
-    if (route.request().method() === "POST") {
-      // Keep the response pending while checking the actual submitted state.
-      const submit = page.getByTestId(
-        KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
-      )
-      await expect(submit).toBeVisible()
-      await expect(submit).toBeDisabled()
-      observedPendingCreate = true
-    }
-    await route.fallback()
+  const pendingCreate = createPendingPostAssertion(async () => {
+    const submit = page.getByTestId(
+      KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
+    )
+    await expect(submit).toBeVisible()
+    await expect(submit).toBeDisabled()
   })
+  await context.route("https://example.com/api/token/", pendingCreate.handle)
   await verifyAccountKeyLifecycleUsage({
     extensionId,
     page,
@@ -394,7 +390,7 @@ test("creates a token from key management and reloads it into the visible list",
     openFromAccountRow: false,
     buildTokenName: () => "E2E Created Key",
   })
-  expect(observedPendingCreate).toBe(true)
+  pendingCreate.verify()
 })
 
 test("cleanup of a ready empty key list does not wait for an optional secret dialog", async ({
@@ -417,13 +413,16 @@ test("cleanup of a ready empty key list does not wait for an optional secret dia
     page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow),
   ).toHaveCount(0)
 
-  const started = performance.now()
   await deleteTokensMatchingNameFromKeyManagementPage({
     page,
     nameMatcher: (name) => name.startsWith("AAH E2E absent fixture "),
   })
-  // Only time the no-op on an already settled list, not browser/app startup.
-  expect(performance.now() - started).toBeLessThan(2_000)
+  await expect(
+    page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("group").getByRole("button", { name: "Refresh Key List" }),
+  ).toBeEnabled()
 })
 
 test("cleans stale test-owned tokens before creating a new token", async ({

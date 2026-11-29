@@ -18,6 +18,7 @@ import {
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+import { createPendingPostAssertion } from "~~/e2e/utils/pendingRequest"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
@@ -60,18 +61,15 @@ test("imports standalone credentials without any source account or management re
     autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
     openChangelogOnUpdate: false,
   })
-  let observedPendingCreate = false
+  const pendingCreate = createPendingPostAssertion(async () => {
+    // Start only after submission, leaving setup/model discovery out of the wait.
+    await expect(
+      page.getByTestId(CHANNEL_DIALOG_TEST_IDS.submitButton),
+    ).toBeDisabled()
+  })
   await context.route(
     `${OCTOPUS_IMPORT_ORIGIN}/api/v1/channel/create`,
-    async (route) => {
-      // Hold the response until the submitted UI is observed. Starting this
-      // assertion before setup/model discovery would consume its wait budget.
-      await expect(
-        page.getByTestId(CHANNEL_DIALOG_TEST_IDS.submitButton),
-      ).toBeDisabled()
-      observedPendingCreate = true
-      await route.fallback()
-    },
+    pendingCreate.handle,
   )
   await runManagedSiteCredentialImportScenario({
     page,
@@ -81,7 +79,7 @@ test("imports standalone credentials without any source account or management re
     runPrefix: "AAH E2E standalone",
     upstream,
   })
-  expect(observedPendingCreate).toBe(true)
+  pendingCreate.verify()
   expect(sourceRequests.length).toBeGreaterThan(0)
   expect(new Set(sourceRequests)).toEqual(new Set(["/proxy/v1/models"]))
   expect(fixture.createPayloads).toHaveLength(1)

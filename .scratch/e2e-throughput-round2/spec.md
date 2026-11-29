@@ -4167,3 +4167,21 @@ do not show aggregate speedup. Queue and hardware differences are recorded in
 `artifacts/twentysecond/hosted-e2e/report.md`; the retained concurrent-repository
 run snapshot documents other active branches without proving the scheduler's
 internal cause. This final report update changes no tested code.
+
+## PR #1976 feedback acceptance
+
+The follow-up keeps pending-submit assertions while releasing intercepted POSTs
+even on matcher failure, and replaces the smoke timing threshold with a
+deterministic absent-dialog wait regression. The Firefox isolation probe binds
+both servers to `127.0.0.1` and resolves its denied hostname only inside the
+disposable browser profile, with direct requests to avoid system-proxy routing.
+The production HTTP allowlist and native security settings are unchanged.
+
+Local acceptance and retained red/green evidence are in
+`artifacts/pr-1976/worklist.md`: nine unit tests, fifteen Chrome scenario attempts
+plus the build check, and five Firefox attempts passed. The unavailable secondary
+loopback address was simulated on Windows; native macOS execution is not claimed.
+The sole Codecov patch partial at `fixtureAccounts.ts:357` is an unreachable empty
+successful batch: all supported financial fixture kinds are nonempty, and atomic
+account creation returns one ID per input or throws. Remote follow-through is
+recorded in that local report against the final pushed head.

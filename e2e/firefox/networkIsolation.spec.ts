@@ -23,7 +23,16 @@ test("Firefox permits fixture hosts and blocks other hosts after going online", 
     unsafeAutomationPreference: false,
   })
   const requests = [0, 0]
-  const servers = ["127.0.0.1", "127.0.0.2"].map((host, index) => {
+  const blockedHost = "blocked.fixture.invalid"
+  // Resolve only this probe to loopback inside the disposable Firefox profile.
+  // Neither server needs an extra OS loopback alias (unavailable on stock macOS).
+  // Direct requests also keep inherited system proxies away from the probe.
+  await firefoxExtension.driver.executeScript(
+    `Services.prefs.setCharPref('network.dns.localDomains', arguments[0])
+     Services.prefs.setIntPref('network.proxy.type', 0)`,
+    blockedHost,
+  )
+  const servers = ["127.0.0.1", blockedHost].map((host, index) => {
     const server = createServer((_request, response) => {
       requests[index]! += 1
       response.writeHead(200, { "Content-Type": "text/plain" }).end("fixture")
@@ -32,10 +41,10 @@ test("Firefox permits fixture hosts and blocks other hosts after going online", 
   })
 
   try {
-    for (const { host, server } of servers) {
+    for (const { server } of servers) {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject)
-        server.listen(0, host, resolve)
+        server.listen(0, "127.0.0.1", resolve)
       })
     }
     await firefoxExtension.driver.executeScript("Services.io.offline = false")
