@@ -618,6 +618,18 @@
         "retryOn": "開啟",
         "validDuration": "啟用後有效天數"
       },
+      "midcode": {
+        "groupOrderHelp": "同一廠商內依序呼叫：優先使用前面的分組，其餘作為故障備援。",
+        "inactiveGroup": "此分組已停用，無法新增；已有綁定可取消。",
+        "inconsistentDiscount": "折扣不一致",
+        "modelCount_other": "{{count}} 個模型",
+        "noOfficialPrice": "暫無官方價格",
+        "officialPriceRatio": "官方價格的 {{percent}}%",
+        "todayConsumed": "今日消耗",
+        "totalConsumed": "累計消耗",
+        "unassignedProvider": "未設定廠商",
+        "unavailableGroup": "此分組無法修改，已有綁定將保留。"
+      },
       "modelAllowlist": "模型允許清單",
       "nanogpt": {
         "anonymized": "匿名化路由",

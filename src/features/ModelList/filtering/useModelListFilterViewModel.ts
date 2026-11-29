@@ -55,6 +55,8 @@ type ModelFilterInputs = Pick<
   | "setSelectedVerificationResults"
   | "selectedBillingMode"
   | "setSelectedBillingMode"
+  | "showFreeModelsOnly"
+  | "setShowFreeModelsOnly"
   | "supportsModelCapabilityFilter"
   | "modelCapabilityMetadataCoverage"
   | "selectedModelCapabilities"
@@ -86,6 +88,8 @@ export function useModelListFilterViewModel({
   setSelectedVerificationResults = () => {},
   selectedBillingMode,
   setSelectedBillingMode,
+  showFreeModelsOnly,
+  setShowFreeModelsOnly,
   supportsModelCapabilityFilter = false,
   modelCapabilityMetadataCoverage,
   selectedModelCapabilities = [],
@@ -117,6 +121,7 @@ export function useModelListFilterViewModel({
     isAllAccountsSource,
     sortMode,
     selectedBillingMode,
+    showFreeModelsOnly,
     selectedGroups,
     showRealPrice,
   })
@@ -311,7 +316,7 @@ export function useModelListFilterViewModel({
     const nextSelectedBillingMode =
       nextFilters.selectedBillingMode ?? selectedBillingMode
     const nextSelectedModelCapabilities = supportsModelCapabilityFilter
-      ? nextFilters.selectedModelCapabilities ?? selectedModelCapabilities
+      ? (nextFilters.selectedModelCapabilities ?? selectedModelCapabilities)
       : []
     const nextSelectedGroups = nextFilters.selectedGroups ?? selectedGroups
     const nextSelectedVerificationResults =
@@ -320,6 +325,7 @@ export function useModelListFilterViewModel({
       (nextSearchTerm.trim() ? 1 : 0) +
       (nextSortMode !== MODEL_LIST_SORT_MODES.DEFAULT ? 1 : 0) +
       (nextSelectedBillingMode !== MODEL_LIST_BILLING_MODES.ALL ? 1 : 0) +
+      (showFreeModelsOnly ? 1 : 0) +
       nextSelectedModelCapabilities.length +
       nextSelectedGroups.length +
       (nextSelectedVerificationResults.length ===
@@ -396,6 +402,7 @@ export function useModelListFilterViewModel({
       setSelectedSourceValue,
       setSortMode,
       setSelectedBillingMode,
+      setShowFreeModelsOnly,
       setSelectedGroups,
       setShowRealPrice,
       searchTerm,

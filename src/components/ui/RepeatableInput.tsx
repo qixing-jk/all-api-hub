@@ -44,7 +44,9 @@ export interface RepeatableInputProps<TItem extends RepeatableInputItem> {
   itemClassName?: string
 
   isDragDisabled?: boolean
+  isItemDragDisabled?: (item: TItem, index: number) => boolean
   showDragHandle?: boolean
+  showRemoveButton?: boolean
   dragHandleLabel?: string
 
   isDeleteDisabled?: (item: TItem, index: number) => boolean
@@ -72,6 +74,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
   isDeleteDisabled,
   isDragDisabled,
   showDragHandle,
+  showRemoveButton,
   dragHandleLabel,
   removeLabel,
   itemClassName,
@@ -84,6 +87,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
   isDeleteDisabled?: (item: TItem, index: number) => boolean
   isDragDisabled?: boolean
   showDragHandle?: boolean
+  showRemoveButton?: boolean
   dragHandleLabel: string
   removeLabel: string
   itemClassName?: string
@@ -132,16 +136,18 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
         <div className="min-w-0 flex-1">
           {renderItem({ item, index, updateItem })}
         </div>
-        <IconButton
-          variant="ghost"
-          size="xs"
-          aria-label={removeLabel}
-          onClick={removeItem}
-          disabled={isDeleteDisabled?.(item, index)}
-          className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
-        >
-          <X className="h-4 w-4" />
-        </IconButton>
+        {showRemoveButton && (
+          <IconButton
+            variant="ghost"
+            size="xs"
+            aria-label={removeLabel}
+            onClick={removeItem}
+            disabled={isDeleteDisabled?.(item, index)}
+            className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
+          >
+            <X className="h-4 w-4" />
+          </IconButton>
+        )}
       </div>
     </div>
   )
@@ -160,7 +166,9 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
   className,
   itemClassName,
   isDragDisabled = false,
+  isItemDragDisabled,
   showDragHandle = true,
+  showRemoveButton = true,
   dragHandleLabel,
   isDeleteDisabled,
   onRemove,
@@ -222,8 +230,11 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
               item={item}
               index={index}
               itemClassName={itemClassName}
-              isDragDisabled={isDragDisabled}
+              isDragDisabled={
+                isDragDisabled || isItemDragDisabled?.(item, index)
+              }
               showDragHandle={showDragHandle}
+              showRemoveButton={showRemoveButton}
               dragHandleLabel={resolvedDragHandleLabel}
               removeLabel={resolvedRemoveLabel}
               isDeleteDisabled={isDeleteDisabled}

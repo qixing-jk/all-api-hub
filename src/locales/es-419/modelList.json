@@ -205,6 +205,9 @@
     "defaultDimensions": "Dimensiones predeterminadas",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de salida",
+    "midcodeGroupPrice": "Precio del grupo",
+    "midcodeNoPublishedPrice": "Este canal no publica ningún precio",
+    "midcodePublishedPrice": "Precio publicado (texto del sitio)",
     "modelKind": "Tipo de modelo",
     "modelKinds": {
       "decision": "Decisión",
@@ -359,6 +362,8 @@
     "description": "Este catálogo se carga actualmente mediante una alternativa con clave de cuenta, por lo que solo admite descubrimiento y verificación de modelos. Actualizar datos reintentará la ruta directa de la cuenta.",
     "title": "Catálogo alternativo con clave de cuenta"
   },
+  "freeModelsOnly": "Solo modelos gratuitos",
+  "freeModelsOnlyHint": "Muestra los modelos con precio cero confirmado para las cuentas y los grupos actuales.",
   "groupRatioTooltip": "Proporción del grupo {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Multiplicador de grupo no disponible",
   "groupSelectionHint": "Deja esto vacío para comparar entre todos los grupos; el ordenamiento por precio usa el mejor precio dentro del conjunto de grupos seleccionado",

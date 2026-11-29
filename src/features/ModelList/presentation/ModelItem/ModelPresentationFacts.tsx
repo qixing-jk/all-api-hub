@@ -8,6 +8,7 @@ import {
   type ModelPresentation,
 } from "~/services/models/modelDisplayFacts"
 
+import { ModelPriceTable } from "./ModelPriceTable"
 import { useModelDisplayFactText } from "./useModelDisplayFactText"
 
 /** Renders one typed model display fact value. */
@@ -23,6 +24,8 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
   } = useModelDisplayFactText()
 
   switch (fact.type) {
+    case MODEL_DISPLAY_FACT_TYPES.PriceTable:
+      return <ModelPriceTable fact={fact} />
     case MODEL_DISPLAY_FACT_TYPES.Text:
       return (
         <span className="break-words">
@@ -195,10 +198,16 @@ function ModelDisplayFactItem({
       className={
         inline
           ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1"
-          : "min-w-0 space-y-density-1"
+          : `min-w-0 space-y-density-1 ${fact.type === MODEL_DISPLAY_FACT_TYPES.PriceTable ? "col-span-full" : ""}`
       }
     >
-      <dt className="shrink-0 text-xs font-medium text-muted-foreground">
+      <dt
+        className={
+          fact.type === MODEL_DISPLAY_FACT_TYPES.PriceTable
+            ? "sr-only"
+            : "shrink-0 text-xs font-medium text-muted-foreground"
+        }
+      >
         {resolveLabel(fact.label)}
       </dt>
       <dd className="min-w-0 text-sm text-secondary-foreground">

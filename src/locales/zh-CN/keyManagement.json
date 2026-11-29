@@ -618,6 +618,18 @@
         "retryOn": "开启",
         "validDuration": "激活后有效天数"
       },
+      "midcode": {
+        "groupOrderHelp": "同一厂商内按顺序调用：优先使用排在前面的分组，其余作为故障回退。",
+        "inactiveGroup": "该分组已停用，不能新增；已有绑定可取消。",
+        "inconsistentDiscount": "折扣不一致",
+        "modelCount": "{{count}} 个模型",
+        "noOfficialPrice": "暂无官方价",
+        "officialPriceRatio": "官方价的 {{percent}}%",
+        "todayConsumed": "今日消耗",
+        "totalConsumed": "累计消耗",
+        "unassignedProvider": "未配置厂商",
+        "unavailableGroup": "该分组不可修改，已有绑定将保留。"
+      },
       "modelAllowlist": "模型白名单",
       "nanogpt": {
         "anonymized": "匿名化路由",

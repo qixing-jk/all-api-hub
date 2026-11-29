@@ -277,6 +277,13 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           break
+        case SITE_TYPES.MIDCODE:
+          positions = [
+            position("balance_credits", "7.200001", {
+              asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.CNY },
+            }),
+          ]
+          break
         case SITE_TYPES.KIMI:
         case SITE_TYPES.KIMI_GLOBAL:
           positions = parseKimiFinancialData(

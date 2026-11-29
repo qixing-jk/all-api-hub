@@ -191,6 +191,9 @@
     "defaultDimensions": "預設維度",
     "inputModalities": "輸入模態",
     "maximumOutputTokens": "最大輸出 Token 數",
+    "midcodeGroupPrice": "分組價格",
+    "midcodeNoPublishedPrice": "該渠道未公布價格",
+    "midcodePublishedPrice": "公布價格（站點原文）",
     "modelKind": "模型用途",
     "modelKinds": {
       "decision": "決策",
@@ -341,6 +344,8 @@
     "description": "目前模型目錄是透過帳號金鑰回退載入，僅支援模型發現與驗證。點擊重新整理資料會重新嘗試帳號介面。",
     "title": "帳號金鑰回退目錄"
   },
+  "freeModelsOnly": "只顯示免費模型",
+  "freeModelsOnlyHint": "只顯示目前帳號和群組中，報價明確為零的模型。",
   "groupRatioTooltip": "{{group}} 分組倍率: {{ratio}}x",
   "groupRatioUnavailable": "分組倍率不可用",
   "groupSelectionHint": "留空表示所有分組；價格排序會在已選分組範圍內自動取最優價",

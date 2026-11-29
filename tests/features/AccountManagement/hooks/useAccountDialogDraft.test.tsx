@@ -37,6 +37,28 @@ it("clears another provider's access token when switching into NanoGPT", () => {
   expect(result.current.draft.accessToken).toBe("")
 })
 
+it.each([
+  [
+    SITE_TYPES.MIDCODE,
+    SITE_TYPES.NEW_API,
+    'midcode-credentials:{"apiKey":"fixture-key","consoleToken":"fixture-session"}',
+  ],
+  [SITE_TYPES.NEW_API, SITE_TYPES.MIDCODE, "other-provider-secret"],
+])(
+  "clears credentials when switching from %s to %s",
+  (from, to, accessToken) => {
+    const { result } = renderHook(() =>
+      useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),
+    )
+    act(() => result.current.changeSiteTypeDraft(from))
+    act(() =>
+      result.current.updateDraft((draft) => ({ ...draft, accessToken })),
+    )
+    act(() => result.current.changeSiteTypeDraft(to))
+    expect(result.current.draft.accessToken).toBe("")
+  },
+)
+
 it("replaces automatic platform defaults when switching site types", () => {
   const { result } = renderHook(() =>
     useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),

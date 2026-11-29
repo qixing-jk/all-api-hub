@@ -13,6 +13,7 @@ import { normalizeAccountTodayStatsAvailability } from "~/services/accounts/metr
 import type { SiteBackendFamily } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { EMRANK_SESSION_COOKIE_NAME } from "~/services/apiService/emrank/constants"
+import { midcodeTodayLabel } from "~/services/apiService/midcode"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { LogType } from "~/services/history/usageHistory/usageLogModel"
 import {
@@ -63,6 +64,10 @@ const collectedRequests = {
   nanoGptBalance: 0,
   teamRouterBalance: 0,
   refableUsageLogs: 0,
+  midcodeProfile: 0,
+  midcodeBalance: 0,
+  midcodeStats: 0,
+  midcodeTokens: 0,
 }
 
 const expectClassifiedAvailability = (data: AccountData) => {
@@ -1183,6 +1188,70 @@ const producerFixturesByFamily = {
       expect(collectedRequests.refableUsageLogs).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode]: {
+    // The console origin serves the account routes, its own today counters and
+    // the per-model token window.
+    baseUrl: "https://midcode.example.invalid",
+    authType: AuthTypeEnum.AccessToken,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified),
+      requests: complete,
+      tokens: complete,
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://midcode.example.invalid/api/user/profile", () => {
+        collectedRequests.midcodeProfile += 1
+        return HttpResponse.json({
+          id: 404,
+          username: "limb",
+          email: "user@example.invalid",
+          role: "user",
+          group: "",
+        })
+      }),
+      http.get("https://midcode.example.invalid/api/user/balance", () => {
+        collectedRequests.midcodeBalance += 1
+        return HttpResponse.json({
+          balance_credits: 36_000_000,
+          balance_cny: 36,
+        })
+      }),
+      http.get("https://midcode.example.invalid/api/user/stats", () => {
+        collectedRequests.midcodeStats += 1
+        return HttpResponse.json({
+          today_consumed: 500_000,
+          total_consumed: 1_000_000,
+          daily_credits: [{ day: midcodeTodayLabel(), credits: 500_000 }],
+          daily_requests: [{ day: midcodeTodayLabel(), success: 3, failed: 1 }],
+        })
+      }),
+      http.get("https://midcode.example.invalid/api/user/stats/tokens", () => {
+        collectedRequests.midcodeTokens += 1
+        return HttpResponse.json({
+          items: [
+            {
+              model: "claude-opus",
+              non_cached_input_tokens: 100,
+              cache_read_tokens: 10,
+              cache_creation_tokens: 1,
+              output_tokens: 50,
+              total_tokens: 161,
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 100,
+        })
+      }),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.midcodeProfile).toBe(snapshotCount)
+      expect(collectedRequests.midcodeBalance).toBe(snapshotCount)
+      expect(collectedRequests.midcodeStats).toBe(snapshotCount)
+      expect(collectedRequests.midcodeTokens).toBe(snapshotCount)
+    },
+  },
 } satisfies Record<ProducerFamily, ProducerFixture>
 
 const getProducerFixture = (siteType: AccountSiteType): ProducerFixture => {
@@ -1222,7 +1291,9 @@ const createRequest = (siteType: AccountSiteType) => {
                     ? "1"
                     : siteType === SITE_TYPES.NANOGPT
                       ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
-                      : "user-1",
+                      : siteType === SITE_TYPES.MIDCODE
+                        ? "404"
+                        : "user-1",
       accessToken:
         siteType === SITE_TYPES.TEAMO_ROUTER
           ? "sk-teamo-account-token"
@@ -1334,6 +1405,10 @@ describe("AccountData availability producer conformance", () => {
       aimlApiBilling: 0,
       nanoGptBalance: 0,
       teamRouterBalance: 0,
+      midcodeProfile: 0,
+      midcodeBalance: 0,
+      midcodeStats: 0,
+      midcodeTokens: 0,
     })
     server.use(
       ...Object.values(producerFixturesByFamily).flatMap(

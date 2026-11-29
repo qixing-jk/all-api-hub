@@ -40,6 +40,7 @@ import { cliProxyApiCapabilities } from "./managedSites/cliProxyApi"
 import { doneHubManagedSiteCapabilities } from "./managedSites/doneHub"
 import { sub2ApiManagedSiteCapabilities } from "./managedSites/sub2api"
 import { veloeraManagedSiteCapabilities } from "./managedSites/veloera"
+import { midcodeCapabilities } from "./midcode"
 import { nanoGptCapabilities } from "./nanogpt"
 import { createNewApiCapabilities } from "./newApi"
 import { novitaCapabilities } from "./novita"
@@ -120,6 +121,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.OpenRouter]: () => openRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Novita]: () => novitaCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: () => teamRouterCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode]: () => midcodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.KimiOpenPlatform]: (siteType) =>
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,

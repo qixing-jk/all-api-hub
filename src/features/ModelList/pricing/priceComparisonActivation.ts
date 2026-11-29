@@ -30,6 +30,7 @@ interface PriceComparisonState {
   isAllAccountsSource: boolean
   sortMode: ModelListSortMode
   selectedBillingMode: ModelListBillingMode
+  showFreeModelsOnly?: boolean
   selectedGroups: string[]
   showRealPrice: boolean
 }
@@ -40,6 +41,7 @@ function isModelPriceComparisonActive(state: PriceComparisonState): boolean {
     state.isAllAccountsSource &&
     state.sortMode === MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST &&
     state.selectedBillingMode === MODEL_LIST_BILLING_MODES.ALL &&
+    !state.showFreeModelsOnly &&
     state.selectedGroups.length === 0 &&
     state.showRealPrice
   )
@@ -62,6 +64,7 @@ interface EnableModelPriceComparisonParams {
   setSelectedSourceValue?: (sourceValue: string) => void
   setSortMode: (mode: ModelListSortMode) => void
   setSelectedBillingMode: (mode: ModelListBillingMode) => void
+  setShowFreeModelsOnly?: (show: boolean) => void
   setSelectedGroups: (groups: string[]) => void
   setShowRealPrice: (show: boolean) => void
   searchTerm: string
@@ -74,6 +77,7 @@ export function enableModelPriceComparison({
   setSelectedSourceValue,
   setSortMode,
   setSelectedBillingMode,
+  setShowFreeModelsOnly,
   setSelectedGroups,
   setShowRealPrice,
   searchTerm,
@@ -84,6 +88,7 @@ export function enableModelPriceComparison({
   }
   setSortMode(MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST)
   setSelectedBillingMode(MODEL_LIST_BILLING_MODES.ALL)
+  setShowFreeModelsOnly?.(false)
   setSelectedGroups([])
   setShowRealPrice(true)
 

@@ -191,6 +191,9 @@
     "defaultDimensions": "默认维度",
     "inputModalities": "输入模态",
     "maximumOutputTokens": "最大输出 Token 数",
+    "midcodeGroupPrice": "分组价格",
+    "midcodeNoPublishedPrice": "该渠道未公布价格",
+    "midcodePublishedPrice": "公布价格（站点原文）",
     "modelKind": "模型用途",
     "modelKinds": {
       "decision": "决策",
@@ -340,6 +343,8 @@
     "description": "当前模型目录通过账号密钥回退加载，仅支持模型发现与验证。点击刷新数据会重新尝试账号接口。",
     "title": "账号密钥回退目录"
   },
+  "freeModelsOnly": "只看免费模型",
+  "freeModelsOnlyHint": "只显示当前账号和分组中，报价明确为零的模型。",
   "groupRatioTooltip": "{{group}} 分组倍率: {{ratio}}x",
   "groupRatioUnavailable": "分组倍率不可用",
   "groupSelectionHint": "留空表示所有分组；价格排序会在已选分组范围内自动取最优价",

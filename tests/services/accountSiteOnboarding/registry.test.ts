@@ -183,6 +183,7 @@ describe("account site onboarding registry", () => {
       "novita",
       "aimlapi",
       "teamorouter",
+      "midcode",
       "compatible-user",
     ])
   })

@@ -158,6 +158,118 @@ async function seedModelListAccount(
   })
 }
 
+test("filters the catalog to free model offers and restores the full list", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const baseModel = atIndex(PRICING_MODELS, 0)
+  const freeModel = "fixture-free-model"
+  const paidModel = "fixture-paid-model"
+  await seedModelListAccount(context, [
+    { ...baseModel, model_name: freeModel, model_ratio: 0 },
+    { ...baseModel, model_name: paidModel },
+  ])
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { totalModels: 2, modelNames: [freeModel, paidModel] },
+  })
+  const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  await captureVisualViews({
+    page,
+    ready: panel,
+    id: "free-model-filter-off",
+    extensionDir,
+  })
+  const freeFilter = panel.getByRole("switch", { name: "Free models only" })
+  const billingLabel = panel.getByText("Billing Mode", { exact: true })
+  const billingSelect = panel
+    .getByRole("combobox")
+    .filter({ hasText: "All Billing Modes" })
+  const originalViewport = page.viewportSize()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(billingLabel).toBeVisible()
+    await expect(billingSelect).toBeVisible()
+    await expect(freeFilter).toBeVisible()
+    const [label, toggle, select] = await Promise.all([
+      billingLabel.boundingBox(),
+      freeFilter.boundingBox(),
+      billingSelect.boundingBox(),
+    ])
+    expect(label && toggle && select).toBeTruthy()
+    expect(toggle!.x).toBeGreaterThan(label!.x + label!.width)
+    expect(
+      Math.abs(toggle!.y + toggle!.height / 2 - (label!.y + label!.height / 2)),
+    ).toBeLessThanOrEqual(4)
+    expect(select!.y).toBeGreaterThan(toggle!.y + toggle!.height)
+    expect(select!.x + select!.width).toBeGreaterThanOrEqual(
+      toggle!.x + toggle!.width - 1,
+    )
+  }
+  if (originalViewport) await page.setViewportSize(originalViewport)
+  await expect(freeFilter).not.toBeChecked()
+  await freeFilter.click()
+  await expect(freeFilter).toBeChecked()
+  await expect(page.getByText(freeModel, { exact: true })).toBeVisible()
+  await expect(page.getByText(paidModel, { exact: true })).toHaveCount(0)
+  await expect(
+    panel.getByText("Showing 1 model", { exact: true }),
+  ).toBeVisible()
+  await page.mouse.move(0, 0)
+  await captureVisualViews({
+    page,
+    ready: panel,
+    id: "free-model-filter-on",
+    extensionDir,
+  })
+  const search = panel.getByRole("textbox", { name: "Search models" })
+  await search.fill(paidModel)
+  await expect(
+    panel.getByText("Showing 0 models", { exact: true }),
+  ).toBeVisible()
+  const noMatches = page.getByText("No matching models found", { exact: true })
+  await expect(noMatches).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: noMatches,
+    id: "free-model-filter-empty",
+    extensionDir,
+  })
+  await freeFilter.click()
+  await expect(page.getByText(paidModel, { exact: true })).toBeVisible()
+  await search.clear()
+  await expect(
+    panel.getByText("Showing 2 models", { exact: true }),
+  ).toBeVisible()
+
+  await freeFilter.click()
+  await page
+    .getByRole("button", { name: "Compare Prices", exact: true })
+    .first()
+    .click()
+  await expect(freeFilter).not.toBeChecked()
+  const paidComparisonGroup = page.getByRole("heading", {
+    name: paidModel,
+    level: 2,
+    exact: true,
+  })
+  await expect(paidComparisonGroup).toBeVisible()
+
+  await freeFilter.click()
+  await panel
+    .getByRole("button", { name: "Compare Prices", exact: true })
+    .click()
+  await expect(freeFilter).not.toBeChecked()
+  await expect(paidComparisonGroup).toBeVisible()
+})
+
 async function seedPriceComparisonAccounts(
   context: BrowserContext,
   multipleGroups = false,

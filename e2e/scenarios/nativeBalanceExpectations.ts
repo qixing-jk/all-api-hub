@@ -67,6 +67,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.GRSAI]: ["66.6K Credits"],
   [SITE_TYPES.XIAOEN]: ["1,250 Credits"],
   [SITE_TYPES.NANOGPT]: ["$42.75", "1.25 XNO"],
+  [SITE_TYPES.MIDCODE]: ["¥7.20"],
   [SITE_TYPES.FREEMODEL]: ["$17.34"],
   [SITE_TYPES.FOXCODE]: ["Daily"],
   [SITE_TYPES.SHAREDCHAT]: ["$8.00", "Daily"],

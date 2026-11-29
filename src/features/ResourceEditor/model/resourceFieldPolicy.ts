@@ -4,8 +4,15 @@ import type {
   EditableResourceProjection,
   ResourceFieldDescriptor,
   ResourceFieldIssue,
+  ResourceFieldOption,
 } from "~/services/apiAdapters/contracts/resourceNative"
 import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
+
+/** Supported presentations for native multiple-choice fields. */
+export const RESOURCE_MULTI_SELECT_LAYOUTS = {
+  Cards: "cards",
+  GroupedOrdered: "grouped-ordered",
+} as const
 
 export type ResourceFieldTextResolver = (t: TFunction) => string
 
@@ -67,7 +74,12 @@ type ResourceFieldPresentationBase<TSection extends string = string> = {
   /** Selected values are an ordered routing list, not an unordered set. */
   ordered?: boolean
   /** Show decision-making information for a small provider-owned catalogue. */
-  multiSelectLayout?: "cards"
+  multiSelectLayout?: (typeof RESOURCE_MULTI_SELECT_LAYOUTS)[keyof typeof RESOURCE_MULTI_SELECT_LAYOUTS]
+  /** Localized detail projection; adapters retain native facts without UI text. */
+  resolveOptionPresentation?: (
+    t: TFunction,
+    option: ResourceFieldOption,
+  ) => ResourceFieldOption
   optionSourceFieldIds?: readonly string[]
   customValuesMirrorFieldId?: string
   autoSelectFirstOption?: boolean
@@ -283,5 +295,5 @@ export const getResourceFieldOptionLabel = <TSection extends string>(
       : undefined
   return resolver
     ? resolver(t)
-    : presentation.resolveOptionFallback?.(t, value) ?? value
+    : (presentation.resolveOptionFallback?.(t, value) ?? value)
 }

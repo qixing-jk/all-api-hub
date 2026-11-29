@@ -183,6 +183,14 @@ export type ResourceFieldOption = {
   description?: string
   /** Reported samples, oldest first. An empty array explicitly means no history. */
   requestHistory?: readonly RequestOutcome[]
+  /** Keep actionable availability guidance visible even when details collapse. */
+  disabledReason?: string
+  /** Provider-neutral grouping and read-only choice facts for rich selection. */
+  category?: { id: string; label: string; order?: number }
+  facts?: Readonly<Record<string, string | number | boolean>>
+  disabled?: boolean
+  /** Prevent adding this option while allowing an existing selection to be removed. */
+  selectionDisabled?: boolean
 }
 
 type ResourceFieldOptionLoadTrigger =

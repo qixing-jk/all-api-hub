@@ -80,6 +80,8 @@ it("only updates the account summary that received new catalog data", async () =
     setSortMode: vi.fn(),
     selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
     setSelectedBillingMode: vi.fn(),
+    showFreeModelsOnly: false,
+    setShowFreeModelsOnly: vi.fn(),
     selectedGroups: [],
     showRealPrice: false,
     setShowRealPrice: vi.fn(),

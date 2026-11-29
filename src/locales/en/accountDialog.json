@@ -33,6 +33,13 @@
       "openProfile": "Open LaoZhang profile",
       "openProfileFailed": "Could not open the page. Open LaoZhang Profile → System token manually, complete security verification, then copy the token and return here to enter it."
     },
+    "midcode": {
+      "generateStep": "Open the site’s API keys page, select “New key”, enter a name and select at least one model group. Selection order sets priority within each provider. Copy the full key immediately, or use an existing key.",
+      "openPage": "Open API keys page",
+      "openPageFailed": "Could not open the API keys page. Please open it in the site console.",
+      "pasteStep": "Paste the full key. Saving also requires your User ID. Sign in to the site console and run Auto Detect to fill the ID, or enter it yourself if you already know it. Signing in again refreshes the console session without affecting the saved key.",
+      "title": "Credential method"
+    },
     "nanogpt": {
       "description": "Your NanoGPT account has been identified. The detected fields are retained; add an inference API key or a management token to finish.",
       "openPage": "Open NanoGPT API keys",
@@ -330,6 +337,11 @@
         "failed": "Couldn't create a key automatically. Create one on the API Keys page and paste it here.",
         "label": "Create a manage key for me",
         "unconfirmed": "The key may have been created but couldn't be read back. Check the API Keys page before creating another."
+      },
+      "midcode": {
+        "guidance": "An API key reads balance, usage statistics, keys and invite details, and can create keys, reorder their groups and delete them; it stays valid long-term. The site console login credential is saved alongside it for session-scoped account reads; it expires when the session ends, so sign in again and detect again to refresh it while the saved key keeps working.",
+        "guidanceTitle": "Credential method",
+        "label": "MidCode account credential"
       },
       "nanoGpt": {
         "guidance": "Use an existing inference API key or create one on the API page. For subscription monitoring or key management, create a scoped management token in Settings → Security.",

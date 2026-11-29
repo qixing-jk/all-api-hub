@@ -57,6 +57,7 @@ export function useModelListState() {
     }))
   const [selectedBillingMode, setSelectedBillingMode] =
     useState<ModelListBillingMode>(MODEL_LIST_BILLING_MODES.ALL)
+  const [showFreeModelsOnly, setShowFreeModelsOnly] = useState(false)
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]) // 当前选中的候选分组；空数组表示所有分组
   const [
     allAccountsExcludedGroupsByAccountId,
@@ -104,6 +105,8 @@ export function useModelListState() {
     setPriceComparisonWeights,
     selectedBillingMode,
     setSelectedBillingMode,
+    showFreeModelsOnly,
+    setShowFreeModelsOnly,
     selectedGroups,
     setSelectedGroups,
     allAccountsExcludedGroupsByAccountId,

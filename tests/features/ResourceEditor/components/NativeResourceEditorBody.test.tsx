@@ -1,12 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { TFunction } from "i18next"
+import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
+import { getNativeKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/nativeKeyResourceFieldPolicy"
 import { NativeResourceEditorBody } from "~/features/ResourceEditor/components/NativeResourceEditorBody"
 import { ResourceSecretField } from "~/features/ResourceEditor/components/ResourceSecretField"
 import { type NativeResourceEditorBodyProps } from "~/features/ResourceEditor/model/nativeResourceEditorContracts"
-import { defineResourceEditorFieldPolicy } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import {
+  defineResourceEditorFieldPolicy,
+  RESOURCE_MULTI_SELECT_LAYOUTS,
+} from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import {
   createSelectOptionTokenRegistry,
   createSelectOptionTokenSnapshot,
@@ -121,6 +126,359 @@ describe("NativeResourceEditorBody", () => {
     expect(onValueChange).toHaveBeenCalledWith("group", "route-b")
     expect(select).toHaveFocus()
   })
+  it("discloses long group descriptions separately from selection and keeps restrictions visible", async () => {
+    const user = userEvent.setup()
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    const description =
+      "A detailed routing explanation with regional availability, supported features and fallback expectations that needs more than one short line."
+    function Editor() {
+      const [groups, setGroups] = useState<string[]>([])
+      return (
+        <NativeResourceEditorBody
+          t={t}
+          descriptors={[
+            {
+              fieldId: "groups",
+              type: "multi-select",
+              options: [
+                { value: "a", displayLabel: "Alpha", description },
+                {
+                  value: "b",
+                  displayLabel: "Beta",
+                  description,
+                  disabled: true,
+                },
+              ],
+            },
+          ]}
+          policy={presentation.policy}
+          sectionOrder={presentation.sectionOrder}
+          sectionLabelResolvers={presentation.sectionLabelResolvers}
+          values={{ groups }}
+          onValueChange={(_field, value) => setGroups(value as string[])}
+        />
+      )
+    }
+    render(<Editor />)
+    expect(screen.queryByText(description)).not.toBeInTheDocument()
+    expect(
+      screen.getByText("keyManagement:native.editor.midcode.unavailableGroup"),
+    ).toBeVisible()
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "ui:resourceSelection.showDescription",
+      })[0]!,
+    )
+    expect(screen.getByText(description)).toBeVisible()
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).not.toBeChecked()
+    await user.click(screen.getByText("Alpha", { exact: true }))
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).toBeChecked()
+    expect(screen.getByText(description)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "ui:resourceSelection.hideDescription",
+      }),
+    )
+    expect(screen.queryByText(description)).not.toBeInTheDocument()
+  })
+
+  it("keeps small group choices simple and only offers ordering for multiple selections", async () => {
+    const user = userEvent.setup()
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    function Editor() {
+      const [groups, setGroups] = useState<string[]>([])
+      return (
+        <NativeResourceEditorBody
+          t={t}
+          descriptors={[
+            {
+              fieldId: "groups",
+              type: "multi-select",
+              options: [
+                {
+                  value: "a",
+                  displayLabel: "Alpha",
+                  category: { id: "one", label: "Provider One" },
+                },
+                {
+                  value: "b",
+                  displayLabel: "Beta",
+                  category: { id: "one", label: "Provider One" },
+                },
+              ],
+            },
+          ]}
+          policy={presentation.policy}
+          sectionOrder={presentation.sectionOrder}
+          sectionLabelResolvers={presentation.sectionLabelResolvers}
+          values={{ groups }}
+          onValueChange={(_field, value) => setGroups(value as string[])}
+        />
+      )
+    }
+    render(<Editor />)
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("textbox", { name: "ui:resourceSelection.search" }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("checkbox", { name: "Alpha" }))
+    expect(
+      screen.queryByRole("button", { name: "Move Alpha up" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("ui:resourceSelection.primary"),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("checkbox", { name: "Beta" }))
+    await user.click(screen.getByRole("button", { name: "Move Beta up" }))
+    expect(
+      screen.getAllByRole("checkbox", { checked: true })[0],
+    ).toHaveAccessibleName("Beta")
+    await user.click(screen.getByRole("button", { name: "Move Beta down" }))
+    expect(
+      screen.getAllByRole("checkbox", { checked: true })[0],
+    ).toHaveAccessibleName("Alpha")
+    await user.click(screen.getByRole("checkbox", { name: "Beta" }))
+    expect(
+      screen.queryByRole("button", { name: "Move Alpha up" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each(["filtered", "inactive", "inactive-small"])(
+    "returns focus to a usable control when a removed group is %s",
+    async (state) => {
+      const user = userEvent.setup()
+      const presentation = getNativeKeyResourceEditorPresentation(
+        "midcode",
+        "edit",
+      )
+      function Editor() {
+        const [groups, setGroups] = useState<string[]>(["a"])
+        return (
+          <NativeResourceEditorBody
+            t={t}
+            descriptors={[
+              {
+                fieldId: "groups",
+                type: "multi-select",
+                options: [
+                  {
+                    value: "a",
+                    displayLabel: "Alpha",
+                    selectionDisabled: state !== "filtered",
+                  },
+                  { value: "b", displayLabel: "Beta" },
+                  ...Array.from(
+                    { length: state === "inactive-small" ? 0 : 4 },
+                    (_, index) => ({
+                      value: `extra-${index}`,
+                      displayLabel: `Extra ${index}`,
+                    }),
+                  ),
+                ],
+              },
+            ]}
+            policy={presentation.policy}
+            sectionOrder={presentation.sectionOrder}
+            sectionLabelResolvers={presentation.sectionLabelResolvers}
+            values={{ groups }}
+            onValueChange={(_field, value) => setGroups(value as string[])}
+          />
+        )
+      }
+      render(<Editor />)
+      const search = screen.queryByRole("textbox", {
+        name: "ui:resourceSelection.search",
+      })
+      if (state === "filtered") await user.type(search!, "Beta")
+      screen.getByRole("checkbox", { name: "Alpha" }).focus()
+      await user.keyboard("[Space]")
+      expect(
+        search ?? screen.getByRole("checkbox", { name: "Beta" }),
+      ).toHaveFocus()
+      if (state === "filtered") {
+        await user.clear(search!)
+        expect(search).toHaveFocus()
+        expect(
+          screen.getByRole("checkbox", { name: "Alpha" }),
+        ).not.toBeChecked()
+      } else {
+        expect(screen.getByRole("checkbox", { name: "Alpha" })).toBeDisabled()
+      }
+    },
+  )
+
+  it("keeps keyboard focus on the group when selecting and removing it", async () => {
+    const user = userEvent.setup()
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    function Editor() {
+      const [groups, setGroups] = useState<string[]>([])
+      return (
+        <NativeResourceEditorBody
+          t={t}
+          descriptors={[
+            {
+              fieldId: "groups",
+              type: "multi-select",
+              options: [
+                { value: "a", displayLabel: "Alpha" },
+                { value: "b", displayLabel: "Beta" },
+              ],
+            },
+          ]}
+          policy={presentation.policy}
+          sectionOrder={presentation.sectionOrder}
+          sectionLabelResolvers={presentation.sectionLabelResolvers}
+          values={{ groups }}
+          onValueChange={(_field, value) => setGroups(value as string[])}
+        />
+      )
+    }
+    render(<Editor />)
+    screen.getByRole("checkbox", { name: "Alpha" }).focus()
+    await user.keyboard("[Space]")
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).toHaveFocus()
+    await user.keyboard("[Space]")
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).not.toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Alpha" })).toHaveFocus()
+  })
+
+  it("explains when no routing groups are available", () => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[{ fieldId: "groups", type: "multi-select", options: [] }]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: [] }}
+        onValueChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByText("No options available")).toBeVisible()
+  })
+
+  it("shows MidCode decision details and reorders within a provider without changing other providers", async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[
+          {
+            fieldId: "groups",
+            type: "multi-select",
+            options: [
+              {
+                value: "a",
+                displayLabel: "Alpha",
+                category: { id: "one", label: "Provider One" },
+                facts: {
+                  code: "alpha",
+                  modelCount: 9,
+                  officialPriceStatus: "available",
+                  officialPriceRatio: 0.25,
+                },
+              },
+              {
+                value: "b",
+                displayLabel: "Beta",
+                category: { id: "one", label: "Provider One" },
+              },
+              {
+                value: "c",
+                displayLabel: "Gamma",
+                category: { id: "two", label: "Provider Two" },
+                disabled: true,
+              },
+            ],
+          },
+        ]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: ["a", "c", "b"] }}
+        onValueChange={onValueChange}
+      />,
+    )
+    expect(screen.getByRole("tab", { name: /Provider One/ })).toBeVisible()
+    expect(screen.getByText(/alpha/)).toBeVisible()
+    expect(
+      screen.getByText(
+        "keyManagement:native.editor.midcode.officialPriceRatio",
+      ),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Move Beta up" }))
+    expect(onValueChange).toHaveBeenLastCalledWith("groups", ["b", "c", "a"])
+    await user.click(screen.getByRole("tab", { name: /Provider Two/ }))
+    expect(
+      screen.queryByRole("button", { name: "Move Gamma up" }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: "Gamma" })).toBeDisabled()
+  })
+  it("associates MidCode routing-group help and validation with an empty group selector", () => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[{ fieldId: "groups", type: "multi-select", options: [] }]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: [] }}
+        fieldIssues={[{ fieldId: "groups", code: "required" }]}
+        onValueChange={vi.fn()}
+      />,
+    )
+    const group = screen.getByRole("group", {
+      name: "keyManagement:dialog.groupLabel",
+    })
+    expect(group).toHaveAttribute("aria-invalid", "true")
+    expect(group).toHaveAccessibleDescription(
+      expect.stringContaining(
+        "keyManagement:native.editor.midcode.groupOrderHelp",
+      ),
+    )
+  })
+
+  it("keeps a saved routing group visible while its provider label is unavailable", () => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[{ fieldId: "groups", type: "multi-select", options: [] }]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: ["legacy-42"] }}
+        onValueChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole("checkbox", { name: "legacy-42" })).toBeChecked()
+  })
   it("renders resolved read-only scalar facts without an editable input", () => {
     render(
       <NativeResourceEditorBody
@@ -212,7 +570,7 @@ describe("NativeResourceEditorBody", () => {
               section: "basic",
               order: 1,
               renderer: "multi-select",
-              multiSelectLayout: "cards",
+              multiSelectLayout: RESOURCE_MULTI_SELECT_LAYOUTS.Cards,
               ordered: true,
               resolveLabel: () => "Routes",
             },
@@ -374,7 +732,10 @@ describe("NativeResourceEditorBody", () => {
                 section: "basic",
                 order: 1,
                 renderer: "multi-select",
-                multiSelectLayout: layout === "cards" ? "cards" : undefined,
+                multiSelectLayout:
+                  layout === "cards"
+                    ? RESOURCE_MULTI_SELECT_LAYOUTS.Cards
+                    : undefined,
                 resolveLabel: () => "Group",
               },
             ],

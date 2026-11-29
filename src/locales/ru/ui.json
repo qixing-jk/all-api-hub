@@ -183,6 +183,14 @@
     "items_other": "{{count}} элемента",
     "optional": "Необязательно"
   },
+  "resourceSelection": {
+    "fallback": "Резерв {{position}}",
+    "hideDescription": "Скрыть описание",
+    "other": "Другие",
+    "primary": "Основная",
+    "search": "Поиск групп",
+    "showDescription": "Показать описание"
+  },
   "searchableSelect": {
     "empty": "Результаты не найдены",
     "fetchDetails": "Подробности ошибки",

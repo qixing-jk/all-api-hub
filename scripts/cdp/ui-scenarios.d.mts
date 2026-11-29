@@ -8,6 +8,18 @@ export declare const UI_SCENARIO_STATUSES: {
 export type UiScenarioStatus =
   (typeof UI_SCENARIO_STATUSES)[keyof typeof UI_SCENARIO_STATUSES]
 
+export function isSuccessfulUiScenario(scenario: {
+  status: UiScenarioStatus
+}): boolean
+
+export interface ScenarioErrorDescription {
+  message: string
+  cause?: ScenarioErrorDescription
+  errors?: ScenarioErrorDescription[]
+}
+export function describeScenarioError(error: unknown): ScenarioErrorDescription
+export function summarizeScenarioError(error: ScenarioErrorDescription): string
+
 export interface UiScenario {
   id: string
   covers: string[]
@@ -33,6 +45,7 @@ export function runUiScenarios(options: {
     status: UiScenarioStatus
     durationMs: number
     reason?: string
+    error?: ScenarioErrorDescription
   }>
 }>
 

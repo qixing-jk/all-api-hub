@@ -198,6 +198,9 @@
     "defaultDimensions": "Standarddimensionen",
     "inputModalities": "Eingabemodalitäten",
     "maximumOutputTokens": "Maximale Ausgabe-Token",
+    "midcodeGroupPrice": "Gruppenpreis",
+    "midcodeNoPublishedPrice": "Für diesen Kanal ist kein Preis veröffentlicht",
+    "midcodePublishedPrice": "Veröffentlichter Preis (Website-Text)",
     "modelKind": "Modelltyp",
     "modelKinds": {
       "decision": "Entscheidung",
@@ -350,6 +353,8 @@
     "description": "Dieser Katalog wird derzeit über einen Kontoschlüssel-Fallback geladen und unterstützt daher nur die Modellerkennung und -überprüfung. „Daten aktualisieren“ wird die direkte Kontoroute erneut versuchen.",
     "title": "Kontoschlüssel-Fallback-Katalog"
   },
+  "freeModelsOnly": "Nur kostenlose Modelle",
+  "freeModelsOnlyHint": "Zeigt Modelle an, deren Preis in den aktuellen Konten und Gruppen ausdrücklich null beträgt.",
   "groupRatioTooltip": "Gruppe {{group}} Verhältnis: {{ratio}}x",
   "groupRatioUnavailable": "Gruppenmultiplikator nicht verfügbar",
   "groupSelectionHint": "Lassen Sie dieses Feld leer, um einen Vergleich über alle Gruppen hinweg durchzuführen. Bei der Preissortierung wird der beste Preis innerhalb des ausgewählten Gruppensatzes verwendet",

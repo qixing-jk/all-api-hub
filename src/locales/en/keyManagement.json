@@ -629,6 +629,19 @@
         "retryOn": "On",
         "validDuration": "Validity after activation (days)"
       },
+      "midcode": {
+        "groupOrderHelp": "Within each provider, groups are tried in order: the first is primary and the rest are fallbacks.",
+        "inactiveGroup": "This group is inactive. Existing bindings can be removed, but it cannot be added.",
+        "inconsistentDiscount": "Discount varies",
+        "modelCount_one": "{{count}} model",
+        "modelCount_other": "{{count}} models",
+        "noOfficialPrice": "No official price",
+        "officialPriceRatio": "{{percent}}% of official price",
+        "todayConsumed": "Today’s usage",
+        "totalConsumed": "Total usage",
+        "unassignedProvider": "Unassigned provider",
+        "unavailableGroup": "This group cannot be changed. Existing bindings are retained."
+      },
       "modelAllowlist": "Model allowlist",
       "nanogpt": {
         "anonymized": "Anonymized routing",

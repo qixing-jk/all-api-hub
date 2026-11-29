@@ -27,6 +27,7 @@ import {
 
 interface ModelListFilters {
   showUnavailableModels?: boolean
+  showFreeModelsOnly?: boolean
   searchTerm: string
   selectedBillingMode: ModelListBillingMode
   selectedGroups: string[]
@@ -151,7 +152,7 @@ export function projectModelListVendorFilter<
 }
 
 /**
- * Builds one immutable-render filtering snapshot without evaluating prices.
+ * Builds one immutable-render filtering snapshot for live results and previews.
  * Account summaries use base rows; vendor views additionally apply account selection;
  * capability coverage excludes only the capability filter. Drafts use these same stages.
  */
@@ -165,6 +166,10 @@ export function createModelListFilterPipeline(params: {
     item: ModelListItem,
     groups: string[],
   ) => string[] | undefined
+  getFreeGroupCandidates?: (
+    item: ModelListItem,
+    groups: string[],
+  ) => string[] | undefined
 }) {
   const {
     items: rawModelItems,
@@ -173,9 +178,11 @@ export function createModelListFilterPipeline(params: {
     isAllAccounts,
     accountFilterAccountIds,
     getGroupCandidates,
+    getFreeGroupCandidates,
   } = params
   const {
     showUnavailableModels = false,
+    showFreeModelsOnly = false,
     searchTerm,
     selectedBillingMode,
     selectedGroups,
@@ -186,6 +193,8 @@ export function createModelListFilterPipeline(params: {
     let filtered = rawModelItems
     const nextShowUnavailableModels =
       overrides.showUnavailableModels ?? showUnavailableModels
+    const nextShowFreeModelsOnly =
+      overrides.showFreeModelsOnly ?? showFreeModelsOnly
     const nextSearchTerm = overrides.searchTerm ?? searchTerm
     const nextSelectedBillingMode =
       overrides.selectedBillingMode ?? selectedBillingMode
@@ -247,6 +256,25 @@ export function createModelListFilterPipeline(params: {
       )
     }
 
+    if (nextShowFreeModelsOnly && getFreeGroupCandidates) {
+      filtered = filtered.flatMap((item) => {
+        const groups = getFreeGroupCandidates(item, nextSelectedGroups)
+        if (groups?.length === 0) return []
+        if (groups === undefined) return [item]
+
+        return [
+          {
+            ...item,
+            groupContext: {
+              ...item.groupContext,
+              usableGroups: groups,
+              priceableGroups: groups,
+            },
+          },
+        ]
+      })
+    }
+
     return filtered
   }
   const filterAccounts = (items: ModelListItem[]) =>
@@ -283,6 +311,8 @@ export function createModelListFilterPipeline(params: {
       const unchanged =
         (overrides.showUnavailableModels ?? showUnavailableModels) ===
           showUnavailableModels &&
+        (overrides.showFreeModelsOnly ?? showFreeModelsOnly) ===
+          showFreeModelsOnly &&
         (overrides.searchTerm ?? searchTerm) === searchTerm &&
         (overrides.selectedBillingMode ?? selectedBillingMode) ===
           selectedBillingMode &&

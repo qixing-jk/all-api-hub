@@ -176,6 +176,14 @@
     "items_other": "{{count}} mục",
     "optional": "Tùy chọn"
   },
+  "resourceSelection": {
+    "fallback": "Dự phòng {{position}}",
+    "hideDescription": "Ẩn mô tả",
+    "other": "Khác",
+    "primary": "Ưu tiên",
+    "search": "Tìm nhóm",
+    "showDescription": "Xem mô tả"
+  },
   "searchableSelect": {
     "empty": "Không tìm thấy mục phù hợp",
     "fetchDetails": "Chi tiết lỗi",

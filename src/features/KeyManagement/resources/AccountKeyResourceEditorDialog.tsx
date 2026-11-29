@@ -392,6 +392,7 @@ function AccountKeyResourceEditorDialogSession({
             <ActionGroup>
               <Button
                 type="button"
+                className="hidden sm:inline-flex"
                 variant="outline"
                 disabled={isSubmitting}
                 onClick={requestClose}
@@ -400,6 +401,7 @@ function AccountKeyResourceEditorDialogSession({
               </Button>
               <Button
                 type="button"
+                className="w-full sm:w-auto"
                 loading={isSubmitting}
                 disabled={
                   hasUnresolvedDependentOptions ||

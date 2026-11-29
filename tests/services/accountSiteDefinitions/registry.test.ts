@@ -37,6 +37,8 @@ import {
   getManagedSiteTypeValues,
   MANAGED_RESOURCE_KINDS,
   MANAGED_SITE_TYPES,
+  MIDCODE_HOSTNAMES,
+  MIDCODE_WEB_ORIGIN,
   NOVITA_HOSTNAMES,
   NOVITA_WEB_ORIGIN,
   OPENROUTER_HOSTNAMES,
@@ -185,6 +187,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.NANOGPT
   | typeof SITE_TYPES.TEAMO_ROUTER
   | typeof SITE_TYPES.REFABLE
+  | typeof SITE_TYPES.MIDCODE
   | typeof SITE_TYPES.UNKNOWN
 
 type ExpectedManagedSiteType =
@@ -490,6 +493,52 @@ describe("account site definition registry", () => {
     })
   })
 
+  it("registers MidCode as an account-only site with its verified console routes", () => {
+    const definition = getAccountSiteDefinition(SITE_TYPES.MIDCODE)
+
+    expect(definition).toMatchObject({
+      scopes: [ACCOUNT_SITE_DEFINITION_SCOPES.Account],
+      adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode,
+      onboarding: {
+        displayName: "MidCode",
+        accountForm: {
+          defaultSiteName: "MidCode",
+          accessTokenLabelKey: "form.credentials.midcode.label",
+          accessTokenGuidanceTitleKey: "form.credentials.midcode.guidanceTitle",
+          accessTokenGuidanceKey: "form.credentials.midcode.guidance",
+        },
+        detection: { hostnames: MIDCODE_HOSTNAMES },
+        routes: {
+          loginPath: "/login",
+          usagePath: "/dashboard",
+          adminCredentialsPath: "/keys",
+          pricingPath: "/models",
+          checkInPath: null,
+          accessTokenPath: "/keys",
+          redeemPath: "/billing",
+          siteAnnouncementsPath: "/dashboard",
+        },
+      },
+    })
+    expect(definition?.tokenKey).toBeUndefined()
+  })
+
+  it("keeps MidCode's credential-bundle auth and alias origins for manual adds", () => {
+    const profile = getAccountSiteProductProfile(SITE_TYPES.MIDCODE)
+
+    expect(profile.auth.allowedAuthTypes).toEqual([AuthTypeEnum.AccessToken])
+    expect(profile.auth.defaultAuthType).toBe(AuthTypeEnum.AccessToken)
+    expect(profile.identity.usernameRequired).toBe(false)
+    expect(profile.modelList.groupSemantics).toBe(
+      ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+    )
+    expect(profile.urls).toMatchObject({
+      recognizedHostnames: MIDCODE_HOSTNAMES,
+      storageOrigin: MIDCODE_WEB_ORIGIN,
+      duplicateOrigin: MIDCODE_WEB_ORIGIN,
+    })
+  })
+
   it("matches current product-profile behavior for overridden sites", () => {
     const anyrouterOverride = getAccountSiteProductProfileOverride(
       SITE_TYPES.ANYROUTER,
@@ -570,6 +619,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.NANOGPT,
       SITE_TYPES.TEAMO_ROUTER,
       SITE_TYPES.REFABLE,
+      SITE_TYPES.MIDCODE,
       SITE_TYPES.UNKNOWN,
     ])
   })
