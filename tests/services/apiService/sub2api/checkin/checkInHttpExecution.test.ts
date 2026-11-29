@@ -155,6 +155,25 @@ const protocols = [
     }),
   },
   linxiProtocol,
+  {
+    name: "TokenFuture",
+    methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => ({
+      enabled: true,
+      checked_in: checked,
+      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+      timezone: "Asia/Shanghai",
+    }),
+    receipt: () => ({
+      already_checked_in: false,
+      record: {
+        date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+        amount: "1.00000000",
+      },
+    }),
+  },
 ]
 
 const statusProtocols: HttpCheckInProtocol[] = [
@@ -274,6 +293,8 @@ type Scenario =
   | "rejectedAfterRotation"
   | "healthy"
   | "unrelatedLinxiStatus"
+  | "unrelatedTokenFutureStatus"
+  | "unavailableTokenFutureStatus"
   | "expiresAtClaim"
   | "alreadyChecked"
 const refresh = "POST /api/v1/auth/refresh"
@@ -287,7 +308,8 @@ async function withHttpSite<T>(
   const trace: string[] = []
   let checked = scenario === "alreadyChecked"
   const server = createServer((req, res) => {
-    const path = new URL(req.url!, "http://localhost").pathname
+    const url = new URL(req.url!, "http://localhost")
+    const path = url.pathname
     trace.push(`${req.method} ${path}`)
     res.setHeader("content-type", "application/json")
     const reply = (status: number, body: unknown) =>
@@ -350,6 +372,16 @@ async function withHttpSite<T>(
     )
       return void ok({ enabled: true, checked_in_today: false })
     if (
+      req.method === "GET" &&
+      path === "/api/v1/user/checkin" &&
+      url.searchParams.get("history_page") === "1"
+    ) {
+      if (scenario === "unrelatedTokenFutureStatus")
+        return void ok({ enabled: true, balance: 1 })
+      if (scenario === "unavailableTokenFutureStatus")
+        return void reply(503, { message: "Service unavailable" })
+    }
+    if (
       req.method === "POST" &&
       path === protocol.claimPath &&
       protocol.receipt
@@ -407,7 +439,10 @@ async function withHttpSite<T>(
     })
     account.account_info.id = "42"
     let accessToken =
-      scenario === "healthy" || scenario === "unrelatedLinxiStatus"
+      scenario === "healthy" ||
+      scenario === "unrelatedLinxiStatus" ||
+      scenario === "unrelatedTokenFutureStatus" ||
+      scenario === "unavailableTokenFutureStatus"
         ? "renewed"
         : "expired"
     account.account_info.access_token = accessToken
@@ -507,6 +542,81 @@ describe("Linxi protocol discovery over HTTP", () => {
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
+    })
+  })
+})
+
+describe("TokenFuture protocol discovery over HTTP", () => {
+  const vc = protocols.find(
+    ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+  )!
+  const tokenFuture = protocols.find(
+    ({ methodId }) =>
+      methodId === AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+  )!
+  const discover = (account: SiteAccount) =>
+    discoverCheckInMethods({ account, config: buildCheckInConfig() })
+
+  it.each([
+    { native: vc, sibling: tokenFuture },
+    { native: tokenFuture, sibling: vc },
+  ])(
+    "selects $native.name even when both methods read checked_in",
+    async ({ native, sibling }) => {
+      const { trace, result } = await withHttpSite(native, "healthy", discover)
+
+      expect(result.detections[sibling.methodId]).toMatchObject({
+        outcome: "unsupported",
+      })
+      expect(result.decision).toEqual({
+        outcome: "resolved",
+        methodId: native.methodId,
+      })
+      expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+    },
+  )
+
+  it("keeps both methods inconclusive for a hybrid calendar response", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...vc,
+        status: (checked) => ({
+          ...vc.status(checked),
+          ...tokenFuture.status(checked),
+        }),
+      },
+      "healthy",
+      discover,
+    )
+
+    for (const { methodId } of [vc, tokenFuture]) {
+      expect(result.detections[methodId]).toMatchObject({
+        outcome: "unknown",
+        reason: "invalid_response",
+      })
+    }
+    expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+  })
+
+  it.each([
+    "unrelatedTokenFutureStatus",
+    "unavailableTokenFutureStatus",
+  ] as const)("keeps verified Loxo selectable with %s", async (scenario) => {
+    const loxo = statusProtocols.find(
+      ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    )!
+    const { trace, result } = await withHttpSite(loxo, scenario, (account) =>
+      discoverCheckInMethods({ account, config: buildCheckInConfig() }),
+    )
+
+    expect(trace).toContain("GET /api/v1/user/checkin")
+    expect(trace).toContain("GET /api/v1/user/check-in")
+    expect(
+      result.detections[AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn],
+    ).toMatchObject({ outcome: "unknown" })
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     })
   })
 })

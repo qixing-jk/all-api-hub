@@ -259,4 +259,5 @@ export interface TempWindowFallbackContext {
   forceTempWindow?: boolean
   /** Local observer for the remote upstream fetch lifecycle. */
   transportLifecycleObserver?: ApiTransportRemoteLifecycleObserver
+  beforeDispatch?: () => Promise<void>
 }

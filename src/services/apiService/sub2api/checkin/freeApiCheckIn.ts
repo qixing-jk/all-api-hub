@@ -2,17 +2,13 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
 import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import {
   createFreeApiDailyCheckInStatusEndpoint,
   FREE_API_CHECK_IN_ENDPOINT,
   resolveFreeApiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/freeApiCheckInProtocol"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
-import {
-  classifySiblingStatusDto,
-  SIBLING_DTO_VERDICTS,
-} from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
+import { assertCompatibleSiblingStatusDto } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
 import {
   executeSub2ApiCheckInWithRecovery,
   type Sub2ApiCheckInRecoveryOptions,
@@ -51,22 +47,11 @@ export function parseFreeApiDailyCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
   const data = parseEnvelopeData(response, FREE_API_CHECK_IN_ENDPOINT)
-  if (
-    Object.hasOwn(data, "checked_in_today") &&
-    (Object.hasOwn(data, "today_checked_in") ||
-      Object.hasOwn(data, "claimed_today"))
-  ) {
-    throw invalidResponse(FREE_API_CHECK_IN_ENDPOINT)
-  }
-  if (
-    !Object.hasOwn(data, "checked_in_today") &&
-    classifySiblingStatusDto(
-      AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
-      data,
-    ) === SIBLING_DTO_VERDICTS.Foreign
-  ) {
-    throw new ForeignCheckInContractError(FREE_API_CHECK_IN_ENDPOINT, data)
-  }
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
+    data,
+    invalidResponse,
+  )
   if (
     typeof data.enabled !== "boolean" ||
     typeof data.checked_in_today !== "boolean"

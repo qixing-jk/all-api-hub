@@ -383,6 +383,9 @@ describe("Denxio daily check-in method Adapter", () => {
       observedAt: 300,
     })
 
+    expect(result.detections["tokenfuture:daily-checkin"]?.outcome).toBe(
+      "unsupported",
+    )
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: "denxio:daily-checkin",

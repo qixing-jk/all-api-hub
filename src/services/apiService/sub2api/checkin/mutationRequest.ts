@@ -50,10 +50,12 @@ export async function postSub2ApiCheckIn<T = unknown>(
   request: ApiServiceRequest,
   endpoint: string,
   {
+    beforeDispatch,
     responseType,
     isNativeLoginRejection,
     ...init
   }: {
+    beforeDispatch?: () => Promise<void>
     responseType?: "text"
     body?: string
     headers?: HeadersInit
@@ -72,6 +74,7 @@ export async function postSub2ApiCheckIn<T = unknown>(
   try {
     response = await fetchApiResponse<T>(request, {
       endpoint,
+      ...(beforeDispatch ? { beforeDispatch } : {}),
       // A redirect can forward the POST or return a 401 from a different handler.
       options: {
         method: "POST",

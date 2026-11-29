@@ -1,12 +1,10 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
 import {
-  classifySiblingStatusDto,
+  assertCompatibleSiblingStatusDto,
   isBizDecipherStatusDto,
-  SIBLING_DTO_VERDICTS,
 } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
 import {
   PASSIVE_CHECK_IN_AUTH,
@@ -25,10 +23,8 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
-import {
-  createUnixDayKeyFormatter,
-  getDayKeyFromUnixSeconds,
-} from "~/utils/core/dayKey"
+import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { safeRandomUUID } from "~/utils/core/identifier"
 
 export const BIZDECIPHER_FREE_CHECK_IN_ENDPOINT = "/api/v1/user/checkin/claim"
@@ -55,21 +51,6 @@ function matchesCurrentDay(value: unknown, day: ReturnType<typeof captureDay>) {
   )
 }
 
-/** Bound the POST's queue and request lifetime to the admitted day. */
-function claimDeadlineAt(day: ReturnType<typeof captureDay>, now: number) {
-  const formatDay = createUnixDayKeyFormatter(day.timezone)
-  let lastCurrentSecond = Math.floor(now / 1000)
-  if (formatDay(lastCurrentSecond) !== day.day) return 0
-  // Search for the first later date instead of assuming a 24-hour local day.
-  let firstLaterSecond = lastCurrentSecond + 48 * 60 * 60
-  while (firstLaterSecond - lastCurrentSecond > 1) {
-    const middle = Math.floor((lastCurrentSecond + firstLaterSecond) / 2)
-    if (formatDay(middle) === day.day) lastCurrentSecond = middle
-    else firstLaterSecond = middle
-  }
-  return firstLaterSecond * 1000
-}
-
 /** A missing operation receipt is not proof that an in-flight claim was rejected. */
 export class BizDecipherCheckInUnconfirmedError extends Error {
   constructor(
@@ -93,19 +74,14 @@ function parseStatus(
   day: ReturnType<typeof captureDay>,
 ) {
   const data = parseEnvelopeData(response, USER_CHECK_IN_STATUS_ENDPOINT)
-  if (Object.hasOwn(data, "free_claimed")) {
-    if (!isBizDecipherStatusDto(data) || !matchesCurrentDay(data.date, day))
-      throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)
-    return { enabled: true, checkedInToday: data.free_claimed }
-  }
-  if (
-    classifySiblingStatusDto(
-      AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
-      data,
-    ) === SIBLING_DTO_VERDICTS.Foreign
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
+    data,
+    invalidResponse,
   )
-    throw new ForeignCheckInContractError(USER_CHECK_IN_STATUS_ENDPOINT, data)
-  throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)
+  if (!isBizDecipherStatusDto(data) || !matchesCurrentDay(data.date, day))
+    throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)
+  return { enabled: true, checkedInToday: data.free_claimed }
 }
 
 /** Mirror the native receipt validator, additionally excluding every paid type/cost. */
@@ -184,7 +160,11 @@ export async function performBizDecipherDailyCheckIn(
     async (authenticated) => {
       // Credential hydration or a caller guard must not carry yesterday's admission into a new day.
       const now = Date.now()
-      const dispatchDeadlineAt = claimDeadlineAt(day, now)
+      const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
+        day.day,
+        day.timezone,
+        now,
+      )
       const timeRemaining = dispatchDeadlineAt - now
       if (timeRemaining <= 0)
         throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)

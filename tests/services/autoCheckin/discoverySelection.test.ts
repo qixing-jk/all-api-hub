@@ -403,6 +403,7 @@ const knownSub2ApiSourceAddresses = [
   ["nexavlinks:daily-checkin", "https://www.nexavlinks.com"],
   ["freeapi:daily-checkin", "https://freeapi.site"],
   ["xingchi:daily-checkin", "https://xingchiapi.com"],
+  ["tokenfuture:daily-checkin", "https://tokenfuture.si"],
   ["bai-api:daily-checkin", "https://byeapi.top"],
   ["bai-api:daily-checkin", "https://api.byeapi.top"],
 ] as const satisfies readonly (readonly [CheckInMethodId, string])[]

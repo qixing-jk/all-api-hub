@@ -442,6 +442,9 @@ describe("Sub2API Pro daily check-in method Adapter", () => {
       observedAt: 200,
     })
 
+    expect(result.detections["tokenfuture:daily-checkin"]?.outcome).toBe(
+      "unsupported",
+    )
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: METHOD_ID,
