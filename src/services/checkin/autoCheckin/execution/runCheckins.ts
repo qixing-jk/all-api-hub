@@ -66,6 +66,10 @@ export type AutoCheckinRunOutcome = {
    * cycle — the storage failure itself is reported separately.
    */
   persisted: boolean
+  /** The executor failed before returning a normal run outcome. */
+  executionFailed?: true
+  /** Account results for this run, before merging with stored history. */
+  summary?: AutoCheckinRunSummary
 }
 
 /**
@@ -156,7 +160,7 @@ export async function runCheckins(options: {
 
   const mergeSummaryIfNeeded = (
     base: AutoCheckinStatus | null,
-    summary: AutoCheckinRunSummary,
+    currentRunSummary: AutoCheckinRunSummary,
     perAccount: Record<string, CheckinAccountResult>,
     runResults: Record<string, CheckinAccountResult>,
     accountSnapshots: AutoCheckinAccountSnapshot[],
@@ -167,7 +171,7 @@ export async function runCheckins(options: {
         ([id, result]) => result === runResults[id],
       )
     )
-      return summary
+      return currentRunSummary
     const eligibleIds = new Set(
       accountSnapshots.map(({ accountId }) => accountId),
     )
@@ -179,7 +183,7 @@ export async function runCheckins(options: {
               eligibleIds.has(accountId),
             ),
           ),
-      mergeHistory ? (base?.summary ?? summary) : summary,
+      mergeHistory ? (base?.summary ?? currentRunSummary) : currentRunSummary,
     )
   }
 
@@ -317,7 +321,7 @@ export async function runCheckins(options: {
 
     // If no accounts to run, save status and exit
     if (runnableAccounts.length === 0) {
-      const summary: AutoCheckinRunSummary = {
+      const currentRunSummary: AutoCheckinRunSummary = {
         totalEligible: accountSnapshots.length,
         executed: 0,
         successCount: 0,
@@ -332,7 +336,7 @@ export async function runCheckins(options: {
         loginProviderOwners,
       )
 
-      const { ok: persisted, result: runSummary } =
+      const { ok: persisted, result: storedSummary } =
         await autoCheckinStorage.updateStatus((current) => {
           const currentResults = selectCurrentRunResults(
             current?.perAccount,
@@ -346,7 +350,7 @@ export async function runCheckins(options: {
           )
           const mergedSummary = mergeSummaryIfNeeded(
             current,
-            summary,
+            currentRunSummary,
             perAccount,
             results,
             accountSnapshots,
@@ -372,7 +376,7 @@ export async function runCheckins(options: {
             },
           }
         })
-      const mergedSummary = runSummary ?? summary
+      const mergedSummary = storedSummary ?? currentRunSummary
 
       if (notifyUiOnCompletion) {
         await notifyUiRunCompleted({
@@ -401,7 +405,7 @@ export async function runCheckins(options: {
           retryExhausted: 0,
         })
       }
-      return { persisted }
+      return { persisted, summary: currentRunSummary }
     }
 
     // API/page resources are limited by their owning lower layers.
@@ -443,7 +447,7 @@ export async function runCheckins(options: {
       isRetryableCheckinResult(outcome.result),
     )
 
-    const summary: AutoCheckinRunSummary = {
+    const currentRunSummary: AutoCheckinRunSummary = {
       totalEligible: accountSnapshots.length,
       executed: successCount + failedCount + uncertainCount,
       successCount,
@@ -508,7 +512,7 @@ export async function runCheckins(options: {
         )
         const mergedSummary = mergeSummaryIfNeeded(
           current,
-          summary,
+          currentRunSummary,
           perAccount,
           results,
           accountSnapshots,
@@ -540,7 +544,7 @@ export async function runCheckins(options: {
           },
         }
       })
-    const mergedSummary = runOutcome?.mergedSummary ?? summary
+    const mergedSummary = runOutcome?.mergedSummary ?? currentRunSummary
     const retryPendingAfter = runOutcome?.retryPendingAfter ?? 0
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
@@ -593,7 +597,7 @@ export async function runCheckins(options: {
       successCount,
       failedCount,
     })
-    return { persisted }
+    return { persisted, summary: currentRunSummary }
   } catch (error) {
     logger.error("Execution failed", error)
     const { ok: persisted } = await autoCheckinStorage.updateStatus(
@@ -641,6 +645,6 @@ export async function runCheckins(options: {
 
     // What matters for admission is whether this failure patch recorded the
     // day, not that the run itself threw.
-    return { persisted }
+    return { persisted, executionFailed: true }
   }
 }

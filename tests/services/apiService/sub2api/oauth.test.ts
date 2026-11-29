@@ -14,9 +14,9 @@ import {
 
 const origin = "https://sub2api.example"
 const flowKey = "all-api-hub:sub2api-oauth"
-const settingsPath = "/api/v1/settings/public"
-const logoutPath = "/api/v1/auth/logout"
-const mePath = "/api/v1/auth/me"
+const settingsUrl = "https://sub2api.example/api/v1/settings/public"
+const logoutUrl = "https://sub2api.example/api/v1/auth/logout"
+const meUrl = "https://sub2api.example/api/v1/auth/me"
 const request = { origin, requestId: "login-1", loginProvider: "linuxdo" }
 const providers = [
   "github",
@@ -79,17 +79,17 @@ describe("Sub2API OAuth protocol", () => {
       mutationRisk: true,
     })
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      settingsPath,
-      logoutPath,
+      settingsUrl,
+      logoutUrl,
     ])
   })
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock)
     fetchMock.mockReset()
     fetchMock.mockImplementation(async (path) => {
-      if (path === settingsPath) return json(enabledSettings)
-      if (path === logoutPath) return json({})
-      if (path === mePath) return json({ id: "17" })
+      if (path === settingsUrl) return json(enabledSettings)
+      if (path === logoutUrl) return json({})
+      if (path === meUrl) return json({ id: "17" })
       throw new Error("Unexpected protocol request")
     })
     localStorage.clear()
@@ -163,11 +163,11 @@ describe("Sub2API OAuth protocol", () => {
         "/dashboard?all_api_hub_login=login-1",
       )
       expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-        settingsPath,
-        logoutPath,
+        settingsUrl,
+        logoutUrl,
       ])
       expect(fetchMock).toHaveBeenLastCalledWith(
-        logoutPath,
+        logoutUrl,
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({ refresh_token: "website-refresh" }),
@@ -193,7 +193,7 @@ describe("Sub2API OAuth protocol", () => {
   it("clears pending server cookies via logout even without a refresh token", async () => {
     await invoke(handlePrepareSub2ApiOAuth)
     expect(fetchMock).toHaveBeenLastCalledWith(
-      logoutPath,
+      logoutUrl,
       expect.objectContaining({
         method: "POST",
         body: "{}",
@@ -324,7 +324,7 @@ describe("Sub2API OAuth protocol", () => {
       identity: "17",
     })
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-      mePath,
+      meUrl,
       expect.objectContaining({
         credentials: "include",
         redirect: "error",
@@ -435,7 +435,7 @@ describe("Sub2API OAuth protocol", () => {
       success: false,
       reason: "request_failed",
     })
-    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([mePath])
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([meUrl])
   })
 
   it("cleans up only the failed flow and the session it actually observed", async () => {

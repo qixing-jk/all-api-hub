@@ -36,9 +36,10 @@ import {
 } from "~/types/accountTodayStats"
 import { isRecord } from "~/utils/core/object"
 
-import { CUBENCE_ME_ENDPOINT, readCubenceUser } from "./identity"
+import { readCubenceUser } from "./identity"
 import { withCubenceSession } from "./session"
 import { invalidCubenceResponse, readCubenceResponse } from "./transport"
+import { CUBENCE_ME_ENDPOINT } from "./userPayload"
 
 export const CUBENCE_UNITS_PER_USD = 1_000_000
 const TODAY_ENDPOINT = "/api/v1/analytics/apikeys/hourly-usage?range=today"

@@ -1,15 +1,25 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { VERCEL_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
+import { isRecord } from "~/utils/core/object"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
-const requireOrigin = (url?: string): string | null => {
-  if (!url) return null
-  try {
-    return new URL(url).origin === VERCEL_WEB_ORIGIN ? VERCEL_WEB_ORIGIN : null
-  } catch {
-    return null
-  }
+const VERCEL_CONSOLE_SESSION_ENDPOINTS = {
+  User: "/api/user",
+  Teams: "/api/teams",
+} as const
+
+/** Only the ID is required to select a team from the console session. */
+function hasTeamId(
+  candidate: unknown,
+): candidate is Record<string, unknown> & { id: string } {
+  return (
+    isRecord(candidate) &&
+    typeof candidate.id === "string" &&
+    candidate.id.trim().length > 0
+  )
 }
 
 /**
@@ -20,24 +30,21 @@ const requireOrigin = (url?: string): string | null => {
  */
 export const vercelContentSessionExtractor: ContentSessionExtractor = {
   id: "vercel",
-  canExtract(context) {
-    if (context.siteTypeHint !== SITE_TYPES.VERCEL_AI_GATEWAY || !context.url)
-      return false
-    return requireOrigin(context.url) !== null
-  },
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.VERCEL_AI_GATEWAY &&
+    matchesContentSessionOrigin(url, VERCEL_WEB_ORIGIN),
   async extract(context) {
     try {
-      const userResponse = await fetch("/api/user", {
-        credentials: "include",
-        cache: "no-store",
-      })
+      const userResponse = await fetchSameOriginSession(
+        VERCEL_WEB_ORIGIN,
+        VERCEL_CONSOLE_SESSION_ENDPOINTS.User,
+      )
       if (!userResponse.ok) return null
-      const userBody = (await userResponse.json()) as { user?: unknown }
-      const user = userBody?.user
-      if (!user || typeof user !== "object") return null
+      const userBody: unknown = await userResponse.json()
+      const user = isRecord(userBody) ? userBody.user : undefined
+      if (!isRecord(user)) return null
       // The console session uses `uid`; the public REST identity uses `id`.
-      const identity = user as { uid?: unknown; id?: unknown }
-      const userId = [identity.uid, identity.id]
+      const userId = [user.uid, user.id]
         .find(
           (value): value is string =>
             typeof value === "string" && value.trim().length > 0,
@@ -45,22 +52,14 @@ export const vercelContentSessionExtractor: ContentSessionExtractor = {
         ?.trim()
       if (!userId) return null
 
-      const teamsResponse = await fetch("/api/teams", {
-        credentials: "include",
-        cache: "no-store",
-      })
-      if (!teamsResponse.ok) return null
-      const teamsBody = (await teamsResponse.json()) as { teams?: unknown[] }
-      const teams = Array.isArray(teamsBody?.teams) ? teamsBody.teams : []
-      const readableTeams = teams.filter(
-        (
-          candidate,
-        ): candidate is { id: string; name?: string; slug?: string } =>
-          !!candidate &&
-          typeof candidate === "object" &&
-          typeof (candidate as { id?: unknown }).id === "string" &&
-          (candidate as { id: string }).id.trim().length > 0,
+      const teamsResponse = await fetchSameOriginSession(
+        VERCEL_WEB_ORIGIN,
+        VERCEL_CONSOLE_SESSION_ENDPOINTS.Teams,
       )
+      if (!teamsResponse.ok) return null
+      const teamsBody: unknown = await teamsResponse.json()
+      const teams = isRecord(teamsBody) ? teamsBody.teams : undefined
+      const readableTeams = Array.isArray(teams) ? teams.filter(hasTeamId) : []
       const slug = context.url
         ? new URL(context.url).pathname.match(
             /^\/([^/]+)\/~\/ai-gateway(?:\/|$)/,
@@ -71,16 +70,11 @@ export const vercelContentSessionExtractor: ContentSessionExtractor = {
         : readableTeams.length === 1
           ? readableTeams[0]
           : undefined
-      if (!team?.id.trim()) return null
+      if (!team) return null
 
       const username =
-        typeof (user as { username?: unknown }).username === "string"
-          ? (user as { username: string }).username.trim()
-          : ""
-      const teamName =
-        typeof team.name === "string" && team.name.trim()
-          ? team.name.trim()
-          : ""
+        typeof user.username === "string" ? user.username.trim() : ""
+      const teamName = typeof team.name === "string" ? team.name.trim() : ""
       return {
         userId: team.id.trim(),
         siteTypeHint: SITE_TYPES.VERCEL_AI_GATEWAY,

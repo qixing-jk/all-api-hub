@@ -10,6 +10,8 @@ New API discovery reuses the AuthBundle contract and preserves dashboard bearer 
 
 Session requests use normal browser fetch behavior without a dedicated deadline or redirect restriction. Sub2API extraction does not retry credential refresh. A dispatched refresh with an uncertain or invalid response fails instead of returning the old refresh credential; only a newer valid pair already stored by a concurrent refresh can recover extraction. Network, body-read and server failures remain distinct from a clear protocol mismatch.
 
+Uncached Cookie requests to one selected origin share `fetchSameOriginSession`. It validates the initial HTTP(S) destination and uses an absolute URL for Firefox MV2. The caller owns any redirect policy and abort signal.
+
 Temporary-page scheduling and reuse separate ordinary, incognito and cookie-store contexts. Regular mobile/tablet requests use inactive tabs; incognito stays window-backed. Cookie-store requests verify the created tab store and fail explicitly if the browser cannot preserve it.
 
 This seam does not imply that every unknown deployment can be classified. New protocol probes need reliable type/identity evidence and tests; fixed-provider origin restrictions and existing account types remain authoritative.

@@ -1,39 +1,29 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { CUBENCE_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
-import { isRecord } from "~/utils/core/object"
+import {
+  CUBENCE_ME_ENDPOINT,
+  parseActiveCubenceUser,
+} from "~/services/apiService/cubence/userPayload"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 /** Cached auth-user only drives native UI; the cookie-authenticated endpoint proves identity. */
 export const cubenceContentSessionExtractor: ContentSessionExtractor = {
-  id: "cubence",
-  canExtract(context) {
-    if (context.siteTypeHint !== SITE_TYPES.CUBENCE || !context.url)
-      return false
-    try {
-      return new URL(context.url).origin === CUBENCE_WEB_ORIGIN
-    } catch {
-      return false
-    }
-  },
+  id: SITE_TYPES.CUBENCE,
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.CUBENCE &&
+    matchesContentSessionOrigin(url, CUBENCE_WEB_ORIGIN),
   async extract() {
     try {
-      const response = await fetch("/api/v1/auth/me", {
-        credentials: "include",
-        cache: "no-store",
-      })
-      if (!response.ok) return null
-      const body: unknown = await response.json()
-      const user = isRecord(body) ? body.user : undefined
-      if (
-        !isRecord(user) ||
-        typeof user.id !== "number" ||
-        !Number.isSafeInteger(user.id) ||
-        user.id <= 0 ||
-        user.active !== true ||
-        typeof user.username !== "string"
+      const response = await fetchSameOriginSession(
+        CUBENCE_WEB_ORIGIN,
+        CUBENCE_ME_ENDPOINT,
       )
-        return null
+      if (!response.ok) return null
+      const user = parseActiveCubenceUser(await response.json())
+      if (typeof user?.username !== "string") return null
       return { userId: user.id, user, siteTypeHint: SITE_TYPES.CUBENCE }
     } catch {
       return null

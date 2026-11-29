@@ -197,23 +197,32 @@ describe("autoCheckin utils", () => {
     ).toBe("deployment-controlled copy")
   })
 
-  it("keeps provider copy when a reason-coded failure has its own message key", () => {
-    const t = vi.fn((key: string) => `translated:${key}`)
+  it.each([
+    [
+      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      "autoCheckin:providerFallback.nativePageVerificationRequired",
+    ],
+    [
+      AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR,
+      "autoCheckin:providerFallback.oauthPreparationFailed",
+    ],
+  ] as const)(
+    "shows provider copy for a %s failure",
+    (reasonCode, messageKey) => {
+      const t = vi.fn((key: string) => `translated:${key}`)
 
-    expect(
-      getAutoCheckinResultMessage(t as any, {
-        accountId: "account-1",
-        accountName: "Account",
-        status: CHECKIN_RESULT_STATUS.FAILED,
-        reasonCode: "manual_verification_required",
-        messageKey:
-          "autoCheckin:providerFallback.nativePageVerificationRequired",
-        timestamp: 1,
-      }),
-    ).toBe(
-      "translated:autoCheckin:providerFallback.nativePageVerificationRequired",
-    )
-  })
+      expect(
+        getAutoCheckinResultMessage(t as any, {
+          accountId: "account-1",
+          accountName: "Account",
+          status: CHECKIN_RESULT_STATUS.FAILED,
+          reasonCode,
+          messageKey,
+          timestamp: 1,
+        }),
+      ).toBe(`translated:${messageKey}`)
+    },
+  )
 
   it("shows generic verification copy for a persisted legacy Turnstile result", () => {
     const t = vi.fn((key: string) => `translated:${key}`)

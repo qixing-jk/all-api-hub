@@ -69,6 +69,19 @@ function setup() {
 }
 
 describe("AgentRouter login check-in", () => {
+  it("explains that the check-in stopped before third-party authorization", async () => {
+    const { provider, authenticate } = setup()
+    authenticate.mockResolvedValue({
+      status: "failed",
+      reason: "oauth_preparation_failed",
+    })
+    await expect(provider.checkIn(account(), context)).resolves.toEqual({
+      status: "failed",
+      reasonCode: "upstream_error",
+      messageKey: "autoCheckin:providerFallback.oauthPreparationFailed",
+    })
+  })
+
   it.each([
     [
       "interaction_required",

@@ -89,7 +89,7 @@ describe("New API OAuth protocol", () => {
         userId: "17",
       })
       expect(fetch).toHaveBeenLastCalledWith(
-        "/api/user/self",
+        "https://gateway.example/api/user/self",
         expect.objectContaining({
           headers: { Accept: "application/json", [userIdHeader]: "17" },
         }),
@@ -168,12 +168,12 @@ describe("New API OAuth protocol", () => {
         "https://github.com/login/oauth/authorize?client_id=test-client&state=signed-state&scope=user%3Aemail",
     })
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
-      "/api/status",
-      "/api/user/auth/logout",
-      "/api/oauth/state",
+      "https://gateway.example/api/status",
+      "https://gateway.example/api/user/auth/logout",
+      "https://gateway.example/api/oauth/state",
     ])
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/oauth/state",
+      "https://gateway.example/api/oauth/state",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ provider: "github", intent: "login" }),
@@ -198,10 +198,10 @@ describe("New API OAuth protocol", () => {
       expect(
         fetch.mock.calls.map((call) => [call[0], call[1]?.method]),
       ).toEqual([
-        ["/api/status", "GET"],
-        ["/api/user/auth/logout", "POST"],
-        ["/api/user/logout", "GET"],
-        ["/api/oauth/state", "GET"],
+        ["https://gateway.example/api/status", "GET"],
+        ["https://gateway.example/api/user/auth/logout", "POST"],
+        ["https://gateway.example/api/user/logout", "GET"],
+        ["https://gateway.example/api/oauth/state", "GET"],
       ])
     },
   )
@@ -295,7 +295,7 @@ describe("New API OAuth protocol", () => {
           : { success: false, reason: "identity_mismatch" },
       )
       expect(fetch).toHaveBeenLastCalledWith(
-        "/api/user/self",
+        "https://gateway.example/api/user/self",
         expect.objectContaining({
           headers: {
             Accept: "application/json",
@@ -341,7 +341,7 @@ describe("New API OAuth protocol", () => {
       userId: "17",
     })
     expect(fetch).toHaveBeenCalledWith(
-      "/api/user/self",
+      "https://gateway.example/api/user/self",
       expect.objectContaining({
         headers: { Accept: "application/json", "New-Api-User": "17" },
       }),
@@ -418,10 +418,10 @@ describe("New API OAuth protocol", () => {
     })
 
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
-      "/api/user/auth/refresh",
-      "/api/user/self",
-      "/api/user/auth/refresh",
-      "/api/user/auth/logout",
+      "https://gateway.example/api/user/auth/refresh",
+      "https://gateway.example/api/user/self",
+      "https://gateway.example/api/user/auth/refresh",
+      "https://gateway.example/api/user/auth/logout",
     ])
     expect(sessionStorage.getItem("all-api-hub:oauth")).toBeNull()
   })
@@ -447,9 +447,9 @@ describe("New API OAuth protocol", () => {
     await run(handleClearNewApiOAuthEvidence)
 
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
-      "/api/user/auth/refresh",
-      "/api/user/self",
-      "/api/user/auth/refresh",
+      "https://gateway.example/api/user/auth/refresh",
+      "https://gateway.example/api/user/self",
+      "https://gateway.example/api/user/auth/refresh",
     ])
     expect(sessionStorage.getItem("all-api-hub:oauth")).toBeNull()
   })
@@ -524,8 +524,8 @@ describe("New API OAuth protocol", () => {
     })
     expect(await run(handleClearNewApiOAuthEvidence)).toEqual({ success: true })
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
-      "/api/user/self",
-      "/api/user/logout",
+      "https://gateway.example/api/user/self",
+      "https://gateway.example/api/user/logout",
     ])
     expect(localStorage.getItem("user")).toBeNull()
   })

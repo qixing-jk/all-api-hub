@@ -2,6 +2,7 @@ import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import { PMPLAN_ENDPOINTS } from "~/services/apiService/pmplan/constants"
 import { getPmplanOrigin } from "~/services/apiService/pmplan/deployment"
 import { parsePmplanIdentity } from "~/services/apiService/pmplan/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type {
   ContentSessionExtractionContext,
@@ -28,12 +29,14 @@ export const pmplanContentSessionExtractor: ContentSessionExtractor = {
     const origin = getSessionOrigin(context)
     if (!origin) return null
     try {
-      const response = await fetch(`${origin}${PMPLAN_ENDPOINTS.Identity}`, {
-        credentials: "include",
-        cache: "no-store",
-        redirect: "error",
-        signal: context.abortSignal,
-      })
+      const response = await fetchSameOriginSession(
+        origin,
+        PMPLAN_ENDPOINTS.Identity,
+        {
+          redirect: "error",
+          signal: context.abortSignal,
+        },
+      )
       if (!response.ok) return null
       const user = parsePmplanIdentity(await response.json())
       return user

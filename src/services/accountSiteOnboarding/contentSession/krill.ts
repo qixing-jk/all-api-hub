@@ -5,11 +5,12 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { KRILL_ENDPOINTS } from "~/services/apiService/krill/constants"
 import { parseKrillIdentity } from "~/services/apiService/krill/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
 
 export const krillContentSessionExtractor: ContentSessionExtractor = {
-  id: "krill",
+  id: SITE_TYPES.KRILL,
   canExtract({ siteTypeHint, url }) {
     if (siteTypeHint !== SITE_TYPES.KRILL || !url) return false
     try {
@@ -25,9 +26,9 @@ export const krillContentSessionExtractor: ContentSessionExtractor = {
   },
   async extract() {
     try {
-      const response = await fetch(
-        `${KRILL_WEB_ORIGIN}${KRILL_ENDPOINTS.Identity}`,
-        { credentials: "include", cache: "no-store" },
+      const response = await fetchSameOriginSession(
+        KRILL_WEB_ORIGIN,
+        KRILL_ENDPOINTS.Identity,
       )
       if (!response.ok) return null
       const user = parseKrillIdentity(await response.json())
