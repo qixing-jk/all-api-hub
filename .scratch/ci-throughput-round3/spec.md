@@ -2,14 +2,18 @@
 
 Baseline: `03024ff200db2bc35271bdf92379753f77d0a8a6` (main, 2026-11-29).
 Branch: `perf/ci-throughput-round3`.
-Implementation: `0bea9a38bf` (unpublished rebase of `aebfba4093`).
+Retained implementation: `0bea9a38bf` (rebased from `aebfba4093`).
+Provisional sidepanel candidate: `46ddc98d290eae96adfd1bcab3a2a4bb89eb2f85`.
 
 Recommendation: retain the two narrow test optimizations. Full remote Test
 and E2E integrity acceptance is complete at `28bfaed874`. Focused gains are
 corroborated remotely, while aggregate CI speedup remains unproven. Both
 density-test candidates were rejected after controlled local measurements;
 the original source is restored. A later sidepanel scheduling candidate passes
-local screening; its serial remote E2E comparison is still incomplete.
+local screening, but its serial remote E2E run fails a density case and does
+not establish aggregate improvement. Independent remote audit confirms only
+the sidepanel file gain; retention awaits failure diagnosis and the branch
+decision. Do not treat this candidate as accepted.
 
 Continue the measured CI optimization after PR #1976 using three Orca workers.
 The existing acceptance boundaries are the actual CI/runner CLI, public browser
@@ -390,10 +394,86 @@ aggregate speedup claim.
 
 Fresh baseline ref `perf/ci-sidepanel-baseline-20261129` points to original main
 `96c7f0759a`; full E2E [46269578481](https://github.com/qixing-jk/all-api-hub/actions/runs/46269578481)
-started at 2026-11-29 13:50:30 UTC. The candidate will use a separate fresh ref
-after this baseline is terminal. Existing experimental refs now have distinct
-branch timing caches, so the fresh refs are expected to restore main's profile;
-the auditor must verify their actual cache keys, frozen bytes and memberships.
-No exact-profile dispatch input exists. Complete remote integrity and timing
-acceptance remains pending at `artifacts/remote-sidepanel/`; the pre-existing
-comparison and its queue-confounded aggregate result remain preserved.
+started at 2026-11-29 13:50:30 UTC and completed successfully on attempt 1.
+Candidate ref `perf/ci-sidepanel-candidate-20261129` points to `46ddc98d29`;
+full E2E [46270660461](https://github.com/qixing-jk/all-api-hub/actions/runs/46270660461)
+started at 14:02:50 UTC after the baseline finished and completed with failure
+on attempt 1. Both runs restore the same frozen duration-profile bytes, SHA-256
+`97fdf33e2f02586d7b320b5aaa41abd58b6f45d89ea1621930f49e143db6748a`.
+No exact-profile dispatch input exists. The completed independent audit
+confirms all eight actual memberships match, the build and dependency/browser
+caches match, and all original inventories are preserved. Its final
+[report](artifacts/remote-sidepanel/report.md) retains every attempt and failed
+acceptance gate; green sidepanel results do not waive the density failure.
+
+| Observed serial-run metric | Baseline seconds | Candidate seconds |
+| --- | ---: | ---: |
+| Whole workflow | 640 | 788 |
+| Last test-job completion from workflow creation | 623 | 642 |
+| Summed executed job time | 4235 | 4856 |
+| Duration-publisher queue after dependencies | 3 | 129 |
+| Sidepanel file span | 82.659 | 48.542 |
+| Sidepanel summed case time | 82.491 | 134.825 |
+
+Sidepanel file span improves by 41.274%, while its cumulative case work rises
+63.442%. Whole-workflow elapsed and cumulative job time increase, and the
+candidate fails. Queue and runner differences prevent attributing the entire
+delta to source. This pair does not pass remote acceptance, and no rerun has
+replaced the failure evidence. Prior full Test/E2E acceptance remains evidence
+for earlier head `28bfaed874`, not a green result for this candidate.
+
+The detailed candidate inventory contains 1,076 identities: 1,068 passes,
+seven expected skips and one failed identity. The failure is the 320px case in
+`densitySettings.spec.ts`. Its initial attempt cannot find the Density bookmark
+row; its automatic retry reaches the Default-radio assertion but exhausts the
+overall 180-second test deadline. These are separate observations whose causes
+are still being diagnosed. The original main, candidate and working density
+test all have blob `ae3cca16c26481fe7d42bcddbf5cf18c2692729e`; source equality
+alone does not establish runtime independence. Nine permission cases retain
+the previously disclosed command/count/log evidence limitation.
+
+Original failures, screenshots, retry trace, reports and timing inputs remain
+local under `artifacts/remote-sidepanel/`. Independent read-only density failure
+diagnosis writes to `artifacts/density-failure/` and remains incomplete. The
+coordinator's interim checked facts are retained at
+[artifacts/coordinator-remote-result.md](artifacts/coordinator-remote-result.md).
+No timeout, assertion, inventory or retry policy has been weakened.
+
+Only one of ten comparable runner CPU models matches across the pair. The
+changed sidepanel and balance files run on shard 6, independently from the
+failed density case on shard 4. Sidepanel's final single-worker tail falls
+from 19.247 to 4.850 seconds, but other shard-6 work finishes later and that
+job increases from 488 to 557 seconds. Baseline tests finish on shard 1;
+candidate tests finish on shard 2, three seconds after the failed shard.
+Thirteen unrelated workflows with 50 executed job intervals overlap the
+candidate and none overlap the baseline. That overlap and the publisher's
+129-second queue are observations, not proof of physical-host contention or
+which unrelated workflow caused a delay. No cost or aggregate gain is claimed.
+
+## Original mobile verification attribution
+
+The fresh original-source investigation of the profile/account mobile settings
+cases found no substantial safe optimization. One locked trace pass and one
+untraced pass execute the actual Chromium CLI, build dependency and both cases
+without retries, skips or new profile residue. CLI wall is 28.972/21.034
+seconds; the two case sums are 22.884/17.869 seconds. This ordered two-run
+comparison diagnoses overhead and is not a causal performance estimate.
+
+Each original trace executes 210 assertion events, 44 clicks, 80 bounding-box
+calls and 17 viewport changes, including the real sheet entry/exit and draft
+persistence journeys. Geometry occupies only 0.696/0.820 seconds per case;
+all header bounding boxes occupy 0.277/0.320 seconds. Four redundant same-state
+reads total only 0.039/0.043 seconds. These small local ceilings do not justify
+changing shared geometry code or removing meaningful interactions. Successful
+first CI attempts already omit traces, so turning off this diagnostic trace
+offers no first-attempt CI improvement. The optional API-key draft branch is
+not exercised by these two fixtures and is explicitly excluded from the claim.
+
+Both target sources, shared helpers and build inputs remain unchanged. The
+coordinator accepts the negative investigation and stops this owner. A future
+header-snapshot experiment needs hosted evidence of material RPC cost and
+complete profile/account/webpage consumer acceptance, including shadow DOM;
+the local profile does not provide that justification. Retain original traces,
+source/build manifests, consumer inventory and exact commands locally at
+[artifacts/verification-tail/report.md](artifacts/verification-tail/report.md).
+No implementation or remote run was added for this investigation.
