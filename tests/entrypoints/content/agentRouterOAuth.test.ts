@@ -10,6 +10,8 @@ import {
   handleCompleteAgentRouterOAuth,
   handlePrepareAgentRouterOAuth,
 } from "~/entrypoints/content/messageHandlers/handlers/agentRouterOAuth"
+import { getDefaultLoggingPreferences } from "~/types/logging"
+import { setLoggingPreferences } from "~/utils/core/logger"
 
 const jsonResponse = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -38,6 +40,39 @@ async function runRequestHandler(
 }
 
 describe("AgentRouter OAuth content seam", () => {
+  it("logs the failed preparation step and HTTP status without upstream text", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json(
+        { success: false, message: "private-upstream-text" },
+        { status: 503 },
+      ),
+    )
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    setLoggingPreferences({ consoleEnabled: true, level: "warn" })
+    try {
+      await expect(
+        runRequestHandler(handlePrepareAgentRouterOAuth, {
+          loginProvider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+          requestId: "agentrouter-test-request",
+        }),
+      ).resolves.toEqual({ success: false, reason: "request_failed" })
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("AgentRouter OAuth request failed"),
+        {
+          step: "status",
+          status: 503,
+          reason: "request_failed",
+          requestId: "agentrouter-test-request",
+        },
+      )
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(
+        "private-upstream-text",
+      )
+    } finally {
+      setLoggingPreferences(getDefaultLoggingPreferences())
+    }
+  })
+
   it.each([
     ["https://agentrouter.org/api/user/logout", '{"success":'],
     ["https://agentrouter.org/api/oauth/state?mode=login", '{"success":'],

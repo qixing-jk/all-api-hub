@@ -166,6 +166,9 @@
       "settingsSaved": "Die Einstellungen für den automatischen Check-in wurden gespeichert.",
       "statusVerified": "Der ausgewählte Check-in-Status wurde geprüft.",
       "uiOpenPretriggerEligible": "UI-Open-Pre-Trigger ist berechtigt."
+    },
+    "warning": {
+      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen."
     }
   },
   "methods": {
@@ -223,6 +226,7 @@
     "nativePageTargetNotFound": "Auf der Check-in-Seite dieser Website wurde kein Check-in-Button gefunden (die Seite lädt vielleicht noch, oder die Website hat sich geändert). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageTriggerFailed": "Die Erweiterung konnte den Check-in-Button auf der Seite dieser Website nicht anklicken (die Seite ist vielleicht langsam, oder die Aktion wurde vorübergehend begrenzt). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageVerificationRequired": "Eine menschliche Verifizierung blockiert den Check-in. Ihr Abschluss wurde innerhalb der Wartezeit nicht erkannt. Öffnen Sie die Seite, lösen Sie das Captcha und prüfen Sie den heutigen Check-in. Wiederholen Sie den Vorgang, falls der Erweiterungsstatus nicht aktualisiert wird: {{checkInUrl}}",
+    "oauthPreparationFailed": "Der Check-in wurde vor der Anmeldung über den Drittanbieter abgebrochen. Versuchen Sie es später erneut oder öffnen Sie die Website und checken Sie manuell ein.",
     "relayForBenefits": "Erhaltene Vorteile: {{details}}",
     "relayForMakeup": "Heute nichts verfügbar. Nachholtage im offiziellen Kalender wählen: {{url}}",
     "relayForPartial": "{{completed}} von {{total}} Aktionen erhalten. Rest: {{error}}",

@@ -2554,6 +2554,18 @@ describe("browser OAuth context", () => {
     expect(browserApi.updateTab).not.toHaveBeenCalled()
   })
 
+  it("identifies a definite OAuth preparation failure before authorization", async () => {
+    browserApi.sendTabMessageWithRetry.mockReset().mockResolvedValueOnce({
+      success: false,
+      reason: BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed,
+    })
+    await expect(authenticate()).resolves.toMatchObject({
+      status: BROWSER_OAUTH_STATUS.Failed,
+      reason: "oauth_preparation_failed",
+    })
+    expect(browserApi.updateTab).not.toHaveBeenCalled()
+  })
+
   it.each([
     [
       { reason: BROWSER_OAUTH_CONTENT_FAILURE_REASONS.IdentityMismatch },

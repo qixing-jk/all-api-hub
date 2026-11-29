@@ -1144,7 +1144,7 @@ describe("dailyBatch", () => {
       runType: AUTO_CHECKIN_RUN_TYPE.DAILY,
     })
 
-    expect(outcome).toEqual({ persisted: false })
+    expect(outcome).toMatchObject({ persisted: false })
 
     vi.useRealTimers()
   })
@@ -1300,7 +1300,7 @@ describe("dailyBatch", () => {
       runCheckinsForTest({
         runType: AUTO_CHECKIN_RUN_TYPE.DAILY,
       }),
-    ).resolves.toEqual({ persisted: true })
+    ).resolves.toEqual({ persisted: true, executionFailed: true })
 
     expect(schedulerTestState.storedStatus.lastRunResult).toBe("failed")
     expect(schedulerTestState.storedStatus.lastDailyRunDay).toBe("2024-01-01")

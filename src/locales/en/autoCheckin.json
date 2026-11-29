@@ -166,6 +166,9 @@
       "settingsSaved": "Auto check-in settings have been saved.",
       "statusVerified": "The selected check-in status was verified.",
       "uiOpenPretriggerEligible": "UI-open pre-trigger is eligible."
+    },
+    "warning": {
+      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details."
     }
   },
   "methods": {
@@ -223,6 +226,7 @@
     "nativePageTargetNotFound": "No check-in button was found on this site's check-in page (the page may still be loading, or the site has changed). Open that page and check in manually: {{checkInUrl}}",
     "nativePageTriggerFailed": "The extension could not click the check-in button on this site's check-in page (the page may be slow, or the action was temporarily limited). Open that page and check in manually: {{checkInUrl}}",
     "nativePageVerificationRequired": "Human verification blocked check-in and was not detected as completed before the wait ended. Open the check-in page, finish the captcha, and confirm today’s check-in. If the extension still shows the old status, retry: {{checkInUrl}}",
+    "oauthPreparationFailed": "Check-in stopped before third-party sign-in could start. Try again later, or open the site and check in manually.",
     "relayForBenefits": "Benefits received: {{details}}",
     "relayForMakeup": "Today has no claim available. Choose makeup dates on the official calendar: {{url}}",
     "relayForPartial": "Claimed {{completed}} of {{total}} campaigns. Remaining result: {{error}}",

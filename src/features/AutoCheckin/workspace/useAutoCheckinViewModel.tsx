@@ -221,7 +221,12 @@ export function useAutoCheckinViewModel(props: {
       toast.dismiss()
 
       if (response.success) {
-        toast.success(t("messages.success.runCompleted"))
+        const { summary } = response
+        if ((summary?.failedCount ?? 0) > 0) {
+          toast.warning(t("messages.warning.runCompletedWithFailures"))
+        } else {
+          toast.success(t("messages.success.runCompleted"))
+        }
         const updatedStatus = await loadStatus()
         tracker.complete(
           isSkippedAutoCheckinResponse(response)
@@ -229,7 +234,7 @@ export function useAutoCheckinViewModel(props: {
             : PRODUCT_ANALYTICS_RESULTS.Success,
           {
             insights:
-              getAutoCheckinSummaryAnalyticsInsights(response.summary) ??
+              getAutoCheckinSummaryAnalyticsInsights(summary) ??
               getAutoCheckinStatusAnalyticsInsights(updatedStatus),
           },
         )
@@ -238,6 +243,7 @@ export function useAutoCheckinViewModel(props: {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
         })
+        await loadStatus()
       }
     } catch (error: unknown) {
       toast.dismiss()

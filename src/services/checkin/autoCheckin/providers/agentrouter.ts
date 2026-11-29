@@ -248,7 +248,10 @@ export function createAgentRouterProvider(
       return {
         status: CHECKIN_RESULT_STATUS.FAILED,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR,
-        messageKey: AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinFailed,
+        messageKey:
+          result.reason === BROWSER_LOGIN_FAILURE_REASONS.OAuthPreparationFailed
+            ? AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.oauthPreparationFailed
+            : AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinFailed,
       }
     },
   }

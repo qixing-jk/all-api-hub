@@ -12,15 +12,20 @@ import { AGENT_ROUTER_ACCOUNT_LOGIN } from "~/services/accountSiteDefinitions/de
 import {
   BrowserOAuthRequestError,
   fetchBrowserOAuthRequest,
+  getBrowserOAuthContentFailure,
   runBrowserOAuthContentAction as run,
 } from "~/services/browserOAuth/contentRequest"
+import { createLogger } from "~/utils/core/logger"
 import { isRecord } from "~/utils/core/object"
 
-const AGENT_ROUTER_OAUTH_ENDPOINTS = {
-  Status: "/api/status",
-  Logout: "/api/user/logout",
-  State: "/api/oauth/state",
-  Self: "/api/user/self",
+const logger = createLogger("AgentRouterOAuth")
+
+// AgentRouter's logout and state endpoints mutate the session despite using GET.
+const AGENT_ROUTER_OAUTH_REQUESTS = {
+  status: { path: "/api/status", mutationRisk: false },
+  logout: { path: "/api/user/logout", mutationRisk: true },
+  state: { path: "/api/oauth/state?mode=login", mutationRisk: true },
+  self: { path: "/api/user/self", mutationRisk: false },
 } as const
 
 type SendResponse = (response: unknown) => void
@@ -29,7 +34,6 @@ type SendResponse = (response: unknown) => void
 interface ApiEnvelope {
   success: boolean
   data?: unknown
-  message?: unknown
 }
 
 /** A usable envelope must distinguish a definite rejection from a lost reply. */
@@ -39,6 +43,7 @@ function isApiEnvelope(value: unknown): value is ApiEnvelope {
 
 interface AgentRouterOAuthRequest {
   loginProvider?: unknown
+  requestId?: unknown
 }
 
 interface LinuxDoAuthorizationRequest {
@@ -56,42 +61,43 @@ function isAgentRouterOrigin(): boolean {
 }
 
 /** Fetches a fixed same-origin endpoint and validates its success envelope. */
-async function fetchEnvelope(
-  path: string,
-  userId?: string,
-): Promise<ApiEnvelope> {
-  const mutationRisk =
-    path === AGENT_ROUTER_OAUTH_ENDPOINTS.Logout ||
-    path.startsWith(AGENT_ROUTER_OAUTH_ENDPOINTS.State)
-  const response = await fetchBrowserOAuthRequest(
-    path,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        ...(userId
-          ? { [AGENT_ROUTER_ACCOUNT_LOGIN.userIdHeader]: userId }
-          : {}),
-      },
-    },
-    { mutationRisk },
-  )
-  let payload: unknown
+async function fetchAgentRouterOAuthData(
+  step: keyof typeof AGENT_ROUTER_OAUTH_REQUESTS,
+  { userId, requestId }: { userId?: string; requestId?: string } = {},
+): Promise<unknown> {
+  const { path, mutationRisk } = AGENT_ROUTER_OAUTH_REQUESTS[step]
+  let response: Response | undefined
   try {
-    payload = await response.json()
-  } catch {
-    throw BrowserOAuthRequestError.fromMutationRisk(mutationRisk)
-  }
-  if (!isApiEnvelope(payload))
-    throw BrowserOAuthRequestError.fromMutationRisk(mutationRisk)
-  if (!response.ok || payload.success !== true) {
-    throw new Error(
-      typeof payload.message === "string"
-        ? payload.message
-        : `AgentRouter request failed (${response.status})`,
+    response = await fetchBrowserOAuthRequest(
+      path,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          ...(userId
+            ? { [AGENT_ROUTER_ACCOUNT_LOGIN.userIdHeader]: userId }
+            : {}),
+        },
+      },
+      { mutationRisk },
     )
+    const payload: unknown = await response.json().catch(() => null)
+    if (!isApiEnvelope(payload))
+      throw BrowserOAuthRequestError.fromMutationRisk(mutationRisk)
+    if (!response.ok || payload.success !== true)
+      throw new BrowserOAuthRequestError(
+        BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed,
+      )
+    return payload.data
+  } catch (error) {
+    logger.warn("AgentRouter OAuth request failed", {
+      step,
+      status: response?.status,
+      reason: getBrowserOAuthContentFailure(error).reason,
+      requestId,
+    })
+    throw error
   }
-  return payload
 }
 
 /**
@@ -119,8 +125,12 @@ export function handlePrepareAgentRouterOAuth(
     // credential as well as the server session before requesting fresh OAuth.
     globalThis.localStorage.removeItem("__agwt_rt")
 
+    const requestOptions = {
+      requestId:
+        typeof request.requestId === "string" ? request.requestId : undefined,
+    }
     const status = asRecord(
-      (await fetchEnvelope(AGENT_ROUTER_OAUTH_ENDPOINTS.Status)).data,
+      await fetchAgentRouterOAuthData("status", requestOptions),
     )
     const loginProvider = request.loginProvider
     const provider =
@@ -153,12 +163,12 @@ export function handlePrepareAgentRouterOAuth(
     // The deployed callback enters account binding when a login session remains,
     // even with mode=login. Use the site's logout contract, then establish state
     // in the resulting anonymous session (verified on agentrouter.org 2026-09-13).
-    await fetchEnvelope(AGENT_ROUTER_OAUTH_ENDPOINTS.Logout)
-    const statePayload = await fetchEnvelope(
-      `${AGENT_ROUTER_OAUTH_ENDPOINTS.State}?mode=login`,
+    await fetchAgentRouterOAuthData("logout", requestOptions)
+    const statePayload = await fetchAgentRouterOAuthData(
+      "state",
+      requestOptions,
     )
-    const state =
-      typeof statePayload.data === "string" ? statePayload.data.trim() : ""
+    const state = typeof statePayload === "string" ? statePayload.trim() : ""
     if (!state)
       throw new BrowserOAuthRequestError(
         BROWSER_OAUTH_REQUEST_FAILURE_REASONS.Uncertain,
@@ -232,8 +242,7 @@ export function handleCompleteAgentRouterOAuth(
     // New-Api-User even with a logged-in cookie session. Use the callback ID as
     // a request hint, then still verify the identity returned by the server.
     const selfUser = asRecord(
-      (await fetchEnvelope(AGENT_ROUTER_OAUTH_ENDPOINTS.Self, callbackUserId))
-        .data,
+      await fetchAgentRouterOAuthData("self", { userId: callbackUserId }),
     )
     const selfUserId = normalizeAccountIdentity(selfUser?.id)
     if (!selfUserId || callbackUserId !== selfUserId) {
