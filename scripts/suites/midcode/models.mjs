@@ -65,11 +65,7 @@ export async function runMidcodeModelsSuite({
       await expect(page.getByTestId(models.controlPanel)).toContainText(
         `Total ${channels.length} model`,
       )
-      await page
-        .getByText("Real Recharge Amount", { exact: true })
-        .locator("..")
-        .getByRole("switch")
-        .check()
+      await page.getByRole("switch", { name: "CNY prices" }).check()
       await captureStep(page, evidenceDir, "models-catalog")
       const search = page.getByRole("textbox", {
         name: /Search Models|搜索模型/i,
