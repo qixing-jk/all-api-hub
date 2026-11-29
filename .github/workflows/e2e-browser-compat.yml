@@ -8,7 +8,7 @@ on:
         default: all
         type: string
       shards:
-        description: Shard numbers (all or comma-separated from 1,2,3)
+        description: Shard numbers (all or comma-separated from 1,2)
         default: all
         type: string
       workers:
@@ -51,12 +51,12 @@ jobs:
       include_duration_profile: true
 
   chrome-compat:
-    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/3)
+    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2)
     needs: [browser-compat-matrix, e2e-build]
     runs-on: ubuntu-latest
-    # Covers the 35-minute test budget plus setup, the failure report, and
+    # Covers the 50-minute test budget plus setup, the failure report, and
     # artifact upload, so a timeout never truncates the evidence.
-    timeout-minutes: 50
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}
@@ -116,7 +116,7 @@ jobs:
           name: e2e-shard-duration-profile
 
       - name: Run browser compatibility E2E
-        timeout-minutes: 40
+        timeout-minutes: 55
         env:
           AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
           AAH_SKIP_E2E_BUILD: "1"
@@ -126,8 +126,11 @@ jobs:
           # without changing the scheduled default or shard assignments.
           AAH_E2E_WORKERS: ${{ inputs.workers || '2' }}
           AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}
-          AAH_E2E_SHARD_TOTAL: "3"
+          AAH_E2E_SHARD_TOTAL: "2"
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
+        # Two shards keep the eight-version matrix at sixteen jobs, below the
+        # 20-job concurrency limit; each shard carries about 1.5x the previous
+        # three-shard work. The 50-minute budget leaves headroom for a retry.
         # Playwright finishes its report before the step or job is cancelled.
         # The list reporter preserves per-test progress even during a timeout.
         run: |
@@ -139,7 +142,7 @@ jobs:
           else
             spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
           fi
-          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=2100000 --fail-on-flaky-tests --reporter=list,github,html
+          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=3000000 --fail-on-flaky-tests --reporter=list,github,html
 
       # Performance measurements need a single browser context on the runner.
       # Execute the complete file once per Chrome version, outside the sharded

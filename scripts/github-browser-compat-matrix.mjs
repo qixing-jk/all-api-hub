@@ -10,7 +10,11 @@ const chromeVersions = [
   "148", // Native browser namespace and Promise-returning onMessage.
   "stable", // Version users are most likely to auto-update to.
 ]
-const shards = [1, 2, 3]
+// Eight versions over two shards produce sixteen test jobs, below the 20-job
+// concurrency limit. A third shard added eight jobs and queued four of them for
+// roughly 20 minutes on every scheduled run, which cost more wall time than the
+// shorter shards recovered.
+const shards = [1, 2]
 
 function select(input = "all", supported, label) {
   if (input.trim() === "all") return supported

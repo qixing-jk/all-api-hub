@@ -26,7 +26,7 @@ const smokeWorkflow = readFileSync(
 ).replace(/\r/g, "")
 it.each([
   ["e2e-smoke", "Run E2E smoke", "8"],
-  ["e2e-browser-compat", "Run browser compatibility E2E", "3"],
+  ["e2e-browser-compat", "Run browser compatibility E2E", "2"],
 ])(
   "%s propagates planner failures and preserves empty-plan fallback",
   (name, stepName, total) => {
@@ -462,9 +462,9 @@ describe("repository spec inventory", () => {
     }
   })
 
-  it("covers every collected spec across the default shards", async () => {
-    const specs = await listShardableSpecs(process.cwd())
+  async function plannedSpecs(total: number) {
     const cwd = temporaryDirectory()
+    const specs = await listShardableSpecs(process.cwd())
     const manifest = {
       version: 1,
       durations: Object.fromEntries(
@@ -474,9 +474,6 @@ describe("repository spec inventory", () => {
     const durationsPath = path.join(cwd, "durations.json")
     writeFileSync(durationsPath, JSON.stringify(manifest))
     const planned = []
-    const total = Number(
-      smokeWorkflow.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1],
-    )
     for (let index = 1; index <= total; index += 1) {
       const shard = await planSpecShard({
         cwd: process.cwd(),
@@ -487,7 +484,26 @@ describe("repository spec inventory", () => {
       expect(shard).not.toBeNull()
       planned.push(...(shard ?? []))
     }
+    return { specs, planned }
+  }
+
+  it("covers every collected spec across the default shards", async () => {
+    const total = Number(
+      smokeWorkflow.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1],
+    )
+    const { specs, planned } = await plannedSpecs(total)
     // A spec missing from every shard would silently stop running in CI.
+    expect(planned.sort()).toEqual(specs)
+  })
+
+  it("covers every collected spec across the browser compatibility shards", async () => {
+    const workflow = readFileSync(
+      ".github/workflows/e2e-browser-compat.yml",
+      "utf8",
+    )
+    const total = Number(workflow.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1])
+    expect(total).toBeGreaterThan(0)
+    const { specs, planned } = await plannedSpecs(total)
     expect(planned.sort()).toEqual(specs)
   })
 })
