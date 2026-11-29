@@ -13,6 +13,7 @@ import {
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
@@ -27,7 +28,10 @@ import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
-import { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
+import {
+  TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
+  type TempWindowCheckinPageAction,
+} from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -38,6 +42,7 @@ import {
   resolveNativePageFailureResult,
 } from "./shared"
 import type { AutoCheckinProviderOutcome } from "./types"
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 const STATUS_READBACK_TIMEOUT_MS = 8_000
 const STATUS_READBACK_POLL_MS = 1_000
@@ -73,8 +78,12 @@ export async function clickNativeCheckInPageAction<
   protocol: {
     selector: string
     requestIdPrefix: string
+    waitForVerificationBeforeClick?: boolean
     discoverCheckInPage?: boolean
+    /** Preserve the admitted authentication transport during readback. */
+    request?: ApiServiceRequest
     readStatus(request: ApiServiceRequest): Promise<T>
+    readAwards?(status: T): AutoCheckinProviderOutcome["awards"]
   },
 ): Promise<AutoCheckinProviderOutcome> {
   let checkInUrl = await resolveAccountSiteRouteUrl(
@@ -108,9 +117,26 @@ export async function clickNativeCheckInPageAction<
       status: CHECKIN_RESULT_STATUS.SKIPPED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
     }
-  let action
+  const beforeNativePageAction: NonNullable<
+    TempContextTaskLocalHooks["beforeNativePageAction"]
+  > = async () => {
+    let currentAccount = account
+    if (
+      context.beforeRecoveredMutation &&
+      !(await context.beforeRecoveredMutation((admittedAccount) => {
+        currentAccount = admittedAccount
+      }))
+    )
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+    if (
+      protocol.waitForVerificationBeforeClick &&
+      !(await resolveVerificationContinuation(currentAccount.checkIn))
+    )
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled
+  }
+  let action: TempWindowCheckinPageAction | undefined
   try {
-    action = await tempWindowTriggerCheckinPageAction({
+    const params = {
       originUrl: account.site_url,
       pageUrl: checkInUrl,
       ...(protocol.discoverCheckInPage
@@ -126,6 +152,9 @@ export async function clickNativeCheckInPageAction<
       cookieAuthSessionCookie: account.cookieAuth?.sessionCookie,
       siteType: account.site_type,
       expectedUserId,
+      ...(protocol.waitForVerificationBeforeClick
+        ? { waitForVerificationBeforeClick: true }
+        : {}),
       trigger: {
         kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
         selector: protocol.selector,
@@ -134,25 +163,38 @@ export async function clickNativeCheckInPageAction<
       },
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
-    })
+    }
+    action =
+      context.beforeRecoveredMutation || protocol.waitForVerificationBeforeClick
+        ? await tempWindowTriggerCheckinPageAction(params, {
+            beforeNativePageAction,
+          })
+        : await tempWindowTriggerCheckinPageAction(params)
   } catch {
     // A lost action response is not permission to click again.
-    return {
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey: messages.nativePageStatusUnconfirmed,
-      messageParams: { checkInUrl },
-    }
   }
-  if (action.pageUrl) checkInUrl = action.pageUrl
+  if (action?.pageUrl) checkInUrl = action.pageUrl
+  const unconfirmed = {
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    messageKey: messages.nativePageStatusUnconfirmed,
+    messageParams: { checkInUrl },
+  } as const
+  if (!action && !protocol.readAwards) return unconfirmed
+  const readbackOnly =
+    !action || (!!action.clickUnconfirmed && !!protocol.readAwards)
   if (
-    !action.success ||
-    action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
+    action &&
+    !readbackOnly &&
+    (!action.success ||
+      action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked)
   )
     return resolveNativePageFailureResult({ action, checkInUrl })
   const request = bindApiTransportRequest(
     {
-      ...createAccountApiRequestFromStoredAccount(account).request,
+      ...(protocol.request ??
+        createAccountApiRequestFromStoredAccount(account).request),
+      observer: undefined,
       tempWindowRequestSource: context.tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
     },
@@ -171,6 +213,7 @@ export async function clickNativeCheckInPageAction<
           {
             status: CHECKIN_RESULT_STATUS.SUCCESS,
             messageKey: messages.checkinSuccessful,
+            awards: protocol.readAwards?.(observation.observation),
             data: action,
           },
           nativePageConfirmation(observation),
@@ -179,9 +222,16 @@ export async function clickNativeCheckInPageAction<
       // A failed read does not establish whether the page completed its claim.
       observation = undefined
     }
-    if (Date.now() >= deadline) break
+    // Without a click reply, read once to recover an authoritative award.
+    if (readbackOnly || Date.now() >= deadline) break
     await new Promise((resolve) => setTimeout(resolve, STATUS_READBACK_POLL_MS))
   } while (Date.now() <= deadline)
+  if (readbackOnly)
+    return withCheckInConfirmation(
+      account,
+      unconfirmed,
+      nativePageConfirmation(observation),
+    )
   return withCheckInConfirmation(
     account,
     {

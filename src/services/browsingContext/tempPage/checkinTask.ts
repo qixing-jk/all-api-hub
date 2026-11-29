@@ -6,15 +6,24 @@ import {
   type NativeCheckInPageProbe,
 } from "~/services/checkin/discovery/nativePageDiscovery"
 import { scanNativeCheckInPageSources } from "~/services/checkin/discovery/nativePageScan"
+import type {
+  TriggerCheckinPageActionMessage,
+  TriggerCheckinPageActionResponse,
+  TriggerCheckinPageActionResult,
+} from "~/services/checkin/pageActionMessage"
 import { type TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   type TempWindowCheckinPageAction,
+  type TempWindowCheckinPageActionReason,
   type TempWindowPageAccountIdentity,
 } from "~/types/tempWindowFetch"
 import {
+  CHECKIN_PAGE_ACTION_STATUSES,
+  PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
-  type CheckinPageActionTriggerResult,
+  type CheckinPageActionTriggerStatus,
+  type PageVerificationProvider,
 } from "~/types/turnstile"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 import { getErrorMessage } from "~/utils/core/error"
@@ -25,6 +34,7 @@ import { t } from "~/utils/i18n/core"
 import {
   type AuthorizeTempContextAtAcquire,
   type TaskParams,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { logger, logTempWindow, normalizeOrigin } from "./diagnostics"
 import {
@@ -95,6 +105,22 @@ async function resolveTempPageAccountIdentity(params: {
   }
 }
 
+/** Translate the content action status to the temporary page task's reason. */
+function resolvePageActionReason(
+  status: CheckinPageActionTriggerStatus,
+): TempWindowCheckinPageActionReason {
+  switch (status) {
+    case CHECKIN_PAGE_ACTION_STATUSES.Clicked:
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
+    case CHECKIN_PAGE_ACTION_STATUSES.TargetNotFound:
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TargetNotFound
+    case CHECKIN_PAGE_ACTION_STATUSES.Throttled:
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Throttled
+    default:
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed
+  }
+}
+
 /**
  * Opens a temporary page context and triggers the native check-in page action after identity verification.
  */
@@ -103,6 +129,7 @@ export async function executeTempWindowCheckinPageAction(
   suppressMinimize: boolean,
   sendResponse: (response?: TempWindowCheckinPageAction) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   const { originUrl, pageUrl, requestId, siteType, expectedUserId, trigger } =
     request
@@ -114,7 +141,7 @@ export async function executeTempWindowCheckinPageAction(
   ) {
     sendResponse({
       success: false,
-      reason: "invalid_request",
+      reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.InvalidRequest,
       error: t("messages:background.invalidFetchRequest"),
     })
     return
@@ -122,6 +149,7 @@ export async function executeTempWindowCheckinPageAction(
 
   const tempRequestId =
     requestId || safeRandomUUID(`temp-checkin-page-action-${pageUrl}`)
+  let awaitingClickReply = false
 
   logTempWindow("tempWindowCheckinPageActionStart", {
     requestId: tempRequestId,
@@ -155,7 +183,7 @@ export async function executeTempWindowCheckinPageAction(
     if (!identity || !normalizedExpectedUserId) {
       sendResponse({
         success: false,
-        reason: "identity_missing",
+        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
         identity,
       })
       return
@@ -173,6 +201,9 @@ export async function executeTempWindowCheckinPageAction(
 
     let resolvedPageUrl = pageUrl
     let discoveryNavigated = false
+    const pageTrigger = trigger ?? {
+      kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+    }
     if (
       request.discoverCheckInPage &&
       trigger?.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None
@@ -190,9 +221,7 @@ export async function executeTempWindowCheckinPageAction(
         inspect: () =>
           sendTabMessageWithRetry<NativeCheckInPageProbe>(tabId, {
             action: RuntimeActionIds.ContentInspectCheckinPage,
-            trigger: trigger ?? {
-              kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
-            },
+            trigger: pageTrigger,
           }),
         scan: () =>
           scanNativeCheckInPageSources({
@@ -233,41 +262,102 @@ export async function executeTempWindowCheckinPageAction(
       }
     }
 
-    const triggerResponse = await sendTabMessageWithRetry(tabId, {
+    let preparedVerificationProviders:
+      readonly PageVerificationProvider[] | undefined
+    if (request.waitForVerificationBeforeClick) {
+      const preparation = await sendTabMessageWithRetry<
+        TriggerCheckinPageActionResponse | undefined
+      >(tabId, {
+        action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+        requestId: tempRequestId,
+        trigger,
+        prepareOnly: true,
+        waitForVerificationBeforeClick: true,
+      } satisfies TriggerCheckinPageActionMessage)
+      if (
+        !preparation?.success ||
+        !("preparedVerificationProviders" in preparation) ||
+        !Array.isArray(preparation.preparedVerificationProviders)
+      ) {
+        sendResponse({
+          success: false,
+          reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
+          ...(preparation?.success &&
+          "verification" in preparation &&
+          preparation.verification?.status ===
+            PAGE_VERIFICATION_STATUSES.Required
+            ? { trigger: preparation }
+            : {}),
+          error:
+            preparation && "error" in preparation
+              ? preparation.error
+              : undefined,
+          pageUrl: resolvedPageUrl,
+        })
+        return
+      }
+      preparedVerificationProviders = preparation.preparedVerificationProviders
+    }
+
+    const blockReason = await localHooks?.beforeNativePageAction?.()
+    if (blockReason) {
+      sendResponse({
+        success: false,
+        reason: blockReason,
+      })
+      return
+    }
+    awaitingClickReply = true
+    const triggerResult = await sendTabMessageWithRetry<
+      TriggerCheckinPageActionResult | undefined
+    >(tabId, {
       action: RuntimeActionIds.ContentTriggerCheckinPageAction,
       requestId: tempRequestId,
-      trigger: trigger ?? { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
-    })
+      trigger: pageTrigger,
+      // The inline wait can outlive the page's signed-in identity. Its final
+      // check runs in the same content task as the click, after target waiting.
+      ...(request.waitForVerificationBeforeClick
+        ? {
+            expectedUserId: normalizedExpectedUserId,
+            siteType,
+            url: resolvedPageUrl,
+            preparedVerificationProviders,
+          }
+        : {}),
+    } satisfies TriggerCheckinPageActionMessage)
+    awaitingClickReply = false
 
-    if (!triggerResponse || triggerResponse.success !== true) {
+    if (!triggerResult || triggerResult.success !== true) {
+      if (
+        triggerResult?.reason ===
+          TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch ||
+        triggerResult?.reason ===
+          TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
+      ) {
+        sendResponse({
+          success: false,
+          reason: triggerResult.reason,
+          identity: triggerResult.identity,
+          expectedUserId: normalizedExpectedUserId,
+          pageUrl: resolvedPageUrl,
+        })
+        return
+      }
       sendResponse({
         success: false,
         reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
         identity,
-        error: triggerResponse?.error ?? TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR,
+        error: triggerResult?.error ?? TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR,
+        ...(!triggerResult ? { clickUnconfirmed: true } : {}),
         ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),
       })
       return
     }
 
-    const triggerResult = triggerResponse as CheckinPageActionTriggerResult & {
-      success: true
-    }
-    const reason =
-      triggerResult.status === TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
-        ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
-        : triggerResult.status ===
-            TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TargetNotFound
-          ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TargetNotFound
-          : triggerResult.status ===
-              TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Throttled
-            ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Throttled
-            : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed
-
     sendResponse({
       success: triggerResult.clicked,
       ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),
-      reason,
+      reason: resolvePageActionReason(triggerResult.status),
       identity,
       trigger: {
         status: triggerResult.status,
@@ -297,6 +387,7 @@ export async function executeTempWindowCheckinPageAction(
       reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
       error: failure.error,
       code: failure.code,
+      ...(awaitingClickReply ? { clickUnconfirmed: true } : {}),
     })
   } finally {
     await tempWindowBackgroundRuntime.release(tempRequestId)

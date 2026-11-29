@@ -191,6 +191,7 @@ for (const mode of [
         return send('/api/user/login',{method:'POST',headers:{'Content-Type':'application/json','X-Fixture-Native-Submit':'1'},body:JSON.stringify(body)}).then(r=>r.json());
       }
       function showForm(){document.querySelector('main').innerHTML='<form><label>用户名<input name="username" autocomplete="username"></label><label>密码<input type="password" autocomplete="current-password"></label>'+(['turnstile','password-choice','legacy-agreement','modern-agreement'].includes(mode)?'<div class="cf-turnstile"><iframe title="Verification" srcdoc="Complete verification"></iframe><button type="button" id="verify">完成人机验证</button></div>':'')+(mode==='legacy-agreement'?'<label><input id="terms" type="checkbox">我已阅读并同意<a href="/user-agreement">用户协议</a></label>':mode==='modern-agreement'?'<button id="legal-consent" type="button" role="checkbox" aria-checked="false">同意用户协议</button>':'')+(mode.endsWith('-agreement')?'<label><input id="marketing" type="checkbox">接收促销邮件</label>':'')+'<button type="submit">登录</button></form>';
+        if(mode==='turnstile')document.querySelector('main').insertAdjacentHTML('afterend','<form aria-label="Independent support form"><div class="h-captcha"><textarea name="h-captcha-response"></textarea></div></form>');
         const consent=document.querySelector('#terms, #legal-consent');
         if(consent){
           const submit=document.querySelector('[type=submit]');if(mode==='legacy-agreement')submit.disabled=true;

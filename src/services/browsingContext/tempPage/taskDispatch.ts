@@ -30,6 +30,7 @@ import { executeTempWindowCheckinPageAction } from "./checkinTask"
 import {
   type AuthorizeTempContextAtAcquire,
   type ReportAuthorizedTempContextOutcome,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { reportAuthorizedTempContextOutcome } from "./failures"
 import {
@@ -125,6 +126,7 @@ export async function executeAuthorizedTempContextTask(
   authorizeAtAcquire: AuthorizeTempContextAtAcquire,
   sendResponse: (response?: any) => void,
   reportOutcome?: ReportAuthorizedTempContextOutcome,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   authorizeAtAcquire.reportOutcome = reportOutcome
   const presentation = resolveAuthorizedTaskPresentation(
@@ -232,6 +234,7 @@ export async function executeAuthorizedTempContextTask(
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,
+          localHooks,
         )
         return
       case TEMP_CONTEXT_TASK_KINDS.CredentialPageInspect:

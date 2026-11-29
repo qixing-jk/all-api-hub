@@ -68,8 +68,10 @@ export interface AutoCheckinProviderContext {
   mutationLifecycle?: AutoCheckinMutationLifecycle
   /** Fresh status read by the Module in this execution cycle. */
   statusProof?: KnownCheckInMethodStatus
-  /** Rechecks current selection and automatic intent before a recovered POST. */
-  beforeRecoveredMutation?: () => Promise<boolean>
+  /** Rechecks mutation intent and can pass the admitted account to the caller. */
+  beforeRecoveredMutation?: (
+    onAdmitted?: (currentAccount: SiteAccount) => void,
+  ) => Promise<boolean>
 }
 
 export type AutoCheckinProviderReadiness =

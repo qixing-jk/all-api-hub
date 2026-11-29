@@ -687,6 +687,7 @@ function isRequestyManagementKeyActionParams(
 /** Checks the fields read by the native page-action handler. */
 function isNativePageActionParams(value: Record<string, unknown>): boolean {
   return (
+    isOptionalBoolean(value.waitForVerificationBeforeClick) &&
     isHttpUrl(value.originUrl) &&
     isHttpUrl(value.pageUrl) &&
     isOptionalBoolean(value.discoverCheckInPage) &&

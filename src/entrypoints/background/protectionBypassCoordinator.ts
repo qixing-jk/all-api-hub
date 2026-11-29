@@ -3,7 +3,10 @@ import {
   API_ERROR_CODES,
   type ApiErrorCode,
 } from "~/services/apiTransport/errors"
-import { type AuthorizeTempContextAtAcquire } from "~/services/browsingContext/tempPage/contracts"
+import {
+  type AuthorizeTempContextAtAcquire,
+  type TempContextTaskLocalHooks,
+} from "~/services/browsingContext/tempPage/contracts"
 import { executeAuthorizedTempContextTask } from "~/services/browsingContext/tempPage/taskDispatch"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -60,6 +63,7 @@ type ExecuteAuthorizedTask = (
   authorizeAtAcquire: AuthorizeTempContextAtAcquire,
   sendResponse: (response?: any) => void,
   reportOutcome: (outcome: AuthorizedTempContextOutcome) => void,
+  localHooks?: TempContextTaskLocalHooks,
 ) => Promise<void>
 
 const executeCoordinatorAuthorizedTask: ExecuteAuthorizedTask =
@@ -100,8 +104,7 @@ async function readCurrentPolicy(): Promise<ProtectionBypassPolicyState> {
     return {
       ...(DEFAULT_PREFERENCES.tempWindowFallback as TempWindowFallbackPreferences),
       ...(preferences.tempWindowFallback as
-        | TempWindowFallbackPreferences
-        | undefined),
+        TempWindowFallbackPreferences | undefined),
     }
   })
 }
@@ -185,6 +188,7 @@ export function createProtectionBypassCoordinator({
     /** Validates and executes one protected task through acquire-time policy. */
     async execute<TTask extends TempContextTask>(
       request: ProtectionBypassExecuteRequest<TTask>,
+      localHooks?: TempContextTaskLocalHooks,
     ): Promise<TempContextTaskResult<TTask>> {
       const task = isTempContextTask(request.task) ? request.task : undefined
       if (!task) {
@@ -264,8 +268,7 @@ export function createProtectionBypassCoordinator({
       }
 
       let finalDecision:
-        | ReturnType<typeof evaluateProtectionBypassPolicy>
-        | undefined
+        ReturnType<typeof evaluateProtectionBypassPolicy> | undefined
       let hasRecordedDecision = false
       let historyContext: AuthorizedTempContextOutcome | undefined
 
@@ -367,6 +370,7 @@ export function createProtectionBypassCoordinator({
               authorizeAtAcquire,
               sendResponse,
               reportOutcome,
+              localHooks,
             ).then(() => {
               if (!responded) {
                 reject(

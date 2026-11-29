@@ -63,6 +63,39 @@ vi.mock("~/entrypoints/background/protectionBypassCoordinator", () => ({
 }))
 
 describe("tempWindowFetch helpers (background context)", () => {
+  it.each(["background", "html"])(
+    "keeps native admission guards local in %s",
+    async (entrypoint) => {
+      vi.stubEnv("ENTRYPOINT", entrypoint)
+      const localHooks = {
+        beforeNativePageAction: async () => "account_unavailable" as const,
+      }
+      const task = tempWindowTriggerCheckinPageAction(
+        {
+          protectionBypassExecution: testExecution,
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          siteType: "sub2api",
+          expectedUserId: "42",
+        },
+        localHooks,
+      )
+      if (entrypoint === "html") {
+        await expect(task).rejects.toThrow(
+          "Native mutation guards require background execution",
+        )
+        expect(sendRuntimeMessageMock).not.toHaveBeenCalled()
+      } else {
+        await task
+        const [envelope, hooks] = executeProtectionBypassTaskMock.mock.calls[0]!
+        expect(hooks).toBe(localHooks)
+        expect(envelope.task.params).not.toHaveProperty(
+          "beforeNativePageAction",
+        )
+      }
+    },
+  )
+
   afterEach(() => vi.unstubAllEnvs())
   beforeEach(() => {
     vi.clearAllMocks()
