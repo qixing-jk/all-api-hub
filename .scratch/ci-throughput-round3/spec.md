@@ -1,0 +1,142 @@
+# CI throughput, third round
+
+Baseline: `03024ff200db2bc35271bdf92379753f77d0a8a6` (main, 2026-11-29).
+Branch: `perf/ci-throughput-round3`.
+Implementation: `aebfba4093eda44acaef80b975ffd89da3e4c868`.
+
+Recommendation: ready for review within the locally verified scope. All three
+workers have completed. Retain two narrow test optimizations; reject the
+workflow tuning experiment. New hosted CI and aggregate speedup remain unproven.
+
+Continue the measured CI optimization after PR #1976 using three Orca workers.
+The existing acceptance boundaries are the actual CI/runner CLI, public browser
+fixtures, and original affected tests. Preserve coverage, assertions, isolation,
+timeouts, retries, and complete test inventories. Current base was fetched and
+is fully contained before work. Unrelated favicon and status-UI scratch remains.
+
+Prior decisions and rejected experiments live in
+`../e2e-throughput-round2/spec.md`, `../pr-ci-performance/spec.md`, and
+`../ci-runner-performance/spec.md`. The baseline main Test, E2E and Quality runs
+all completed successfully on attempt 1. Their timings are recorded below;
+they establish baseline observations, not candidate acceptance.
+
+## Work and acceptance
+
+| Surface | Result | Evidence |
+| --- | --- | --- |
+| Workflow critical path, setup and reports | No configuration retained; 135 workflow and 49 CLI guards pass | Actual Actions steps, six real-blob merge replays and rejected alternatives in workflow report |
+| Browser test searches | Same original 24 accounts, 72 layout checks and 280 assertion contracts; four alternating pairs pass | E2E report and original/candidate traces |
+| OAuth cancellation deadline | All 128 original cases and 258 matchers retained; three alternating pairs pass | Unit report and matcher/case audit |
+| Integrated review and local commit | Reviewed both diffs; compile and all normal commit-hook checks pass | Implementation commit above; focused worker evidence reused |
+
+Behavior changes use failing-first tests at the established boundaries. Pure
+test refactors retain the original assertions and are measured before and after.
+No dependency replacement, broad product change, dropped tests, weakened gate,
+or claimed aggregate speedup without corresponding evidence. Workers leave Git
+index/commits to the coordinator. No new push, PR or remote workflow dispatch is
+part of this initial local implementation round.
+
+Generated worker briefs, receipts and evidence remain in ignored `artifacts/`
+through review. Retain only useful decisions and validation gaps in Git. The
+sections below consolidate acceptance and remaining questions.
+
+## Unit worker acceptance
+
+Coordinator review accepts the eight-line test-only change in
+`tests/services/browserOAuth/browserOAuth.test.ts`. Its stalled-content
+cancellation case advances the existing three-second cleanup deadline with the
+existing fake-clock mechanism, checks that the window stays open at 2,999ms,
+and retains cancellation, one-close and no-late-navigation assertions. It also
+requires zero pending timers; existing teardown restores real timers.
+
+Three locked, alternating before/after pairs pass all 128 original cases. CLI
+median falls from 6.026s to 3.077s; the changed case falls from 3.052s to 0.052s.
+The AST audit preserves all 258 original matcher expressions and adds two.
+ESLint and scoped diff checks pass. Coordinator inspected the actual diff,
+production cleanup deadline, teardown and audit; no validation gap requires
+repeating the same focused suite before the normal commit hook.
+
+This measures a local file only. Full-suite coverage, hosted CI and aggregate
+CI speedup are not established. A KiloCode helper experiment preserved its
+58 cases but had inconsistent timing, so it was restored byte-exactly.
+The detailed report and raw inputs remain local for review at
+[artifacts/unit/report.md](artifacts/unit/report.md).
+
+## E2E worker acceptance
+
+Coordinator review accepts the test-order change in
+`e2e/balanceOfficialComparison.spec.ts`. Grouping the existing desktop/mobile
+geometry checks by account halves repeated searches from 96 to 48. All 24
+accounts still receive the original monetary/detail assertions and all 72
+geometry checks at 1440/390/320px; the capture loop is unchanged. Source review
+confirms unchanged geometry expressions, thresholds, retries and timeout.
+
+Four locked alternating pairs pass the identical original Chromium case and
+build dependency without retries or cleanup warnings. CLI median falls from
+30.408s to 22.522s; case median falls from 26.991s to 19.270s. The original and
+candidate diagnostic trace runs also pass. Trace audit retains all 280 original
+assertion contracts and records 24 added visibility assertions. ESLint,
+Prettier and scoped diff checks pass. This reuses a validated build whose input
+hash matches current product inputs; it is not a new product build.
+
+The first candidate trace was slower overall, and two measurement samples
+observed unrelated test/build process overlap. Those results remain retained.
+A fourth pair with no matching process at either sampled start reproduces the
+gain (30.109s to 22.407s). These observations establish focused local benefit,
+not aggregate hosted CI savings. No new Firefox/Safari/Chrome114 validation is
+needed for this Chromium-only test-order change. Detailed evidence remains in
+[artifacts/e2e/report.md](artifacts/e2e/report.md).
+
+## Workflow investigation and rejected candidate
+
+Completed baseline main runs:
+
+| Workflow | Wall seconds | Summed executed-job seconds |
+| --- | ---: | ---: |
+| [Test](https://github.com/qixing-jk/all-api-hub/actions/runs/46261422028) | 552 | 2344 |
+| [E2E](https://github.com/qixing-jk/all-api-hub/actions/runs/46261421986) | 724 | 4737 |
+| [Quality](https://github.com/qixing-jk/all-api-hub/actions/runs/46261422000) | 120 | 117 |
+
+E2E dominates this sample: default shard 3/6 test steps take 556/570s, compared
+with at most 34s queue and 16s final duration publication. Test's report merge
+job takes 103s, including 29s setup, 5s completeness/duration extraction and 34s
+official Vitest merge. Existing caches, frozen profiles, expected-file checks,
+coverage/JUnit uploads and failure semantics remain intact. Current-main logs
+retain existing warnings; successful workflow status is not a warning-free or
+complete test-identity audit.
+
+The workflow worker replayed the same six real blobs (323,971,982 bytes) through
+six official Vitest merges using a locked alternating sequence. Increasing
+Node's semi-space only for merging changed the CLI median from 29.916s to
+29.746s (0.57%), with overlapping warm ranges. All complete coverage, LCOV and
+timestamp-normalized JUnit hashes match, but the benefit is too small and
+inconsistent to retain a setting. No workflow or CI-script change is kept.
+The 135 workflow checks and 49 report/browser CLI guards pass.
+
+Further workflow tuning first needs a CPU profile attributing the official
+merge's cost using the retained six blobs. Any candidate must preserve report
+hashes, failure exits and thresholds, beat matched warm medians, then receive
+Ubuntu validation. Removing frozen-profile correctness, dropping reports,
+adding shards or changing dependency caching lacks evidence of net benefit.
+These rejected alternatives and the reproducible profiling input are retained
+in [artifacts/workflow/report.md](artifacts/workflow/report.md).
+
+## Completion and evidence limits
+
+The final code consists of the two test-only changes, committed with normal
+hooks. `pnpm compile` passes. Pre-commit formats/lints both changed files and
+reruns the affected OAuth test file; all applicable gates and commitlint pass.
+No product, fixture, browser permission, dependency or workflow behavior changes.
+There is no new rendered UI, so screenshots are not an acceptance requirement.
+Existing focused repeated runs cover both independent changed surfaces; no
+additional full-suite execution is claimed. No push, PR or new Actions dispatch
+was performed. Whole hosted CI improvement requires a future current-head run
+and matched baseline comparison.
+
+Preserve this spec and the scoped artifact ignore rule in Git. Keep worker
+briefs/receipts, original/candidate snapshots, logs, traces, downloaded blobs
+and merge outputs local under `artifacts/` through review. This records both
+useful evidence and rejected experiments; no task-owned file is deleted.
+Unrelated scratch and the original empty Git index are preserved. The work
+adds no durable agent rule: bounded clock control and grouping repeated fixture
+searches are already documented, and regression assertions belong in tests.
