@@ -54,7 +54,7 @@ export function handleTriggerCheckinPageAction(
         await waitForCheckinPageActionTarget(
           request.trigger,
           request.waitForVerificationBeforeClick
-            ? CHECKIN_ACTION_TARGET_READINESS.Visible
+            ? CHECKIN_ACTION_TARGET_READINESS.Verification
             : CHECKIN_ACTION_TARGET_READINESS.Actionable,
         )
       }
@@ -73,7 +73,7 @@ export function handleTriggerCheckinPageAction(
           request.trigger ?? {
             kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
           },
-          CHECKIN_ACTION_TARGET_READINESS.Visible,
+          CHECKIN_ACTION_TARGET_READINESS.Verification,
         )
         return (
           target?.closest("form, section, main, dialog, [role=dialog]") ??

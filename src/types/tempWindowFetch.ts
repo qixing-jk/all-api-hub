@@ -195,6 +195,8 @@ export interface TempWindowCheckinPageAction {
   pageUrl?: string
   success: boolean
   reason: TempWindowCheckinPageActionReason
+  /** The final action was sent, but its reply did not establish whether it clicked. */
+  clickUnconfirmed?: true
   identity?: TempWindowPageAccountIdentity | null
   expectedUserId?: string
   trigger?: CheckinPageActionTriggerResult

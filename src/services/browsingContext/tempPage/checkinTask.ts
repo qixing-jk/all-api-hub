@@ -149,6 +149,7 @@ export async function executeTempWindowCheckinPageAction(
 
   const tempRequestId =
     requestId || safeRandomUUID(`temp-checkin-page-action-${pageUrl}`)
+  let awaitingClickReply = false
 
   logTempWindow("tempWindowCheckinPageActionStart", {
     requestId: tempRequestId,
@@ -306,6 +307,7 @@ export async function executeTempWindowCheckinPageAction(
       })
       return
     }
+    awaitingClickReply = true
     const triggerResult = await sendTabMessageWithRetry<
       TriggerCheckinPageActionResult | undefined
     >(tabId, {
@@ -323,6 +325,7 @@ export async function executeTempWindowCheckinPageAction(
           }
         : {}),
     } satisfies TriggerCheckinPageActionMessage)
+    awaitingClickReply = false
 
     if (!triggerResult || triggerResult.success !== true) {
       if (
@@ -345,6 +348,7 @@ export async function executeTempWindowCheckinPageAction(
         reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
         identity,
         error: triggerResult?.error ?? TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR,
+        ...(!triggerResult ? { clickUnconfirmed: true } : {}),
         ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),
       })
       return
@@ -383,6 +387,7 @@ export async function executeTempWindowCheckinPageAction(
       reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
       error: failure.error,
       code: failure.code,
+      ...(awaitingClickReply ? { clickUnconfirmed: true } : {}),
     })
   } finally {
     await tempWindowBackgroundRuntime.release(tempRequestId)

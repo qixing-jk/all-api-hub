@@ -12,6 +12,7 @@ import {
 } from "~/entrypoints/content/messageHandlers/handlers/checkinPage"
 import { showTurnstileManualAssistToast } from "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts"
 import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
+import * as pageVerification from "~/services/checkin/pageVerification"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import {
   onRuntimeMessage,
@@ -32,6 +33,203 @@ vi.mock(
 )
 
 describe("native check-in verification", () => {
+  it("withholds preparation when a new challenge appears as the wait ends", async () => {
+    document.body.innerHTML = "<section><button>Check in</button></section>"
+    const claim = vi.fn()
+    document.querySelector("button")!.addEventListener("click", claim)
+    const wait = vi
+      .spyOn(pageVerification, "waitForPageVerification")
+      .mockImplementationOnce(async () => {
+        document
+          .querySelector("section")!
+          .insertAdjacentHTML(
+            "beforeend",
+            '<div><input type="hidden" name="cf-turnstile-response"></div>',
+          )
+        return { status: "not_present" }
+      })
+
+    try {
+      const response = await new Promise((resolve) =>
+        handleTriggerCheckinPageAction(
+          { waitForVerificationBeforeClick: true, prepareOnly: true },
+          resolve,
+        ),
+      )
+
+      expect(response).toMatchObject({
+        success: true,
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+      })
+      expect(claim).not.toHaveBeenCalled()
+    } finally {
+      wait.mockRestore()
+    }
+  })
+
+  it("keeps waiting for a blocking challenge when the claim section is replaced", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><div class="cf-turnstile"><input name="cf-turnstile-response"></div></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      { waitForVerificationBeforeClick: true, prepareOnly: true },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+
+    document.querySelector("section")!.remove()
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<dialog open aria-modal="true"><div><input type="hidden" name="cf-turnstile-response"></div></dialog>',
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+
+    document.body.insertAdjacentHTML(
+      "afterbegin",
+      "<section><button>Check in</button></section>",
+    )
+    document.querySelector<HTMLInputElement>("dialog input")!.value =
+      "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledExactlyOnceWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: ["turnstile"],
+    })
+  })
+
+  it("attributes a completed reCAPTCHA response without counting an invisible badge", async () => {
+    document.body.innerHTML =
+      '<form><button type="button">Check in</button><div class="g-recaptcha"></div><textarea name="g-recaptcha-response">completed</textarea><div class="grecaptcha-badge"><iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe></div></form>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      { waitForVerificationBeforeClick: true, prepareOnly: true },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledExactlyOnceWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: ["recaptcha"],
+    })
+  })
+
+  it("waits for a captcha panel that is itself a blocking modal", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button></section><dialog open aria-modal="true" class="captcha-panel"><canvas></canvas><input type="range"></dialog>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      { waitForVerificationBeforeClick: true, prepareOnly: true },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(response).not.toHaveBeenCalled()
+
+    document.querySelector("dialog")!.removeAttribute("open")
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledExactlyOnceWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: [],
+    })
+  })
+
+  it("follows replacement puzzle surfaces and finishes when the remaining panel is empty", async () => {
+    document.querySelector("button")!.addEventListener("click", () => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div class="captcha-panel"><canvas></canvas><input type="range"></div>',
+      )
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      { requestId: "puzzle-panel", trigger: { kind: "checkinButton" } },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    const panel = document.querySelector(".captcha-panel")!
+    panel.querySelector("canvas")!.replaceWith(document.createElement("canvas"))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+
+    panel.replaceChildren()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: true,
+        verification: { status: "completed", provider: "interactive" },
+      }),
+    )
+  })
+
+  it("follows a different provider that mounts in the same verification dialog", async () => {
+    document.querySelector("button")!.addEventListener("click", () => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<dialog open id="claim-verification"><input type="hidden" name="cf-turnstile-response"></dialog>',
+      )
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "sequential-dialog-providers",
+        trigger: { kind: "checkinButton" },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    const dialog = document.querySelector("#claim-verification")!
+    const hcaptcha =
+      '<div class="h-captcha"><textarea name="h-captcha-response"></textarea></div>'
+    dialog.insertAdjacentHTML("beforeend", hcaptcha)
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<dialog open>${hcaptcha}</dialog>`,
+    )
+    dialog.querySelector<HTMLInputElement>("input")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).not.toHaveBeenCalled()
+
+    dialog.querySelector("textarea")!.value = "completed"
+    await vi.advanceTimersByTimeAsync(250)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: true,
+        verification: { status: "completed", provider: "hcaptcha" },
+      }),
+    )
+  })
+
+  it("checks the verification scope of the enabled selector match before clicking", async () => {
+    document.body.innerHTML =
+      '<section><button class="claim" disabled>Check in</button></section><form><button type="button" class="claim">Check in</button><div><input type="hidden" name="cf-turnstile-response"></div></form>'
+    const claim = vi.fn()
+    document.querySelector("form button")!.addEventListener("click", claim)
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "unique-actionable-claim",
+        trigger: { kind: "clickSelector", selector: ".claim" },
+        preparedVerificationProviders: [],
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+      }),
+    )
+    expect(claim).not.toHaveBeenCalled()
+  })
+
   it.each(["altcha", "turnstile"])(
     "keeps the owned %s widget pending after it moves into a dialog",
     async (provider) => {

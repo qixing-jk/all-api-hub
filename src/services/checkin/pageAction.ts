@@ -273,24 +273,26 @@ function isActionable(target: HTMLElement): boolean {
 }
 
 export const CHECKIN_ACTION_TARGET_READINESS = {
-  Visible: "visible",
+  Verification: "verification",
   Actionable: "actionable",
 } as const
 
 type ActionTargetReadiness =
   (typeof CHECKIN_ACTION_TARGET_READINESS)[keyof typeof CHECKIN_ACTION_TARGET_READINESS]
 
-/** Preparation can locate a visible target that verification has yet to enable. */
+/** Prefer the target a click would use. Verification can also wait beside a lone disabled target. */
 export function resolveCheckinPageActionTarget(
   trigger: TurnstilePreTrigger,
   readiness: ActionTargetReadiness = CHECKIN_ACTION_TARGET_READINESS.Actionable,
 ): HTMLElement | null {
-  const targets = resolveCheckinPageActionTargets(trigger).filter(
-    readiness === CHECKIN_ACTION_TARGET_READINESS.Visible
-      ? isCheckInElementShown
-      : isActionable,
-  )
-  return targets.length === 1 ? targets[0]! : null
+  const visible = resolveCheckinPageActionTargets(trigger)
+  const actionable = visible.filter(isActionable)
+  if (actionable.length === 1) return actionable[0]!
+  return readiness === CHECKIN_ACTION_TARGET_READINESS.Verification &&
+    actionable.length === 0 &&
+    visible.length === 1
+    ? visible[0]!
+    : null
 }
 
 /** Read the current action and alternative page links without consuming a click. */

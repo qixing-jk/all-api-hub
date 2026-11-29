@@ -28,7 +28,10 @@ import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
-import { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
+import {
+  TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
+  type TempWindowCheckinPageAction,
+} from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -131,7 +134,7 @@ export async function clickNativeCheckInPageAction<
     )
       return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled
   }
-  let action
+  let action: TempWindowCheckinPageAction | undefined
   try {
     const params = {
       originUrl: account.site_url,
@@ -169,17 +172,22 @@ export async function clickNativeCheckInPageAction<
         : await tempWindowTriggerCheckinPageAction(params)
   } catch {
     // A lost action response is not permission to click again.
-    return {
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey: messages.nativePageStatusUnconfirmed,
-      messageParams: { checkInUrl },
-    }
   }
-  if (action.pageUrl) checkInUrl = action.pageUrl
+  if (action?.pageUrl) checkInUrl = action.pageUrl
+  const unconfirmed = {
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    messageKey: messages.nativePageStatusUnconfirmed,
+    messageParams: { checkInUrl },
+  } as const
+  if (!action && !protocol.readAwards) return unconfirmed
+  const readbackOnly =
+    !action || (!!action.clickUnconfirmed && !!protocol.readAwards)
   if (
-    !action.success ||
-    action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
+    action &&
+    !readbackOnly &&
+    (!action.success ||
+      action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked)
   )
     return resolveNativePageFailureResult({ action, checkInUrl })
   const request = bindApiTransportRequest(
@@ -214,9 +222,18 @@ export async function clickNativeCheckInPageAction<
       // A failed read does not establish whether the page completed its claim.
       observation = undefined
     }
-    if (Date.now() >= deadline) break
+    // Without a click reply, read once to recover an authoritative award.
+    if (readbackOnly || Date.now() >= deadline) break
     await new Promise((resolve) => setTimeout(resolve, STATUS_READBACK_POLL_MS))
   } while (Date.now() <= deadline)
+  if (readbackOnly)
+    return observation
+      ? withCheckInConfirmation(
+          account,
+          unconfirmed,
+          nativePageConfirmation(observation),
+        )
+      : unconfirmed
   return withCheckInConfirmation(
     account,
     {

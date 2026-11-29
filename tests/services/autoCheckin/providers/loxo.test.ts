@@ -302,10 +302,13 @@ describe("Loxo check-in", () => {
       checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
     }
     respond({ ...status, captcha_required: true })
-    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValue({
-      success: true,
-      reason: "clicked",
-    })
+    const admissionCheck = vi.fn()
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementation(
+      async (_params, hooks) => {
+        admissionCheck(await hooks?.beforeNativePageAction?.())
+        return { success: true, reason: "clicked" }
+      },
+    )
     respond({ ...status, checked_in_today: true, today_reward: 0.0938 })
     const outcome = await executeSelectedCheckIn({
       account: assistedAccount,
@@ -338,11 +341,95 @@ describe("Loxo check-in", () => {
       }),
       expect.objectContaining({ beforeNativePageAction: expect.any(Function) }),
     )
+    expect(admissionCheck).toHaveBeenCalledExactlyOnceWith(undefined)
     expect(
       vi
         .mocked(fetchApiResponse)
         .mock.calls.map((call) => call[1].options?.method),
     ).toEqual(["GET", "GET"])
+  })
+
+  it.each([
+    { todayReward: 0, loss: "rejected request" },
+    { todayReward: 0.0938, loss: "missing content reply" },
+  ])(
+    "retains the $todayReward USD award after a $loss",
+    async ({ todayReward, loss }) => {
+      const assistedAccount = {
+        ...account,
+        checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+      }
+      respond({ ...status, captcha_required: true })
+      if (loss === "rejected request")
+        vi.mocked(tempWindowTriggerCheckinPageAction).mockRejectedValueOnce(
+          new Error("Native action reply was lost"),
+        )
+      else
+        vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+          success: false,
+          reason: "trigger_failed",
+          clickUnconfirmed: true,
+        })
+      respond({ ...status, checked_in_today: true, today_reward: todayReward })
+
+      const outcome = await executeSelectedCheckIn({
+        account: assistedAccount,
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
+
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: {
+          status: "success",
+          awards: [
+            {
+              amount: {
+                value: String(todayReward),
+                source: { operation: endpoint, inputs: ["today_reward"] },
+              },
+            },
+          ],
+        },
+      })
+      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+      expect(
+        vi
+          .mocked(fetchApiResponse)
+          .mock.calls.map(([, request]) => request.options?.method),
+      ).toEqual(["GET", "GET"])
+    },
+  )
+
+  it("keeps a lost native reply unconfirmed when readback is still unchecked", async () => {
+    const assistedAccount = {
+      ...account,
+      checkIn: { ...account.checkIn, continueWhenVerificationRequired: true },
+    }
+    respond({ ...status, captcha_required: true })
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+      success: false,
+      reason: "trigger_failed",
+      clickUnconfirmed: true,
+    })
+    respond({ ...status, captcha_required: true })
+
+    const outcome = await executeSelectedCheckIn({
+      account: assistedAccount,
+      globalAutomaticExecutionEnabled: true,
+      context,
+    })
+
+    expect(outcome).toMatchObject({
+      kind: "executed",
+      result: {
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey: "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
+      },
+    })
+    expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
+    expect(fetchApiResponse).toHaveBeenCalledTimes(2)
   })
 
   it.each([
