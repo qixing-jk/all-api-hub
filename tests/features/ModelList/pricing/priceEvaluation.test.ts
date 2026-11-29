@@ -35,6 +35,32 @@ function calculate(rawItems: ModelListItem[], groups?: string[]) {
 }
 
 describe("model list price evaluation", () => {
+  it("compares CNY prices using each catalog's reported conversion", () => {
+    const items = calculate([
+      buildModelListItemFixture("provider-rate", { a: 1 }),
+      buildModelListItemFixture("account-rate", { a: 1 }),
+    ])
+    for (const item of items)
+      item.calculatedPrice = {
+        kind: CALCULATED_PRICE_KINDS.TOKEN,
+        usdPerMillionTokens: { input: 5, output: 25 },
+      }
+    items[0]!.model.price_metadata = {
+      source: "provider-catalog",
+      precision: "exact",
+      usd_to_cny_rate: 6.7,
+    }
+    const result = rankModelListPrices({
+      ...options,
+      items: [items[1]!, items[0]!],
+      showRealPrice: true,
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      compareAcrossSources: true,
+    })
+    expect(result[0]!.source).toEqual(items[0]!.source)
+    expect(result[0]!.isLowestPrice).toBe(true)
+    expect(result[1]!.isLowestPrice).toBe(false)
+  })
   it("keeps raw model identifiers distinct from expanded group offers", () => {
     const base = buildModelListItemFixture("one", { a: 1, b: 3 })
     const raw = {

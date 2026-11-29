@@ -614,52 +614,55 @@ export default function AccountForm({
           />
         )}
 
-        {authType === AuthTypeEnum.Cookie && (
-          <AccountCookieField
-            siteType={siteType}
-            siteUrl={siteUrl}
-            userId={userId}
-            continuous={continuous}
-            usesBrowserCookieSession={sitePolicy.usesBrowserCookieSession}
-            supportsValidation={sitePolicy.supportsCookieValidation}
-            cookieAuthSessionCookie={cookieAuthSessionCookie}
-            onCookieAuthSessionCookieChange={onCookieAuthSessionCookieChange}
-            hasAccessToken={Boolean(accessToken.trim())}
-            isImportingCookies={isImportingCookies}
-            onImportCookieAuthSessionCookie={onImportCookieAuthSessionCookie}
-            permissionProps={{
-              cookieAuthPermissionsGranted,
-              isRequestingCookieAuthPermissions,
-              onRequestCookieAuthPermissions,
-            }}
-            showCookiePermissionWarning={showCookiePermissionWarning}
-            onOpenCookiePermissionSettings={onOpenCookiePermissionSettings}
-            supportsCookieRecovery={supportsCookieRecovery}
-            cookieRecoveryAction={cookieRecoveryAction}
-            recoveryPending={cookieRecovery?.pending}
-            verifiedCookie={cookieRecovery?.verifiedCookie}
-            recovery={
-              supportsCookieRecovery
-                ? {
-                    configured:
-                      loginConfigured &&
-                      supportsAccountCookieRecovery(
-                        loginTarget,
-                        draft.login?.methodId,
-                      ) &&
-                      Boolean(cookieRecovery),
-                    pending: cookieRecovery?.pending === true,
-                    disabled: cookieRecovery?.disabled,
-                    errorMessage: cookieRecovery?.errorMessage,
-                    onRecover: () => cookieRecovery?.onRecover(),
-                    onConfigure: handleConfigureLogin,
-                  }
-                : undefined
-            }
-            validationAttributes={fieldStatusProps(ACCOUNT_FORM_FIELDS.COOKIE)}
-            validationFeedback={fieldStatus(ACCOUNT_FORM_FIELDS.COOKIE)}
-          />
-        )}
+        {authType === AuthTypeEnum.Cookie &&
+          sitePolicy.allowCookieAuthSession && (
+            <AccountCookieField
+              siteType={siteType}
+              siteUrl={siteUrl}
+              userId={userId}
+              continuous={continuous}
+              usesBrowserCookieSession={sitePolicy.usesBrowserCookieSession}
+              supportsValidation={sitePolicy.supportsCookieValidation}
+              cookieAuthSessionCookie={cookieAuthSessionCookie}
+              onCookieAuthSessionCookieChange={onCookieAuthSessionCookieChange}
+              hasAccessToken={Boolean(accessToken.trim())}
+              isImportingCookies={isImportingCookies}
+              onImportCookieAuthSessionCookie={onImportCookieAuthSessionCookie}
+              permissionProps={{
+                cookieAuthPermissionsGranted,
+                isRequestingCookieAuthPermissions,
+                onRequestCookieAuthPermissions,
+              }}
+              showCookiePermissionWarning={showCookiePermissionWarning}
+              onOpenCookiePermissionSettings={onOpenCookiePermissionSettings}
+              supportsCookieRecovery={supportsCookieRecovery}
+              cookieRecoveryAction={cookieRecoveryAction}
+              recoveryPending={cookieRecovery?.pending}
+              verifiedCookie={cookieRecovery?.verifiedCookie}
+              recovery={
+                supportsCookieRecovery
+                  ? {
+                      configured:
+                        loginConfigured &&
+                        supportsAccountCookieRecovery(
+                          loginTarget,
+                          draft.login?.methodId,
+                        ) &&
+                        Boolean(cookieRecovery),
+                      pending: cookieRecovery?.pending === true,
+                      disabled: cookieRecovery?.disabled,
+                      errorMessage: cookieRecovery?.errorMessage,
+                      onRecover: () => cookieRecovery?.onRecover(),
+                      onConfigure: handleConfigureLogin,
+                    }
+                  : undefined
+              }
+              validationAttributes={fieldStatusProps(
+                ACCOUNT_FORM_FIELDS.COOKIE,
+              )}
+              validationFeedback={fieldStatus(ACCOUNT_FORM_FIELDS.COOKIE)}
+            />
+          )}
       </AccountFormSection>
 
       {!continuous && tagsAndNotes}

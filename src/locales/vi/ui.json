@@ -163,6 +163,14 @@
       "reorder": "Kéo để sắp xếp"
     }
   },
+  "requestHistory": {
+    "callerError": "Lỗi phía gọi",
+    "empty": "Chưa có yêu cầu gần đây",
+    "success": "Yêu cầu thành công",
+    "summary": "Yêu cầu gần đây (cũ nhất đến mới nhất). Tổng: {{total}}. Thành công: {{success}}. Lỗi phía gọi: {{caller}}. Lỗi nguồn cung cấp: {{failed}}. Không rõ: {{unknown}}.",
+    "unknown": "Kết quả chưa rõ",
+    "upstreamError": "Lỗi nhà cung cấp"
+  },
   "resourceEditor": {
     "configured": "Đã cấu hình",
     "items_other": "{{count}} mục",

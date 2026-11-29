@@ -57,6 +57,7 @@ export const SITE_TYPES = {
   NOVITA: "novita",
   NANOGPT: "nanogpt",
   TEAMO_ROUTER: "teamorouter",
+  REFABLE: "refable",
   UNKNOWN: "unknown",
 } as const
 
@@ -428,3 +429,21 @@ export const NANOGPT_INFERENCE_BASE_URL = `${NANOGPT_API_ORIGIN}/api/v1`
 export const PMPLAN_HOSTNAMES = ["plan.pmcat.top"] as const
 export const PMPLAN_DISPLAY_NAME = "PM-Plan"
 export const PMPLAN_WEB_ORIGIN = `https://${PMPLAN_HOSTNAMES[0]}`
+
+/**
+ * Refable (https://refable.ai) is a hosted closed-source gateway with its own
+ * Fastify/JWT console: `/api/auth/refresh` rotates a single-use refresh token
+ * that lives only in the HttpOnly `tg_refable_refresh` cookie, so the console
+ * origin owns every `/api/*` account route and the browser cookie jar must
+ * store each rotation. `api.refable.ai/v1` is inference-only (`sk-` keys fail
+ * console auth) and stays out of console detection. docs.refable.ai was not
+ * resolvable during investigation; no alternate console alias was observed in
+ * the console, its integrations page or `/api/public/config`.
+ * Verified 2026-10-28/29 on https://refable.ai.
+ */
+export const REFABLE_HOSTNAMES = ["refable.ai"] as const
+export const REFABLE_DISPLAY_NAME = "Refable AI"
+/** Console origin owning the refresh Cookie session and every `/api/*` account route. */
+export const REFABLE_WEB_ORIGIN = "https://refable.ai"
+/** OpenAI-compatible inference export target served from a separate origin. */
+export const REFABLE_API_BASE_URL = "https://api.refable.ai/v1"

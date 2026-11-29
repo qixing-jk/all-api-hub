@@ -34,6 +34,8 @@ export const STORAGE_LOCKS = {
   LOGIN_PROVIDER_EVIDENCE: "all-api-hub:login-provider-evidence",
   /** Serializes Sub2API token rotation and login recovery across contexts. */
   SUB2API_SESSION_AUTH: "all-api-hub:sub2api-session-auth",
+  /** Serializes rotation of the ambient Refable console cookie. */
+  REFABLE_SESSION_REFRESH: "all-api-hub:refable-session-refresh",
   /** Serializes account login recovery across extension contexts. */
   ACCOUNT_CREDENTIAL_RECOVERY: "all-api-hub:account-credential-recovery",
   AIMLAPI_ONBOARDING: "all-api-hub:aimlapi-onboarding",

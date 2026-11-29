@@ -140,6 +140,10 @@ import {
   PMAPI_HOSTNAMES,
   PMPLAN_DISPLAY_NAME,
   PMPLAN_HOSTNAMES,
+  REFABLE_API_BASE_URL,
+  REFABLE_DISPLAY_NAME,
+  REFABLE_HOSTNAMES,
+  REFABLE_WEB_ORIGIN,
   RELAYFOR_DISPLAY_NAME,
   RELAYFOR_HOSTNAMES,
   RELAYFOR_LOGIN_PATH,
@@ -275,6 +279,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.AIMLAPI,
   SITE_TYPES.NANOGPT,
   SITE_TYPES.TEAMO_ROUTER,
+  SITE_TYPES.REFABLE,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -2255,6 +2260,57 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         inferenceApiBaseUrls: {
           openAiCompatible: TEAMO_ROUTER_INFERENCE_BASE_URL,
         },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.REFABLE,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Refable,
+    onboarding: {
+      displayName: REFABLE_DISPLAY_NAME,
+      detection: { hostnames: REFABLE_HOSTNAMES },
+      routes: {
+        pricingPath: "/models",
+        loginPath: "/signin",
+        usagePath: "/user",
+        checkInPath: null,
+        adminCredentialsPath: "/user/keys",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: "/user/announcements",
+      },
+    },
+    productProfile: {
+      auth: {
+        // The single-use refresh token lives in the HttpOnly
+        // `tg_refable_refresh` cookie, so the console verifies the browser
+        // session. Refresh must update the ambient browser jar; a stored
+        // Cookie override would consume the token without retaining rotation.
+        usesBrowserCookieSession: true,
+        supportsStoredCookie: false,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: REFABLE_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        // The key model group changes billing (token vs per-request pricing),
+        // not the account model list.
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: REFABLE_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: REFABLE_WEB_ORIGIN,
+        duplicateOrigin: REFABLE_WEB_ORIGIN,
+        inferenceApiBaseUrls: { openAiCompatible: REFABLE_API_BASE_URL },
       },
     },
   },

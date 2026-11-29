@@ -1,4 +1,5 @@
 import type { ApiOperationContext } from "~/services/apiTransport/operationContext"
+import type { RequestOutcome } from "~/types/requestHistory"
 
 export const RESOURCE_FIELD_TYPES = {
   Text: "text",
@@ -180,6 +181,8 @@ export type ResourceFieldOption = {
   secondaryLabel?: string
   badgeLabel?: string
   description?: string
+  /** Reported samples, oldest first. An empty array explicitly means no history. */
+  requestHistory?: readonly RequestOutcome[]
 }
 
 type ResourceFieldOptionLoadTrigger =
@@ -201,6 +204,8 @@ type ResourceSelectFieldDescriptor = ResourceFieldDescriptorBase & {
   allowCustom?: boolean
   optionLoader?: {
     dependsOn: readonly string[]
+    /** Keep selections for adapter validation; clearing can broaden an access restriction. */
+    preserveSelection?: boolean
     /** Manual loading is useful when dependencies include credentials or remote probes. */
     trigger?: ResourceFieldOptionLoadTrigger
   }

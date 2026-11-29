@@ -1,8 +1,10 @@
 import {
   CompactMultiSelect,
+  RequestStatusHistory,
   Select,
   SelectContent,
   SelectItem,
+  SelectOptionContent,
   SelectTrigger,
   SelectValue,
   Spinner,
@@ -85,7 +87,7 @@ export function NativeResourceChoiceField<TSection extends string>({
         )))
   const optionValues =
     descriptor.type === RESOURCE_FIELD_TYPES.Select
-      ? selectOptionsByFieldId.get(descriptor.fieldId) ?? []
+      ? (selectOptionsByFieldId.get(descriptor.fieldId) ?? [])
       : loadedOptions.map((option) => option.value)
   const optionsByValue = new Map<string, ResourceFieldOption>()
   // Dynamic providers occasionally repeat an option. Retaining the first
@@ -99,11 +101,9 @@ export function NativeResourceChoiceField<TSection extends string>({
     const resourceValue = values[descriptor.fieldId]
     const selectedValue =
       typeof resourceValue === "string" ? resourceValue : null
-    type SelectOption = {
+    type SelectOption = Omit<ResourceFieldOption, "value"> & {
       uiValue: string
       resourceValue: string | null
-      displayLabel?: string
-      secondaryLabel?: string
     }
     const resourceOptions: Array<
       Omit<SelectOption, "uiValue" | "resourceValue"> & {
@@ -119,32 +119,55 @@ export function NativeResourceChoiceField<TSection extends string>({
           resourceValue: value,
           displayLabel: option?.displayLabel,
           secondaryLabel: option?.secondaryLabel,
+          badgeLabel: option?.badgeLabel,
+          description: option?.description,
+          requestHistory: option?.requestHistory,
         }
       }),
     ]
     const tokenRegistry = selectTokenRegistriesByFieldId.get(descriptor.fieldId)
     if (!tokenRegistry) return null
-    const selectOptions: SelectOption[] = [
-      ...(descriptor.nullable && presentation.resolveNullableOptionLabel
-        ? [
-            {
-              uiValue: tokenRegistry.nullToken,
-              resourceValue: null,
-              displayLabel: presentation.resolveNullableOptionLabel(t),
-            },
-          ]
-        : []),
-      ...resourceOptions.map((option) => ({
-        ...option,
-        uiValue: tokenRegistry.tokenByResourceValue.get(option.resourceValue)!,
-      })),
-    ]
+    const selectOptions = (
+      [
+        ...(descriptor.nullable && presentation.resolveNullableOptionLabel
+          ? [
+              {
+                uiValue: tokenRegistry.nullToken,
+                resourceValue: null,
+                displayLabel: presentation.resolveNullableOptionLabel(t),
+              },
+            ]
+          : []),
+        ...resourceOptions.map((option) => ({
+          ...option,
+          uiValue: tokenRegistry.tokenByResourceValue.get(
+            option.resourceValue,
+          )!,
+        })),
+      ] satisfies SelectOption[]
+    ).map((option: SelectOption) => ({
+      ...option,
+      displayLabel:
+        option.displayLabel ??
+        getResourceFieldOptionLabel(
+          presentation,
+          option.resourceValue ?? "",
+          t,
+        ),
+    }))
     const selectedUiValue =
       selectedValue === null
         ? descriptor.nullable && presentation.resolveNullableOptionLabel
           ? tokenRegistry.nullToken
           : undefined
         : tokenRegistry.tokenByResourceValue.get(selectedValue)
+    const selectedOption = selectOptions.find(
+      (option) => option.uiValue === selectedUiValue,
+    )
+    const richOptions = selectOptions.some(
+      (option) =>
+        option.description || option.badgeLabel || option.requestHistory,
+    )
     const selectionDisabled =
       fieldDisabled ||
       controlledOptionUnavailable ||
@@ -199,13 +222,7 @@ export function NativeResourceChoiceField<TSection extends string>({
             className="grid grid-cols-2 gap-2 @min-[34rem]:grid-cols-4"
           >
             {selectOptions.map((option) => {
-              const optionLabel =
-                option.displayLabel ??
-                getResourceFieldOptionLabel(
-                  presentation,
-                  option.resourceValue ?? "",
-                  t,
-                )
+              const optionLabel = option.displayLabel
               const badge = presentation.resolveOptionBadge?.(
                 t,
                 option.resourceValue ?? "",
@@ -214,7 +231,7 @@ export function NativeResourceChoiceField<TSection extends string>({
               return (
                 <label
                   key={option.uiValue}
-                  className="border-border bg-background text-foreground has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-ring flex min-h-14 min-w-0 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium has-focus-visible:ring-2 has-disabled:cursor-not-allowed has-disabled:opacity-50"
+                  className="flex min-h-14 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-50"
                 >
                   <input
                     type="radio"
@@ -223,13 +240,13 @@ export function NativeResourceChoiceField<TSection extends string>({
                     checked={selectedUiValue === option.uiValue}
                     disabled={selectionDisabled}
                     aria-label={optionLabel}
-                    className="accent-primary size-3.5 shrink-0"
+                    className="size-3.5 shrink-0 accent-primary"
                     onChange={() => changeSelection(option.uiValue)}
                   />
                   <span className="min-w-0">
                     <span className="block break-words">{optionLabel}</span>
                     {badge && (
-                      <span className="text-muted-foreground mt-1 text-xs font-normal">
+                      <span className="mt-1 text-xs font-normal text-muted-foreground">
                         {badge}
                       </span>
                     )}
@@ -261,28 +278,66 @@ export function NativeResourceChoiceField<TSection extends string>({
             aria-invalid={Boolean(errorMessage)}
             aria-describedby={describedBy}
           >
-            <SelectValue placeholder={presentation.resolvePlaceholder?.(t)} />
+            <SelectValue placeholder={presentation.resolvePlaceholder?.(t)}>
+              {richOptions && selectedOption ? (
+                <SelectOptionContent
+                  compact
+                  label={selectedOption.displayLabel}
+                  badgeLabel={selectedOption.badgeLabel}
+                  secondaryLabel={selectedOption.secondaryLabel}
+                />
+              ) : undefined}
+            </SelectValue>
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent
+            className={
+              richOptions
+                ? "w-(--radix-select-trigger-width) max-w-(--radix-select-content-available-width)"
+                : undefined
+            }
+          >
             {selectOptions.map((option) => (
-              <SelectItem key={option.uiValue} value={option.uiValue}>
-                <span>
-                  {option.displayLabel ??
-                    getResourceFieldOptionLabel(
-                      presentation,
-                      option.resourceValue ?? "",
-                      t,
-                    )}
-                </span>
-                {option.secondaryLabel ? (
-                  <span className="text-muted-foreground ml-2 text-xs">
-                    {option.secondaryLabel}
-                  </span>
-                ) : null}
+              <SelectItem
+                key={option.uiValue}
+                value={option.uiValue}
+                textValue={option.displayLabel}
+                className={
+                  richOptions ? "py-3 *:[span]:last:w-full" : undefined
+                }
+              >
+                {richOptions ? (
+                  <SelectOptionContent
+                    label={option.displayLabel}
+                    secondaryLabel={option.secondaryLabel}
+                    badgeLabel={option.badgeLabel}
+                    description={option.description}
+                    requestHistory={option.requestHistory}
+                  />
+                ) : (
+                  <>
+                    <span>{option.displayLabel}</span>
+                    {option.secondaryLabel ? (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {option.secondaryLabel}
+                      </span>
+                    ) : null}
+                  </>
+                )}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        {selectedOption?.description && (
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            {selectedOption.description}
+          </p>
+        )}
+        {selectedOption?.requestHistory && (
+          <RequestStatusHistory
+            outcomes={selectedOption.requestHistory}
+            className="mt-1.5"
+          />
+        )}
         {optionFeedback}
         {help}
         {error}
@@ -320,7 +375,7 @@ export function NativeResourceChoiceField<TSection extends string>({
           {[...optionsByValue.values()].map((option, index) => (
             <label
               key={option.value}
-              className="border-border bg-background text-foreground has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-ring flex min-w-0 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm has-focus-visible:ring-2 has-disabled:cursor-not-allowed has-disabled:opacity-50"
+              className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-50"
             >
               <input
                 type="checkbox"
@@ -334,7 +389,7 @@ export function NativeResourceChoiceField<TSection extends string>({
                 aria-describedby={
                   option.description ? `${id}-option-${index}` : undefined
                 }
-                className="accent-primary mt-1 size-3.5 shrink-0"
+                className="mt-1 size-3.5 shrink-0 accent-primary"
                 onChange={(event) =>
                   onValueChange(
                     descriptor.fieldId,
@@ -352,7 +407,7 @@ export function NativeResourceChoiceField<TSection extends string>({
                     {option.displayLabel ?? option.value}
                   </span>
                   {option.secondaryLabel && (
-                    <span className="text-muted-foreground text-xs">
+                    <span className="text-xs text-muted-foreground">
                       {option.secondaryLabel}
                     </span>
                   )}
@@ -360,7 +415,7 @@ export function NativeResourceChoiceField<TSection extends string>({
                 {option.description && (
                   <span
                     id={`${id}-option-${index}`}
-                    className="text-muted-foreground mt-1 block text-xs break-words"
+                    className="mt-1 block text-xs break-words text-muted-foreground"
                   >
                     {option.description}
                   </span>

@@ -184,6 +184,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.NOVITA
   | typeof SITE_TYPES.NANOGPT
   | typeof SITE_TYPES.TEAMO_ROUTER
+  | typeof SITE_TYPES.REFABLE
   | typeof SITE_TYPES.UNKNOWN
 
 type ExpectedManagedSiteType =
@@ -568,6 +569,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.AIMLAPI,
       SITE_TYPES.NANOGPT,
       SITE_TYPES.TEAMO_ROUTER,
+      SITE_TYPES.REFABLE,
       SITE_TYPES.UNKNOWN,
     ])
   })

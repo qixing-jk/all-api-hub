@@ -692,6 +692,20 @@
       "quotaCredits": "Créditos restantes",
       "quotaCreditsHelp": "A chave para de funcionar quando esses créditos acabam.",
       "quotaUsd": "Cota (USD)",
+      "refable": {
+        "allowedModels": "Modelos permitidos",
+        "allowedModelsHelp": "Deixe vazio para permitir todos os modelos do grupo selecionado.",
+        "concurrency": "Requisições simultâneas",
+        "expiry": {
+          "days30": "Em 30 dias",
+          "days7": "Em 7 dias",
+          "days90": "Em 90 dias",
+          "keep": "Manter o vencimento atual",
+          "never": "Nunca expira"
+        },
+        "ipWhitelist": "Lista de IPs permitidos",
+        "rpm": "Requisições por minuto"
+      },
       "remainingCount": "Chamadas restantes",
       "remainingCountPlaceholder": "Quantas chamadas esta chave ainda permite",
       "requestyManagePermission": "Permissão de gerenciamento",

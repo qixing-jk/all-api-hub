@@ -320,6 +320,7 @@
     "providerAvailable": "Available on site",
     "providerReferenceCatalog": "Full site catalogue",
     "releaseDate": "Release date",
+    "requestPrice": "Request price",
     "routingSuppliers": "Routed upstreams",
     "sections": {
       "specifications": "Specifications"
@@ -561,8 +562,8 @@
     "sortDesc": "Quota usage: high to low",
     "source": "Billing rules"
   },
-  "realAmount": "Real Recharge Amount",
-  "realAmountHint": "Convert prices using each account’s configured conversion rate.",
+  "realAmount": "CNY prices",
+  "realAmountHint": "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
   "refreshData": "Refresh Data",
   "runtimeKeyFallbackSourceNotice": {
     "description": "This catalog is loaded through an existing key for this account, so it only supports model discovery and verification. This account cannot create new API keys here; Refresh Data will retry the direct account route.",

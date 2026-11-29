@@ -39,6 +39,21 @@ function createDraft(
 }
 
 describe("Account Dialog site policy", () => {
+  it("keeps Refable on the ambient session without importing a rotating Cookie", () => {
+    const policy = getAccountDialogSitePolicy(SITE_TYPES.REFABLE)
+    expect(policy).toMatchObject({
+      usesBrowserCookieSession: true,
+      allowCookieAuthSession: false,
+      allowCookieAutoImport: false,
+      supportsCookieValidation: false,
+    })
+    const normalized = normalizeAccountDialogDraftForSitePolicy({
+      policy,
+      draft: createDraft({ siteType: SITE_TYPES.REFABLE }),
+    })
+    expect(normalized.authType).toBe(AuthTypeEnum.Cookie)
+    expect(normalized.cookieAuthSessionCookie).toBe("")
+  })
   it.each([
     [SITE_TYPES.OPENROUTER, "OpenRouter"],
     [SITE_TYPES.SUB2API, "Sub2API"],
@@ -188,9 +203,8 @@ describe("Account Dialog site policy", () => {
       }
     })
 
-    const { getAccountDialogSitePolicy: getIsolatedSitePolicy } = await import(
-      "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
-    )
+    const { getAccountDialogSitePolicy: getIsolatedSitePolicy } =
+      await import("~/features/AccountManagement/components/AccountDialog/form/sitePolicy")
 
     const sub2apiPolicy = getIsolatedSitePolicy(SITE_TYPES.SUB2API)
     expect(mockedGetAccountSiteProductProfile).toHaveBeenCalledWith(

@@ -47,10 +47,10 @@ export function getAccountCookieUnavailableMessage(
 export function supportsAccountCookieValidation(
   siteType: AccountSiteType,
 ): boolean {
+  const auth = getAccountSiteProductProfile(siteType).auth
   return (
-    getAccountSiteProductProfile(siteType).auth.allowedAuthTypes.includes(
-      AuthTypeEnum.Cookie,
-    ) &&
+    auth.allowedAuthTypes.includes(AuthTypeEnum.Cookie) &&
+    auth.supportsStoredCookie !== false &&
     Boolean(getSiteTypeCapabilities(siteType).account?.bootstrap?.fetchUserInfo)
   )
 }
