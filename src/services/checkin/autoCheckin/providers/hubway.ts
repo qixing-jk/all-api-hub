@@ -47,7 +47,10 @@ const readStatus = async (
     return toSub2ApiCheckInStatus(await read(), Date.now())
   }
   const stable = await readDayStableCheckInObservation(
-    read,
+    () =>
+      fetchHubwayCheckInStatus(createSub2ApiCheckInReadRequest(context), auth, {
+        allowDayBoundaryRetry: true,
+      }),
     HUBWAY_CHECK_IN_RESET_TIME_ZONE,
   )
   return stable && toSub2ApiCheckInStatus(stable.observation, stable.observedAt)

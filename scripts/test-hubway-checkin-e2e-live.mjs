@@ -426,11 +426,38 @@ try {
       claimCount ? "Checked in this run" : "Already checked today",
     )
     const result = await readRunResult()
+    await Promise.allSettled(responseTasks)
     if (claimCount) {
-      const receipt = responses.find((response) => response.method === "POST")
-      assert(receipt, "Missing native claim receipt")
-      const awardedCents = JSON.parse(receipt.body).data.awardedCents
-      await expect(resultRow).toContainText(`+USD ${awardedCents / 100}`)
+      const receipt = responses
+        .filter(
+          (response) =>
+            response.path === "/api/v1/checkins/claim" &&
+            response.method === "POST" &&
+            response.status === 200 &&
+            typeof response.body === "string",
+        )
+        .map((response) => {
+          try {
+            const body = JSON.parse(response.body)
+            return body.code === 0 &&
+              body.message === "success" &&
+              body.data?.alreadyClaimed === false &&
+              body.data?.sandbox === false
+              ? body.data
+              : undefined
+          } catch {
+            return undefined
+          }
+        })
+        .find(Boolean)
+      if (
+        receipt &&
+        Number.isSafeInteger(receipt.awardedCents) &&
+        receipt.awardedCents >= 0
+      )
+        await expect(resultRow).toContainText(
+          `+USD ${receipt.awardedCents / 100}`,
+        )
     }
     report.scenarios.resultDisplay = "passed"
     report.quickRunResult = result

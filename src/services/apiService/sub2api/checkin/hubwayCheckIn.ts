@@ -38,15 +38,35 @@ const isDay = (value: unknown): value is string =>
 const isCents = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
+type HubwayCheckInStatus = {
+  enabled: boolean
+  checkedInToday: boolean
+}
+
+type HubwayCheckInStatusReadOptions = {
+  allowDayBoundaryRetry?: boolean
+}
+
 /** The deployment's /daily-benefits page reads this overview without claiming. */
 export function fetchHubwayCheckInStatus(
   request: ApiServiceRequest,
   auth?: Sub2ApiCheckInStatusAuth,
+): Promise<HubwayCheckInStatus>
+export function fetchHubwayCheckInStatus(
+  request: ApiServiceRequest,
+  auth: Sub2ApiCheckInStatusAuth | undefined,
+  options: { allowDayBoundaryRetry: true },
+): Promise<HubwayCheckInStatus | undefined>
+export function fetchHubwayCheckInStatus(
+  request: ApiServiceRequest,
+  auth?: Sub2ApiCheckInStatusAuth,
+  options: HubwayCheckInStatusReadOptions = {},
 ) {
   return readAuthenticatedCheckInStatus(
     request,
     HUBWAY_CHECK_IN_STATUS_ENDPOINT,
     async (authenticated) => {
+      const readStartedAt = Date.now()
       const response = await fetchApiResponse(authenticated, {
         endpoint: HUBWAY_CHECK_IN_STATUS_ENDPOINT,
         options: { method: "GET", cache: "no-store" },
@@ -55,13 +75,25 @@ export function fetchHubwayCheckInStatus(
       const rules = record(record(data.portal)?.rules)
       const state = record(data.state)
       const scenario = state?.scenario
+      const today = getDayKeyFromUnixSeconds(
+        Date.now() / 1000,
+        HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+      )
+      if (!isDay(data.today) || data.today !== today) {
+        const startedDay = getDayKeyFromUnixSeconds(
+          readStartedAt / 1000,
+          HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+        )
+        if (
+          options.allowDayBoundaryRetry &&
+          isDay(data.today) &&
+          data.today === startedDay &&
+          startedDay !== today
+        )
+          return undefined
+        throw invalidResponse(HUBWAY_CHECK_IN_STATUS_ENDPOINT)
+      }
       if (
-        !isDay(data.today) ||
-        data.today !==
-          getDayKeyFromUnixSeconds(
-            Date.now() / 1000,
-            HUBWAY_CHECK_IN_RESET_TIME_ZONE,
-          ) ||
         typeof data.sandbox !== "boolean" ||
         typeof rules?.enabled !== "boolean" ||
         !isCents(rules.daily) ||
@@ -75,7 +107,6 @@ export function fetchHubwayCheckInStatus(
       ) {
         throw invalidResponse(HUBWAY_CHECK_IN_STATUS_ENDPOINT)
       }
-      const today = data.today
       const dates = state.checkins.map((entry) => {
         const date = record(entry)?.date
         if (!isDay(date) || date > today)

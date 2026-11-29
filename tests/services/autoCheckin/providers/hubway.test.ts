@@ -232,6 +232,55 @@ describe("HUBWAY check-in over HTTP", () => {
     },
   )
 
+  it("retries a previous-day overview when the read crosses Beijing midnight", async () => {
+    const clock = vi.mocked(Date.now)
+    const beforeReset = Date.parse("2026-11-29T15:59:59Z")
+    const afterReset = Date.parse("2026-11-29T16:00:01Z")
+    clock.mockReturnValue(beforeReset)
+    let reads = 0
+    server.use(
+      http.get(`${origin}/api/v1/checkins/overview`, () => {
+        reads++
+        if (reads === 1) {
+          clock.mockReturnValue(afterReset)
+          const stale = overview()
+          stale.today = "2026-11-29"
+          return HttpResponse.json({
+            code: 0,
+            message: "success",
+            data: stale,
+          })
+        }
+        return HttpResponse.json({
+          code: 0,
+          message: "success",
+          data: { ...overview(), today: "2026-11-30" },
+        })
+      }),
+    )
+
+    await expect(
+      hubwayProvider.getStatus!({ account: createAccount(), observedAt: now }),
+    ).resolves.toMatchObject({
+      availability: "enabled",
+      today: "not_checked",
+    })
+    expect(reads).toBe(2)
+  })
+
+  it("rejects a wrong-day overview when the read stays on one Beijing day", async () => {
+    const data = overview()
+    data.today = "2026-11-28"
+    serveOverview(data)
+
+    await expect(
+      hubwayProvider.detect!({ account: createAccount(), observedAt: now }),
+    ).resolves.toMatchObject({
+      outcome: "unknown",
+      reason: "invalid_response",
+    })
+  })
+
   it.each([undefined, null, 7, "", "   ", "paused "])(
     "keeps a scenario of %j inconclusive and blocks selected execution",
     async (scenario) => {
@@ -444,6 +493,80 @@ describe("HUBWAY check-in over HTTP", () => {
     })
     expect(result.status).toBe("already_checked")
     expect(claims).toBe(0)
+  })
+
+  it("skips execution when the status proof is unavailable", async () => {
+    const result = await hubwayProvider.checkIn(createAccount(), {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+
+    expect(result.status).toBe("failed")
+  })
+
+  it("blocks a recovered claim when the account is disabled before mutation", async () => {
+    serveOverview(overview())
+    let revalidationCalls = 0
+    const result = await hubwayProvider.checkIn(createAccount(), {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+      beforeRecoveredMutation: async () => {
+        revalidationCalls++
+        return revalidationCalls === 1
+      },
+      statusProof: {
+        outcome: "known",
+        availability: "enabled",
+        today: "not_checked",
+        evidence: {
+          source: "probe",
+          observedAt: Date.parse("2026-11-28T15:59:59Z"),
+        },
+      },
+    })
+
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "account_unavailable",
+    })
+  })
+
+  it("blocks a recovered claim when its refreshed status expires before mutation", async () => {
+    serveOverview(overview())
+    const clock = vi.mocked(Date.now)
+    const beforeReset = Date.parse("2026-11-29T15:59:59Z")
+    const afterReset = Date.parse("2026-11-29T16:00:01Z")
+    clock.mockReturnValue(beforeReset)
+    let revalidationCalls = 0
+    const result = await hubwayProvider.checkIn(createAccount(), {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+      beforeRecoveredMutation: async () => {
+        revalidationCalls++
+        if (revalidationCalls === 2) clock.mockReturnValue(afterReset)
+        return true
+      },
+      statusProof: {
+        outcome: "known",
+        availability: "enabled",
+        today: "not_checked",
+        evidence: {
+          source: "probe",
+          observedAt: Date.parse("2026-11-28T15:59:59Z"),
+        },
+      },
+    })
+
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
   })
 
   it.each([
