@@ -10,15 +10,20 @@ beforeEach(() =>
 )
 afterEach(() => vi.unstubAllGlobals())
 
-it("declines a cross-origin endpoint before dispatching a mutation", async () => {
-  const fetchMock = vi.fn().mockResolvedValue(Response.json({ success: true }))
-  vi.stubGlobal("fetch", fetchMock)
+it.each(["//other.example/api/logout", "https://["])(
+  "rejects %s before dispatching a mutation",
+  async (endpoint) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ success: true }))
+    vi.stubGlobal("fetch", fetchMock)
 
-  await expect(
-    fetchBrowserOAuthRequest("//other.example/api/logout", { method: "POST" }),
-  ).rejects.toMatchObject({ reason: "request_failed" })
-  expect(fetchMock).not.toHaveBeenCalled()
-})
+    await expect(
+      fetchBrowserOAuthRequest(endpoint, { method: "POST" }),
+    ).rejects.toMatchObject({ reason: "request_failed" })
+    expect(fetchMock).not.toHaveBeenCalled()
+  },
+)
 
 it.each([
   [undefined, undefined, "request_failed"],

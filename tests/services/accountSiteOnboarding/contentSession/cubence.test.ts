@@ -67,6 +67,7 @@ describe("Cubence browser identity", () => {
 
   it.each([
     { ok: false },
+    { ok: true, json: async () => null },
     { ok: true, json: async () => ({ user: { ...user, id: "7" } }) },
     { ok: true, json: async () => ({ user: { ...user, active: false } }) },
     { ok: true, json: async () => ({ user: { id: 7, active: true } }) },
