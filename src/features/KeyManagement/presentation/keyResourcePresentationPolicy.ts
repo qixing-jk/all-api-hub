@@ -40,6 +40,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   Novita: "novita",
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
+  Refable: "refable",
   NameOnly: "name-only",
   Empty: "empty",
 } as const
@@ -202,6 +203,10 @@ const policies = {
   [families.RelayFor]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.RelayFor,
+  },
+  [families.Refable]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.Refable,
   },
   [families.Requesty]: {
     ...native,

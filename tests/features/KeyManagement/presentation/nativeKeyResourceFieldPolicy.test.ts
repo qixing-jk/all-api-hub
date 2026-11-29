@@ -31,6 +31,7 @@ import { createGrsaiKeyEditor } from "~/services/apiAdapters/grsai/keyResourceEd
 import { createNewApiKeyEditor } from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
 import { resolveNewApiKeyVariant } from "~/services/apiAdapters/newApi/keys/keyVariant"
 import { novitaKeyEditor } from "~/services/apiAdapters/novita/keyEditor"
+import { createRefableKeyEditor } from "~/services/apiAdapters/refable/keyEditor"
 import {
   createRelayForKeyEditor,
   editRelayForKeyEditor,
@@ -38,6 +39,11 @@ import {
 import { createSub2ApiKeyEditor } from "~/services/apiAdapters/sub2api/keys/keyResourceEditor"
 import { createVercelKeyEditor } from "~/services/apiAdapters/vercelAiGateway/keyEditor"
 import { createVoApiV2KeyEditor } from "~/services/apiAdapters/voapiV2/keyResourceEditor"
+import {
+  REFABLE_GROUP_BILLING_MODES,
+  REFABLE_KEY_STATUSES,
+} from "~/services/apiService/refable/constants"
+import type { RefableKey } from "~/services/apiService/refable/keys"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 
@@ -1113,3 +1119,91 @@ it("resolves translated Vercel field labels and native options", async () => {
       expect(field.visibleWhen({ budget_enabled: true })).toBe(true)
   }
 })
+
+it.each([editorModes.Create, editorModes.Edit] as const)(
+  "presents Refable %s fields without inventing a secret reveal control",
+  (mode) => {
+    const detail: RefableKey | undefined =
+      mode === editorModes.Edit
+        ? {
+            id: 5911,
+            name: "refable-fixture",
+            maskedKey: "sk-FIXTR",
+            secret: null,
+            status: REFABLE_KEY_STATUSES.Active,
+            groupId: 43,
+            groupName: "Fixture group",
+            groupMultiplier: 1,
+            groupBillingMode: REFABLE_GROUP_BILLING_MODES.PerRequest,
+            modelIds: ["claude-opus-5-5"],
+            quotaLimitUsd: 5,
+            usedAmountUsd: 1,
+            rpmLimit: 0,
+            concurrencyLimit: 0,
+            ipWhitelist: [],
+            expiresAt: null,
+            lastUsedAt: null,
+            createdAt: "2026-10-28T14:56:46.000Z",
+          }
+        : undefined
+    const editor = createRefableKeyEditor({
+      groups: [
+        {
+          id: 43,
+          name: "Fixture group",
+          rateMultiplier: 1,
+          billingMode: REFABLE_GROUP_BILLING_MODES.PerRequest,
+        },
+      ],
+      models: [
+        {
+          name: "claude-opus-5-5",
+          displayName: "Claude Opus 5.5",
+          providerType: "anthropic",
+        },
+      ],
+      ...(detail ? { detail } : {}),
+    })
+    const presentation = getNativeKeyResourceEditorPresentation(
+      SITE_TYPES.REFABLE,
+      mode,
+      { fields: editor.fields },
+    )
+    // The policy must classify exactly the adapter's descriptors; a missing or
+    // extra entry throws, which is how an unsupported control would surface.
+    const resolved = resolveResourceFieldPolicy(
+      editor.fields,
+      presentation.policy,
+      presentation.sectionOrder,
+    )
+    expect(resolved.fields).toHaveLength(editor.fields.length)
+    expect(resolved.fields.map((field) => field.descriptor.fieldId)).toEqual(
+      mode === editorModes.Create
+        ? [
+            "name",
+            "groupId",
+            "unlimited",
+            "quotaLimitUsd",
+            "expiresAt",
+            "rpmLimit",
+            "concurrencyLimit",
+            "modelIds",
+            "ipWhitelist",
+          ]
+        : [
+            "name",
+            "groupId",
+            "unlimited",
+            "quotaLimitUsd",
+            "expiresAt",
+            "enabled",
+            "rpmLimit",
+            "concurrencyLimit",
+            "modelIds",
+            "ipWhitelist",
+          ],
+    )
+    expect(editor.fields.some((field) => field.type === "secret")).toBe(false)
+    expect(presentation.requireFreshOptions).toBe(true)
+  },
+)

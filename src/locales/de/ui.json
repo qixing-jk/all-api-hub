@@ -163,6 +163,14 @@
       "reorder": "Zum Neuanordnen ziehen"
     }
   },
+  "requestHistory": {
+    "callerError": "Aufruferfehler",
+    "empty": "Keine aktuellen Anfragen",
+    "success": "Erfolgreiche Anfrage",
+    "summary": "Letzte Anfragen (von alt nach neu). Gesamt: {{total}}. Erfolg: {{success}}. Aufruferfehler: {{caller}}. Upstream-Fehler: {{failed}}. Unbekannt: {{unknown}}.",
+    "unknown": "Unbekanntes Ergebnis",
+    "upstreamError": "Upstream-Fehler"
+  },
   "resourceEditor": {
     "configured": "Konfiguriert",
     "items_one": "{{count}} Eintrag",

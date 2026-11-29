@@ -262,6 +262,7 @@ export function buildDevSiteFinancialScenarios(
         case SITE_TYPES.DAYA:
         case SITE_TYPES.PMAPI:
         case SITE_TYPES.AIMLAPI:
+        case SITE_TYPES.REFABLE:
         case SITE_TYPES.REQUESTY:
         case SITE_TYPES.VERCEL_AI_GATEWAY:
         case SITE_TYPES.RIX_API:

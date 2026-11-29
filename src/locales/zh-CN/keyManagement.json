@@ -670,6 +670,20 @@
       "quotaCredits": "剩余积分",
       "quotaCreditsHelp": "额度用完后该密钥将无法继续使用。",
       "quotaUsd": "额度（美元）",
+      "refable": {
+        "allowedModels": "允许模型",
+        "allowedModelsHelp": "留空表示允许所选分组可用的全部模型。",
+        "concurrency": "并发请求数",
+        "expiry": {
+          "days30": "30 天后",
+          "days7": "7 天后",
+          "days90": "90 天后",
+          "keep": "保持现有有效期",
+          "never": "永不过期"
+        },
+        "ipWhitelist": "IP 白名单",
+        "rpm": "每分钟请求数"
+      },
       "remainingCount": "剩余次数",
       "remainingCountPlaceholder": "该密钥还能调用多少次",
       "requestyManagePermission": "管理权限",

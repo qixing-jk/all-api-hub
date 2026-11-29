@@ -681,6 +681,20 @@
       "quotaCredits": "Verbleibende Credits",
       "quotaCreditsHelp": "Sobald diese Credits aufgebraucht sind, funktioniert der Schlüssel nicht mehr.",
       "quotaUsd": "Kontingent (USD)",
+      "refable": {
+        "allowedModels": "Erlaubte Modelle",
+        "allowedModelsHelp": "Leer lassen, um alle Modelle der ausgewählten Gruppe zuzulassen.",
+        "concurrency": "Gleichzeitige Anfragen",
+        "expiry": {
+          "days30": "In 30 Tagen",
+          "days7": "In 7 Tagen",
+          "days90": "In 90 Tagen",
+          "keep": "Aktuelles Ablaufdatum beibehalten",
+          "never": "Läuft nie ab"
+        },
+        "ipWhitelist": "IP-Allowlist",
+        "rpm": "Anfragen pro Minute"
+      },
       "remainingCount": "Verbleibende Aufrufe",
       "remainingCountPlaceholder": "Wie viele Aufrufe dieser Schlüssel noch erlaubt",
       "requestyManagePermission": "Verwaltungsberechtigung",

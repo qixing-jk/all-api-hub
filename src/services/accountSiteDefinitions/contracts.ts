@@ -69,6 +69,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   AiMlApi: "aimlapi",
   NanoGPT: "nanogpt",
   TeamRouter: "teamRouter",
+  Refable: "refable",
   Unsupported: "unsupported",
 } as const
 

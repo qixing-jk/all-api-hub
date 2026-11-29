@@ -163,6 +163,14 @@
       "reorder": "ドラッグして並び替え"
     }
   },
+  "requestHistory": {
+    "callerError": "呼び出し側のエラー",
+    "empty": "最近のリクエストなし",
+    "success": "リクエスト成功",
+    "summary": "最近のリクエスト（古い順）。合計 {{total}} 件、成功 {{success}} 件、呼び出し側のエラー {{caller}} 件、上流側のエラー {{failed}} 件、不明 {{unknown}} 件。",
+    "unknown": "不明な結果",
+    "upstreamError": "上流の失敗"
+  },
   "resourceEditor": {
     "configured": "設定済み",
     "items_other": "{{count}} 件",

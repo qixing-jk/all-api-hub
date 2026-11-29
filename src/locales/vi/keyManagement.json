@@ -670,6 +670,20 @@
       "quotaCredits": "Tín dụng còn lại",
       "quotaCreditsHelp": "Khóa sẽ ngừng hoạt động khi số tín dụng này hết.",
       "quotaUsd": "Hạn mức (USD)",
+      "refable": {
+        "allowedModels": "Mô hình được phép",
+        "allowedModelsHelp": "Để trống để cho phép mọi mô hình mà nhóm đã chọn cung cấp.",
+        "concurrency": "Số yêu cầu đồng thời",
+        "expiry": {
+          "days30": "Sau 30 ngày",
+          "days7": "Sau 7 ngày",
+          "days90": "Sau 90 ngày",
+          "keep": "Giữ nguyên hạn hiện tại",
+          "never": "Không hết hạn"
+        },
+        "ipWhitelist": "Danh sách IP cho phép",
+        "rpm": "Số yêu cầu mỗi phút"
+      },
       "remainingCount": "Số lượt còn lại",
       "remainingCountPlaceholder": "Khóa này còn gọi được bao nhiêu lượt",
       "requestyManagePermission": "Quyền quản lý",

@@ -76,6 +76,11 @@ export const MODEL_DISPLAY_FACT_LABELS = {
     "displayFacts.outputModalities",
     "Output modalities",
   ),
+  /** Flat price charged once per call, published beside token rates. */
+  RequestPrice: createModelDisplayLabel(
+    "displayFacts.requestPrice",
+    "Request price",
+  ),
 } as const
 
 /** Canonical section labels shared by provider presentation facts. */

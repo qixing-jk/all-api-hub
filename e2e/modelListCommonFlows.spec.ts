@@ -106,7 +106,7 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
     expectations: { sourceLabel: "Model Catalog Account", totalModels: 1 },
   })
   const currencyToggle = page.getByRole("switch", {
-    name: "Real Recharge Amount",
+    name: "CNY prices",
   })
   if (await currencyToggle.isChecked()) await currencyToggle.click()
   await forceExtensionLanguage(page, "zh-CN")
@@ -1162,8 +1162,8 @@ test("switches account groups and expands independent group offers", async ({
   for (const [name, hint] of [
     ["Expand account groups", "List each eligible group separately."],
     [
-      "Real Recharge Amount",
-      "Convert prices using each account’s configured conversion rate.",
+      "CNY prices",
+      "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
     ],
     ["Endpoint Types", "Show the API endpoint types supported by each model."],
     ["Also show models without account access", ""],
@@ -1173,6 +1173,14 @@ test("switches account groups and expands independent group offers", async ({
     const tooltip = page.getByRole("tooltip")
     await expect(tooltip).toBeVisible()
     if (hint) await expect(tooltip).toContainText(hint)
+    if (name === "CNY prices")
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: tooltip,
+        captureTarget: tooltip,
+        id: "model-list-cny-rate-help",
+      })
   }
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)

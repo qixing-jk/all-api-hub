@@ -681,6 +681,20 @@
       "quotaCredits": "Remaining credits",
       "quotaCreditsHelp": "The key stops working once these credits run out.",
       "quotaUsd": "Quota (USD)",
+      "refable": {
+        "allowedModels": "Allowed models",
+        "allowedModelsHelp": "Leave empty to allow every model the selected group serves.",
+        "concurrency": "Concurrent requests",
+        "expiry": {
+          "days30": "In 30 days",
+          "days7": "In 7 days",
+          "days90": "In 90 days",
+          "keep": "Keep current expiry",
+          "never": "Never expires"
+        },
+        "ipWhitelist": "IP allowlist",
+        "rpm": "Requests per minute"
+      },
       "remainingCount": "Remaining calls",
       "remainingCountPlaceholder": "How many calls this key can still make",
       "requestyManagePermission": "Management permission",

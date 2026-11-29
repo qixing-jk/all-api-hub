@@ -119,3 +119,6 @@ src/public/react-devtools*
 # TeamoRouter adaptation generated evidence
 .scratch/teamorouter-adaptation/artifacts/
 .scratch/teamorouter-adaptation/evidence/
+
+# Refable adaptation generated evidence
+.scratch/refable-adaptation/artifacts/

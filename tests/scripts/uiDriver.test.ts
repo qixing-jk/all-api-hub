@@ -92,6 +92,29 @@ it("does not record a screenshot that could not be captured", async () => {
   expect(screenshots).toEqual([])
 })
 
+it("applies an additional screenshot mask only to its own checkpoint", async () => {
+  const baselineMask = {} as never
+  const keyInput = {} as never
+  const screenshot = vi.fn(async () => Buffer.from("png"))
+  const page = { screenshot } as unknown as Page
+  const capture = createUiCapture({
+    page,
+    directory: "evidence",
+    mask: [baselineMask],
+  })
+
+  await capture("key-secret", page, { mask: [keyInput] })
+  await capture("key-list")
+  expect(screenshot).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ mask: [baselineMask, keyInput] }),
+  )
+  expect(screenshot).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ mask: [baselineMask] }),
+  )
+})
+
 it("prepares the requested viewport, language and targeted update-log handler", async () => {
   const script = vi.fn()
   const viewport = vi.fn()
