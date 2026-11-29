@@ -6,6 +6,7 @@ import type {
 export function runMagpieScenarios(options: {
   suite: string
   hasUpstream: boolean
+  evidenceParent?: string
   environment?: LiveSuiteEnvironment
   run(id: string): Promise<void>
 }): Promise<LiveSuiteReport>

@@ -86,7 +86,7 @@ Issue: https://github.com/qixing-jk/all-api-hub/issues/190
 - 浏览器按 Omaha 协议请求 `/update?...x=id%3D<id>%26v%3D4.3.0...`（与我们 `updates.xml` 的 gupdate 格式同构），随后下载 `/extension.crx` 完成安装。
 - 4.3.0 → 4.3.1 升级：无二次批准、保持 ENABLED、`chrome.storage.local` 探针保留。
 - 4.3.2 正对照（通知权限升为必需）：`permissions_increase` 停用 → 原生对话框重新批准后恢复。
-- 报告与截图在 `.scratch/permission-upgrade/crx-chromium/`（harness 自身忽略规则内，不入库）。
+- 历史报告与截图在 `.scratch/permission-upgrade/crx-chromium/`。新运行的输出统一写入 `.scratch/permission-upgrade/artifacts/` 下的独立目录。
 
 结论：CI 产出的 `.crx` + `updates.xml` 组合与浏览器更新器的实际协议相符；发布产物上传到 Releases 固定资产名后，已安装实例即可自动更新。
 

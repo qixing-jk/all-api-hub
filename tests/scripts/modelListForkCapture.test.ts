@@ -1,0 +1,53 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { expect, it, vi } from "vitest"
+
+const mocks = vi.hoisted(() => ({ git: vi.fn(), launch: vi.fn() }))
+vi.mock("node:child_process", () => ({ execFileSync: mocks.git }))
+vi.mock("playwright", () => ({
+  chromium: { launchPersistentContext: mocks.launch },
+}))
+
+it("loads the pinned fork build from the supplied checkout", async () => {
+  const fork = await fs.mkdtemp(path.join(os.tmpdir(), "aah-model-fork-test-"))
+  const profile = path.join(fork, "profile")
+  const build = path.join(fork, ".output", "chrome-mv3")
+  const previousArgv = process.argv
+  const entry = ".scratch/model-list-hub-enhancement/preview/capture-fork.mjs"
+  process.argv = [previousArgv[0]!, entry, fork]
+  await fs.mkdir(build, { recursive: true })
+  await fs.mkdir(profile)
+  await fs.writeFile(path.join(build, "manifest.json"), "{}")
+  vi.spyOn(fs, "mkdtemp").mockResolvedValue(profile)
+  mocks.git.mockImplementation((_command, args: string[]) =>
+    args.includes("rev-parse")
+      ? "12b2a72b22bf5753545b6664d41ddea0289414dd\n"
+      : "",
+  )
+  mocks.launch.mockRejectedValue(
+    new Error("fixture stops before browser start"),
+  )
+  try {
+    const run =
+      // @ts-expect-error The capture CLI executes at import time and has no typed exports.
+      import("~~/.scratch/model-list-hub-enhancement/preview/capture-fork.mjs")
+    await expect(run).rejects.toThrow("fixture stops before browser start")
+    expect(mocks.git).toHaveBeenCalledWith(
+      "git",
+      ["-C", fork, "rev-parse", "HEAD"],
+      expect.anything(),
+    )
+    expect(mocks.launch).toHaveBeenCalledWith(
+      profile,
+      expect.objectContaining({
+        args: expect.arrayContaining([`--load-extension=${build}`]),
+      }),
+    )
+    await expect(fs.stat(profile)).rejects.toMatchObject({ code: "ENOENT" })
+  } finally {
+    process.argv = previousArgv
+    vi.restoreAllMocks()
+    await fs.rm(fork, { recursive: true, force: true })
+  }
+})

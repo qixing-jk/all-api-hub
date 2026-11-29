@@ -83,7 +83,7 @@ await runScenarioWithCleanup({
     page.setDefaultTimeout(15_000)
     const captures = []
     if (options.evidenceDir)
-      await mkdir(options.evidenceDir, { recursive: true })
+      await mkdir(options.evidenceDir, { recursive: true, mode: 0o700 })
     fixture = await resolveMagpieUpstream(config.baseUrl)
     await runMagpieScenarios({
       suite: options.suite,

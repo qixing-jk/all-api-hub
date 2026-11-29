@@ -10,6 +10,7 @@ import {
 } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { configureExtensionPage } from "./cdp/ui-driver.mjs"
 import {
   assertAccountDetectionOutcome,
@@ -32,8 +33,10 @@ applyIsolateFlag(process.argv)
 const execute = process.argv.includes("--execute")
 const expectCompleted = process.argv.includes("--expect-completed")
 const origin = new URL(process.env.HUBWAY_ORIGIN || "https://hubway.cc").origin
-const output = path.resolve(".playwright-cli/issue1927", `live-${Date.now()}`)
-await fs.mkdir(output, { recursive: true })
+const output = await createCdpRunDirectory(
+  "hubway-checkin",
+  expectCompleted ? "cdp-completed" : execute ? "cdp-checkin" : "cdp-inspect",
+)
 const methodId = "hubway:daily-checkin"
 const report = {
   origin,

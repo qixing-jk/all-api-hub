@@ -20,6 +20,7 @@ import {
 } from "../src/services/apiService/emrank/constants.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -42,16 +43,16 @@ applyIsolateFlag(process.argv)
 const mutate = process.argv.includes("--mutate")
 const origin = EMRANK_WEB_ORIGIN
 const accountName = `AAH EMRank ${randomUUID().slice(0, 8)}`
-const evidenceDir = path.resolve(
-  process.env.EMRANK_EVIDENCE_DIR ||
-    `.scratch/emrank-site-integration/evidence/ui-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "emrank-site-integration",
+  "cdp-ui",
+  { directory: process.env.EMRANK_EVIDENCE_DIR },
 )
 execFileSync("git", [
   "check-ignore",
   "-q",
   path.join(evidenceDir, "index.json"),
 ])
-await fsPromises.mkdir(evidenceDir, { recursive: true })
 
 /** Session readiness probe over the console's own session endpoint. */
 // `preflightSession` invokes the target probe with no arguments, so the page
@@ -149,7 +150,7 @@ const installFetchProbe = () => {
       const input = args[0]
       const entry = {
         t: Date.now(),
-        url: typeof input === "string" ? input : input?.url ?? String(input),
+        url: typeof input === "string" ? input : (input?.url ?? String(input)),
         method: args[1]?.method ?? input?.method ?? "GET",
       }
       log.push(entry)

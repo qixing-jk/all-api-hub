@@ -12,7 +12,7 @@ Classify session refresh and token issuance as credential mutations even during 
 
 ## Retain evidence while discovering it
 
-Reuse `.scratch/<feature>/spec.md` and existing artifacts first. Keep task-local observations in `.scratch/<feature>/evidence/`, with an index linking the evidence, conclusions, remaining questions, and runnable commands. These are raw developer-only artifacts and must stay out of Git: use a location outside the checkout or a task-specific local exclusion in the file resolved by `git rev-parse --git-path info/exclude`, and verify exclusion with `git check-ignore` before capturing. Preserve unrelated scratch material. Promote only deliberately prepared fixtures, maintained scripts, and decisive contract documentation that belong to the integration.
+Reuse `.scratch/<feature>/spec.md` and existing artifacts first. Store raw observations under the ignored `.scratch/<feature>/artifacts/<run>/` or the runner's documented output directory. Follow the [scratch retention rules](../../../../docs/agents/issue-tracker.md#retention-and-cleanup) for files needed after worktree removal. Promote only deliberately prepared fixtures, maintained scripts, and decisive contract documentation that belong to the integration.
 
 Retain enough original material to answer later questions without another browser session:
 

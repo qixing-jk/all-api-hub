@@ -12,6 +12,7 @@ import { LAOZHANG_HOSTNAMES } from "../src/services/accountSiteDefinitions/ident
 import { LAOZHANG_KEY_FIELD_IDS as laoZhangFields } from "../src/services/apiAdapters/newApi/keys/laozhangKeyResourceFields.ts"
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
 import { testModelCatalogFlow } from "./flows/model-catalog.mjs"
 import { submitNativeKeyEditor } from "./flows/native-key-editor.mjs"
@@ -64,9 +65,10 @@ const runId = randomUUID().slice(0, 8)
 const accountName = `AAH LaoZhang ${runId}`
 const keyName = `aah-lz-${runId}`
 const renamedKey = `aah-lz-edit-${runId}`
-const evidenceDir = path.resolve(
-  process.env.LAOZHANG_EVIDENCE_DIR ||
-    `.scratch/laozhang-adaptation/evidence/run-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "laozhang-adaptation",
+  "cdp-ui",
+  { directory: process.env.LAOZHANG_EVIDENCE_DIR },
 )
 // Authenticated evidence must never be written to a tracked/public directory.
 execFileSync("git", [
@@ -74,7 +76,6 @@ execFileSync("git", [
   "--quiet",
   path.join(evidenceDir, "index.json"),
 ])
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = await connectDevExtension()
 let site = await dev.context.newPage()
 const ui = await openExtensionPage({

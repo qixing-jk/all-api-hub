@@ -396,7 +396,7 @@ async function runAcceptanceOnPage(dev, page, output, result) {
 await runLiveSuites({
   suite:
     process.argv.find((arg) => arg.startsWith("--suite="))?.slice(8) ?? "all",
-  evidenceDir: path.resolve(".scratch/vc-checkin/artifacts"),
+  feature: "vc-checkin",
   environment,
   prepareRunDirectory: async () => {
     environment.provenance = await captureEvidenceProvenance({ extensionPath })

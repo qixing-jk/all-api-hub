@@ -100,7 +100,7 @@ Historical sanitized protocol evidence lives in that checkout's
 
 ## Local evidence
 
-Live reports and screenshots are retained under `test-results/freegg-live/`;
+Earlier live reports and screenshots are retained under `test-results/freegg-live/`. New CDP runs write both to `.scratch/freegg-daily-allowance/artifacts/<run>/`;
 protocol diagnostics and regression evidence live under
 `test-results/freegg-pr1933/` (both ignored). Secret transfer artifacts must be removed
 after use; sanitized protocol observations are preserved here when verified.

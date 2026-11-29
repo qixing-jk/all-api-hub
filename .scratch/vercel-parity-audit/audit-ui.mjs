@@ -1,35 +1,83 @@
-// Read-only parity inspection. Requires the temp5 dev browser on port 9291,
+// Read-only parity inspection. Requires the current worktree's CDP browser,
 // a logged-in Vercel tab, and an existing extension keys workspace.
 // Opens create dialogs but never submits. Screenshots/text stay local.
+/* global chrome */
 import fs from "node:fs/promises"
-import { chromium } from "playwright"
+import path from "node:path"
 
-const out = ".scratch/vercel-ai-gateway/evidence/parity-2026-10-26"
-await fs.mkdir(out, { recursive: true })
-const browser = await chromium.connectOverCDP("http://127.0.0.1:9291")
-const context = browser.contexts()[0]
-const originals = context.pages()
+import { connectWorktreeExtension } from "../../scripts/cdp/client.mjs"
+import { applyIsolateFlag } from "../../scripts/cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "../../scripts/cdp/run-directory.mjs"
+import { loadLocalEnv } from "../../scripts/utils/local-env.mjs"
+import {
+  SITE_TYPES,
+  VERCEL_WEB_ORIGIN,
+} from "../../src/services/accountSiteDefinitions/identifiers.ts"
+import { STORAGE_KEYS } from "../../src/services/core/storageKeys.ts"
+
+loadLocalEnv()
+const args = process.argv.slice(2)
+applyIsolateFlag(args)
+function selectedUrl(flag) {
+  const prefix = `--${flag}=`
+  const value = args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length)
+  if (!value) throw new Error(`Supply --${flag} with the open Keys tab URL`)
+  return new URL(value)
+}
+const nativeUrl = selectedUrl("native-url")
+const extensionUrl = selectedUrl("extension-url")
+if (
+  nativeUrl.origin !== VERCEL_WEB_ORIGIN ||
+  !/^\/[^/]+\/~\/ai-gateway\/api-keys\/?$/u.test(nativeUrl.pathname) ||
+  nativeUrl.username ||
+  nativeUrl.password
+)
+  throw new Error("--native-url must select a Vercel AI Gateway Keys tab")
+const accountIds = extensionUrl.searchParams.getAll("accountId")
+const [accountId] = accountIds
+if (
+  extensionUrl.protocol !== "chrome-extension:" ||
+  extensionUrl.pathname !== "/options.html" ||
+  extensionUrl.hash !== "#keys" ||
+  accountIds.length !== 1 ||
+  !accountId
+)
+  throw new Error("--extension-url must select an account's Keys tab")
+
+const out = await createCdpRunDirectory("vercel-ai-gateway", "cdp-parity-ui")
+const dev = await connectWorktreeExtension({
+  extensionPath: path.resolve(".output/chrome-mv3-dev"),
+})
+const { context, extensionId } = dev
 const results = {}
 try {
-  for (const [kind, original] of [
-    [
-      "native",
-      originals.find((p) => p.url().startsWith("https://vercel.com/")),
-    ],
-    [
-      "extension",
-      originals.find((p) => p.url().startsWith("chrome-extension:")),
-    ],
+  if (extensionUrl.hostname !== extensionId)
+    throw new Error("--extension-url must select this worktree's extension")
+  const siteType = await dev.serviceWorker.evaluate(
+    async ({ accountId, storageKey }) => {
+      const raw = (await chrome.storage.local.get(storageKey))[storageKey]
+      const stored = typeof raw === "string" ? JSON.parse(raw) : raw
+      return stored?.accounts?.find(({ id }) => id === accountId)?.site_type
+    },
+    { accountId, storageKey: STORAGE_KEYS.ACCOUNTS },
+  )
+  if (siteType !== SITE_TYPES.VERCEL_AI_GATEWAY)
+    throw new Error("--extension-url must select a Vercel AI Gateway account")
+  const originals = context.pages()
+  for (const [kind, url] of [
+    ["native", nativeUrl.href],
+    ["extension", extensionUrl.href],
   ]) {
-    if (!original) {
-      results[kind] = { error: "missing source tab" }
+    if (!originals.some((page) => page.url() === url)) {
+      results[kind] = { error: "Selected source tab is not open" }
       continue
     }
-    const page = await context.newPage()
+    let page
     try {
+      page = await context.newPage()
       await page.setViewportSize({ width: 1440, height: 1000 })
       await page.emulateMedia({ reducedMotion: "reduce" })
-      await page.goto(original.url(), {
+      await page.goto(url, {
         waitUntil: "domcontentloaded",
         timeout: 60000,
       })
@@ -71,6 +119,10 @@ try {
         await dialog
           .locator('input[type="number"]')
           .waitFor({ state: "visible" })
+      } else {
+        await dialog
+          .getByRole("switch", { name: "Spend budget", exact: true })
+          .waitFor({ timeout: 30000 })
       }
       await page.screenshot({
         animations: "allow",
@@ -92,11 +144,16 @@ try {
     } catch (error) {
       results[kind] = { error: error.message }
     } finally {
-      await page.close()
+      await page?.close().catch((error) => {
+        results[kind].error ??= error.message
+      })
     }
   }
-  await fs.writeFile(`${out}/result.json`, JSON.stringify(results, null, 2))
-  console.log(JSON.stringify(results, null, 2))
+  const report = path.join(out, "result.json")
+  await fs.writeFile(report, JSON.stringify(results, null, 2))
+  console.log(JSON.stringify({ ...results, output: out }, null, 2))
+  if (Object.values(results).some(({ error }) => error))
+    throw new Error(`Vercel parity inspection incomplete. Report: ${report}`)
 } finally {
-  await browser.close()
+  await dev.close()
 }

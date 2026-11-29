@@ -1,3 +1,6 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { main as aiRouter } from "~~/scripts/test-ai-router-e2e-live.mjs"
@@ -16,7 +19,23 @@ const mocks = vi.hoisted(() => ({
   pricing: vi.fn(),
   connect: vi.fn(),
   close: vi.fn(),
+  temporaryOutput: "",
 }))
+vi.mock("~~/scripts/cdp/run-directory.mjs", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("~~/scripts/cdp/run-directory.mjs")>()
+  return {
+    createCdpRunDirectory: (
+      ...[feature, scenario, overrides]: Parameters<
+        typeof actual.createCdpRunDirectory
+      >
+    ) =>
+      actual.createCdpRunDirectory(feature, scenario, {
+        ...overrides,
+        parent: overrides?.parent ?? mocks.temporaryOutput,
+      }),
+  }
+})
 vi.mock("~~/scripts/cdp/client.mjs", () => ({
   connectDevExtension: mocks.connect,
   connectExtensionById: mocks.connect,
@@ -86,8 +105,11 @@ const runners = [
   },
   { name: "PM-Plan", main: pmplan, args: [], closeCount: 4 },
 ]
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetAllMocks()
+  mocks.temporaryOutput = await fs.mkdtemp(
+    path.join(os.tmpdir(), "aah-live-runner-test-"),
+  )
   vi.spyOn(console, "log").mockImplementation(() => {})
   mocks.connect.mockResolvedValue({
     close: mocks.close,
@@ -97,9 +119,10 @@ beforeEach(() => {
   mocks.upstream.mockResolvedValue({ ok: true })
   mocks.pricing.mockResolvedValue({ ok: true })
 })
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
   process.exitCode = 0
+  await fs.rm(mocks.temporaryOutput, { recursive: true, force: true })
 })
 
 it.each(runners)(
@@ -127,16 +150,43 @@ it("PM-Plan refuses native writes without an explicit isolated profile", async (
 })
 
 it("PM-Plan isolates suite artifacts and repeated invocation evidence", async () => {
-  await pmplan(["--suite=all"])
+  const firstReport = await pmplan(["--suite=all"])
   const first = [mocks.ui, mocks.probe, mocks.upstream, mocks.pricing].map(
     (mock) => mock.mock.calls[0]![0].evidenceDir,
   )
   expect(new Set(first).size).toBe(4)
+  expect(first.map((directory) => path.dirname(directory))).toEqual(
+    Array(4).fill(path.dirname(firstReport!.reportFile)),
+  )
   await pmplan(["--suite=all"])
   const second = [mocks.ui, mocks.probe, mocks.upstream, mocks.pricing].map(
     (mock) => mock.mock.calls[1]![0].evidenceDir,
   )
   expect(new Set([...first, ...second]).size).toBe(8)
+})
+
+it("Requesty keeps its exact screenshot override and gives repeated runs separate reports", async () => {
+  const output = path.join(mocks.temporaryOutput, "explicit-requesty")
+  const args = ["--key=test-key", "--suite=ui", `--evidence-dir=${output}`]
+  const first = await requesty(args)
+  const second = await requesty(args)
+  expect(mocks.ui).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ evidenceDir: output }),
+  )
+  expect(mocks.ui).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ evidenceDir: output }),
+  )
+  expect(first.reportFile).not.toBe(second.reportFile)
+  expect(first.reportFile).not.toBe(path.join(output, "report.json"))
+  expect(second.reportFile).not.toBe(path.join(output, "report.json"))
+  await expect(fs.readFile(first.reportFile, "utf8")).resolves.toContain(
+    '"ok": true',
+  )
+  await expect(fs.readFile(second.reportFile, "utf8")).resolves.toContain(
+    '"ok": true',
+  )
 })
 
 it.each(runners)(

@@ -102,16 +102,22 @@ export async function main(args = process.argv.slice(2)) {
   return runScenarioWithCleanup({
     run: () =>
       runLiveSuites({
+        feature: "aimlapi-integration",
         suite: options.suite,
         environment,
         suites: Object.entries(runners).map(([id, run]) => ({
           id,
           covers: [`aimlapi.${id}`],
-          run: async () => {
+          run: async ({ evidenceDir }) => {
             if (id !== "probe" && !dev)
               dev = await connectWorktreeExtension(options)
             if (dev) environment.extensionId = dev.extensionId
-            const detail = await run({ ...options, ...dev })
+            const detail = await run({
+              ...options,
+              ...dev,
+              evidenceDir:
+                id === "keys" ? evidenceDir : path.join(evidenceDir, id),
+            })
             if (Array.isArray(detail)) {
               const gaps = detail.filter((row) => row.status !== "passed")
               const reason = gaps

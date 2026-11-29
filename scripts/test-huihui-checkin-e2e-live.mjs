@@ -11,6 +11,7 @@ import {
 } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withUiCreatedAccount } from "./cdp/sandbox.mjs"
 import { configureExtensionPage } from "./cdp/ui-driver.mjs"
 import {
@@ -32,17 +33,16 @@ await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const origin = "https://api.huihuiyun.top"
 const methodId = "huihui:daily-checkin"
-const evidenceRoot = path.resolve(
-  process.env.HUIHUI_EVIDENCE_DIR ||
-    ".scratch/issue-1875-huihui-checkin/evidence/live",
-)
 const extensionPath = path.resolve(
   process.argv.includes("--prod")
     ? ".output/chrome-mv3"
     : ".output/chrome-mv3-dev",
 )
-await fs.mkdir(evidenceRoot, { recursive: true })
-const directory = await fs.mkdtemp(path.join(evidenceRoot, "run-"))
+const directory = await createCdpRunDirectory(
+  "issue-1875-huihui-checkin",
+  "cdp-locked-account",
+  { parent: process.env.HUIHUI_EVIDENCE_DIR },
+)
 console.log("Evidence directory", directory)
 const dev = await connectWorktreeExtension({ extensionPath })
 let probe

@@ -9,6 +9,7 @@ import { expect } from "@playwright/test"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { probePageSession } from "./cdp/session-preflight.mjs"
 import { configureExtensionPage, dismissModals } from "./cdp/ui-driver.mjs"
@@ -24,10 +25,10 @@ const baseline = process.argv.includes("--baseline")
 const preview = process.argv.includes("--preview")
 const verifyOpening = process.argv.includes("--verify-opening")
 const mutate = process.argv.includes("--mutate")
-const dir = path.resolve(
-  `.scratch/dayaai-integration/evidence/editor-${baseline ? "before" : "after"}-${Date.now()}`,
+const dir = await createCdpRunDirectory(
+  "dayaai-integration",
+  `cdp-key-editor-${baseline ? "before" : "after"}`,
 )
-await fs.mkdir(dir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

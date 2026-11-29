@@ -6,6 +6,7 @@ import { expect } from "@playwright/test"
 
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 
 /** Live credential rotation is explicit; credentials are read only from local environment. */
@@ -315,11 +316,11 @@ export async function main(args = process.argv.slice(2)) {
           summary.cleanup = "failed"
         }
       } else summary.cleanup = "no captured session"
-      const output = path.resolve(
-        ".scratch/sub2api-panel-proof/artifacts",
-        `live-${Date.now()}.json`,
+      const runDirectory = await createCdpRunDirectory(
+        "sub2api-panel-proof",
+        "cdp-panel-proof",
       )
-      await fs.mkdir(path.dirname(output), { recursive: true })
+      const output = path.join(runDirectory, "report.json")
       await fs.writeFile(output, `${JSON.stringify(summary, null, 2)}\n`)
       console.log(JSON.stringify(summary))
       assert.notEqual(

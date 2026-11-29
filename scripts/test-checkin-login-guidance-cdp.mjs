@@ -11,6 +11,7 @@ import { createExtensionWorkerEvaluator } from "../e2e/utils/extensionWorkerEval
 import { getAccountManagementListItemTestId } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -20,8 +21,9 @@ assert.ok(
   applyIsolateFlag(process.argv),
   "Use --isolate for the owned test profile",
 )
-const evidenceDir = path.resolve(
-  `.scratch/xingya-checkin/evidence/guidance-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "xingya-checkin",
+  "cdp-login-guidance",
 )
 const language = process.argv.includes("--zh") ? "zh-CN" : "en"
 const { login: loginCopy } = JSON.parse(
@@ -30,7 +32,6 @@ const { login: loginCopy } = JSON.parse(
     "utf8",
   ),
 )
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3-dev"),
 })

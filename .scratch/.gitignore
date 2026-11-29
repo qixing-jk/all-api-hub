@@ -1,0 +1,65 @@
+# Generated task runs. Specs, issues and reusable scripts stay visible.
+/*/**/artifacts/
+
+# Output locations of maintained visual and browser tools.
+/docs-screenshot-updates/
+/mobile-dev/
+/visual-captures/
+/visual-comparisons/
+/safari-native-cookie/bundle/
+/safari-native-cookie/runs/
+/safari-native-cookie/*.json
+/safari-native-cookie/real-nonce
+
+# Legacy live-run output from earlier checkouts.
+/*/evidence/cdp/
+/*/evidence/cdp-*/
+/*/evidence/live/
+/*/evidence/run-*/
+/*/evidence/ui-*/
+/dayaai-integration/evidence/
+/flowbee-altcha/**/evidence/
+/flowbee-altcha/**/report.md
+/flowbee-altcha/**/live-*.js
+/flowbee-altcha/**/live-*.mjs
+/issue-1670/screenshots/
+/nanogpt-adaptation/evidence/
+/permission-upgrade/crx-*/
+/pmapi-integration/evidence/
+/pmapi-integration/cdp-*.mjs
+/pmplan/evidence/
+/requesty-adaptation/live/
+/teamorouter-adaptation/evidence/
+/turnstile-channels/live-*/
+/xingya-checkin/**/evidence/
+
+# Legacy authenticated captures, local probes and the Vercel token file.
+/**/scout-audit-*.md
+/aimlapi-integration/evidence/*.png
+/aimlapi-integration/buttons.json
+/aimlapi-integration/capture-*.mjs
+/aimlapi-integration/cleanup-accounts.mjs
+/aimlapi-integration/close-pages.mjs
+/aimlapi-integration/create-ui-temp-key.mjs
+/aimlapi-integration/debug-*.mjs
+/aimlapi-integration/enable-extension.mjs
+/aimlapi-integration/inspect-*.mjs
+/aimlapi-integration/install-extension.mjs
+/aimlapi-integration/list-accounts.mjs
+/aimlapi-integration/list-pages.mjs
+/aimlapi-integration/load-unpacked.mjs
+/aimlapi-integration/ps-probe.ps1
+/aimlapi-integration/relaunch-isolated.ps1
+/aimlapi-integration/smoke-options.mjs
+/midcode-adaptation/*
+!/midcode-adaptation/spec.md
+!/midcode-adaptation/issues/
+/nanogpt-adaptation/scripts/
+/relayfor-parity-audit/*
+!/relayfor-parity-audit/spec.md
+!/relayfor-parity-audit/issues/
+/vercel-ai-gateway/evidence/
+
+# Legacy output written directly beside the ModelList prototype.
+/model-list-hub-enhancement/preview/*.json
+/model-list-hub-enhancement/preview/*.png

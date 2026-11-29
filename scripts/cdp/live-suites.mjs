@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { createCdpRunDirectory } from "./run-directory.mjs"
 import {
   describeScenarioError,
   isSuccessfulUiScenario,
@@ -60,26 +61,38 @@ const LIVE_SUITE_LIFECYCLE_STATUSES = {
 export async function runLiveSuites({
   suite,
   suites,
+  feature,
+  scenario = `cdp-${suite}`,
   evidenceDir,
+  outputDirectory,
+  validateRunDirectory,
   prepareRunDirectory,
   environment = {},
   deferCompletion = false,
 }) {
   const selected = suite === "all" ? suites.map(({ id }) => id) : [suite]
   validateUiScenarios(suites, selected)
-  const root = evidenceDir ?? os.tmpdir()
   const startedAt = new Date().toISOString()
   let setupFailure
+  let runDirectory
   try {
-    await fs.mkdir(root, { recursive: true })
-    evidenceDir = await fs.mkdtemp(path.join(root, "aah-cdp-suites-"))
-    await prepareRunDirectory?.(evidenceDir)
+    const output = await createCdpRunDirectory(feature, scenario, {
+      parent: evidenceDir ?? (feature ? undefined : os.tmpdir()),
+      directory: outputDirectory,
+    })
+    await validateRunDirectory?.(output)
+    runDirectory = output
+    await prepareRunDirectory?.(runDirectory)
   } catch (error) {
     setupFailure =
       (error instanceof Error && error.message.trim()) ||
       "Run evidence setup failed"
-    evidenceDir = await fs.mkdtemp(
-      path.join(os.tmpdir(), "aah-cdp-setup-failed-"),
+    runDirectory ??= await createCdpRunDirectory(
+      undefined,
+      "cdp-setup-failed",
+      {
+        parent: os.tmpdir(),
+      },
     )
   }
   const coverage = new Map()
@@ -88,7 +101,7 @@ export async function runLiveSuites({
       ...definition,
       prerequisite: () => setupFailure || definition.prerequisite?.(),
       run: async () => {
-        const outcome = await definition.run({ evidenceDir })
+        const outcome = await definition.run({ evidenceDir: runDirectory })
         if (outcome?.coverage)
           coverage.set(
             definition.id,
@@ -128,11 +141,13 @@ export async function runLiveSuites({
     environment: { worktree: process.cwd(), ...environment },
     finishedAt: new Date().toISOString(),
   }
-  const reportFile = path.join(evidenceDir, "report.json")
+  const reportFile = path.join(runDirectory, "report.json")
   report.reportFile = reportFile
   if (deferCompletion) {
     report.lifecycle = { status: LIVE_SUITE_LIFECYCLE_STATUSES.Pending }
-    await fs.writeFile(reportFile, JSON.stringify(report, null, 2))
+    await fs.writeFile(reportFile, JSON.stringify(report, null, 2), {
+      flag: "wx",
+    })
     return report
   }
   return finalizeLiveSuiteReport(report)
@@ -140,6 +155,8 @@ export async function runLiveSuites({
 
 /** Finalize the existing run only after the caller releases its owned resources. */
 export async function finalizeLiveSuiteReport(report, lifecycleError) {
+  const completingPendingReport =
+    report.lifecycle?.status === LIVE_SUITE_LIFECYCLE_STATUSES.Pending
   const hasLifecycleError = lifecycleError !== undefined
   const failure = hasLifecycleError
     ? describeScenarioError(lifecycleError)
@@ -156,7 +173,9 @@ export async function finalizeLiveSuiteReport(report, lifecycleError) {
     !hasLifecycleError && report.scenarios.every(isSuccessfulUiScenario)
   report.finishedAt = new Date().toISOString()
   const reportFile = report.reportFile
-  await fs.writeFile(reportFile, JSON.stringify(report, null, 2))
+  await fs.writeFile(reportFile, JSON.stringify(report, null, 2), {
+    flag: completingPendingReport ? "w" : "wx",
+  })
   console.log(JSON.stringify(report, null, 2))
   if (!report.ok) {
     const gaps = report.scenarios.filter(

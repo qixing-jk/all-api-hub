@@ -53,13 +53,12 @@ const target = "https://tokenfuture.si"
 const nativePageUrl = `${target}/custom/public-benefits`
 const checkInEndpoint = `${target}/api/v1/user/checkin`
 const method = "tokenfuture:daily-checkin"
-const evidenceDir = path.resolve(".scratch/issue-1921-tokenfuture/artifacts")
 const extensionPath = path.resolve(".output/chrome-mv3-dev")
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
 
-async function acceptance() {
-  const output = path.join(evidenceDir, `live-${Date.now()}`)
-  await fs.mkdir(output, { recursive: true })
+async function acceptance({ evidenceDir }) {
+  const output = path.join(evidenceDir, "onboarding-checkin")
+  await fs.mkdir(output)
   const report = {
     target,
     execute,
@@ -543,7 +542,8 @@ async function acceptance() {
 
 await runLiveSuites({
   suite: args.find((a) => a.startsWith("--suite="))?.slice(8) ?? "all",
-  evidenceDir,
+  feature: "issue-1921-tokenfuture",
+  scenario: expectAlready ? "cdp-completed" : "cdp-checkin",
   environment: { target, execute },
   suites: [
     {

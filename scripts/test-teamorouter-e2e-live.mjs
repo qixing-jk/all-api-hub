@@ -157,7 +157,7 @@ TeamoRouter 现场验收运行器 (CDP)
   --dev               使用 .output/chrome-mv3-dev
   --simulate-key-readback-failure  仅拦截测试页创建后的列表 GET；POST 与撤销仍为真实请求
   --cdp=<url>          CDP 地址（默认按 profile 解析）
-  --evidence-dir=<p>   证据目录（默认 .scratch/teamorouter-adaptation/evidence/cdp-<ts>）
+  --evidence-dir=<p>   运行目录的父路径（默认 .scratch/teamorouter-adaptation/artifacts/）
   --help, -h           显示帮助
 
 前置: 隔离 profile 内已登录 teamorouter.com 控制台（会话只从该 profile 读取）。
@@ -180,9 +180,6 @@ telemetry 只需要已保存的 TeamoRouter API 凭据；可用 TEAMOROUTER_CRED
 export async function main(args = process.argv.slice(2)) {
   const options = parseArgs(args)
   let dev
-  const evidenceDir =
-    options.evidenceDir ||
-    path.resolve(`.scratch/teamorouter-adaptation/evidence/cdp-${Date.now()}`)
   const environment = {
     targetUrl: "https://teamorouter.com",
     cdpUrl: options.cdpUrl,
@@ -221,8 +218,9 @@ export async function main(args = process.argv.slice(2)) {
       runLiveSuites({
         suite: options.suite,
         suites,
-        evidenceDir,
-        prepareRunDirectory: async (runDirectory) => {
+        feature: "teamorouter-adaptation",
+        evidenceDir: options.evidenceDir,
+        validateRunDirectory: async (runDirectory) => {
           const worktree = await fs.realpath(
             fileURLToPath(new URL("../", import.meta.url)),
           )

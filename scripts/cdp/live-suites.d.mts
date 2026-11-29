@@ -61,8 +61,16 @@ export interface LiveSuiteEnvironment {
 export function runLiveSuites(options: {
   suite: string
   suites: LiveSuite[]
+  /** Scratch task slug used when no parent override is supplied. */
+  feature?: string
+  /** Run label, defaulting to cdp-<suite>. */
+  scenario?: string
   /** Parent directory; each invocation creates a separate run directory. */
   evidenceDir?: string
+  /** Exact output path for callers that already reserved their run directory. */
+  outputDirectory?: string
+  /** Reject an unsafe location before any evidence, including reports, is written. */
+  validateRunDirectory?(evidenceDir: string): void | Promise<void>
   prepareRunDirectory?(evidenceDir: string): void | Promise<void>
   environment?: LiveSuiteEnvironment
   /** Persist a pending report; caller must finalize after its outer cleanup. */

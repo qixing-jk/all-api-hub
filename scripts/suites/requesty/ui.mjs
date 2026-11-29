@@ -1,6 +1,5 @@
 /* global chrome */
 import { randomUUID } from "node:crypto"
-import fs from "node:fs/promises"
 import path from "node:path"
 
 import { OPTIONS_PAGE_PATH } from "../../../src/constants/extensionPages.ts"
@@ -13,6 +12,7 @@ import {
   SITE_TYPES,
 } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { STORAGE_LOCKS } from "../../../src/services/core/storageKeys.ts"
+import { createCdpRunDirectory } from "../../cdp/run-directory.mjs"
 import { getAccounts } from "../../cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "../../cdp/ui-driver.mjs"
 import { testModelCatalogFlow } from "../../flows/model-catalog.mjs"
@@ -113,7 +113,9 @@ async function removeAccountFixture(serviceWorker, accountId) {
 
 async function saveScreenshot(page, evidenceDir, name) {
   try {
-    await fs.mkdir(evidenceDir, { recursive: true })
+    await createCdpRunDirectory("requesty-adaptation", "cdp-ui", {
+      directory: evidenceDir,
+    })
     await page.screenshot({
       path: path.join(evidenceDir, name),
       fullPage: true,

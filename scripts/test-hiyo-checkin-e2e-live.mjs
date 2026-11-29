@@ -6,6 +6,7 @@ import { expect } from "@playwright/test"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import {
   getAccounts,
   withStoredValue,
@@ -26,11 +27,10 @@ assert.ok(
 const baseUrl = new URL(process.env.HIYO_BASE_URL || "https://free.hiyo.top")
   .origin
 const token = process.env.HIYO_ACCESS_TOKEN
-const evidenceDir = path.resolve(
-  process.env.HIYO_EVIDENCE_DIR || ".scratch/hiyo-checkin/evidence/live",
-)
 assert.ok(token, "Set HIYO_ACCESS_TOKEN to a current console access token")
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory("hiyo-checkin", "cdp-checkin", {
+  directory: process.env.HIYO_EVIDENCE_DIR,
+})
 
 async function read(endpoint) {
   const response = await fetch(`${baseUrl}${endpoint}`, {

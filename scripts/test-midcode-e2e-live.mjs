@@ -21,6 +21,7 @@ import { connectWorktreeExtension, defaultCdpUrl } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { captureEvidenceProvenance } from "./cdp/evidence-provenance.mjs"
 import { finalizeLiveSuiteReport, runLiveSuites } from "./cdp/live-suites.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { runMidcodeActionsSuite } from "./suites/midcode/actions.mjs"
 import {
   MIDCODE_ACTION_CASES,
@@ -117,27 +118,27 @@ Exit codes: 0 all selected suites passed, 1 an assertion failed,
 
 export async function main(args = process.argv.slice(2)) {
   const options = parseArgs(args)
-  const evidenceRoot =
-    process.env.MIDCODE_EVIDENCE_DIR ||
-    path.resolve(".scratch/midcode-adaptation/evidence")
   let dev
   const environment = {
     targetUrl: MIDCODE_WEB_ORIGIN,
     cdpUrl: options.cdpUrl,
     extensionPath: options.extensionPath,
   }
-  const runRoot = path.join(evidenceRoot, `cdp-extension-${Date.now()}`)
+  const evidenceParent = process.env.MIDCODE_EVIDENCE_DIR
+  let runRoot
   let report
   const runSuites = (account, onboardingOutcome, setupError) =>
     runLiveSuites({
       deferCompletion: true,
       suite: options.suite,
-      evidenceDir: runRoot,
+      feature: "midcode-adaptation",
+      evidenceDir: evidenceParent,
+      outputDirectory: runRoot,
       environment,
       suites: Object.entries(SUITE_RUNNERS).map(([id, definition]) => ({
         id,
         covers: definition.covers,
-        run: async () => {
+        run: async ({ evidenceDir: suiteRunRoot }) => {
           if (setupError) throw setupError
           if (id !== "onboarding" && !account)
             return {
@@ -145,7 +146,7 @@ export async function main(args = process.argv.slice(2)) {
               reason:
                 "Ordinary UI onboarding did not produce a verified account",
             }
-          const evidenceDir = path.join(runRoot, id)
+          const evidenceDir = path.join(suiteRunRoot, id)
           await mkdir(evidenceDir, { recursive: true })
           const outcome = await definition.run({
             context: dev.context,
@@ -171,6 +172,11 @@ export async function main(args = process.argv.slice(2)) {
       run: async () => {
         let dependentSuitesStarted = false
         try {
+          runRoot = await createCdpRunDirectory(
+            "midcode-adaptation",
+            `cdp-${options.suite}`,
+            { parent: evidenceParent },
+          )
           environment.provenance = await captureEvidenceProvenance({
             extensionPath: options.extensionPath,
           })
