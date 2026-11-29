@@ -267,11 +267,12 @@ const createProviderCatalogModel = (modelName: string) => ({
   supported_endpoint_types: [],
 })
 
-const createWrapper = () => {
+const createWrapper = (retryDelay = 0) => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
+        retryDelay,
       },
     },
   })
@@ -5091,13 +5092,14 @@ describe("useModelData all-accounts loading", () => {
       },
     })
 
+    // Retain the backoff window so the first attempt is observed before retry.
     const { result, rerender } = renderHook(
       ({ account }: { account: DisplaySiteData }) =>
         useModelData({
           selectedSource: createAccountSource(account),
           accounts: [account],
         }),
-      { initialProps: { account }, wrapper: createWrapper() },
+      { initialProps: { account }, wrapper: createWrapper(1_000) },
     )
 
     await waitFor(() => {
@@ -5228,13 +5230,14 @@ describe("useModelData all-accounts loading", () => {
       .mockResolvedValueOnce(createFallbackPricing("stale-fallback-model"))
       .mockResolvedValueOnce(createFallbackPricing("fresh-fallback-model"))
 
+    // Retain the backoff window so the first attempt is observed before retry.
     const { result } = renderHook(
       () =>
         useModelData({
           selectedSource: createAccountSource(account),
           accounts: [account],
         }),
-      { wrapper: createWrapper() },
+      { wrapper: createWrapper(1_000) },
     )
 
     await waitFor(() => {
