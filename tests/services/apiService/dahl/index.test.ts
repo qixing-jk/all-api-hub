@@ -1250,6 +1250,7 @@ describe("Dahl account contract", () => {
 
   it("does not turn missing balance into zero", async () => {
     server.use(
+      http.get(`${origin}/v1/account/usage`, () => HttpResponse.error()),
       http.get(`${origin}/v1/account`, () =>
         HttpResponse.json({ user: body.user, tokens_on_keys: 0 }),
       ),

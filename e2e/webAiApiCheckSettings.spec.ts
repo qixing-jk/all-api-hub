@@ -138,6 +138,7 @@ test("edits site rules through a secondary dialog using real browser tab choices
   )
   const docs = await context.newPage()
   await docs.goto("https://docs.example.test/guide/42?lang=en")
+  await page.bringToFront()
   await page.goto(
     `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=webAiApiCheck#basic`,
   )
@@ -367,6 +368,7 @@ test("adds multiple tab sites with independent row configuration and compact inl
       `https://${host}/docs/a-very-long-path-that-should-shrink-before-the-row-actions?lang=en`,
     )
   }
+  await page.bringToFront()
   await page.goto(
     `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=webAiApiCheck#basic`,
   )

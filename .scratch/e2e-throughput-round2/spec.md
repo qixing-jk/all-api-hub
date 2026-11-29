@@ -2586,3 +2586,165 @@ work could increase CPU/storage pressure, so do not assume a gain. The existing
 parallel helper, same-case local samples, Chrome 114 and opt-in capture must be
 measured before any edit is retained. Keep
 `import-export/next-dev-financial-research.md`; no change is made in this batch.
+
+## Fifteenth investigation: serial financial cases and residual network probes
+
+Starting head is `dd09a5a3fc`, with completed code baseline `a970c19e46` and
+unchanged fetched main `f1f72bbf99`. The original branch baseline above remains
+fixed. This investigation uses the existing approved CLI, browser-fixture and
+original test boundaries. Raw evidence belongs under `artifacts/fifteenth/`.
+
+The latest hosted financial-display file contains fifteen cases taking 185.821s
+on one worker in shard two. Its isolated contexts, clocks and capture IDs allow
+an experiment with the existing parallel helper. Preserve all cases and
+assertions, measure three whole-file samples before and after on the same build
+with two workers, zero retries and tracing disabled, then check Chrome 114 and
+representative concurrent opt-in captures. Reject the change if execution or
+capture reliability regresses. Summed work and elapsed span are separate costs.
+
+The preceding complete Test logs retain eighteen unhandled requests. Investigate
+their actual request events before adding exact fixture responses: intentional
+localhost HTTP coverage must remain, and duplicated query text in a warning is
+not sufficient evidence of a malformed product request. Use suite-level
+diagnostics after cleanup so failures cannot interrupt shared RTL teardown.
+
+A separate read-only review examines actual eight-shard worker occupancy and
+serial tails. Do not change the duration algorithm merely because sum and span
+differ. Local timing experiments share one exclusive slot. All eight scheduled
+Chrome versions, their cadence, existing shard/worker settings, assertions,
+timeouts and retries remain unchanged. Complete hosted acceptance is pending
+until a validated batch is ready; this section does not claim new gains yet.
+
+The actual critical shard is four: 584.463s of case span, with its last 44.998s
+running only `webAiApiCheckSettings.spec.ts`. That file's five cases occupy one
+worker for 77.112s. Its isolated preferences, tabs and routes and unique capture
+IDs justify a second existing-helper experiment with the same three-sample,
+Chrome 114 and opt-in capture checks. Financial display finishes early in shard
+two, whose reported worker occupancy is already 98.2%; its local improvement
+must not be described as a whole-workflow reduction. Keep the timeline analysis
+in `critical-path/report.md`, `shards.json` and `files.json`.
+
+Do not replace duration sums with file spans: the former estimate additive
+worker work, whereas parallel file spans omit concurrent work. No planner
+correctness defect is established. The next lower-priority login-recovery
+candidate carries known old-Chrome window-lifecycle risk and is not included.
+
+Residual request investigation distinguishes five suite-local missing failure
+responses from a development-fixture isolation defect. Verified fixture
+registrations still inherit real metadata-ranking origins; the planned fix
+explicitly empties only `discoveryOrigins`, retaining candidate eligibility.
+The original public redetection flow must first prove the unwanted request and
+then prove no request while retaining its ambiguous/manual selection behavior.
+The unsupported fixture does not support route discovery; do not add an
+unnecessary route-discovery bypass. Normal metadata ranking and the original
+production/identity guards remain part of acceptance.
+
+### Rejected settings parallelism
+
+The three unchanged serial settings samples pass in 66.461/65.426/63.982s.
+The first helper-only candidate passes in 36.669s, but the second needs a
+25-second Chromium persistent-context launch retry and cannot remove its first
+profile's locked file. Its eventual five passing cases and 57.296s CLI are not
+clean acceptance. A third run had already started before that warning was
+inspected; retain it as an additional experiment, not a replacement sample.
+Remove this scheduling change and cancel its planned parallel 114/capture
+acceptance. Keep the startup/cleanup evidence locally; the cause is unproven.
+One separately labelled trace of the original serial slow case will examine
+its internal waits without claiming that another pass fixes startup reliability.
+
+### Completed financial-display local acceptance
+
+The retained edit adds only the existing parallel helper import and call. Three
+same-build complete-file baseline/candidate runs retain all fifteen case
+identities and 49 expect-rooted matchers. Median CLI falls 47.354s to 29.104s
+(-38.54%); case span falls 43.817s to 25.606s. Summed work rises 43.715s to
+48.728s (+11.47%), so this improves group latency with additional contention,
+not proven runner savings. All ninety measured browser executions pass once.
+Chrome 114 passes the full fifteen cases in 31.227s with no retries or warnings.
+
+Two original cases also pass concurrently on Chrome 114 with capture enabled.
+All eleven declared checkpoint IDs and eleven context images are present once,
+with matching metadata/hashes, and were visually inspected. The current mixed
+matrix has 43 accounts; do not reuse the older approximate 130-account note for
+this file. Capture takes 10.019s, without deadline, focus or readiness changes.
+All 107 executions have no startup retries, cleanup/global warnings, new
+profiles or remaining browser processes. Keep `financial-display/report.md`
+with expanded images, source preservation, commands and raw evidence. This
+after-only capture check establishes scheduling reliability, not a UI change.
+
+### Completed network and fixture isolation repair
+
+Five exact suite-local failure handlers replace unintended requests to Xingya,
+usage-log/statistics, RelayFor timed quotas and Dahl usage endpoints. They return
+network errors rather than introducing success or a cached unsupported result.
+All 132 original business cases pass in the diagnostic baseline, while five
+suite-level assertions fail on eleven unhandled requests. The repaired diagnostic
+and uninstrumented final each pass all 132 cases with zero unhandled requests;
+231 original matchers remain. Two high-risk cases also pass independently.
+Of 132 per-case request sequences, 131 match; manual quota has two additional
+existing handled log fallbacks within the immediate-error observation window.
+The original concurrent request may still be unsettled when another failure
+rejects the enclosing operation; its actual HTTP status was not recorded. Do not
+claim identical sequences or invent the original response. Actual request events show single query strings;
+the repeated query in warnings is MSW log formatting, not a product URL defect.
+
+Development check-in registrations now set only `discoveryOrigins: []`, after
+the existing development-build, exact identity and registration guards. This
+prevents synthetic matched protocols from making an unnecessary real metadata
+request. The new public redetection regression fails on that actual dispatch
+before the fix and passes with the same ambiguous decision afterwards. The
+unsupported fixture already passes before the fix, demonstrating that its
+route-discovery path needs no additional bypass. All 21 existing development
+fixture matchers remain, with two new assertions. Six related files pass all
+139 cases, covering the chooser, real metadata ranking and route discovery.
+
+Normal E2E setup rebuilds the extension because the development source changes:
+input hash `e21b4980f8c8ca2140e3f510ea656ad12c561b1a1bd36bf41dc988132c19307a`.
+The four original `checkInDiscoveryMetadata` browser cases pass once on this
+build, including positive ranking, tied origins and metadata failure. CLI with
+setup takes 31.516s, with no retries, cleanup warnings or new profiles. This is
+behavior acceptance, not a speed comparison with the earlier scheduling build.
+Keep `network/` and `metadata-browser/` raw red/green, request, matcher, build
+and browser evidence. Intentional localhost HTTP/cookie coverage remains real.
+
+The settings diagnostic is now narrower: a public Playwright step reporter on
+the unchanged full file reproduces 65.287s with tracing disabled. The two
+extra-tab cases spend 23.458s and 23.271s in clicks, many taking roughly two or
+four seconds. Single-page cases spend only 0.592s/0.163s in clicks. The single
+traced case was much quicker, but tracing and case selection both changed.
+Investigate actual page visibility before a targeted return-to-settings focus
+change; do not retain the rejected parallel helper or globally alter browser
+throttling. This diagnosis is not yet a verified fix.
+
+The visibility probe does not support the hidden-document hypothesis: both
+extra-tab cases report `visible` and focused before interaction. Its filename
+`focus-red` names the planned experiment, not a failing result. A separate
+controlled activation experiment returns to the settings tab using two explicit
+`page.bringToFront()` calls while keeping serial scheduling and every original
+business assertion. On the same new build, the uninstrumented full-file baseline
+is 63.853s; three candidates take 16.939/17.541/17.353s (median 17.353s, -72.8%).
+All pass without retries, startup/cleanup warnings or new profiles. Chrome 114
+passes all five in 17.831s. Capture and action-step verification are recorded
+separately below once complete. The measured activation benefit does not prove
+the underlying browser compositor/throttling mechanism.
+
+Final action-step evidence confirms the narrower effect: eleven clicks fall
+from 23.458s to 0.418s (maximum 0.084s), and nine clicks from 23.271s to 0.891s
+(maximum 0.537s). The repeated two/four-second waits disappear. This separately
+instrumented full-file run takes 16.799s and is excluded from the three ordinary
+candidate samples. Chrome 114 opt-in capture passes all five cases in 17.963s,
+producing the seven declared checkpoint image/metadata pairs and one full-panel
+PNG. These viewport captures do not generate additional context images. All
+original five identities and assertions remain; the parallel helper is absent.
+Keep `critical-path/focus-*`, `focus-acceptance.json`, the expanded-image report,
+failed parallel evidence and independent review. There are no remaining
+test-owned browser processes at the slot handoff.
+
+Fresh actual CLI inventories contain the same 2197 unit files and 1040 default
+browser identities (the build prerequisite is separate), with no duplicate or
+removed entries. Only the two named development-fixture unit regression cases
+are added. The new hosted Test must account for 35986 cases, including the two
+unchanged historical skips; complete E2E must retain its original 1072 selected
+cases across all projects. Independent reviews cover the fixture/source repair
+and final browser changes. Full hosted acceptance remains pending at this
+implementation checkpoint; local captures and failed experiments stay retained.
