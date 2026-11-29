@@ -3,9 +3,9 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest E2E/workflow candidate: `57297908dc`, after merging main `65eecfbfc3`
-as `75ce571dc0`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The tenth
+Latest fully tested candidate: `5e5ec12b59`, after merging main `f1f72bbf99`
+as `4c6988ebcb`. Fixed original branch baseline remains above; individual
+iteration baselines and their exact validation are recorded below. The eleventh
 investigation is the latest acceptance section; earlier hosted results describe
 their recorded revisions and do not replace its current-tree checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
@@ -19,18 +19,20 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest accepted E2E result: [46198558590](https://github.com/qixing-jk/all-api-hub/actions/runs/46198558590)
-on `57297908dc` accounts for all 1040 current default cases: 1033 first-pass,
+Latest accepted E2E result: [46204750229](https://github.com/qixing-jk/all-api-hub/actions/runs/46204750229)
+on `5e5ec12b59` accounts for all 1040 current default cases: 1033 first-pass,
 seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
-performance two, DNR six and bookmarks three also pass. The tenth investigation
-adds measured original-test clock improvements (20, 45 and 83 cases), isolated
-account-recovery scheduling (12 cases), and screenshot-only toast readiness
-(six cases). Additional unit-only changes in `b074777719` are separately tested;
-hosted E2E inputs remain identical. Compatibility run `46198561643` also passes
-on Chrome 114/stable, 350 cases per browser, with three existing permission
-skips each and no retries. Cold installation succeeds and the dedicated recorder
-cache is 2298627 bytes, versus the prior 293180595-byte broad cache. See the tenth
-section for evidence and comparison limits; earlier results remain historical.
+performance two, DNR six and bookmarks three also pass. Complete Test
+`46204747493` passes 2197 files, 35982 cases and two existing skips, with no
+retries and complete six-shard coverage/uploads. The eleventh investigation
+retains PM-API confirmation and model-data retry-clock improvements plus
+isolated model-list E2E scheduling. Original unit identities/retries and all
+E2E assertions remain. Needle parallelism is rejected after a Chrome 114
+teardown timeout; restoring its original scheduling and a separate traced
+probe pass, but do not prove that failure fixed. The preceding round's recorder
+cache remains 2298627 bytes versus 293180595 bytes, with its distinct 114/stable
+hosted evidence retained below. See the eleventh section for current acceptance,
+rejected experiments and limits; earlier results remain historical.
 
 The branch now includes grouped financial searches, isolated performance on the
 short permission job, parallel scheduling for isolated native-check-in,
@@ -1888,3 +1890,83 @@ are valid. Because the branch contains prior-round changes, compare exact case
 identity differences and focused timings instead of attributing every workflow
 delta to these three edits. Candidate complete inventory/coverage acceptance
 and the hosted full E2E result are still pending at this checkpoint.
+
+The candidate timing profile is now confirmed byte-for-byte equal to the
+control (SHA256 `63c8eed77722919e43db3db26b3e13e8953b34ab9625057e44e97a6fc89e6052`).
+Both focused unit files pass remotely: PM-API 36 cases take 0.171s versus
+11.202s on main; model-data 72 cases take 7.224s versus 30.322s. These measurements
+support the local file-level findings. They do not establish overall CI savings:
+the model-data shard is slower overall with a large import-time component, and
+runner allocation is staggered. All original model-list fourteen and restored
+Needle eight E2Es also pass once remotely; complete-run acceptance still awaits
+the remaining shards and final report uploads.
+
+### Completed full unit-test acceptance
+
+[Test 46204747493](https://github.com/qixing-jk/all-api-hub/actions/runs/46204747493)
+passes on exact `5e5ec12b59`. The six Vitest reports contain all 2197 current CLI
+files exactly once, 35982 passes and the same two pre-existing visual-capture
+integration skips. There are no failures, retries, duplicate files or global
+report errors. All six coverage payloads are valid, the merged-report integrity
+gate passes, and Codecov coverage/test-result uploads both succeed.
+
+Against [main control 46200950254](https://github.com/qixing-jk/all-api-hub/actions/runs/46200950254),
+all six file-to-shard assignments and the frozen profile bytes match exactly.
+Matching case identities retain their status. The branch has 33 added and four
+renamed/replaced identities, net 29, from prior branch regression coverage;
+the two unit files changed this round add/remove no case. The additional tests
+are not evidence of duplicated shard execution. The two existing skip identities
+match exactly. Preserve the full identity explanation in
+`artifacts/eleventh/hosted-unit/main-comparison.json`.
+
+The focused hosted reductions are PM-API 11.202s to 0.171s (36 cases) and model
+data 30.322s to 7.224s (72 cases), consistent with local comparisons. The prior
+three test-clock optimizations also pass in this complete run. Main and candidate
+workflow wall times are 570s and 1330s; aggregate executed-job time is 2094s and
+2132s. Late runner allocation and variation elsewhere prevent a whole-CI speed
+claim, despite the verified file-level savings. No extra suite is run solely to
+obtain a more flattering wall-clock comparison.
+
+Keep six original blobs/coverage payloads, LCOV/JUnit, all job/run logs,
+`audit.json`, `main-comparison.json`, CLI inventory and frozen profiles under
+`unit-main-control/` and `hosted-unit/`. No raw artifact is committed; this
+maintained spec records the decision and evidence locations.
+
+### Completed full E2E acceptance and final disposition
+
+[E2E 46204750229](https://github.com/qixing-jk/all-api-hub/actions/runs/46204750229)
+passes on exact `5e5ec12b59`. The fresh CLI lists 1040 default cases in 206 files,
+with no identity differences from the tenth-round inventory. All eight actual
+reports match that current list: 1033 first-attempt passes and the same seven
+skips, zero missing/extra/duplicate identities, test/startup retries or global
+errors. Firefox's 21 and isolated performance's two identities also match their
+current CLI and pass once. DNR six and bookmarks three pass with only the skipped
+build prerequisite; their successful-job evidence remains original command/log
+counts because those jobs do not retain individual success reports.
+
+The retained model-list fourteen cases all pass first try remotely; their
+observed span is 42.644s and summed work 118.729s. Restored original Needle's
+eight cases pass once in a 104.109s span with no teardown failure. These hosted
+spans are workload/runner observations, not substitutes for the local matched
+scheduling comparison. Preserve complete reports, logs, fresh CLI inventory,
+frozen-profile plan, identity/focused audits and timing metadata under
+`artifacts/eleventh/hosted-e2e/`.
+
+The complete browser workflow accounts for 1072 cases across its selected
+projects: 1065 first-attempt passes and seven existing skips. Its wall time is
+1539s (25m39s), including about 5m14s before the build runner starts; aggregate
+executed-job time is 4343s (72m23s), excluding skipped jobs. There are no cleanup
+warning messages in any retained job log. This is a log-based cleanup check,
+not a hosted process snapshot. `acceptance.json`, `timing-audit.json` and
+`cleanup-log-audit.json` retain the final totals and limits.
+
+All three retained changes are ready for review within this scope. Commit hooks
+execute both changed unit files; compile, Knip, ESLint and formatting gates pass.
+Later commits update only this report, so its code/tests/workflow inputs match
+the fully tested candidate. No new browser versions, daily scheduling changes,
+worker/shard limits, screenshot suppression, timeout or retry changes are added.
+The Needle teardown root cause and prior Chrome 148 identity issue remain open.
+The failed candidate and bounded diagnostic are retained locally for continued
+investigation. These findings already have owners in tests and this report;
+no additional durable agent instructions are warranted. Preserve unrelated
+scratch, and publish only the authorized experimental branch without a new PR.
