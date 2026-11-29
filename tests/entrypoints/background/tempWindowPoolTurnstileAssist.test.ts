@@ -478,9 +478,15 @@ describe("tempWindowPool Turnstile assist turns", () => {
       },
       reply,
     )
-    await vi.waitFor(() => expect(reply).toHaveBeenCalled(), {
-      timeout: 10_000,
-    })
+    // Stop at the response without draining the pool's delayed cleanup timer.
+    for (
+      let elapsed = 0;
+      elapsed < 10_000 && !reply.mock.calls.length;
+      elapsed += 50
+    ) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(reply).toHaveBeenCalled()
     await pending
     expect(reply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -524,9 +530,16 @@ describe("tempWindowPool Turnstile assist turns", () => {
       },
       reply,
     )
-    await vi.waitFor(() => expect(contentWaits.size).toBe(1), {
-      timeout: 10_000,
-    })
+    // Advance discovery only until the content wait is registered. This test
+    // still controls the verification timeout response below.
+    for (
+      let elapsed = 0;
+      elapsed < 10_000 && !contentWaits.size;
+      elapsed += 50
+    ) {
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(contentWaits.size).toBe(1)
     contentWaits.get(createdContexts[0]!.tabId)!.resolve({
       success: true,
       status: "timeout",

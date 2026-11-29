@@ -3,11 +3,12 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `5e5ec12b59`, after merging main `f1f72bbf99`
+Latest fully tested candidate before round thirteen: `c7935c6938`, after merging main `f1f72bbf99`
 as `4c6988ebcb`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The eleventh
-investigation is the latest acceptance section; earlier hosted results describe
-their recorded revisions and do not replace its current-tree checks.
+iteration baselines and their exact validation are recorded below. The thirteenth
+investigation is in progress; the twelfth records completed hosted acceptance.
+Earlier results describe their recorded revisions and do not replace current
+checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
 
 Goal: lower PR feedback latency and eliminate proven internal waiting defects
@@ -19,19 +20,21 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
-Latest accepted E2E result: [46204750229](https://github.com/qixing-jk/all-api-hub/actions/runs/46204750229)
-on `5e5ec12b59` accounts for all 1040 current default cases: 1033 first-pass,
+Latest accepted E2E result: [46210457144](https://github.com/qixing-jk/all-api-hub/actions/runs/46210457144)
+on `c7935c6938` accounts for all 1040 current default cases: 1033 first-pass,
 seven unchanged skips, no omissions/duplicates or retries. Firefox 21,
 performance two, DNR six and bookmarks three also pass. Complete Test
-`46204747493` passes 2197 files, 35982 cases and two existing skips, with no
-retries and complete six-shard coverage/uploads. The eleventh investigation
-retains PM-API confirmation and model-data retry-clock improvements plus
-isolated model-list E2E scheduling. Original unit identities/retries and all
-E2E assertions remain. Needle parallelism is rejected after a Chrome 114
+`46209242048` on `84fc78f9da` passes 2197 files, 35982 cases and two existing skips,
+with no retries and complete six-shard coverage/uploads. Round twelve adds
+precise native detection fixtures, opt-in Xingya capture and shared popup/sidepanel
+shell readiness. Round thirteen adds bounded unit clock advances, the remaining
+network fixtures, and a reproduced old-Chrome screenshot repair; its final
+local/hosted checks are recorded below as they complete. Original unit identities
+and business assertions remain. Needle parallelism is rejected after a Chrome 114
 teardown timeout; restoring its original scheduling and a separate traced
 probe pass, but do not prove that failure fixed. The preceding round's recorder
 cache remains 2298627 bytes versus 293180595 bytes, with its distinct 114/stable
-hosted evidence retained below. See the eleventh section for current acceptance,
+hosted evidence retained below. See the twelfth and thirteenth sections for acceptance,
 rejected experiments and limits; earlier results remain historical.
 
 The branch now includes grouped financial searches, isolated performance on the
@@ -2169,3 +2172,116 @@ No rerun is used to erase those failures. Further candidates remain research.
 This task's lessons already have regression/test owners and this maintained
 report; no additional durable agent instructions are warranted. Commit and
 push only this authorized experimental branch, preserving unrelated scratch.
+
+## Round thirteen: remaining real-time waits and current scheduled failures
+
+Continue from `4d237e163d`. Fetch confirms 53 commits ahead of `origin/main`
+and no missing base commits. Three agents inspect bounded unit waits, remaining
+UI network fixtures and browser cases; heavy local measurements remain serial.
+Keep original daily browser coverage, shard/worker limits, test identities,
+business assertions and failure visibility. Evidence lives in
+`artifacts/thirteenth/`; preserve unrelated scratch and do not create a new PR.
+
+### Completed local clock experiments
+
+The original 18-case Turnstile-assist file passes three times before and after.
+Two newer real-polling waits on an already-fake clock now advance in 50ms steps
+up to the original 10s bound, stopping at the original reply or content-wait
+registration. Manual verification timeout release stays under the test's
+control. All 63 matcher ASTs and diagnostic message/navigation/reply/listener
+sequences match; both changed cases retain their one pending pool-cleanup timer.
+Median file time falls 4.831s to 2.114s, full CLI 6.159s to 3.425s. This is a
+local comparison; hosted acceptance remains pending. See `unit-turnstile/`.
+
+The BasicSettings missing-target case adopts the existing fake-timer/act pattern.
+It commits the first frame, advances 1999ms and checks that the highlight
+parameter remains, then advances 1ms and executes the original completion and
+rendered-content assertions. The production 2s deadline and single scroll are
+preserved; no timer remains at completion or diagnostic unmount. The same four
+cases pass in three original and three final runs: file median 2.224s to 0.151s,
+CLI 7.413s to 5.150s. All eight original matchers remain, with one new pre-expiry
+assertion. The first candidate retained an unnecessary waitFor wrapper and
+timed out under fake timers; its failed source/logs remain evidence, separate
+from the final passing samples. See `unit-basic-settings/`.
+
+### Completed local network isolation
+
+The two AccountDialog UI files contain the four remaining health-probe warnings
+from the previous full CI. Original diagnostic cases go red on those unhandled
+requests while the original business assertions pass. Their exact fixture
+origins now answer health with 404. Complete original-file diagnostics expose
+three more unhandled requests: the unsupported-result case independently makes
+two unavailable-origin requests, and the stock New API current-login fixture
+also probes Xingya. Scoped network-error responses preserve the former failure
+semantics; an exact Xingya 404 expresses the latter fixture's negative capability.
+Only 18 handler lines change, with no catch-all or shared network fallback.
+
+Both diagnostic and final uninstrumented runs pass all 76 original cases.
+Unhandled requests fall from seven to zero, including all four health probes;
+all 232 original matcher ASTs remain unchanged. Request sequences are not
+universally identical: faster health failure lets the existing mocked refresh
+chain finish, and explicit Xingya unsupported avoids one unknown-result status
+fallback. The saved flags, account identity and duplicate-account assertions
+remain the oracle. The final 6.57s run is acceptance, not a controlled speed
+comparison. See `unit-health-ui/report.md` and `summary.json` for the red/green
+sources, precise sequences and independent review.
+
+### Reproduced old-Chrome screenshot timeout and on-demand capture
+
+The latest scheduled compatibility run `46203320363` on main `f1f72bbf99` fails
+seven jobs across three case identities. Four Chrome versions (114/116/120/122)
+retry the slow-account-detection case after roughly 61s. The first retained 114
+HTML report shows its cookie-notice Screenshot step consumes 50.643s, whereas
+the final hidden-hint assertion consumes only 34ms after the test budget expires.
+Do not attribute this failure to the last assertion or change product deadlines.
+Only the retry has a full trace, and its screenshot takes 77ms. An original
+Chrome 114 run with trace off, one worker and zero retries reproduces the timeout
+at 61.666s. API debug logs show fonts already loaded, then roughly 51s waiting
+for element stability during screenshot scroll preparation. This is evidence
+of the background-page rendering stall; it does not implicate the final hint
+assertion, fonts, or screenshot encoding.
+
+Adding only `page.bringToFront()` immediately before the original screenshot
+passes three trace-off original-case runs at 10.537/10.365/10.326s; the first
+capture's stability/capture phase takes about 40ms. The earlier site-tab focus
+needed for current-tab detection stays intact. Opt-in capture also passes and
+retains the cookie-notice image plus narrow, desktop and dark views, inspected
+by the browser worker. The final small change places fronting and that evidence
+screenshot behind existing `AAH_VISUAL_CAPTURE_DIR`; every geometry and business
+assertion remains unconditional. Default Chrome 114, current Chromium, and
+capture-enabled Chrome 114 pass at 11.760/15.089/11.038s with zero retries and no
+remaining test profiles. No timeout, clock-resume workaround or public helper
+is added. Keep `slow-detection-measurements.json`, original logs/report in
+`scheduled-research/`, per-run command/report/debug files, and the inspected
+visual evidence. This repairs the reproduced case, not every old-browser stall.
+
+### Reproduced daily-fixture date mismatch
+
+The other three failed scheduled jobs cross UTC midnight: currency options on
+Chrome 116/120 and compact daily cashflow on Chrome 114. Their first attempts
+start just before midnight and all retries after midnight pass. Both fixtures
+derive daily facts from Node's current day while the UI selects the browser's
+current day, so a rollover can exclude the seeded cashflow. A diagnostic moves
+the browser to the next local day while leaving Node/seeded facts on the prior
+day. Both original UI cases fail at the same missing cashflow amounts as CI;
+no deliberately failing diagnostic assertion substitutes for their UI failures.
+The recorded browser-day start is 1795968000000 versus fixture start
+1795881600000. This simulates the date mismatch; it does not wait for midnight.
+
+The two files now follow the existing browser-local fixed-date pattern: capture
+midnight/noon/timezone once in the browser, fix Date at that noon while leaving
+timers running, and seed period windows and observations from the same clock.
+Currency's four cases share this setup; only the compact cashflow case changes
+in the 15-case financial file. Other scenarios' timing and actual product
+rollover logic remain untouched. With the identical date-mismatch injection,
+both original cases pass, with all four seeded facts on the browser's day.
+Diagnostics are removed from final sources. The complete 19 Chromium cases
+(plus one existing build setup) pass with trace off and zero retries; the two
+original failing cases also pass on Chrome 114. No test profile remains.
+See `financial-day/` for red/green source snapshots, commands, dates and reports.
+
+The independent import/export file remains a small scheduling candidate: latest
+complete run has all eleven cases serial, 107.020s span / 106.830s summed work.
+Per-case profiles, downloads, WebDAV stores and routes are isolated. Its proposed
+existing parallel helper has not yet been implemented or measured; the repeated
+scheduled screenshot failure takes priority. No saving is claimed for research.

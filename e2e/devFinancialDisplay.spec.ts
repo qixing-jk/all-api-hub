@@ -266,8 +266,18 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
+  // Keep seeded daily facts and the UI on the same browser-local day across midnight.
+  const window = await page.evaluate(() => {
+    const day = new Date()
+    return {
+      start: day.setHours(0, 0, 0, 0),
+      end: day.setHours(12, 0, 0, 0),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }
+  })
+  await page.clock.setFixedTime(window.end)
   const worker = await getServiceWorker(context)
-  const now = Date.now()
+  const now = window.end
   const samples = buildDevSiteFinancialScenarios(now)
   await seedStoredAccounts(
     worker,
@@ -293,11 +303,7 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
             contractVersion: "1",
           },
         } as const,
-        window: {
-          start: new Date(now).setHours(0, 0, 0, 0),
-          end: now,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
+        window,
         coverage: "complete" as const,
       })
       return createStoredAccount({

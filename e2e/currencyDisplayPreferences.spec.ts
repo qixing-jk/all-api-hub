@@ -44,13 +44,23 @@ test.beforeEach(async ({ page, context }) => {
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
+  // Keep seeded daily facts and the UI on the same browser-local day across midnight.
+  const window = await page.evaluate(() => {
+    const day = new Date()
+    return {
+      start: day.setHours(0, 0, 0, 0),
+      end: day.setHours(12, 0, 0, 0),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }
+  })
+  await page.clock.setFixedTime(window.end)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     currencyDisplay: "original",
     currencyType: "CNY",
     showTodayCashflow: true,
     refreshOnOpen: false,
-    sortingPriorityConfig: { criteria: [], lastModified: Date.now() },
+    sortingPriorityConfig: { criteria: [], lastModified: window.end },
   })
   const monetary = (id: string, currency: "USD" | "CNY", value: string) => {
     const siteUrl = `https://${id}.example`
@@ -65,6 +75,8 @@ test.beforeEach(async ({ page, context }) => {
       value,
       asset: { kind: ASSET_KINDS.Currency, code: currency },
     })
+    fact.window = window
+    if ("observedAt" in fact.amount) fact.amount.observedAt = window.end
     const { settlement: _settlement, ...income } = fact
     return createStoredAccount({
       id,
@@ -81,11 +93,11 @@ test.beforeEach(async ({ page, context }) => {
               scope,
               asset: fact.asset,
               value,
-              observedAt: Date.now(),
+              observedAt: window.end,
               source: fact.amount.source,
             }),
           ],
-          Date.now(),
+          window.end,
           "complete",
         ),
         settledConsumption: [fact],
@@ -126,7 +138,7 @@ test.beforeEach(async ({ page, context }) => {
                 displayLabel: "M Token",
               },
               value: "3000000",
-              observedAt: Date.now(),
+              observedAt: window.end,
               source: {
                 adapter: "fixture",
                 operation: "balance",
@@ -135,7 +147,7 @@ test.beforeEach(async ({ page, context }) => {
               },
             }),
           ],
-          Date.now(),
+          window.end,
           "complete",
         ),
       },

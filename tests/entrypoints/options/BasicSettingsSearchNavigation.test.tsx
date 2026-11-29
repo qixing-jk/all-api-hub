@@ -175,6 +175,7 @@ describe("BasicSettings search navigation", () => {
   })
 
   it("clears the highlight param when the target element is missing", async () => {
+    vi.useFakeTimers()
     window.history.replaceState(
       null,
       "",
@@ -183,12 +184,14 @@ describe("BasicSettings search navigation", () => {
 
     render(<BasicSettings />, { withReleaseUpdateStatusProvider: false })
 
-    await waitFor(
-      () => {
-        expect(window.location.search).not.toContain("highlight=")
-      },
-      { timeout: 3000 },
-    )
+    await act(async () => {
+      vi.advanceTimersToNextFrame()
+    })
+    await act(() => vi.advanceTimersByTimeAsync(1999))
+    expect(window.location.search).toContain("highlight=missing-target")
+    await act(() => vi.advanceTimersByTimeAsync(1))
+
+    expect(window.location.search).not.toContain("highlight=")
 
     expect(screen.getByText("general content")).toBeInTheDocument()
   })
