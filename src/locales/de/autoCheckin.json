@@ -168,6 +168,7 @@
       "uiOpenPretriggerEligible": "UI-Open-Pre-Trigger ist berechtigt."
     },
     "warning": {
+      "runCompletedPendingConfirmation": "Einige Check-ins warten auf Bestätigung. Details finden Sie in den Ergebnissen.",
       "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen."
     }
   },

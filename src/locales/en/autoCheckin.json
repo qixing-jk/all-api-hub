@@ -168,6 +168,7 @@
       "uiOpenPretriggerEligible": "UI-open pre-trigger is eligible."
     },
     "warning": {
+      "runCompletedPendingConfirmation": "Some check-ins are pending confirmation. See the results for details.",
       "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details."
     }
   },

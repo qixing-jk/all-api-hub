@@ -164,6 +164,7 @@
       "uiOpenPretriggerEligible": "Điều kiện kích hoạt trước khi mở giao diện đã được đáp ứng."
     },
     "warning": {
+      "runCompletedPendingConfirmation": "Một số lượt điểm danh đang chờ xác nhận. Hãy xem kết quả để biết chi tiết.",
       "runCompletedWithFailures": "Điểm danh tự động đã kết thúc và có tài khoản thất bại. Hãy xem kết quả để biết chi tiết."
     }
   },

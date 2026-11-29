@@ -164,6 +164,7 @@
       "uiOpenPretriggerEligible": "界面打开预触发条件满足。"
     },
     "warning": {
+      "runCompletedPendingConfirmation": "本轮有账号的签到结果待确认，请查看执行结果。",
       "runCompletedWithFailures": "本轮自动签到有失败账号，请查看执行结果。"
     }
   },

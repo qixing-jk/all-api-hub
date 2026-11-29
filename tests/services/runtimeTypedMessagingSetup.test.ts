@@ -1502,7 +1502,7 @@ describe("typed runtime messaging setup", () => {
 
   it("routes auto check-in typed listeners through each scheduler action", async () => {
     const onAutoCheckinMessage: OnMessageMock = vi.fn(() => vi.fn())
-    const runCheckins = vi.fn().mockResolvedValue(undefined)
+    const runCheckins = vi.fn().mockResolvedValue({ persisted: true })
     const debugTriggerDailyAlarmNow = vi.fn().mockResolvedValue(undefined)
     const debugTriggerRetryAlarmNow = vi.fn().mockResolvedValue(undefined)
     const debugResetLastDailyRunDay = vi.fn().mockResolvedValue(undefined)
@@ -2090,7 +2090,17 @@ describe("typed runtime messaging setup", () => {
         },
         sender: OPTIONS_SENDER,
       }),
-    ).resolves.toEqual({ success: true })
+    ).resolves.toEqual({
+      success: true,
+      summary: {
+        totalEligible: 1,
+        executed: 1,
+        successCount: 1,
+        failedCount: 0,
+        skippedCount: 0,
+        needsRetry: false,
+      },
+    })
     expect(executeAuthorizedTempContextTask).toHaveBeenCalledTimes(1)
     expect(authorizeDecisions).toEqual([
       expect.objectContaining({

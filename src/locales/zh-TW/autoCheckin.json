@@ -164,6 +164,7 @@
       "uiOpenPretriggerEligible": "介面開啟預觸發條件滿足。"
     },
     "warning": {
+      "runCompletedPendingConfirmation": "這輪有帳號的簽到結果待確認，請查看執行結果。",
       "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。"
     }
   },

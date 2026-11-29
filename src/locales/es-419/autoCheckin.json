@@ -172,6 +172,7 @@
       "uiOpenPretriggerEligible": "La preactivación al abrir la UI es elegible."
     },
     "warning": {
+      "runCompletedPendingConfirmation": "Algunos registros están pendientes de confirmación. Consulta los resultados para ver los detalles.",
       "runCompletedWithFailures": "El check-in automático terminó con errores. Consulta los resultados para ver los detalles."
     }
   },

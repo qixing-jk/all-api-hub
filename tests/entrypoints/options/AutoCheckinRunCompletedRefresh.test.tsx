@@ -86,9 +86,29 @@ describe("AutoCheckin status view refresh", () => {
     expect(await screen.findByText("Refreshed account")).toBeVisible()
   })
 
-  it.each([0, 1])(
-    "warns about a failed account when the batch has %s successes",
-    async (successCount) => {
+  it.each([
+    {
+      successCount: 0,
+      failedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithFailures",
+    },
+    {
+      successCount: 1,
+      failedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithFailures",
+    },
+    {
+      successCount: 0,
+      failedCount: 0,
+      uncertainCount: 1,
+      warningKey: "runCompletedPendingConfirmation",
+    },
+  ])(
+    "warns when a batch has $failedCount failures and $uncertainCount uncertain results with $successCount successes",
+    async ({ successCount, failedCount, uncertainCount, warningKey }) => {
+      const executed = successCount + failedCount + uncertainCount
       const user = userEvent.setup()
       vi.mocked(toast.success).mockClear()
       vi.mocked(toast.warning).mockClear()
@@ -97,10 +117,11 @@ describe("AutoCheckin status view refresh", () => {
           ? {
               success: true,
               summary: {
-                totalEligible: successCount + 1,
-                executed: successCount + 1,
+                totalEligible: executed,
+                executed,
                 successCount,
-                failedCount: 1,
+                failedCount,
+                ...(uncertainCount > 0 ? { uncertainCount } : {}),
                 skippedCount: 0,
                 needsRetry: false,
               },
@@ -115,7 +136,7 @@ describe("AutoCheckin status view refresh", () => {
 
       await waitFor(() =>
         expect(toast.warning).toHaveBeenCalledWith(
-          "autoCheckin:messages.warning.runCompletedWithFailures",
+          `autoCheckin:messages.warning.${warningKey}`,
         ),
       )
       expect(toast.success).not.toHaveBeenCalled()

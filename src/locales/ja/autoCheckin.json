@@ -164,6 +164,7 @@
       "uiOpenPretriggerEligible": "UI 起動時の事前起動条件を満たしています。"
     },
     "warning": {
+      "runCompletedPendingConfirmation": "確認待ちのチェックインがあります。実行結果を確認してください。",
       "runCompletedWithFailures": "自動チェックインに失敗したアカウントがあります。実行結果を確認してください。"
     }
   },
