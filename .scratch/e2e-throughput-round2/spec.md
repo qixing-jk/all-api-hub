@@ -2074,13 +2074,13 @@ The possible sidepanel Suspense race is not reproduced and is not called a
 fixed bug. Needle parallelism remains rejected after its earlier teardown
 failure; passing follow-up probes do not explain it. Import/export's eleven
 serial cases are a researched future scheduling candidate, not a retained
-change this round. Full hosted validation and final disposition remain pending.
+change this round. Complete hosted browser acceptance is recorded below.
 
-### Hosted unit acceptance in progress
+### Completed hosted unit acceptance
 
 [Test 46209242048](https://github.com/qixing-jk/all-api-hub/actions/runs/46209242048)
 succeeds on exact `84fc78f9daab2bf931f8f3faa34b8026bf2df044`, Node 24.22.2 and
-the same frozen timing cache as round eleven. Initial artifact audit confirms
+the same frozen timing cache as round eleven. Complete artifact audit confirms
 all 2197 files and 35984 identities (35982 passes, two existing skips), with no
 added/removed cases, changed states or changed shard membership. Profile bytes
 match the prior run. The six changed files retain all 57 original cases.
@@ -2088,4 +2088,84 @@ Hosted Native duration falls from 10.903s to 5.140s; Shell from 5.950s to 5.188s
 Health-probe warnings fall from 41 to four, removing exactly the 37 from the five
 repaired fixtures. The remaining four belong to two AccountDialog UI fixtures;
 their exact task-log identities and fixture owners are recorded as future work,
-not silently counted as fixed. Final coverage/report audit remains pending.
+not silently counted as fixed.
+
+All six coverage-bearing blobs, fresh CLI inventory, JUnit (2197 suites,
+35984 cases), and merged coverage with the same 3511 source paths are verified.
+The completeness gate and coverage/test-results uploads succeed. All six shards
+download the same frozen profile artifact; compiled-module cache keys also
+match the prior run. Focused six-file time is 18.504s to 10.580s. The deliberate
+Shell status timeout remains 5.011s to 5.009s. Overall executed runner time is
+2132s to 2168s despite workflow wall time 1330s to 516s; queue and runner variance
+prevent an overall causal speedup claim. Retain `hosted-unit/report.md`, logs,
+original artifacts, inventory and full identity/coverage/focus audits.
+
+The shared-browser helper and two regression calls are committed separately as
+`c7935c6938`; their changes leave the unit-test inputs of `84fc78f9da` intact.
+Both commits pass their hooks, compile and Knip. The helper commit also passes
+the hook-selected native permission-warning check. Full
+[E2E 46210457144](https://github.com/qixing-jk/all-api-hub/actions/runs/46210457144)
+is dispatched on `c7935c6938`. The daily browser matrix, shard/worker counts, deadlines and
+retry policies are unchanged. No new PR is created.
+
+Read-only inspection of the retained Chrome 114 launch failure narrows it to
+after process spawn and before the project's service-worker readiness callback.
+Only the successful second profile has browser-protocol trace data. Absence of
+a DevTools listening line proves nothing in pipe mode; the current evidence
+cannot separate first CDP handshake, persistent-context initialization, and
+default-page initialization/load. No additional launch is run to replace the
+failure with a passing sample. `harness-measurements/chrome114-launch-readonly-report.md`
+records the three falsifiable branches and minimal launch/protocol logging for
+a future justified reproduction. Final zero residue does not establish when
+the failed first process exited.
+
+The latest unit reports also identify two small future candidates: a newer
+Turnstile manual-recovery case uses real polling despite fake timers (2.218s),
+and the BasicSettings missing-target case waits its full real 2s retry window
+(2.192s). They have not been changed or measured after an optimization. Exact
+owners, history and bounded original-case validation plans are retained in
+`unit-research/next-candidates.md`; do not count them as delivered savings.
+
+### Completed hosted E2E acceptance and final disposition
+
+[E2E 46210457144](https://github.com/qixing-jk/all-api-hub/actions/runs/46210457144)
+succeeds on exact `c7935c69383422d44b512e9713dbe687074abb86`, including final
+duration-profile publication. All eight default reports match the actual CLI
+inventory: 1040 cases in 206 files, 1033 first-attempt passes and the same seven
+skips. No identity is missing, extra or duplicated. Every file belongs to its
+expected shard under this run's single frozen profile (SHA256
+`2404f17beb4df71472bf3d6e131065077e935766119c156170a8fe4fd9eafee4`).
+
+Firefox's 21 and isolated performance's two exact identities pass once. DNR's
+six and bookmarks' three pass under their original commands; their successful
+jobs retain counts/logs rather than per-title reports, as before. Total selected
+browser coverage is 1072 cases: 1065 passes, seven existing skips, zero test or
+fixture startup retries, global errors or cleanup warnings. Cleanup evidence is
+hosted logs, not process snapshots. All 13 executed job logs match the tested
+head. Reused special-project inventories have unchanged declaration/selection
+inputs; the changed helper is verified through actual execution.
+
+The initial local default listing included the 1135-case unfiltered universe.
+Re-listing with the workflow's `AAH_E2E_SMOKE_ONLY=1` and
+`--grep-invert=major pages with` yields the correct 1040 identities, matching
+round eleven. Retain both lists and the corrected command: the 95-case
+difference is selection scope, not missed execution.
+
+All 42 original shared-helper acceptance cases and seven Xingya cases pass
+remotely on their first attempt. Xingya's targeted session-required case takes
+2.871s versus the previous 7.386s, supporting the matched local experiment.
+Hosted shard profiles and assignments differ, so do not treat this observation
+or the 42-case aggregate as a controlled benchmark. Full workflow wall time is
+654s (10m54s); executed-job time is 4341s (72m21s), versus 4343s previously.
+Queue and runner variation prevent a whole-CI improvement claim. Keep
+`hosted-e2e/report.md`, all audits, exact metadata, original reports and logs.
+
+Retain the bounded clock optimization, five exact negative network fixtures,
+Xingya capture gate and shared popup/sidepanel shell fix. The round adds no new
+test identities or infrastructure layer and preserves all original business
+assertions. Local Chrome 114's startup retry remains explicitly unresolved,
+alongside the earlier Needle teardown and Chrome 148 identity observations.
+No rerun is used to erase those failures. Further candidates remain research.
+This task's lessons already have regression/test owners and this maintained
+report; no additional durable agent instructions are warranted. Commit and
+push only this authorized experimental branch, preserving unrelated scratch.
