@@ -239,6 +239,10 @@ describe("NativeResourceEditorBody", () => {
     expect(
       screen.getAllByRole("checkbox", { checked: true })[0],
     ).toHaveAccessibleName("Beta")
+    await user.click(screen.getByRole("button", { name: "Move Beta down" }))
+    expect(
+      screen.getAllByRole("checkbox", { checked: true })[0],
+    ).toHaveAccessibleName("Alpha")
     await user.click(screen.getByRole("checkbox", { name: "Beta" }))
     expect(
       screen.queryByRole("button", { name: "Move Alpha up" }),
@@ -455,6 +459,25 @@ describe("NativeResourceEditorBody", () => {
         "keyManagement:native.editor.midcode.groupOrderHelp",
       ),
     )
+  })
+
+  it("keeps a saved routing group visible while its provider label is unavailable", () => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      "midcode",
+      "edit",
+    )
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[{ fieldId: "groups", type: "multi-select", options: [] }]}
+        policy={presentation.policy}
+        sectionOrder={presentation.sectionOrder}
+        sectionLabelResolvers={presentation.sectionLabelResolvers}
+        values={{ groups: ["legacy-42"] }}
+        onValueChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole("checkbox", { name: "legacy-42" })).toBeChecked()
   })
   it("renders resolved read-only scalar facts without an editable input", () => {
     render(

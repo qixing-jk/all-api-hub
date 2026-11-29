@@ -15,8 +15,13 @@ import { encodeMidcodeCredentials } from "~/services/apiService/midcode/constant
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { MODEL_LIST_ACCOUNT_SOURCE_ROUTES } from "~/services/modelList/accountSources"
 import { resolveModelListAccountSourceReadiness } from "~/services/modelList/accountSources/readiness"
-import { AuthTypeEnum } from "~/types"
+import {
+  ACCOUNT_AUTH_HEALTH_STATUS_CODES,
+  AuthTypeEnum,
+  SiteHealthStatus,
+} from "~/types"
 import { server } from "~~/tests/msw/server"
+import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
 const capabilities = () => getSiteTypeCapabilities(SITE_TYPES.MIDCODE)
 const baseUrl = "https://midcode.cc"
@@ -126,6 +131,29 @@ describe("MidCode capability registration", () => {
     ).resolves.toEqual([
       { id: "notice", title: "notice", content: "Maintenance" },
     ])
+  })
+
+  it("asks for authentication when an existing MidCode account's refresh credential expires", async () => {
+    server.use(
+      http.get(`${baseUrl}/api/user/profile`, () =>
+        HttpResponse.json({ error: "unauthorized" }, { status: 401 }),
+      ),
+      http.get(`${baseUrl}/api/user/balance`, () =>
+        HttpResponse.json({ balance_credits: 0 }),
+      ),
+    )
+    await expect(
+      capabilities().account!.refresh!.refreshAccount({
+        ...request,
+        checkIn: buildCheckInConfig(),
+      }),
+    ).resolves.toMatchObject({
+      success: false,
+      healthStatus: {
+        status: SiteHealthStatus.Warning,
+        code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
+      },
+    })
   })
 
   it("advertises automatic redemption only because the capability can redeem", () => {

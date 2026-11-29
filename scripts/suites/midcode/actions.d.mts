@@ -17,6 +17,7 @@ export function withMidcodeRelatedPage<T>(
   context: BrowserContext,
   open: () => Promise<void>,
   verify: (page: Page) => Promise<T>,
+  expectedUrl: string,
 ): Promise<T>
 // One RPC dispatch plus passive network and authoritative balance verification.
 export function checkMidcodeInvalidRedemption(options: {

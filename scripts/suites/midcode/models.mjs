@@ -2,6 +2,8 @@ import { expect } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { MODEL_LIST_TEST_IDS as models } from "../../../src/features/ModelList/testIds.ts"
+import enModelList from "../../../src/locales/en/modelList.json" with { type: "json" }
+import { parseMidcodePrice } from "../../../src/services/apiAdapters/midcode/modelPricing.ts"
 import {
   MIDCODE_BILLING_TYPES,
   MIDCODE_ENDPOINTS,
@@ -17,26 +19,58 @@ import {
   readMidcodeRoute,
 } from "./helpers.mjs"
 
-const cnyAmounts = (text) =>
-  new Set(
-    Array.from((text ?? "").matchAll(/[¥￥]\s*(\d+(?:\.\d+)?)/g), ([, value]) =>
-      formatPriceCompact(Number(value), "CNY"),
-    ),
-  )
+const { scenario } = enModelList
+const meterLabels = {
+  ...scenario.meters,
+  audio: scenario.audio,
+  videoSeconds: scenario.videoOutput,
+}
+const amountPattern = String.raw`[¥￥]\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?)`
+const meterPattern = new RegExp(
+  String.raw`(?:^|\s)(${Object.values(meterLabels).map(RegExp.escape).join("|")})\s*${amountPattern}`,
+  "gi",
+)
+const imagePattern = new RegExp(
+  String.raw`${RegExp.escape(scenario.imageSize)}:\s*([1-4]k)\s+${RegExp.escape(scenario.image)}[^\r\n]*\s+CNY:\s*${amountPattern}`,
+  "gi",
+)
+const cnyAmount = (amount) => formatPriceCompact(Number(amount), "CNY")
+const publishedPlan = (text, billingType) =>
+  typeof text === "string"
+    ? parseMidcodePrice(text.trim(), billingType, false)
+    : undefined
 
-/** Match one complete published variant at the UI's display precision. */
-export function matchesMidcodePublishedAmounts(rendered, published) {
-  const actual = cnyAmounts(rendered)
-  return (
-    actual.size > 0 &&
-    published.some((text) => {
-      const expected = cnyAmounts(text)
-      return (
-        expected.size === actual.size &&
-        [...expected].every((amount) => actual.has(amount))
-      )
-    })
+/** Match each published meter or image-size tier at the UI's display precision. */
+export function matchesMidcodePublishedAmounts(
+  rendered,
+  published,
+  billingType = MIDCODE_BILLING_TYPES.Token,
+) {
+  const isImage = billingType === MIDCODE_BILLING_TYPES.Image
+  const actual = [...rendered.matchAll(isImage ? imagePattern : meterPattern)]
+  const amountCount = [...rendered.matchAll(new RegExp(amountPattern, "gi"))]
+    .length
+  if (actual.length === 0 || actual.length !== amountCount) return false
+  const amountsByRole = new Map(
+    actual.map(([, role, amount]) => [role.toLowerCase(), cnyAmount(amount)]),
   )
+  return published.some((text) => {
+    const plan = publishedPlan(text, billingType)
+    if (!plan) return false
+    const expected = isImage
+      ? plan.rules.map(({ id, rates }) => [id, rates.image.amount])
+      : Object.entries(plan.rates).map(([meter, rate]) => [
+          meterLabels[meter],
+          rate.amount,
+        ])
+    return (
+      expected.length === actual.length &&
+      expected.every(
+        ([role, amount]) =>
+          amountsByRole.get(role.toLowerCase()) === cnyAmount(amount),
+      )
+    )
+  })
 }
 
 /** Validate the full catalog count and search each channel through the virtual list. */
@@ -117,17 +151,20 @@ export async function runMidcodeModelsSuite({
         const row = await findMidcodeModelRow(page, channel)
         const groupPrices = (channel.group_prices ?? [])
           .map((group) => group.price_display)
-          .filter((price) => cnyAmounts(price).size > 0)
+          .filter((price) => publishedPlan(price, channel.billing_type))
         const published = groupPrices.length
           ? groupPrices
           : [channel.price_display]
-        if (published.some((text) => cnyAmounts(text).size > 0)) {
+        if (
+          published.some((text) => publishedPlan(text, channel.billing_type))
+        ) {
           await expect
             .poll(
               async () =>
                 matchesMidcodePublishedAmounts(
                   await row.innerText(),
                   published,
+                  channel.billing_type,
                 ),
               {
                 message: `Rendered CNY prices for ${query} must match a published variant`,
@@ -147,6 +184,11 @@ export async function runMidcodeModelsSuite({
           await row.getByTestId(models.modelExpandButton).click()
           const table = row.getByRole("table", { name: "Group price" })
           await expect(table).toBeVisible()
+          const headers = (
+            await table.getByRole("columnheader").allInnerTexts()
+          )
+            .slice(1)
+            .map((header) => header.split("\n")[0].trim())
           for (const group of channel.group_prices) {
             const groupName = group.group_name || group.group_code
             const entries = [
@@ -157,16 +199,23 @@ export async function runMidcodeModelsSuite({
               ]),
             ]
             for (const [name, price] of entries) {
-              if (cnyAmounts(price).size === 0) continue
+              if (!publishedPlan(price, channel.billing_type)) continue
               const entry = table.getByRole("row").filter({
                 has: page.getByRole("rowheader", { name, exact: true }),
               })
               await expect
                 .poll(
-                  async () =>
-                    matchesMidcodePublishedAmounts(await entry.innerText(), [
-                      price,
-                    ]),
+                  async () => {
+                    const cells = await entry.getByRole("cell").allInnerTexts()
+                    const renderedRates = cells
+                      .map((cell, index) => `${headers[index]} ${cell}`)
+                      .join("\n")
+                    return matchesMidcodePublishedAmounts(
+                      renderedRates,
+                      [price],
+                      channel.billing_type,
+                    )
+                  },
                   {
                     message: `Rendered CNY prices for ${query} / ${name} must match the published row`,
                   },

@@ -11,6 +11,7 @@ export function runMidcodeModelsSuite(
 export function matchesMidcodePublishedAmounts(
   rendered: string,
   published: readonly string[],
+  billingType?: string,
 ): boolean
 export function findMidcodeModelRow(
   page: Page,

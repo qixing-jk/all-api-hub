@@ -42,6 +42,13 @@ vi.mock("~~/scripts/suites/midcode/onboarding.mjs", async (original) => ({
 }))
 
 describe("MidCode live runner registration", () => {
+  const relatedUrl = "https://midcode.cc/dashboard"
+  const createPage = (url: string) =>
+    Object.assign(new EventEmitter(), {
+      url: vi.fn(() => url),
+      close: vi.fn(async () => {}),
+    })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -50,23 +57,52 @@ describe("MidCode live runner registration", () => {
     "cleans up the related-page wait when a menu action fails (page opened: %s)",
     async (pageOpened) => {
       const context = new EventEmitter()
-      const target = { close: vi.fn(async () => {}) }
+      const unrelated = createPage("https://example.invalid/dashboard")
+      const target = createPage(relatedUrl)
       const clickError = new Error("menu click failed")
       await expect(
         withMidcodeRelatedPage(
           context as never,
           async () => {
             expect(context.listenerCount("page")).toBe(1)
+            context.emit("page", unrelated)
             if (pageOpened) context.emit("page", target)
             throw clickError
           },
           async () => {},
+          relatedUrl,
         ),
       ).rejects.toBe(clickError)
       expect(context.listenerCount("page")).toBe(0)
       expect(target.close).toHaveBeenCalledTimes(pageOpened ? 1 : 0)
+      expect(unrelated.close).not.toHaveBeenCalled()
+      expect(unrelated.listenerCount("framenavigated")).toBe(0)
     },
   )
+
+  it("waits for a page to navigate to the expected related route", async () => {
+    const context = new EventEmitter()
+    const unrelated = createPage("https://midcode.cc/keys")
+    const target = createPage("about:blank")
+    const verify = vi.fn(async () => {})
+    await withMidcodeRelatedPage(
+      context as never,
+      async () => {
+        context.emit("page", unrelated)
+        context.emit("page", target)
+        target.url.mockReturnValue(relatedUrl)
+        target.emit("framenavigated")
+      },
+      verify,
+      relatedUrl,
+    )
+    expect(verify).toHaveBeenCalledExactlyOnceWith(target)
+    expect(target.close).toHaveBeenCalledOnce()
+    expect(unrelated.close).not.toHaveBeenCalled()
+    expect(target.listenerCount("framenavigated")).toBe(0)
+    expect(unrelated.listenerCount("framenavigated")).toBe(0)
+    expect(context.listenerCount("page")).toBe(0)
+  })
 
   it.each(
     [

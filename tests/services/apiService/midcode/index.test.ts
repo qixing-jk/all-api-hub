@@ -199,6 +199,42 @@ describe("MidCode account data", () => {
     expect(data.settledConsumption?.[0]?.amount).toMatchObject({ value: "1" })
   })
 
+  it.each(["consumption", "tokens"])(
+    "keeps the wallet when the %s payload is malformed",
+    async (metric) => {
+      mockIdentity()
+      server.use(
+        http.get(`${origin}${MIDCODE_ENDPOINTS.Balance}`, () =>
+          HttpResponse.json({ balance_credits: 1_000_000 }),
+        ),
+        http.get(`${origin}${MIDCODE_ENDPOINTS.Stats}`, () =>
+          HttpResponse.json({
+            today_consumed:
+              metric === "consumption" ? "not an amount" : 2_000_000,
+            daily_requests: [{ day: todayLabel(), success: 1, failed: 0 }],
+          }),
+        ),
+        http.get(`${origin}${MIDCODE_ENDPOINTS.TokenStats}`, () =>
+          HttpResponse.json({ items: { total: 0 } }),
+        ),
+      )
+      const data = await fetchAccountData(accountRequest())
+      expect(data.balance?.positions[0]?.amount).toMatchObject({ value: "1" })
+      expect(
+        data.todayStatsAvailability?.[metric as "consumption" | "tokens"],
+      ).toMatchObject({
+        status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+        reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
+      })
+      if (metric === "consumption")
+        expect(data.settledConsumption).toBeUndefined()
+      else
+        expect(data.settledConsumption?.[0]?.amount).toMatchObject({
+          value: "2",
+        })
+    },
+  )
+
   it.each(
     [MIDCODE_ENDPOINTS.Stats, MIDCODE_ENDPOINTS.TokenStats].flatMap(
       (endpoint) =>

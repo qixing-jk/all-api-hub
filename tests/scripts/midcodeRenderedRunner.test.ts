@@ -16,12 +16,33 @@ it("requires the full set of published CNY amounts", () => {
     matchesMidcodePublishedAmounts("Input ¥4.25/M Output ¥19.56/M", published),
   ).toBe(false)
   expect(
+    matchesMidcodePublishedAmounts("Input ¥19.55/M Output ¥4.25/M", published),
+  ).toBe(false)
+  expect(
     matchesMidcodePublishedAmounts(
       "Input ¥4.25/M Output ¥19.55/M Cache ¥2.50/M",
       published,
     ),
   ).toBe(false)
   expect(matchesMidcodePublishedAmounts("No rates", [""])).toBe(false)
+})
+
+it("matches image prices to their published sizes", () => {
+  const published = ["1k ¥0.1000 / 2k ¥0.2000 / 张"]
+  expect(
+    matchesMidcodePublishedAmounts(
+      "Image size: 1k\nImages · Images\nCNY: ¥0.1000\nImage size: 2k\nImages · Images\nCNY: ¥0.2000",
+      published,
+      "image",
+    ),
+  ).toBe(true)
+  expect(
+    matchesMidcodePublishedAmounts(
+      "Image size: 1k\nImages · Images\nCNY: ¥0.2000\nImage size: 2k\nImages · Images\nCNY: ¥0.1000",
+      published,
+      "image",
+    ),
+  ).toBe(false)
 })
 
 it("finds the exact model row beyond mounted substring siblings and a retained scroll offset", async () => {

@@ -14,11 +14,13 @@ import {
 import { resolveAccountKeyAutomaticName } from "~/features/KeyManagement/presentation/accountKeyAutomaticName"
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
 import type { AccountKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
+import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { getNativeKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/nativeKeyResourceFieldPolicy"
 import {
   resolveResourceFieldPolicy,
   RESOURCE_MULTI_SELECT_LAYOUTS,
 } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import enKeyManagement from "~/locales/en/keyManagement.json"
 import jaKeyManagement from "~/locales/ja/keyManagement.json"
 import viKeyManagement from "~/locales/vi/keyManagement.json"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
@@ -63,6 +65,35 @@ const request = {
     userId: 1,
   },
 }
+
+it("labels the MidCode consumption facts and retains an unassigned provider's pricing status", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { keyManagement: enKeyManagement } },
+  })
+  const factLabels = getKeyResourcePresentationPolicy(
+    SITE_TYPES.MIDCODE,
+  ).factLabels
+  const { policy } = getPresentation(SITE_TYPES.MIDCODE, editorModes.Create)
+  const groups = policy.fields.find(
+    ({ fieldId }) => fieldId === MIDCODE_KEY_EDITOR_FIELDS.Groups,
+  )
+  const messages = enKeyManagement.native.editor.midcode
+  expect(factLabels?.todayConsumed?.(i18n.t)).toBe(messages.todayConsumed)
+  expect(factLabels?.totalConsumed?.(i18n.t)).toBe(messages.totalConsumed)
+  expect(
+    groups?.resolveOptionPresentation?.(i18n.t, {
+      value: "legacy",
+      displayLabel: "Legacy",
+      category: { id: "unassigned", label: "" },
+      facts: { officialPriceStatus: "inconsistent" },
+    }),
+  ).toMatchObject({
+    category: { label: messages.unassignedProvider },
+    badgeLabel: messages.inconsistentDiscount,
+  })
+})
 
 it.each([
   ["ja", jaKeyManagement, "モデル"],

@@ -25,16 +25,29 @@ const MIDCODE_INVITE_COPY_METHODS = {
 }
 
 /** Arm the new-page listener before opening the route and own its teardown. */
-export async function withMidcodeRelatedPage(context, open, verify) {
+export async function withMidcodeRelatedPage(
+  context,
+  open,
+  verify,
+  expectedUrl,
+) {
   const { promise, resolve, reject } = Promise.withResolvers()
+  const candidates = new Map()
   let target
   const onPage = (page) => {
-    target = page
-    resolve(page)
+    if (target) return
+    const matchRoute = () => {
+      if (target || page.url() !== expectedUrl) return
+      target = page
+      resolve(page)
+    }
+    candidates.set(page, matchRoute)
+    page.on("framenavigated", matchRoute)
+    matchRoute()
   }
   return runScenarioWithCleanup({
     async run() {
-      context.once("page", onPage)
+      context.on("page", onPage)
       const timeout = setTimeout(
         () => reject(new Error("Related page did not open")),
         15_000,
@@ -48,6 +61,8 @@ export async function withMidcodeRelatedPage(context, open, verify) {
       } finally {
         clearTimeout(timeout)
         context.off("page", onPage)
+        for (const [page, listener] of candidates)
+          page.off("framenavigated", listener)
       }
     },
     finalizers: [() => target?.close()],
@@ -148,15 +163,17 @@ export async function runMidcodeActionsSuite({
         await page
           .getByRole("menuitem", { name: "Related pages", exact: true })
           .hover()
+        const expectedUrl = `${MIDCODE_SITE_ORIGIN}${expectedPath}`
         await withMidcodeRelatedPage(
           context,
           () => page.getByTestId(menuId).click({ timeout: 15_000 }),
           async (target) => {
-            await target.waitForURL(`${MIDCODE_SITE_ORIGIN}${expectedPath}`, {
+            await target.waitForURL(expectedUrl, {
               waitUntil: "commit",
               timeout: 30_000,
             })
           },
+          expectedUrl,
         )
       }
 

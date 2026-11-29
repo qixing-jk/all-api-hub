@@ -395,16 +395,36 @@ describe("MidCode account model catalog", () => {
   )
 
   it("preserves image size tiers instead of treating every resolution as the cheapest price", async () => {
+    const imagePrice = "1k ¥0.1000 / 2k ¥0.2000 / 4k ¥0.4000 / 张"
     mockChannels([
       {
         ...channel,
         billing_type: MIDCODE_BILLING_TYPES.Image,
-        price_display: "1k ¥0.1000 / 2k ¥0.2000 / 4k ¥0.4000 / 张",
-        group_prices: [],
+        price_display: imagePrice,
+        group_prices: [{ group_name: "Image Pro", price_display: imagePrice }],
         gpt_context_pricing: false,
       },
     ])
     const row = await firstRow()
+    expect(row.presentation?.sections?.[0]?.facts).toMatchObject([
+      {
+        type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+        entries: [
+          {
+            label: { fallback: "Image Pro · 1k" },
+            rates: { image: { amount: 0.1 } },
+          },
+          {
+            label: { fallback: "Image Pro · 2k" },
+            rates: { image: { amount: 0.2 } },
+          },
+          {
+            label: { fallback: "Image Pro · 4k" },
+            rates: { image: { amount: 0.4 } },
+          },
+        ],
+      },
+    ])
     expect(row.pricingPlan).toMatchObject({
       usageMode: "image",
       rates: {},
@@ -500,6 +520,58 @@ describe("MidCode account model catalog", () => {
     await expect(
       personalizedCatalog().fetchPricing(personalizedRequest),
     ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+  })
+
+  it("rejects a response with no channel array", async () => {
+    server.use(
+      http.get(`${origin}${MIDCODE_ENDPOINTS.Channels}`, () =>
+        HttpResponse.json({ channels: {} }),
+      ),
+    )
+    await expect(
+      personalizedCatalog().fetchPricing(personalizedRequest),
+    ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+  })
+
+  it("uses native fallback codes for unnamed groups and VIP tiers", async () => {
+    const basePrice = "¥2.0000 / 1M 输入 + ¥8.0000 / 1M 输出"
+    const vipPrice = "¥1.0000 / 1M 输入 + ¥4.0000 / 1M 输出"
+    mockChannels([
+      {
+        ...channel,
+        group_prices: [
+          null,
+          { group_code: "legacy-z", price_display: basePrice },
+          {
+            group_code: "legacy-a",
+            price_display: basePrice,
+            vip_prices: [
+              null,
+              { price_display: vipPrice },
+              { code: "vip-legacy", price_display: vipPrice },
+            ],
+          },
+          { price_display: vipPrice },
+        ],
+      },
+    ])
+    const row = await firstRow()
+    expect(row.presentation?.summaryFacts).toMatchObject([
+      { value: "legacy-a" },
+    ])
+    expect(row.presentation?.sections?.[0]?.facts).toMatchObject([
+      {
+        type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+        entries: [
+          { label: { fallback: "legacy-z" } },
+          { label: { fallback: "legacy-a" } },
+          {
+            label: { fallback: "legacy-a · vip-legacy" },
+            rates: { input: { amount: 1 }, output: { amount: 4 } },
+          },
+        ],
+      },
+    ])
   })
 
   it("accepts an empty catalog", async () => {
