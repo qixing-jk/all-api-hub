@@ -4,9 +4,10 @@ Baseline: `03024ff200db2bc35271bdf92379753f77d0a8a6` (main, 2026-11-29).
 Branch: `perf/ci-throughput-round3`.
 Implementation: `0bea9a38bf` (unpublished rebase of `aebfba4093`).
 
-Recommendation: ready for review within the locally verified scope. All three
-workers have completed. Retain two narrow test optimizations; reject the
-workflow tuning experiment. New hosted CI and aggregate speedup remain unproven.
+Recommendation: retain the two narrow test optimizations. Full remote Test
+and E2E integrity acceptance is complete at `28bfaed874`. Focused gains are
+corroborated remotely, while aggregate CI speedup remains unproven. The next
+density-test candidate is still an experiment requiring its own acceptance.
 
 Continue the measured CI optimization after PR #1976 using three Orca workers.
 The existing acceptance boundaries are the actual CI/runner CLI, public browser
@@ -193,3 +194,97 @@ and measured net benefit. E2E remains the observed full-CI critical path.
 Detailed profile, command, raw outputs and reproducible analysis remain at
 `artifacts/merge-profile/analysis.json`, with the driver at
 `artifacts/profile-merge.ps1`. No dependency or runtime code was modified.
+
+## First remote Test acceptance
+
+Both fixed Test runs pass on attempt 1: baseline
+[46264284307](https://github.com/qixing-jk/all-api-hub/actions/runs/46264284307)
+at `96c7f0759a` and candidate
+[46264286964](https://github.com/qixing-jk/all-api-hub/actions/runs/46264286964)
+at `28bfaed874`. All 2,226 files and 36,702 original cases have identical
+identities, outcomes and six-shard memberships. There are 36,700 single passes,
+two unchanged skips, no retries/repeats and 82 passing CLI guards per run.
+All 3,575 source files are byte-identical. The complete sets of covered points
+match across 256,395 Istanbul identities and 249,020 LCOV identities; merged
+counts equal the sum of all six blobs. Thresholds, reports and both Codecov
+uploads pass. Downstream Codecov processing is outside this run audit.
+
+| Remote measurement | Baseline seconds | Candidate seconds |
+| --- | ---: | ---: |
+| OAuth stalled-content cancellation case | 3.054450 | 0.052401 |
+| OAuth file, 128 original cases | 5.116701 | 2.058261 |
+| Six test steps, summed | 1752 | 1965 |
+| Executed jobs, summed | 2166 | 2353 |
+| Workflow elapsed | 558 | 535 |
+
+The three-second focused saving is consistent with advancing the existing
+deadline. OAuth's shard is not the critical path in either run, so it cannot
+explain the whole-run reduction. Five of six CPU model pairs differ despite
+matching Node, worker count, frozen timing profile and compiled-cache keys.
+Runner work increases, and four comparison workflows overlap. No aggregate
+speedup is inferred. All 45 normalized warning-header occurrences match;
+the original logs remain retained without hiding expected warnings.
+
+The independent worker audit and raw artifacts are retained at
+[artifacts/remote-unit/report.md](artifacts/remote-unit/report.md). The
+coordinator reviewed its final report and identity, coverage, profile and timing
+outputs. This is an independent evidence audit, not the requested later
+cold-start S2 review of the retained branch.
+
+## First remote E2E acceptance
+
+Baseline [46264289682](https://github.com/qixing-jk/all-api-hub/actions/runs/46264289682)
+and candidate [46264292308](https://github.com/qixing-jk/all-api-hub/actions/runs/46264292308)
+pass at the same respective SHAs above, attempt 1. The worker's 34 final
+acceptance gates pass. Each revision preserves all 1,085 original browser cases:
+1,078 pass and seven retain their original skips. Detailed reports establish
+1,069 single passes and seven skips; the nine permission cases retain
+command/count/log evidence without downloadable per-case attempt records.
+There are no test retries, fixture startup retries, missing/duplicate cases,
+global errors or browser profile/context cleanup warnings. Both frozen-profile
+hashes and all eight actual memberships match; every shard consumes its run's
+single frozen artifact. Original monetary/detail and geometry expressions
+are unchanged, supported by source review, the local trace audit and actual
+remote execution. Successful hosted runs do not retain per-assertion traces.
+
+| Remote measurement | Baseline seconds | Candidate seconds |
+| --- | ---: | ---: |
+| Balance comparison case/spec | 96.306 | 77.503 |
+| Shard 6 test step | 566 | 548 |
+| All eight default test steps, summed | 3690 | 3563 |
+| All 13 executed jobs, summed | 4643 | 4571 |
+| Workflow elapsed | 821 | 1048 |
+
+The changed case's shard matches Node, CPU model, four logical CPUs, reported
+memory and four workers across this pair. Its 18.803s reduction corroborates
+the focused local benefit. Six of ten other comparable capacity records have
+different CPU models. Default candidate jobs wait 265–397s after the build,
+against baseline 2–225s; overlapping baseline/candidate Test and E2E dispatches
+induced competition for slots. Whole workflow improvement is therefore not
+established. Subsequent remote comparisons should avoid this self-induced
+overlap when whole elapsed time is the acceptance metric.
+
+Both runs retain 31 Node deprecation warnings; baseline Firefox also has two
+file-handle/descriptor warnings. No warning was hidden or repaired by this
+test optimization. Detailed gates, per-job timelines, profiles, original
+reports, warnings and the initial audit-only spec-owner correction remain in
+[artifacts/remote-e2e/report.md](artifacts/remote-e2e/report.md).
+
+## Current handoff boundary
+
+The completed remote comparison supports preserving implementation `0bea9a38bf`
+at published tested head `28bfaed874`. Later commits change this evidence spec
+only. No PR or merge is requested. Independent cold-start S2 review has not
+run; coordinator review and independent remote integrity audits are complete.
+The broader ongoing goal needs another critical-path optimization pass and
+less-contended remote elapsed-time evidence before an aggregate claim.
+
+The active tail worker owns an uncommitted `e2e/densitySettings.spec.ts`
+experiment: keep each density's fresh reload and the final persistence reload,
+but reuse the mounted Options document for intervening list routes through the
+existing navigation helper. Its original/candidate measurements and source
+snapshots are under `artifacts/tail/`; do not treat the experiment as validated
+or included in the completed remote runs. The receiving coordinator should
+await its report, review it, and either reject it or commit and run remote
+acceptance on its own exact revision. Preserve the original evidence and
+unrelated favicon/status-UI scratch.
