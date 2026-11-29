@@ -1863,3 +1863,28 @@ with original sources, build metadata, before/after reports, the rejected
 reporter argument failed before executing tests and is retained separately as a
 CLI invocation error, not a baseline measurement. No timeout/retry or browser
 matrix settings are changed. Final shared-CI acceptance remains pending.
+
+A bounded follow-up investigates the rejected cleanup failure without editing
+the tracked Needle source: Chrome 114, the same merged extension build,
+`--fully-parallel --workers=2 --retries=0 --repeat-each=3 --trace=on` executes all
+eight original cases three times. All 24 pass once in 137.947s, with only the
+expected skipped build prerequisite. Every trace's Close context completes in
+133-259ms (median 192ms); After Hooks spans 519-805ms. The previously failing
+row/non-streaming variant closes in 181/193/175ms. There are no global errors,
+test/startup retries, remaining task browser processes or newly created test
+profiles. No manual kill/delete is needed. This does not reproduce or fix the
+earlier teardown timeout, and the parallel change remains rejected. Stop this
+probe rather than using successful repetitions to erase the initial failure.
+Keep `needle-teardown-probe-report.md`, `needle-teardown-probe-audit.json`, all
+24 traces and ownership snapshots in eleventh artifacts for future diagnosis.
+
+Full hosted Test `46204747493` and E2E `46204750229` are dispatched on exact
+candidate `5e5ec12b593885b8cc8980f90f347e96ab8f9a4b`. Test uses Node 24.22.2 and
+the same input duration key `unit-test-durations-46196554831-1` as successful
+main control `46200950254` (`f1f72bbf99`). The control's six actual reports match
+2197 CLI files, 35953 passes and two existing skips, with no duplicate/missing
+files, retries or global errors; all six coverage reports and Codecov uploads
+are valid. Because the branch contains prior-round changes, compare exact case
+identity differences and focused timings instead of attributing every workflow
+delta to these three edits. Candidate complete inventory/coverage acceptance
+and the hosted full E2E result are still pending at this checkpoint.
