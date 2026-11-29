@@ -3,10 +3,10 @@
 Baseline: merged main `fb66c34006e76f262b867190295967c6f0b1690b` (2026-11-28).
 Branch: `perf/e2e-throughput-round2`. Preserve unrelated favicon scratch.
 Tested batch-write implementation: `078aa27187a66a992e9a2543df8fdb2355c43633`.
-Latest fully tested candidate: `a376a0352e`, after merging main `f1f72bbf99`
-as `4c6988ebcb`. Fixed original branch baseline remains above; individual
-iteration baselines and their exact validation are recorded below. The eighteenth
-investigation records the latest completed local and hosted acceptance.
+Latest fully tested candidate: `de72aad8bc`, after merging main `7489e922f9`
+as `792f4afb85`. Fixed original branch baseline remains above; individual
+iteration baselines and their exact validation are recorded below. The twenty-second
+investigation records the current completed local and hosted acceptance.
 Earlier results describe their recorded revisions and do not replace current
 checks.
 Previous round: ../pr-ci-performance/spec.md and its retained PR 1960 evidence.
@@ -25,17 +25,27 @@ Current investigation: round 22 at merged `792f4afb85`, containing current main
 commit confirms zero commits behind main. Firefox startup and later online
 requests exposed external catalog access; the bounded fixture repair now passes
 all 23 Firefox cases and strict observed HTTP-response gates locally. Chrome and
-Chrome 114 integration checks also pass. Final integrated Test/E2E acceptance is
-pending; round21's changelog coverage gap remains recorded below.
+Chrome 114 integration checks also pass. Final integrated
+[Test46252039950](https://github.com/qixing-jk/all-api-hub/actions/runs/46252039950)
+and [E2E46252043217](https://github.com/qixing-jk/all-api-hub/actions/runs/46252043217)
+both pass all seven respective strict gates at `de72aad8bc`. Test closes
+round21's changelog coverage gap; its original failed evidence remains below.
+All36435 unit and1077 E2E identities are accounted for. Retain the HTTP-observation
+scope and nine permission cases' log/count evidence limit. Neither workflow's
+whole elapsed time improves in this run; these results establish correctness
+and isolation without claiming aggregate CI savings. Full current evidence:
+`artifacts/twentysecond/hosted-unit/report.md` and
+`artifacts/twentysecond/hosted-e2e/report.md`.
+
 Previous investigated implementation: `e981e7b989` (nineteenth section). Its scoped
 network-isolation and test-clock changes pass local/Chrome114 checks and focused
 hosted cases. Full Actions finish, but strict acceptance does not pass: two
 existing E2E cases require retries and one existing asynchronous callback loses
 incidental coverage. These failures and bounded unreproduced diagnostics are
 retained below. Do not promote this head to clean acceptance or claim overall
-CI savings. The latest fully accepted run remains the eighteenth round.
+CI savings. That round's failed acceptance is not superseded retroactively.
 
-Latest acceptance: Test [46234094520](https://github.com/qixing-jk/all-api-hub/actions/runs/46234094520)
+Previous eighteenth-round acceptance: Test [46234094520](https://github.com/qixing-jk/all-api-hub/actions/runs/46234094520)
 and E2E [46234097910](https://github.com/qixing-jk/all-api-hub/actions/runs/46234097910)
 both pass at `a376a0352e`. The scoped Anthropic pagination fixture removes an
 accidental external model request; the same case's CLI median improves
@@ -4080,3 +4090,35 @@ The HTTP observer does not establish process-wide DNS/UDP isolation. See
 `artifacts/twentysecond/base/firefox-validation.md` and
 `artifacts/twentysecond/network-review.md` for rejected candidates, exact release
 source evidence and final independent review. Remote current-head checks follow.
+
+The retained implementation is `de72aad8bcbcc424a6db8202c50d2f698a2d7c5b`.
+Fresh actual CLI inventories establish2214 unit files and1077 E2E identities:
+default1043/208files, Firefox23, performance2, DNR6 and bookmarks3. The original
+identities remain except ten explicitly reviewed upstream unit replacements;
+their replacement cases are required exactly once. A further completion fetch
+still finds main7489 fully contained. Do not infer freshness from an older run.
+
+Test [46252039950](https://github.com/qixing-jk/all-api-hub/actions/runs/46252039950)
+passes all seven strict gates:36433 explicit single passes/two original skips,
+159 focused cases, six coverage blobs and complete uploads, one frozen profile,
+and the same five intentional loopback warnings. All3549 source paths have
+source-identical measured baselines;247388 coverage identities preserve every
+formerly covered point. The compact changelog early return records two hits,
+closing the preceding acceptance failure. Wall840s versus560s and summed jobs
+2096s versus1945s do not establish a controlled performance regression or gain:
+queues range68–305s, four of six CPU models change and157 net upstream identities
+are added. Artifact-fetch connection resets recovered on the same run without
+test retries. See `artifacts/twentysecond/hosted-unit/report.md`.
+
+E2E [46252043217](https://github.com/qixing-jk/all-api-hub/actions/runs/46252043217)
+passes all seven strict gates at the same implementation:1070 passes/seven original
+skips across1077 selected identities. Detailed reports prove1061 explicit single
+passes/seven skips; nine permission cases retain command/count/log evidence.
+All91 focused cases pass. Eight default shards use one frozen profile and their
+complete membership matches the fresh CLI inventory, with no omissions,
+duplicates, test/launch retries, global errors or cleanup warnings. Profile
+publication completes. Wall1143s versus872s and summed jobs4507s versus4438s
+do not show aggregate speedup. Queue and hardware differences are recorded in
+`artifacts/twentysecond/hosted-e2e/report.md`; the retained concurrent-repository
+run snapshot documents other active branches without proving the scheduler's
+internal cause. This final report update changes no tested code.
