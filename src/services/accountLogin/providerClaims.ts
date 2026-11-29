@@ -1,16 +1,13 @@
-import {
-  ACCOUNT_LOGIN_PROVIDER_LABELS,
-  isAccountLoginProvider,
-  type AccountLoginProvider,
-} from "~/constants/accountLogin"
+import { supportsAccountCredentialRecovery } from "~/services/accountCredentialRecovery/policy"
+import { getAccountLoginMethods } from "~/services/accountLogin/capabilities"
 import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
-import { isAgentRouterLoginUrl } from "~/services/accountLogin/providers/agentrouter/config"
+import { getBrowserLoginIdentity } from "~/services/accountLogin/identityScope"
+import { resolveLoginIdentityScope } from "~/services/accountSiteDefinitions/deployments"
 import {
   AccountWriteRejectedError,
   type AccountWriteGuard,
 } from "~/services/core/accountWriteGuard"
 import type { SiteAccount } from "~/types"
-import type { CheckInConfig } from "~/types/checkIn"
 import {
   LOGIN_PROVIDER_EVIDENCE_OUTCOMES,
   type LoginProviderEvidenceMap,
@@ -19,63 +16,60 @@ import { t } from "~/utils/i18n/core"
 
 import { loginProviderEvidence } from "./providerEvidence"
 
-/** The account that owns one provider claim, with the provider it claimed. */
+export type LoginClaimTarget = Pick<SiteAccount, "site_url"> &
+  Partial<
+    Pick<
+      SiteAccount,
+      | "id"
+      | "site_type"
+      | "authType"
+      | "disabled"
+      | "checkIn"
+      | "login"
+      | "account_info"
+    >
+  >
+
 export interface LoginProviderClaimConflict {
-  provider: AccountLoginProvider
+  provider: string
+  providerLabel: string
   owner: Pick<SiteAccount, "id" | "site_name">
 }
 
-/** Reported when another account already owns the claimed login provider. */
-const LOGIN_PROVIDER_IN_USE_MESSAGE_KEY =
-  "messages:errors.validation.loginProviderInUse"
-
-/** Builds the translation parameters for the conflict message. */
-export function getLoginProviderConflictMessageParams(
-  provider: AccountLoginProvider,
-): Record<string, string> {
-  return { provider: ACCOUNT_LOGIN_PROVIDER_LABELS[provider] }
-}
-
 /**
- * Reads the login provider one enabled login-based account claims.
- *
- * The browser flow signs in with whichever GitHub / Linux DO identity the
- * browser currently holds rather than with per-account credentials, so two
- * accounts sharing a provider would drive the same identity: the first
- * succeeds, the second reports `identity_mismatch` after being logged out
- * and re-authenticated. One provider therefore belongs to one account.
- *
- * AgentRouter is currently the only login-based site, so the predicate pins its
- * canonical URL; the claim mechanics above it are site-agnostic.
- *
- * Only accounts that opted into automatic execution claim a provider; a
- * manually run account with automatic execution disabled still reaches the
- * provider directly, so its selection is not treated as a standing claim.
+ * An unattended browser login reuses the external identity already signed in.
+ * Within one account service, retrying another account with that identity only
+ * disturbs the session and produces an identity mismatch (PR #1497). Independent
+ * services can reuse that identity. Manual configuration establishes no claim.
  */
 export function getLoginProviderClaim(
-  account: SiteAccount,
-): AccountLoginProvider | null {
-  if (
-    account.disabled === true ||
-    account.checkIn?.automaticExecutionEnabled !== true ||
-    !isAgentRouterLoginUrl(account.site_url)
-  ) {
-    return null
-  }
-
-  const methodId = resolveAccountLogin(account)?.methodId
-  const provider = isAccountLoginProvider(methodId) ? methodId : null
-  return provider
+  account: LoginClaimTarget,
+): string | null {
+  if (account.disabled === true) return null
+  const login = resolveAccountLogin(account)
+  if (!login) return null
+  const target = { ...account, account_info: account.account_info ?? {} }
+  const method = getAccountLoginMethods(target).find(
+    (item) => item.id === login.methodId,
+  )
+  if (!method?.browserIdentity) return null
+  const automaticCheckIn =
+    method.automaticCheckIn &&
+    account.checkIn?.automaticExecutionEnabled === true
+  const automaticRecovery =
+    login.automaticRecovery === true &&
+    supportsAccountCredentialRecovery(target, method.id)
+  return automaticCheckIn || automaticRecovery ? method.id : null
 }
 
-/**
- * Evidence tiers, best first.
- *
- * A successful login proves the browser's provider identity belongs to that
- * account. A mismatch proves the opposite, and must rank *below* "never tried":
- * otherwise an account whose identity no longer matches would hold the provider
- * forever while the account that actually works is never allowed to try.
- */
+/** Identity ownership is separate from browser-session concurrency. */
+function claimKey(account: LoginClaimTarget): string | null {
+  const provider = getLoginProviderClaim(account)
+  const scope = resolveLoginIdentityScope(account.site_url)
+  return provider && scope ? JSON.stringify([scope, provider]) : null
+}
+
+// Rejected identities rank below untried accounts so the working account can prove itself.
 const CLAIMANT_RANK = {
   ProvenByLogin: 0,
   Untried: 1,
@@ -85,11 +79,22 @@ const CLAIMANT_RANK = {
 /** Ranks one claimant against the last login outcome recorded for it. */
 function getClaimantRank(
   account: SiteAccount,
-  provider: AccountLoginProvider,
+  provider: string,
   evidence: LoginProviderEvidenceMap,
 ): number {
   const entry = evidence[account.id]
-  if (!entry || entry.provider !== provider) return CLAIMANT_RANK.Untried
+  const identity = getBrowserLoginIdentity(
+    account,
+    getAccountLoginMethods(account).find((method) => method.id === provider),
+  )
+  if (
+    !entry ||
+    !identity ||
+    entry.provider !== provider ||
+    entry.scope !== identity.scope ||
+    entry.identity !== identity.identity
+  )
+    return CLAIMANT_RANK.Untried
   return entry.outcome === LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success
     ? CLAIMANT_RANK.ProvenByLogin
     : CLAIMANT_RANK.RejectedByLogin
@@ -98,7 +103,7 @@ function getClaimantRank(
 /** Picks one owner among the accounts claiming the same provider. */
 function pickProviderOwner(
   claimants: readonly SiteAccount[],
-  provider: AccountLoginProvider,
+  provider: string,
   evidence: LoginProviderEvidenceMap,
 ): SiteAccount {
   return claimants.reduce((best, candidate) => {
@@ -124,166 +129,162 @@ function pickProviderOwner(
   })
 }
 
-/**
- * Resolves which account owns each claimed provider.
- *
- * A stored claim is never rewritten. When several accounts already claim one
- * provider, the one whose last login proved the browser identity wins; an
- * untried account outranks one that was rejected, so ownership converges on
- * whichever account can actually sign in. The rest are reported as conflicts
- * and skipped.
- */
+/** Resolve ownership separately for every deployment and browser login method. */
 export function resolveLoginProviderOwners(
   accounts: readonly SiteAccount[],
   evidence: LoginProviderEvidenceMap = {},
-): Map<AccountLoginProvider, SiteAccount> {
-  const claimantsByProvider = new Map<AccountLoginProvider, SiteAccount[]>()
+): Map<string, SiteAccount> {
+  const groups = new Map<
+    string,
+    { provider: string; accounts: SiteAccount[] }
+  >()
   for (const account of accounts) {
-    const provider = getLoginProviderClaim(account)
-    if (!provider) continue
-    const claimants = claimantsByProvider.get(provider)
-    if (claimants) claimants.push(account)
-    else claimantsByProvider.set(provider, [account])
+    const key = claimKey(account)
+    if (!key) continue
+    const group = groups.get(key)
+    if (group) group.accounts.push(account)
+    else {
+      const provider = getLoginProviderClaim(account)
+      if (provider) groups.set(key, { provider, accounts: [account] })
+    }
   }
-
-  const owners = new Map<AccountLoginProvider, SiteAccount>()
-  for (const [provider, claimants] of claimantsByProvider) {
-    owners.set(provider, pickProviderOwner(claimants, provider, evidence))
+  const owners = new Map<string, SiteAccount>()
+  for (const [key, { provider, accounts }] of groups) {
+    owners.set(key, pickProviderOwner(accounts, provider, evidence))
   }
   return owners
 }
 
-/**
- * Returns the provider this account claims when another account already owns it.
- *
- * `owners` must come from the full stored account list. Without it the guard
- * cannot be evaluated, and an account that owns its provider (or claims nothing)
- * stays unblocked rather than being skipped on missing evidence.
- */
+/** Missing ownership evidence never blocks an otherwise eligible account. */
 export function getLoginProviderClaimedByAnother(
   account: SiteAccount,
-  owners?: ReadonlyMap<AccountLoginProvider, SiteAccount>,
-): AccountLoginProvider | null {
-  const provider = getLoginProviderClaim(account)
-  if (!provider || !owners) return null
-  const owner = owners.get(provider)
-  return owner && owner.id !== account.id ? provider : null
+  owners?: ReadonlyMap<string, SiteAccount>,
+  usage?: "checkIn",
+): string | null {
+  if (
+    usage === "checkIn" &&
+    !getAccountLoginMethods(account).some(
+      (method) =>
+        method.id === getLoginProviderClaim(account) && method.automaticCheckIn,
+    )
+  )
+    return null
+  const key = claimKey(account)
+  const owner = key ? owners?.get(key) : undefined
+  return owner && owner.id !== account.id
+    ? getLoginProviderClaim(account)
+    : null
 }
 
-/** Reports the provider claim that another account already owns. */
+/** The draft's identity and automatic-use intent determine whether it conflicts. */
 export function findLoginProviderConflict(input: {
   accounts: readonly SiteAccount[]
   siteUrl?: string
-  checkIn?: CheckInConfig
+  siteType?: SiteAccount["site_type"]
+  authType?: SiteAccount["authType"]
+  disabled?: boolean
+  checkIn?: SiteAccount["checkIn"]
   login?: SiteAccount["login"]
-  /** The account being saved; it never conflicts with itself. */
   accountId?: string
   evidence?: LoginProviderEvidenceMap
 }): LoginProviderClaimConflict | null {
-  if (!isAgentRouterLoginUrl(input.siteUrl)) return null
-  if (input.checkIn?.automaticExecutionEnabled !== true) return null
-
-  const methodId = resolveAccountLogin({
+  const target = {
+    site_url: input.siteUrl ?? "",
+    site_type: input.siteType,
+    authType: input.authType,
+    disabled: input.disabled,
     checkIn: input.checkIn,
     ...(Object.prototype.hasOwnProperty.call(input, "login")
       ? { login: input.login }
       : {}),
-  })?.methodId
-  const provider = isAccountLoginProvider(methodId) ? methodId : null
-  if (!provider) return null
-
+  }
+  const key = claimKey(target)
+  if (!key) return null
   const owner = resolveLoginProviderOwners(input.accounts, input.evidence).get(
-    provider,
+    key,
   )
   if (!owner || owner.id === input.accountId) return null
-
-  return { provider, owner: { id: owner.id, site_name: owner.site_name } }
+  const provider = getLoginProviderClaim(target)!
+  const identityTarget = { ...target, account_info: {} }
+  const identity = getBrowserLoginIdentity(
+    identityTarget,
+    getAccountLoginMethods(identityTarget).find(
+      (method) => method.id === provider,
+    ),
+  )
+  if (!identity) return null
+  return {
+    provider,
+    providerLabel: identity.label,
+    owner: { id: owner.id, site_name: owner.site_name },
+  }
 }
 
-/**
- * Renders the rejection message for one provider conflict.
- *
- * Reached through {@link LoginProviderClaimConflictError}, which raises it as the
- * reason a refused write could not be saved.
- */
-function getLoginProviderConflictMessage(
-  conflict: LoginProviderClaimConflict,
-): string {
-  return t(LOGIN_PROVIDER_IN_USE_MESSAGE_KEY, {
-    ...getLoginProviderConflictMessageParams(conflict.provider),
-    account: conflict.owner.site_name,
-  })
-}
-
-/**
- * Lists the providers already owned by another account, for the settings UI.
- *
- * The editing account is excluded so a stored claim never disables its own
- * value, which would leave an account unable to change or clear the selection.
- */
+/** Compute only the options the current draft would claim, including its latest URL and intent. */
 export function resolveLoginProviderClaims(input: {
   accounts: readonly SiteAccount[]
+  target: LoginClaimTarget
   accountId?: string
   evidence?: LoginProviderEvidenceMap
 }): LoginProviderClaimConflict[] {
-  return [...resolveLoginProviderOwners(input.accounts, input.evidence)]
-    .filter(([, owner]) => owner.id !== input.accountId)
-    .map(([provider, owner]) => ({
-      provider,
-      owner: { id: owner.id, site_name: owner.site_name },
-    }))
+  const target = {
+    ...input.target,
+    account_info: input.target.account_info ?? {},
+  }
+  return getAccountLoginMethods(target).flatMap((method) => {
+    const conflict = findLoginProviderConflict({
+      accounts: input.accounts,
+      evidence: input.evidence,
+      accountId: input.accountId ?? target.id,
+      siteUrl: target.site_url,
+      siteType: target.site_type,
+      authType: target.authType,
+      disabled: target.disabled,
+      checkIn: target.checkIn,
+      login: { ...resolveAccountLogin(target), methodId: method.id },
+    })
+    return conflict ? [conflict] : []
+  })
 }
 
-/** Raised when a write would leave two enabled accounts owning one provider. */
+/** A transactional account write would conflict with another automatic login. */
 export class LoginProviderClaimConflictError extends AccountWriteRejectedError {
   constructor(readonly conflict: LoginProviderClaimConflict) {
-    super(getLoginProviderConflictMessage(conflict))
+    super(
+      t("messages:errors.validation.loginProviderInUse", {
+        provider: conflict.providerLabel,
+        account: conflict.owner.site_name,
+      }),
+    )
     this.name = "LoginProviderClaimConflictError"
   }
 }
 
-/**
- * Rejects a write that would let two enabled accounts own one login provider.
- *
- * The check runs against the config being written, so a rule that spans accounts
- * cannot race a concurrent save. The candidate replaces its stored self (updates)
- * or is appended conceptually (creations); either way it is compared against the
- * claims of every other account.
- */
-function assertLoginProviderClaimAllowed(input: {
-  accounts: readonly SiteAccount[]
-  candidate: SiteAccount
-  evidence: LoginProviderEvidenceMap
-}): void {
-  const conflict = findLoginProviderConflict({
-    accounts: input.accounts,
-    siteUrl: input.candidate.site_url,
-    checkIn: input.candidate.checkIn,
-    login: input.candidate.login,
-    accountId: input.candidate.id,
-    evidence: input.evidence,
-  })
-  if (conflict) throw new LoginProviderClaimConflictError(conflict)
-}
-
-/**
- * Builds the write guard for saves of one site, or nothing when the site has no
- * login-provider claim to protect.
- *
- * The observed login outcomes are read once here: they only order claimants that
- * already share a provider, and the guard still rejects the write when they are
- * unavailable, so a read failure narrows the tiebreak rather than the rule.
- */
+/** Evaluate the candidate against current storage inside the account transaction. */
 export async function createLoginProviderClaimGuard(input: {
   siteUrl?: string
 }): Promise<AccountWriteGuard | undefined> {
-  if (!isAgentRouterLoginUrl(input.siteUrl)) return undefined
-
+  if (!resolveLoginIdentityScope(input.siteUrl ?? "")) return undefined
   const evidence = await loginProviderEvidence.readAll()
-  return (config, nextAccount) =>
-    assertLoginProviderClaimAllowed({
-      accounts: config.accounts,
-      candidate: nextAccount,
+  return (config, candidate) => {
+    const candidateKey = claimKey(candidate)
+    const conflict = findLoginProviderConflict({
+      // Re-rank an existing claimant using the identity that will be saved.
+      // A newly claimed scope must still defer to its existing owner.
+      accounts: config.accounts.map((account) =>
+        account.id === candidate.id && claimKey(account) === candidateKey
+          ? candidate
+          : account,
+      ),
       evidence,
+      accountId: candidate.id,
+      siteUrl: candidate.site_url,
+      siteType: candidate.site_type,
+      authType: candidate.authType,
+      disabled: candidate.disabled,
+      checkIn: candidate.checkIn,
+      login: candidate.login,
     })
+    if (conflict) throw new LoginProviderClaimConflictError(conflict)
+  }
 }

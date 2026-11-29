@@ -1,12 +1,4 @@
-/**
- * Canonical and verified mirror origins supporting the AgentRouter login check-in protocol.
- *
- * Source: https://agentrouter.org/api/status (FAQ: new domain ps.air-outer.com)
- */
-export const AGENT_ROUTER_ORIGINS = [
-  "https://agentrouter.org",
-  "https://ps.air-outer.com",
-] as const
+import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
 
 const AGENT_ROUTER_ORIGIN_SET: ReadonlySet<string> = new Set(
   AGENT_ROUTER_ORIGINS,

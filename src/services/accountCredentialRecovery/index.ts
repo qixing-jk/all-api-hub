@@ -9,6 +9,11 @@ import {
   discardAccountLoginCredential,
   getIssuedAccountLoginCredential,
 } from "~/services/accountLogin/credentialCleanup"
+import {
+  findLoginProviderConflict,
+  LoginProviderClaimConflictError,
+} from "~/services/accountLogin/providerClaims"
+import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import type { AccountLoginCredential } from "~/services/apiAdapters/contracts/accountLogin"
 import { getAccountLoginCapability } from "~/services/apiAdapters/registry"
@@ -107,9 +112,8 @@ export async function executeWithAccountCredentialRecovery<T>(
           }:${request.accountId}`,
           async () => {
             assertActive(request)
-            const account = (await accountConfigStore.read()).accounts.find(
-              (a) => a.id === request.accountId,
-            )
+            const accounts = (await accountConfigStore.read()).accounts
+            const account = accounts.find((a) => a.id === request.accountId)
             if (!account || !matchesRequest(account, request)) throw error
             const login = resolveAccountLogin(account)
             if (
@@ -132,6 +136,18 @@ export async function executeWithAccountCredentialRecovery<T>(
                   account.account_info.access_token !== request.auth.accessToken
             )
               return withCredential(request, credential)
+            const conflict = findLoginProviderConflict({
+              accounts,
+              accountId: account.id,
+              siteUrl: account.site_url,
+              siteType: account.site_type,
+              authType: account.authType,
+              disabled: account.disabled,
+              checkIn: account.checkIn,
+              login,
+              evidence: await loginProviderEvidence.readAll(),
+            })
+            if (conflict) throw new LoginProviderClaimConflictError(conflict)
             const cancellation = composeAbortSignals([
               request.abortSignal,
               request.abortDeadline?.signal,

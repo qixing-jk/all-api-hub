@@ -182,10 +182,28 @@ export default function AccountDialog({
     () =>
       resolveLoginProviderClaims({
         accounts,
+        target: {
+          site_url: state.url,
+          site_type: state.siteType,
+          authType: state.authType,
+          checkIn: state.checkIn,
+          login: state.login,
+          disabled: account?.disabled,
+        },
         accountId: account?.id,
         evidence: loginProviderEvidence,
       }),
-    [accounts, account?.id, loginProviderEvidence],
+    [
+      accounts,
+      account?.id,
+      account?.disabled,
+      loginProviderEvidence,
+      state.url,
+      state.siteType,
+      state.authType,
+      state.checkIn,
+      state.login,
+    ],
   )
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { loginAccount } from "~/services/accountLogin"
+import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 
 const browserOAuth = vi.hoisted(() => ({
   create: vi.fn(),
@@ -18,6 +19,63 @@ const account = {
 }
 
 describe("account login", () => {
+  it("records a verified saved-account identity in its deployment scope", async () => {
+    await loginAccount({
+      account: { ...account, id: "observed-account" },
+      methodId: "linuxdo",
+      requestId: "observe",
+    })
+    expect(
+      (await loginProviderEvidence.readAll())["observed-account"],
+    ).toMatchObject({
+      provider: "linuxdo",
+      scope: "https://agentrouter.org",
+      identity: "17",
+      outcome: "success",
+    })
+  })
+
+  it.each([
+    "identity_mismatch",
+    "cancelled",
+    "failed",
+    "interaction_required",
+    "session_busy",
+    "uncertain",
+  ])("records only conclusive identity evidence after %s", async (status) => {
+    browserOAuth.authenticate.mockResolvedValue({ status })
+    const id = `observed-${status}`
+    await loginAccount({
+      account: { ...account, id },
+      methodId: "github",
+      requestId: id,
+    })
+    const entry = (await loginProviderEvidence.readAll())[id]
+    if (status === "identity_mismatch")
+      expect(entry).toMatchObject({
+        scope: "https://agentrouter.org",
+        identity: "17",
+        provider: "github",
+        outcome: status,
+      })
+    else expect(entry).toBeUndefined()
+  })
+
+  it("records login identity independently of the optional check-in benefit", async () => {
+    browserOAuth.authenticate.mockResolvedValue({
+      status: "authenticated",
+      identity: "17",
+      evidence: { checkedIn: false },
+    })
+    await loginAccount({
+      account: { ...account, id: "no-checkin-benefit" },
+      methodId: "linuxdo",
+      requestId: "no-benefit",
+    })
+    expect(
+      (await loginProviderEvidence.readAll())["no-checkin-benefit"],
+    ).toMatchObject({ outcome: "success" })
+  })
   beforeEach(() => {
     vi.resetAllMocks()
     browserOAuth.create.mockReturnValue({

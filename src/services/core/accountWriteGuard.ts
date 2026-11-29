@@ -17,9 +17,9 @@ export class AccountWriteRejectedError extends Error {
 /**
  * Validates the config a mutation is about to commit.
  *
- * Receives the config as it would be written (the account already replaced for
- * updates, not yet appended for creations) so the rule is evaluated against the
- * same snapshot the write will persist. Throw to abort the write.
+ * Receives the current transaction config and the candidate account separately.
+ * Updates have not replaced the stored account; creations have not been appended.
+ * Evaluate the candidate's effect on that snapshot and throw to abort the write.
  */
 export type AccountWriteGuard = (
   config: AccountStorageConfig,

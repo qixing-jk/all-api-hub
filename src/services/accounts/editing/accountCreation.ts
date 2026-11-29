@@ -143,7 +143,7 @@ export async function validateAndSaveAccount(
     }
   }
 
-  // Two enabled AgentRouter accounts cannot share one browser login context. The
+  // Automatic browser logins claim an identity within their account service. The
   // guard is evaluated inside the account storage transaction below, so two
   // concurrent saves cannot both pass it.
   const loginProviderGuard = await createLoginProviderClaimGuard({

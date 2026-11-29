@@ -1,4 +1,3 @@
-import { type AccountLoginProvider } from "~/constants/accountLogin"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
@@ -114,7 +113,7 @@ export function updateSnapshotWithResult(
 export function buildAccountSnapshot(
   account: SiteAccount,
   accountName: string,
-  loginProviderOwners?: ReadonlyMap<AccountLoginProvider, SiteAccount>,
+  loginProviderOwners?: ReadonlyMap<string, SiteAccount>,
 ): AutoCheckinAccountSnapshot {
   return buildAutoCheckinAccountSnapshot(
     account,
@@ -139,7 +138,7 @@ export function buildAnalyticsSnapshots(
   accounts: SiteAccount[],
   accountDisplayNameById: Map<string, string>,
   results: Record<string, CheckinAccountResult>,
-  loginProviderOwners?: ReadonlyMap<AccountLoginProvider, SiteAccount>,
+  loginProviderOwners?: ReadonlyMap<string, SiteAccount>,
 ): AutoCheckinAccountSnapshot[] {
   return attachResultsToSnapshots(
     accounts.map((account) =>

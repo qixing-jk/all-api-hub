@@ -106,7 +106,7 @@ interface AccountFormProps {
   draft: AccountDialogDraft
   siteUrl?: string
   sitePolicy: AccountFormPresentationSitePolicy
-  /** Login providers already claimed by another enabled AgentRouter account. */
+  /** Conflicts resolved for this draft's deployment and automatic login intent. */
   claimedLoginProviders?: readonly LoginProviderClaimConflict[]
   isDetected: boolean
   /** A recovery guide already owns the full credential instructions. */
