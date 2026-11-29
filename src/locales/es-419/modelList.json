@@ -573,7 +573,7 @@
     "source": "Reglas de facturación"
   },
   "realAmount": "Precios en CNY",
-  "realAmountHint": "Convierte con el tipo de cambio del catálogo del proveedor si está disponible; de lo contrario, usa el configurado en la cuenta.",
+  "realAmountHint": "Usa el tipo de cambio del catálogo del proveedor si está disponible. En caso contrario, usa el de la cuenta o el predeterminado si la cuenta no tiene un valor válido.",
   "refreshData": "Actualizar datos",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Este catálogo se carga mediante una clave existente para esta cuenta, por lo que solo admite descubrimiento y verificación de modelos. Esta cuenta no puede crear nuevas claves de API aquí; Actualizar datos reintentará la ruta directa de la cuenta.",

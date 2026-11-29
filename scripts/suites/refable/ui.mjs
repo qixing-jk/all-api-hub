@@ -87,6 +87,7 @@ export async function runRefableReadOnlyUi({
         context,
         extensionId,
         route: "options.html#account",
+        language: "en",
         viewport: { width: 1440, height: 1000 },
       })
       await withRefableCleanup(
@@ -145,6 +146,7 @@ export async function runRefableKeyLifecycle({
         context,
         extensionId,
         route: "options.html#account",
+        language: "en",
         viewport: { width: 1440, height: 1000 },
       })
       let consolePage
@@ -281,11 +283,10 @@ async function createDisposableKey(
     .getByRole("dialog")
     .filter({ has: page.getByTestId(provisioning.oneTimeKeyInput) })
   await secretDialog.waitFor({ state: "visible", timeout: 45000 })
-  const secret = await page
-    .getByTestId(provisioning.oneTimeKeyInput)
-    .inputValue()
+  const secretInput = secretDialog.getByTestId(provisioning.oneTimeKeyInput)
+  const secret = await secretInput.inputValue()
   assert.match(secret.trim(), /^sk-/, "creation must expose its sk- secret")
-  await capture("native-key-secret", secretDialog)
+  await capture("native-key-secret", secretDialog, { mask: [secretInput] })
   await page.getByTestId(provisioning.oneTimeKeyCloseButton).click()
   const discard = page.getByTestId(provisioning.oneTimeKeyConfirmCloseButton)
   if (await discard.isVisible().catch(() => false)) await discard.click()

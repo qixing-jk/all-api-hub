@@ -249,4 +249,163 @@ describe("Refable key inventory facts", () => {
     const page = await (await openCollection()).list()
     expect(page.items[0]?.status).toBe("disabled")
   })
+
+  it("projects restrictions and clamps exhausted credit for an ungrouped key", async () => {
+    const expiry = "2027-01-01T00:00:00.000Z"
+    const lastUsed = "2026-11-28T00:00:00.000Z"
+    server.use(
+      http.get(`${origin}/api/keys`, () =>
+        HttpResponse.json({
+          code: 1,
+          data: {
+            total: 1,
+            list: [
+              {
+                ...keyRow,
+                name: "",
+                group_id: null,
+                group_name: "",
+                models: ["one-model"],
+                quota_limit: 1,
+                used_amount: "1.5",
+                concurrency_limit: 2,
+                ip_whitelist: ["192.0.2.1"],
+                expires_at: expiry,
+                last_used_at: lastUsed,
+              },
+            ],
+          },
+        }),
+      ),
+    )
+    const session = await openSession()
+    expect(await session.resolveDefaultScope()).toMatchObject({
+      scopeKey: ref.scopeKey,
+    })
+    const facts = await (await session.openCollection(ref.scopeKey)).get(ref)
+    expect(facts).toMatchObject({
+      displayName: "Refable #5911",
+      runtimeKey: {
+        modelAccess: { groups: [], allowedModelIds: ["one-model"] },
+      },
+      displayFacts: expect.arrayContaining([
+        expect.objectContaining({
+          fieldId: "groupId",
+          value: "",
+          emptyValue: "ungrouped",
+        }),
+        expect.objectContaining({
+          fieldId: "ipWhitelist",
+          value: ["192.0.2.1"],
+        }),
+        expect.objectContaining({
+          fieldId: "rateLimit",
+          rpm: 0,
+          concurrency: 2,
+        }),
+        expect.objectContaining({
+          fieldId: "quota",
+          budget: expect.objectContaining({
+            remaining: expect.objectContaining({ value: "0" }),
+          }),
+        }),
+        expect.objectContaining({
+          fieldId: "expiry",
+          timestampMs: Date.parse(expiry),
+        }),
+        expect.objectContaining({
+          fieldId: "accessed_time",
+          timestampMs: Date.parse(lastUsed),
+        }),
+      ]),
+    })
+  })
+
+  it("returns the plaintext only on creation and reads the key as missing after deletion", async () => {
+    let exists = false
+    const writes: string[] = []
+    server.use(
+      http.get(`${origin}/api/keys/options`, () =>
+        HttpResponse.json({
+          code: 1,
+          data: { models: [], groups: [{ id: 43, name: "Group" }] },
+        }),
+      ),
+      http.post(`${origin}/api/keys`, () => {
+        writes.push("create")
+        exists = true
+        return HttpResponse.json({
+          code: 1,
+          data: { ...keyRow, raw_key: "sk-fixture-created" },
+        })
+      }),
+      http.get(`${origin}/api/keys`, () =>
+        HttpResponse.json({
+          code: 1,
+          data: { list: exists ? [keyRow] : [], total: Number(exists) },
+        }),
+      ),
+      http.delete(`${origin}/api/keys/5911`, () => {
+        writes.push("delete")
+        exists = false
+        return HttpResponse.json({ code: 1 })
+      }),
+    )
+    const session = await refableKeyResources.open({
+      account: { id: ref.accountId, siteType: SITE_TYPES.REFABLE },
+      request,
+    })
+    const editor = await session.openCreateEditor(ref.scopeKey)
+    const created = await editor.submit({
+      ...editor.initialValues,
+      groupId: "43",
+    })
+    expect(created).toMatchObject({
+      facts: { displayName: keyRow.name, maskedLabel: keyRow.key_prefix },
+      createdSecret: {
+        secret: "sk-fixture-created",
+        credential: { accountName: "Refable AI" },
+      },
+    })
+    const collection = await session.openCollection(ref.scopeKey)
+    expect(await collection.get(ref)).toMatchObject({
+      maskedLabel: keyRow.key_prefix,
+    })
+    await collection.delete(ref)
+    await expect(collection.get(ref)).rejects.toMatchObject({
+      failure: { code: "not_found" },
+    })
+    expect(writes).toEqual(["create", "delete"])
+  })
+
+  it("revokes the credential once and retains its disabled inventory record", async () => {
+    let status: number = REFABLE_KEY_STATUSES.Active
+    const writes: unknown[] = []
+    server.use(
+      http.get(`${origin}/api/keys`, () =>
+        HttpResponse.json({
+          code: 1,
+          data: { list: [{ ...keyRow, status }], total: 1 },
+        }),
+      ),
+      http.put(`${origin}/api/keys/5911`, async ({ request }) => {
+        const body = await request.json()
+        writes.push(body)
+        status = REFABLE_KEY_STATUSES.Disabled
+        return HttpResponse.json({ code: 1, data: { ...keyRow, status } })
+      }),
+    )
+    const collection = await openCollection()
+    const signal = new AbortController().signal
+    await expect(collection.revoke!(ref, { signal })).resolves.toMatchObject({
+      status: "disabled",
+    })
+    await expect(collection.revoke!(ref)).resolves.toMatchObject({
+      status: "disabled",
+    })
+    expect(await collection.get(ref)).toMatchObject({
+      actions: { canRevoke: false },
+    })
+    expect(writes).toEqual([{ status: REFABLE_KEY_STATUSES.Disabled }])
+  })
 })

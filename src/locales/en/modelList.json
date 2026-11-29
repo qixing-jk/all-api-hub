@@ -563,7 +563,7 @@
     "source": "Billing rules"
   },
   "realAmount": "CNY prices",
-  "realAmountHint": "Convert prices using the provider catalog exchange rate when available, otherwise the rate configured for the account.",
+  "realAmountHint": "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
   "refreshData": "Refresh Data",
   "runtimeKeyFallbackSourceNotice": {
     "description": "This catalog is loaded through an existing key for this account, so it only supports model discovery and verification. This account cannot create new API keys here; Refresh Data will retry the direct account route.",

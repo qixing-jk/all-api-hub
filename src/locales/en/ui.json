@@ -167,7 +167,7 @@
     "callerError": "Caller error",
     "empty": "No recent requests",
     "success": "Successful request",
-    "summary": "Last {{total}} requests, oldest to newest: {{success}} successful, {{caller}} caller errors, {{failed}} upstream failures, {{unknown}} unknown.",
+    "summary": "Recent requests (oldest to newest). Total: {{total}}. Success: {{success}}. Caller error: {{caller}}. Upstream failure: {{failed}}. Unknown: {{unknown}}.",
     "unknown": "Unknown outcome",
     "upstreamError": "Upstream failure"
   },

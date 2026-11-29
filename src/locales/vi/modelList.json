@@ -554,7 +554,7 @@
     "source": "Quy tắc tính phí"
   },
   "realAmount": "Giá bằng CNY",
-  "realAmountHint": "Quy đổi theo tỷ giá danh mục của nhà cung cấp nếu có, nếu không thì dùng tỷ giá đã cấu hình cho tài khoản.",
+  "realAmountHint": "Dùng tỷ giá trong danh mục của nhà cung cấp nếu có. Nếu không, dùng tỷ giá đã cấu hình cho tài khoản hoặc tỷ giá mặc định khi tài khoản không có tỷ giá hợp lệ.",
   "refreshData": "Làm mới dữ liệu",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Danh mục mô hình hiện tại được tải bằng khóa hiện có của tài khoản này, chỉ hỗ trợ phát hiện và xác minh mô hình. Tài khoản này không thể tạo khóa API mới tại đây; nhấp vào làm mới dữ liệu sẽ thử lại API của tài khoản.",

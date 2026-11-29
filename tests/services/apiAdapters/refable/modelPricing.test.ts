@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { refableModelPricing } from "~/services/apiAdapters/refable/modelPricing"
@@ -85,6 +85,40 @@ const catalog = (...rows: unknown[]) =>
   )
 
 describe("Refable model pricing", () => {
+  it("only advertises chat for rows without media generation flags", async () => {
+    catalog(
+      tokenPricedRow,
+      { ...tokenPricedRow, name: "image", is_image_generation: true },
+      { ...tokenPricedRow, name: "video", is_video_generation: true },
+    )
+    const result = await refableModelPricing.fetchPricing(request)
+    expect(result.data.map((model) => model.supported_endpoint_types)).toEqual([
+      ["/v1/chat/completions"],
+      [],
+      [],
+    ])
+  })
+
+  it("keeps price and context details unknown when the catalog omits them", async () => {
+    catalog({
+      ...tokenPricedRow,
+      display_name: "",
+      context_length: -1,
+      max_output: null,
+      cache_price: null,
+      cache_write_price: "unknown",
+    })
+    server.use(
+      http.get(`${origin}/api/public/config`, () =>
+        HttpResponse.json({ code: 1, data: {} }),
+      ),
+    )
+    const [model] = (await refableModelPricing.fetchPricing(request)).data
+    expect(model?.presentation?.summaryFacts).toEqual([])
+    expect(model?.token_price_usd_per_million).toEqual({ input: 5, output: 25 })
+    expect(model?.price_metadata?.usd_to_cny_rate).toBeUndefined()
+  })
+
   it.each([null, 0, -2, "6.7"])(
     "keeps USD prices when the optional CNY rate is invalid: %s",
     async (rate) => {
@@ -110,6 +144,22 @@ describe("Refable model pricing", () => {
     const snapshot = await refableModelPricing.fetchPricing(request)
     expect(snapshot.data[0]?.price_metadata?.usd_to_cny_rate).toBeUndefined()
     expect(snapshot.data[0]?.token_price_usd_per_million?.output).toBe(25)
+  })
+  it("propagates cancellation during public exchange-rate lookup", async () => {
+    catalog(tokenPricedRow)
+    const cancellation = new AbortController()
+    const lookup = vi.fn(() => {
+      cancellation.abort()
+      return HttpResponse.error()
+    })
+    server.use(http.get(`${origin}/api/public/config`, lookup))
+    await expect(
+      refableModelPricing.fetchPricing({
+        ...request,
+        abortSignal: cancellation.signal,
+      }),
+    ).rejects.toBeDefined()
+    expect(lookup).toHaveBeenCalledOnce()
   })
   it("carries the console's CNY display rate without changing the USD catalog", async () => {
     catalog(tokenPricedRow)

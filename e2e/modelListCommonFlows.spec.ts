@@ -1163,7 +1163,7 @@ test("switches account groups and expands independent group offers", async ({
     ["Expand account groups", "List each eligible group separately."],
     [
       "CNY prices",
-      "Convert prices using the provider catalog exchange rate when available, otherwise the rate configured for the account.",
+      "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
     ],
     ["Endpoint Types", "Show the API endpoint types supported by each model."],
     ["Also show models without account access", ""],
@@ -1173,6 +1173,14 @@ test("switches account groups and expands independent group offers", async ({
     const tooltip = page.getByRole("tooltip")
     await expect(tooltip).toBeVisible()
     if (hint) await expect(tooltip).toContainText(hint)
+    if (name === "CNY prices")
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: tooltip,
+        captureTarget: tooltip,
+        id: "model-list-cny-rate-help",
+      })
   }
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)

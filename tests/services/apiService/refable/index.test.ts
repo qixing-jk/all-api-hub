@@ -5,6 +5,8 @@ import { QUOTA_PER_USD } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import type { ApiServiceAccountRequest } from "~/services/accounts/accountDataModel"
 import { completeAutoDetectedAccount } from "~/services/accounts/autoDetectCompletion/completion"
+import { refableCapabilities } from "~/services/apiAdapters/refable"
+import { refableAccountBootstrap } from "~/services/apiAdapters/refable/accountBootstrap"
 import { refableKeyResources } from "~/services/apiAdapters/refable/keyResources"
 import { refableUsageHistory } from "~/services/apiAdapters/refable/usageHistory"
 import { fetchAccountData } from "~/services/apiService/refable/accountData"
@@ -29,7 +31,7 @@ import {
 } from "~/services/apiService/refable/keys"
 import { fetchRefableAvailableModels } from "~/services/apiService/refable/models"
 import { fetchRefableAnnouncements } from "~/services/apiService/refable/notices"
-import { ApiError } from "~/services/apiTransport/errors"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -131,6 +133,48 @@ beforeEach(() => {
 })
 
 describe("Refable response envelope", () => {
+  it.each([null, ""])(
+    "keeps a 404 without a usable console message unattributed",
+    async (message) => {
+      server.use(
+        http.get(`${origin}/api/auth/me`, () =>
+          HttpResponse.json({ code: 0, message }, { status: 404 }),
+        ),
+      )
+      await expect(
+        fetchRefableIdentity(accountRequest("token")),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        unattributedMessage: true,
+      })
+    },
+  )
+
+  it.each([
+    [null, API_ERROR_CODES.JSON_PARSE_ERROR, "Invalid Refable response"],
+    [
+      { code: "1" },
+      API_ERROR_CODES.JSON_PARSE_ERROR,
+      "Invalid Refable response",
+    ],
+    [{ code: -1 }, API_ERROR_CODES.BUSINESS_ERROR, "Refable request failed"],
+    [
+      { code: -1, message: "Unexpected business refusal" },
+      API_ERROR_CODES.BUSINESS_ERROR,
+      "Unexpected business refusal",
+    ],
+  ])(
+    "rejects an invalid or unsuccessful console envelope %j",
+    async (body, code, message) => {
+      server.use(
+        http.get(`${origin}/api/auth/me`, () => HttpResponse.json(body)),
+      )
+      await expect(
+        fetchRefableIdentity(accountRequest("token")),
+      ).rejects.toMatchObject({ code, message })
+    },
+  )
+
   it("keeps the console's business failure and its own message", async () => {
     server.use(
       http.get(`${origin}/api/auth/me`, () =>
@@ -167,6 +211,10 @@ describe("Refable response envelope", () => {
 })
 
 describe("Refable identity", () => {
+  it("rejects a missing identity payload", () => {
+    expect(() => parseRefableIdentity(null)).toThrow("Invalid Refable response")
+  })
+
   it("initializes the detected account with the provider's current CNY rate", async () => {
     server.use(
       http.post(`${origin}/api/auth/refresh`, () =>
@@ -218,6 +266,25 @@ describe("Refable identity", () => {
 })
 
 describe("Refable access token acquisition", () => {
+  it.each([null, {}, { access_token: 9 }, { access_token: " " }])(
+    "does not retry or read identity when refresh returns malformed data %j",
+    async (data) => {
+      const mint = vi.fn(() => HttpResponse.json(envelope(data)))
+      const read = vi.fn(() => HttpResponse.json(identityBody))
+      server.use(
+        http.post(`${origin}/api/auth/refresh`, mint),
+        http.get(`${origin}/api/auth/me`, read),
+      )
+      await expect(
+        fetchRefableIdentity(accountRequest()),
+      ).rejects.toMatchObject({
+        code: API_ERROR_CODES.JSON_PARSE_ERROR,
+      })
+      expect(mint).toHaveBeenCalledTimes(1)
+      expect(read).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([
     { auth: { cookie: "tg_refable_refresh=copied" } },
     { cookieAuthSessionCookie: "tg_refable_refresh=copied" },
@@ -315,6 +382,26 @@ describe("Refable access token acquisition", () => {
     expect(refreshCalls).toBe(1)
   })
 
+  it("coalesces one browser-cookie refresh across saved identities and validates each identity separately", async () => {
+    const mint = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      return HttpResponse.json(envelope({ access_token: "ambient-session" }))
+    })
+    server.use(http.post(`${origin}/api/auth/refresh`, mint))
+    const saved = accountRequest()
+    const otherSaved = { ...saved, auth: { ...saved.auth, userId: "123" } }
+    const [first, second] = await Promise.allSettled([
+      fetchRefableIdentity(saved),
+      fetchRefableIdentity(otherSaved),
+    ])
+    expect(first).toMatchObject({ status: "fulfilled", value: { id: 424242 } })
+    expect(second).toMatchObject({
+      status: "rejected",
+      reason: { code: API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH },
+    })
+    expect(mint).toHaveBeenCalledTimes(1)
+  })
+
   it("reports an expired console session instead of silently retrying", async () => {
     server.use(
       http.post(`${origin}/api/auth/refresh`, () =>
@@ -336,6 +423,102 @@ describe("Refable access token acquisition", () => {
 })
 
 describe("Refable account data", () => {
+  it("keeps the balance but discards a summary that arrives after local midnight", async () => {
+    const beforeMidnight = new Date(2026, 10, 29, 23, 59, 59).getTime()
+    const afterMidnight = new Date(2026, 10, 30, 0, 0, 1).getTime()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(beforeMidnight)
+    server.use(
+      http.get(`${origin}/api/usage/logs`, () => {
+        clock.mockReturnValue(afterMidnight)
+        return HttpResponse.json(usageLogsSummary)
+      }),
+    )
+    try {
+      const result = await fetchAccountData(accountRequest("token"))
+      expect(result.balance?.positions).toHaveLength(1)
+      expect(result.settledConsumption).toBeUndefined()
+      expect(result).toMatchObject({
+        today_quota_consumption: 0,
+        today_requests_count: 0,
+        today_prompt_tokens: 0,
+        today_completion_tokens: 0,
+        todayStatsAvailability: {
+          consumption: { status: "unavailable", reason: "wrong_period" },
+          requests: { status: "unavailable", reason: "wrong_period" },
+          tokens: { status: "unavailable", reason: "wrong_period" },
+        },
+      })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it("discards a summary when the provider's fixed offset does not start at local midnight", async () => {
+    const noon = new Date(2026, 10, 29, 12)
+    const midnight = new Date(2026, 10, 29)
+    const clock = vi.spyOn(Date, "now").mockReturnValue(noon.getTime())
+    const offset = vi
+      .spyOn(Date.prototype, "getTimezoneOffset")
+      .mockReturnValue(midnight.getTimezoneOffset() - 60)
+    try {
+      const result = await fetchAccountData(accountRequest("token"))
+      expect(result.settledConsumption).toBeUndefined()
+      expect(result.todayStatsAvailability?.consumption).toEqual({
+        status: "unavailable",
+        reason: "wrong_period",
+      })
+    } finally {
+      offset.mockRestore()
+      clock.mockRestore()
+    }
+  })
+
+  it.each([
+    null,
+    { summary: null },
+    { summary: { ...usageLogsSummary.data.summary, cost: -1 } },
+    { summary: { ...usageLogsSummary.data.summary, requests: -1 } },
+    { summary: { ...usageLogsSummary.data.summary, input_tokens: "unknown" } },
+    { summary: { ...usageLogsSummary.data.summary, output_tokens: -1 } },
+  ])(
+    "preserves the balance when today's usage is malformed: %j",
+    async (data) => {
+      server.use(
+        http.get(`${origin}/api/usage/logs`, () =>
+          HttpResponse.json(envelope(data)),
+        ),
+      )
+      const result = await fetchAccountData(accountRequest("token"))
+      expect(result.todayStatsAvailability).toMatchObject({
+        consumption: { status: "unavailable", reason: "invalid_payload" },
+        requests: { status: "unavailable" },
+        tokens: { status: "unavailable" },
+      })
+      expect(result.settledConsumption).toBeUndefined()
+    },
+  )
+
+  it.each([401, 403])(
+    "surfaces a console refusal (%i) instead of reporting a healthy refresh",
+    async (status) => {
+      server.use(
+        http.get(`${origin}/api/usage/logs`, () =>
+          HttpResponse.json(
+            { code: 0, message: "Session or feature unavailable", data: null },
+            { status },
+          ),
+        ),
+      )
+      await expect(
+        refableCapabilities.account?.refresh?.refreshAccount(
+          accountRequest("token"),
+        ),
+      ).resolves.toMatchObject({
+        success: false,
+      })
+    },
+  )
+
   it("reads native consumption when Intl rejects numeric timezone identifiers", async () => {
     const DateTimeFormat = Intl.DateTimeFormat
     const formatter = vi
@@ -464,6 +647,119 @@ describe("Refable account data", () => {
 })
 
 describe("Refable native keys", () => {
+  it.each([null, { ...keyRow, raw_key: 123 }, { ...keyRow, raw_key: " " }])(
+    "does not report a created secret when the accepted response is unusable",
+    async (data) => {
+      const create = vi.fn(() =>
+        HttpResponse.json(envelope(data), { status: 201 }),
+      )
+      server.use(http.post(`${origin}/api/keys`, create))
+      await expect(
+        createRefableKey(accountRequest("token"), {
+          name: "fixture",
+          groupId: 43,
+          quotaLimitUsd: null,
+          modelIds: [],
+          rpmLimit: 0,
+          concurrencyLimit: 0,
+          ipWhitelist: [],
+          expiresAt: null,
+        }),
+      ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+      expect(create).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    [
+      "rename",
+      (request: ApiServiceAccountRequest) =>
+        updateRefableKey(request, 5911, { name: "fixture" }),
+    ],
+    [
+      "disable",
+      (request: ApiServiceAccountRequest) =>
+        setRefableKeyStatus(request, 5911, REFABLE_KEY_STATUSES.Disabled),
+    ],
+  ] as const)(
+    "rejects an unusable accepted response after %s without a second write",
+    async (_action, send) => {
+      const write = vi.fn(() => HttpResponse.json(envelope(null)))
+      server.use(http.put(`${origin}/api/keys/5911`, write))
+      await expect(send(accountRequest("token"))).rejects.toMatchObject({
+        code: API_ERROR_CODES.JSON_PARSE_ERROR,
+      })
+      expect(write).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    ["missing list", { total: 0 }],
+    ["non-array data", null],
+    ["non-object row", { total: 1, list: [null] }],
+  ])("rejects native key inventory containing %s", async (_kind, data) => {
+    server.use(
+      http.get(`${origin}/api/keys`, () => HttpResponse.json(envelope(data))),
+    )
+    await expect(
+      fetchRefableKeys(accountRequest("token")),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+
+  it.each([
+    { id: "1" },
+    { id: 0 },
+    { name: null },
+    { key_prefix: null },
+    { status: 0 },
+    { quota_limit: "invalid" },
+    { used_amount: null },
+    { models: [42] },
+    { group_id: -1 },
+    { rpm_limit: 0.5 },
+    { concurrency_limit: -1 },
+    { ip_whitelist: "192.0.2.1" },
+    { expires_at: 42 },
+    { last_used_at: 42 },
+    { created_at: null },
+  ])("rejects a malformed native key row %j", async (changes) => {
+    server.use(
+      http.get(`${origin}/api/keys`, () =>
+        HttpResponse.json(
+          envelope({ total: 1, list: [{ ...keyRow, ...changes }] }),
+        ),
+      ),
+    )
+    await expect(
+      fetchRefableKeys(accountRequest("token")),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+
+  it.each([
+    null,
+    { models: null, groups: [] },
+    { models: [], groups: null },
+    { models: [null], groups: [] },
+    { models: [{ name: "" }], groups: [] },
+    { models: [{ name: 42 }], groups: [] },
+    { models: [], groups: [null] },
+    { models: [], groups: [{ id: "1", name: "Group" }] },
+    { models: [], groups: [{ id: 0, name: "Group" }] },
+    { models: [], groups: [{ id: 1, name: "" }] },
+    { models: [], groups: [{ id: 1, name: null }] },
+    { models: [], groups: [], models_by_group: { 1: null } },
+    { models: [], groups: [], models_by_group: { 1: [42] } },
+  ])("rejects malformed key-editor options %j", async (data) => {
+    server.use(
+      http.get(`${origin}/api/keys/options`, () =>
+        HttpResponse.json(envelope(data)),
+      ),
+    )
+    await expect(
+      fetchRefableKeyOptions(accountRequest("token")),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+
   it.each(["repeated page", "changed total", "premature empty page"])(
     "refuses incomplete inventory when the server returns a %s",
     async (scenario) => {
@@ -751,6 +1047,42 @@ describe("Refable native keys", () => {
     await expect(
       deleteRefableKey(accountRequest("token"), 5911),
     ).resolves.toBeUndefined()
+    server.use(
+      http.delete(`${origin}/api/keys/5911`, () =>
+        HttpResponse.json(
+          { code: 0, message: "Key does not exist", error_key: "key.notFound" },
+          { status: 404 },
+        ),
+      ),
+    )
+    await expect(
+      deleteRefableKey(accountRequest("token"), 5911),
+    ).resolves.toBeUndefined()
+  })
+
+  it("rejects an invalid key locator before making a request", async () => {
+    await expect(
+      deleteRefableKey(accountRequest("token"), "0"),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.JSON_PARSE_ERROR,
+    })
+  })
+
+  it("does not treat an unrelated 404 as confirmed deletion", async () => {
+    server.use(
+      http.delete(`${origin}/api/keys/5911`, () =>
+        HttpResponse.json(
+          { code: 0, message: "Not found", error_key: "route.notFound" },
+          { status: 404 },
+        ),
+      ),
+    )
+    await expect(
+      deleteRefableKey(accountRequest("token"), 5911),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      upstreamCode: "route.notFound",
+    })
   })
 
   it("surfaces a server failure on delete instead of claiming success", async () => {
@@ -769,6 +1101,158 @@ describe("Refable native keys", () => {
 })
 
 describe("Refable models and simple features", () => {
+  it.each([null, { list: null }, { list: [null] }])(
+    "rejects a malformed model catalog %j",
+    async (data) => {
+      server.use(
+        http.get(`${origin}/api/models/available`, () =>
+          HttpResponse.json(envelope(data)),
+        ),
+      )
+      await expect(
+        fetchRefableAvailableModels(accountRequest("token")),
+      ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+    },
+  )
+
+  it.each([
+    [null, undefined],
+    [{}, false],
+    [{ enabled: false }, false],
+    [
+      {
+        enabled: true,
+        checked_in_today: true,
+        streak: 3,
+        today_reward: "0.01",
+      },
+      true,
+    ],
+  ])(
+    "reads check-in support from a console status payload %j",
+    async (data, expected) => {
+      server.use(
+        http.get(`${origin}/api/checkin/status`, ({ request }) => {
+          expect(request.headers.get("authorization")).toBeNull()
+          return HttpResponse.json(envelope(data))
+        }),
+      )
+      const support = refableAccountBootstrap.fetchCheckInSupport(
+        accountRequest(),
+        {},
+      )
+      if (expected === undefined) {
+        await expect(support).rejects.toMatchObject({
+          code: API_ERROR_CODES.JSON_PARSE_ERROR,
+        })
+      } else {
+        await expect(support).resolves.toBe(expected)
+      }
+    },
+  )
+
+  it("rejects a persisted bearer for Refable's browser-cookie account", async () => {
+    await expect(
+      refableAccountBootstrap.getOrCreateAccessToken(accountRequest()),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.FEATURE_UNSUPPORTED,
+    })
+    await expect(
+      refableAccountBootstrap.resolveRoutePath(
+        { baseUrl: origin, siteType: SITE_TYPES.REFABLE },
+        "login",
+      ),
+    ).resolves.toBe("/signin")
+  })
+
+  it.each([
+    null,
+    { code: null },
+    { code: " " },
+    { code: "invite", invite_url: null },
+    { code: "invite", invite_url: " " },
+  ])("rejects an unusable share URL payload %j", async (data) => {
+    server.use(
+      http.get(`${origin}/api/invite`, () => HttpResponse.json(envelope(data))),
+    )
+    await expect(
+      fetchRefableInvite(accountRequest("token")),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+
+  it("copies the console's canonical share link when registration statistics are absent", async () => {
+    const inviteUrl = "https://refable.ai/signup?ref=FIXTURE"
+    server.use(
+      http.get(`${origin}/api/invite`, () =>
+        HttpResponse.json(
+          envelope({
+            code: " FIXTURE ",
+            invite_url: ` ${inviteUrl} `,
+          }),
+        ),
+      ),
+    )
+    const request = accountRequest("token")
+    await expect(
+      refableCapabilities.account?.inviteLink?.fetchInviteLink({ request }),
+    ).resolves.toBe(inviteUrl)
+    await expect(fetchRefableInvite(request)).resolves.toMatchObject({
+      registered: 0,
+    })
+  })
+
+  it.each([null, { list: null }])(
+    "rejects a malformed notice collection %j",
+    async (data) => {
+      server.use(
+        http.get(`${origin}/api/notices`, () =>
+          HttpResponse.json(envelope(data)),
+        ),
+      )
+      await expect(
+        fetchRefableAnnouncements(accountRequest("token")),
+      ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+    },
+  )
+
+  it("omits unusable notices and retains valid titles without fabricating dates", async () => {
+    server.use(
+      http.get(`${origin}/api/notices`, () =>
+        HttpResponse.json(
+          envelope({
+            list: [
+              null,
+              { id: "one", title: "Wrong id" },
+              { id: 1.5, title: "Fractional id" },
+              { id: 1, title: 1 },
+              { id: 1, title: " " },
+              { id: 2, title: " Valid ", created_at: "invalid" },
+              {
+                id: 3,
+                title: "Scheduled",
+                starts_at: "2026-11-29T08:00:00.000Z",
+                created_at: "2026-11-28T08:00:00.000Z",
+              },
+              { id: 4, title: "Undated", starts_at: " " },
+            ],
+          }),
+        ),
+      ),
+    )
+    await expect(
+      refableCapabilities.site?.announcements?.fetch(accountRequest("token")),
+    ).resolves.toEqual([
+      { id: "2", title: "Valid", content: "" },
+      {
+        id: "3",
+        title: "Scheduled",
+        content: "",
+        createdAt: Date.parse("2026-11-29T08:00:00.000Z"),
+      },
+      { id: "4", title: "Undated", content: "" },
+    ])
+  })
+
   it.each([0.25, "0.25000000000000001", undefined])(
     "retains original USD charge %s in usage history",
     async (charge) => {

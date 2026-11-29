@@ -563,7 +563,7 @@
     "source": "Abrechnungsregeln"
   },
   "realAmount": "CNY-Preise",
-  "realAmountHint": "Umrechnung mit dem Katalogwechselkurs des Anbieters, falls verfügbar, sonst mit dem im Konto eingestellten Kurs.",
+  "realAmountHint": "Für die Umrechnung gilt der Katalogwechselkurs des Anbieters, sofern verfügbar. Andernfalls gilt der im Konto eingestellte Kurs oder, falls dieser ungültig ist, der Standardkurs.",
   "refreshData": "Daten aktualisieren",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Dieser Katalog wird über einen vorhandenen Schlüssel für dieses Konto geladen und unterstützt daher nur die Modellerkennung und -überprüfung. Dieses Konto kann hier keine neuen API-Schlüssel erstellen; mit „Daten aktualisieren“ wird der direkte Kontozugriff erneut versucht.",

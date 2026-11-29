@@ -28,6 +28,7 @@ it.each(["unrelated clipboard text", "https://refable.ai/signup?ref=OLD"])(
     const expectedUrl = "https://refable.ai/signup?ref=CURRENT"
     let clipboard = initialClipboard
     let completed = false
+    let copyTimer: ReturnType<typeof setTimeout> | undefined
     let finish: (() => void) | undefined
     const completion = new Promise<void>((resolve) => {
       finish = resolve
@@ -47,7 +48,7 @@ it.each(["unrelated clipboard text", "https://refable.ai/signup?ref=OLD"])(
     const copy = {
       ...control,
       click: async () => {
-        setTimeout(() => {
+        copyTimer = setTimeout(() => {
           clipboard = expectedUrl
           completed = true
           finish!()
@@ -97,7 +98,7 @@ it.each(["unrelated clipboard text", "https://refable.ai/signup?ref=OLD"])(
       expect(completed).toBe(true)
       expect(clipboard).toBe(expectedUrl)
     } finally {
-      await completion
+      clearTimeout(copyTimer)
       await fs.rm(evidenceDir, { recursive: true, force: true })
     }
   },

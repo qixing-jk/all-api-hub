@@ -3,6 +3,15 @@ import { isRecord } from "~/utils/core/object"
 
 import { REFABLE_RESPONSE_CODES } from "./constants"
 
+/** A concurrent refresh may have consumed the browser's previous cookie. */
+export const isRefableReusedRefresh = (
+  status: number | undefined,
+  message: unknown,
+) =>
+  status === 401 &&
+  typeof message === "string" &&
+  /已被使用或失效|already used/i.test(message)
+
 /**
  * Refable reports business failures on non-2xx responses with the same
  * `{code:0, message, error_key?}` envelope it uses for HTTP-200 failures, so

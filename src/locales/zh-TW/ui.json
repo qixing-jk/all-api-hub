@@ -167,7 +167,7 @@
     "callerError": "呼叫端錯誤",
     "empty": "暫無近期請求",
     "success": "請求成功",
-    "summary": "最近 {{total}} 次請求，由舊到新：成功 {{success}} 次，呼叫端錯誤 {{caller}} 次，上游失敗 {{failed}} 次，未知 {{unknown}} 次。",
+    "summary": "近期請求（從舊到新）。總計 {{total}} 次，成功 {{success}} 次，呼叫端錯誤 {{caller}} 次，上游失敗 {{failed}} 次，未知 {{unknown}} 次。",
     "unknown": "未知結果",
     "upstreamError": "上游失敗"
   },

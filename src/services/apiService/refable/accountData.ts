@@ -134,37 +134,47 @@ export async function fetchAccountData(
         outputTokens === undefined
       )
         return invalidRefableResponse(endpoint)
-      result.today_quota_consumption = Number(cost) * QUOTA_PER_USD
       const costObservedAt = Date.now()
-      const start = Date.parse(`${requestedDay}T00:00:00${offset}`)
+      // A fixed provider offset can describe a different midnight after a
+      // clock change. The summary must match the whole device-local day.
+      const start = Date.parse(`${requestedDay}T00:00:00`)
       if (
-        getDayKeyFromUnixSeconds(costObservedAt / 1000, timeZone) ===
-          requestedDay &&
-        costObservedAt > start
-      )
-        result.settledConsumption = [
-          {
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-            scope: accountReportingScope(request, {
-              walletId: String(identity.id),
-            }),
-            amount: observeAmount(
-              cost,
-              {
-                adapter: SITE_TYPES.REFABLE,
-                operation: REFABLE_ENDPOINTS.UsageLogs,
-                contractVersion: REFABLE_WALLET_CONTRACT_VERSION,
-                kind: EVIDENCE_KINDS.Reported,
-                inputs: ["summary.cost"],
-              },
-              costObservedAt,
-            ),
-            window: { start, end: costObservedAt, timeZone },
-            settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
-            coverage: FINANCIAL_COVERAGE.Complete,
-            cumulative: true,
-          },
-        ]
+        getDayKeyFromUnixSeconds(costObservedAt / 1000, timeZone) !==
+          requestedDay ||
+        start !== Date.parse(`${requestedDay}T00:00:00${offset}`) ||
+        costObservedAt <= start
+      ) {
+        for (const key of COLLECTED_TODAY_METRICS)
+          todayStatsAvailability[key] = {
+            status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+            reason: ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod,
+          }
+        return result
+      }
+      result.today_quota_consumption = Number(cost) * QUOTA_PER_USD
+      result.settledConsumption = [
+        {
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          scope: accountReportingScope(request, {
+            walletId: String(identity.id),
+          }),
+          amount: observeAmount(
+            cost,
+            {
+              adapter: SITE_TYPES.REFABLE,
+              operation: REFABLE_ENDPOINTS.UsageLogs,
+              contractVersion: REFABLE_WALLET_CONTRACT_VERSION,
+              kind: EVIDENCE_KINDS.Reported,
+              inputs: ["summary.cost"],
+            },
+            costObservedAt,
+          ),
+          window: { start, end: costObservedAt, timeZone },
+          settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
+          coverage: FINANCIAL_COVERAGE.Complete,
+          cumulative: true,
+        },
+      ]
       result.today_requests_count = requests
       result.today_prompt_tokens = inputTokens
       result.today_completion_tokens = outputTokens

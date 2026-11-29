@@ -1,10 +1,23 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { REFABLE_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
-import { REFABLE_ENDPOINTS } from "~/services/apiService/refable/constants"
+import {
+  REFABLE_ENDPOINTS,
+  REFABLE_RESPONSE_CODES,
+} from "~/services/apiService/refable/constants"
 import { parseRefableIdentity } from "~/services/apiService/refable/identity"
+import { isRefableReusedRefresh } from "~/services/apiService/refable/responseError"
 import { isRecord } from "~/utils/core/object"
 
 import type { ContentSessionExtractor } from "../contracts"
+
+const refreshConsoleSession = () =>
+  fetch(REFABLE_ENDPOINTS.AuthRefresh, {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  })
 
 /**
  * Detection verifies the ambient console session. The console requires an
@@ -28,16 +41,24 @@ export const refableContentSessionExtractor: ContentSessionExtractor = {
   },
   async extract() {
     try {
-      const refresh = await fetch(REFABLE_ENDPOINTS.AuthRefresh, {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      })
+      let refresh = await refreshConsoleSession()
+      if (refresh.status === 401) {
+        const rejection: unknown = await refresh.json()
+        if (
+          isRecord(rejection) &&
+          rejection.code === REFABLE_RESPONSE_CODES.Failure &&
+          isRefableReusedRefresh(refresh.status, rejection.message)
+        )
+          refresh = await refreshConsoleSession()
+      }
       if (!refresh.ok) return null
       const refreshed: unknown = await refresh.json()
-      const data = isRecord(refreshed) ? refreshed.data : undefined
+      if (
+        !isRecord(refreshed) ||
+        refreshed.code !== REFABLE_RESPONSE_CODES.Success
+      )
+        return null
+      const data = refreshed.data
       const accessToken =
         isRecord(data) && typeof data.access_token === "string"
           ? data.access_token.trim()

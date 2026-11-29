@@ -23,6 +23,6 @@ export function throwRefableErrors(errors) {
   if (errors.length)
     throw new AggregateError(
       errors,
-      errors.map((error) => error.message ?? String(error)).join("; "),
+      errors.map((error) => error?.message ?? String(error)).join("; "),
     )
 }

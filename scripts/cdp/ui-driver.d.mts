@@ -24,7 +24,11 @@ export function createUiCapture(options: {
   bringToFront?: boolean
   fallbackToPage?: boolean
   timeoutMs?: number
-}): (name: string, target?: Page | Locator) => Promise<void>
+}): (
+  name: string,
+  target?: Page | Locator,
+  options?: { mask?: Locator[] },
+) => Promise<void>
 
 /**
  * Dismisses dialogs through application controls without removing their DOM.

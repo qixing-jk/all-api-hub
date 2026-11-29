@@ -90,6 +90,58 @@ describe("Refable content-session detection", () => {
     expect(await refableContentSessionExtractor.extract(context)).toBeNull()
   })
 
+  it("retries a cookie-rotation race once before verifying identity", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 0,
+            message: "Refresh token 已被使用或失效",
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ code: 1, data: { access_token: "fresh" } }),
+      )
+      .mockResolvedValueOnce(Response.json(identity))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(
+      refableContentSessionExtractor.extract(context),
+    ).resolves.toMatchObject({
+      userId: "424242",
+    })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/auth/refresh",
+      "/api/auth/refresh",
+      "/api/auth/me",
+    ])
+    expect(fetchMock.mock.calls[2]?.[1]?.headers).toEqual({
+      Authorization: "Bearer fresh",
+    })
+  })
+
+  it("stops after a second rotation failure without reading identity", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: 0,
+            message: "Refresh token already used",
+          }),
+          { status: 401 },
+        ),
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      refableContentSessionExtractor.extract(context),
+    ).resolves.toBeNull()
+    expect(fetchMock.mock.calls).toHaveLength(2)
+  })
+
   it("does not extract an identity from a refresh response without a token", async () => {
     vi.stubGlobal(
       "fetch",
@@ -99,6 +151,33 @@ describe("Refable content-session detection", () => {
       }),
     )
     expect(await refableContentSessionExtractor.extract(context)).toBeNull()
+  })
+
+  it.each([null, { code: 0, data: { access_token: "invalid-session" } }])(
+    "does not read identity after an invalid successful HTTP refresh envelope %j",
+    async (body) => {
+      const fetchMock = vi.fn().mockResolvedValue(Response.json(body))
+      vi.stubGlobal("fetch", fetchMock)
+      await expect(
+        refableContentSessionExtractor.extract(context),
+      ).resolves.toBeNull()
+      expect(fetchMock.mock.calls).toHaveLength(1)
+    },
+  )
+
+  it("does not claim a session when a minted bearer is rejected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ code: 1, data: { access_token: "fixture" } }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 401 })),
+    )
+    await expect(
+      refableContentSessionExtractor.extract(context),
+    ).resolves.toBeNull()
   })
 
   it("leaves identity unconfirmed after a network or JSON failure", async () => {

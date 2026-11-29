@@ -49,10 +49,14 @@ const toModelOption = (model: RefableModelOption) => ({
 
 const parseIps = (value: unknown): string[] =>
   typeof value === "string"
-    ? value
-        .split(/[,\n]/)
-        .map((entry) => entry.trim())
-        .filter(Boolean)
+    ? [
+        ...new Set(
+          value
+            .split(/[,\n]/)
+            .map((entry) => entry.trim())
+            .filter(Boolean),
+        ),
+      ]
     : []
 
 const expiryFromMode = (
@@ -88,6 +92,7 @@ export function createRefableKeyEditor(params: {
 }): AccountKeyResourceEditorDefinition<RefableKeyCommand> {
   const { groups, models, modelsByGroup, detail, nameHint } = params
   const isEdit = detail !== undefined
+  const preservesUngroupedKey = detail?.groupId === null
   const groupOptions = groups.map((group) => ({
     value: String(group.id),
     displayLabel: group.name,
@@ -108,25 +113,22 @@ export function createRefableKeyEditor(params: {
   }))
   // The console filters the model chooser by the selected group, falling back
   // to the full catalogue when the deployment publishes no mapping.
+  const initialGroup = detail?.groupId == null ? null : String(detail.groupId)
   const modelsForGroup = (groupId: unknown): readonly RefableModelOption[] => {
-    if (typeof groupId !== "string" || !groupId) return models
-    const allowed = modelsByGroup?.[groupId]
+    const allowed =
+      typeof groupId === "string" ? modelsByGroup?.[groupId] : undefined
     const available = allowed
       ? models.filter((model) => allowed.includes(model.name))
       : [...models]
     // A removed catalogue entry must not erase an existing restriction when
     // editing unrelated fields. Keep saved models in their original group.
-    if (detail && groupId === String(detail.groupId))
+    if (detail && groupId === initialGroup)
       for (const name of detail.modelIds)
         if (!available.some((model) => model.name === name))
           available.push({ name, displayName: name, providerType: "" })
     return available
   }
-  const modelOptions = modelsForGroup(
-    detail?.groupId != null
-      ? String(detail.groupId)
-      : (groups[0]?.id ?? undefined),
-  ).map(toModelOption)
+  const modelOptions = modelsForGroup(initialGroup).map(toModelOption)
   const initialExpiryMode: RefableExpiryMode = isEdit
     ? REFABLE_EXPIRY_MODES.Keep
     : REFABLE_EXPIRY_MODES.Never
@@ -144,7 +146,7 @@ export function createRefableKeyEditor(params: {
       {
         fieldId: fields.Group,
         type: fieldTypes.Select,
-        required: true,
+        required: !preservesUngroupedKey,
         options: groupOptions,
       },
       { fieldId: fields.Unlimited, type: fieldTypes.Boolean },
@@ -186,7 +188,7 @@ export function createRefableKeyEditor(params: {
     initialValues: {
       [fields.Name]:
         detail?.name ?? (nameHint?.trim() || DEFAULT_AUTO_PROVISION_KEY_NAME),
-      [fields.Group]: detail?.groupId != null ? String(detail.groupId) : null,
+      [fields.Group]: initialGroup,
       [fields.Unlimited]: detail ? detail.quotaLimitUsd === null : true,
       [fields.Quota]: detail?.quotaLimitUsd ?? 0,
       [fields.Models]: detail ? [...detail.modelIds] : [],
@@ -215,9 +217,10 @@ export function createRefableKeyEditor(params: {
       )
         issues.push({ fieldId: fields.Name, code: issueCodes.InvalidValue })
       const group = values[fields.Group]
-      if (typeof group !== "string" || !group)
-        issues.push({ fieldId: fields.Group, code: issueCodes.Required })
-      else if (!groups.some((known) => String(known.id) === group))
+      if (typeof group !== "string" || !group) {
+        if (!(preservesUngroupedKey && group === null))
+          issues.push({ fieldId: fields.Group, code: issueCodes.Required })
+      } else if (!groups.some((known) => String(known.id) === group))
         issues.push({
           fieldId: fields.Group,
           code: issueCodes.UnsupportedOption,
@@ -282,7 +285,8 @@ export function createRefableKeyEditor(params: {
         : []
       return {
         name: String(values[fields.Name] ?? "").trim(),
-        groupId: Number(values[fields.Group]),
+        groupId:
+          values[fields.Group] === null ? null : Number(values[fields.Group]),
         modelIds: [...selected],
         quotaLimitUsd:
           values[fields.Unlimited] === true

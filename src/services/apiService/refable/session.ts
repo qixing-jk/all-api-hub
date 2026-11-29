@@ -3,6 +3,7 @@ import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { REFABLE_ENDPOINTS } from "./constants"
+import { isRefableReusedRefresh } from "./responseError"
 import {
   fetchRefableData,
   invalidRefableResponse,
@@ -22,7 +23,7 @@ import {
  *    the jar and silently log the user out);
  * 2. mint at most one access token per operation, sharing it across that
  *    operation's nested reads and writes, and coalesce concurrent mints for the
- *    same account so a burst cannot consume several rotations at once;
+ *    same console origin so a burst cannot consume several rotations at once;
  * 3. retry a "token already used" rejection exactly once, because the website
  *    may have rotated the cookie between our read and our request.
  *
@@ -31,18 +32,22 @@ import {
  * a stale account instead of the real session state.
  */
 
-const isReusedRefreshToken = (error: unknown): boolean =>
-  error instanceof ApiError &&
-  error.statusCode === 401 &&
-  /已被使用或失效|already used/i.test(error.message)
-
 /** One cookie-backed refresh; the browser stores the rotated cookie itself. */
 async function mintAccessToken(request: ApiServiceRequest): Promise<string> {
-  const data = await fetchRefableData(request, REFABLE_ENDPOINTS.AuthRefresh, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
-  })
+  // The ambient browser cookie identifies the refresh session.
+  const refreshRequest = {
+    ...request,
+    auth: { ...request.auth, userId: undefined },
+  }
+  const data = await fetchRefableData(
+    refreshRequest,
+    REFABLE_ENDPOINTS.AuthRefresh,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    },
+  )
   if (!isRecord(data))
     return invalidRefableResponse(REFABLE_ENDPOINTS.AuthRefresh)
   const accessToken = data.access_token
@@ -51,16 +56,13 @@ async function mintAccessToken(request: ApiServiceRequest): Promise<string> {
   return accessToken.trim()
 }
 
-const sessionKey = (request: ApiServiceRequest): string =>
-  `${new URL(request.baseUrl).origin}::${request.auth?.userId ?? "anonymous"}`
-
 const inFlightMints = new Map<string, Promise<string>>()
 /** One operation's minted token, reused by its nested calls. */
 const operationTokens = new WeakMap<ApiServiceRequest, string>()
 
 /** Mints, or joins, one refresh for this console session. */
 async function acquireAccessToken(request: ApiServiceRequest): Promise<string> {
-  const key = sessionKey(request)
+  const key = new URL(request.baseUrl).origin
   const existing = inFlightMints.get(key)
   if (existing) return await existing
 
@@ -68,14 +70,18 @@ async function acquireAccessToken(request: ApiServiceRequest): Promise<string> {
     try {
       return await mintAccessToken(request)
     } catch (error) {
-      if (!isReusedRefreshToken(error)) throw error
+      if (!(
+        error instanceof ApiError &&
+        isRefableReusedRefresh(error.statusCode, error.message)
+      ))
+        throw error
       // The website rotated the cookie after our read; one bounded retry uses
       // the current cookie. A second rejection keeps the console's own message
       // so the UI can report the real session state.
       return await mintAccessToken(request)
     }
   })().finally(() => {
-    if (inFlightMints.get(key) === mint) inFlightMints.delete(key)
+    inFlightMints.delete(key)
   })
 
   inFlightMints.set(key, mint)

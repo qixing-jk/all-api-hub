@@ -167,7 +167,7 @@
     "callerError": "Aufruferfehler",
     "empty": "Keine aktuellen Anfragen",
     "success": "Erfolgreiche Anfrage",
-    "summary": "Letzte {{total}} Anfragen, von alt nach neu: {{success}} erfolgreich, {{caller}} Aufruferfehler, {{failed}} Upstream-Fehler, {{unknown}} unbekannt.",
+    "summary": "Letzte Anfragen (von alt nach neu). Gesamt: {{total}}. Erfolg: {{success}}. Aufruferfehler: {{caller}}. Upstream-Fehler: {{failed}}. Unbekannt: {{unknown}}.",
     "unknown": "Unbekanntes Ergebnis",
     "upstreamError": "Upstream-Fehler"
   },

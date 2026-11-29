@@ -220,7 +220,13 @@ function buildFacts(
 const sameRestrictionValues = (
   a: readonly string[],
   b: readonly string[],
-): boolean => a.length === b.length && a.every((entry) => b.includes(entry))
+): boolean => {
+  const left = new Set(a)
+  const right = new Set(b)
+  return (
+    left.size === right.size && [...left].every((entry) => right.has(entry))
+  )
+}
 
 const keyDisplayName = (key: RefableKey): string =>
   key.name || `Refable #${key.id}`

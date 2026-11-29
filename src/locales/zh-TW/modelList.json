@@ -554,7 +554,7 @@
     "source": "計費規則"
   },
   "realAmount": "人民幣價格",
-  "realAmountHint": "優先依服務商公布的目錄匯率換算；未提供時使用帳號設定的匯率。",
+  "realAmountHint": "優先使用服務商目錄匯率，其次使用帳號設定的有效匯率。兩者皆無法使用時採用預設匯率。",
   "refreshData": "重新整理資料",
   "runtimeKeyFallbackSourceNotice": {
     "description": "目前模型目錄是透過此帳號既有的金鑰載入，僅支援模型發現與驗證。此帳號不支援在此建立新的 API 金鑰；點擊重新整理資料會重新嘗試帳號介面。",

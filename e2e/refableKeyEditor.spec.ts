@@ -301,11 +301,11 @@ test("Refable native key lifecycle preserves nondefault fields and one-time secr
       .filter({ hasText: "Per request group" })
     await expect(tokenOption).toContainText("High concurrency")
     await expect(tokenOption.getByRole("img")).toHaveAccessibleName(
-      /58 successful, 1 caller errors, 1 upstream failures/,
+      "Recent requests (oldest to newest). Total: 60. Success: 58. Caller error: 1. Upstream failure: 1. Unknown: 0.",
     )
     await expect(callOption).toContainText("$0.00896–$0.01194")
     await expect(callOption.getByRole("img")).toHaveAccessibleName(
-      /Last 5 requests/,
+      "Recent requests (oldest to newest). Total: 5. Success: 3. Caller error: 1. Upstream failure: 1. Unknown: 0.",
     )
     await capture("refable-group-choices", page.getByRole("listbox"))
     await page.keyboard.press("Escape")

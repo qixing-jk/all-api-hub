@@ -23,10 +23,21 @@ describe("request status history", () => {
       </I18nextProvider>,
     )
     expect(screen.getByRole("img")).toHaveAccessibleName(
-      "Last 4 requests, oldest to newest: 1 successful, 1 caller errors, 1 upstream failures, 1 unknown.",
+      "Recent requests (oldest to newest). Total: 4. Success: 1. Caller error: 1. Upstream failure: 1. Unknown: 1.",
     )
     expect(screen.getByTitle("1. Successful request")).toBeInTheDocument()
     expect(screen.getByTitle("4. Unknown outcome")).toBeInTheDocument()
+  })
+  it("uses the same labels for a single request", async () => {
+    const i18n = await createResourceTestI18n({ en: { ui: enUi } })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <RequestStatusHistory outcomes={[REQUEST_OUTCOMES.CallerError]} />
+      </I18nextProvider>,
+    )
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      "Recent requests (oldest to newest). Total: 1. Success: 0. Caller error: 1. Upstream failure: 0. Unknown: 0.",
+    )
   })
   it("shows an explicit empty state instead of invented successful requests", async () => {
     const i18n = await createResourceTestI18n({ en: { ui: enUi } })

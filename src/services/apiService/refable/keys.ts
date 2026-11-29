@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import type { RequestOutcome } from "~/types/requestHistory"
 import { isRecord } from "~/utils/core/object"
@@ -245,7 +245,7 @@ export async function deleteRefableKey(
       if (
         error instanceof ApiError &&
         error.statusCode === 404 &&
-        error.code === API_ERROR_CODES.BUSINESS_ERROR
+        error.upstreamCode === "key.notFound"
       )
         // The record is already gone, which is the requested end state.
         return

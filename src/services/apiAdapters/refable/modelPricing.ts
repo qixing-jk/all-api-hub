@@ -73,7 +73,10 @@ export const refableModelPricing: ModelPricingCapability = {
           model_price: model.perRequestPriceUsd ?? 0,
           completion_ratio: 1,
           enable_groups: [],
-          supported_endpoint_types: ["/v1/chat/completions"],
+          supported_endpoint_types:
+            model.isImageGeneration || model.isVideoGeneration
+              ? []
+              : ["/v1/chat/completions"],
           presentation: { summaryFacts: facts },
           ...(priced
             ? {

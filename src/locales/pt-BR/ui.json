@@ -169,7 +169,7 @@
     "callerError": "Erro do cliente",
     "empty": "Nenhuma solicitação recente",
     "success": "Solicitação bem-sucedida",
-    "summary": "Últimas {{total}} solicitações, da mais antiga à mais recente: {{success}} bem-sucedidas, {{caller}} erros do cliente, {{failed}} falhas do provedor, {{unknown}} desconhecidas.",
+    "summary": "Solicitações recentes (da mais antiga à mais recente). Total: {{total}}. Sucesso: {{success}}. Erro do cliente: {{caller}}. Falha do provedor: {{failed}}. Desconhecido: {{unknown}}.",
     "unknown": "Resultado desconhecido",
     "upstreamError": "Falha do provedor"
   },

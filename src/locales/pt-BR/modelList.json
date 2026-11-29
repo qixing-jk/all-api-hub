@@ -573,7 +573,7 @@
     "source": "Regras de cobrança"
   },
   "realAmount": "Preços em CNY",
-  "realAmountHint": "Converte pela taxa de câmbio do catálogo do provedor, quando disponível; caso contrário, usa a taxa configurada na conta.",
+  "realAmountHint": "Usa a taxa de câmbio do catálogo do provedor quando disponível. Caso contrário, usa a taxa da conta ou a taxa padrão se a conta não tiver uma taxa válida.",
   "refreshData": "Atualizar dados",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Este catálogo foi carregado por uma chave existente desta conta e, portanto, permite apenas descobrir e verificar modelos. Esta conta não pode criar novas chaves de API aqui; a opção Atualizar dados tentará novamente o acesso direto pela conta.",

@@ -552,7 +552,7 @@
     "source": "计费规则"
   },
   "realAmount": "人民币价格",
-  "realAmountHint": "优先按服务商公布的目录汇率换算；未提供时使用账号设置的汇率。",
+  "realAmountHint": "优先使用服务商目录汇率，其次使用账号设置的有效汇率。两者均不可用时使用默认汇率。",
   "refreshData": "刷新数据",
   "runtimeKeyFallbackSourceNotice": {
     "description": "当前模型目录通过该账号已有的密钥加载，仅支持模型发现与验证。该账号不支持在此创建新的 API 密钥；点击刷新数据会重新尝试账号接口。",

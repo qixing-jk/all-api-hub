@@ -167,7 +167,7 @@
     "callerError": "Lỗi phía gọi",
     "empty": "Chưa có yêu cầu gần đây",
     "success": "Yêu cầu thành công",
-    "summary": "{{total}} yêu cầu gần nhất, từ cũ đến mới: {{success}} thành công, {{caller}} lỗi phía gọi, {{failed}} lỗi nhà cung cấp, {{unknown}} chưa rõ.",
+    "summary": "Yêu cầu gần đây (cũ nhất đến mới nhất). Tổng: {{total}}. Thành công: {{success}}. Lỗi phía gọi: {{caller}}. Lỗi nguồn cung cấp: {{failed}}. Không rõ: {{unknown}}.",
     "unknown": "Kết quả chưa rõ",
     "upstreamError": "Lỗi nhà cung cấp"
   },

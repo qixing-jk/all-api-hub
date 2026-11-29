@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { expect, it, vi } from "vitest"
 
+import { withRefableCleanup } from "~~/scripts/suites/refable/cleanup.mjs"
 import { runRefableReadOnlyUi } from "~~/scripts/suites/refable/ui.mjs"
 
 const mocks = vi.hoisted(() => ({ openPage: vi.fn(), cleanup: vi.fn() }))
@@ -52,7 +53,23 @@ it("retains execution, page closure, and fixture restoration failures", async ()
       /account never rendered.*page close failed.*account restoration failed/,
     )
     expect(close).toHaveBeenCalledOnce()
+    expect(mocks.openPage).toHaveBeenCalledWith(
+      expect.objectContaining({ language: "en" }),
+    )
   } finally {
     await fs.rm(evidenceDir, { recursive: true, force: true })
   }
+})
+
+it("preserves non-Error failures alongside cleanup failures", async () => {
+  const cleanupError = new Error("cleanup failed")
+  await expect(
+    withRefableCleanup(
+      () => Promise.reject(null),
+      () => Promise.reject(cleanupError),
+    ),
+  ).rejects.toMatchObject({
+    message: "null; cleanup failed",
+    errors: [null, cleanupError],
+  })
 })
