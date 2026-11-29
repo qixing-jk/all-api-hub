@@ -32,7 +32,7 @@ await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const origin = "https://api.huihuiyun.top"
 const methodId = "huihui:daily-checkin"
-const directory = path.resolve(
+const evidenceRoot = path.resolve(
   process.env.HUIHUI_EVIDENCE_DIR ||
     ".scratch/issue-1875-huihui-checkin/evidence/live",
 )
@@ -41,10 +41,12 @@ const extensionPath = path.resolve(
     ? ".output/chrome-mv3"
     : ".output/chrome-mv3-dev",
 )
-await fs.mkdir(directory, { recursive: true })
+await fs.mkdir(evidenceRoot, { recursive: true })
+const directory = await fs.mkdtemp(path.join(evidenceRoot, "run-"))
+console.log("Evidence directory", directory)
 const dev = await connectWorktreeExtension({ extensionPath })
-const probe = await dev.context.newPage()
-const page = await dev.context.newPage()
+let probe
+let page
 let posts = 0
 let reads = 0
 const observe = (request) => {
@@ -54,14 +56,17 @@ const observe = (request) => {
     posts++
   if (url.pathname === "/api/v1/user/checkin/status") reads++
 }
-dev.context.on("request", observe)
 const report = {
   extensionPath,
   extensionId: dev.extensionId,
   scenarios: {},
   freshGrant: "blocked: native account is locked",
 }
+const errors = []
 try {
+  probe = await dev.context.newPage()
+  page = await dev.context.newPage()
+  dev.context.on("request", observe)
   await probe.goto(`${origin}/affiliate`, { waitUntil: "domcontentloaded" })
   const native = await probe.evaluate(async () => {
     const token = localStorage.getItem("auth_token")
@@ -265,31 +270,43 @@ try {
   )
   report.result = "passed for locked-account scope; fresh grant remains blocked"
 } catch (error) {
-  report.error = error.message
-  await fs.writeFile(
-    path.join(directory, "failure-dom.txt"),
-    await page
-      .locator("body")
-      .innerText()
-      .catch(() => "Page unavailable"),
-  )
-  throw error
+  errors.push(error)
+  report.error = error?.message ?? String(error)
+  if (page) {
+    try {
+      const body = await page
+        .locator("body")
+        .innerText()
+        .catch(() => "Page unavailable")
+      await fs.writeFile(path.join(directory, "failure-dom.txt"), body)
+    } catch (error) {
+      errors.push(error)
+    }
+  }
 } finally {
-  report.requests = { checkinPosts: posts, statusReads: reads }
-  await fs.writeFile(
-    path.join(directory, "report.json"),
-    JSON.stringify(report, null, 2),
-  )
-  dev.context.off("request", observe)
-  if (
-    await page
-      .getByTestId(ids.accountDialog)
-      .isVisible()
-      .catch(() => false)
-  )
-    await closeAccountDraft(page).catch(() => {})
-  await page.close()
-  await probe.close()
-  await dev.close()
+  try {
+    report.requests = { checkinPosts: posts, statusReads: reads }
+    await fs.writeFile(
+      path.join(directory, "report.json"),
+      JSON.stringify(report, null, 2),
+    )
+  } catch (error) {
+    errors.push(error)
+  } finally {
+    dev.context.off("request", observe)
+    if (
+      await page
+        ?.getByTestId(ids.accountDialog)
+        .isVisible()
+        .catch(() => false)
+    )
+      await closeAccountDraft(page).catch(() => {})
+    await page?.close().catch((error) => errors.push(error))
+    await probe?.close().catch((error) => errors.push(error))
+    await dev.close().catch((error) => errors.push(error))
+  }
 }
+if (errors.length === 1) throw errors[0]
+if (errors.length > 1)
+  throw new AggregateError(errors, "Huihui live check-in run failed")
 console.log(report.result)

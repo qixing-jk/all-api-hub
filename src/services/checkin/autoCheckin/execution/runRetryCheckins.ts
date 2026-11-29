@@ -10,6 +10,7 @@ import {
   trackBackgroundAutoCheckinRunAnalytics,
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
+  allowSnapshotStatusRecheck,
   buildAccountSnapshot,
   buildSkippedSnapshotResult,
   isSuccessfulCheckinStatus,
@@ -136,6 +137,9 @@ export async function runRetryCheckins(
       accountDisplayNameById.get(account.id) ?? account.id,
       loginProviderOwners,
     )
+    if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+      allowSnapshotStatusRecheck(account, snapshot)
+    }
     if (snapshot.skipReason) {
       updates[accountId] = buildSkippedSnapshotResult(snapshot, Date.now())
       continue

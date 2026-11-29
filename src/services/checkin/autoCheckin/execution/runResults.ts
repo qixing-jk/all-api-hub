@@ -1,6 +1,7 @@
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -11,6 +12,25 @@ import {
   type CheckinAccountResult,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
+
+/** Lets a ready provider confirm a cached status before attempting a check-in. */
+export function allowSnapshotStatusRecheck(
+  account: SiteAccount,
+  snapshot: AutoCheckinAccountSnapshot,
+): void {
+  const methodId = account.checkIn.selection.methodId
+  const provider =
+    methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
+  if (
+    provider?.forExecution &&
+    (snapshot.skipReason !== AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+      provider.revalidateDisabledStatusOnRun) &&
+    provider.getReadiness(account).ready
+  ) {
+    delete snapshot.skipReason
+    delete snapshot.skipMessage
+  }
+}
 
 /** Preserve native eligibility feedback in runs skipped before provider execution. */
 export function buildSkippedSnapshotResult(

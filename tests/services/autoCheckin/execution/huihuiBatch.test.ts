@@ -10,11 +10,13 @@ import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDa
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
+  triggerAutoCheckinRetryAlarmNow,
 } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -31,9 +33,33 @@ it.each([
           PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
         ),
       }),
+    sameDay: false,
   },
-  { entry: "scheduled daily alarm", run: triggerAutoCheckinDailyAlarmNow },
-])("rechecks a cached Huihui lock on the $entry", async ({ run }) => {
+  {
+    entry: "scheduled daily alarm",
+    run: triggerAutoCheckinDailyAlarmNow,
+    sameDay: false,
+  },
+  {
+    entry: "same-day retry alarm",
+    run: async (accountId: string) => {
+      // A locked result settles its queue entry. Seed a pending retry for each status.
+      const { ok } = await autoCheckinStorage.updateStatus(() => ({
+        patch: {
+          retryState: {
+            day: formatLocalDayKey(),
+            pendingAccountIds: [accountId],
+            attemptsByAccount: { [accountId]: 1 },
+          },
+          pendingRetry: true,
+        },
+      }))
+      expect(ok).toBe(true)
+      return triggerAutoCheckinRetryAlarmNow()
+    },
+    sameDay: true,
+  },
+])("rechecks a cached Huihui lock on the $entry", async ({ run, sameDay }) => {
   vi.useFakeTimers({ toFake: ["Date"] })
   onTestFinished(() => {
     vi.useRealTimers()
@@ -113,7 +139,7 @@ it.each([
   )
 
   vi.setSystemTime(new Date(`${currentDay}T04:00:00Z`))
-  await expect(run()).resolves.toMatchObject({ success: true })
+  await expect(run(account.id)).resolves.toMatchObject({ success: true })
   expect(claim).not.toHaveBeenCalled()
   expect(readStatus).toHaveBeenCalledOnce()
   expect(postRunRefresh).not.toHaveBeenCalled()
@@ -125,12 +151,14 @@ it.each([
     rawMessage: lockedMessage,
   })
 
+  readStatus.mockClear()
   inviteCount = 5
-  currentDay = "2026-11-30"
-  vi.setSystemTime(new Date(`${currentDay}T04:00:00Z`))
-  await expect(run()).resolves.toMatchObject({ success: true })
-  expect(readStatus).toHaveBeenCalledTimes(2)
+  if (!sameDay) currentDay = "2026-11-30"
+  vi.setSystemTime(new Date(`${currentDay}T${sameDay ? "04:30" : "04:00"}:00Z`))
+  await expect(run(account.id)).resolves.toMatchObject({ success: true })
+  expect(readStatus).toHaveBeenCalledOnce()
   expect(claim).toHaveBeenCalledOnce()
+  expect(readStatus).toHaveBeenCalledBefore(claim)
   expect(unexpectedRequest).not.toHaveBeenCalled()
   expect(
     (await autoCheckinStorage.getStatus())?.perAccount?.[account.id],

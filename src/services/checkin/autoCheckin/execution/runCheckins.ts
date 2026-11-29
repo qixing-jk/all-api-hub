@@ -13,6 +13,7 @@ import {
   trackBackgroundAutoCheckinRunAnalytics,
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
+  allowSnapshotStatusRecheck,
   attachResultsToSnapshots,
   buildAccountSnapshot,
   buildAnalyticsSnapshots,
@@ -23,7 +24,6 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -273,18 +273,7 @@ export async function runCheckins(options: {
         ((!isDailyRun || selectedConfirmations.has(account.id)) &&
           canConfirmSelectedCheckInMethod(snapshot.skipReason))
       ) {
-        const methodId = account.checkIn.selection.methodId
-        const provider =
-          methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-        if (
-          provider?.forExecution &&
-          (snapshot.skipReason !== AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
-            provider.revalidateDisabledStatusOnRun) &&
-          provider.getReadiness(account).ready
-        ) {
-          delete snapshot.skipReason
-          delete snapshot.skipMessage
-        }
+        allowSnapshotStatusRecheck(account, snapshot)
       }
       accountSnapshots.push(snapshot)
       if (snapshot.skipReason) {
