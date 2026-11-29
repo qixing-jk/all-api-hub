@@ -3828,3 +3828,66 @@ Detailed rejected experiments remain in
 Normal hooks and full Test must now verify all current identities and preserve
 every covered point from both the eighteenth and nineteenth runs. The full
 browser acceptance state remains the separately recorded eighteenth baseline.
+
+### Twentieth pre-refresh remote result
+
+Implementation `d641da093e` passes hooks/compile/Knip and complete Test
+[46241456534](https://github.com/qixing-jk/all-api-hub/actions/runs/46241456534).
+All2197 files/35992 identities remain:35990 explicit single passes and two
+original skips,133 Dahl focus cases, six coverage blobs, uploads and the same
+five intentional loopback warnings. Dahl schedules four times and executes
+the callback twice, restoring its previously missing coverage. The added
+assertion requires an observed autonomous rename, not that every old asynchronous
+invocation must finish before teardown.
+
+Strict coverage comparison still fails, now on the existing
+VerificationConcurrencyControl equal-value guard branch. Its historical counts
+in rounds17/18/19/20 are[12,0]/[12,1]/[12,1]/[12,0], with source and direct six
+component cases unchanged. The change is in shard2, whereas Dahl is on a separate
+shard5 runner. Preserve this independent validation gap without weakening either
+coverage baseline. Wall511s becomes489s and summed jobs2231s become2103s, but five
+of six CPU models differ; these are not savings caused by the additional52ms
+assertion. Full evidence: `artifacts/twentieth/hosted-unit/report.md`.
+
+One durable procedure belongs in the existing E2E guide: verify the actual
+attempt's trace attachment and include ordinary specs when measuring scoped
+trace policies, since worker-pool changes and transient recording cost can be
+hidden by an empty artifact directory. This is documentation only, committed
+as `5fe910a2e8`, not a retained recorder or retry-policy change.
+
+## Twenty-first investigation: refresh before measuring new remote changes
+
+The user explicitly requires fresh remote code and CI review each optimization
+round. Check before choosing candidates, again before final CI dispatch after
+long experiments, and before reporting current acceptance. Freeze the examined
+head/run for comparisons; if main advances, reconcile the relevant changes and
+label previous results as old-head evidence rather than current validation.
+
+The completion recheck finds new main `a3a0d717046f3506e0a71d2a00dcf1c4143dbe9e`
+(Refable support,#1970), merged during this investigation at07:56UTC. The branch
+was current at the round start but became one commit behind. Preserve pre-refresh
+`d641da093e` evidence and documentation head`5fe910a2e8`; normally merge the
+published branch with the new main from merge base`f1f72bbf99`, without rewriting.
+The merge has no textual conflicts. Independent review confirms73 non-overlap
+feature files remain byte-identical and all three overlaps preserve both sides:
+financial fixtures include the new Refable subtotal while keeping phase splitting
+and browser-local dates; model-list copy/rate semantics migrate while parallel
+scheduling remains; producer conformance adds Refable without losing RelayFor
+timed-quota interception. See `artifacts/twentyfirst/base/integration-review.md`.
+
+Latest main Test46240246381/E2E46240246442 succeed. Main E2E has1032 first passes
+and seven skips across1039 cases/206files; its six-shard policy differs from this
+branch's eight, so whole-wall comparisons are not controlled. New Refable
+onboarding/key lifecycle cases take20.179/52.670s. They already stub metadata and
+provider-origin requests, so inspect actual merged-build actions and responses
+before alleging a new leak or applying an old fixture fix.
+
+Latest scheduled compatibility46203320363 has seven flaky results, whose exact
+failures match this branch's already retained day-boundary and optional-screenshot
+changes. Safari46207661695 shows costly cache saving, but this branch already
+contains cache-write restrictions intended to reduce churn; that does not prove
+repo-wide eviction is fixed before deployment. Preserve current remote evidence
+in `artifacts/twentyfirst/remote/report.md` and avoid duplicating existing work.
+After integration, rebuild, verify affected flows, generate fresh actual CLI
+inventories and run Test/E2E against the merged head with explicit upstream
+identity/coverage changes. Old-head acceptance cannot substitute for these gates.

@@ -62,6 +62,7 @@ const collectedRequests = {
   aimlApiBilling: 0,
   nanoGptBalance: 0,
   teamRouterBalance: 0,
+  refableUsageLogs: 0,
 }
 
 const expectClassifiedAvailability = (data: AccountData) => {
@@ -1119,6 +1120,69 @@ const producerFixturesByFamily = {
       expect(collectedRequests.teamRouterBalance).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Refable]: {
+    baseUrl: "https://refable.example.invalid",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: complete,
+      requests: complete,
+      tokens: complete,
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get(`${"https://refable.example.invalid"}/api/auth/me`, () =>
+        HttpResponse.json({
+          code: 1,
+          message: "ok",
+          data: {
+            id: 1,
+            username: "refable-conformance",
+            balance: "2.5",
+            used_amount: "0.5",
+          },
+        }),
+      ),
+      http.post(`${"https://refable.example.invalid"}/api/auth/refresh`, () =>
+        HttpResponse.json({
+          code: 1,
+          message: "ok",
+          data: {
+            access_token: "refable-conformance-access",
+            refresh_token: "rotated",
+          },
+        }),
+      ),
+      http.get(`${"https://refable.example.invalid"}/api/usage/logs`, () => {
+        collectedRequests.refableUsageLogs += 1
+        return HttpResponse.json({
+          code: 1,
+          message: "ok",
+          data: {
+            list: [],
+            total: 0,
+            page: 1,
+            size: 1,
+            summary: {
+              requests: 4,
+              success: 4,
+              failed: 0,
+              input_tokens: 10,
+              output_tokens: 20,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+              cache_tokens: 0,
+              total_tokens: 30,
+              cost: 1.5,
+              avg_ms: 0,
+            },
+          },
+        })
+      }),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.refableUsageLogs).toBe(snapshotCount)
+    },
+  },
 } satisfies Record<ProducerFamily, ProducerFixture>
 
 const getProducerFixture = (siteType: AccountSiteType): ProducerFixture => {
@@ -1153,7 +1217,8 @@ const createRequest = (siteType: AccountSiteType) => {
                 ? "615"
                 : siteType === SITE_TYPES.PMAPI
                   ? "10171"
-                  : siteType === SITE_TYPES.PMPLAN
+                  : siteType === SITE_TYPES.PMPLAN ||
+                      siteType === SITE_TYPES.REFABLE
                     ? "1"
                     : siteType === SITE_TYPES.NANOGPT
                       ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
@@ -1477,6 +1542,9 @@ describe("AccountData availability producer conformance", () => {
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Daya) {
         installCookieTransport("daya_sid", "api.dayaai.com")
+      }
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Refable) {
+        installCookieTransport("tg_refable_refresh", "refable.example.invalid")
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Dahl) {
         const boundary = installCookieTransport()

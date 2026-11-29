@@ -100,7 +100,7 @@ export function createUiCapture({
   fallbackToPage = false,
   timeoutMs,
 }) {
-  return async (name, target = page) => {
+  return async (name, target = page, { mask: checkpointMask = [] } = {}) => {
     const filename = name.endsWith(".png") ? name : `${name}.png`
     if (path.basename(filename) !== filename || filename.includes("\\"))
       throw new Error("UI capture name must be a filename")
@@ -109,7 +109,7 @@ export function createUiCapture({
     let written = filename
     const options = {
       animations: "disabled",
-      mask,
+      mask: [...mask, ...checkpointMask],
       ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
     }
     try {

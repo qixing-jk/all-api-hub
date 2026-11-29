@@ -235,7 +235,10 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
         sourceForModel.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
           ? sourceForModel.account
           : undefined
-      const exchangeRate = resolveAccountExchangeRate(accountForModel)
+      const exchangeRate = resolveAccountExchangeRate(
+        accountForModel,
+        item.model.price_metadata,
+      )
       const modelId = item.model.model_name
       const historyTarget =
         sourceForModel.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE

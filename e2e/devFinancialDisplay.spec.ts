@@ -377,6 +377,9 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
   }
 })
 
+// Includes the Refable fixture's USD 12.34 at the seeded rate of 7.2.
+const mixedBalanceSubtotalCny = "¥3,086.79"
+
 // Keep independently seeded workflows within the ordinary per-test deadline.
 for (const phase of [
   "overview",
@@ -534,7 +537,7 @@ for (const phase of [
               exact: true,
             })
           : page.getByRole("region", { name: "Financial totals", exact: true })
-        await expect(summary).toContainText("¥2,997.94")
+        await expect(summary).toContainText(mixedBalanceSubtotalCny)
         await captureVisualViews({
           page,
           ready: summary,
@@ -628,7 +631,7 @@ for (const phase of [
           "Filtered summary stays within the account panel",
         ).toBe(true)
         await expect(summary.getByRole("combobox")).toHaveCount(0)
-        await expect(summary).toContainText("¥2,997.94")
+        await expect(summary).toContainText(mixedBalanceSubtotalCny)
         await captureVisualViews({
           page,
           ready: summary,
@@ -644,7 +647,9 @@ for (const phase of [
           name: "Filtered subtotals",
           exact: true,
         })
-        const amount = totals.getByText("¥2,997.94", { exact: true })
+        const amount = totals.getByText(mixedBalanceSubtotalCny, {
+          exact: true,
+        })
         await expect(amount).toBeVisible()
         expect(
           await amount.evaluate(

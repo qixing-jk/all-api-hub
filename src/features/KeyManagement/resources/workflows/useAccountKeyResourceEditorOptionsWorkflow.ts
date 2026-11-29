@@ -74,8 +74,12 @@ export function useAccountKeyResourceEditorOptionsWorkflow({
       )
       const dependencies =
         requestedField && "optionLoader" in requestedField
-          ? requestedField.optionLoader?.dependsOn ?? []
+          ? (requestedField.optionLoader?.dependsOn ?? [])
           : []
+      const preserveSelection =
+        requestedField && "optionLoader" in requestedField
+          ? requestedField.optionLoader?.preserveSelection === true
+          : false
       const dependencySignature = (projection: EditableResourceProjection) =>
         JSON.stringify(dependencies.map((dependency) => projection[dependency]))
       const signature = dependencySignature(requestedValues)
@@ -84,10 +88,10 @@ export function useAccountKeyResourceEditorOptionsWorkflow({
         (editorFieldDependencySignatures.current.get(fieldId) ??
           dependencySignature(currentEditorState.initialValues))
       editorFieldDependencySignatures.current.set(fieldId, signature)
-      // Loading options does not invalidate an existing selection. Only a
-      // dependency change clears it before the returned choices are known.
+      // Restriction editors can retain selections for explicit validation;
+      // other editors clear dependent values before their choices are known.
       const nextValues =
-        dependenciesChanged && requestedField
+        dependenciesChanged && requestedField && !preserveSelection
           ? resetInvalidOptionValue(
               requestedValues,
               currentEditorState.initialValues,
@@ -105,7 +109,7 @@ export function useAccountKeyResourceEditorOptionsWorkflow({
         return {
           ...current,
           values:
-            dependenciesChanged && field
+            dependenciesChanged && field && !preserveSelection
               ? resetInvalidOptionValue(
                   current.values,
                   current.initialValues,
@@ -144,7 +148,7 @@ export function useAccountKeyResourceEditorOptionsWorkflow({
                   )
                 : false
           const valuesWithInvalidOptionCleared =
-            field && hasInvalidOption
+            field && hasInvalidOption && !preserveSelection
               ? resetInvalidOptionValue(
                   current.values,
                   current.initialValues,

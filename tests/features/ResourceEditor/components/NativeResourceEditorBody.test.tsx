@@ -18,6 +18,7 @@ import {
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { RESOURCE_FIELD_OPTION_LOAD_TRIGGERS } from "~/services/apiAdapters/contracts/resourceNative"
 import { LAOZHANG_KEY_FIELD_IDS as laoZhangFields } from "~/services/apiAdapters/newApi/keys/laozhangKeyResourceFields"
+import { REQUEST_OUTCOMES } from "~/types/requestHistory"
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void
@@ -50,6 +51,76 @@ const t = ((key: string, options?: { field?: string; name?: string }) => {
 }) as TFunction
 
 describe("NativeResourceEditorBody", () => {
+  it("shows group descriptions and recent outcomes while keeping keyboard selection on the group ID", async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[
+          {
+            fieldId: "group",
+            type: "select",
+            options: [
+              {
+                value: "route-a",
+                displayLabel: "Token group",
+                badgeLabel: "Per token",
+                secondaryLabel: "0.02×",
+                description: "High concurrency",
+                requestHistory: [
+                  REQUEST_OUTCOMES.Success,
+                  REQUEST_OUTCOMES.CallerError,
+                  REQUEST_OUTCOMES.UpstreamError,
+                  REQUEST_OUTCOMES.Unknown,
+                ],
+              },
+              {
+                value: "route-b",
+                displayLabel: "Call group",
+                badgeLabel: "Per call",
+                secondaryLabel: "$0.00896",
+                description: "Image models",
+                requestHistory: [],
+              },
+            ],
+          },
+        ]}
+        policy={defineResourceEditorFieldPolicy({
+          fields: [
+            {
+              fieldId: "group",
+              section: "basic",
+              order: 0,
+              renderer: "select",
+              resolveLabel: () => "Group",
+            },
+          ],
+          hiddenFields: [],
+        })}
+        sectionOrder={{ basic: 0 }}
+        sectionLabelResolvers={{ basic: () => "Basic" }}
+        values={{ group: "route-a" }}
+        onValueChange={onValueChange}
+      />,
+    )
+    const select = screen.getByRole("combobox", { name: "Group" })
+    select.focus()
+    await user.keyboard("{ArrowDown}")
+    expect(
+      await screen.findByRole("option", { name: /Token group/ }),
+    ).toHaveTextContent("High concurrency")
+    expect(
+      screen.getByRole("option", { name: /Token group/ }),
+    ).toHaveTextContent("Per token")
+    expect(
+      screen.getByRole("option", { name: /Call group/ }),
+    ).toHaveTextContent("Image models")
+    expect(screen.getAllByRole("img").length).toBeGreaterThan(0)
+    await user.keyboard("{End}{Enter}")
+    expect(onValueChange).toHaveBeenCalledWith("group", "route-b")
+    expect(select).toHaveFocus()
+  })
   it("renders resolved read-only scalar facts without an editable input", () => {
     render(
       <NativeResourceEditorBody

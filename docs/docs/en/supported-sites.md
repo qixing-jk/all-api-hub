@@ -58,6 +58,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | AI/ML API | An independent AI model aggregation gateway with unified model APIs, an account console and key management. | [Site](https://aimlapi.com/) / [Docs](https://docs.aimlapi.com/) |
 | NanoGPT | Independent AI model aggregation platform offering a unified API across multiple provider models and its own account console. | — |
 | TeamoRouter | Independent AI model routing gateway for coding clients and agents, with prepaid balance, usage reporting and key management. | [Website](https://teamorouter.com/) / [Docs](https://teamorouter.com/docs/api-integration) |
+| Refable AI | A hosted AI model relay platform with multi-protocol-compatible endpoints, account balance and native key management. | — |
 
 ## ❤️ Recommended Sponsored Sites
 

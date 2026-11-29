@@ -311,6 +311,7 @@
     "providerAvailable": "站点可用",
     "providerReferenceCatalog": "站点公共目录",
     "releaseDate": "发布日期",
+    "requestPrice": "单次请求价格",
     "routingSuppliers": "上游供应商",
     "sections": {
       "specifications": "规格"
@@ -550,8 +551,8 @@
     "sortDesc": "额度消耗：从高到低",
     "source": "计费规则"
   },
-  "realAmount": "真实充值金额",
-  "realAmountHint": "按各账号配置的转换比率换算价格。",
+  "realAmount": "人民币价格",
+  "realAmountHint": "优先使用服务商目录汇率，其次使用账号设置的有效汇率。两者均不可用时使用默认汇率。",
   "refreshData": "刷新数据",
   "runtimeKeyFallbackSourceNotice": {
     "description": "当前模型目录通过该账号已有的密钥加载，仅支持模型发现与验证。该账号不支持在此创建新的 API 密钥；点击刷新数据会重新尝试账号接口。",

@@ -31,6 +31,7 @@ import { buildNovitaFields } from "./novitaKeyResourceFieldPolicy"
 import { getOpenRouterKeyResourceEditorPresentation } from "./openRouterKeyResourceFieldPolicy"
 import { buildPmapiFields } from "./pmapiKeyResourceFieldPolicy"
 import { buildPmplanKeyFields } from "./pmplanKeyResourceFieldPolicy"
+import { buildRefableFields } from "./refableKeyResourceFieldPolicy"
 import { buildRelayForFields } from "./relayForKeyResourceFieldPolicy"
 import { buildRequestyFields } from "./requestyKeyResourceFieldPolicy"
 import { buildRightCodeFields } from "./rightCodeKeyResourceFieldPolicy"
@@ -52,6 +53,7 @@ const resolveSiteFields = (
     [editorKinds.AimlApi]: () => buildAimlApiFields(mode),
     [editorKinds.Sub2Api]: () => buildSub2ApiFields(mode),
     [editorKinds.RelayFor]: buildRelayForFields,
+    [editorKinds.Refable]: () => buildRefableFields(mode),
     [editorKinds.Requesty]: () => buildRequestyFields(mode),
     [editorKinds.VoApiV2]: buildVoApiV2Fields,
     [editorKinds.RightCode]: () => buildRightCodeFields(mode),

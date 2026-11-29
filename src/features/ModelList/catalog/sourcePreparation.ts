@@ -107,17 +107,16 @@ export function prepareModelListSource(
     groupAccess: pricing.groupAccess,
     groupRatios,
   })
-  const exchangeRate =
-    source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-      ? resolveAccountExchangeRate(source.account)
-      : 1
   const providerCatalogFallback = isProviderCatalogFallback(pricing)
   const items = pricing.data.map((model): PreparedModelListItem => ({
     model,
     source,
     sourceIdentity,
     groupRatios,
-    exchangeRate,
+    exchangeRate:
+      source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+        ? resolveAccountExchangeRate(source.account, model.price_metadata)
+        : 1,
     groupContext: resolveGroupContext(model),
     ...(providerCatalogFallback ? { isProviderCatalogFallback: true } : {}),
   }))

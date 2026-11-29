@@ -165,6 +165,14 @@
       "reorder": "Arraste para reordenar"
     }
   },
+  "requestHistory": {
+    "callerError": "Erro do cliente",
+    "empty": "Nenhuma solicitação recente",
+    "success": "Solicitação bem-sucedida",
+    "summary": "Solicitações recentes (da mais antiga à mais recente). Total: {{total}}. Sucesso: {{success}}. Erro do cliente: {{caller}}. Falha do provedor: {{failed}}. Desconhecido: {{unknown}}.",
+    "unknown": "Resultado desconhecido",
+    "upstreamError": "Falha do provedor"
+  },
   "resourceEditor": {
     "configured": "Configurado",
     "items_one": "{{count}} item",

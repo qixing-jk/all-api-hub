@@ -29,6 +29,8 @@ import {
   OPENROUTER_KEY_LIMIT_RESETS,
 } from "~/services/apiAdapters/openrouter/keys/keyResourceFields"
 import { createPmplanKeyEditor } from "~/services/apiAdapters/pmplan/keyEditor"
+import { createRefableKeyEditor } from "~/services/apiAdapters/refable/keyEditor"
+import { REFABLE_GROUP_BILLING_MODES } from "~/services/apiService/refable/constants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_MODE_IDS,
@@ -338,6 +340,203 @@ describe("useAccountKeyResourceController", () => {
       })
       unmount()
       expect(canLeaveOptionsWorkflow()).toBe(true)
+    },
+  )
+
+  it.each([true, false])(
+    "retains Refable model restrictions through a group change (compatible: %s)",
+    async (compatible) => {
+      const user = userEvent.setup()
+      const nextOptions = deferred<readonly ResourceFieldOption[]>()
+      const definition = createRefableKeyEditor({
+        detail: {
+          id: 1,
+          name: "Restricted key",
+          maskedKey: "sk-prefix",
+          secret: null,
+          status: 1,
+          groupId: 43,
+          groupName: "Original group",
+          groupMultiplier: 1,
+          groupBillingMode: REFABLE_GROUP_BILLING_MODES.Token,
+          modelIds: ["restricted-model"],
+          quotaLimitUsd: null,
+          usedAmountUsd: 0,
+          rpmLimit: 0,
+          concurrencyLimit: 0,
+          ipWhitelist: [],
+          expiresAt: null,
+          lastUsedAt: null,
+          createdAt: "2026-11-27T12:00:00Z",
+        },
+        groups: [
+          {
+            id: 43,
+            name: "Original group",
+            rateMultiplier: 1,
+            billingMode: REFABLE_GROUP_BILLING_MODES.Token,
+          },
+          {
+            id: 44,
+            name: "Next group",
+            rateMultiplier: 1,
+            billingMode: REFABLE_GROUP_BILLING_MODES.Token,
+          },
+        ],
+        models: [
+          {
+            name: "restricted-model",
+            displayName: "Restricted model",
+            providerType: "",
+          },
+          {
+            name: "replacement-model",
+            displayName: "Replacement model",
+            providerType: "",
+          },
+        ],
+        modelsByGroup: {
+          "43": ["restricted-model"],
+          "44": compatible ? ["restricted-model"] : ["replacement-model"],
+        },
+      })
+      const scope = {
+        scopeKey: "account",
+        routeKey: "account",
+        displayName: "Account",
+        isDefault: true,
+      }
+      const facts = {
+        ...createFacts("account", "key"),
+        ref: {
+          ...createFacts("account", "key").ref,
+          siteType: SITE_TYPES.REFABLE,
+        },
+      }
+      const submit = vi.fn().mockResolvedValue({ facts })
+      const loadOptions = vi.fn(async (fieldId, values) =>
+        values.groupId === "44"
+          ? nextOptions.promise
+          : definition.loadOptions!(fieldId, values),
+      )
+      const nativeEditor = {
+        ...definition,
+        initialValues: {
+          ...definition.initialValues,
+          groupId: "43",
+          modelIds: ["restricted-model"],
+        },
+        loadOptions,
+        submit,
+      }
+      mockNativeResourceSession(
+        vi.fn().mockResolvedValue({
+          resolveDefaultScope: vi.fn().mockResolvedValue(scope),
+          listScopes: vi.fn().mockResolvedValue([scope]),
+          openCollection: vi.fn().mockResolvedValue({
+            list: vi.fn().mockResolvedValue({ items: [facts] }),
+            openEditEditor: vi.fn().mockResolvedValue(nativeEditor),
+          }),
+        }),
+      )
+      const accounts = [
+        { ...createAccount("account-example"), siteType: SITE_TYPES.REFABLE },
+      ]
+      const Harness = () => {
+        const controller = useAccountKeyResourceController({
+          accounts,
+          selectedAccount: "account-example",
+          routeParams: { accountId: "account-example" },
+        })
+        return (
+          <>
+            <button
+              disabled={!controller.rows.length}
+              onClick={() => void controller.openEdit(facts.ref)}
+            >
+              Open restricted key
+            </button>
+            <AccountKeyResourceEditorDialog
+              editor={controller.editor}
+              onClose={controller.closeEditor}
+              onSubmit={controller.submitEditor}
+              onValuesChange={controller.setEditorValues}
+              onLoadOptions={controller.loadEditorOptions}
+            />
+          </>
+        )
+      }
+      render(<Harness />, {
+        withUserPreferencesProvider: false,
+        withThemeProvider: false,
+      })
+      const open = screen.getByRole("button", { name: "Open restricted key" })
+      await waitFor(() => expect(open).toBeEnabled())
+      await user.click(open)
+      const models = await screen.findByRole("combobox", {
+        name: "keyManagement:native.editor.refable.allowedModels",
+      })
+      await screen.findByText("Restricted model")
+      await user.click(
+        screen.getByRole("combobox", {
+          name: /keyManagement:dialog.groupLabel/,
+        }),
+      )
+      await user.click(screen.getByRole("option", { name: /^Next group/ }))
+      await waitFor(() =>
+        expect(loadOptions).toHaveBeenLastCalledWith(
+          "modelIds",
+          expect.objectContaining({
+            groupId: "44",
+            modelIds: ["restricted-model"],
+          }),
+          expect.anything(),
+        ),
+      )
+      await act(async () =>
+        nextOptions.resolve(
+          await definition.loadOptions!("modelIds", {
+            ...nativeEditor.initialValues,
+            groupId: "44",
+          }),
+        ),
+      )
+      const save = screen.getByRole("button", {
+        name: "keyManagement:native.editor.actions.save",
+      })
+      await user.click(save)
+      if (compatible) {
+        expect(submit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            groupId: "44",
+            modelIds: ["restricted-model"],
+          }),
+          expect.anything(),
+        )
+      } else {
+        expect(submit).not.toHaveBeenCalled()
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "keyManagement:native.editor.issues.unsupportedOption",
+        )
+        expect(screen.getByText("restricted-model")).toBeVisible()
+        // An unsupported restriction stays visible until the user clears it.
+        await user.click(
+          screen.getByRole("button", { name: "ui:multiSelect.cancelSelected" }),
+        )
+        await user.click(models)
+        await user.click(
+          screen.getByRole("option", { name: "Replacement model" }),
+        )
+        await user.keyboard("{Escape}")
+        await user.click(save)
+        expect(submit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            groupId: "44",
+            modelIds: ["replacement-model"],
+          }),
+          expect.anything(),
+        )
+      }
     },
   )
 

@@ -670,6 +670,20 @@
       "quotaCredits": "残りクレジット",
       "quotaCreditsHelp": "クレジットを使い切ると、このキーは使用できなくなります。",
       "quotaUsd": "クォータ（米ドル）",
+      "refable": {
+        "allowedModels": "許可するモデル",
+        "allowedModelsHelp": "空欄にすると、選択したグループで利用できるすべてのモデルを許可します。",
+        "concurrency": "同時リクエスト数",
+        "expiry": {
+          "days30": "30 日後",
+          "days7": "7 日後",
+          "days90": "90 日後",
+          "keep": "現在の有効期限を維持",
+          "never": "無期限"
+        },
+        "ipWhitelist": "IP 許可リスト",
+        "rpm": "1 分あたりのリクエスト数"
+      },
       "remainingCount": "残り回数",
       "remainingCountPlaceholder": "このキーであと何回呼び出せるか",
       "requestyManagePermission": "管理権限",
