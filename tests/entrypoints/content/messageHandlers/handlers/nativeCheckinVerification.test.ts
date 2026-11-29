@@ -33,6 +33,68 @@ vi.mock(
 
 describe("native check-in verification", () => {
   it.each([
+    ["dialog", "complete"],
+    ["dialog", "remove"],
+    ["section", "complete"],
+    ["section", "remove"],
+    ["unscoped", "complete"],
+    ["unscoped", "remove"],
+  ])(
+    "keeps verification pending when hydration inserts a form inside its original %s (%s)",
+    async (container, completion) => {
+      document.querySelector("button")!.addEventListener("click", () => {
+        const widget = '<div id="owned-widget" class="cf-turnstile"></div>'
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          container === "unscoped"
+            ? widget
+            : `<${container} open id="owned-scope">${widget}</${container}>`,
+        )
+      })
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: `wrapped-widget-${container}`,
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(14_000)
+      expect(response).not.toHaveBeenCalled()
+      let widget = document.querySelector("#owned-widget")!
+      const form = document.createElement("form")
+      widget.replaceWith(form)
+      form.append(widget)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).not.toHaveBeenCalled()
+      const replacement = widget.cloneNode(true) as Element
+      widget.replaceWith(replacement)
+      widget = replacement
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).not.toHaveBeenCalled()
+      const scope = document.querySelector("#owned-scope") ?? document.body
+      scope.insertAdjacentHTML(
+        "beforeend",
+        '<dialog open><div class="cf-turnstile"><input name="cf-turnstile-response"></div></dialog><form><div class="cf-turnstile"><input name="cf-turnstile-response"></div></form>',
+      )
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div class="cf-turnstile"><input name="cf-turnstile-response"></div>',
+      )
+      widget.innerHTML =
+        '<iframe src="https://challenges.cloudflare.com/turnstile/widget"></iframe><input name="cf-turnstile-response" value="completed">'
+      if (completion === "remove") widget.remove()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          verification: { status: "completed", provider: "turnstile" },
+        }),
+      )
+      expect(sendRuntimeMessage).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([
     '<form><img src="/captcha/image"><input name="captcha"></form>',
     '<section><h2>Captcha</h2><p>Type the characters in the image</p><canvas></canvas><input placeholder="Type the characters in the image"></section>',
     "<section><p>Security verification: drag the puzzle</p><canvas></canvas><button>Verify</button></section>",

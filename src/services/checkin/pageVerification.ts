@@ -195,6 +195,7 @@ const VERIFICATION_DIALOG_SELECTOR = 'dialog, [role="dialog"]'
 function observeVendorWidgets(
   selector: string,
   existingWidgets?: ReadonlySet<Element>,
+  trackRootReplacement = false,
 ): () => Element[] {
   const scopeOf = (element: Element) =>
     element.closest(`${VERIFICATION_DIALOG_SELECTOR}, form, section`)
@@ -202,11 +203,37 @@ function observeVendorWidgets(
     shownVendorWidgets(selector).filter(
       (element) => !existingWidgets?.has(element),
     )
-  const scopes = new Set(candidates().map(scopeOf))
+  const scopes = candidates().map((element) => ({
+    widget: element,
+    containers: new Set([
+      scopeOf(element) ??
+        (trackRootReplacement ? element.parentElement : undefined) ??
+        element,
+    ]),
+    dialog: element.closest(VERIFICATION_DIALOG_SELECTOR),
+  }))
   return () =>
-    candidates().filter(
-      (element) => !existingWidgets || scopes.has(scopeOf(element)),
-    )
+    candidates().filter((element) => {
+      if (!existingWidgets) return true
+      const currentScope = scopeOf(element)
+      const currentDialog = element.closest(VERIFICATION_DIALOG_SELECTOR)
+      return scopes.some(({ widget, containers, dialog }) => {
+        if (currentDialog !== dialog) return false
+        // Learn wrappers around the owned widget, never independent sibling
+        // forms. Retaining a wrapper also permits later hydration inside it.
+        if (
+          currentScope &&
+          (currentScope.contains(widget) || widget.contains(currentScope))
+        )
+          containers.add(currentScope)
+        return (
+          Array.from(containers).some((root) => root.contains(element)) &&
+          (!currentScope ||
+            containers.has(currentScope) ||
+            widget.contains(element))
+        )
+      })
+    })
 }
 
 /** Hidden response fields in visible dialogs can identify widgets outside the light DOM. */
@@ -242,7 +269,13 @@ export function capturePageVerificationWidgets(): ReadonlySet<Element> {
 function observeAltcha(
   existingWidgets?: ReadonlySet<Element>,
 ): ObservedVerification | undefined {
-  const currentWidgets = observeVendorWidgets("altcha-widget", existingWidgets)
+  // Native ALTCHA activation can replace the root widget. Keep following that
+  // container without repeating activation; ordinary vendor roots retain identity.
+  const currentWidgets = observeVendorWidgets(
+    "altcha-widget",
+    existingWidgets,
+    true,
+  )
   if (!currentWidgets().length) return undefined
   let activated = false
   const root = (element: Element) => element.shadowRoot ?? element
