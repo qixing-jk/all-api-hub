@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+inheritance: true
+tone_instructions: >-
+  Be concise, technical and evidence-first. Skip praise and formatting or style preferences. Report only concrete bugs, regressions, security/privacy leaks or contract violations.
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  review_status: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - "chore(main): release"
+      - "chore(docs): auto-translate documentation"
+  path_filters:
+    - "!openspec/changes/archive/**"
+    - "!pnpm-lock.yaml"
+    - "!docs/pnpm-lock.yaml"
+    - "!docs/docs/static/**"
+    - "!src/public/licenses/**"
+  path_instructions:
+    - path: "**/*"
+      instructions: >-
+        Apply REVIEW.md for scope, severity, tooling exclusions and invariants. Verify findings against current code and report concrete consequences.
+    - path: "src/services/**"
+      instructions: >-
+        Follow REVIEW.md and its storage, integration and request-limit owners. Check lock ownership and non-reentrancy, failed-read preservation, credential/account/origin isolation, rate budgets and uncertain writes.
+    - path: "src/entrypoints/{background,content}/**"
+      instructions: >-
+        Apply REVIEW.md browser-security and async-ownership invariants. Check message sender scope, worker lifetime, cleanup, permissions and Chromium, Firefox MV2 and Safari behavior.
+    - path: "src/entrypoints/*.ts"
+      instructions: >-
+        Apply REVIEW.md to entry scripts and web-accessible resources. Verify canonical origin/path guards fail closed, including Firefox MV2.
+    - path: "src/utils/browser/**"
+      instructions: >-
+        Apply REVIEW.md to the shared WebExtension API boundary. Check cookie, DNR and header scope, cleanup, permission denial and browser fallbacks.
+    - path: "wxt.config.ts"
+      instructions: >-
+        Apply REVIEW.md checks for manifest, WAR and permission changes. Verify intended Chromium, Firefox MV2 and Safari behavior and justified permission-warning baseline changes.
+    - path: "src/services/productAnalytics/**"
+      instructions: >-
+        Apply REVIEW.md and docs/agents/product.md analytics privacy rules. Check the typed allowlist, sanitizer and tests together; reject URLs, hosts, raw IDs, user text, credentials, backend messages and stack traces.
+    - path: "src/locales/**/*.json"
+      instructions: >-
+        Apply REVIEW.md and docs/agents/i18n.md. Check meaning, interpolation, markup, plural grammar and unintended key deletion. Leave formatting, ordering and extraction diagnostics to repository tooling.
+    - path: "docs/docs/**"
+      instructions: >-
+        Apply REVIEW.md and AGENTS.md documentation rules for Chinese source, translation handoff, explicit public-catalog sync and VuePress navigation. Review factual and functional changes; omit phrasing preferences.
+  tools:
+    eslint:
+      enabled: false
+    biome:
+      enabled: false
+    oxc:
+      enabled: false
+    markdownlint:
+      enabled: false
+    gitleaks:
+      enabled: true
+    actionlint:
+      enabled: true
+    yamllint:
+      enabled: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "REVIEW.md"
+      - "AGENTS.md"
