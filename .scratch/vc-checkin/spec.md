@@ -18,7 +18,7 @@ Reuse saved per-account Sub2API access/refresh credentials and existing identity
 
 One extension-led live claim returned HTTP 200 with `{code: 0, message: "success", data: {awarded: true, record: {id: <positive integer>, date: "2026-11-29", amount: 0.9, created_at: <timestamp>}}}`. The receipt's ID, amount and date matched native history. A second UI invocation sent no additional POST. Actual duplicate-response semantics remain unobserved because the extension prevents repeat mutation.
 
-Only `awarded === true` with the admitted day establishes a new grant. A receipt may omit amount or ID; invalid supplied values, false/missing award flags and malformed replies use passive status reconciliation without inventing award details. Result observation time and grant day are independent: history orders observations, while award retention follows the selected method's reset calendar, including late responses and repeated skipped results.
+Only `awarded === true` with the admitted day establishes a new grant. A receipt may omit amount or ID; invalid supplied values, false/missing award flags and malformed replies use passive status reconciliation without inventing award details. Result observation time and grant day are independent: history orders observations, while award retention follows the selected method's reset calendar, including late responses and repeated skipped results. Results retain the verified `resetTimeZone` with `siteDay` so older rows without attribution are compared under the same observed calendar; rejected admissions use the day at rejection rather than a pre-reset probe's day.
 
 ## Generic award meaning and compatibility
 

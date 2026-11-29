@@ -16,7 +16,7 @@ import {
   FINANCIAL_SUBJECT_KINDS,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
-import { getCheckInSiteDay } from "~/services/checkin/autoCheckin/domain"
+import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
 import type { SiteAccount } from "~/types"
 import type { CheckinAccountResult } from "~/types/autoCheckin"
 import { formatLocalDayKey, parseDayKey } from "~/utils/core/dayKey"
@@ -141,10 +141,15 @@ function awardReceiptIds(result: CheckinAccountResult): string[] {
 function getAwardSiteDay(
   result: CheckinAccountResult,
   methodId?: string,
+  resetTimeZone?: string,
 ): string | undefined {
   if (typeof result.siteDay === "string" && parseDayKey(result.siteDay))
     return result.siteDay
-  return getCheckInSiteDay(methodId, result.timestamp)
+  return getCheckInSiteAttribution(
+    methodId,
+    result.timestamp,
+    result.resetTimeZone ?? resetTimeZone,
+  ).siteDay
 }
 
 /** Keep confirmed grants and their local receipt provenance when the result status changes. */
@@ -163,8 +168,10 @@ export function preserveCheckinAwards(
       previous.methodId !== incoming.methodId)
   )
     return selected
-  const previousSiteDay = getAwardSiteDay(previous, methodId)
-  const incomingSiteDay = getAwardSiteDay(incoming, methodId)
+  const resetTimeZone =
+    selected.resetTimeZone ?? incoming.resetTimeZone ?? previous.resetTimeZone
+  const previousSiteDay = getAwardSiteDay(previous, methodId, resetTimeZone)
+  const incomingSiteDay = getAwardSiteDay(incoming, methodId, resetTimeZone)
   if (
     (previousSiteDay ?? formatLocalDayKey(new Date(previous.timestamp))) !==
     (incomingSiteDay ?? formatLocalDayKey(new Date(incoming.timestamp)))
@@ -191,6 +198,7 @@ export function preserveCheckinAwards(
     ...(methodId && (previousSiteDay ?? incomingSiteDay)
       ? { methodId, siteDay: previousSiteDay ?? incomingSiteDay }
       : {}),
+    ...(resetTimeZone ? { resetTimeZone } : {}),
     awards,
     awardExecutionReceiptIds: [
       ...new Set([...previousReceipts, ...incomingReceipts]),

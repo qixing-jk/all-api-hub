@@ -12,6 +12,7 @@ import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApi, fetchApiResponse } from "~/services/apiTransport/request"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
+import { vcProvider } from "~/services/checkin/autoCheckin/providers/vc"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
@@ -93,6 +94,19 @@ const execute = () =>
       ),
     },
   })
+const providerContext = () => ({
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+  statusProof: {
+    outcome: "known" as const,
+    availability: "enabled" as const,
+    today: "not_checked" as const,
+    resetTimeZone: "Asia/Shanghai",
+    evidence: { source: "probe" as const, observedAt: now },
+  },
+})
 const posts = () =>
   vi
     .mocked(fetchApiResponse)
@@ -159,6 +173,90 @@ it("claims once and preserves the credited USD gift separately from the normal w
   })
 })
 afterEach(() => vi.restoreAllMocks())
+
+it.each([
+  undefined,
+  { availability: "disabled" },
+  { today: "checked" },
+] as const)(
+  "refuses a direct provider claim without usable status proof: %j",
+  async (override) => {
+    const context = providerContext()
+    expect(
+      await vcProvider.checkIn(selectedAccount(), {
+        ...context,
+        statusProof: override
+          ? { ...context.statusProof, ...override }
+          : undefined,
+      }),
+    ).toMatchObject({ status: "failed", reasonCode: "status_unavailable" })
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+  },
+)
+
+it("allows a direct provider claim after account revalidation succeeds", async () => {
+  vi.mocked(fetchApiResponse).mockImplementation(async (_request, input) =>
+    response(
+      input.options?.method === "POST"
+        ? { awarded: true, record: { date: status.date, amount: 0.9 } }
+        : status,
+    ),
+  )
+  const revalidate = vi.fn().mockResolvedValue(true)
+  expect(
+    await vcProvider.checkIn(selectedAccount(), {
+      ...providerContext(),
+      beforeRecoveredMutation: revalidate,
+    }),
+  ).toMatchObject({ status: "success", awards: [{ amount: { value: "0.9" } }] })
+  expect(revalidate).toHaveBeenCalledOnce()
+  expect(posts()).toHaveLength(1)
+})
+
+it("blocks a claim when account revalidation revokes admission", async () => {
+  expect(
+    await vcProvider.checkIn(selectedAccount(), {
+      ...providerContext(),
+      beforeRecoveredMutation: async () => false,
+    }),
+  ).toMatchObject({ status: "failed", reasonCode: "account_unavailable" })
+  expect(posts()).toHaveLength(0)
+})
+
+it.each([
+  { checked_in: true, expected: "already_checked" },
+  { enabled: false, expected: "failed" },
+])(
+  "rechecks changed eligibility before submitting: %j",
+  async ({ expected, ...change }) => {
+    vi.mocked(fetchApiResponse).mockResolvedValue(
+      response({ ...status, ...change }),
+    )
+    const result = await vcProvider.checkIn(
+      selectedAccount(),
+      providerContext(),
+    )
+    expect(result).toMatchObject({ status: expected })
+    if (expected === "failed") expect(result.reasonCode).toBe("method_disabled")
+    expect(posts()).toHaveLength(0)
+    expect(fetchApi).not.toHaveBeenCalled()
+  },
+)
+
+it("rejects a recognized sibling during passive discovery without claiming", async () => {
+  vi.mocked(fetchApiResponse).mockResolvedValue(
+    response({ enabled: true, claimed_today: false }),
+  )
+  const site = account()
+  const discovered = await discoverCheckInMethods({
+    account: site,
+    config: site.checkIn,
+  })
+  expect(
+    discovered.detections[AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn],
+  ).toMatchObject({ outcome: "unsupported" })
+  expect(posts()).toHaveLength(0)
+})
 
 it("selects VC by its native response on another origin without any mutation", async () => {
   const site = account()
@@ -353,6 +451,27 @@ it("returns the site's observed day when admission finds an already checked acco
     reason: "already_checked",
     methodId: "vc:daily-checkin",
     siteDay: "2026-11-29",
+  })
+  expect(posts()).toHaveLength(0)
+})
+
+it("attributes a rejected admission to the current site day after revalidation crosses reset", async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse("2026-11-29T15:59:59Z"))
+  const site = selectedAccount()
+  const result = await executeSelectedCheckIn({
+    account: site,
+    globalAutomaticExecutionEnabled: true,
+    context: providerContext(),
+    revalidateAccount: async () => {
+      vi.mocked(Date.now).mockReturnValue(Date.parse("2026-11-29T16:00:01Z"))
+      return { ...site, disabled: true }
+    },
+  })
+  expect(result).toMatchObject({
+    kind: "skipped",
+    reason: "account_disabled",
+    methodId: "vc:daily-checkin",
+    siteDay: "2026-11-30",
   })
   expect(posts()).toHaveLength(0)
 })

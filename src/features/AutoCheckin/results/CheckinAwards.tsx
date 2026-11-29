@@ -139,7 +139,7 @@ export default function CheckinAwards({
                 {descriptions.map((description, index) => (
                   <Fragment key={description}>
                     {index > 0 && " · "}
-                    <span>{description}</span>
+                    <span className="inline-block">{description}</span>
                   </Fragment>
                 ))}
               </p>

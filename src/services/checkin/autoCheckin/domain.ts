@@ -36,15 +36,20 @@ import type {
 } from "~/types/checkIn"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
-/** Return the method's calendar day when its reset timezone is known. */
-export function getCheckInSiteDay(
+/** Keep the verified calendar beside its day so upgraded results use the same comparison. */
+export function getCheckInSiteAttribution(
   methodId: string | undefined,
   timestamp: number,
   observedTimeZone?: string,
-): string | undefined {
-  if (!isCheckInMethodId(methodId) || !Number.isFinite(timestamp)) return
+): { siteDay?: string; resetTimeZone?: string } {
+  if (!isCheckInMethodId(methodId) || !Number.isFinite(timestamp)) return {}
   const timeZone = getCheckInResetTimeZone(methodId, observedTimeZone)
-  if (timeZone) return getDayKeyFromUnixSeconds(timestamp / 1000, timeZone)
+  return timeZone
+    ? {
+        siteDay: getDayKeyFromUnixSeconds(timestamp / 1000, timeZone),
+        resetTimeZone: timeZone,
+      }
+    : {}
 }
 
 /** Projects known daily status using the method's reset day, including migrated evidence. */

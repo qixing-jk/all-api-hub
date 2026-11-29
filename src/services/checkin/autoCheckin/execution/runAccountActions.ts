@@ -13,7 +13,7 @@ import {
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
-  getCheckInSiteDay,
+  getCheckInSiteAttribution,
   isCheckInMethodStatusCurrent,
 } from "~/services/checkin/autoCheckin/domain"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
@@ -346,12 +346,14 @@ export async function verifyAccountStatus(
       }
     }
 
-    const siteDay = getCheckInSiteDay(
-      selectedMethodId,
-      updatedResult.timestamp,
-      selectedStatus.resetTimeZone,
+    Object.assign(
+      updatedResult,
+      getCheckInSiteAttribution(
+        selectedMethodId,
+        updatedResult.timestamp,
+        selectedStatus.resetTimeZone,
+      ),
     )
-    if (siteDay) updatedResult.siteDay = siteDay
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {

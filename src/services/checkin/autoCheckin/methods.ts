@@ -20,7 +20,7 @@ import {
   resolveSelectedCheckInMethod,
   shouldAutomaticallyDiscoverAccountCheckIn,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInSiteDay } from "~/services/checkin/autoCheckin/domain"
+import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
 import {
   CheckInExecutionError,
   getCheckInMethodUnknownReason,
@@ -103,6 +103,7 @@ type ExecuteSelectedCheckInResult =
       reason: CheckInExecutionSkipReason
       methodId?: CheckInMethodId
       siteDay?: string
+      resetTimeZone?: string
     }
   | {
       /** Execution or local state recovery failed; persisted as an existing failed result. */
@@ -943,18 +944,20 @@ async function executeSelectedCheckInOnce(
     isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
   })
   if (!admission.eligible) {
-    const siteDay =
+    const attribution =
       statusProof && "observedAt" in statusProof.evidence
-        ? getCheckInSiteDay(
+        ? getCheckInSiteAttribution(
             registration.id,
-            statusProof.evidence.observedAt,
+            Date.now(),
             statusProof.resetTimeZone,
           )
-        : undefined
+        : {}
     return {
       kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
       reason: admission.reason,
-      ...(siteDay ? { methodId: registration.id, siteDay } : {}),
+      ...(attribution.siteDay
+        ? { methodId: registration.id, ...attribution }
+        : {}),
     }
   }
   currentAccount = admission.account

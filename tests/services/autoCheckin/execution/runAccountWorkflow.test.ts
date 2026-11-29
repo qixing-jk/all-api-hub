@@ -235,6 +235,64 @@ describe("execution/runAccountWorkflow", () => {
     })
   })
   it.each([
+    { previousAt: "2026-11-29T16:00:00Z", retain: true },
+    { previousAt: "2026-11-28T23:59:00Z", retain: false },
+  ])(
+    "compares upgraded awards with the observed reset calendar (retained=$retain)",
+    async ({ previousAt, retain }) => {
+      const observedAt = Date.parse("2026-11-29T16:01:00Z")
+      const account = buildSiteAccount({ site_type: SITE_TYPES.SUB2API })
+      mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
+        methodId: AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+        result: { status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED },
+        retryable: false,
+        confirmation: {
+          kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+          accountId: account.id,
+          siteUrl: account.site_url,
+          userId: String(account.account_info.id),
+          observedAt,
+          status: {
+            outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+            availability: "enabled",
+            today: "checked",
+            resetTimeZone: "Etc/UTC",
+            evidence: { source: "probe", observedAt },
+          },
+        },
+      })
+      const { result } = await accountCheckinRunWorkflow.runAccountCheckin(
+        account,
+        account.site_name,
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        SCHEDULED_EXECUTION,
+      )
+      const selected = selectCurrentRunResults(
+        {
+          [account.id]: {
+            accountId: account.id,
+            accountName: account.site_name,
+            methodId: AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.SUCCESS,
+            timestamp: Date.parse(previousAt),
+            reward: { quota: 50_000 },
+          },
+        },
+        { [account.id]: result },
+      )[account.id]
+      expect(selected?.awards?.[0]?.amount).toEqual(
+        retain
+          ? expect.objectContaining({ status: "known", value: "50000" })
+          : undefined,
+      )
+      expect(selected).toMatchObject({
+        siteDay: "2026-11-29",
+        resetTimeZone: "Etc/UTC",
+      })
+    },
+  )
+  it.each([
     {
       name: "undated response",
       evidence: { kind: CHECK_IN_CONFIRMATION_KINDS.Response },

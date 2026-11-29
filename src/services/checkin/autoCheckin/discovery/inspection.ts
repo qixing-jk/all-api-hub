@@ -4,7 +4,7 @@ import {
 } from "~/constants/checkIn"
 import type { AccountSiteType } from "~/constants/siteType"
 import {
-  getCheckInSiteDay,
+  getCheckInSiteAttribution,
   inspectCheckInMethods,
   shouldAutomaticallyDiscoverCheckIn,
 } from "~/services/checkin/autoCheckin/domain"
@@ -85,7 +85,7 @@ export function getAccountCheckInAttribution(
   account: SiteAccount,
   timestamp: number,
   selectedMethodId?: CheckInMethodId,
-): { siteDay?: string; methodId?: CheckInMethodId } {
+): { siteDay?: string; resetTimeZone?: string; methodId?: CheckInMethodId } {
   const config = account.checkIn
   if (!config) return {}
   const methodId =
@@ -102,8 +102,10 @@ export function getAccountCheckInAttribution(
       ? status.lastKnown
       : status
   const resetTimeZone = lastKnown?.resetTimeZone
-  const siteDay = getCheckInSiteDay(methodId, timestamp, resetTimeZone)
-  return { methodId, ...(siteDay ? { siteDay } : {}) }
+  return {
+    methodId,
+    ...getCheckInSiteAttribution(methodId, timestamp, resetTimeZone),
+  }
 }
 
 /** Applies automatic discovery policy to the account's current registry candidates. */

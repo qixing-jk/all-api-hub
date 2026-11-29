@@ -400,6 +400,9 @@ class AutoCheckinStorage {
                 ...(historicalResult.siteDay
                   ? { siteDay: historicalResult.siteDay }
                   : {}),
+                ...(historicalResult.resetTimeZone
+                  ? { resetTimeZone: historicalResult.resetTimeZone }
+                  : {}),
                 executionReceiptId: historicalResult.executionReceiptId,
                 awardExecutionReceiptIds:
                   historicalResult.awardExecutionReceiptIds,

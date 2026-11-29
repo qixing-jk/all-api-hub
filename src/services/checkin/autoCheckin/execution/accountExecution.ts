@@ -19,7 +19,7 @@ import {
   getAccountCheckInAttribution,
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInSiteDay } from "~/services/checkin/autoCheckin/domain"
+import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
@@ -64,13 +64,13 @@ export type AccountCheckinExecutionOutcome = {
 }
 
 /** Confirmation owns grant-day attribution; observation time still orders result history. */
-function getConfirmedSiteDay(
+function getConfirmedSiteAttribution(
   methodId: CheckInMethodId,
   timestamp: number,
   confirmation?: CheckInConfirmation,
-): string | undefined {
+): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
   if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
-    return getCheckInSiteDay(
+    return getCheckInSiteAttribution(
       methodId,
       confirmation.completedAt ?? timestamp,
       confirmation.resetTimeZone,
@@ -80,12 +80,13 @@ function getConfirmedSiteDay(
     confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
   ) {
     const { evidence, resetTimeZone } = confirmation.status
-    return getCheckInSiteDay(
+    return getCheckInSiteAttribution(
       methodId,
       "observedAt" in evidence ? evidence.observedAt : timestamp,
       resetTimeZone,
     )
   }
+  return {}
 }
 
 /** Executes the selected method and preserves mutation certainty, discovery, and persistence outcomes. */
@@ -120,6 +121,7 @@ export async function executeAccountCheckin(
         | "reward"
         | "awards"
         | "siteDay"
+        | "resetTimeZone"
         | "timestamp"
       >
     >,
@@ -216,7 +218,11 @@ export async function executeAccountCheckin(
             ...(execution.kind ===
               CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
             execution.siteDay
-              ? { methodId: execution.methodId, siteDay: execution.siteDay }
+              ? {
+                  methodId: execution.methodId,
+                  siteDay: execution.siteDay,
+                  resetTimeZone: execution.resetTimeZone,
+                }
               : {}),
             ...(execution.kind ===
             CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
@@ -237,7 +243,7 @@ export async function executeAccountCheckin(
     const confirmation = execution.confirmation
     const timestamp =
       confirmation?.observedAt ?? execution.completedAt ?? Date.now()
-    const siteDay = getConfirmedSiteDay(
+    const attribution = getConfirmedSiteAttribution(
       execution.methodId,
       timestamp,
       confirmation,
@@ -257,7 +263,7 @@ export async function executeAccountCheckin(
       reward: providerResult.reward,
       awards: providerResult.awards,
       timestamp,
-      ...(siteDay ? { siteDay } : {}),
+      ...attribution,
       ...(providerResult.status === CHECKIN_RESULT_STATUS.FAILED ||
       providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
         ? { retryable: execution.retryable === true }

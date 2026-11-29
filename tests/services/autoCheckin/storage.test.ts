@@ -68,6 +68,7 @@ describe("autoCheckinStorage", () => {
       timestamp: 1234,
       status: CHECKIN_RESULT_STATUS.SUCCESS,
       siteDay: "1970-01-01",
+      resetTimeZone: "Etc/UTC",
       awards: [award],
     }
     const snapshot = {
@@ -283,6 +284,41 @@ describe("autoCheckinStorage", () => {
       observedAt: 1234,
       source: { kind: "legacy" },
     })
+  })
+
+  it("keeps the attributed day and calendar when disabling a dated award", async () => {
+    const { get, set } = storageMocks
+    const timestamp = Date.parse("2026-11-29T16:01:00Z")
+    get.mockResolvedValueOnce({
+      perAccount: {
+        a: {
+          accountId: "a",
+          accountName: "A",
+          status: "success",
+          methodId: "linxi:daily-checkin",
+          timestamp,
+          siteDay: "2026-11-29",
+          resetTimeZone: "Etc/UTC",
+          reward: { quota: 500000 },
+        },
+      },
+    })
+    await autoCheckinStorage.markAccountDisabledInStatus("a")
+    const disabled = set.mock.calls[0]![1].perAccount.a
+    expect(disabled).toMatchObject({
+      status: "skipped",
+      siteDay: "2026-11-29",
+      resetTimeZone: "Etc/UTC",
+      timestamp,
+    })
+    const result = preserveCheckinAwards(disabled, {
+      accountId: "a",
+      accountName: "A",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      timestamp: timestamp + 1000,
+    })
+    expect(result.awards).toEqual(disabled.awards)
+    expect(result.siteDay).toBe("2026-11-29")
   })
 
   it("does not carry yesterday's grants into today's execution after disabling", async () => {
