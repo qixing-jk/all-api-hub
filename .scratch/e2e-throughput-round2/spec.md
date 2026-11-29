@@ -20,6 +20,14 @@ comparisons remains available; this request does not ask for another PR yet.
 
 ## Current review scope
 
+Latest investigated implementation: `e981e7b989` (nineteenth section). Its scoped
+network-isolation and test-clock changes pass local/Chrome114 checks and focused
+hosted cases. Full Actions finish, but strict acceptance does not pass: two
+existing E2E cases require retries and one existing asynchronous callback loses
+incidental coverage. These failures and bounded unreproduced diagnostics are
+retained below. Do not promote this head to clean acceptance or claim overall
+CI savings. The latest fully accepted run remains the eighteenth round.
+
 Latest acceptance: Test [46234094520](https://github.com/qixing-jk/all-api-hub/actions/runs/46234094520)
 and E2E [46234097910](https://github.com/qixing-jk/all-api-hub/actions/runs/46234097910)
 both pass at `a376a0352e`. The scoped Anthropic pagination fixture removes an
@@ -3629,3 +3637,81 @@ Retained scope is exactly two test files: common metadata fixture plus scoped
 unmatched-request failure guard, and the existing public-status test's fake-clock
 boundary checks. No product, browser, scheduling or retry settings change.
 Proceed to normal commit hooks and authorized full Test/E2E on the code commit.
+
+Implementation `e981e7b989` passes staged validation, compile and Knip and is
+pushed. Fresh committed inventories retain2197 unit files and all five E2E
+groups1040/21/2/6/3. Complete Test
+[46237320967](https://github.com/qixing-jk/all-api-hub/actions/runs/46237320967)
+succeeds:35990 explicit single-attempt passes plus two original skips, all100
+focused cases, six coverage blobs and complete uploads. The existing five
+intentional loopback warnings remain unchanged. Wall526s becomes511s while
+summed jobs2189s become2231s; all six CPU models differ, so no aggregate savings
+claim. The targeted22-case file takes5120.261ms versus226.935ms remotely.
+
+Strict covered-point comparison does not pass: all3511 source paths and245284
+identities remain, but Dahl keyNameSync's zero-delay scheduled callback (line33,
+function3) is uncovered this run. Historical rounds15/17/18/19 each invoke its
+scheduler four times in shard5, while the callback counts are0/4/4/0. The source
+and original tests are unchanged. The modified fake-clock test is on a different
+runner, shard3, excluding cross-file timer contamination as the cause. Existing
+rename tests await local persistence and sometimes perform direct synchronization
+before the scheduled callback runs; they do not assert its completion. Preserve
+this real test gap and the failing coverage gate rather than editing the audit
+or rerunning CI to hide it. See `artifacts/nineteenth/hosted-unit/report.md`.
+
+E2E [46237323161](https://github.com/qixing-jk/all-api-hub/actions/runs/46237323161)
+also exposes two real first-attempt failures despite passing retries: account
+check-in site-type suggestion remains in Detecting state without its expected
+Veloera suggestion, and density1280 fails to find its bookmark row. The latter
+failure screenshot shows the entire options main area blank, not an empty-list
+message, so missing bookmark storage is unproven. Preserve both original failure
+screenshots/reports and their passing-retry traces. Additional original-case
+diagnostics must not be reported as fixes or clean whole-run acceptance.
+
+### Nineteenth hosted outcome and disposition
+
+The E2E workflow completes all13 executed jobs successfully. Default1040 cases
+contain1031 first-attempt passes, two retry passes and seven unchanged skips.
+Firefox21 and performance2 pass with explicit single attempts; DNR6/bookmarks3
+retain successful command/count/log evidence without independent per-case
+attempt metadata. The1063 detailed identities contain1054 first passes, two
+retry passes and seven skips, with no missing/duplicate test. The other nine
+selected cases have only the permission command/count/log evidence above.
+No global error, startup retry or cleanup warning is found. The55
+focused content/authentication cases pass first attempt, but the two unrelated
+flakes make the unchanged strict default/attempt/final acceptance gates fail.
+Do not replace that outcome with the Actions green badge.
+
+All eight actual memberships match one frozen duration profile, artifact15300751356,
+SHA`b8536bd612595bd52494f44b78862954122120041b79f81d524c5315a6cb9166`.
+Its205 weights publish to`e2e-spec-durations-46237323161-1`. All13 logs match the
+implementation head, and10 capacity records/11 timed commands are complete.
+E2E wall649s becomes865s while summed jobs4871s become4722s. Two shards begin
+roughly four minutes later than the early group; queues, hardware and retries
+prevent an aggregate causal saving claim. Content39 work439.672s becomes340.186s
+and span191.823s becomes105.233s; these remain hosted observations.
+
+One original check-in case with trace passes locally13.083s, without source
+changes or residual profiles. Both its local trace and the passing hosted retry
+show21 HTTP requests, all fulfilled by fixtures; visible URLs and intentional
+404 responses are not proof of outbound leakage. The missing first-failure
+trace prevents locating its stalled scan. See
+`artifacts/nineteenth/auth/checkin-flake-report.md`.
+
+The unchanged density file's original three cases plus build pass37.484s locally,
+with no retry or residual profile. Hosted retry bookmark navigation takes3.53-
+4.08s plus another5.51-6.54s for the row; local1280 navigation takes0.64-0.77s
+plus1.25-1.83s for the row. First-failure screenshots alone cannot distinguish
+transition readiness from another stalled render. See
+`artifacts/nineteenth/density-flake/report.md`. No speculative fixture, production
+timeout, animation or assertion changes are retained, and neither flake is fixed.
+
+Retain the two isolated, locally validated improvements and all failing remote
+evidence, without promoting this head to clean whole-CI acceptance. The next
+concrete candidates are deterministic observation of the existing scheduled
+Dahl rename and first-failure evidence for the two UI stalls. Further repeated
+passes would not establish their fixes. Keep reports, traces, captures, profiles,
+negative controls and downloaded artifacts under the existing ignored nineteenth
+directory, with this tracked spec as the review entry. No new durable agent rule
+is warranted: existing fixtures, tests and acceptance checks own these lessons.
+The following report-only commit changes no tested implementation or selection.
