@@ -33,6 +33,13 @@
       "openProfile": "Abrir perfil do LaoZhang",
       "openProfileFailed": "Não foi possível abrir a página. Abra manualmente Perfil do LaoZhang → System token, conclua a verificação de segurança, copie o token e volte aqui para inseri-lo."
     },
+    "midcode": {
+      "generateStep": "Abra a página de chaves de API, selecione “Nova chave”, dê um nome e escolha pelo menos um grupo de modelos. A ordem de seleção define a prioridade dentro de cada provedor. Copie a chave completa imediatamente ou use uma chave existente.",
+      "openPage": "Abrir página de chaves de API",
+      "openPageFailed": "Não foi possível abrir a página de chaves de API. Abra-a no console do site.",
+      "pasteStep": "Cole a chave completa. Para salvar, você também precisa do seu ID de usuário. Entre no console do site e use a detecção automática para preencher o ID ou informe-o manualmente se já o souber. Entrar novamente atualiza a sessão do console sem afetar a chave salva.",
+      "title": "Método de credencial"
+    },
     "nanogpt": {
       "description": "Sua conta NanoGPT foi identificada. Os dados foram mantidos; adicione uma chave de inferência ou token de gerenciamento.",
       "openPage": "Abrir chaves de API do NanoGPT",
@@ -330,6 +337,11 @@
         "failed": "Não foi possível criar a chave automaticamente. Crie uma na página API Keys e cole aqui.",
         "label": "Criar uma chave de gerenciamento para mim",
         "unconfirmed": "A chave pode ter sido criada, mas não foi possível lê-la. Verifique a página API Keys antes de criar outra."
+      },
+      "midcode": {
+        "guidance": "Uma chave de API lê saldo, estatísticas de uso, chaves e dados de convite, e pode criar chaves, reordenar seus grupos e excluí-las; permanece válida por longo prazo. A credencial de sessão do console do site é salva junto para leituras de conta vinculadas à sessão; ela expira com a sessão, então entre novamente e detecte de novo para renová-la enquanto a chave salva continua funcionando.",
+        "guidanceTitle": "Método de credencial",
+        "label": "Credencial da conta MidCode"
       },
       "nanoGpt": {
         "guidance": "Use uma chave de inferência existente ou crie uma na página API. Para monitorar cotas ou gerenciar chaves, crie um token com as permissões necessárias em Configurações → Segurança.",

@@ -70,6 +70,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   NanoGPT: "nanogpt",
   TeamRouter: "teamRouter",
   Refable: "refable",
+  Midcode: "midcode",
   Unsupported: "unsupported",
 } as const
 
@@ -158,6 +159,7 @@ export const ACCOUNT_SITE_ACCESS_TOKEN_GUIDES = {
   AiMlApi: "aimlapi",
   NanoGpt: "nanogpt",
   TeamRouter: "teamorouter",
+  Midcode: "midcode",
 } as const
 
 /** Presentation choices for completing site-owned account credential verification. */
@@ -183,6 +185,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.credentials.novita.label"
       | "form.credentials.nanoGpt.label"
       | "form.credentials.teamoRouter.label"
+      | "form.credentials.midcode.label"
     accessTokenGuidanceTitleKey?:
       | "form.credentials.openrouter.guidanceTitle"
       | "form.credentials.aimlApi.managementKey.guidanceTitle"
@@ -191,6 +194,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.credentials.novita.guidanceTitle"
       | "form.credentials.nanoGpt.guidanceTitle"
       | "form.credentials.teamoRouter.guidanceTitle"
+      | "form.credentials.midcode.guidanceTitle"
     accessTokenGuidanceKey?:
       | "form.credentials.openrouter.guidance"
       | "form.credentials.aimlApi.managementKey.guidance"
@@ -199,6 +203,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.credentials.novita.guidance"
       | "form.credentials.nanoGpt.guidance"
       | "form.credentials.teamoRouter.guidance"
+      | "form.credentials.midcode.guidance"
     /**
      * Opt-in automatic credential creation from the site's own console
      * session. The action must degrade to the manual guidance path.

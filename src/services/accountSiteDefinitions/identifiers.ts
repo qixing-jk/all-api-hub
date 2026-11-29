@@ -58,6 +58,7 @@ export const SITE_TYPES = {
   NANOGPT: "nanogpt",
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
+  MIDCODE: "midcode",
   UNKNOWN: "unknown",
 } as const
 
@@ -447,3 +448,37 @@ export const REFABLE_DISPLAY_NAME = "Refable AI"
 export const REFABLE_WEB_ORIGIN = "https://refable.ai"
 /** OpenAI-compatible inference export target served from a separate origin. */
 export const REFABLE_API_BASE_URL = "https://api.refable.ai/v1"
+
+/**
+ * MidCode (FanAPI backend) is one hosted deployment reachable through three
+ * equivalent console origins. Live check 2026-10-28: `midcode.cc`,
+ * `www.midcode.cc` and `ai.midcode.cc` serve identical `/api/public/settings`
+ * and accept the same console JWT and the same inference API key for the same
+ * numeric account id, so they are aliases of one account service. The in-site
+ * notice also lists `ai.midaccs.com` / `www.midaccs.com` as backups; both were
+ * unreachable from the test network and stay unregistered until verified.
+ * `midaccs.com` is the external card shop, not a console origin.
+ */
+export const MIDCODE_HOSTNAMES = [
+  "midcode.cc",
+  "www.midcode.cc",
+  "ai.midcode.cc",
+] as const
+export const MIDCODE_DISPLAY_NAME = "MidCode"
+/** Saved console origin used by account requests and the invite link. */
+export const MIDCODE_WEB_ORIGIN = `https://${MIDCODE_HOSTNAMES[0]}`
+
+/** Returns whether the supplied URL belongs to a verified MidCode console host. */
+export function isCanonicalMidcodeUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim())
+    return (
+      parsed.protocol === "https:" &&
+      (MIDCODE_HOSTNAMES as readonly string[]).includes(
+        parsed.hostname.toLowerCase(),
+      )
+    )
+  } catch {
+    return false
+  }
+}

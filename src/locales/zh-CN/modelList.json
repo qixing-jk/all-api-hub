@@ -191,6 +191,9 @@
     "defaultDimensions": "默认维度",
     "inputModalities": "输入模态",
     "maximumOutputTokens": "最大输出 Token 数",
+    "midcodeGroupPrice": "分组价格",
+    "midcodeNoPublishedPrice": "该渠道未公布价格",
+    "midcodePublishedPrice": "公布价格（站点原文）",
     "modelKind": "模型用途",
     "modelKinds": {
       "decision": "决策",

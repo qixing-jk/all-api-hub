@@ -97,6 +97,31 @@ async function createTestAccount(
 }
 
 describe("usageHistory sync (MSW)", () => {
+  it.each([
+    USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+    USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh,
+  ])(
+    "marks MidCode history unsupported on %s without sending New API log requests",
+    async (trigger) => {
+      const accountId = await createTestAccount(
+        "https://midcode.cc",
+        SITE_TYPES.MIDCODE,
+      )
+      const logRequest = vi.fn(() =>
+        HttpResponse.json({ error: "请先登录" }, { status: 401 }),
+      )
+      server.use(http.get("https://midcode.cc/api/log/self", logRequest))
+
+      expect(
+        await syncUsageHistoryForAccount({ accountId, trigger, force: true }),
+      ).toMatchObject({ status: "unsupported", ingestedCount: 0 })
+      expect(logRequest).not.toHaveBeenCalled()
+      expect(
+        (await usageHistoryStorage.getAccountStore(accountId)).status.state,
+      ).toBe("unsupported")
+    },
+  )
+
   it("marks NanoGPT aggregate-only history unsupported without dispatching New API log requests", async () => {
     const accountId = await createTestAccount("https://nano-gpt.com", "nanogpt")
     const fetch = vi

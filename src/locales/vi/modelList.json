@@ -191,6 +191,9 @@
     "defaultDimensions": "Số chiều mặc định",
     "inputModalities": "Phương thức đầu vào",
     "maximumOutputTokens": "Số token đầu ra tối đa",
+    "midcodeGroupPrice": "Giá theo nhóm",
+    "midcodeNoPublishedPrice": "Kênh này không công bố giá",
+    "midcodePublishedPrice": "Giá công bố (văn bản trên trang)",
     "modelKind": "Loại mô hình",
     "modelKinds": {
       "decision": "Quyết định",

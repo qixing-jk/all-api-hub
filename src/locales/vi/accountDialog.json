@@ -33,6 +33,13 @@
       "openProfile": "Mở hồ sơ LaoZhang",
       "openProfileFailed": "Không thể mở trang. Hãy mở Hồ sơ LaoZhang → System token theo cách thủ công, hoàn tất xác minh bảo mật, sao chép token rồi quay lại đây để nhập."
     },
+    "midcode": {
+      "generateStep": "Mở trang khóa API, chọn “Khóa mới”, nhập tên và chọn ít nhất một nhóm mô hình. Thứ tự chọn quyết định mức ưu tiên trong từng nhà cung cấp. Sao chép toàn bộ khóa ngay hoặc dùng khóa hiện có.",
+      "openPage": "Mở trang khóa API",
+      "openPageFailed": "Không thể mở trang khóa API. Vui lòng mở từ bảng điều khiển của site.",
+      "pasteStep": "Dán toàn bộ khóa. Để lưu, bạn cũng cần ID người dùng. Hãy đăng nhập vào bảng điều khiển của trang web và chạy tự động phát hiện để điền ID, hoặc tự nhập nếu đã biết. Đăng nhập lại sẽ làm mới phiên bảng điều khiển mà không ảnh hưởng đến khóa đã lưu.",
+      "title": "Phương thức thông tin xác thực"
+    },
     "nanogpt": {
       "description": "Đã nhận diện tài khoản NanoGPT và giữ lại thông tin. Thêm khóa API suy luận hoặc token quản lý để tiếp tục.",
       "openPage": "Mở trang khóa API NanoGPT",
@@ -330,6 +337,11 @@
         "failed": "Không thể tự động tạo khóa. Hãy tạo trên trang API Keys rồi dán vào đây.",
         "label": "Tạo khóa quản lý giúp tôi",
         "unconfirmed": "Khóa có thể đã được tạo nhưng không đọc lại được. Hãy kiểm tra trang API Keys trước khi tạo thêm."
+      },
+      "midcode": {
+        "guidance": "Khóa API đọc số dư, thống kê sử dụng, khóa và thông tin mời, đồng thời có thể tạo khóa, sắp xếp lại nhóm và xóa khóa; khóa có hiệu lực lâu dài. Thông tin đăng nhập bảng điều khiển của site cũng được lưu để đọc tài khoản trong phiên; thông tin này hết hạn khi phiên kết thúc, nên hãy đăng nhập lại và nhận diện lại để làm mới, còn khóa đã lưu vẫn hoạt động.",
+        "guidanceTitle": "Phương thức thông tin xác thực",
+        "label": "Thông tin xác thực tài khoản MidCode"
       },
       "nanoGpt": {
         "guidance": "Dùng khóa suy luận hiện có hoặc tạo trên trang API. Để theo dõi hạn mức hoặc quản lý khóa, tạo token có quyền phù hợp trong Cài đặt → Bảo mật.",

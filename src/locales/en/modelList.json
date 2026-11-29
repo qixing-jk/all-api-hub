@@ -198,6 +198,9 @@
     "defaultDimensions": "Default dimensions",
     "inputModalities": "Input modalities",
     "maximumOutputTokens": "Maximum output tokens",
+    "midcodeGroupPrice": "Group price",
+    "midcodeNoPublishedPrice": "This channel publishes no price",
+    "midcodePublishedPrice": "Published price (site text)",
     "modelKind": "Model type",
     "modelKinds": {
       "decision": "Decision",

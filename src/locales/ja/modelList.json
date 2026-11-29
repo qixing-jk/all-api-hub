@@ -191,6 +191,9 @@
     "defaultDimensions": "既定の次元数",
     "inputModalities": "入力モダリティ",
     "maximumOutputTokens": "最大出力トークン数",
+    "midcodeGroupPrice": "グループ価格",
+    "midcodeNoPublishedPrice": "このチャネルには価格が公開されていません",
+    "midcodePublishedPrice": "公開価格（サイト表示）",
     "modelKind": "モデルの用途",
     "modelKinds": {
       "decision": "意思決定",

@@ -14,9 +14,17 @@ import {
 import { resolveAccountKeyAutomaticName } from "~/features/KeyManagement/presentation/accountKeyAutomaticName"
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
 import type { AccountKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
+import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { getNativeKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/nativeKeyResourceFieldPolicy"
-import { resolveResourceFieldPolicy } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import {
+  resolveResourceFieldPolicy,
+  RESOURCE_MULTI_SELECT_LAYOUTS,
+} from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import enKeyManagement from "~/locales/en/keyManagement.json"
+import jaKeyManagement from "~/locales/ja/keyManagement.json"
+import viKeyManagement from "~/locales/vi/keyManagement.json"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
+import zhTwKeyManagement from "~/locales/zh-TW/keyManagement.json"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import { createAIHubMixKeyEditor } from "~/services/apiAdapters/aihubmix/keys/keyResourceEditor"
 import { createAimlApiKeyEditor } from "~/services/apiAdapters/aimlapi/keyEditor"
@@ -28,6 +36,7 @@ import {
 } from "~/services/apiAdapters/emrank/keyResourceFields"
 import { createFoxCodeKeyEditor } from "~/services/apiAdapters/foxcode/keyEditor"
 import { createGrsaiKeyEditor } from "~/services/apiAdapters/grsai/keyResourceEditor"
+import { MIDCODE_KEY_EDITOR_FIELDS } from "~/services/apiAdapters/midcode/keyResourceFields"
 import { createNewApiKeyEditor } from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
 import { resolveNewApiKeyVariant } from "~/services/apiAdapters/newApi/keys/keyVariant"
 import { novitaKeyEditor } from "~/services/apiAdapters/novita/keyEditor"
@@ -56,6 +65,65 @@ const request = {
     userId: 1,
   },
 }
+
+it("labels the MidCode consumption facts and retains an unassigned provider's pricing status", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { keyManagement: enKeyManagement } },
+  })
+  const factLabels = getKeyResourcePresentationPolicy(
+    SITE_TYPES.MIDCODE,
+  ).factLabels
+  const { policy } = getPresentation(SITE_TYPES.MIDCODE, editorModes.Create)
+  const groups = policy.fields.find(
+    ({ fieldId }) => fieldId === MIDCODE_KEY_EDITOR_FIELDS.Groups,
+  )
+  const messages = enKeyManagement.native.editor.midcode
+  expect(factLabels?.todayConsumed?.(i18n.t)).toBe(messages.todayConsumed)
+  expect(factLabels?.totalConsumed?.(i18n.t)).toBe(messages.totalConsumed)
+  expect(
+    groups?.resolveOptionPresentation?.(i18n.t, {
+      value: "legacy",
+      displayLabel: "Legacy",
+      category: { id: "unassigned", label: "" },
+      facts: { officialPriceStatus: "inconsistent" },
+    }),
+  ).toMatchObject({
+    category: { label: messages.unassignedProvider },
+    badgeLabel: messages.inconsistentDiscount,
+  })
+})
+
+it.each([
+  ["ja", jaKeyManagement, "モデル"],
+  ["vi", viKeyManagement, "mô hình"],
+  ["zh-TW", zhTwKeyManagement, "個模型"],
+] as const)(
+  "shows localized MidCode routing group model counts in %s",
+  async (language, keyManagement, unit) => {
+    const i18n = createInstance()
+    await i18n.init({
+      lng: language,
+      resources: { [language]: { keyManagement } },
+    })
+    const { policy } = getPresentation(SITE_TYPES.MIDCODE, editorModes.Create)
+    const groupField = policy.fields.find(
+      (field) => field.fieldId === MIDCODE_KEY_EDITOR_FIELDS.Groups,
+    )
+    const counts = [0, 1, 12]
+    expect(
+      counts.map(
+        (modelCount) =>
+          groupField?.resolveOptionPresentation?.(i18n.t, {
+            value: "1",
+            displayLabel: "GPT Pro",
+            facts: { code: "gpt-pro", modelCount },
+          }).secondaryLabel,
+      ),
+    ).toEqual(counts.map((count) => `gpt-pro · ${count} ${unit}`))
+  },
+)
 
 it.each([
   [SITE_TYPES.NEW_API, "quotaUsd", "额度（美元）"],
@@ -223,7 +291,7 @@ it("shows Vercel budget controls only after enabling a custom budget", () => {
   expect(
     fields.find((field) => field.fieldId === "budget_alerts")
       ?.multiSelectLayout,
-  ).toBe("cards")
+  ).toBe(RESOURCE_MULTI_SELECT_LAYOUTS.Cards)
   expect(
     fields
       .find((field) => field.fieldId === "budget_limit")

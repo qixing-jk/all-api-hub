@@ -17,6 +17,7 @@ import { foxCodeBrowserIdentity } from "~/services/apiAdapters/foxcode/browserId
 import { freeModelBrowserIdentity } from "~/services/apiAdapters/freemodel/browserIdentity"
 import { kimiOpenPlatformBrowserIdentity } from "~/services/apiAdapters/kimiOpenPlatform/browserIdentity"
 import { krillBrowserIdentity } from "~/services/apiAdapters/krill/browserIdentity"
+import { midcodeBrowserIdentity } from "~/services/apiAdapters/midcode/browserIdentity"
 import { nanoGptBrowserIdentity } from "~/services/apiAdapters/nanogpt/browserIdentity"
 import { newApiBrowserIdentity } from "~/services/apiAdapters/newApi/account/browserIdentity"
 import { novitaAccountDetectionPrivacy } from "~/services/apiAdapters/novita/accountDetection"
@@ -49,6 +50,7 @@ import { freeModelContentSessionExtractor } from "./contentSession/freemodel"
 import { grsaiContentSessionExtractor } from "./contentSession/grsai"
 import { kimiOpenPlatformContentSessionExtractor } from "./contentSession/kimiOpenPlatform"
 import { krillContentSessionExtractor } from "./contentSession/krill"
+import { midcodeContentSessionExtractor } from "./contentSession/midcode"
 import { nanoGptContentSessionExtractor } from "./contentSession/nanogpt"
 import { newApiAuthBundleContentSessionExtractor } from "./contentSession/newApiAuthBundle"
 import { novitaContentSessionExtractor } from "./contentSession/novita"
@@ -175,6 +177,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: teamRouterContentSessionExtractor,
     identity: teamRouterBrowserIdentity,
+  },
+  {
+    sessionExtractor: midcodeContentSessionExtractor,
+    identity: midcodeBrowserIdentity,
   },
   {
     sessionExtractor: compatibleUserContentSessionExtractor,

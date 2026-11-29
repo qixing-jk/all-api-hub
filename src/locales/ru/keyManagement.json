@@ -651,6 +651,21 @@
         "retryOn": "Вкл.",
         "validDuration": "Срок действия после активации (дней)"
       },
+      "midcode": {
+        "groupOrderHelp": "Для каждого поставщика группы используются по порядку: первая — основная, остальные — резервные.",
+        "inactiveGroup": "Эта группа отключена. Существующую привязку можно удалить, но добавить новую нельзя.",
+        "inconsistentDiscount": "Скидка различается",
+        "modelCount_one": "{{count}} модель",
+        "modelCount_few": "{{count}} модели",
+        "modelCount_many": "{{count}} моделей",
+        "modelCount_other": "{{count}} модели",
+        "noOfficialPrice": "Нет официальной цены",
+        "officialPriceRatio": "{{percent}}% от официальной цены",
+        "todayConsumed": "Расход за сегодня",
+        "totalConsumed": "Общий расход",
+        "unassignedProvider": "Поставщик не указан",
+        "unavailableGroup": "Эту группу нельзя изменить. Существующие привязки сохраняются."
+      },
       "modelAllowlist": "Белый список моделей",
       "nanogpt": {
         "anonymized": "Анонимная маршрутизация",

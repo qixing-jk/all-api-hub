@@ -5,7 +5,10 @@ import {
   type AccountKeyResourceEditorMode,
 } from "~/features/KeyManagement/constants"
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
-import { type ResourceFieldPresentation } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import {
+  RESOURCE_MULTI_SELECT_LAYOUTS,
+  type ResourceFieldPresentation,
+} from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import {
   RESOURCE_FIELD_TYPES,
   RESOURCE_SECRET_EDIT_INTENT_KINDS,
@@ -59,7 +62,7 @@ export const buildDayaFields = (
     {
       ...group(dayaFields.Groups, true),
       ordered: true,
-      multiSelectLayout: "cards",
+      multiSelectLayout: RESOURCE_MULTI_SELECT_LAYOUTS.Cards,
       resolveHelp: (t: TFunction) =>
         t("keyManagement:native.editor.daya.groupOrderHelp"),
     },

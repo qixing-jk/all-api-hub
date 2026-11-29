@@ -145,6 +145,7 @@ function getPersonalizedCatalogFailureCategory(
   const code = (error as { code?: string } | null | undefined)?.code
   switch (code) {
     case API_ERROR_CODES.HTTP_401:
+    case API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH:
       return MODEL_CATALOG_FAILURE_CATEGORIES.AUTH
     case API_ERROR_CODES.HTTP_403:
       return MODEL_CATALOG_FAILURE_CATEGORIES.PERMISSION
@@ -276,6 +277,7 @@ async function loadPersonalizedProviderModelCatalogPricing(params: {
   try {
     const pricing = await params.personalized.fetchPricing({
       accountId: params.account.id,
+      userId: params.account.userId,
       credential: params.account.token,
       abortSignal: params.abortSignal,
     })

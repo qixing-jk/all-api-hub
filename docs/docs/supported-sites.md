@@ -59,6 +59,7 @@
 | NanoGPT | 独立的 AI 模型聚合平台，聚合多家供应商的模型，提供统一 API 与账户控制台。 | — |
 | TeamoRouter | 面向编程客户端与 Agent 的独立 AI 模型路由网关，提供预付余额、用量统计与密钥管理。 | [官网](https://teamorouter.com/) / [文档](https://teamorouter.com/docs/api-integration) |
 | Refable AI | 托管式 AI 模型中转平台，提供多协议兼容接口、账号余额与原生密钥管理。 | — |
+| MidCode | 独立 AI API 聚合网关，提供多协议模型接口、积分计费、分组路由与密钥管理。 | [主站](https://midcode.cc/) |
 
 ## ❤️ 推荐赞助站点
 

@@ -22,9 +22,11 @@ import {
 type ExtensionFixtures = {
   extensionId: string
   extensionDir: string
+  isolatedProfile: boolean
 }
 
 export const test = base.extend<ExtensionFixtures>({
+  isolatedProfile: [false, { option: true }],
   extensionDir: async ({ browserName }, run) => {
     void browserName
     const extensionDir = process.env.AAH_EXTENSION_DIR
@@ -39,6 +41,7 @@ export const test = base.extend<ExtensionFixtures>({
       contextOptions,
       deviceScaleFactor,
       extensionDir,
+      isolatedProfile,
       locale,
       timezoneId,
       viewport,
@@ -47,9 +50,10 @@ export const test = base.extend<ExtensionFixtures>({
     testInfo,
   ) => {
     const headless = testInfo.project.use.headless ?? true
-    const reusableUserDataDir = process.env.AAH_E2E_USER_DATA_DIR
-      ? path.resolve(process.cwd(), process.env.AAH_E2E_USER_DATA_DIR)
-      : null
+    const reusableUserDataDir =
+      !isolatedProfile && process.env.AAH_E2E_USER_DATA_DIR
+        ? path.resolve(process.cwd(), process.env.AAH_E2E_USER_DATA_DIR)
+        : null
     const temporaryUserDataDirs: string[] = []
 
     const chromeExecutablePath = process.env.AAH_E2E_CHROME_EXECUTABLE_PATH
@@ -73,8 +77,7 @@ export const test = base.extend<ExtensionFixtures>({
     }
 
     let context:
-      | Awaited<ReturnType<typeof chromium.launchPersistentContext>>
-      | undefined
+      Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
 
     try {
       const startupStartedAt = Date.now()

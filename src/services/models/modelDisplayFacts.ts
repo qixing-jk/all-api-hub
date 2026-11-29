@@ -1,3 +1,5 @@
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+
 /** Supported provider-neutral fact renderers. */
 export const MODEL_DISPLAY_FACT_TYPES = {
   Text: "text",
@@ -9,6 +11,7 @@ export const MODEL_DISPLAY_FACT_TYPES = {
   Link: "link",
   CurrencyPrice: "currency-price",
   PriceOverrides: "price-overrides",
+  PriceTable: "price-table",
   BenchmarkList: "benchmark-list",
 } as const
 
@@ -130,6 +133,15 @@ export interface ModelDisplayBenchmarkEntry {
 
 /** A typed, provider-neutral fact rendered in a model detail view. */
 export type ModelDisplayFact =
+  | {
+      type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable
+      label: ModelDisplayLabel
+      entries: {
+        label: ModelDisplayLabel
+        rates: PricingPlan["rates"]
+        rulesUnavailable?: boolean
+      }[]
+    }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text
       label: ModelDisplayLabel

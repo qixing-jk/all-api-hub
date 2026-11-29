@@ -177,6 +177,14 @@
     "items_other": "{{count}} items",
     "optional": "Optional"
   },
+  "resourceSelection": {
+    "fallback": "Fallback {{position}}",
+    "hideDescription": "Hide description",
+    "other": "Other",
+    "primary": "Primary",
+    "search": "Search groups",
+    "showDescription": "Show description"
+  },
   "searchableSelect": {
     "empty": "No results found",
     "fetchDetails": "Error details",

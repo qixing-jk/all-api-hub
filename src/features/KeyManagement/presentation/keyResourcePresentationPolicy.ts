@@ -41,6 +41,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
   Refable: "refable",
+  Midcode: "midcode",
   NameOnly: "name-only",
   Empty: "empty",
 } as const
@@ -199,6 +200,17 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.Novita,
     createUnavailableReason: (t) =>
       t("keyManagement:dialog.novitaConsoleRequired"),
+  },
+  [families.Midcode]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.Midcode,
+    // The adapter preserves the verified CNY denomination of native credits.
+    factLabels: {
+      todayConsumed: (t) =>
+        t("keyManagement:native.editor.midcode.todayConsumed"),
+      totalConsumed: (t) =>
+        t("keyManagement:native.editor.midcode.totalConsumed"),
+    },
   },
   [families.RelayFor]: {
     ...native,

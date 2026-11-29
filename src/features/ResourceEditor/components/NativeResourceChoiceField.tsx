@@ -9,6 +9,7 @@ import {
   SelectValue,
   Spinner,
 } from "~/components/ui"
+import { GroupedResourceSelection } from "~/features/ResourceEditor/components/GroupedResourceSelection"
 import { OrderedResourceSelection } from "~/features/ResourceEditor/components/OrderedResourceSelection"
 import { ResourceFieldLabel } from "~/features/ResourceEditor/components/ResourceFieldLabel"
 import { ResourceAutomaticOptionFeedback } from "~/features/ResourceEditor/components/ResourceOptionLoadFeedback"
@@ -21,7 +22,10 @@ import {
   normalizeResourceList,
   readResourceList,
 } from "~/features/ResourceEditor/model/resourceEditorProjection"
-import { getResourceFieldOptionLabel } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import {
+  getResourceFieldOptionLabel,
+  RESOURCE_MULTI_SELECT_LAYOUTS,
+} from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import { RESOURCE_OPTION_LOAD_STATUSES } from "~/features/ResourceEditor/options/useLoadedResourceOptions"
 import type { ResourceFieldOption } from "~/services/apiAdapters/contracts/resourceNative"
 import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
@@ -362,7 +366,29 @@ export function NativeResourceChoiceField<TSection extends string>({
       <ResourceFieldLabel required={descriptor.required}>
         {label}
       </ResourceFieldLabel>
-      {presentation.multiSelectLayout === "cards" ? (
+      {presentation.multiSelectLayout ===
+      RESOURCE_MULTI_SELECT_LAYOUTS.GroupedOrdered ? (
+        <GroupedResourceSelection
+          t={t}
+          id={id}
+          label={label}
+          describedBy={describedBy}
+          invalid={Boolean(errorMessage)}
+          busy={isAutomaticallyLoadingOptions || waitingForSelectedLabels}
+          options={[...optionsByValue.values()].map(
+            (option) =>
+              presentation.resolveOptionPresentation?.(t, option) ?? option,
+          )}
+          selectedValues={selectedValues}
+          disabled={
+            fieldDisabled ||
+            controlledOptionUnavailable ||
+            waitingForSelectedLabels
+          }
+          onChange={(next) => onValueChange(descriptor.fieldId, next)}
+        />
+      ) : presentation.multiSelectLayout ===
+        RESOURCE_MULTI_SELECT_LAYOUTS.Cards ? (
         <div
           id={id}
           role="group"
@@ -470,6 +496,8 @@ export function NativeResourceChoiceField<TSection extends string>({
         />
       )}
       {presentation.ordered &&
+        presentation.multiSelectLayout !==
+          RESOURCE_MULTI_SELECT_LAYOUTS.GroupedOrdered &&
         !waitingForSelectedLabels &&
         selectedValues.length > 0 && (
           <OrderedResourceSelection
