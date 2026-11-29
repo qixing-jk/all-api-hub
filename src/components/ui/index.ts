@@ -168,4 +168,6 @@ export {
 } from "~/constants/designTokens"
 
 export { CompactTagFilter } from "./CompactTagFilter"
+export { RequestStatusHistory } from "./request-status-history"
+export { SelectOptionContent } from "./select-option-content"
 export { ImageLightbox, type ImageLightboxProps } from "./ImageLightbox"

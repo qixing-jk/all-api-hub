@@ -106,7 +106,7 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
     expectations: { sourceLabel: "Model Catalog Account", totalModels: 1 },
   })
   const currencyToggle = page.getByRole("switch", {
-    name: "Real Recharge Amount",
+    name: "CNY prices",
   })
   if (await currencyToggle.isChecked()) await currencyToggle.click()
   await forceExtensionLanguage(page, "zh-CN")
@@ -1162,8 +1162,8 @@ test("switches account groups and expands independent group offers", async ({
   for (const [name, hint] of [
     ["Expand account groups", "List each eligible group separately."],
     [
-      "Real Recharge Amount",
-      "Convert prices using each account’s configured conversion rate.",
+      "CNY prices",
+      "Convert prices using the provider catalog exchange rate when available, otherwise the rate configured for the account.",
     ],
     ["Endpoint Types", "Show the API endpoint types supported by each model."],
     ["Also show models without account access", ""],

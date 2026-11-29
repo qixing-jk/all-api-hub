@@ -670,6 +670,20 @@
       "quotaCredits": "剩餘積分",
       "quotaCreditsHelp": "額度用完後該金鑰將無法繼續使用。",
       "quotaUsd": "額度（美元）",
+      "refable": {
+        "allowedModels": "允許模型",
+        "allowedModelsHelp": "留空表示允許所選分組可用的全部模型。",
+        "concurrency": "並行請求數",
+        "expiry": {
+          "days30": "30 天後",
+          "days7": "7 天後",
+          "days90": "90 天後",
+          "keep": "保持現有有效期",
+          "never": "永不過期"
+        },
+        "ipWhitelist": "IP 白名單",
+        "rpm": "每分鐘請求數"
+      },
       "remainingCount": "剩餘次數",
       "remainingCountPlaceholder": "此金鑰還能呼叫多少次",
       "requestyManagePermission": "管理權限",

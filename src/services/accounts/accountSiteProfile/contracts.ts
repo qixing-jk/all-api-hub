@@ -86,6 +86,8 @@ export type AccountSiteIdentityProfile = {
 export type AccountSiteAuthProfile = {
   /** The provider verifies the browser cookie session rather than saved credentials. */
   usesBrowserCookieSession?: boolean
+  /** False when copying a Cookie would break the provider's rotating session. */
+  supportsStoredCookie?: boolean
   allowedAuthTypes: readonly AuthTypeEnum[]
   defaultAuthType: AuthTypeEnum
   defaultAuthHostnames: readonly string[]
@@ -137,7 +139,9 @@ type AccountSiteProductProfileOverrideSource = Omit<
 >
 
 export type AccountSiteProductProfileOverride = {
-  [Key in keyof AccountSiteProductProfileOverrideSource]?: AccountSiteProductProfileOverrideSource[Key] extends readonly (infer Item)[]
+  [
+    Key in keyof AccountSiteProductProfileOverrideSource
+  ]?: AccountSiteProductProfileOverrideSource[Key] extends readonly (infer Item)[]
     ? readonly Item[]
     : AccountSiteProductProfileOverrideSource[Key] extends object
       ? Partial<AccountSiteProductProfileOverrideSource[Key]>

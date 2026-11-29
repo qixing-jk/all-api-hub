@@ -320,6 +320,7 @@
     "providerAvailable": "Auf der Website verfügbar",
     "providerReferenceCatalog": "Vollständiger Katalog des Anbieters",
     "releaseDate": "Veröffentlichungsdatum",
+    "requestPrice": "Preis pro Anfrage",
     "routingSuppliers": "Genutzte Upstreams",
     "sections": {
       "specifications": "Spezifikationen"
@@ -561,8 +562,8 @@
     "sortDesc": "Kontingentverbrauch: absteigend",
     "source": "Abrechnungsregeln"
   },
-  "realAmount": "Echter Aufladebetrag",
-  "realAmountHint": "Preise mit dem für jedes Konto konfigurierten Umrechnungsfaktor umrechnen.",
+  "realAmount": "CNY-Preise",
+  "realAmountHint": "Umrechnung mit dem Katalogwechselkurs des Anbieters, falls verfügbar, sonst mit dem im Konto eingestellten Kurs.",
   "refreshData": "Daten aktualisieren",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Dieser Katalog wird über einen vorhandenen Schlüssel für dieses Konto geladen und unterstützt daher nur die Modellerkennung und -überprüfung. Dieses Konto kann hier keine neuen API-Schlüssel erstellen; mit „Daten aktualisieren“ wird der direkte Kontozugriff erneut versucht.",

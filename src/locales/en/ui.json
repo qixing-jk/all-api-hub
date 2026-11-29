@@ -163,6 +163,14 @@
       "reorder": "Drag to reorder"
     }
   },
+  "requestHistory": {
+    "callerError": "Caller error",
+    "empty": "No recent requests",
+    "success": "Successful request",
+    "summary": "Last {{total}} requests, oldest to newest: {{success}} successful, {{caller}} caller errors, {{failed}} upstream failures, {{unknown}} unknown.",
+    "unknown": "Unknown outcome",
+    "upstreamError": "Upstream failure"
+  },
   "resourceEditor": {
     "configured": "Configured",
     "items_one": "{{count}} item",

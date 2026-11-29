@@ -46,6 +46,7 @@ import { novitaCapabilities } from "./novita"
 import { openRouterCapabilities } from "./openrouter"
 import { pmApiCapabilities } from "./pmapi"
 import { pmplanCapabilities } from "./pmplan"
+import { refableCapabilities } from "./refable"
 import { relayForCapabilities } from "./relayfor"
 import { requestyCapabilities } from "./requesty"
 import { rightCodeCapabilities } from "./rightcode"
@@ -114,6 +115,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Cubence]: () => cubenceCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.RightCode]: () => rightCodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.RelayFor]: () => relayForCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Refable]: () => refableCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Requesty]: () => requestyCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.OpenRouter]: () => openRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Novita]: () => novitaCapabilities,

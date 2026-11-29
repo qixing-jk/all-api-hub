@@ -328,6 +328,7 @@
     "providerAvailable": "Disponible en el sitio",
     "providerReferenceCatalog": "Catálogo completo del sitio",
     "releaseDate": "Fecha de publicación",
+    "requestPrice": "Precio por solicitud",
     "routingSuppliers": "Proveedores ascendentes",
     "sections": {
       "specifications": "Especificaciones"
@@ -571,8 +572,8 @@
     "sortDesc": "Consumo de cuota: de mayor a menor",
     "source": "Reglas de facturación"
   },
-  "realAmount": "Monto real de recarga",
-  "realAmountHint": "Convierte los precios con la tasa de conversión configurada en cada cuenta.",
+  "realAmount": "Precios en CNY",
+  "realAmountHint": "Convierte con el tipo de cambio del catálogo del proveedor si está disponible; de lo contrario, usa el configurado en la cuenta.",
   "refreshData": "Actualizar datos",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Este catálogo se carga mediante una clave existente para esta cuenta, por lo que solo admite descubrimiento y verificación de modelos. Esta cuenta no puede crear nuevas claves de API aquí; Actualizar datos reintentará la ruta directa de la cuenta.",
