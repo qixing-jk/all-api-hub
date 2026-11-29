@@ -120,6 +120,7 @@ Sub2API operators may add their own check-in features. Keep the account type as 
 
 | Situation | What it means for you |
 |-----------|-----------------------|
+| Daily, website-visit and monthly milestone rewards are claimed together (such as HUBWAY) | One web check-in collects outstanding daily, visit and earned monthly rewards. Web rewards may remain after a QQ check-in. The day resets at midnight Beijing time; sandbox demos do not trigger real check-ins. An uncertain result is checked through status reads without automatically repeating the claim. |
 | Rewards are separate from the account balance (such as ToolCode) | Points and expiring bonus credit are not shown as a balance reward amount. View their details on the site. |
 | A free daily gift and paid draws coexist (such as BizDecipher) | The extension claims the free daily gift only. Draws that spend points or balance are available on the site. If a claim is uncertain, the extension checks the original claim without automatically submitting another. |
 | Daily and extra rewards coexist (such as Hiyo Free) | The extension handles daily check-in only and does not collect consumption-based extra rewards. Uncertain claims are not retried automatically; confirm the result on the site first. |

@@ -81,6 +81,37 @@ const protocols = [
     }),
   },
   {
+    name: "HUBWAY",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    statusPath: "/api/v1/checkins/overview",
+    claimPath: "/api/v1/checkins/claim",
+    status: (checked: boolean) => {
+      const today = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+      return {
+        today,
+        sandbox: false,
+        portal: {
+          rules: { enabled: true, daily: 50, visit: 0, milestones: [] },
+        },
+        state: {
+          scenario: "empty",
+          checkins: checked ? [{ date: today, source: "web" }] : [],
+          grants: checked
+            ? [
+                { id: `daily:${today}`, date: today, cents: 50 },
+                { id: `visit:${today}`, date: today, cents: 0 },
+              ]
+            : [],
+        },
+      }
+    },
+    receipt: () => ({
+      alreadyClaimed: false,
+      sandbox: false,
+      awardedCents: 50,
+    }),
+  },
+  {
     name: "Xingchi",
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     statusPath: "/api/v1/user/checkin",
