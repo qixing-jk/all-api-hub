@@ -70,3 +70,44 @@ it("loads the pinned fork build from the supplied checkout", async () => {
     await fs.rm(output.directory, { recursive: true, force: true })
   }
 })
+
+it("records checkout validation failures in the pending report", async () => {
+  vi.resetModules()
+  mocks.git.mockReset()
+  mocks.launch.mockReset()
+  const fork = await fs.mkdtemp(
+    path.join(os.tmpdir(), "aah-model-fork-invalid-"),
+  )
+  output.directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "aah-model-fork-invalid-output-"),
+  )
+  const previousArgv = process.argv
+  process.argv = [
+    previousArgv[0]!,
+    ".scratch/model-list-hub-enhancement/preview/capture-fork.mjs",
+    fork,
+  ]
+  mocks.git.mockReturnValue("wrong-revision\n")
+  try {
+    const run =
+      // @ts-expect-error The capture CLI executes at import time and has no typed exports.
+      import("~~/.scratch/model-list-hub-enhancement/preview/capture-fork.mjs")
+    await expect(run).rejects.toThrow("Build a clean copy")
+    const report = JSON.parse(
+      await fs.readFile(
+        path.join(output.directory, "fork-capture.json"),
+        "utf8",
+      ),
+    )
+    expect(report).toMatchObject({
+      status: "failed",
+      failedStage: "validate fork checkout",
+    })
+    expect(mocks.launch).not.toHaveBeenCalled()
+  } finally {
+    process.argv = previousArgv
+    vi.restoreAllMocks()
+    await fs.rm(fork, { recursive: true, force: true })
+    await fs.rm(output.directory, { recursive: true, force: true })
+  }
+})

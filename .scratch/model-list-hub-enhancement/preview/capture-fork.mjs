@@ -30,17 +30,19 @@ await fs.writeFile(reportFile, JSON.stringify(baseReport, null, 2), {
 })
 const git = (...args) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim()
-if (
-  git("rev-parse", "HEAD") !== expectedRevision ||
-  git("status", "--porcelain", "--untracked-files=no")
-) {
-  throw new Error(`Build a clean copy of the fork at ${expectedRevision} first`)
-}
 const extension = path.join(root, ".output", "chrome-mv3")
 let profile
 let context
 let stage = "validate fork checkout"
 try {
+  if (
+    git("rev-parse", "HEAD") !== expectedRevision ||
+    git("status", "--porcelain", "--untracked-files=no")
+  ) {
+    throw new Error(
+      `Build a clean copy of the fork at ${expectedRevision} first`,
+    )
+  }
   await fs.access(path.join(extension, "manifest.json"))
   stage = "launch browser"
   profile = await fs.mkdtemp(path.join(os.tmpdir(), "modelhub-demo-"))
