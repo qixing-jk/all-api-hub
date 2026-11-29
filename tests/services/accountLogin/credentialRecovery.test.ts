@@ -98,6 +98,24 @@ describe("account credential recovery", () => {
     }
   }
 
+  it("does not launch automatic OAuth recovery for another account's claimed identity", async () => {
+    const f = sub2ApiFixture(false)
+    const target = f.get()
+    target.login = { methodId: "linuxdo", automaticRecovery: true }
+    const owner = { ...target, id: "a-owner", site_name: "Existing account" }
+    deps.read.mockResolvedValue({ accounts: [owner, target] })
+    await expect(
+      executeWithAccountCredentialRecovery(
+        f.request,
+        vi.fn().mockRejectedValue(f.error),
+      ),
+    ).rejects.toMatchObject({
+      name: "LoginProviderClaimConflictError",
+      conflict: { owner: { id: "a-owner" } },
+    })
+    expect(deps.login).not.toHaveBeenCalled()
+  })
+
   it("revokes a newly issued token family when independent verification fails", async () => {
     const f = sub2ApiFixture()
     deps.identity.mockRejectedValue(new Error("Identity read unavailable"))

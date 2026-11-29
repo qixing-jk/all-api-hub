@@ -9,7 +9,7 @@ import {
   AI_ROUTER_ORIGINS,
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
-import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
+import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
 import {
   LOXO_ORIGIN,
   VC_CHECK_IN_PAGE_PATH,

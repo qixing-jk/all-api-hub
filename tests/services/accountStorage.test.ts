@@ -146,6 +146,7 @@ vi.mock("@plasmohq/storage", () => {
 
 vi.mock("~/services/apiAdapters/registry", () => ({
   getSiteTypeCapabilities: mockgetSiteTypeCapabilities,
+  getAccountLoginCapability: () => null,
 }))
 
 // History coordination is covered at the refresh boundary; storage tests must

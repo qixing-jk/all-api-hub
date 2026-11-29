@@ -1,4 +1,3 @@
-import { type AccountLoginProvider } from "~/constants/accountLogin"
 import {
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS,
@@ -54,7 +53,7 @@ export interface RunAccountCheckinOptions {
    * Provider ownership resolved over the full stored account list. Absent means
    * the guard could not be evaluated and the run stays unblocked.
    */
-  loginProviderOwners?: ReadonlyMap<AccountLoginProvider, SiteAccount>
+  loginProviderOwners?: ReadonlyMap<string, SiteAccount>
 }
 
 /** One observation, with reuse kept out of persisted account results. */
@@ -157,8 +156,11 @@ export async function executeAccountCheckin(
         globalAutomaticExecutionEnabled:
           !allowAutomaticDiscovery || (await isAutomaticExecutionEnabled()),
         loginProviderClaimedByAnother:
-          getLoginProviderClaimedByAnother(account, loginProviderOwners) !==
-          null,
+          getLoginProviderClaimedByAnother(
+            account,
+            loginProviderOwners,
+            "checkIn",
+          ) !== null,
         ...(allowAutomaticDiscovery
           ? {
               isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
