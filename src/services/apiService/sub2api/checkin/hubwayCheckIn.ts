@@ -10,7 +10,10 @@ import {
 } from "~/services/apiService/sub2api/checkin/unauthorizedRecovery"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
+import {
+  isCheckInObservationCurrent,
+  resolveDatedCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import {
   addDaysToDayKey,
   getDayKeyFromUnixSeconds,
@@ -38,29 +41,10 @@ const isDay = (value: unknown): value is string =>
 const isCents = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
-type HubwayCheckInStatus = {
-  enabled: boolean
-  checkedInToday: boolean
-}
-
-type HubwayCheckInStatusReadOptions = {
-  allowDayBoundaryRetry?: boolean
-}
-
 /** The deployment's /daily-benefits page reads this overview without claiming. */
 export function fetchHubwayCheckInStatus(
   request: ApiServiceRequest,
   auth?: Sub2ApiCheckInStatusAuth,
-): Promise<HubwayCheckInStatus>
-export function fetchHubwayCheckInStatus(
-  request: ApiServiceRequest,
-  auth: Sub2ApiCheckInStatusAuth | undefined,
-  options: { allowDayBoundaryRetry: true },
-): Promise<HubwayCheckInStatus | undefined>
-export function fetchHubwayCheckInStatus(
-  request: ApiServiceRequest,
-  auth?: Sub2ApiCheckInStatusAuth,
-  options: HubwayCheckInStatusReadOptions = {},
 ) {
   return readAuthenticatedCheckInStatus(
     request,
@@ -75,25 +59,15 @@ export function fetchHubwayCheckInStatus(
       const rules = record(record(data.portal)?.rules)
       const state = record(data.state)
       const scenario = state?.scenario
-      const today = getDayKeyFromUnixSeconds(
-        Date.now() / 1000,
+      const today = data.today
+      const observation = resolveDatedCheckInObservation(
+        today,
         HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+        readStartedAt,
       )
-      if (!isDay(data.today) || data.today !== today) {
-        const startedDay = getDayKeyFromUnixSeconds(
-          readStartedAt / 1000,
-          HUBWAY_CHECK_IN_RESET_TIME_ZONE,
-        )
-        if (
-          options.allowDayBoundaryRetry &&
-          isDay(data.today) &&
-          data.today === startedDay &&
-          startedDay !== today
-        )
-          return undefined
-        throw invalidResponse(HUBWAY_CHECK_IN_STATUS_ENDPOINT)
-      }
       if (
+        typeof today !== "string" ||
+        !observation ||
         typeof data.sandbox !== "boolean" ||
         typeof rules?.enabled !== "boolean" ||
         !isCents(rules.daily) ||
@@ -150,6 +124,7 @@ export function fetchHubwayCheckInStatus(
         (days) => count >= days && !ids.has(`milestone:${month}:${days}`),
       )
       return {
+        observedAt: observation.observedAt,
         enabled: rules.enabled && !data.sandbox && scenario !== "paused",
         checkedInToday:
           checkedToday &&

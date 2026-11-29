@@ -281,6 +281,59 @@ describe("HUBWAY check-in over HTTP", () => {
     })
   })
 
+  it.each(["selected execution", "expired admission"])(
+    "uses the new day's completion when %s reads across Beijing midnight",
+    async (entryPoint) => {
+      const clock = vi.mocked(Date.now)
+      clock.mockReturnValue(Date.parse("2026-11-29T15:59:59Z"))
+      const requests: string[] = []
+      server.use(
+        http.all(`${origin}/*`, ({ request }) => {
+          requests.push(`${request.method} ${new URL(request.url).pathname}`)
+          const data = overview()
+          clock.mockReturnValue(Date.parse("2026-11-29T16:00:01Z"))
+          if (requests.length > 1) {
+            data.today = "2026-11-30"
+            data.state.checkins.push({ date: data.today, source: "web" })
+            data.state.grants = ["daily", "visit"].map((kind) => ({
+              id: `${kind}:${data.today}`,
+              date: data.today,
+              kind,
+              cents: kind === "daily" ? 50 : 0,
+            }))
+          }
+          return HttpResponse.json({ code: 0, message: "success", data })
+        }),
+      )
+
+      if (entryPoint === "selected execution") {
+        await expect(execute()).resolves.toMatchObject({
+          kind: "skipped",
+          reason: "already_checked",
+        })
+      } else {
+        await expect(
+          hubwayProvider.checkIn(createAccount(), {
+            tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+            protectionBypassExecution: userCommandExecution(
+              PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+            ),
+            statusProof: {
+              outcome: "known",
+              availability: "enabled",
+              today: "not_checked",
+              evidence: {
+                source: "probe",
+                observedAt: Date.parse("2026-11-28T15:59:59Z"),
+              },
+            },
+          }),
+        ).resolves.toMatchObject({ status: "already_checked" })
+      }
+      expect(requests).toEqual(Array(2).fill("GET /api/v1/checkins/overview"))
+    },
+  )
+
   it.each([undefined, null, 7, "", "   ", "paused "])(
     "keeps a scenario of %j inconclusive and blocks selected execution",
     async (scenario) => {
