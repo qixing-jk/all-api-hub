@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { QUOTA_PER_USD } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -35,6 +35,7 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const origin = "https://refable.ai"
 
@@ -382,6 +383,47 @@ describe("Refable access token acquisition", () => {
     expect(refreshCalls).toBe(1)
   })
 
+  it("cancels one caller without interrupting another caller's shared refresh", async () => {
+    const cancellation = new AbortController()
+    const started = createDeferred<void>()
+    const release = createDeferred<void>()
+    const mint = vi.fn(async () => {
+      started.resolve()
+      await release.promise
+      return HttpResponse.json(envelope({ access_token: "session" }))
+    })
+    server.use(http.post(`${origin}/api/auth/refresh`, mint))
+    const first = fetchRefableIdentity({
+      ...accountRequest(),
+      abortSignal: cancellation.signal,
+    })
+    await started.promise
+    const second = fetchRefableIdentity(accountRequest())
+    const results = Promise.allSettled([first, second])
+    cancellation.abort()
+    release.resolve()
+    expect(await results).toMatchObject([
+      { status: "rejected", reason: { name: "AbortError" } },
+      { status: "fulfilled", value: { id: 424242 } },
+    ])
+    expect(mint).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not retry when an unattributed 401 resembles a Refable rotation conflict", async () => {
+    const mint = vi.fn(() =>
+      HttpResponse.json(
+        { message: "Proxy request already used" },
+        { status: 401 },
+      ),
+    )
+    server.use(http.post(`${origin}/api/auth/refresh`, mint))
+    await expect(fetchRefableIdentity(accountRequest())).rejects.toMatchObject({
+      statusCode: 401,
+      unattributedMessage: true,
+    })
+    expect(mint).toHaveBeenCalledTimes(1)
+  })
+
   it("coalesces one browser-cookie refresh across saved identities and validates each identity separately", async () => {
     const mint = vi.fn(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
@@ -423,40 +465,42 @@ describe("Refable access token acquisition", () => {
 })
 
 describe("Refable account data", () => {
+  beforeEach(() => {
+    // Fake Date alone so request scheduling and MSW still use real timers.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 0, 15, 12))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it("keeps the balance but discards a summary that arrives after local midnight", async () => {
-    const beforeMidnight = new Date(2026, 10, 29, 23, 59, 59).getTime()
-    const afterMidnight = new Date(2026, 10, 30, 0, 0, 1).getTime()
-    const clock = vi.spyOn(Date, "now").mockReturnValue(beforeMidnight)
+    vi.setSystemTime(new Date(2026, 10, 29, 23, 59, 59))
     server.use(
       http.get(`${origin}/api/usage/logs`, () => {
-        clock.mockReturnValue(afterMidnight)
+        vi.setSystemTime(new Date(2026, 10, 30, 0, 0, 1))
         return HttpResponse.json(usageLogsSummary)
       }),
     )
-    try {
-      const result = await fetchAccountData(accountRequest("token"))
-      expect(result.balance?.positions).toHaveLength(1)
-      expect(result.settledConsumption).toBeUndefined()
-      expect(result).toMatchObject({
-        today_quota_consumption: 0,
-        today_requests_count: 0,
-        today_prompt_tokens: 0,
-        today_completion_tokens: 0,
-        todayStatsAvailability: {
-          consumption: { status: "unavailable", reason: "wrong_period" },
-          requests: { status: "unavailable", reason: "wrong_period" },
-          tokens: { status: "unavailable", reason: "wrong_period" },
-        },
-      })
-    } finally {
-      clock.mockRestore()
-    }
+    const result = await fetchAccountData(accountRequest("token"))
+    expect(result.balance?.positions).toHaveLength(1)
+    expect(result.settledConsumption).toBeUndefined()
+    expect(result).toMatchObject({
+      today_quota_consumption: 0,
+      today_requests_count: 0,
+      today_prompt_tokens: 0,
+      today_completion_tokens: 0,
+      todayStatsAvailability: {
+        consumption: { status: "unavailable", reason: "wrong_period" },
+        requests: { status: "unavailable", reason: "wrong_period" },
+        tokens: { status: "unavailable", reason: "wrong_period" },
+      },
+    })
   })
 
   it("discards a summary when the provider's fixed offset does not start at local midnight", async () => {
-    const noon = new Date(2026, 10, 29, 12)
-    const midnight = new Date(2026, 10, 29)
-    const clock = vi.spyOn(Date, "now").mockReturnValue(noon.getTime())
+    const midnight = new Date(2026, 0, 15)
     const offset = vi
       .spyOn(Date.prototype, "getTimezoneOffset")
       .mockReturnValue(midnight.getTimezoneOffset() - 60)
@@ -469,7 +513,6 @@ describe("Refable account data", () => {
       })
     } finally {
       offset.mockRestore()
-      clock.mockRestore()
     }
   })
 

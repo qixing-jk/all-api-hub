@@ -1,9 +1,11 @@
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { isRecord } from "~/utils/core/object"
 
 import { REFABLE_ENDPOINTS } from "./constants"
-import { isRefableReusedRefresh } from "./responseError"
 import {
   fetchRefableData,
   invalidRefableResponse,
@@ -23,7 +25,7 @@ import {
  *    the jar and silently log the user out);
  * 2. mint at most one access token per operation, sharing it across that
  *    operation's nested reads and writes, and coalesce concurrent mints for the
- *    same console origin so a burst cannot consume several rotations at once;
+ *    same browser cookie jar and serialize rotations across extension contexts;
  * 3. retry a "token already used" rejection exactly once, because the website
  *    may have rotated the cookie between our read and our request.
  *
@@ -32,12 +34,24 @@ import {
  * a stale account instead of the real session state.
  */
 
+const REFABLE_REFRESH_TIMEOUT_MS = 15_000
+
+const isReusedRefreshToken = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  !error.unattributedMessage &&
+  error.statusCode === 401 &&
+  /已被使用或失效|already used/i.test(error.message)
+
 /** One cookie-backed refresh; the browser stores the rotated cookie itself. */
 async function mintAccessToken(request: ApiServiceRequest): Promise<string> {
-  // The ambient browser cookie identifies the refresh session.
+  // The ambient cookie identifies this shared operation. Each subscriber can
+  // stop waiting without interrupting the browser's cookie rotation.
   const refreshRequest = {
     ...request,
     auth: { ...request.auth, userId: undefined },
+    abortSignal: undefined,
+    abortDeadline: undefined,
+    requestTimeoutMs: REFABLE_REFRESH_TIMEOUT_MS,
   }
   const data = await fetchRefableData(
     refreshRequest,
@@ -62,25 +76,28 @@ const operationTokens = new WeakMap<ApiServiceRequest, string>()
 
 /** Mints, or joins, one refresh for this console session. */
 async function acquireAccessToken(request: ApiServiceRequest): Promise<string> {
-  const key = new URL(request.baseUrl).origin
+  const origin = new URL(request.baseUrl).origin
+  const key = JSON.stringify([
+    origin,
+    request.fetchContext?.incognito === true,
+    request.fetchContext?.cookieStoreId ?? null,
+  ])
   const existing = inFlightMints.get(key)
   if (existing) return await existing
 
-  const mint = (async () => {
-    try {
-      return await mintAccessToken(request)
-    } catch (error) {
-      if (!(
-        error instanceof ApiError &&
-        isRefableReusedRefresh(error.statusCode, error.message)
-      ))
-        throw error
-      // The website rotated the cookie after our read; one bounded retry uses
-      // the current cookie. A second rejection keeps the console's own message
-      // so the UI can report the real session state.
-      return await mintAccessToken(request)
-    }
-  })().finally(() => {
+  const mint = withExtensionStorageWriteLock(
+    `${STORAGE_LOCKS.REFABLE_SESSION_REFRESH}:${origin}`,
+    async () => {
+      try {
+        return await mintAccessToken(request)
+      } catch (error) {
+        if (!isReusedRefreshToken(error)) throw error
+        // The website can still rotate its own cookie. Retry once so the
+        // browser can send the updated value.
+        return await mintAccessToken(request)
+      }
+    },
+  ).finally(() => {
     inFlightMints.delete(key)
   })
 
@@ -100,7 +117,18 @@ export async function withRefableSession<TRequest extends ApiServiceRequest, T>(
   const supplied = request.auth.accessToken?.trim()
   if (supplied) return run(request)
   const fromOperation = operationTokens.get(request)
-  const accessToken = fromOperation ?? (await acquireAccessToken(request))
+  const accessToken =
+    fromOperation ??
+    (await runAbortableTask(
+      () => {
+        request.abortDeadline?.start()
+        return acquireAccessToken(request)
+      },
+      {
+        signals: [request.abortSignal, request.abortDeadline?.signal],
+        timeoutMs: request.abortDeadline ? undefined : request.requestTimeoutMs,
+      },
+    ))
   operationTokens.set(request, accessToken)
   return run({
     ...request,

@@ -1,5 +1,6 @@
 import { QUOTA_PER_USD } from "~/constants/money"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "~/features/AccountManagement/testIds"
+import { STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { runAccountAutoDetectScenario } from "~~/e2e/scenarios/accountAutoDetect"
 import { refreshAccountRowsAndReadStorage } from "~~/e2e/scenarios/accountManualAdd"
@@ -73,6 +74,14 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
     }
     if (pathname === "/api/auth/refresh") {
       refreshCalls += 1
+      // Observe the extension-origin lease from its worker while the UI's
+      // detection or saved-account request is in flight.
+      const heldLocks = await worker.evaluate(async () =>
+        (await navigator.locks.query()).held?.map((lock) => lock.name),
+      )
+      expect(heldLocks).toContain(
+        `${STORAGE_LOCKS.REFABLE_SESSION_REFRESH}:${origin}`,
+      )
       // The console rotates the cookie itself; the extension must post an
       // empty body and never carry a bearer of its own.
       expect(route.request().postData()).toBe("{}")

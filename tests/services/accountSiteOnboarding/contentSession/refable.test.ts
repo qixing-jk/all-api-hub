@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { refableContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/refable"
+import { REFABLE_AUTH_STORAGE_KEY } from "~/services/apiService/refable/constants"
 
 const context = {
   url: "https://refable.ai/user",
@@ -8,19 +9,22 @@ const context = {
 }
 const identity = {
   code: 1,
-  message: "ok",
   data: {
     id: 424242,
-    uuid: "00000000-0000-4000-8000-000000424242",
-    email: "refable-fixture@example.com",
     username: "refable fixture",
-    balance: "0.000000",
-    used_amount: "0.000000",
-    status: 1,
+    balance: "0",
+    used_amount: "0",
   },
-  result_key: null,
 }
+const getItem = vi.fn<(key: string) => string | null>()
+const fetchMock = vi.fn<typeof fetch>()
 
+beforeEach(() => {
+  vi.stubGlobal("localStorage", { getItem })
+  vi.stubGlobal("fetch", fetchMock)
+  getItem.mockReset().mockReturnValue('{"accessToken":"page-bearer"}')
+  fetchMock.mockReset().mockImplementation(async () => Response.json(identity))
+})
 afterEach(() => vi.unstubAllGlobals())
 
 describe("Refable content-session detection", () => {
@@ -31,10 +35,11 @@ describe("Refable content-session detection", () => {
       "https://api.refable.ai/v1",
       "https://example.invalid/",
       undefined,
-    ])
+    ]) {
       expect(
         refableContentSessionExtractor.canExtract({ ...context, url }),
       ).toBe(false)
+    }
     expect(
       refableContentSessionExtractor.canExtract({
         ...context,
@@ -43,155 +48,40 @@ describe("Refable content-session detection", () => {
     ).toBe(false)
   })
 
-  it("mints a short-lived access token before reading the identity", async () => {
-    const calls: string[] = []
-    const fetchMock = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        const pathname = new URL(String(input), "https://refable.ai").pathname
-        calls.push(pathname)
-        if (pathname === "/api/auth/refresh") {
-          // The HttpOnly cookie owns the session, so the body stays empty and
-          // the extension never carries a bearer of its own here.
-          expect(init?.method).toBe("POST")
-          expect(init?.body).toBe("{}")
-          expect(init?.credentials).toBe("include")
-          return {
-            ok: true,
-            json: async () => ({
-              code: 1,
-              message: "ok",
-              data: { access_token: "minted", refresh_token: "rotated" },
-            }),
-          }
-        }
-        expect(new Headers(init?.headers).get("authorization")).toBe(
-          "Bearer minted",
-        )
-        return { ok: true, json: async () => identity }
-      },
-    )
-    vi.stubGlobal("fetch", fetchMock)
-
+  it("verifies the page's existing bearer without rotating its cookie", async () => {
     expect(await refableContentSessionExtractor.extract(context)).toEqual({
       userId: "424242",
       user: { id: "424242", username: "refable fixture" },
       siteTypeHint: "refable",
     })
-    expect(calls).toEqual(["/api/auth/refresh", "/api/auth/me"])
-  })
-
-  it("leaves identity unconfirmed when the console session is gone", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue({ ok: false, status: 401, json: async () => ({}) }),
-    )
-    expect(await refableContentSessionExtractor.extract(context)).toBeNull()
-  })
-
-  it("retries a cookie-rotation race once before verifying identity", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            code: 0,
-            message: "Refresh token 已被使用或失效",
-          }),
-          { status: 401 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        Response.json({ code: 1, data: { access_token: "fresh" } }),
-      )
-      .mockResolvedValueOnce(Response.json(identity))
-    vi.stubGlobal("fetch", fetchMock)
-
-    await expect(
-      refableContentSessionExtractor.extract(context),
-    ).resolves.toMatchObject({
-      userId: "424242",
-    })
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      "/api/auth/refresh",
-      "/api/auth/refresh",
-      "/api/auth/me",
-    ])
-    expect(fetchMock.mock.calls[2]?.[1]?.headers).toEqual({
-      Authorization: "Bearer fresh",
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(REFABLE_AUTH_STORAGE_KEY)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/auth/me", {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Authorization: "Bearer page-bearer" },
     })
   })
 
-  it("stops after a second rotation failure without reading identity", async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({
-            code: 0,
-            message: "Refresh token already used",
-          }),
-          { status: 401 },
-        ),
-      ),
-    )
-    vi.stubGlobal("fetch", fetchMock)
-    await expect(
-      refableContentSessionExtractor.extract(context),
-    ).resolves.toBeNull()
-    expect(fetchMock.mock.calls).toHaveLength(2)
-  })
-
-  it("does not extract an identity from a refresh response without a token", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ code: 1, message: "ok", data: {} }),
-      }),
-    )
-    expect(await refableContentSessionExtractor.extract(context)).toBeNull()
-  })
-
-  it.each([null, { code: 0, data: { access_token: "invalid-session" } }])(
-    "does not read identity after an invalid successful HTTP refresh envelope %j",
-    async (body) => {
-      const fetchMock = vi.fn().mockResolvedValue(Response.json(body))
-      vi.stubGlobal("fetch", fetchMock)
-      await expect(
-        refableContentSessionExtractor.extract(context),
-      ).resolves.toBeNull()
-      expect(fetchMock.mock.calls).toHaveLength(1)
+  it.each([null, "invalid JSON", '{"accessToken":" "}'])(
+    "leaves a session without a usable page bearer to the API fallback",
+    async (stored) => {
+      getItem.mockReturnValue(stored)
+      expect(await refableContentSessionExtractor.extract(context)).toBeNull()
+      expect(fetchMock).not.toHaveBeenCalled()
     },
   )
 
-  it("does not claim a session when a minted bearer is rejected", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          Response.json({ code: 1, data: { access_token: "fixture" } }),
-        )
-        .mockResolvedValueOnce(new Response(null, { status: 401 })),
-    )
-    await expect(
-      refableContentSessionExtractor.extract(context),
-    ).resolves.toBeNull()
+  it("leaves an expired page bearer to the API fallback", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
+    expect(await refableContentSessionExtractor.extract(context)).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/auth/me")
   })
 
   it("leaves identity unconfirmed after a network or JSON failure", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")))
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
     expect(await refableContentSessionExtractor.extract(context)).toBeNull()
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => {
-          throw new Error("invalid JSON")
-        },
-      }),
-    )
+    fetchMock.mockResolvedValueOnce(new Response("invalid JSON"))
     expect(await refableContentSessionExtractor.extract(context)).toBeNull()
   })
 })
