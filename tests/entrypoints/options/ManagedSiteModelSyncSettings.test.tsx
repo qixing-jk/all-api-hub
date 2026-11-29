@@ -976,13 +976,13 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "enable-regex" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationRegex",
+        "managedSiteChannels:modelRules.messages.validationRegex",
       )
     })
 
@@ -1001,26 +1001,26 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "add-filter" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationName",
+        "managedSiteChannels:modelRules.messages.validationName",
       )
     })
 
     fireEvent.click(screen.getByRole("button", { name: "set-first-name" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationPattern",
+        "managedSiteChannels:modelRules.messages.validationPattern",
       )
     })
 
@@ -1047,13 +1047,13 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 
@@ -1074,7 +1074,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1095,7 +1095,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
   })
 
@@ -1114,7 +1114,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "set-first-name" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1131,7 +1131,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
   })
 
@@ -1149,13 +1149,13 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "add-probe-filter" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.validationName",
+        "managedSiteChannels:modelRules.messages.validationName",
       )
     })
 
@@ -1191,7 +1191,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1203,7 +1203,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument()
     expect(toast.success).not.toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
   })
 
@@ -1226,7 +1226,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 
@@ -1394,7 +1394,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1405,7 +1405,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
@@ -1464,7 +1464,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "move-first-down" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1486,7 +1486,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     })
 
     expect(toast.success).toHaveBeenCalledWith(
-      "managedSiteChannels:filters.messages.saved",
+      "managedSiteChannels:modelRules.messages.saved",
     )
   })
 
@@ -1510,7 +1510,7 @@ describe("ManagedSiteModelSyncSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "set-valid-pattern" }))
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1587,7 +1587,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1618,7 +1618,7 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
@@ -1674,13 +1674,13 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.saveFailed",
+        "managedSiteChannels:modelRules.messages.saveFailed",
       )
     })
 
@@ -1708,13 +1708,13 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 
@@ -1741,13 +1741,13 @@ describe("ManagedSiteModelSyncSettings", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 
@@ -1771,13 +1771,13 @@ describe("ManagedSiteModelSyncSettings", () => {
     })
     fireEvent.click(
       screen.getByRole("button", {
-        name: "managedSiteChannels:filters.actions.save",
+        name: "managedSiteChannels:modelRules.actions.save",
       }),
     )
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        "managedSiteChannels:filters.messages.jsonInvalid",
+        "managedSiteChannels:modelRules.messages.jsonInvalid",
       )
     })
 

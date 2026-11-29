@@ -79,7 +79,7 @@ export interface TagPickerProps {
 }
 
 /**
- * TagPicker is a tag-aware multi-select control used in the account dialog.
+ * Shared tag selection and management for accounts, bookmarks and API credentials.
  *
  * It supports:
  * - select existing tags by id
@@ -100,7 +100,7 @@ export function TagPicker({
   placeholder,
   portalContainer,
 }: TagPickerProps) {
-  const { t } = useTranslation(["accountDialog", "ui"])
+  const { t } = useTranslation(["ui", "common"])
   const pickerId = useId()
   const [query, setQuery] = useState("")
   const [isOpen, setIsOpen] = useState(false)
@@ -339,8 +339,8 @@ export function TagPicker({
 
   const triggerLabel =
     selectedTags.length > 0
-      ? t("form.tagsSelectedCount", { count: selectedTags.length })
-      : (placeholder ?? t("form.tagsPlaceholder"))
+      ? t("ui:tagPicker.selectedCount", { count: selectedTags.length })
+      : (placeholder ?? t("ui:tagPicker.placeholder"))
 
   return (
     <div className="space-y-density-2">
@@ -366,7 +366,7 @@ export function TagPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleQueryKeyDown}
-              placeholder={t("form.tagsSearchPlaceholder")}
+              placeholder={t("ui:tagPicker.searchPlaceholder")}
               disabled={disabled || isWorking}
               role="combobox"
               aria-expanded={isOpen}
@@ -396,7 +396,7 @@ export function TagPicker({
               >
                 {activeTagAction?.kind === "create"
                   ? t("common:status.creating")
-                  : t("form.tagsCreate", { name: query.trim() })}
+                  : t("ui:tagPicker.create", { name: query.trim() })}
               </Button>
             )}
 
@@ -407,7 +407,7 @@ export function TagPicker({
             >
               {filteredTags.length === 0 ? (
                 <div className="px-2 py-density-1 text-sm text-muted-foreground">
-                  {t("form.tagsNoResults")}
+                  {t("ui:tagPicker.noResults")}
                 </div>
               ) : (
                 filteredTags.map((tag, index) => {
@@ -507,7 +507,7 @@ export function TagPicker({
                             variant="ghost"
                             size="sm"
                             onClick={() => startRename(tag)}
-                            aria-label={t("form.tagsRename")}
+                            aria-label={t("ui:tagPicker.rename")}
                             disabled={disabled || isWorking}
                           >
                             <Pencil className="h-4 w-4" />
@@ -552,7 +552,7 @@ export function TagPicker({
                   type="button"
                   className="ml-1 rounded-sm opacity-70 hover:opacity-100"
                   onClick={() => removeTag(tag.id)}
-                  aria-label={t("form.tagsRemove", { name: tag.name })}
+                  aria-label={t("ui:tagPicker.remove", { name: tag.name })}
                   disabled={isWorking}
                 >
                   <X className="h-3 w-3" />
@@ -567,8 +567,8 @@ export function TagPicker({
         intent="destructive"
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title={t("form.tagsDeleteTitle")}
-        description={t("form.tagsDeleteDescription", {
+        title={t("ui:tagPicker.deleteTitle")}
+        description={t("ui:tagPicker.deleteDescription", {
           name: deleteTarget?.name ?? "",
         })}
         cancelLabel={t("common:actions.cancel")}

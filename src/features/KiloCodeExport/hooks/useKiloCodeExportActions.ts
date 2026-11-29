@@ -88,7 +88,7 @@ export function useKiloCodeExportActions({
   selectedSiteIds: string[]
   modelDiscovery: ReturnType<typeof useKiloCodeAccountModelDiscovery>
 }) {
-  const { t } = useTranslation(["ui", "common", "messages"])
+  const { t } = useTranslation(["exportTools", "common", "messages"])
   const {
     invalidSelection,
     legacySelections,
@@ -252,10 +252,13 @@ export function useKiloCodeExportActions({
   )
   const canExport = isKiloV7Export ? canExportV7 : canExportLegacy
   const legacyFilename = KILO_CODE_EXPORT_FILENAMES.Legacy
-  const selectionSummary = t("ui:dialog.kiloCode.descriptions.selectedSites", {
-    sites: selectedSiteIds.length,
-    keys: accountExportSelections.length,
-  })
+  const selectionSummary = t(
+    "exportTools:kiloCode.descriptions.selectedSites",
+    {
+      sites: selectedSiteIds.length,
+      keys: accountExportSelections.length,
+    },
+  )
   const exportInsights = {
     itemCount: accountExportSelections.length,
     modelCount: isKiloV7Export
@@ -324,7 +327,7 @@ export function useKiloCodeExportActions({
       if (!action.isCurrent()) {
         return
       }
-      toast.success(t("ui:dialog.kiloCode.messages.copiedExportConfig"))
+      toast.success(t("exportTools:kiloCode.messages.copiedExportConfig"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: actionInsights,
       })
@@ -389,7 +392,7 @@ export function useKiloCodeExportActions({
       if (!action.isCurrent()) {
         return
       }
-      toast.success(t("ui:dialog.kiloCode.messages.downloadedSettings"))
+      toast.success(t("exportTools:kiloCode.messages.downloadedSettings"))
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: actionInsights,
       })
@@ -398,7 +401,10 @@ export function useKiloCodeExportActions({
         return
       }
       toast.error(
-        getErrorMessage(error, t("ui:dialog.kiloCode.messages.downloadFailed")),
+        getErrorMessage(
+          error,
+          t("exportTools:kiloCode.messages.downloadFailed"),
+        ),
       )
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,

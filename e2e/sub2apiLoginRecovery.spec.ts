@@ -422,14 +422,16 @@ async function verifySessionModes({
       )
     }
     await expect(
-      browser.getByRole("radio", { name: copy.form.sub2apiBrowserSession }),
+      browser.getByRole("radio", {
+        name: copy.form.session.sub2api.browserSession,
+      }),
     ).toBeChecked()
     await screenshot("site-information")
     await screenshot("browser-session", browser)
     await independent.click()
     await expect(independent.getByRole("radio")).toBeChecked()
     const setup = dialog.getByRole("button", {
-      name: copy.form.sub2apiLoginSetupAction,
+      name: copy.form.session.sub2api.loginSetupAction,
     })
     await screenshot("unconfigured", setup)
     await manual.click()
@@ -447,7 +449,9 @@ async function verifySessionModes({
     await expect(acquire).toHaveCount(0)
     await login.locator("#account-login-password").fill("fixture-password")
     await expect(acquire).toBeEnabled()
-    await expect(panelAction).toHaveText(copy.form.sub2apiLoginForSession)
+    await expect(panelAction).toHaveText(
+      copy.form.session.sub2api.loginForSession,
+    )
     await screenshot("configured", panelAction)
     await screenshot("login-action", acquire)
     return { dialog, panelAction, acquire, login, screenshot }
@@ -469,9 +473,9 @@ async function verifySessionModes({
     const popupDraft = await prepareEditor(popup, "popup")
     await expect(popupDraft.acquire).toHaveAccessibleDescription(
       new RegExp(
-        copy.form.sub2apiLoginSidePanelHelp +
+        copy.form.session.sub2api.loginSidePanelHelp +
           "|" +
-          copy.form.sub2apiLoginFullPageHelp,
+          copy.form.session.sub2api.loginFullPageHelp,
       ),
     )
     await popupDraft.acquire.click()
@@ -529,7 +533,9 @@ async function verifySessionModes({
     await expect(ready).toBeFocused()
     await expect(desktop.acquire).toHaveCount(0)
     await desktop.screenshot("login-confirmed")
-    await expect(desktop.panelAction).toHaveText(copy.form.sub2apiReacquire)
+    await expect(desktop.panelAction).toHaveText(
+      copy.form.session.sub2api.reacquire,
+    )
     await desktop.screenshot("acquired", desktop.panelAction)
     await desktop.dialog
       .getByRole("button", { name: copy.actions.saveChanges })
@@ -539,7 +545,7 @@ async function verifySessionModes({
     popup = await openPopup()
     const popupSaved = await openEditor(popup)
     const reacquire = popupSaved.getByTestId(ids.sub2apiLoginSessionButton)
-    await expect(reacquire).toHaveText(copy.form.sub2apiReacquire)
+    await expect(reacquire).toHaveText(copy.form.session.sub2api.reacquire)
     await reacquire.evaluate((button) =>
       button.scrollIntoView({ block: "center" }),
     )

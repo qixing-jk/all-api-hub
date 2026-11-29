@@ -176,20 +176,20 @@ export function buildKelivoProviderShareCode(
 /** Select safe localized feedback without exposing credential-bearing input. */
 function getKelivoExportErrorMessage(error: unknown): string {
   if (!(error instanceof KelivoExportError)) {
-    return t("messages:kelivo.copyFailed")
+    return t("exportTools:kelivo.messages.copyFailed")
   }
 
   switch (error.code) {
     case KELIVO_EXPORT_ERROR_CODES.CustomGoogleEndpoint:
-      return t("messages:kelivo.customGoogleEndpointUnsupported")
+      return t("exportTools:kelivo.messages.customGoogleEndpointUnsupported")
     case KELIVO_EXPORT_ERROR_CODES.InvalidBaseUrl:
-      return t("messages:kelivo.invalidBaseUrl")
+      return t("exportTools:kelivo.messages.invalidBaseUrl")
     case KELIVO_EXPORT_ERROR_CODES.MissingCredentials:
-      return t("messages:kelivo.missingCredentials")
+      return t("exportTools:kelivo.messages.missingCredentials")
     case KELIVO_EXPORT_ERROR_CODES.UnsupportedApiType:
-      return t("messages:kelivo.unsupportedApiType")
+      return t("exportTools:kelivo.messages.unsupportedApiType")
     case KELIVO_EXPORT_ERROR_CODES.CopyFailed:
-      return t("messages:kelivo.copyFailed")
+      return t("exportTools:kelivo.messages.copyFailed")
   }
 }
 
@@ -207,7 +207,7 @@ export async function copyKelivoProviderShareCode(
     }
 
     await navigator.clipboard.writeText(shareCode)
-    toast.success(t("messages:kelivo.copied"))
+    toast.success(t("exportTools:kelivo.messages.copied"))
     return true
   } catch (error) {
     logger.warn(

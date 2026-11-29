@@ -1072,6 +1072,29 @@ describe("AccountActionsContext", () => {
     expect(mockToast.promise).not.toHaveBeenCalled()
   })
 
+  it("reports a failed bulk deletion without reloading accounts", async () => {
+    const { getContext } = await renderContext()
+    const failure = new Error("Storage unavailable")
+    mockDeleteAccounts.mockRejectedValueOnce(failure)
+    mockToast.promise.mockImplementationOnce(
+      async (
+        promise: Promise<unknown>,
+        messages: { error: (error: unknown) => string },
+      ) =>
+        promise.catch((error) => {
+          mockToast.error(messages.error(error))
+          throw error
+        }),
+    )
+
+    await expect(
+      getContext().handleDeleteAccounts([createAccount({ id: "delete-a" })]),
+    ).rejects.toBe(failure)
+
+    expect(mockToast.error).toHaveBeenCalledWith("account:delete.deleteFailed")
+    expect(mockLoadAccountData).not.toHaveBeenCalled()
+  })
+
   it("copies account URLs to the clipboard and reports success", async () => {
     const { getContext } = await renderContext()
     const writeTextMock = vi.mocked(navigator.clipboard.writeText)

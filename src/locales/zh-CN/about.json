@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "已 Star",
+  "changelog": {
+    "loading": "正在加载更新日志…",
+    "missingSection": "更新日志加载较慢（v{{version}}），可以打开完整日志查看。",
+    "openFullChangelog": "查看完整日志",
+    "starPrompt": "点个 Star，支持持续改进",
+    "title": "更新内容",
+    "updatedTo": "已更新至 v{{version}}"
+  },
   "copyrightAck": "版权与致谢",
   "description": "查看扩展版本、更新记录与项目链接，获取帮助或反馈问题。",
   "devMaintenance": "开发与维护",

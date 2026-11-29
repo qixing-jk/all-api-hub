@@ -17,7 +17,7 @@ export const createManagedSiteChannelsLabels = (
   refresh: t("common:actions.refresh"),
   cancelRefresh: t("managedSiteChannels:toolbar.cancelRefresh"),
   status: t("managedSiteChannels:toolbar.status"),
-  statusLabel: t("managedSiteChannels:filter.statusLabel"),
+  statusLabel: t("managedSiteChannels:listFilters.statusLabel"),
   columns: t("managedSiteChannels:toolbar.columns"),
   toggleColumns: t("managedSiteChannels:toolbar.toggleColumns"),
   migrateSelected: t("managedSiteChannels:toolbar.migrateSelected"),

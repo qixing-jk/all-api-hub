@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "Mit Stern markiert",
+  "changelog": {
+    "loading": "Änderungsprotokoll wird geladen…",
+    "missingSection": "Das Änderungsprotokoll für v{{version}} lädt langsam. Du kannst es in einem neuen Tab öffnen.",
+    "openFullChangelog": "Änderungsprotokoll ansehen",
+    "starPrompt": "Unterstütze weitere Verbesserungen mit einem Stern auf GitHub",
+    "title": "Was ist neu",
+    "updatedTo": "Aktualisiert auf v{{version}}"
+  },
   "copyrightAck": "Urheberrecht und Danksagungen",
   "description": "Version, Änderungsprotokoll und Projektlinks finden, Hilfe erhalten oder ein Problem melden.",
   "devMaintenance": "Entwicklung & Wartung",

@@ -114,21 +114,21 @@ describe("bookmark import dev preview", () => {
       ),
     )
     expect(
-      await screen.findByText("ui:dialog.bookmarkAccountImport.failures.login"),
+      await screen.findByText("account:bookmarkImport.failures.login"),
     ).toBeVisible()
     expect(
-      screen.getByText("ui:dialog.bookmarkAccountImport.failures.verification"),
+      screen.getByText("account:bookmarkImport.failures.verification"),
     ).toBeVisible()
     expect(
-      screen.getByText("ui:dialog.bookmarkAccountImport.failures.save"),
+      screen.getByText("account:bookmarkImport.failures.save"),
     ).toBeVisible()
     expect(
-      screen.getAllByText("ui:dialog.bookmarkAccountImport.status.imported"),
+      screen.getAllByText("account:bookmarkImport.status.imported"),
     ).toHaveLength(1)
     await user.click(
       atIndex(
         screen.getAllByRole("button", {
-          name: "ui:dialog.bookmarkAccountImport.actions.openAddAccount",
+          name: "account:bookmarkImport.actions.openAddAccount",
         }),
         0,
       ),
@@ -142,30 +142,30 @@ describe("bookmark import dev preview", () => {
     )
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.bookmarkAccountImport.actions.retryFailed",
+        name: "account:bookmarkImport.actions.retryFailed",
       }),
     )
     await waitFor(() =>
       expect(
-        screen.getAllByText("ui:dialog.bookmarkAccountImport.status.imported"),
+        screen.getAllByText("account:bookmarkImport.status.imported"),
       ).toHaveLength(3),
     )
     expect(
-      screen.getByText("ui:dialog.bookmarkAccountImport.failures.verification"),
+      screen.getByText("account:bookmarkImport.failures.verification"),
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.bookmarkAccountImport.actions.retryFailed",
+        name: "account:bookmarkImport.actions.retryFailed",
       }),
     )
     await waitFor(() =>
       expect(
-        screen.getAllByText("ui:dialog.bookmarkAccountImport.status.imported"),
+        screen.getAllByText("account:bookmarkImport.status.imported"),
       ).toHaveLength(4),
     )
     expect(
       screen.queryByRole("button", {
-        name: "ui:dialog.bookmarkAccountImport.actions.retryFailed",
+        name: "account:bookmarkImport.actions.retryFailed",
       }),
     ).not.toBeInTheDocument()
     await user.keyboard("{Escape}")

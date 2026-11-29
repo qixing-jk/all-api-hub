@@ -112,7 +112,9 @@ describe("CopyKeyDialog exports and service credentials", () => {
       .spyOn(navigator.clipboard, "writeText")
       .mockResolvedValue(undefined)
     await user.click(
-      await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     )
     await waitFor(() => expect(resolveApiTokenKeyMock).toHaveBeenCalled())
     rerender(<CopyKeyDialog isOpen={false} onClose={() => {}} account={null} />)
@@ -137,7 +139,9 @@ describe("CopyKeyDialog exports and service credentials", () => {
       .mockResolvedValue(undefined)
 
     await user.click(
-      await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     )
 
     await waitFor(() => {
@@ -348,7 +352,7 @@ describe("CopyKeyDialog exports and service credentials", () => {
     )
 
     expect(toastErrorMock).toHaveBeenCalledWith(
-      "messages:claudeCodeRouter.configMissing",
+      "exportTools:claudeCodeRouter.messages.configMissing",
     )
 
     expect(claudeCodeRouterDialogMock).not.toHaveBeenCalled()
@@ -375,12 +379,14 @@ describe("CopyKeyDialog exports and service credentials", () => {
       }),
     )
     await user.click(
-      await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     )
 
     expect(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.copied",
+        name: "keyManagement:copyKeyDialog.copied",
       }),
     ).toBeInTheDocument()
     expect(writeText).toHaveBeenCalledWith("sk-test")
@@ -393,7 +399,7 @@ describe("CopyKeyDialog exports and service credentials", () => {
 
     expect(
       screen.queryByRole("button", {
-        name: "ui:dialog.copyKey.copied",
+        name: "keyManagement:copyKeyDialog.copied",
       }),
     ).not.toBeInTheDocument()
   })
@@ -402,7 +408,7 @@ describe("CopyKeyDialog exports and service credentials", () => {
     await renderExpandedServiceCredentialDialog()
 
     expect(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      screen.getByRole("button", { name: "keyManagement:copyKeyDialog.copy" }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "common:actions.export" }),
@@ -412,13 +418,13 @@ describe("CopyKeyDialog exports and service credentials", () => {
       screen.queryByText("sk-service-credential-secret"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("ui:dialog.copyKey.expireTime"),
+      screen.queryByText("keyManagement:copyKeyDialog.expireTime"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("ui:dialog.copyKey.usedQuota"),
+      screen.queryByText("keyManagement:copyKeyDialog.usedQuota"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("ui:dialog.copyKey.remainingQuota"),
+      screen.queryByText("keyManagement:copyKeyDialog.remainingQuota"),
     ).not.toBeInTheDocument()
     expect(screen.queryByText("-1")).not.toBeInTheDocument()
   })
@@ -537,7 +543,9 @@ describe("CopyKeyDialog exports and service credentials", () => {
       .mockResolvedValue(undefined)
 
     await user.click(
-      await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     )
 
     await waitFor(() => {
@@ -575,7 +583,9 @@ describe("CopyKeyDialog exports and service credentials", () => {
       .mockResolvedValue(undefined)
 
     await user.click(
-      await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
     )
 
     await waitFor(() => {
@@ -693,7 +703,7 @@ describe("CopyKeyDialog exports and service credentials", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.copyKey.createCustomKey",
+        name: "keyManagement:copyKeyDialog.createCustomKey",
       }),
     )
     await user.click(

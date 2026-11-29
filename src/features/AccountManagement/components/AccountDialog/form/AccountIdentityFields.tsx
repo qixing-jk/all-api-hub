@@ -41,12 +41,15 @@ export function AccountIdentityFields({
   const { t } = useTranslation(["accountDialog", "common"])
   return (
     <>
-      <FormField label={t("form.username")} required={requireUsername}>
+      <FormField
+        label={t("accountDialog:form.identity.username")}
+        required={requireUsername}
+      >
         <Input
           type="text"
           value={username}
           onChange={(e) => onUsernameChange(e.target.value)}
-          placeholder={t("form.username")}
+          placeholder={t("accountDialog:form.identity.username")}
           leftIcon={<AccountUserIcon className="h-5 w-5" />}
           data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.usernameInput}
           {...usernameValidation}
@@ -64,14 +67,17 @@ export function AccountIdentityFields({
           feedback={userIdFeedback}
         />
       ) : (
-        <FormField label={t("form.userId")} required={requireUserId}>
+        <FormField
+          label={t("accountDialog:form.identity.userId")}
+          required={requireUserId}
+        >
           <Input
             // Compatible account sites may expose alphanumeric user IDs. Reference: https://github.com/qixing-jk/all-api-hub/issues/964
             type="text"
             autoComplete="off"
             value={userId}
             onChange={(e) => onUserIdChange(e.target.value)}
-            placeholder={t("form.userId")}
+            placeholder={t("accountDialog:form.identity.userId")}
             leftIcon={<Hash className="h-5 w-5" aria-hidden="true" />}
             data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput}
             {...userIdValidation}

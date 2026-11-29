@@ -1,0 +1,312 @@
+{
+  "aiToolbox": {
+    "appOptions": {
+      "claude": "Claude Code",
+      "claudedesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini CLI",
+      "grok": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "Envie esta configuração de provedor diretamente para o AI Toolbox via deep link",
+    "descriptions": {
+      "apiFormat": "O AI Toolbox reconstrói o provedor para o aplicativo de destino. Escolha um protocolo apenas quando este provedor não usar o padrão do aplicativo."
+    },
+    "fields": {
+      "apiFormat": "Protocolo da API",
+      "baseUrl": "URL base da API",
+      "model": "Modelo padrão (opcional)"
+    },
+    "formatOptions": {
+      "anthropicMessages": "Anthropic Messages",
+      "automatic": "Automático (padrão do aplicativo)",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "messages": {
+      "attemptingRedirect": "Tentando redirecionar para o AI Toolbox",
+      "invalidApp": "Aplicativo de destino do AI Toolbox não suportado",
+      "invalidBaseUrl": "URL base da API inválida ou ausente",
+      "unableToOpen": "Não foi possível abrir o AI Toolbox. Certifique-se de que ele esteja instalado"
+    },
+    "placeholders": {
+      "baseUrl": "https://example.com",
+      "name": "por exemplo Relé Acme"
+    },
+    "title": "Exportar para o AI Toolbox"
+  },
+  "ccswitch": {
+    "appOptions": {
+      "agy": "Antigravity",
+      "claude": "Claude",
+      "claudeDesktop": "Claude Desktop",
+      "codex": "Codex",
+      "dsh": "DeepSeek Harness",
+      "gemini": "Gemini",
+      "grokbuild": "Grok CLI",
+      "hermes": "Hermes",
+      "kimi": "Kimi Code",
+      "mcode": "MiniMax Code",
+      "omp": "Oh My Pi",
+      "openclaw": "OpenClaw",
+      "opencode": "OpenCode",
+      "pi": "Pi"
+    },
+    "description": "Envie esta configuração de provedor diretamente para o CC Switch via deep link",
+    "fields": {
+      "endpoint": "Endpoint da API",
+      "model": "Modelo padrão"
+    },
+    "messages": {
+      "attemptingRedirect": "Tentando redirecionar para o CC Switch",
+      "invalidApp": "Aplicativo de destino do CC Switch não suportado",
+      "invalidEndpoint": "Endpoint de API inválido ou ausente",
+      "unableToOpen": "Não foi possível abrir o CC Switch. Certifique-se de que ele esteja instalado"
+    },
+    "notices": {
+      "claudeDesktop": "Requer CC Switch v4.0.26 ou posterior. Usa o formato de API Anthropic. Nomes de modelo com claude- ou sem modelo são importados como conexão direta; outros nomes, como mapeamentos de modelos pelo roteador local do CC Switch.",
+      "hermes": "CC Switch importa Hermes usando o protocolo Chat Completions. Durante a exportação, o nome do provedor é convertido em um identificador válido contendo apenas letras minúsculas, números e hifens. Para utilizar outro formato, como Anthropic Messages ou Codex Responses, ajuste-o no CC Switch após a importação.",
+      "modelRequired": "Requer CC Switch v4.0.26 ou posterior. Selecione ou digite um modelo antes de exportar. Usa o formato de API OpenAI Chat Completions.",
+      "openclaw": "O CC Switch atualmente não suporta a configuração dos formatos API do serviço OpenClaw AI por meio de importação externa. Ajuste-o no CC Switch após a importação, se necessário.",
+      "opencode": "O CC Switch atualmente não suporta a configuração dos formatos API do serviço OpenCode AI por meio de importação externa. Ajuste-o no CC Switch após a importação, se necessário."
+    },
+    "placeholders": {
+      "endpoint": "https://example.com",
+      "name": "por exemplo Relé Acme"
+    },
+    "title": "Exportar para o CC Switch"
+  },
+  "cherryStudio": {
+    "messages": {
+      "attemptingRedirect": "Tentando redirecionar para o Cherry Studio",
+      "unableToOpen": "Não foi possível abrir. Certifique-se de que o Cherry Studio esteja instalado"
+    }
+  },
+  "claudeCodeRouter": {
+    "description": "Crie ou atualize um provedor no Claude Code Router. Modelos são obrigatórios.",
+    "descriptions": {
+      "models": "Insira um modelo por linha ou separe por vírgula.",
+      "providerApiBaseUrl": "Este deve ser o endpoint /v1/chat/completions completo.",
+      "restartAfterSave": "O roteador pode exigir reinicialização para que as alterações de configuração tenham efeito."
+    },
+    "fields": {
+      "models": "Modelos",
+      "providerApiBaseUrl": "Endpoint da API do provedor",
+      "providerName": "Nome do provedor",
+      "restartAfterSave": "Reiniciar após salvar"
+    },
+    "messages": {
+      "configMissing": "Configure a URL base do Claude Code Router nas configurações primeiro",
+      "importFailed": "Falha ao importar provedor para o Claude Code Router",
+      "importSuccess": "Provedor {{name}} importado com sucesso para o Claude Code Router",
+      "modelsMissing": "Forneça pelo menos um modelo",
+      "updateSuccess": "Provedor {{name}} do Claude Code Router atualizado com sucesso"
+    },
+    "placeholders": {
+      "modelsPicker": "Digite para adicionar modelos",
+      "providerApiBaseUrl": "https://example.com/v1/chat/completions",
+      "providerName": "por exemplo Meu relé"
+    },
+    "title": "Importar para o Claude Code Router"
+  },
+  "cursorPlus": {
+    "actions": {
+      "copy": "Copiar configuração do provedor",
+      "retry": "Tentar descobrir modelos novamente"
+    },
+    "description": "Crie um provedor do Cursor++ com esta chave compatível com OpenAI e escolha os modelos incluídos.",
+    "guidance": {
+      "description": "No Cursor++, abra a configuração de provedores e adicione o objeto copiado ao array providers em ~/.ccursor/providers.json.",
+      "title": "Configuração manual"
+    },
+    "labels": {
+      "baseUrl": "URL base do provedor",
+      "baseUrlDescription": "Por padrão, usa o endpoint compatível com OpenAI desta conta. Ajuste o caminho quando o protocolo nativo selecionado usar outro.",
+      "models": "Modelos",
+      "modelsDescription": "Os modelos descobertos são selecionados por padrão. Pesquise, remova ou insira vários IDs de modelo.",
+      "protocol": "Protocolo da API",
+      "protocolDescription": "Muda como o Cursor++ chama o provedor. A descoberta de modelos continua usando o endpoint compatível com OpenAI da conta.",
+      "providerName": "Nome do provedor"
+    },
+    "messages": {
+      "copyFailed": "Não foi possível copiar a configuração do provedor: {{error}}",
+      "copySuccess": "Configuração do provedor Cursor++ copiada",
+      "invalidBaseUrl": "Insira uma URL base HTTP ou HTTPS válida."
+    },
+    "placeholders": {
+      "models": "Insira um ID de modelo",
+      "searchModels": "Pesquisar ou adicionar modelos"
+    },
+    "protocols": {
+      "anthropic": "Anthropic Messages",
+      "gemini": "Gemini",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses"
+    },
+    "status": {
+      "empty": "Nenhum modelo foi retornado",
+      "error": "Não foi possível carregar os modelos",
+      "loaded_one": "{{count}} modelo encontrado",
+      "loaded_many": "{{count}} modelos encontrados",
+      "loaded_other": "{{count}} modelos encontrados",
+      "loading": "Carregando modelos disponíveis...",
+      "manualRecovery": "Adicione um ou mais IDs de modelo abaixo ou tente a descoberta novamente."
+    },
+    "title": "Exportar para o Cursor++",
+    "warning": {
+      "description": "O JSON copiado contém a chave de API em texto simples. Mantenha-o privado.",
+      "title": "Configuração confidencial"
+    }
+  },
+  "kelivo": {
+    "actions": {
+      "copy": "Copiar código de importação móvel"
+    },
+    "baseUrlDescription": "Este endereço será incluído sem alterações no código de importação.",
+    "description": "Revise os campos do provedor e depois escaneie com o Kelivo móvel ou copie o código de importação.",
+    "desktopNotice": {
+      "description": "O Kelivo para desktop ainda não importa provedores. Use os campos acima para adicionar o provedor manualmente.",
+      "title": "O Kelivo para desktop exige configuração manual"
+    },
+    "googleBaseUrlDescription": "O Kelivo usa o endereço oficial da API do Google para provedores Google.",
+    "googleNotice": {
+      "description": "O Kelivo não aceita uma Base URL personalizada para provedores Google. Sua Base URL de outros protocolos será preservada se você voltar.",
+      "title": "O Google usa um endereço de API fixo"
+    },
+    "messages": {
+      "copied": "Código de importação do Kelivo móvel copiado. Cole-o na importação de provedores do Kelivo móvel.",
+      "copyFailed": "Não foi possível copiar o código de importação do Kelivo. Verifique a permissão da área de transferência e tente novamente.",
+      "customGoogleEndpointUnsupported": "Os códigos de importação do Kelivo não preservam endereços personalizados da API do Google.",
+      "invalidBaseUrl": "A Base URL deve ser um endereço HTTP ou HTTPS válido.",
+      "missingCredentials": "É necessário informar o nome do provedor e uma chave de API completa.",
+      "unsupportedApiType": "Este protocolo de API não pode ser exportado para o Kelivo."
+    },
+    "mobileQrCode": {
+      "description": "Abra a importação de provedores no Kelivo móvel e escaneie este código QR.",
+      "title": "Escanear com o Kelivo móvel"
+    },
+    "mobileQrCodeLabel": "Código QR para importar um provedor no Kelivo móvel",
+    "protocolDescription": "Os códigos de importação do Kelivo não podem incluir a opção OpenAI Responses. Importe como OpenAI Compatible e depois ative Responses no Kelivo, se necessário.",
+    "securityNotice": {
+      "description": "O código QR e o código de importação copiado contêm sua chave de API. Não os compartilhe em chats, issues, logs ou repositórios.",
+      "title": "A importação móvel contém sua chave de API"
+    },
+    "title": "Exportar para o Kelivo móvel"
+  },
+  "kiloCode": {
+    "actions": {
+      "copyKiloV7Provider": "Copiar configuração do provedor",
+      "copyLegacyApiConfigs": "Copiar apiConfigs legados",
+      "createDefaultToken": "Criar token padrão",
+      "downloadKiloV7Settings": "Baixar configurações do Kilo 7.x",
+      "downloadLegacySettings": "Baixar configurações legadas",
+      "removeManualModel": "Remover modelo manual",
+      "retryModels": "Tentar novamente a descoberta do modelo"
+    },
+    "description": "Gere perfis de provedores Kilo Code / Roo Code a partir de seus sites e tokens selecionados.",
+    "descriptions": {
+      "currentApiConfigName": "Usado como providerProfiles.currentApiConfigName em {{filename}}.",
+      "modelId": "Recomendado por chave API (o Kilo Code normalmente requer um ID de modelo). O padrão é o primeiro modelo da lista de modelos upstream desta chave API.",
+      "selectedSites": "Sites selecionados: {{sites}}; chaves selecionadas: {{keys}}."
+    },
+    "help": {
+      "kiloV7ApiKeyEditorNote": "Após a importação, o Kilo Code poderá mostrar o campo de chave da API do provedor como vazio. Essa é uma limitação conhecida do editor: as chaves inline importadas são armazenadas separadamente do estado de autenticação do editor e continuam disponíveis em tempo de execução.",
+      "kiloV7CatalogInstructions": "Cada chave de API selecionada se torna um provedor com um nome legível. Ele inclui todos os IDs de modelo normalizados encontrados nessa API, além dos IDs inseridos manualmente para o provedor. A inclusão não garante que todos os modelos funcionem em todos os fluxos. Escolha o modelo padrão e, ao exportar vários provedores, o provedor padrão.",
+      "kiloV7CopyInstructions": "Clique em \"Copiar configuração do provedor\" para copiar um fragmento mesclável de nível superior contendo o provedor e o modelo. Mescle ambos os campos em suas configurações JSON; o fragmento copiado não é um arquivo de importação completo.",
+      "kiloV7DownloadInstructions": "Clique em \"Baixar configurações do Kilo 7.x\" e importe o kilo-settings.json baixado de Configurações do Kilo Code → Sobre o Kilo Code → Importar. Revise as configurações importadas e salve.",
+      "legacyCopyInstructions": "Clique em \"Copiar apiConfigs herdados\" e cole o conteúdo em ProviderProfiles.apiConfigs nas configurações do Roo Code ou Kilo Code 5.x.",
+      "legacyDownloadInstructions": "Para obter um arquivo de configurações completo, clique em \"Baixar configurações herdadas\" para baixar kilo-code-settings.json e importe-o usando o recurso de importação de configurações na versão correspondente.",
+      "legacySingleModelInstructions": "As exportações legadas do Roo Code e do Kilo Code 5.x suportam um modelo por perfil. Selecione o modelo a ser usado antes de copiar ou fazer download.",
+      "perSiteDescription": "Selecione sites para carregar tokens automaticamente. O primeiro token é pré-selecionado e você pode selecionar vários tokens por site.",
+      "perSiteTitle": "Exportação por site",
+      "usageTitle": "Usar a exportação"
+    },
+    "labels": {
+      "currentApiConfigName": "Perfil atual",
+      "defaultModel": "Modelo padrão",
+      "defaultProvider": "Provedor padrão",
+      "exportTarget": "Destino de exportação",
+      "legacyModelId": "ID do modelo",
+      "modelId": "ID do modelo",
+      "providerProtocol": "Protocolo API",
+      "selectedSites": "Sites selecionados",
+      "selectedTokens": "Tokens selecionados"
+    },
+    "messages": {
+      "accountNotFound": "Conta não encontrada.",
+      "copiedExportConfig": "Configuração de exportação copiada para a área de transferência",
+      "createTokenFailed": "Falha ao criar token.",
+      "downloadedSettings": "Arquivo de configurações baixado",
+      "downloadFailed": "Falha ao baixar o arquivo de configurações",
+      "invalidProfile": "Este perfil tem uma URL base inválida ou não contém uma chave de API. Atualize o perfil antes de exportar.",
+      "loadingTokens": "Carregando lista de tokens…",
+      "loadModelsFailed": "Falha ao carregar modelos upstream para esta chave API.",
+      "loadTokensFailed": "Falha ao carregar tokens para este site.",
+      "modelIdRequiredDescription_one": "Selecione ou insira um ID de modelo para todas as chaves API selecionadas para ativar a exportação (ausente: {{count}}).",
+      "modelIdRequiredDescription_many": "Selecione ou insira um ID de modelo para todas as chaves API selecionadas para ativar a exportação (ausente: {{count}}).",
+      "modelIdRequiredDescription_other": "Selecione ou insira um ID de modelo para todas as chaves API selecionadas para ativar a exportação (ausente: {{count}}).",
+      "modelIdRequiredTitle": "ID do modelo obrigatório",
+      "modelSearchLimited": "Mostrando os primeiros {{visible}} de {{count}} modelos. Continue digitando para restringir a lista.",
+      "noModelsDescription": "Nenhum modelo upstream foi retornado para esta chave API. O Kilo Code normalmente requer um ID de modelo – insira um manualmente.",
+      "noModelsTitle": "Nenhum modelo",
+      "nothingToExportDescription": "Selecione pelo menos um token/site exportável para ativar a cópia/download.",
+      "nothingToExportTitle": "Nada para exportar",
+      "noTokensDescription": "Este site será ignorado até que um token seja criado.",
+      "noTokensTitle": "Nenhum token disponível",
+      "settingsFileTooLargeMultiple": "Este arquivo é muito grande para importação de Kilo Code. Selecione menos provedores ou copie a configuração e mescle-a manualmente.",
+      "settingsFileTooLargeSingle": "Este arquivo é muito grande para importação de Kilo Code. Copie a configuração e mescle-a manualmente.",
+      "tokenCreated": "Token criado",
+      "v7ProviderModelsRequired": "Insira um ID de modelo, tente novamente a descoberta ou desmarque este provedor."
+    },
+    "placeholders": {
+      "currentApiConfigName": "Selecionar perfil atual",
+      "modelId": "Pesquise ou insira o ID do modelo",
+      "selectSites": "Selecionar sites",
+      "selectTokens": "Selecionar tokens"
+    },
+    "protocols": {
+      "anthropicMessages": "Anthropic Messages",
+      "openAICompatible": "Compatível com OpenAI",
+      "openAIResponses": "Respostas OpenAI"
+    },
+    "targets": {
+      "kiloV7": "Kilo Code 7.x",
+      "legacy": "Roo Code / Kilo Code 5.x (legado)"
+    },
+    "title": "Exportar JSON do Kilo Code",
+    "warning": {
+      "description": "O JSON exportado contém chaves API em texto simples. Armazene-o com segurança e não o compartilhe.",
+      "title": "Chaves de API em texto simples"
+    }
+  },
+  "provider": {
+    "descriptions": {
+      "model": "Quando disponíveis, os modelos são carregados em /v1/models para seleção. Você também pode digitar um ID de modelo personalizado."
+    },
+    "fields": {
+      "app": "Aplicativo de destino",
+      "homepage": "URL da página inicial",
+      "name": "Nome do provedor",
+      "notes": "Notas (opcional)"
+    },
+    "messages": {
+      "invalidHomepage": "URL da página inicial inválida ou ausente",
+      "missingCredentials": "Informações obrigatórias de conta ou chave ausentes"
+    },
+    "modelOptions": {
+      "none": "Nenhum modelo padrão"
+    },
+    "placeholders": {
+      "homepage": "https://example.com",
+      "model": "por exemplo claude-3-opus",
+      "notes": "Adicionar notas de importação"
+    }
+  }
+}

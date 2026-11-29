@@ -29,15 +29,15 @@ export type DefaultTokenCreateContext = {
 export const KILO_CODE_PROTOCOL_OPTIONS = [
   {
     value: KILO_CODE_PROVIDER_PROTOCOLS.OpenAICompatible,
-    label: "ui:dialog.kiloCode.protocols.openAICompatible",
+    label: "exportTools:kiloCode.protocols.openAICompatible",
   },
   {
     value: KILO_CODE_PROVIDER_PROTOCOLS.OpenAIResponses,
-    label: "ui:dialog.kiloCode.protocols.openAIResponses",
+    label: "exportTools:kiloCode.protocols.openAIResponses",
   },
   {
     value: KILO_CODE_PROVIDER_PROTOCOLS.AnthropicMessages,
-    label: "ui:dialog.kiloCode.protocols.anthropicMessages",
+    label: "exportTools:kiloCode.protocols.anthropicMessages",
   },
 ] as const
 

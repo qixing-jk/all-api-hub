@@ -62,7 +62,7 @@ it("opens the real chooser from a seeded fixture, saves a choice, and retains it
   )
   await user.click(
     screen.getByRole("button", {
-      name: accountDialog.form.redetectCheckInMethods,
+      name: accountDialog.form.checkIn.method.redetect,
     }),
   )
   expect(await screen.findByRole("dialog")).toBeVisible()
@@ -80,7 +80,7 @@ it("opens the real chooser from a seeded fixture, saves a choice, and retains it
   })
   await user.click(
     screen.getByRole("button", {
-      name: accountDialog.form.redetectCheckInMethods,
+      name: accountDialog.form.checkIn.method.redetect,
     }),
   )
   await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(3))

@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "Starred",
+  "changelog": {
+    "loading": "Loading changelog…",
+    "missingSection": "The changelog for v{{version}} is taking longer to load. You can open the full changelog.",
+    "openFullChangelog": "View full changelog",
+    "starPrompt": "Star on GitHub to support continued improvements",
+    "title": "What's New",
+    "updatedTo": "Updated to v{{version}}"
+  },
   "copyrightAck": "Copyright & Acknowledgements",
   "description": "Find the extension version, changelog and project links, get help or report a problem.",
   "devMaintenance": "Development & Maintenance",

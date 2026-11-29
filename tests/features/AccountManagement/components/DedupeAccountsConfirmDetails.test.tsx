@@ -55,13 +55,11 @@ describe("DedupeAccountsConfirmDetails", () => {
     )
 
     expect(
-      screen.getByText(
-        "https://api.example.invalid · ui:dialog.dedupeAccounts.userId",
-      ),
+      screen.getByText("https://api.example.invalid · account:dedupe.userId"),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("ui:dialog.dedupeAccounts.keep:").parentElement,
-    ).toHaveTextContent("ui:dialog.dedupeAccounts.keep: detected")
+      screen.getByText("account:dedupe.keep:").parentElement,
+    ).toHaveTextContent("account:dedupe.keep: detected")
     expect(screen.queryByText(/unknown|new-api/)).not.toBeInTheDocument()
   })
 
@@ -113,13 +111,11 @@ describe("DedupeAccountsConfirmDetails", () => {
     )
 
     expect(
-      screen.getByText(/ui:dialog\.dedupeAccounts\.sameCredential/),
+      screen.getByText(/account:dedupe\.sameCredential/),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/account:dedupe\.userId/)).not.toBeInTheDocument()
     expect(
-      screen.queryByText(/ui:dialog\.dedupeAccounts\.userId/),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByText(/ui:dialog\.dedupeAccounts\.confirm\./),
+      screen.queryByText(/account:dedupe\.confirm\./),
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/upstream-openrouter/)).not.toBeInTheDocument()
   })
@@ -162,9 +158,9 @@ describe("DedupeAccountsConfirmDetails", () => {
       />,
     )
 
-    expect(
-      screen.getAllByText(/ui:dialog\.dedupeAccounts\.sameCredential/),
-    ).toHaveLength(2)
+    expect(screen.getAllByText(/account:dedupe\.sameCredential/)).toHaveLength(
+      2,
+    )
     expect(screen.queryByText(/upstream-openrouter/)).not.toBeInTheDocument()
   })
 })

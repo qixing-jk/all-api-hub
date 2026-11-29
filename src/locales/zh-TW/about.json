@@ -1,5 +1,13 @@
 {
   "alreadyStarred": "已 Star",
+  "changelog": {
+    "loading": "正在載入更新日誌…",
+    "missingSection": "更新日誌載入較慢（v{{version}}），可以開啟完整日誌查看。",
+    "openFullChangelog": "查看完整日誌",
+    "starPrompt": "點個 Star，支持持續改進",
+    "title": "更新內容",
+    "updatedTo": "已更新至 v{{version}}"
+  },
   "copyrightAck": "版權與致謝",
   "description": "查看擴充功能版本、更新紀錄與專案連結，取得協助或回報問題。",
   "devMaintenance": "開發與維護",

@@ -80,7 +80,7 @@ export function AccountCheckInPageField({
   }
   const error =
     value !== "" && !normalizeCheckInPagePath(value)
-      ? t("form.checkInPagePathInvalid")
+      ? t("accountDialog:form.checkIn.page.pathInvalid")
       : undefined
   const defaultPath =
     value === "" ? getDeploymentCheckInPagePath(siteType, siteUrl) : undefined
@@ -99,16 +99,18 @@ export function AccountCheckInPageField({
   return (
     <FormField
       wrapLabelAction
-      label={t("form.checkInPagePath")}
+      label={t("accountDialog:form.checkIn.page.path")}
       description={
         defaultPath
-          ? t("form.checkInPagePathDeploymentDefault", { path: defaultPath })
+          ? t("accountDialog:form.checkIn.page.pathDeploymentDefault", {
+              path: defaultPath,
+            })
           : undefined
       }
       labelAccessory={
         <FieldHelpPopover
-          label={t("form.checkInPagePathHelp")}
-          content={t("form.checkInPagePathDesc")}
+          label={t("accountDialog:form.checkIn.page.pathHelp")}
+          content={t("accountDialog:form.checkIn.page.pathDesc")}
         />
       }
       labelAction={
@@ -131,8 +133,8 @@ export function AccountCheckInPageField({
           >
             {t(
               discovery.running
-                ? "form.findCheckInPageCancel"
-                : "form.findCheckInPage",
+                ? "accountDialog:form.checkIn.discovery.cancel"
+                : "accountDialog:form.checkIn.discovery.label",
             )}
           </Button>
         )
@@ -153,13 +155,13 @@ export function AccountCheckInPageField({
             aria-invalid={Boolean(error)}
             onChange={(event) => setPath(event.target.value)}
             onClear={() => setPath("")}
-            placeholder={t("form.checkInPagePathPlaceholder")}
+            placeholder={t("accountDialog:form.checkIn.page.pathPlaceholder")}
             leftIcon={<Globe className="h-5 w-5" />}
             containerClassName="w-full"
           />
           {discovery.running && (
             <InlineMessage size="sm">
-              {t("form.findCheckInPageRunning")}
+              {t("accountDialog:form.checkIn.discovery.running")}
             </InlineMessage>
           )}
           {!discovery.running &&
@@ -178,19 +180,19 @@ export function AccountCheckInPageField({
                 }
               >
                 {discovery.status === NATIVE_PAGE_DISCOVERY_STATUSES.Failed
-                  ? t("form.findCheckInPageFailed")
-                  : t("form.findCheckInPageCancelled")}
+                  ? t("accountDialog:form.checkIn.discovery.failed")
+                  : t("accountDialog:form.checkIn.discovery.cancelled")}
               </InlineMessage>
             )}
           {discovery.result && (
             <div className="space-y-density-2 pt-density-1">
               <InlineMessage size="sm" icon={null}>
                 {candidates.length
-                  ? t("form.findCheckInPageReview")
-                  : t("form.findCheckInPageEmpty")}
+                  ? t("accountDialog:form.checkIn.discovery.review")
+                  : t("accountDialog:form.checkIn.discovery.empty")}
                 {!discovery.result.complete && (
                   <span className="mt-density-1 block">
-                    {t("form.findCheckInPagePartial")}
+                    {t("accountDialog:form.checkIn.discovery.partial")}
                   </span>
                 )}
               </InlineMessage>
@@ -206,7 +208,7 @@ export function AccountCheckInPageField({
           )}
           {openFailed && (
             <InlineMessage size="sm" tone="warning" role="alert">
-              {t("form.checkInPageOpenFailed")}
+              {t("accountDialog:form.checkIn.page.openFailed")}
             </InlineMessage>
           )}
         </>

@@ -139,14 +139,14 @@ describe("TempWindowFallbackReminderDialog", () => {
     expect(
       screen.getByText(
         JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.titleWithCookieInterceptor",
+          key: "shieldBypass:tempWindowFallbackReminder.titleWithCookieInterceptor",
         }),
       ),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
         JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.descriptionPermissionWithCookieInterceptor",
+          key: "shieldBypass:tempWindowFallbackReminder.descriptionPermissionWithCookieInterceptor",
           options: { accountName: "Relay" },
         }),
       ),
@@ -155,7 +155,7 @@ describe("TempWindowFallbackReminderDialog", () => {
     fireEvent.click(
       screen.getByRole("button", {
         name: JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.actions.openSettings",
+          key: "shieldBypass:tempWindowFallbackReminder.actions.openSettings",
         }),
       }),
     )
@@ -194,14 +194,14 @@ describe("TempWindowFallbackReminderDialog", () => {
     expect(
       screen.getByText(
         JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.titleTempWindowOnly",
+          key: "shieldBypass:tempWindowFallbackReminder.titleTempWindowOnly",
         }),
       ),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
         JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.descriptionDisabledTempWindowOnly",
+          key: "shieldBypass:tempWindowFallbackReminder.descriptionDisabledTempWindowOnly",
           options: { accountName: "Blocked account" },
         }),
       ),
@@ -210,7 +210,7 @@ describe("TempWindowFallbackReminderDialog", () => {
     fireEvent.click(
       screen.getByRole("button", {
         name: JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.actions.notNow",
+          key: "shieldBypass:tempWindowFallbackReminder.actions.notNow",
         }),
       }),
     )
@@ -220,7 +220,7 @@ describe("TempWindowFallbackReminderDialog", () => {
     fireEvent.click(
       screen.getByRole("button", {
         name: JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.actions.neverRemind",
+          key: "shieldBypass:tempWindowFallbackReminder.actions.neverRemind",
         }),
       }),
     )
@@ -253,7 +253,7 @@ describe("TempWindowFallbackReminderDialog", () => {
     fireEvent.click(
       screen.getByRole("button", {
         name: JSON.stringify({
-          key: "ui:dialog.tempWindowFallbackReminder.actions.openSettings",
+          key: "shieldBypass:tempWindowFallbackReminder.actions.openSettings",
         }),
       }),
     )
@@ -302,17 +302,17 @@ describe("TempWindowFallbackReminderDialog", () => {
     {
       issueCode: TEMP_WINDOW_HEALTH_STATUS_CODES.PERMISSION_REQUIRED,
       variant: protectionBypassVariants.TempWindowOnly,
-      titleKey: "ui:dialog.tempWindowFallbackReminder.titleTempWindowOnly",
+      titleKey: "shieldBypass:tempWindowFallbackReminder.titleTempWindowOnly",
       descriptionKey:
-        "ui:dialog.tempWindowFallbackReminder.descriptionPermissionTempWindowOnly",
+        "shieldBypass:tempWindowFallbackReminder.descriptionPermissionTempWindowOnly",
     },
     {
       issueCode: TEMP_WINDOW_HEALTH_STATUS_CODES.DISABLED,
       variant: protectionBypassVariants.TempWindowWithCookieInterceptor,
       titleKey:
-        "ui:dialog.tempWindowFallbackReminder.titleWithCookieInterceptor",
+        "shieldBypass:tempWindowFallbackReminder.titleWithCookieInterceptor",
       descriptionKey:
-        "ui:dialog.tempWindowFallbackReminder.descriptionDisabledWithCookieInterceptor",
+        "shieldBypass:tempWindowFallbackReminder.descriptionDisabledWithCookieInterceptor",
     },
   ])(
     "renders the expected copy for $descriptionKey",

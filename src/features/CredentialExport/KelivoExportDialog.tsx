@@ -75,9 +75,8 @@ export function KelivoExportDialog({
   analyticsContext,
 }: KelivoExportDialogProps) {
   const { t } = useTranslation([
-    "ui",
+    "exportTools",
     "common",
-    "messages",
     "apiCredentialProfiles",
     "aiApiVerification",
     "keyManagement",
@@ -186,7 +185,7 @@ export function KelivoExportDialog({
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
       })
-      toast.error(t("messages:kelivo.copyFailed"))
+      toast.error(t("exportTools:kelivo.messages.copyFailed"))
     } finally {
       action.finish()
     }
@@ -210,11 +209,11 @@ export function KelivoExportDialog({
       size="md"
       header={
         <div className="pr-8">
-          <div className="text-foreground text-base font-semibold">
-            {t("ui:dialog.kelivo.title")}
+          <div className="text-base font-semibold text-foreground">
+            {t("exportTools:kelivo.title")}
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
-            {t("ui:dialog.kelivo.description")}
+          <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:kelivo.description")}
           </p>
         </div>
       }
@@ -229,7 +228,7 @@ export function KelivoExportDialog({
             disabled={!canCopy || isCopying}
             loading={isCopying}
           >
-            {t("ui:dialog.kelivo.actions.copy")}
+            {t("exportTools:kelivo.actions.copy")}
           </Button>
         </ActionGroup>
       }
@@ -238,7 +237,7 @@ export function KelivoExportDialog({
         <FormField
           label={t("aiApiVerification:verifyDialog.meta.apiType")}
           required
-          description={t("ui:dialog.kelivo.protocolDescription")}
+          description={t("exportTools:kelivo.protocolDescription")}
         >
           <Select
             value={apiType}
@@ -303,11 +302,13 @@ export function KelivoExportDialog({
           required
           description={
             isGoogle
-              ? t("ui:dialog.kelivo.googleBaseUrlDescription")
-              : t("ui:dialog.kelivo.baseUrlDescription")
+              ? t("exportTools:kelivo.googleBaseUrlDescription")
+              : t("exportTools:kelivo.baseUrlDescription")
           }
           error={
-            hasValidBaseUrl ? undefined : t("messages:kelivo.invalidBaseUrl")
+            hasValidBaseUrl
+              ? undefined
+              : t("exportTools:kelivo.messages.invalidBaseUrl")
           }
         >
           <Input
@@ -322,33 +323,33 @@ export function KelivoExportDialog({
         {isGoogle ? (
           <Alert
             variant="default"
-            title={t("ui:dialog.kelivo.googleNotice.title")}
-            description={t("ui:dialog.kelivo.googleNotice.description")}
+            title={t("exportTools:kelivo.googleNotice.title")}
+            description={t("exportTools:kelivo.googleNotice.description")}
           />
         ) : null}
 
         {mobileImportCode ? (
           <section
             aria-labelledby={mobileQrCodeHeadingId}
-            className="border-border bg-surface-subtle dark:bg-background/30 py-density-4 rounded-lg border px-4"
+            className="rounded-lg border border-border bg-surface-subtle px-4 py-density-4 dark:bg-background/30"
           >
             <h3
               id={mobileQrCodeHeadingId}
-              className="text-foreground text-sm font-semibold"
+              className="text-sm font-semibold text-foreground"
             >
-              {t("ui:dialog.kelivo.mobileQrCode.title")}
+              {t("exportTools:kelivo.mobileQrCode.title")}
             </h3>
-            <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
-              {t("ui:dialog.kelivo.mobileQrCode.description")}
+            <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
+              {t("exportTools:kelivo.mobileQrCode.description")}
             </p>
-            <div className="bg-card mt-density-3 py-density-3 flex justify-center overflow-hidden rounded-lg px-3">
+            <div className="mt-density-3 flex justify-center overflow-hidden rounded-lg bg-card px-3 py-density-3">
               <QRCodeSVG
                 value={mobileImportCode}
                 size={196}
                 level="M"
                 marginSize={4}
                 role="img"
-                title={t("ui:dialog.kelivo.mobileQrCodeLabel")}
+                title={t("exportTools:kelivo.mobileQrCodeLabel")}
               />
             </div>
           </section>
@@ -356,14 +357,14 @@ export function KelivoExportDialog({
 
         <Alert
           variant="primary"
-          title={t("ui:dialog.kelivo.desktopNotice.title")}
-          description={t("ui:dialog.kelivo.desktopNotice.description")}
+          title={t("exportTools:kelivo.desktopNotice.title")}
+          description={t("exportTools:kelivo.desktopNotice.description")}
         />
 
         <Alert
           variant="warning"
-          title={t("ui:dialog.kelivo.securityNotice.title")}
-          description={t("ui:dialog.kelivo.securityNotice.description")}
+          title={t("exportTools:kelivo.securityNotice.title")}
+          description={t("exportTools:kelivo.securityNotice.description")}
         />
       </form>
     </Modal>

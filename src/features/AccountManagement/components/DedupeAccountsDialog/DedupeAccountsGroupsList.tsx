@@ -133,20 +133,20 @@ function DedupeAccountsGroupCard({
   return (
     <fieldset
       disabled={isWorking}
-      className="border-border bg-card py-density-4 rounded-lg border px-4"
+      className="rounded-lg border border-border bg-card px-4 py-density-4"
     >
       <legend className="sr-only">
         {group.key.origin} · {identityLabel}
       </legend>
-      <div className="gap-density-2 flex flex-wrap items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-density-2">
         <div className="min-w-0">
-          <div className="text-foreground truncate text-sm font-semibold">
+          <div className="truncate text-sm font-semibold text-foreground">
             {group.key.origin}
           </div>
-          <div className="text-muted-foreground text-xs">{identityLabel}</div>
+          <div className="text-xs text-muted-foreground">{identityLabel}</div>
         </div>
         <Badge variant="danger">
-          {t("ui:dialog.dedupeAccounts.duplicateCount", {
+          {t("account:dedupe.duplicateCount", {
             count: group.accounts.length,
           })}
         </Badge>

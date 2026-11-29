@@ -57,14 +57,14 @@ describe("CC Switch export links from the dialog", () => {
     expect(source.baseUrl).toBe("https://relay.test/proxy")
     render(<CCSwitchExportDialog isOpen onClose={onClose} source={source} />)
     await user.click(
-      await screen.findByLabelText("ui:dialog.ccswitch.fields.app"),
+      await screen.findByLabelText("exportTools:provider.fields.app"),
     )
     await user.click(
       await screen.findByRole("option", {
-        name: `ui:dialog.ccswitch.appOptions.${label}`,
+        name: `exportTools:ccswitch.appOptions.${label}`,
       }),
     )
-    const picker = screen.getByLabelText("ui:dialog.ccswitch.fields.model")
+    const picker = screen.getByLabelText("exportTools:ccswitch.fields.model")
     await waitFor(() => expect(picker).not.toBeDisabled())
     await user.click(picker)
     await user.click(

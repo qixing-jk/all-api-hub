@@ -43,13 +43,13 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
 
     // Focus the search input, move the active option, then activate it via Enter.
     const input = await screen.findByPlaceholderText(
-      "accountDialog:form.tagsSearchPlaceholder",
+      "ui:tagPicker.searchPlaceholder",
     )
     await user.click(input)
     await user.keyboard("{ArrowDown}{Enter}")
@@ -83,11 +83,11 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     const input = await screen.findByPlaceholderText(
-      "accountDialog:form.tagsSearchPlaceholder",
+      "ui:tagPicker.searchPlaceholder",
     )
     await user.type(input, "NewTag")
     await user.keyboard("{Enter}")
@@ -117,11 +117,11 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     const input = await screen.findByPlaceholderText(
-      "accountDialog:form.tagsSearchPlaceholder",
+      "ui:tagPicker.searchPlaceholder",
     )
     await user.type(input, "work")
 
@@ -158,18 +158,18 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     const input = await screen.findByPlaceholderText(
-      "accountDialog:form.tagsSearchPlaceholder",
+      "ui:tagPicker.searchPlaceholder",
     )
     await user.type(input, " work ")
     await user.keyboard("{Enter}")
 
     expect(
       screen.queryByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     ).not.toBeInTheDocument()
     expect(onCreateTag).not.toHaveBeenCalled()
@@ -202,18 +202,16 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "NewTag",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -241,16 +239,16 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     await user.type(
-      screen.getByPlaceholderText("accountDialog:form.tagsSearchPlaceholder"),
+      screen.getByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Wor",
     )
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -263,7 +261,7 @@ describe("TagPicker", () => {
     expect(onCreateTag).toHaveBeenCalledTimes(1)
 
     const renameButton = screen.getByRole("button", {
-      name: "accountDialog:form.tagsRename",
+      name: "ui:tagPicker.rename",
     })
     expect(renameButton).toBeDisabled()
     expect(renameButton).not.toHaveAttribute("aria-busy")
@@ -307,18 +305,16 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Another tag",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -345,24 +341,22 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "NewTag",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
     expect(
       screen.getByRole("button", {
-        name: "accountDialog:form.tagsRemove",
+        name: "ui:tagPicker.remove",
       }),
     ).toBeDisabled()
   })
@@ -392,12 +386,12 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
 
     const input = await screen.findByPlaceholderText(
-      "accountDialog:form.tagsSearchPlaceholder",
+      "ui:tagPicker.searchPlaceholder",
     )
     await user.type(input, "o")
 
@@ -436,12 +430,10 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
     const input = await screen.findByDisplayValue("Work")
     await user.clear(input)
     await user.type(input, "Renamed")
@@ -471,11 +463,11 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     await user.click(
-      atIndex(screen.getAllByLabelText("accountDialog:form.tagsRename"), 0),
+      atIndex(screen.getAllByLabelText("ui:tagPicker.rename"), 0),
     )
     const input = screen.getByDisplayValue("Work")
     await user.clear(input)
@@ -487,9 +479,7 @@ describe("TagPicker", () => {
     })
     expect(saveButton).toBeDisabled()
     expect(saveButton).toHaveAttribute("aria-busy", "true")
-    const otherRenameButton = screen.getByLabelText(
-      "accountDialog:form.tagsRename",
-    )
+    const otherRenameButton = screen.getByLabelText("ui:tagPicker.rename")
     expect(otherRenameButton).toBeDisabled()
     expect(otherRenameButton).not.toHaveAttribute("aria-busy")
 
@@ -540,12 +530,10 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
 
     const input = await screen.findByDisplayValue("Work")
     await user.clear(input)
@@ -579,12 +567,12 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     )
     await user.click(await screen.findByLabelText("common:actions.delete"))
     expect(
-      await screen.findByText("accountDialog:form.tagsDeleteTitle"),
+      await screen.findByText("ui:tagPicker.deleteTitle"),
     ).toBeInTheDocument()
     await user.click(
       await screen.findByRole("button", {
@@ -619,7 +607,7 @@ describe("TagPicker", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     await user.click(screen.getByLabelText("common:actions.delete"))
@@ -646,7 +634,7 @@ describe("TagPicker", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.tagsPlaceholder",
+        name: "ui:tagPicker.placeholder",
       }),
     )
     await user.click(screen.getByLabelText("common:actions.delete"))

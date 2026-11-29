@@ -1127,7 +1127,7 @@ describe("AccountDialog", () => {
     )
     await userEvent.setup().click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.autoCreateAccessToken",
+        name: "accountDialog:form.credentials.creation.label",
       }),
     )
     expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
@@ -1448,7 +1448,9 @@ describe("AccountDialog", () => {
         ),
       ).toBeVisible()
       expect(
-        screen.queryByText("accountDialog:form.vercelAccessTokenGuidance"),
+        screen.queryByText(
+          "accountDialog:form.credentials.vercel.accessToken.guidance",
+        ),
       ).not.toBeInTheDocument()
     },
   )
@@ -1472,7 +1474,9 @@ describe("AccountDialog", () => {
       />,
     )
     expect(
-      screen.getByText("accountDialog:form.requestyManageKeyGuidance"),
+      screen.getByText(
+        "accountDialog:form.credentials.requesty.managementKey.guidance",
+      ),
     ).toBeInTheDocument()
   })
 
@@ -1561,7 +1565,7 @@ describe("AccountDialog", () => {
       "accountDialog:validation.tokenFieldHint",
     )
     const actions = screen.getByRole("group", {
-      name: "accountDialog:form.accessToken",
+      name: "accountDialog:form.credentials.accessToken.label",
     })
     expect(actions.closest("form")).toBeNull()
     expect(
@@ -1600,18 +1604,22 @@ describe("AccountDialog", () => {
       ).toHaveFocus(),
     )
     expect(
-      screen.getByRole("group", { name: "accountDialog:form.accessToken" }),
+      screen.getByRole("group", {
+        name: "accountDialog:form.credentials.accessToken.label",
+      }),
     ).toBeInTheDocument()
     expect(
       screen
-        .getByRole("group", { name: "accountDialog:form.accessToken" })
+        .getByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        })
         .closest("form"),
     ).not.toBeNull()
     const authentication = screen.getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionAuth,
     )
     const fullActions = within(authentication).getByRole("group", {
-      name: "accountDialog:form.accessToken",
+      name: "accountDialog:form.credentials.accessToken.label",
     })
     const authTrigger = within(authentication).getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.authTypeTrigger,
@@ -1781,14 +1789,16 @@ describe("AccountDialog", () => {
     const rate = screen.getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.exchangeRateInput,
     )
-    const balance = screen.getByLabelText("accountDialog:form.manualBalanceUsd")
+    const balance = screen.getByLabelText(
+      "accountDialog:form.financial.manualBalance.label",
+    )
     expect(rate).toHaveAttribute("aria-invalid", "true")
     expect(rate).toHaveAccessibleDescription(
-      /accountDialog:form.validRateError/,
+      /accountDialog:form.financial.exchangeRate.invalid/,
     )
     expect(balance).toHaveAttribute("aria-invalid", "true")
     expect(balance).toHaveAccessibleDescription(
-      /accountDialog:form.manualBalanceUsdError/,
+      /accountDialog:form.financial.manualBalance.error/,
     )
     expect(mockHandlers.handleSaveAccount).not.toHaveBeenCalled()
   })
@@ -1923,7 +1933,9 @@ describe("AccountDialog", () => {
       expect(input).not.toHaveClass("border-warning-text/65")
       expect(input).not.toHaveClass("border-success-border")
       expect(
-        screen.queryByRole("group", { name: "accountDialog:form.accessToken" }),
+        screen.queryByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        }),
       ).not.toBeInTheDocument()
       expect(saveAccount()).toBeEnabled()
       const autoConfig = screen.getByTestId(
@@ -1958,7 +1970,7 @@ describe("AccountDialog", () => {
       expect(button).toBeEnabled()
       expect(message?.querySelector("button")).toBeNull()
       const acquisition = screen.queryByRole("group", {
-        name: "accountDialog:form.accessToken",
+        name: "accountDialog:form.credentials.accessToken.label",
       })
       if (status === "invalid" || status === "identity_mismatch") {
         const bar = acquisition?.closest<HTMLElement>(".col-span-full") ?? null
@@ -2046,7 +2058,9 @@ describe("AccountDialog", () => {
       expect(accessTokenField()).toHaveFocus()
       expect(screen.queryByText(warning)).not.toBeInTheDocument()
       expect(
-        screen.queryByRole("group", { name: "accountDialog:form.accessToken" }),
+        screen.queryByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        }),
       ).not.toBeInTheDocument()
       expect(
         screen.getByText("accountDialog:tokenCreation.complete"),
@@ -2179,7 +2193,7 @@ describe("AccountDialog", () => {
       />,
     )
     const path = await screen.findByLabelText(
-      "accountDialog:form.checkInPagePath",
+      "accountDialog:form.checkIn.page.path",
     )
     await user.type(path, "https://other.example/welfare")
     expect(path).toBeInvalid()
@@ -2326,7 +2340,7 @@ describe("AccountDialog", () => {
       expect(input).toBeVisible()
 
       const acquisitionActions = screen.getByRole("group", {
-        name: "accountDialog:form.accessToken",
+        name: "accountDialog:form.credentials.accessToken.label",
       })
       expect(
         within(acquisitionActions).getByRole("button", {

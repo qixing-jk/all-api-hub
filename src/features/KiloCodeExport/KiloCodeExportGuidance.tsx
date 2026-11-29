@@ -14,44 +14,44 @@ interface KiloCodeExportGuidanceProps {
 export function KiloCodeExportGuidance({
   target,
 }: KiloCodeExportGuidanceProps) {
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("exportTools")
   const instructions =
     target === KILO_CODE_EXPORT_TARGETS.KiloV7
       ? [
           {
             id: "catalog",
-            text: t("dialog.kiloCode.help.kiloV7CatalogInstructions"),
+            text: t("exportTools:kiloCode.help.kiloV7CatalogInstructions"),
           },
           {
             id: "download",
-            text: t("dialog.kiloCode.help.kiloV7DownloadInstructions"),
+            text: t("exportTools:kiloCode.help.kiloV7DownloadInstructions"),
           },
           {
             id: "copy",
-            text: t("dialog.kiloCode.help.kiloV7CopyInstructions"),
+            text: t("exportTools:kiloCode.help.kiloV7CopyInstructions"),
           },
           {
             id: "api-key-editor",
-            text: t("dialog.kiloCode.help.kiloV7ApiKeyEditorNote"),
+            text: t("exportTools:kiloCode.help.kiloV7ApiKeyEditorNote"),
           },
         ]
       : [
           {
             id: "single-model",
-            text: t("dialog.kiloCode.help.legacySingleModelInstructions"),
+            text: t("exportTools:kiloCode.help.legacySingleModelInstructions"),
           },
           {
             id: "download",
-            text: t("dialog.kiloCode.help.legacyDownloadInstructions"),
+            text: t("exportTools:kiloCode.help.legacyDownloadInstructions"),
           },
           {
             id: "copy",
-            text: t("dialog.kiloCode.help.legacyCopyInstructions"),
+            text: t("exportTools:kiloCode.help.legacyCopyInstructions"),
           },
         ]
 
   return (
-    <Alert variant="primary" title={t("dialog.kiloCode.help.usageTitle")}>
+    <Alert variant="primary" title={t("exportTools:kiloCode.help.usageTitle")}>
       <div className="space-y-density-2 text-sm">
         {instructions.map(({ id, text }) => (
           <p key={id}>{text}</p>

@@ -54,9 +54,9 @@ export function useAccountFormFeedback(
     if (kind === ACCOUNT_FORM_ISSUE_KINDS.MISSING)
       return t("validation.requiredField")
     if (field === ACCOUNT_FORM_FIELDS.EXCHANGE_RATE)
-      return t("form.validRateError")
+      return t("accountDialog:form.financial.exchangeRate.invalid")
     if (field === ACCOUNT_FORM_FIELDS.MANUAL_BALANCE_USD)
-      return t("form.manualBalanceUsdError")
+      return t("accountDialog:form.financial.manualBalance.error")
     return t("validation.invalidField")
   }
   const fieldStatus = (field: AccountFormIssue["field"]) => {

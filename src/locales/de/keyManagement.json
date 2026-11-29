@@ -181,6 +181,31 @@
     "helpLabel": "Hinweise zur Mehrfachauswahl",
     "unavailableReason": "Dieser Schlüssel unterstützt keine Batch-Aktionen."
   },
+  "copyKeyDialog": {
+    "copied": "Kopiert",
+    "copy": "Kopieren",
+    "copyFailedManual": "Kopieren fehlgeschlagen, bitte manuell kopieren",
+    "createCustomKey": "Benutzerdefinierten Schlüssel erstellen",
+    "createFailed": "Schlüssel konnte nicht erstellt werden: {{error}}",
+    "createKey": "Standardschlüssel erstellen",
+    "createNotSupported": "Dieses Konto unterstützt das Erstellen von Schlüsseln über diesen Dialog nicht.",
+    "createSuccess": "Schlüssel erstellt",
+    "creatingKey": "Standardschlüssel wird erstellt...",
+    "defaultGroup": "Standardgruppe",
+    "disabled": "Deaktiviert",
+    "enabled": "Aktiviert",
+    "getFailed": "Schlüssel konnten nicht abgerufen werden",
+    "keyCopied": "Schlüssel in Zwischenablage kopiert",
+    "loadFailed": "Schlüsselliste konnte nicht geladen werden: {{error}}",
+    "loading": "Schlüsselliste wird geladen...",
+    "managementConfigurationRequired": "Zum Laden und Verwalten der Schlüsselliste der Website ist ein Verwaltungstoken erforderlich. Gespeicherte API-Schlüssel können weiterhin unabhängig davon verwendet werden.",
+    "noKeyFoundAfterCreate": "Nach der Erstellung wurde kein Schlüssel gefunden. Bitte versuchen Sie es erneut.",
+    "noKeys": "Noch keine Schlüsseldaten",
+    "noKeysDescription": "Erstellen Sie schnell einen Standardschlüssel oder einen benutzerdefinierten Schlüssel mit erweiterten Einstellungen.",
+    "title": "Schlüsselliste",
+    "totalKeys_one": "Gesamt {{count}} Schlüssel",
+    "totalKeys_other": "Insgesamt {{count}} Schlüssel"
+  },
   "createdKey": {
     "subtitle": "{{name}} wurde erstellt. Sie können ihn jetzt kopieren oder später erneut anzeigen.",
     "title": "Schlüssel erstellt"

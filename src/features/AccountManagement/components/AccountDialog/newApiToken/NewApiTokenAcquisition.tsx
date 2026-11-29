@@ -56,7 +56,7 @@ export function NewApiTokenAcquisition({
   }
   const acquisitionActions = (
     <ActionGroup
-      aria-label={t("form.accessToken")}
+      aria-label={t("accountDialog:form.credentials.accessToken.label")}
       className={
         compact
           ? "max-sm:w-full max-sm:flex-col-reverse max-sm:items-stretch"

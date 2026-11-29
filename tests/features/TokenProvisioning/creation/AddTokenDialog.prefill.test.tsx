@@ -124,7 +124,7 @@ describe("native AddTokenDialog", () => {
       />,
     )
     expect(
-      await screen.findByText("ui:dialog.copyKey.createNotSupported"),
+      await screen.findByText("keyManagement:copyKeyDialog.createNotSupported"),
     ).toBeVisible()
   })
 

@@ -24,14 +24,6 @@
     "managementKeyRequired": "AI/ML API には管理キーが必要です。「Management keys」で作成し、ここに貼り付けてください。",
     "networkFallback": "AI/ML API に接続できませんでした。ネットワークを確認して再試行してください。"
   },
-  "aiToolbox": {
-    "attemptingRedirect": "AI Toolbox へリダイレクトを試行中",
-    "invalidApp": "未対応の AI Toolbox 対象アプリです",
-    "invalidBaseUrl": "API ベース URL が無効、または不足しています",
-    "invalidHomepage": "ホームページ URL が無効、または不足しています",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "AI Toolbox を開けません。インストールされているか確認してください"
-  },
   "autodetect": {
     "currentTabNeedsReload": "拡張機能がこのページの検出スクリプトに接続できません。ページを再読み込みして自動検出を再試行してください。改善しない場合は、このサイトへのアクセスが拡張機能に許可されているか確認してください。",
     "failed": "自動検出に失敗しました: {{error}}",
@@ -57,29 +49,9 @@
     "windowCreationUnavailable": "この処理ではブラウザーが一時ウィンドウを開ける必要がありますが、ウィンドウ作成を利用できません。拡張機能によるウィンドウ作成を許可するか、対応しているブラウザーで再試行してください。",
     "windowNotFound": "ウィンドウまたはタブが見つかりません"
   },
-  "ccswitch": {
-    "attemptingRedirect": "CC Switch へリダイレクトを試行中",
-    "invalidApp": "未対応の CC Switch 対象アプリです",
-    "invalidEndpoint": "API エンドポイントが無効、または不足しています",
-    "invalidHomepage": "ホームページ URL が無効、または不足しています",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "CC Switch を開けません。インストールされているか確認してください"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Cherry Studio へリダイレクトを試行中",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "開けません。Cherry Studio がインストールされているか確認してください"
-  },
   "claudecodehub": {
     "configMissing": "先に設定で Claude Code Hub のアドレスと管理者トークンを設定してください",
     "noChannelsToSync": "同期できるプロバイダーがありません"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "先に設定で Claude Code Router の Base URL を設定してください",
-    "importFailed": "Claude Code Router へのプロバイダーインポートに失敗しました",
-    "importSuccess": "プロバイダー {{name}} を Claude Code Router に正常にインポートしました",
-    "modelsMissing": "少なくとも 1 つのモデルを指定してください",
-    "updateSuccess": "Claude Code Router のプロバイダー {{name}} を正常に更新しました"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI がリクエストを拒否しました。管理キーの誤入力が多すぎないか、またはサーバー側でアクセス制限されていないか確認してください。",
@@ -140,14 +112,6 @@
   "grsai": {
     "openApiTokenRejected": "これは Grsai のユーザー情報ページに表示される Token です。プラットフォームのオープン API 用であり、コンソールは受け付けません。「自動検出」でログイン済みのコンソールセッションを読み取るか、コンソールのセッショントークンを貼り付けてください。",
     "sessionExpired": "保存された Grsai コンソールセッションの有効期限が切れています（セッションは約 30 日）。Grsai コンソールに再ログインしてから、「自動検出」でアカウントを追加し直してください。"
-  },
-  "kelivo": {
-    "copied": "Kelivo モバイル版のインポートコードをコピーしました。モバイル版のプロバイダーインポートに貼り付けてください。",
-    "copyFailed": "Kelivo インポートコードをコピーできません。クリップボードの権限を確認して再試行してください。",
-    "customGoogleEndpointUnsupported": "Kelivo インポートコードではカスタム Google API アドレスを保持できません。",
-    "invalidBaseUrl": "Base URL には有効な HTTP または HTTPS アドレスを指定してください。",
-    "missingCredentials": "プロバイダー名と完全な API キーが必要です。",
-    "unsupportedApiType": "この API プロトコルは Kelivo にエクスポートできません。"
   },
   "magpie": {
     "configMissing": "設定で Magpie Web URL と Web 管理キーを設定してください。"

@@ -75,7 +75,7 @@ export function AccountSiteSection({
       {siteInfoInput && (
         <div className="col-span-full space-y-density-2">{siteInfoInput}</div>
       )}
-      <FormField label={t("form.siteName")} required>
+      <FormField label={t("accountDialog:form.identity.siteName")} required>
         <Input
           type="text"
           value={siteName}
@@ -89,15 +89,15 @@ export function AccountSiteSection({
         {feedback}
       </FormField>
 
-      <FormField label={t("form.siteType")}>
+      <FormField label={t("accountDialog:form.identity.siteType")}>
         <Select
           value={siteType ?? SITE_TYPES.UNKNOWN}
           onValueChange={onSiteTypeChange}
         >
           <SelectTrigger
             className="w-full"
-            aria-label={t("form.siteType")}
-            title={t("form.siteType")}
+            aria-label={t("accountDialog:form.identity.siteType")}
+            title={t("accountDialog:form.identity.siteType")}
             data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger}
             data-site-type={siteType ?? SITE_TYPES.UNKNOWN}
           >
@@ -106,7 +106,9 @@ export function AccountSiteSection({
                 className="h-5 w-5 text-muted-foreground"
                 aria-hidden="true"
               />
-              <SelectValue placeholder={t("form.siteType")} />
+              <SelectValue
+                placeholder={t("accountDialog:form.identity.siteType")}
+              />
             </div>
           </SelectTrigger>
           <SelectContent>

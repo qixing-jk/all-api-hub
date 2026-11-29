@@ -26,14 +26,6 @@
     "managementKeyRequired": "AI/ML API benötigt einen Verwaltungsschlüssel. Erstellen Sie ihn unter \"Management keys\" und fügen Sie ihn hier ein.",
     "networkFallback": "AI/ML API ist nicht erreichbar. Prüfen Sie das Netzwerk und versuchen Sie es erneut."
   },
-  "aiToolbox": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zu AI Toolbox",
-    "invalidApp": "Nicht unterstützte AI-Toolbox-Ziel-App",
-    "invalidBaseUrl": "Ungültige oder fehlende API-Basis-URL",
-    "invalidHomepage": "Ungültige oder fehlende Homepage-URL",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "AI Toolbox kann nicht geöffnet werden. Bitte stellen Sie sicher, dass es installiert ist"
-  },
   "autodetect": {
     "currentTabNeedsReload": "Die Erweiterung kann das Erkennungsskript dieser Seite nicht erreichen. Laden Sie die Seite neu und versuchen Sie die automatische Erkennung erneut. Prüfen Sie bei weiteren Fehlern, ob die Erweiterung auf diese Website zugreifen darf.",
     "failed": "Automatische Erkennung fehlgeschlagen: {{error}}",
@@ -59,29 +51,9 @@
     "windowCreationUnavailable": "Für diesen Ablauf muss der Browser ein temporäres Fenster öffnen, die Fenstererstellung ist jedoch nicht möglich. Erlauben Sie von der Erweiterung erstellte Fenster oder versuchen Sie es erneut in einem Browser, der sie unterstützt.",
     "windowNotFound": "Fenster oder Tab nicht gefunden"
   },
-  "ccswitch": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zum CC-Switch",
-    "invalidApp": "Nicht unterstützte CC Switch-Ziel-App",
-    "invalidEndpoint": "Ungültiger oder fehlender API-Endpunkt",
-    "invalidHomepage": "Ungültige oder fehlende Homepage-URL",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "CC Switch kann nicht geöffnet werden. Bitte stellen Sie sicher, dass er installiert ist"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zu Cherry Studio",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "Öffnen nicht möglich, bitte stellen Sie sicher, dass Cherry Studio installiert ist"
-  },
   "claudecodehub": {
     "configMissing": "Bitte konfigurieren Sie zuerst die Claude Code Hub-Adresse und den Admin-Token in den Grundeinstellungen",
     "noChannelsToSync": "Keine Anbieter zum Synchronisieren"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Basis-URL des Code-Routers Claude in den Einstellungen",
-    "importFailed": "Fehler beim Importieren des Anbieters in den Claude Code Router",
-    "importSuccess": "Anbieter {{name}} erfolgreich in Claude Code Router importiert",
-    "modelsMissing": "Bitte geben Sie mindestens ein Modell an",
-    "updateSuccess": "Claude-Code-Router-Anbieter {{name}} erfolgreich aktualisiert"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI hat die Anfrage abgelehnt. Überprüfen Sie, ob der Verwaltungsschlüssel zu oft falsch eingegeben wurde oder ob der Zugriff auf den Server eingeschränkt ist.",
@@ -142,14 +114,6 @@
   "grsai": {
     "openApiTokenRejected": "Dies ist das Token von der Grsai-Benutzerinfoseite. Es ist für die offenen APIs der Plattform gedacht, und die Konsole akzeptiert es nicht. Verwende die automatische Erkennung, um die angemeldete Konsolensitzung zu lesen, oder füge stattdessen das Sitzungstoken der Konsole ein.",
     "sessionExpired": "Die gespeicherte Grsai-Konsolensitzung ist abgelaufen (eine Sitzung dauert etwa 30 Tage). Melde dich erneut in der Grsai-Konsole an und füge das Konto dann über die automatische Erkennung hinzu."
-  },
-  "kelivo": {
-    "copied": "Importcode für Kelivo Mobile kopiert. Füge ihn beim Anbieterimport in Kelivo Mobile ein.",
-    "copyFailed": "Der Kelivo-Importcode konnte nicht kopiert werden. Prüfe die Zwischenablageberechtigung und versuche es erneut.",
-    "customGoogleEndpointUnsupported": "Kelivo-Importcodes können benutzerdefinierte Google-API-Adressen nicht übernehmen.",
-    "invalidBaseUrl": "Die Base URL muss eine gültige HTTP- oder HTTPS-Adresse sein.",
-    "missingCredentials": "Ein Anbietername und ein vollständiger API-Schlüssel sind erforderlich.",
-    "unsupportedApiType": "Dieses API-Protokoll kann nicht nach Kelivo exportiert werden."
   },
   "magpie": {
     "configMissing": "Konfigurieren Sie zuerst die Magpie-Web-Adresse und den Web-Verwaltungsschlüssel."

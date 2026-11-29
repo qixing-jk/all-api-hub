@@ -37,7 +37,7 @@ function generateCherryStudioURL(data: CherryStudioExportData): string {
  */
 export function OpenInCherryStudio(credential: CredentialExportData) {
   if (!credential) {
-    toast.error(t("messages:cherryStudio.missingCredentials"))
+    toast.error(t("exportTools:provider.messages.missingCredentials"))
     return
   }
 
@@ -52,9 +52,9 @@ export function OpenInCherryStudio(credential: CredentialExportData) {
 
   const newWindow = window.open(url, "_blank")
   if (newWindow) {
-    toast.success(t("messages:cherryStudio.attemptingRedirect"))
+    toast.success(t("exportTools:cherryStudio.messages.attemptingRedirect"))
   } else {
     logger.warn("Failed to open Cherry Studio URL")
-    toast.error(t("messages:cherryStudio.unableToOpen"))
+    toast.error(t("exportTools:cherryStudio.messages.unableToOpen"))
   }
 }

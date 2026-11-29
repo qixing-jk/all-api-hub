@@ -107,7 +107,7 @@ export function AccountAccessTokenField({
   const accessTokenLabel =
     siteType === SITE_TYPES.NOVITA
       ? t("novitaCredentials.apiKey")
-      : t(labelKey ?? "form.accessToken")
+      : t(labelKey ?? "accountDialog:form.credentials.accessToken.label")
   const accessTokenFieldHintId = useId()
   const accessTokenInputId = useId()
   const accessTokenFeedbackId = useId()
@@ -174,11 +174,11 @@ export function AccountAccessTokenField({
           show:
             siteType === SITE_TYPES.NOVITA
               ? t("novitaCredentials.showApiKey")
-              : t("form.showAccessToken"),
+              : t("accountDialog:form.credentials.accessToken.show"),
           hide:
             siteType === SITE_TYPES.NOVITA
               ? t("novitaCredentials.hideApiKey")
-              : t("form.hideAccessToken"),
+              : t("accountDialog:form.credentials.accessToken.hide"),
         }}
         value={value}
         variant={

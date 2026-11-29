@@ -375,7 +375,7 @@ export default function ManagedSiteModelSyncSettings() {
             >
               {isSavingGlobalChannelModelFilters
                 ? t("common:status.saving")
-                : t("managedSiteChannels:filters.actions.save")}
+                : t("managedSiteChannels:modelRules.actions.save")}
             </Button>
           </ActionGroup>
         }
