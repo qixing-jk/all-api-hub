@@ -267,8 +267,15 @@ export async function createLoginProviderClaimGuard(input: {
   if (!resolveLoginIdentityScope(input.siteUrl ?? "")) return undefined
   const evidence = await loginProviderEvidence.readAll()
   return (config, candidate) => {
+    const candidateKey = claimKey(candidate)
     const conflict = findLoginProviderConflict({
-      accounts: config.accounts,
+      // Re-rank an existing claimant using the identity that will be saved.
+      // A newly claimed scope must still defer to its existing owner.
+      accounts: config.accounts.map((account) =>
+        account.id === candidate.id && claimKey(account) === candidateKey
+          ? candidate
+          : account,
+      ),
       evidence,
       accountId: candidate.id,
       siteUrl: candidate.site_url,

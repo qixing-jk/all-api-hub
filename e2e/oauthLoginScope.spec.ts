@@ -31,11 +31,11 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
   extensionId,
   extensionDir,
 }) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
   installExtensionPageGuards(page)
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     preferencesVersion: DEFAULT_PREFERENCES.preferencesVersion,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
+  createLoginProviderClaimGuard,
   findLoginProviderConflict,
   getLoginProviderClaim,
   getLoginProviderClaimedByAnother,
@@ -53,6 +54,42 @@ function agentRouterAccount(
 }
 
 describe("AgentRouter login provider claims", () => {
+  it.each([
+    undefined,
+    "not a URL",
+    "ftp://agentrouter.org",
+    "https://user@agentrouter.org",
+    "https://:password@agentrouter.org",
+  ])(
+    "does not establish automatic login claims for an invalid deployment: %s",
+    async (siteUrl) => {
+      await expect(
+        createLoginProviderClaimGuard({ siteUrl }),
+      ).resolves.toBeUndefined()
+      expect(
+        findLoginProviderConflict({
+          accounts: [agentRouterAccount("owner")],
+          siteUrl,
+          checkIn: buildCheckInConfig({
+            automaticExecutionEnabled: true,
+            loginCheckIn: { provider: "github" },
+          }),
+        }),
+      ).toBeNull()
+    },
+  )
+
+  it("does not block a manual-only account when another account owns the method", () => {
+    const owner = agentRouterAccount("a")
+    const manual = agentRouterAccount("b", { automaticExecutionEnabled: false })
+    expect(
+      getLoginProviderClaimedByAnother(
+        manual,
+        resolveLoginProviderOwners([owner, manual]),
+      ),
+    ).toBeNull()
+  })
+
   it("does not reserve Linux DO on another origin in the account editor", () => {
     const owner = agentRouterAccount("owner", { provider: "linuxdo" })
     const target = {

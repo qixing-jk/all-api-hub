@@ -110,6 +110,22 @@ describe("login provider evidence store", () => {
     await expect(loginProviderEvidence.readAll()).resolves.toEqual({})
   })
 
+  it.each([undefined, 17, "", "   "])(
+    "ignores evidence without a usable target identity: %s",
+    async (identity) => {
+      storageState.value = {
+        a: {
+          provider: "github",
+          scope: "https://agentrouter.org",
+          identity,
+          outcome: "success",
+          at: 10,
+        },
+      }
+      await expect(loginProviderEvidence.readAll()).resolves.toEqual({})
+    },
+  )
+
   it("reports no evidence instead of rejecting when storage fails", async () => {
     storageState.value = {
       a: {
