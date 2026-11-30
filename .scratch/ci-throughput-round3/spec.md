@@ -535,3 +535,107 @@ Both candidate runs completed the package, nightly release, Safari upload, usage
 Across the two candidate runs, whole-run elapsed time was 174s and 186s versus 243s for the baseline. Executed job work was 161s and 175s versus 232s. The comparison still contains runner scheduling and cache variation. Safari queue-from-run was 140s and 150s for candidate versus 178s for baseline, and package-extension time was 87s and 102s versus 103s. These observations support a checkout and fetch-work reduction, while the exact wall-time saving should be treated as a range rather than attributed entirely to the YAML change.
 
 The candidate is retained and pushed on `perf/ci-throughput-round3`. The temporary baseline tag `ci-nightly-baseline-20261130` was deleted after both comparisons.
+
+## Unit report-output audit
+
+The unit workflow audit retained the existing six-shard, frozen-profile, blob-completeness, coverage/JUnit and Codecov contract. Five successful hosted Test runs showed the profile job at 4-9s, merge at 81-106s and six shard work dominated by test execution. A same-shard local replay with the real profile and blob reporter rejected the only report candidate: `default` reporter took 297.30s with a 277,146-byte log, while `dot` took 601.56s with a 208,654-byte log. File identities, test states, coverage entries and official merge outputs matched, but the smaller log doubled replay time and both runs retained the same four host-only Python failures. No workflow change is retained.
+
+Evidence and raw replay outputs remain in the unit audit worktree artifact directory. The remote runs used for this audit are earlier successful heads, so no new hosted Test run is claimed for this negative result.
+
+## Browser compatibility matrix scheduling candidate
+
+The browser compatibility matrix candidate is commit `68a5193da7`. It reduces
+the eight-version Chrome matrix from three shards and 24 test jobs to two shards
+and 16 test jobs. The duration-balanced planner and the workflow both use the
+same frozen profile. The candidate keeps the 1,051 Chromium cases across 209
+spec files exactly once. Shard 1 contains 105 specs and shard 2 contains 104,
+with no duplicate or missing spec. The candidate logs agree with the planner,
+and the complete list contains 1,052 total collected tests including the build
+setup entry.
+
+Baseline run
+`46318263160` at `539f3ab7dd` used three shards. It completed with five failed
+test jobs, 24 compatibility jobs, 37,794 seconds of executed job work and about
+3,227 seconds of workflow elapsed time. Four compatibility jobs waited behind
+the 20-job concurrency cap. The longest compatibility job took about 1,940
+seconds.
+
+Candidate run
+`46323378967` at `68a5193da7` used two shards. It completed with six failed
+test jobs, 16 compatibility jobs, 36,585 seconds of executed job work and about
+2,846 seconds of workflow elapsed time. No comparable four-job cap queue was
+observed. The longest compatibility job took about 2,808 seconds.
+
+The observed workflow elapsed time fell about 11.8 percent and executed job
+work fell about 3.2 percent. The change also removes eight jobs and avoids the
+long queue tail. A two-shard job carries more work, so the candidate timeouts
+were raised to 50 minutes globally, 55 minutes per step and 65 minutes per job.
+The hosted result supports a scheduling and runner-work improvement at this
+scope, with runner and cache variation retained in the comparison.
+
+Failure identities overlap for the recurring `midcodeAccountIntegration.spec.ts:296`
+timeout and `refableOnboarding.spec.ts:26` refresh-count assertion. Baseline
+also reported the flaky `autoCheckinNativePageFallback.spec.ts:962` case.
+Candidate reported that case as passing, and added one double-failing
+`relayForAccountParity.spec.ts:20` assertion on Chrome 120 where the row height
+was 96 instead of 80. The new assertion failure keeps the candidate's
+stability conclusion inconclusive pending the same-configuration repeat run
+`46328916203`. The original logs and the identity audit remain in
+`browser-baseline-failed.log`, `browser-candidate-failed.log` and
+`browser-failure-audit.txt`.
+
+The same-configuration repeat `46328916203` completed at the same candidate
+head with six failed test jobs. Its failures were the recurring Midcode timeout
+on Chrome 114, 116, 120 and 122 and the recurring Refable refresh-count
+assertion on Chrome 114 and 116. The candidate-only RelayFor failure did not
+recur, and the baseline-only auto-check-in failure also did not recur. This
+classifies the RelayFor difference as an observed flaky distribution change,
+while the repeated failures remain pre-existing reliability noise.
+
+The repeat used 16 compatibility jobs, about 2,925 seconds of workflow elapsed
+time and 39,013 seconds of executed job work. The first candidate used about
+2,846 and 36,585 seconds. Both candidate attempts avoided the baseline's
+four-job concurrency queue. The repeat's higher runner work shows that the
+wall-time gain is primarily a scheduling and queue-tail observation, not a
+stable reduction in per-case execution. The two-shard configuration is retained
+for its observed hosted wall-time improvement, with the recurring test failures
+and runner-work variance kept explicit.
+
+Repeat failure logs and job timings remain in `browser-repeat-failed.log` and
+`browser-repeat-jobs.json`.
+
+## Build-and-publish target checkout candidate
+
+The build-and-publish candidate is commit `5b0d8ca765`, which changes the three
+target source checkouts from full history to `fetch-depth: 1`. The root checkout
+remains full depth because it resolves the release tag and source ref. Package,
+browser publish and Safari preparation only consume the target tree and its
+`HEAD` revision after ref resolution.
+
+The matched hosted runs used `ref=v4.12.0`, `dry_run=true` and disabled store
+submission inputs. Baseline tag `ci-build-baseline-20261130` ran as
+`46335182036` at `68a5193da7`. Candidate run `46336361241` ran at
+`5b0d8ca765`. Both completed the package, Safari, browser, release-artifact and
+dry-run paths successfully.
+
+| Hosted measurement | Baseline | Candidate |
+| --- | ---: | ---: |
+| Workflow elapsed | 361s | 211s |
+| Executed job work | 322s | 255s |
+| Build job | 198s | 159s |
+| Browser publish job | 56s | 45s |
+| Safari release job | 60s | 43s |
+| Build target checkout | 17s | 5s |
+| Browser target checkout | 18s | 5s |
+| Safari target checkout | 29s | 6s |
+
+The candidate reduced the observed workflow span by 150 seconds and executed
+job work by 67 seconds. Target checkout time fell by 48 seconds across the
+three consumers. The run includes hosted runner and cache variation, so the
+exact whole-workflow difference is an observed range. The target tree and
+artifact consumers passed their existing local and hosted validation, and the
+candidate is retained.
+
+Raw job timing records remain in `build-baseline-jobs.json` and
+`build-candidate-jobs.json`. The temporary baseline tag is retained until the
+round's evidence is finalized, then should be deleted.
