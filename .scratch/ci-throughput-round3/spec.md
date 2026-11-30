@@ -639,3 +639,24 @@ candidate is retained.
 Raw job timing records remain in `build-baseline-jobs.json` and
 `build-candidate-jobs.json`. The temporary baseline tag was deleted after the
 matched pair completed.
+
+## Additional scheduled workflow audits
+
+The scheduled E2E smoke workflow has eight duration-balanced default shards.
+The latest clean run `46316003386` completed in about 673 seconds with shard
+durations from 439 to 627 seconds. A separate run spent 2,076 seconds waiting
+to publish the duration profile because the hosted runner cap was saturated.
+Moving that publication into the test jobs would change artifact aggregation
+and failure semantics, so no workflow change was retained.
+
+The real-site workflow has independent provider jobs with separate credentials
+and cleanup boundaries. Run `46334371382` completed in about 784 seconds while
+matrix jobs waited 221 to 579 seconds. A less-contended run completed in about
+360 seconds with 26 to 106 seconds of queue time. Combining provider jobs would
+serialize independent work and increase setup and failure-isolation complexity.
+Quality remains a single shared-setup job with incremental compile and lint
+caches. Splitting it would repeat 24 to 29 seconds of setup and increase runner
+work. These audits produced no low-risk candidate worth a hosted matched pair.
+
+The raw scheduled and real-site timing records remain in the local scratch
+reports under `.scratch/ci-throughput-round3/`.
