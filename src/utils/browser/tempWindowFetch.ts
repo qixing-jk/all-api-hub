@@ -44,7 +44,6 @@ import {
   type TempWindowTurnstileFetch,
   type TempWindowTurnstileFetchParams,
 } from "~/types/tempWindowFetch"
-import { isExtensionBackground } from "~/utils/browser/index"
 import { isProtectionBypassFirefoxEnv } from "~/utils/browser/protectionBypass"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import {
@@ -98,6 +97,28 @@ function snapshotTempWindowFetchResponse(value: unknown): TempWindowFetch {
   }
 }
 
+interface BackgroundProtectionBypassExecutor {
+  execute<TTask extends TempContextTask>(
+    request: ProtectionBypassExecuteRequest<TTask>,
+    localHooks?: TempContextTaskLocalHooks,
+  ): Promise<TempContextTaskResult<TTask>>
+}
+
+let backgroundProtectionBypassExecutor:
+  BackgroundProtectionBypassExecutor | undefined
+
+/** Installs the local coordinator before the background begins handling events. */
+export function registerBackgroundProtectionBypassExecutor(
+  executor: BackgroundProtectionBypassExecutor,
+): () => void {
+  backgroundProtectionBypassExecutor = executor
+  return () => {
+    if (backgroundProtectionBypassExecutor === executor) {
+      backgroundProtectionBypassExecutor = undefined
+    }
+  }
+}
+
 /** Sends one canonical protected-task envelope through the active context. */
 export async function executeProtectionBypassTask<
   TTask extends TempContextTask,
@@ -105,18 +126,12 @@ export async function executeProtectionBypassTask<
   request: ProtectionBypassExecuteRequest<TTask>,
   localHooks?: TempContextTaskLocalHooks,
 ): Promise<TempContextTaskResult<TTask>> {
-  // WXT replaces ENTRYPOINT per bundle, so pages never inline the background
-  // coordinator through this dynamic import. Unbundled callers retain detection.
-  if (
-    (!import.meta.env.ENTRYPOINT ||
-      import.meta.env.ENTRYPOINT === "background") &&
-    isExtensionBackground()
-  ) {
-    const { protectionBypassCoordinator } =
-      await import("~/entrypoints/background/protectionBypassCoordinator")
+  // Shared Firefox chunks can carry another entrypoint's build-time value.
+  const executor = backgroundProtectionBypassExecutor
+  if (executor) {
     return localHooks
-      ? await protectionBypassCoordinator.execute(request, localHooks)
-      : await protectionBypassCoordinator.execute(request)
+      ? await executor.execute(request, localHooks)
+      : await executor.execute(request)
   }
   if (localHooks?.beforeNativePageAction)
     throw new Error("Native mutation guards require background execution")

@@ -11,6 +11,7 @@ import {
 } from "~/services/protectionBypass/contracts"
 import * as tempWindowFetchClient from "~/utils/browser/tempWindowFetch"
 import {
+  registerBackgroundProtectionBypassExecutor,
   tempWindowFetch,
   tempWindowGetRenderedTitle,
   tempWindowTriggerCheckinPageAction,
@@ -42,29 +43,17 @@ function expectNoTaskLevelExecutionDuplicate(): void {
   expect(envelope?.task?.params).not.toHaveProperty("tempWindowRequestSource")
 }
 
-vi.mock("~/utils/browser", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("~/utils/browser")>()
-  return {
-    ...actual,
-    isExtensionBackground: () => true,
-  }
-})
-
 vi.mock("~/utils/browser/runtimeMessages", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("~/utils/browser/runtimeMessages")>()
   return { ...actual, sendRuntimeMessage: sendRuntimeMessageMock }
 })
 
-vi.mock("~/entrypoints/background/protectionBypassCoordinator", () => ({
-  protectionBypassCoordinator: {
-    execute: executeProtectionBypassTaskMock,
-  },
-}))
-
 describe("tempWindowFetch helpers (background context)", () => {
+  let unregisterExecutor: () => void
+
   it("rejects a guarded fetch in extension pages before sending a runtime message", async () => {
-    vi.stubEnv("ENTRYPOINT", "html")
+    unregisterExecutor()
     await expect(
       tempWindowFetch(
         {
@@ -80,10 +69,12 @@ describe("tempWindowFetch helpers (background context)", () => {
     expect(executeProtectionBypassTaskMock).not.toHaveBeenCalled()
   })
 
-  it.each(["background", "html"])(
-    "keeps native admission guards local in %s",
-    async (entrypoint) => {
-      vi.stubEnv("ENTRYPOINT", entrypoint)
+  it.each([true, false])(
+    "keeps native admission guards local (background: %s)",
+    async (isBackground) => {
+      // Shared Firefox chunks can have the same build-time value as extension pages.
+      vi.stubEnv("ENTRYPOINT", "html")
+      if (!isBackground) unregisterExecutor()
       const localHooks = {
         beforeNativePageAction: async () => "account_unavailable" as const,
       }
@@ -97,7 +88,7 @@ describe("tempWindowFetch helpers (background context)", () => {
         },
         localHooks,
       )
-      if (entrypoint === "html") {
+      if (!isBackground) {
         await expect(task).rejects.toThrow(
           "Native mutation guards require background execution",
         )
@@ -113,17 +104,24 @@ describe("tempWindowFetch helpers (background context)", () => {
     },
   )
 
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    unregisterExecutor()
+    vi.unstubAllEnvs()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     executeProtectionBypassTaskMock.mockReset()
     sendRuntimeMessageMock.mockReset()
+    unregisterExecutor = registerBackgroundProtectionBypassExecutor({
+      execute: executeProtectionBypassTaskMock,
+    })
   })
 
-  it.each(["background", "content", "html"])(
-    "routes protected tasks from the %s entrypoint",
-    async (entrypoint) => {
-      vi.stubEnv("ENTRYPOINT", entrypoint)
+  it.each([true, false])(
+    "routes protected tasks by runtime context (background: %s)",
+    async (isBackground) => {
+      vi.stubEnv("ENTRYPOINT", "html")
+      if (!isBackground) unregisterExecutor()
       const expected = { success: true, data: "protected-result" }
       executeProtectionBypassTaskMock.mockResolvedValueOnce(expected)
       sendRuntimeMessageMock.mockResolvedValueOnce(expected)
@@ -134,11 +132,9 @@ describe("tempWindowFetch helpers (background context)", () => {
       })
       expect(response).toEqual(expected)
       expect(executeProtectionBypassTaskMock).toHaveBeenCalledTimes(
-        entrypoint === "background" ? 1 : 0,
+        isBackground ? 1 : 0,
       )
-      expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(
-        entrypoint === "background" ? 0 : 1,
-      )
+      expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(isBackground ? 0 : 1)
     },
   )
 
