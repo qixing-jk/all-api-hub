@@ -702,6 +702,10 @@
       "requestyManagePermissionHelp": "このキーは管理エンドポイントを呼び出し、他のキーを管理できます。",
       "requestyMonthlyLimit": "月次上限（USD）",
       "requestyMonthlyLimitPlaceholder": "0 または空欄で無制限",
+      "routerpark": {
+        "quotaHelp": "キーごとに最大 $100。0 は拒否されます。上限を設けない場合は無制限クォータを有効のままにしてください。",
+        "quotaUsd": "クォータ（USD）"
+      },
       "storageLocation": "ストレージ地域",
       "storageLocationGlobal": "グローバルノード",
       "storageLocationHelp": "このキーが生成した画像や動画などの保存先。",

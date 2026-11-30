@@ -3,11 +3,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
-import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
 import {
-  FinancialMetricIcon,
+  FINANCIAL_METRIC_KINDS,
   type FinancialMetricKind,
-} from "~/components/FinancialMetricLabel"
+} from "~/components/financialMetricKinds"
+import { FinancialMetricIcon } from "~/components/FinancialMetricLabel"
 import Tooltip from "~/components/Tooltip"
 import { Button } from "~/components/ui"
 import {

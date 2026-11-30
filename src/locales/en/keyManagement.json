@@ -714,6 +714,10 @@
       "requestyManagePermissionHelp": "This key can call management endpoints and manage other keys.",
       "requestyMonthlyLimit": "Monthly limit (USD)",
       "requestyMonthlyLimitPlaceholder": "0 or empty means unlimited",
+      "routerpark": {
+        "quotaHelp": "At most $100 per key. 0 is rejected; leave unlimited quota on for no cap.",
+        "quotaUsd": "Quota (USD)"
+      },
       "storageLocation": "Storage location",
       "storageLocationGlobal": "Global node",
       "storageLocationHelp": "Where the media this key generates is stored.",

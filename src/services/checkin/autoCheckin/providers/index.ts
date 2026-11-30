@@ -32,6 +32,7 @@ import {
   createAutoCheckinMethodRegistry,
 } from "./registry"
 import { relayForProvider } from "./relayfor"
+import { routerParkProvider } from "./routerpark"
 import { sidruneProvider } from "./sidrune"
 import { tokenFutureProvider } from "./tokenFuture"
 import { toolcodeProvider } from "./toolcode"
@@ -81,6 +82,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: xingyaProvider,
+  [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>
 
 export const autoCheckinMethodRegistry = createAutoCheckinMethodRegistry(

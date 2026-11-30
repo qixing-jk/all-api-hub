@@ -702,6 +702,10 @@
       "requestyManagePermissionHelp": "Khóa này có thể gọi các endpoint quản lý và quản lý các khóa khác.",
       "requestyMonthlyLimit": "Hạn mức hàng tháng (USD)",
       "requestyMonthlyLimitPlaceholder": "0 hoặc để trống nghĩa là không giới hạn",
+      "routerpark": {
+        "quotaHelp": "Tối đa $100 mỗi khóa. 0 bị từ chối; hãy bật hạn mức không giới hạn để không bị giới hạn.",
+        "quotaUsd": "Hạn mức (USD)"
+      },
       "storageLocation": "Vị trí lưu trữ",
       "storageLocationGlobal": "Nút toàn cầu",
       "storageLocationHelp": "Nơi lưu nội dung do khóa này tạo ra.",

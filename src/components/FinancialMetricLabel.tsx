@@ -9,8 +9,10 @@ import {
 } from "~/components/icons/productIcons"
 import { cn } from "~/lib/utils"
 
-import { FINANCIAL_METRIC_KINDS } from "./financialMetricKinds"
-import type { FinancialMetricKind } from "./financialMetricKinds"
+import {
+  FINANCIAL_METRIC_KINDS,
+  type FinancialMetricKind,
+} from "./financialMetricKinds"
 
 const metricIcons = {
   [FINANCIAL_METRIC_KINDS.Balance]: AccountBalanceIcon,
@@ -20,8 +22,6 @@ const metricIcons = {
   [FINANCIAL_METRIC_KINDS.Change]: AccountBalanceChangeIcon,
   [FINANCIAL_METRIC_KINDS.Tokens]: Layers2,
 } as const
-
-export type { FinancialMetricKind } from "./financialMetricKinds"
 
 /** Decorative glyphs keep financial labels and refresh actions consistent. */
 export function FinancialMetricIcon({

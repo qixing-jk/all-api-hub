@@ -26,6 +26,7 @@ import {
   XINGYA_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
 import { PMAPI_ENDPOINTS } from "~/services/apiService/pmapi/constants"
+import { ROUTERPARK_ENDPOINTS } from "~/services/apiService/routerpark/constants"
 import { createAiRouterCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/aiRouterCheckInProtocol"
 import {
   API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
@@ -404,6 +405,16 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       { path: PMAPI_ENDPOINTS.Identity },
       { path: PMAPI_ENDPOINTS.CheckIn },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn,
+    siteTypes: [SITE_TYPES.ROUTERPARK],
+    source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
+    supportsStatusReadback: true,
+    // Session-scoped status; the anonymous read answers `unauthorized`.
+    feedbackStatusRoutes: [{ path: ROUTERPARK_ENDPOINTS.CheckIn }],
     legacy: false,
     newAccountCompatibility: false,
   },

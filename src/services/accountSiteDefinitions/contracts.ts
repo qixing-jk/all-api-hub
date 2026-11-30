@@ -71,6 +71,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   TeamRouter: "teamRouter",
   Refable: "refable",
   Midcode: "midcode",
+  RouterPark: "routerpark",
   Unsupported: "unsupported",
 } as const
 

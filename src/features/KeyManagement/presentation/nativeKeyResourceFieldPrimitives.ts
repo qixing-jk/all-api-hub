@@ -80,7 +80,7 @@ export const quotaField = (
   unlimitedId: string,
   resolveLabel: (t: TFunction) => string,
   resolveHelp?: (t: TFunction) => string,
-  resolvePlaceholder = (t: TFunction) =>
+  resolvePlaceholder: ((t: TFunction) => string) | null = (t) =>
     t("keyManagement:dialog.quotaPlaceholder"),
 ): ResourceFieldPresentation[] => [
   {
@@ -97,7 +97,7 @@ export const quotaField = (
     order: 10,
     renderer: RESOURCE_FIELD_TYPES.Number,
     resolveLabel,
-    resolvePlaceholder,
+    ...(resolvePlaceholder ? { resolvePlaceholder } : {}),
     ...(resolveHelp ? { resolveHelp } : {}),
     visibleWhen: (values) => values[unlimitedId] !== true,
     issueLabelResolvers: issues,

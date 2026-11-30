@@ -46,6 +46,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   HubwayDailyCheckIn: "hubway:daily-checkin",
   XingyaDailyCheckIn: "xingya:daily-checkin",
   PmplanDailyCheckIn: "pmplan:daily-checkin",
+  RouterParkDailyCheckIn: "routerpark:daily-checkin",
 } as const
 
 export const CHECK_IN_METHOD_UNKNOWN_REASON_CODES = {

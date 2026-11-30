@@ -726,6 +726,10 @@
       "requestyManagePermissionHelp": "Esta clave puede llamar a endpoints de administración y gestionar otras claves.",
       "requestyMonthlyLimit": "Límite mensual (USD)",
       "requestyMonthlyLimitPlaceholder": "0 o vacío significa ilimitado",
+      "routerpark": {
+        "quotaHelp": "Como máximo $100 por clave. 0 se rechaza; deja la cuota ilimitada activada para no tener límite.",
+        "quotaUsd": "Cuota (USD)"
+      },
       "storageLocation": "Ubicación de almacenamiento",
       "storageLocationGlobal": "Nodo global",
       "storageLocationHelp": "Dónde se guardan los medios que genera esta clave.",

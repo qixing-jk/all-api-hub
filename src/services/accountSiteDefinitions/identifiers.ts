@@ -59,6 +59,7 @@ export const SITE_TYPES = {
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
   MIDCODE: "midcode",
+  ROUTERPARK: "routerpark",
   UNKNOWN: "unknown",
 } as const
 
@@ -165,6 +166,20 @@ export const REQUESTY_MANAGE_API_ORIGIN = "https://api-v2.requesty.ai"
 export const REQUESTY_API_BASE_URL = "https://router.requesty.ai/v1"
 
 export const OPENROUTER_HOSTNAMES = ["openrouter.ai"] as const
+
+/**
+ * Router Park's apex is the only console and gateway origin. `www` redirects
+ * to the apex, while `i.routerpark.com` is an image CDN only. NextAuth owns
+ * the HttpOnly console session cookie. Verified 2026-10-28.
+ */
+export const ROUTERPARK_HOSTNAMES = ["routerpark.com"] as const
+export const ROUTERPARK_DISPLAY_NAME = "Router Park"
+export const ROUTERPARK_WEB_ORIGIN = "https://routerpark.com"
+export const ROUTERPARK_LOGIN_PATH = "/login"
+export const ROUTERPARK_ANNOUNCEMENTS_PATH = "/bbs?type=announcement"
+export const ROUTERPARK_SESSION_COOKIE_NAME = "__Secure-authjs.session-token"
+/** OpenAI-compatible inference mount and public model-list base URL. */
+export const ROUTERPARK_OPENAI_BASE_URL = `${ROUTERPARK_WEB_ORIGIN}/v1`
 
 /**
  * Novita AI serves its console and session on `novita.ai` (`www` redirects to

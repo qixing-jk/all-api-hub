@@ -174,6 +174,7 @@ describe("account site onboarding registry", () => {
       "kimi-open-platform",
       "right-code",
       "relayfor",
+      "routerpark",
       "grsai",
       "vercel",
       "nanogpt",

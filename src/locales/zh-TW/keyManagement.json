@@ -702,6 +702,10 @@
       "requestyManagePermissionHelp": "該金鑰可呼叫管理介面並管理其他金鑰。",
       "requestyMonthlyLimit": "每月限額（USD）",
       "requestyMonthlyLimitPlaceholder": "0 或留空表示不限",
+      "routerpark": {
+        "quotaHelp": "單一金鑰最多 $100；不接受 0，保持開啟無限額度則不受限制。",
+        "quotaUsd": "額度（美元）"
+      },
       "storageLocation": "儲存地域",
       "storageLocationGlobal": "全球節點",
       "storageLocationHelp": "此金鑰生成的圖片、影片等內容的存放節點。",

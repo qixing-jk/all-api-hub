@@ -33,6 +33,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   Dahl: "dahl",
   FoxCode: "foxcode",
   Emrank: "emrank",
+  RouterPark: "routerpark",
   VercelAiGateway: "vercel-ai-gateway",
   OpenRouter: "openrouter",
   RelayFor: "relayfor",
@@ -117,6 +118,10 @@ const policies = {
   [families.Pmapi]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Pmapi },
   [families.FoxCode]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.FoxCode },
   [families.Emrank]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Emrank },
+  [families.RouterPark]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.RouterPark,
+  },
   // Native budget and attribution edits retain the existing key identity.
   [families.VercelAiGateway]: {
     ...native,

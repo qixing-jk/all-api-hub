@@ -66,6 +66,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.EMRANK]: ["2.5 M Token"],
   [SITE_TYPES.GRSAI]: ["66.6K Credits"],
   [SITE_TYPES.XIAOEN]: ["1,250 Credits"],
+  [SITE_TYPES.ROUTERPARK]: ["$30.00"],
   [SITE_TYPES.NANOGPT]: ["$42.75", "1.25 XNO"],
   [SITE_TYPES.MIDCODE]: ["¥7.20"],
   [SITE_TYPES.FREEMODEL]: ["$17.34"],

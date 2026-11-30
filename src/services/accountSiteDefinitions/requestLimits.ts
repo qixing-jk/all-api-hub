@@ -75,6 +75,7 @@ const budgets = {
   [SITE_TYPES.MIDCODE]: fallback,
   [SITE_TYPES.NOVITA]: fallback,
   [SITE_TYPES.TEAMO_ROUTER]: fallback,
+  [SITE_TYPES.ROUTERPARK]: fallback,
   [SITE_TYPES.UNKNOWN]: fallback,
 } satisfies Record<SiteType, SiteRequestBudget>
 
