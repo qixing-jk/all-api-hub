@@ -13,7 +13,7 @@ import {
 } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
-import { runLiveSuites } from "./cdp/live-suites.mjs"
+import { finalizeLiveSuiteReport, runLiveSuites } from "./cdp/live-suites.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
 import { UI_SCENARIO_STATUSES } from "./cdp/ui-scenarios.mjs"
@@ -172,11 +172,48 @@ export async function main(args = process.argv.slice(2)) {
       ? undefined
       : (run.connectError?.message ??
         "Router Park console session in the selected profile")
-  const accountPrerequisite = () => {
-    const session = sessionPrerequisite()
-    if (session) return session
-    if (!run.accountId) return "onboarding must save an account first"
-    return undefined
+  const provisionAccount = async ({
+    evidenceDir,
+    captureOnboarding = false,
+  }) => {
+    await connect()
+    const page = await openExtensionPage({
+      context: run.dev.context,
+      extensionId: run.dev.extensionId,
+      route: "options.html#account",
+      language: "en",
+      viewport: { width: 1440, height: 1000 },
+      dismissUpdateLog: true,
+    })
+    run.page = page
+    const capturePage = captureFor(evidenceDir, "onboarding")
+    const capture = captureOnboarding
+      ? (name) => capturePage(name, page)
+      : undefined
+    await capture?.("before")
+    run.accountName = `AAH RouterPark acceptance ${randomUUID()}`
+    const outcome = await runRouterParkOnboarding({
+      page,
+      extensionId: run.dev.extensionId,
+      serviceWorker: run.dev.serviceWorker,
+      origin: ROUTERPARK_WEB_ORIGIN,
+      identity: run.identity,
+      accountName: run.accountName,
+      readSavedAccount: async () => (await readOwnedAccounts())[0],
+      site: run.site,
+      capture,
+      allowAutomaticExecution:
+        config.execute && ["all", "checkin"].includes(config.suite),
+      verifyWithoutTab: captureOnboarding,
+    })
+    run.accountId = outcome.accountId
+    return outcome.rows
+  }
+
+  const requireAccount = async (evidenceDir) => {
+    if (run.accountId) return undefined
+    if (config.suite === "all") return "Onboarding did not save an account"
+    await provisionAccount({ evidenceDir })
   }
 
   const suites = [
@@ -196,35 +233,8 @@ export async function main(args = process.argv.slice(2)) {
       id: "onboarding",
       covers: ["routerpark.onboarding", "routerpark.detection"],
       prerequisite: sessionPrerequisite,
-      run: async ({ evidenceDir }) => {
-        await connect()
-        const page = await openExtensionPage({
-          context: run.dev.context,
-          extensionId: run.dev.extensionId,
-          route: "options.html#account",
-          language: "en",
-          viewport: { width: 1440, height: 1000 },
-          dismissUpdateLog: true,
-        })
-        run.page = page
-        const capturePage = captureFor(evidenceDir, "onboarding")
-        const capture = (name) => capturePage(name, page)
-        await capture("before")
-        run.accountName = `AAH RouterPark acceptance ${randomUUID()}`
-        const outcome = await runRouterParkOnboarding({
-          page,
-          extensionId: run.dev.extensionId,
-          serviceWorker: run.dev.serviceWorker,
-          origin: ROUTERPARK_WEB_ORIGIN,
-          identity: run.identity,
-          accountName: run.accountName,
-          readSavedAccount: async () => (await readOwnedAccounts())[0],
-          site: run.site,
-          capture,
-        })
-        run.accountId = outcome.accountId
-        return outcome.rows
-      },
+      run: (context) =>
+        provisionAccount({ ...context, captureOnboarding: true }),
     },
     {
       id: "surfaces",
@@ -234,9 +244,10 @@ export async function main(args = process.argv.slice(2)) {
         "routerpark.invite",
         "routerpark.models",
       ],
-      prerequisite: accountPrerequisite,
+      prerequisite: sessionPrerequisite,
       run: async ({ evidenceDir }) => {
-        await connect()
+        const accountBlocked = await requireAccount(evidenceDir)
+        if (accountBlocked) return { blocked: accountBlocked }
         return runRouterParkAccountSurfaces({
           context: run.dev.context,
           extensionId: run.dev.extensionId,
@@ -252,9 +263,15 @@ export async function main(args = process.argv.slice(2)) {
     {
       id: "keys",
       covers: ["routerpark.keys"],
-      prerequisite: accountPrerequisite,
+      prerequisite: sessionPrerequisite,
       run: async ({ evidenceDir }) => {
-        await connect()
+        if (!config.mutate && config.suite !== "all")
+          return {
+            blocked:
+              "Pass --mutate to exercise disposable key create/edit/delete",
+          }
+        const accountBlocked = await requireAccount(evidenceDir)
+        if (accountBlocked) return { blocked: accountBlocked }
         return runRouterParkKeys({
           config,
           context: run.dev.context,
@@ -277,9 +294,10 @@ export async function main(args = process.argv.slice(2)) {
     {
       id: "checkin",
       covers: CHECKIN_COVERAGE_CASES,
-      prerequisite: accountPrerequisite,
+      prerequisite: sessionPrerequisite,
       run: async ({ evidenceDir }) => {
-        await connect()
+        const accountBlocked = await requireAccount(evidenceDir)
+        if (accountBlocked) return { blocked: accountBlocked }
         const rows = await runRouterParkCheckIn({
           config,
           context: run.dev.context,
@@ -343,32 +361,46 @@ export async function main(args = process.argv.slice(2)) {
     }
   }
 
-  return runScenarioWithCleanup({
-    run: () =>
-      runLiveSuites({
-        suite: config.suite,
-        environment,
-        feature: "routerpark-adaptation",
-        evidenceDir: config.evidenceDir,
-        suites: suites.map((suite) => ({
-          ...suite,
-          run: async (context) => {
-            const outcome = await suite.run(context)
-            return outcome?.coverage ? outcome : flattenRows(outcome)
-          },
-        })),
-      }),
-    finalizers: [
-      removeOwnedAccount,
-      async () => {
-        await run.page?.close().catch(() => {})
-        await run.site?.close().catch(() => {})
-        if (run.dev) await run.dev.close()
+  let report
+  let lifecycleError
+  try {
+    await runScenarioWithCleanup({
+      run: async () => {
+        report = await runLiveSuites({
+          deferCompletion: true,
+          suite: config.suite,
+          environment,
+          feature: "routerpark-adaptation",
+          evidenceDir: config.evidenceDir,
+          suites: suites.map((suite) => ({
+            ...suite,
+            run: async (context) => {
+              const outcome = await suite.run(context)
+              return outcome?.coverage ? outcome : flattenRows(outcome)
+            },
+          })),
+        })
       },
-    ],
-    cleanupMessage: "Router Park acceptance cleanup failed",
-    failureMessage: "Router Park acceptance and cleanup failed",
-  })
+      finalizers: [
+        removeOwnedAccount,
+        async () => {
+          await run.page?.close().catch(() => {})
+          await run.site?.close().catch(() => {})
+          if (run.dev) await run.dev.close()
+        },
+      ],
+      cleanupMessage: "Router Park acceptance cleanup failed",
+      failureMessage: "Router Park acceptance and cleanup failed",
+    })
+  } catch (error) {
+    lifecycleError = error
+  }
+  if (!report)
+    throw (
+      lifecycleError ??
+      new Error("Router Park run ended without a suite report")
+    )
+  return finalizeLiveSuiteReport(report, lifecycleError)
 }
 
 /** Only explicit row statuses count; suite summaries carry observed facts. */

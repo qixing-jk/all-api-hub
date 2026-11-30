@@ -16,9 +16,13 @@ import {
   updateKey,
 } from "~/services/apiService/routerpark"
 import { fetchAnnouncements } from "~/services/apiService/routerpark/announcements"
+import {
+  readRouterPark,
+  withRouterParkSession,
+} from "~/services/apiService/routerpark/transport"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { AuthTypeEnum } from "~/types"
+import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
@@ -524,5 +528,181 @@ describe("Router Park account console", () => {
     expect(capabilities.account?.keyResourceManagement).toBeDefined()
     expect(capabilities.account?.inviteLink).toBeDefined()
     expect(capabilities.site?.announcements).toBeDefined()
+  })
+
+  it("resolves public routes and only builds account routes for a saved identity", async () => {
+    const bootstrap = getSiteTypeCapabilities(SITE_TYPES.ROUTERPARK).account!
+      .bootstrap!
+    const target = { baseUrl: origin, siteType: SITE_TYPES.ROUTERPARK } as const
+    await expect(bootstrap.resolveRoutePath(target, "login")).resolves.toBe(
+      "/login",
+    )
+    await expect(
+      bootstrap.resolveRoutePath(target, "siteAnnouncements"),
+    ).resolves.toBe("/bbs?type=announcement")
+    await expect(
+      bootstrap.resolveRoutePath(target, "accessToken"),
+    ).resolves.toBeNull()
+    await expect(
+      bootstrap.resolveRoutePath(target, "checkIn"),
+    ).resolves.toBeNull()
+    await expect(
+      bootstrap.resolveRoutePath({ ...target, userId: ` ${userId} ` }, "usage"),
+    ).resolves.toBe(`/user/${userId}/console`)
+    await expect(
+      bootstrap.getOrCreateAccessToken(request),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.FEATURE_UNSUPPORTED })
+  })
+
+  it("keeps check-in support unknown for unsupported credentials or unusable status", async () => {
+    const bootstrap = getSiteTypeCapabilities(SITE_TYPES.ROUTERPARK).account!
+      .bootstrap!
+    const endpoint = `${origin}/api/user/check-in`
+    const checkIn = vi.fn(() =>
+      HttpResponse.json({
+        success: true,
+        data: { totalCheckIns: 2, hasCheckedInToday: false },
+      }),
+    )
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(endpoint, checkIn),
+    )
+    await expect(
+      bootstrap.fetchCheckInSupport(
+        {
+          ...request,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "fixture" },
+        },
+        {},
+      ),
+    ).resolves.toBeUndefined()
+    expect(checkIn).not.toHaveBeenCalled()
+    await expect(bootstrap.fetchCheckInSupport(request, {})).resolves.toBe(true)
+    server.use(http.get(endpoint, () => HttpResponse.json({ success: false })))
+    await expect(
+      bootstrap.fetchCheckInSupport(request, {}),
+    ).resolves.toBeUndefined()
+  })
+
+  it.each([
+    null,
+    { balance: null, usage: stats.data.usage },
+    { balance: stats.data.balance, usage: null },
+    { ...stats.data, balance: { amount: 3000, amount_usd: "30 dollars" } },
+  ])(
+    "reports malformed account balances as unhealthy instead of zero (%j)",
+    async (data) => {
+      server.use(
+        http.get(`${origin}/api/auth/session`, () =>
+          HttpResponse.json(session),
+        ),
+        http.get(`${origin}/api/user/stats`, () =>
+          HttpResponse.json({ success: true, data }),
+        ),
+      )
+      const refresh = getSiteTypeCapabilities(SITE_TYPES.ROUTERPARK).account!
+        .refresh!
+      await expect(
+        refresh.refreshAccount({ ...request, checkIn: buildCheckInConfig() }),
+      ).resolves.toMatchObject({
+        success: false,
+        healthStatus: { status: SiteHealthStatus.Unknown },
+      })
+    },
+  )
+
+  it.each([
+    {},
+    [{ ...keyRow, key: " " }],
+    [{ ...keyRow, status: "unsupported" }],
+    [{ ...keyRow, createdAt: "not-a-date" }],
+    [keyRow, { ...keyRow, id: ` ${keyRow.id} ` }],
+  ])("rejects ambiguous or incomplete key inventories (%j)", async (data) => {
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(`${origin}/api/user/api-keys`, () => HttpResponse.json(data)),
+    )
+    await expect(fetchKeys(request)).rejects.toMatchObject({
+      code: API_ERROR_CODES.JSON_PARSE_ERROR,
+    })
+  })
+
+  it("rejects a missing invite code and non-list announcements through registered capabilities", async () => {
+    const capabilities = getSiteTypeCapabilities(SITE_TYPES.ROUTERPARK)
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(`${origin}/api/user/invite-stats`, () =>
+        HttpResponse.json({ inviteCode: " " }),
+      ),
+      http.get(`${origin}/api/posts`, () =>
+        HttpResponse.json({ success: true, data: {} }),
+      ),
+    )
+    await expect(
+      capabilities.account!.inviteLink!.fetchInviteLink({ request }),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+    await expect(
+      capabilities.site!.announcements!.fetch(request),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+
+  it.each([
+    [429, { error: { message: " ", code: " " } }, API_ERROR_CODES.HTTP_429],
+    [503, null, API_ERROR_CODES.HTTP_OTHER],
+    [408, { error: null }, API_ERROR_CODES.HTTP_OTHER],
+    [499, { error: null }, API_ERROR_CODES.HTTP_OTHER],
+  ] as const)(
+    "preserves the HTTP status when error details are absent (%s)",
+    async (status, data, code) => {
+      server.use(
+        http.get(`${origin}/api/auth/session`, () =>
+          HttpResponse.json(session),
+        ),
+        http.get(`${origin}/api/user/api-keys`, () =>
+          HttpResponse.json(data, { status }),
+        ),
+      )
+      await expect(fetchKeys(request)).rejects.toMatchObject({
+        code,
+        statusCode: status,
+        upstreamCode: undefined,
+      })
+    },
+  )
+
+  it("shares a successful identity read only inside the same Cookie operation", async () => {
+    const identity = vi.fn(() => HttpResponse.json(session))
+    server.use(http.get(`${origin}/api/auth/session`, identity))
+    const read = (scoped: typeof request) =>
+      readRouterPark(scoped, "/api/auth/session")
+    await withRouterParkSession(request, async (scoped) => {
+      await expect(Promise.all([read(scoped), read(scoped)])).resolves.toEqual([
+        session,
+        session,
+      ])
+      expect(identity).toHaveBeenCalledOnce()
+    })
+    await expect(read(request)).resolves.toEqual(session)
+    expect(identity).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects malformed JSON on a successful identity read and allows the next read", async () => {
+    const identity = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        HttpResponse.text("<html>unexpected</html>"),
+      )
+      .mockImplementationOnce(() => HttpResponse.json(session))
+    server.use(http.get(`${origin}/api/auth/session`, identity))
+    await withRouterParkSession(request, async (scoped) => {
+      await expect(
+        readRouterPark(scoped, "/api/auth/session"),
+      ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+      await expect(
+        readRouterPark(scoped, "/api/auth/session"),
+      ).resolves.toEqual(session)
+    })
+    expect(identity).toHaveBeenCalledTimes(2)
   })
 })

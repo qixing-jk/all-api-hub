@@ -118,6 +118,7 @@ test("Router Park preserves native balances, site-day reports and finite key bud
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await waitForExtensionRoot(page)
   const row = page.getByTestId(getAccountManagementListItemTestId(accountId))
+  await row.hover({ position: { x: 8, y: 8 } })
   await row.getByTestId(accounts.rowMoreActionsButton).click()
   await page.getByTestId(accounts.rowRefreshMenuItem).click()
   await expect(row).toContainText("$30.00")

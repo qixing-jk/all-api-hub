@@ -133,6 +133,108 @@ describe("routerParkProvider", () => {
     ).toMatchObject({ ready: false })
   })
 
+  it("reads the same status from the saved account and forwards cancellation", async () => {
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(`${origin}/api/user/check-in`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { totalCheckIns: 2, hasCheckedInToday: false },
+        }),
+      ),
+    )
+    const signal = new AbortController().signal
+    await expect(
+      routerParkProvider.getStatus!({ account, signal, observedAt: 42 }),
+    ).resolves.toMatchObject({
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+      evidence: { observedAt: 42 },
+    })
+    await expect(
+      routerParkProvider.getStatus!({ observedAt: 42 }),
+    ).resolves.toBeUndefined()
+  })
+
+  it("does not dispatch check-in for an account without Cookie authentication", async () => {
+    const request = vi.fn()
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => {
+        request()
+        return HttpResponse.json(session)
+      }),
+    )
+    await expect(
+      routerParkProvider.checkIn(
+        { ...account, authType: AuthTypeEnum.None },
+        {
+          tempWindowRequestSource: {} as never,
+          protectionBypassExecution: {} as never,
+        },
+      ),
+    ).resolves.toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING,
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { token: "", image: "" },
+    { token: "token", image: "not-an-svg-data-uri" },
+    { token: "token", image: "data:image/svg+xml;base64,@" },
+    {
+      token: "token",
+      image: `data:image/svg+xml;base64,${btoa("<svg><text>12</text></svg>")}`,
+    },
+  ])("keeps malformed challenge data out of the claim (%j)", async (data) => {
+    const post = vi.fn(() => HttpResponse.error())
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(`${origin}/user/${userId}/console`, () =>
+        HttpResponse.html(
+          '<html><script>{"checkInToken":"fixture"}</script></html>',
+        ),
+      ),
+      http.get(`${origin}/api/user/check-in/captcha`, () =>
+        HttpResponse.json({ success: true, data }),
+      ),
+      http.post(`${origin}/api/user/check-in`, post),
+    )
+    await expect(
+      routerParkProvider.checkIn(account, {
+        tempWindowRequestSource: {} as never,
+        protectionBypassExecution: {} as never,
+      }),
+    ).resolves.toMatchObject({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    })
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it("stops before reading a claim challenge when the console is signed into a different account", async () => {
+    const readChallenge = vi.fn()
+    server.use(
+      http.get(`${origin}/api/auth/session`, () =>
+        HttpResponse.json({
+          ...session,
+          user: { ...session.user, id: "dc652642-d253-47cf-a78c-acc896f9f3d2" },
+        }),
+      ),
+      http.get(`${origin}/user/${userId}/console`, () => {
+        readChallenge()
+        return HttpResponse.html("<html></html>")
+      }),
+    )
+    const outcome = await routerParkProvider.checkIn(account, {
+      tempWindowRequestSource: {} as never,
+      protectionBypassExecution: {} as never,
+    })
+    expect(readChallenge).not.toHaveBeenCalled()
+    expect(outcome.status).toBe(CHECKIN_RESULT_STATUS.FAILED)
+    expect(outcome.awards).toBeUndefined()
+  })
+
   it("reports the manual step when the challenge is unreadable", async () => {
     // The console needs a captcha, but its answer is unreadable or expired, so
     // no claim is dispatched and the user is sent to finish it themselves.
@@ -239,7 +341,11 @@ describe("routerParkProvider", () => {
           })
         }),
       )
-      const beforeRecoveredMutation = vi.fn().mockResolvedValue(admitted)
+      const beforeRecoveredMutation = vi.fn(async () => {
+        // The ambient login can disappear after the challenge is read.
+        vi.mocked(browser.cookies.getAll).mockResolvedValue([])
+        return admitted
+      })
       const mutationLifecycle = {
         dispatched: false,
         responseReceived: false,

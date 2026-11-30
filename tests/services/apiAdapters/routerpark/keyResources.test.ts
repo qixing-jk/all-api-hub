@@ -201,6 +201,66 @@ describe("Router Park key resources", () => {
     ).toMatchObject({ valid: false })
   })
 
+  it("requires a non-blank key name even for an unlimited key", () => {
+    const editor = createRouterParkKeyEditor()
+    expect(
+      editor.validate({
+        [fields.Name]: " ",
+        [fields.Unlimited]: true,
+      }),
+    ).toMatchObject({
+      valid: false,
+      issues: [{ fieldId: fields.Name, code: "required" }],
+    })
+  })
+
+  it("opens the default account collection and leaves an unmodified unlimited key alone", async () => {
+    const write = vi.fn(() => HttpResponse.error())
+    list([
+      { ...keyRow, quota: 0, unlimitedQuota: true },
+      { ...keyRow, id: "unnamed", name: "" },
+    ])
+    server.use(http.patch(`${origin}/api/user/api-keys/:id`, write))
+    const session = await openSession()
+    const scope = await session.resolveDefaultScope()
+    expect(scope.scopeKey).toBe("account")
+    const collection = await session.openCollection(scope.scopeKey)
+    const inventory = await collection.list(undefined, {
+      signal: new AbortController().signal,
+    })
+    expect(
+      inventory.items.find(({ ref }) => ref.resourceId === "unnamed")
+        ?.displayName,
+    ).toMatch(/^Key /)
+    const editor = await collection.openEditEditor(ref)
+    await expect(editor.submit(editor.initialValues)).resolves.toMatchObject({
+      facts: { displayName: keyRow.name },
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("re-enables an inactive key without overwriting its name or cap", async () => {
+    let row = { ...keyRow, status: "inactive" }
+    let written: unknown
+    server.use(
+      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
+      http.get(`${origin}/api/user/api-keys`, () => HttpResponse.json([row])),
+      http.patch(`${origin}/api/user/api-keys/:id`, async ({ request }) => {
+        written = await request.json()
+        row = { ...row, status: "active" }
+        return HttpResponse.json(row)
+      }),
+    )
+    const collection = await (await openSession()).openCollection("account")
+    const editor = await collection.openEditEditor(ref)
+    await expect(
+      editor.submit({ ...editor.initialValues, [fields.Enabled]: true }),
+    ).resolves.toMatchObject({
+      facts: { displayName: keyRow.name, status: "enabled" },
+    })
+    expect(written).toEqual({ status: "active" })
+  })
+
   it("sends unlimited as the console's 0 + flag sentinel", async () => {
     const editor = createRouterParkKeyEditor()
     expect(

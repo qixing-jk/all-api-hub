@@ -2,14 +2,17 @@
 import assert from "node:assert/strict"
 import { expect } from "@playwright/test"
 
-import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS as accounts,
+  getAccountManagementListItemTestId,
+} from "../../../src/features/AccountManagement/testIds.ts"
 import { dismissModals, openExtensionPage } from "../../cdp/ui-driver.mjs"
 
 const ROUTERPARK_METHOD_ID = "routerpark:daily-checkin"
 
 /**
  * Check-in discovery and status through the account dialog, then the daily
- * grant through the Auto Check-in page.
+ * grant through the run-owned account's quick check-in action.
  *
  * The claim itself is gated by a per-render page token and an image captcha the
  * extension reads from the site's own SVG. A claim is irreversible, so it only
@@ -32,8 +35,18 @@ export async function runRouterParkCheckIn({
         credentials: "include",
         cache: "no-store",
       })
-      return (await response.json()).data
+      const body = response.ok ? await response.json().catch(() => null) : null
+      const data = body?.data
+      if (
+        body?.success !== true ||
+        typeof data?.hasCheckedInToday !== "boolean" ||
+        !Number.isSafeInteger(data.totalCheckIns) ||
+        data.totalCheckIns < 0
+      )
+        throw new Error("Invalid Router Park check-in status")
+      return data
     })
+  const status = await consoleStatus()
 
   // 1. Discovery: the console's own gate is matched read-only.
   const page = await openExtensionPage({
@@ -48,9 +61,7 @@ export async function runRouterParkCheckIn({
   try {
     await page.reload()
     await dismissModals(page)
-    const card = page.getByTestId(
-      `account-management-account-list-item-${accountId}`,
-    )
+    const card = page.getByTestId(getAccountManagementListItemTestId(accountId))
     await card.waitFor({ state: "visible", timeout: 60000 })
     await card.hover()
     await card.getByTestId(accounts.rowEditButton).click()
@@ -89,7 +100,6 @@ export async function runRouterParkCheckIn({
     assert.equal(method?.status?.availability, "enabled")
     // The claim is unattended now; the status must not claim a human gate.
     assert.notEqual(method?.status?.requiresManualVerification, true)
-    const status = await consoleStatus()
     assert.equal(
       method?.status?.today,
       status.hasCheckedInToday ? "checked" : "not_checked",
@@ -123,44 +133,46 @@ export async function runRouterParkCheckIn({
   const checkinPage = await openExtensionPage({
     context,
     extensionId,
-    route: "options.html#autoCheckin",
+    route: "options.html#account",
     language: "en",
     viewport: { width: 1440, height: 1000 },
     dismissUpdateLog: true,
   })
   try {
     await dismissModals(checkinPage)
-    await checkinPage.getByTestId("auto-checkin-run-now-button").click()
+    const card = checkinPage.getByTestId(
+      getAccountManagementListItemTestId(accountId),
+    )
+    await card.hover()
+    await card.getByTestId(accounts.rowMoreActionsButton).click()
+    const readResult = () =>
+      serviceWorker.evaluate(async (id) => {
+        const stored = (await chrome.storage.local.get("autoCheckin_status"))
+          .autoCheckin_status
+        const status = typeof stored === "string" ? JSON.parse(stored) : stored
+        return status?.perAccount?.[id] ?? null
+      }, accountId)
+    const previous = await readResult()
+    await checkinPage.getByTestId(accounts.rowQuickCheckinMenuItem).click()
     let result
     await expect
       .poll(
         async () => {
-          result = await serviceWorker.evaluate(async (id) => {
-            const stored = (
-              await chrome.storage.local.get("autoCheckin_status")
-            ).autoCheckin_status
-            const status =
-              typeof stored === "string" ? JSON.parse(stored) : stored
-            return status?.perAccount?.[id] ?? null
-          }, accountId)
-          return result &&
-            ["success", "failed", "skipped", "already_checked"].includes(
-              result.status,
-            )
-            ? result.status
-            : null
+          result = await readResult()
+          return Boolean(
+            result && result.timestamp > (previous?.timestamp ?? 0),
+          )
         },
         { timeout: 180_000 },
       )
-      .not.toBeNull()
+      .toBe(true)
     if (capture) await capture("checkin-run", checkinPage)
-    assert.equal(
-      result.status,
-      "success",
-      `the claim must succeed: ${JSON.stringify(result)}`,
-    )
+    assert.equal(result.status, "success", "the claim must succeed")
     // 500 cents is the site's own award for one claim.
-    assert.equal(result.reward?.quota, Math.round(5 * 500000))
+    const award = result.awards?.find(({ id }) => id === "reward")
+    assert.deepEqual(award?.asset, { kind: "currency", code: "USD" })
+    assert.equal(award.amount.status, "known")
+    assert.equal(award.amount.value, "5")
     const after = await consoleStatus()
     assert.equal(after.hasCheckedInToday, true)
     assert.equal(after.totalCheckIns, before.totalCheckIns + 1)

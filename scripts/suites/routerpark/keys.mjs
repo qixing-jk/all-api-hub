@@ -140,7 +140,7 @@ export async function runRouterParkKeys({
     const edited = (await inventory()).find((key) => key.id === created.id)
     assert.equal(edited.name, editedName)
     assert.equal(edited.quota, 750)
-    assert.equal(edited.key, created.key, "editing must not rotate the secret")
+    assert.ok(edited.key === created.key, "editing must not rotate the secret")
     rows["keys.edit"] = "passed"
     rows["keys.edit.preserve-secret"] = "passed"
 

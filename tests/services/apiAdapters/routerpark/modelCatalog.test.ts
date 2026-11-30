@@ -40,6 +40,18 @@ describe("Router Park model catalog", () => {
     ])
   })
 
+  it("accepts string IDs alongside model descriptors", async () => {
+    server.use(
+      http.get(`${origin}/v1/models`, () =>
+        HttpResponse.json({ data: ["string-model", { id: "object-model" }] }),
+      ),
+    )
+    await expect(routerParkModelCatalog.fetchModels(request)).resolves.toEqual([
+      { id: "string-model" },
+      { id: "object-model" },
+    ])
+  })
+
   it("reads unavailable pricing from the public catalog without a runtime key", async () => {
     const authorizationHeaders: (string | null)[] = []
     server.use(

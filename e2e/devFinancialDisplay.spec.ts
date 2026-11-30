@@ -369,8 +369,9 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
   }
 })
 
-// Includes Refable's USD 12.34 at the seeded rate of 7.2 and MidCode's CNY 7.200001.
-const mixedBalanceSubtotalCny = "¥3,093.99"
+// Includes Router Park's USD 30 and Refable's USD 12.34 at the seeded rate of 7.2,
+// plus MidCode's CNY 7.200001.
+const mixedBalanceSubtotalCny = "¥3,309.99"
 
 // Keep independently seeded workflows within the ordinary per-test deadline.
 for (const phase of [

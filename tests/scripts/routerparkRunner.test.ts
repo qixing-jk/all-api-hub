@@ -273,6 +273,41 @@ it("leaves an account that existed before the run untouched", async () => {
   expect(mocks.openExtensionPage).not.toHaveBeenCalled()
 })
 
+it("provisions an account for a standalone key run without passing the onboarding suite", async () => {
+  const report = await main(["--suite=keys", "--mutate"])
+  expect(mocks.onboarding).toHaveBeenCalledOnce()
+  expect(mocks.keys).toHaveBeenCalledWith(
+    expect.objectContaining({ accountId: "account-1" }),
+  )
+  expect(report.selected).toEqual(["keys"])
+  expect(report.scenarios.find(({ id }) => id === "onboarding")?.status).toBe(
+    "not_selected",
+  )
+})
+
+it("persists a failed lifecycle if the suites pass and cleanup fails", async () => {
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), "routerpark-cleanup-"))
+  try {
+    mocks.close.mockRejectedValue(new Error("detach failed"))
+    await expect(
+      main(["--suite=protocol", `--evidence-dir=${parent}`]),
+    ).rejects.toThrow("detach failed")
+    const [runDirectory] = await fs.readdir(parent)
+    const saved = JSON.parse(
+      await fs.readFile(path.join(parent, runDirectory, "report.json"), "utf8"),
+    )
+    expect(saved).toMatchObject({
+      ok: false,
+      lifecycle: {
+        status: "failed",
+        reason: expect.stringContaining("detach failed"),
+      },
+    })
+  } finally {
+    await fs.rm(parent, { recursive: true, force: true })
+  }
+})
+
 it("cleans up only the account from this run when onboarding fails after save", async () => {
   mocks.onboarding.mockImplementation(
     async ({ accountName, origin, identity, readSavedAccount }) => {

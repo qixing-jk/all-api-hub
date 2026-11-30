@@ -10,8 +10,7 @@ import { dismissModals, openExtensionPage } from "../../cdp/ui-driver.mjs"
 
 /**
  * Balance, today's usage and lifetime totals, invitation link, announcements
- * and the model catalog. Read-only apart from the clipboard write the invite
- * copy performs on the extension's own clipboard.
+ * and the model catalog. Observe the invite copy inside the owned page.
  */
 export async function runRouterParkAccountSurfaces({
   context,
@@ -92,13 +91,21 @@ export async function runRouterParkAccountSurfaces({
     const invite = await consoleRead(
       `/api/user/invite-stats?userId=${encodeURIComponent(identity)}`,
     )
-    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    const copied = []
+    await page.exposeFunction("recordRouterParkInviteCopy", (text) =>
+      copied.push(text),
+    )
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => {
+        await window.recordRouterParkInviteCopy(text)
+      }
+    })
     await card.hover()
     await card.getByTestId(accounts.rowMoreActionsButton).click()
     await page.getByRole("menuitem", { name: "Share", exact: true }).hover()
     await page.getByTestId(accounts.rowCopyInviteLinkMenuItem).click()
     await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()), {
+      .poll(() => copied.at(-1), {
         timeout: 60000,
       })
       .toBe(`${origin}/login?aff=${invite.body.inviteCode}`)

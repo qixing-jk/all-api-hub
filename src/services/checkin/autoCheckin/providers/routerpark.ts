@@ -25,6 +25,7 @@ import {
   ROUTERPARK_CENTS_PER_USD,
   ROUTERPARK_ENDPOINTS,
 } from "~/services/apiService/routerpark/constants"
+import { withRouterParkAccountSession } from "~/services/apiService/routerpark/identity"
 import { fetchCheckInState } from "~/services/apiService/routerpark/surfaces"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -146,57 +147,64 @@ export const routerParkProvider: AutoCheckinProvider = {
         messageKey: "autoCheckin:skipReasons.credentials_missing",
       }
     const request = createAccountCheckInRequest(target, context)
-    // An unreadable challenge leaves the claim unsubmitted, so the user
-    // finishes it on the console. Transport failures remain retryable.
-    let challenge
     try {
-      challenge = await fetchRouterParkCheckInChallenge(
+      return await withRouterParkAccountSession(
         request,
-        String(target.account_info.id),
+        async (scoped, user) => {
+          // An unreadable challenge leaves the claim unsubmitted, so the user
+          // finishes it on the console. Transport failures remain retryable.
+          let challenge
+          try {
+            challenge = await fetchRouterParkCheckInChallenge(scoped, user.id)
+          } catch (error) {
+            if (isUnreadableChallenge(error))
+              return reportManualVerification(target)
+            return resolveProviderErrorResult({ error })
+          }
+          try {
+            if (
+              context.beforeRecoveredMutation &&
+              !(await context.beforeRecoveredMutation())
+            )
+              return {
+                status: CHECKIN_RESULT_STATUS.SKIPPED,
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+                messageKey: "autoCheckin:skipReasons.account_unavailable",
+              }
+            const claim = await claimRouterParkCheckIn(scoped, challenge)
+            return {
+              status: CHECKIN_RESULT_STATUS.SUCCESS,
+              messageKey:
+                AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
+              // The console reports its award in integer cents of USD.
+              awards: [
+                accountAward(target, {
+                  id: "reward",
+                  operation: ROUTERPARK_ENDPOINTS.CheckIn,
+                  field: "reward",
+                  asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+                  value: claim.rewardCents,
+                  nativeUnitsPerAsset: ROUTERPARK_CENTS_PER_USD,
+                  target: AWARD_TARGETS.Wallet,
+                  fulfillment: AWARD_FULFILLMENT.Credited,
+                }),
+              ],
+              data: claim,
+            }
+          } catch (error) {
+            // A refused captcha or page token is the deployment's own human gate;
+            // Classify other failures with dispatch evidence so a lost response stays uncertain.
+            if (isRouterParkCaptchaRejection(error))
+              return reportManualVerification(target)
+            return resolveProviderErrorResult({
+              error,
+              mutationDispatched: context.mutationLifecycle?.dispatched,
+            })
+          }
+        },
       )
     } catch (error) {
-      if (isUnreadableChallenge(error)) return reportManualVerification(target)
       return resolveProviderErrorResult({ error })
-    }
-    try {
-      if (
-        context.beforeRecoveredMutation &&
-        !(await context.beforeRecoveredMutation())
-      )
-        return {
-          status: CHECKIN_RESULT_STATUS.SKIPPED,
-          reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
-          messageKey: "autoCheckin:skipReasons.account_unavailable",
-        }
-      const claim = await claimRouterParkCheckIn(request, challenge)
-      return {
-        status: CHECKIN_RESULT_STATUS.SUCCESS,
-        messageKey:
-          AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
-        // The console reports its award in integer cents of USD.
-        awards: [
-          accountAward(target, {
-            id: "reward",
-            operation: ROUTERPARK_ENDPOINTS.CheckIn,
-            field: "reward",
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-            value: claim.rewardCents,
-            nativeUnitsPerAsset: ROUTERPARK_CENTS_PER_USD,
-            target: AWARD_TARGETS.Wallet,
-            fulfillment: AWARD_FULFILLMENT.Credited,
-          }),
-        ],
-        data: claim,
-      }
-    } catch (error) {
-      // A refused captcha or page token is the deployment's own human gate;
-      // Classify other failures with dispatch evidence so a lost response stays uncertain.
-      if (isRouterParkCaptchaRejection(error))
-        return reportManualVerification(target)
-      return resolveProviderErrorResult({
-        error,
-        mutationDispatched: context.mutationLifecycle?.dispatched,
-      })
     }
   },
 }

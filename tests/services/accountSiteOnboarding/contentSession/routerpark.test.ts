@@ -40,6 +40,18 @@ describe("Router Park browser identity", () => {
     ).toBe(false)
   })
 
+  it("does not request session data outside the console origin", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      routerParkContentSessionExtractor.extract({
+        ...context,
+        url: "https://routerpark.com.evil.example.invalid",
+      }),
+    ).resolves.toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it("extracts the live session without trusting cached console state", async () => {
     const fetchMock = vi
       .fn()

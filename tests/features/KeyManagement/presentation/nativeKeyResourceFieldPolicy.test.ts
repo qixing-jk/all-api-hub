@@ -45,6 +45,7 @@ import {
   createRelayForKeyEditor,
   editRelayForKeyEditor,
 } from "~/services/apiAdapters/relayfor/accountKeyResource"
+import { ROUTERPARK_KEY_EDITOR_FIELDS as routerParkFields } from "~/services/apiAdapters/routerpark/keyResourceFields"
 import { createSub2ApiKeyEditor } from "~/services/apiAdapters/sub2api/keys/keyResourceEditor"
 import { createVercelKeyEditor } from "~/services/apiAdapters/vercelAiGateway/keyEditor"
 import { createVoApiV2KeyEditor } from "~/services/apiAdapters/voapiV2/keyResourceEditor"
@@ -492,6 +493,32 @@ function getPresentation(
 }
 
 describe("native key editor field policies", () => {
+  it("labels Router Park's USD cap and only exposes the enabled switch for edits", () => {
+    const t = ((key: string) => key) as TFunction
+    const create = getPresentation(
+      SITE_TYPES.ROUTERPARK,
+      editorModes.Create,
+    ).policy
+    const edit = getPresentation(SITE_TYPES.ROUTERPARK, editorModes.Edit).policy
+    expect(create.fields.map(({ fieldId }) => fieldId)).not.toContain(
+      routerParkFields.Enabled,
+    )
+    expect(edit.fields.map(({ fieldId }) => fieldId)).toContain(
+      routerParkFields.Enabled,
+    )
+    const quota = create.fields.find(
+      ({ fieldId }) => fieldId === routerParkFields.Quota,
+    )
+    expect(quota?.resolveLabel(t)).toBe(
+      "keyManagement:native.editor.routerpark.quotaUsd",
+    )
+    expect(quota?.resolveHelp?.(t)).toBe(
+      "keyManagement:native.editor.routerpark.quotaHelp",
+    )
+    expect(quota?.visibleWhen?.({ [routerParkFields.Unlimited]: true })).toBe(
+      false,
+    )
+  })
   it("labels EMRank native quota and shows only the selected spending and expiry fields", () => {
     const fields = getPresentation(SITE_TYPES.EMRANK, editorModes.Create).policy
       .fields

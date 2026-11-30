@@ -54,6 +54,8 @@ export async function runRouterParkOnboarding({
   readSavedAccount,
   site,
   capture,
+  allowAutomaticExecution,
+  verifyWithoutTab = true,
 }) {
   const rows = {}
 
@@ -78,6 +80,11 @@ export async function runRouterParkOnboarding({
     saveState: "enabled",
     timeoutMs: 60000,
   })
+  const automaticExecution = dialog.getByRole("switch", {
+    name: "Enable daily automatic check-in",
+  })
+  await expect(automaticExecution).toBeChecked()
+  if (!allowAutomaticExecution) await automaticExecution.uncheck()
   await capture?.("detected")
 
   await dialog.getByTestId(accounts.siteNameInput).fill(accountName)
@@ -94,8 +101,8 @@ export async function runRouterParkOnboarding({
   assert.equal(saved.site_url, origin)
   assert.equal(
     saved.checkIn?.automaticExecutionEnabled,
-    true,
-    "a claim the extension can complete starts enabled",
+    Boolean(allowAutomaticExecution),
+    "the disposable account follows the run's execution authorization",
   )
   rows["onboarding.save"] = "passed"
 
@@ -153,32 +160,38 @@ export async function runRouterParkOnboarding({
   await page.keyboard.press("Escape")
   await editDialog.waitFor({ state: "hidden" })
   rows["onboarding.reopen"] = "passed"
+  if (!verifyWithoutTab) return { accountId, rows }
 
   // 5. Refresh with no same-origin console tab open: the account reads through
   // the extension's Cookie transport, not the site's page.
-  // Every console tab except the runner-owned one (which serves later suites).
-  for (const candidate of page.context().pages())
-    if (candidate !== site && candidate.url().startsWith(`${origin}/`))
-      await candidate.close()
-  assert.equal(
+  const consoleTabs = () =>
     page
       .context()
       .pages()
-      .filter((p) => p !== site && p.url().startsWith(`${origin}/`)).length,
-    0,
-  )
-  const lastSync = saved.last_sync_time
-  await card.getByTestId(accounts.rowMoreActionsButton).click()
-  await page.getByTestId(accounts.rowRefreshMenuItem).click()
-  await expect
-    .poll(
-      async () =>
-        (await getAccounts(serviceWorker)).find((a) => a.id === accountId)
-          ?.last_sync_time,
-      { timeout: 60000 },
-    )
-    .toBeGreaterThan(lastSync)
-  rows["onboarding.refresh-without-tab"] = "passed"
+      .filter((tab) => new URL(tab.url()).origin === origin)
+  if (consoleTabs().some((tab) => tab !== site)) {
+    rows["onboarding.refresh-without-tab"] = "blocked"
+    rows.blocked = "The browser already has another Router Park tab open"
+    return { accountId, rows }
+  }
+  const siteUrl = site.url()
+  try {
+    await site.goto("about:blank")
+    assert.equal(consoleTabs().length, 0)
+    const lastSync = (await readSavedAccount()).last_sync_time
+    await card.hover()
+    await card.getByTestId(accounts.rowMoreActionsButton).click()
+    await page.getByTestId(accounts.rowRefreshMenuItem).click()
+    await expect
+      .poll(async () => (await readSavedAccount())?.last_sync_time, {
+        timeout: 60000,
+      })
+      .toBeGreaterThan(lastSync)
+    assert.equal(consoleTabs().length, 0)
+    rows["onboarding.refresh-without-tab"] = "passed"
+  } finally {
+    await site.goto(siteUrl, { waitUntil: "domcontentloaded" })
+  }
 
   return { accountId, rows }
 }
