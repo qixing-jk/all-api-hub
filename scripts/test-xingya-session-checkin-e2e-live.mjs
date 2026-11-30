@@ -10,6 +10,7 @@ import { expect } from "@playwright/test"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as ids } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension, defaultCdpUrl } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { createUiCapture } from "./cdp/ui-driver.mjs"
 import { runUiScenarios, validateUiScenarios } from "./cdp/ui-scenarios.mjs"
 import {
@@ -811,11 +812,13 @@ Exit: 0 required checks passed; 1 failure; 2 incomplete coverage.`)
   )
   loadLocalEnv()
   applyIsolateFlag(process.argv)
-  const root = path.resolve(
-    values["evidence-dir"] || ".scratch/xingya-checkin/evidence",
+  const directory = await createCdpRunDirectory(
+    "xingya-checkin",
+    "cdp-session-checkin",
+    {
+      parent: values["evidence-dir"],
+    },
   )
-  await fs.mkdir(root, { recursive: true })
-  const directory = await fs.mkdtemp(path.join(root, "extension-ui-"))
   const extensionPath = path.resolve(
     values.prod ? ".output/chrome-mv3" : ".output/chrome-mv3-dev",
   )

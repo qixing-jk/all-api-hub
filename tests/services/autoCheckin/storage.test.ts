@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
+import {
+  AWARD_KINDS,
+  AWARD_RESTRICTIONS,
+  OBSERVATION_STATUSES,
+} from "~/services/amounts/financialConstants"
 import {
   preserveCheckinAwards,
   readCheckinAwards,
@@ -9,6 +13,8 @@ import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  type AutoCheckinStatus,
+  type CheckinAccountResult,
 } from "~/types/autoCheckin"
 
 const {
@@ -44,6 +50,127 @@ describe("autoCheckinStorage", () => {
     vi.clearAllMocks()
   })
 
+  it("persists optional award facts inline and reads them back with site-day attribution", async () => {
+    const { get, set } = storageMocks
+    const [baseAward] = readCheckinAwards({
+      accountId: "gift",
+      timestamp: 1234,
+      reward: { quota: 500000 },
+    })
+    const award = {
+      ...baseAward!,
+      kind: AWARD_KINDS.GiftCredit,
+      restrictions: [AWARD_RESTRICTIONS.NonWithdrawable],
+    }
+    const row = {
+      accountId: "gift",
+      accountName: "Gift account",
+      timestamp: 1234,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      siteDay: "1970-01-01",
+      resetTimeZone: "Etc/UTC",
+      awards: [award],
+    }
+    const snapshot = {
+      accountId: "gift",
+      accountName: "Gift account",
+      detectionEnabled: true,
+      autoCheckinEnabled: true,
+      providerAvailable: true,
+      siteType: "sub2api" as const,
+      lastResult: row,
+    }
+    get.mockResolvedValueOnce(undefined)
+    await expect(
+      autoCheckinStorage.updateStatus(() => ({
+        patch: { perAccount: { gift: row }, accountsSnapshot: [snapshot] },
+      })),
+    ).resolves.toMatchObject({ ok: true })
+    const persisted = JSON.parse(JSON.stringify(set.mock.calls[0]![1]))
+    expect(persisted.schemaVersion).toBe(2)
+    expect(persisted.perAccount.gift).toEqual(row)
+    expect(persisted.accountsSnapshot[0]).toEqual(snapshot)
+
+    get.mockResolvedValueOnce(persisted)
+    await expect(autoCheckinStorage.getStatus()).resolves.toEqual({
+      schemaVersion: 2,
+      perAccount: { gift: row },
+      accountsSnapshot: [snapshot],
+    })
+  })
+
+  it("reads and updates v4.12.0 records without optional award facts or site-day attribution", async () => {
+    const { get, set } = storageMocks
+    // Literal released shape: no kind/restrictions on awards and no siteDay on rows.
+    const row: CheckinAccountResult = {
+      accountId: "legacy",
+      accountName: "Legacy account",
+      status: "success",
+      timestamp: 1234,
+      awards: [
+        {
+          id: "checkin-grant",
+          asset: { kind: "currency", code: "USD" },
+          amount: {
+            status: "known",
+            value: "1.25",
+            observedAt: 1234,
+            source: {
+              adapter: "new-api",
+              operation: "checkin",
+              contractVersion: "1",
+              kind: "reported",
+            },
+          },
+          scope: {
+            subject: { kind: "account", accountId: "legacy" },
+            authority: "https://legacy.example.invalid",
+            models: { kind: "unknown" },
+            keys: { kind: "unknown" },
+            groups: { kind: "unknown" },
+            projects: { kind: "unknown" },
+          },
+          validity: { kind: "unknown" },
+          target: "wallet",
+          fulfillment: "credited",
+          event: { namespace: "checkin", id: "record-1" },
+        },
+      ],
+    }
+    const stored: AutoCheckinStatus = {
+      schemaVersion: 2,
+      lastRunAt: "1970-01-01T00:00:01.234Z",
+      lastRunResult: "success",
+      perAccount: { legacy: row },
+      accountsSnapshot: [
+        {
+          accountId: "legacy",
+          accountName: "Legacy account",
+          detectionEnabled: true,
+          autoCheckinEnabled: true,
+          providerAvailable: true,
+          siteType: "new-api",
+          lastResult: row,
+        },
+      ],
+    }
+    get.mockResolvedValueOnce(stored)
+    await expect(autoCheckinStorage.getStatus()).resolves.toEqual(stored)
+
+    get.mockResolvedValueOnce(stored)
+    await expect(
+      autoCheckinStorage.updateStatus((current) => {
+        expect(current).toEqual(stored)
+        return { patch: { pendingRetry: false } }
+      }),
+    ).resolves.toMatchObject({ ok: true })
+    const persisted = JSON.parse(JSON.stringify(set.mock.calls[0]![1]))
+    expect(persisted).toEqual({ ...stored, pendingRetry: false })
+
+    get.mockResolvedValueOnce(persisted)
+    await expect(autoCheckinStorage.getStatus()).resolves.toEqual(persisted)
+  })
+
   it.each([true, false])(
     "retains confirmed grants when disabling a historical row (perAccount=%s)",
     async (inPerAccount) => {
@@ -53,6 +180,11 @@ describe("autoCheckinStorage", () => {
         timestamp: 1234,
         reward: { quota: 500000 },
       })
+      awards[0]!.kind = AWARD_KINDS.GiftCredit
+      awards[0]!.restrictions = [
+        AWARD_RESTRICTIONS.EligibleGroupsOnly,
+        AWARD_RESTRICTIONS.NonWithdrawable,
+      ]
       const prior = {
         accountId: "partial",
         accountName: "Partial",
@@ -71,13 +203,14 @@ describe("autoCheckinStorage", () => {
       await expect(
         autoCheckinStorage.markAccountDisabledInStatus("partial"),
       ).resolves.toBe(true)
-      const written = set.mock.calls[0]![1]
-      expect(written.perAccount.partial).toMatchObject({
+      get.mockResolvedValueOnce(set.mock.calls[0]![1])
+      const written = (await autoCheckinStorage.getStatus())!
+      expect(written.perAccount?.partial).toMatchObject({
         status: "skipped",
         awards,
       })
-      expect(written.perAccount.partial.retryable).toBeUndefined()
-      expect(written.accountsSnapshot[0].lastResult.awards).toEqual(awards)
+      expect(written.perAccount?.partial?.retryable).toBeUndefined()
+      expect(written.accountsSnapshot?.[0]?.lastResult?.awards).toEqual(awards)
     },
   )
 
@@ -151,6 +284,41 @@ describe("autoCheckinStorage", () => {
       observedAt: 1234,
       source: { kind: "legacy" },
     })
+  })
+
+  it("keeps the attributed day and calendar when disabling a dated award", async () => {
+    const { get, set } = storageMocks
+    const timestamp = Date.parse("2026-11-29T16:01:00Z")
+    get.mockResolvedValueOnce({
+      perAccount: {
+        a: {
+          accountId: "a",
+          accountName: "A",
+          status: "success",
+          methodId: "linxi:daily-checkin",
+          timestamp,
+          siteDay: "2026-11-29",
+          resetTimeZone: "Etc/UTC",
+          reward: { quota: 500000 },
+        },
+      },
+    })
+    await autoCheckinStorage.markAccountDisabledInStatus("a")
+    const disabled = set.mock.calls[0]![1].perAccount.a
+    expect(disabled).toMatchObject({
+      status: "skipped",
+      siteDay: "2026-11-29",
+      resetTimeZone: "Etc/UTC",
+      timestamp,
+    })
+    const result = preserveCheckinAwards(disabled, {
+      accountId: "a",
+      accountName: "A",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      timestamp: timestamp + 1000,
+    })
+    expect(result.awards).toEqual(disabled.awards)
+    expect(result.siteDay).toBe("2026-11-29")
   })
 
   it("does not carry yesterday's grants into today's execution after disabling", async () => {

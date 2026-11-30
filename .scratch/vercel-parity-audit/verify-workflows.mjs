@@ -1,26 +1,26 @@
-// Requires temp5's logged-in isolated dev browser on CDP 9291 and one saved
+// Requires this worktree's logged-in isolated dev browser and one saved
 // Vercel account. --mutate opts into a disposable key; existing keys are untouched.
 /* global chrome */
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { chromium, expect } from "@playwright/test"
+import { expect } from "@playwright/test"
 
-const out = `.scratch/vercel-ai-gateway/evidence/parity-acceptance-${Date.now()}`
-await fs.mkdir(out, { recursive: true })
-const browser = await chromium.connectOverCDP("http://127.0.0.1:9291")
-const session = await browser.newBrowserCDPSession()
-const { extensions } = await session.send("Extensions.getExtensions")
-const extension = extensions.find(
-  (e) =>
-    e.enabled &&
-    path.resolve(e.path) === path.resolve(".output/chrome-mv3-dev"),
+import { connectWorktreeExtension } from "../../scripts/cdp/client.mjs"
+import { applyIsolateFlag } from "../../scripts/cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "../../scripts/cdp/run-directory.mjs"
+import { loadLocalEnv } from "../../scripts/utils/local-env.mjs"
+
+loadLocalEnv()
+applyIsolateFlag(process.argv)
+const out = await createCdpRunDirectory(
+  "vercel-ai-gateway",
+  "cdp-parity-workflows",
 )
-assert(extension, "Current-worktree dev extension must be enabled")
-const page = await browser.contexts()[0].newPage()
-page.setDefaultTimeout(30000)
-page.setDefaultNavigationTimeout(30000)
-const result = { output: out, extensionPath: extension.path, checks: [] }
+const extensionPath = path.resolve(".output/chrome-mv3-dev")
+const dev = await connectWorktreeExtension({ extensionPath })
+const result = { output: out, extensionPath, checks: [] }
+let page
 let creationAttempted = false
 let disposableId
 let accountId
@@ -57,11 +57,17 @@ const api = async (pathname, method = "GET", body) =>
     { pathname, method, body, accountId },
   )
 try {
+  page = await dev.context.newPage()
+  page.setDefaultTimeout(30000)
+  page.setDefaultNavigationTimeout(30000)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.goto(`chrome-extension://${extension.id}/options.html#account`, {
-    waitUntil: "domcontentloaded",
-  })
+  await page.goto(
+    `chrome-extension://${dev.extensionId}/options.html#account`,
+    {
+      waitUntil: "domcontentloaded",
+    },
+  )
   await page.getByTestId("options-app").waitFor({ timeout: 30000 })
   accountId = await page.evaluate(async () => {
     const raw = (await chrome.storage.local.get("site_accounts")).site_accounts
@@ -72,7 +78,7 @@ try {
   assert(accountId, "Saved Vercel account required")
   if (!process.argv.includes("--account-only")) {
     await page.goto(
-      `chrome-extension://${extension.id}/options.html?accountId=${encodeURIComponent(accountId)}&workspace=account#keys`,
+      `chrome-extension://${dev.extensionId}/options.html?accountId=${encodeURIComponent(accountId)}&workspace=account#keys`,
       { waitUntil: "domcontentloaded" },
     )
     await page
@@ -205,9 +211,12 @@ try {
     process.argv.includes("--capture-account") ||
     process.argv.includes("--account-only")
   ) {
-    await page.goto(`chrome-extension://${extension.id}/options.html#account`, {
-      waitUntil: "domcontentloaded",
-    })
+    await page.goto(
+      `chrome-extension://${dev.extensionId}/options.html#account`,
+      {
+        waitUntil: "domcontentloaded",
+      },
+    )
     if (process.argv.includes("--fresh-account")) {
       await page.getByTestId("account-management-add-account-button").click()
       await page
@@ -253,12 +262,13 @@ try {
   }
 } catch (error) {
   result.error = error.message
-  result.pageText = (
-    await page
-      .locator("body")
-      .innerText()
-      .catch(() => "")
-  ).slice(-3500)
+  if (page)
+    result.pageText = (
+      await page
+        .locator("body")
+        .innerText()
+        .catch(() => "")
+    ).slice(-3500)
   throw error
 } finally {
   try {
@@ -300,9 +310,9 @@ try {
     )
   } finally {
     try {
-      await page.close().catch(() => {})
+      await page?.close().catch(() => {})
     } finally {
-      await browser.close()
+      await dev.close()
     }
   }
 }

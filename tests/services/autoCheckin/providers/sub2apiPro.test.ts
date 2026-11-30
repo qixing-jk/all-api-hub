@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -38,6 +39,7 @@ import {
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createAutoCheckinMutationLifecycle } from "~~/tests/test-utils/autoCheckin"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -423,6 +425,11 @@ describe("Sub2API Pro daily check-in method Adapter", () => {
       checkedInToday: false,
     })
     const account = createAccount(false)
+    server.use(
+      http.get(`${account.site_url}/api/v1/user/checkin`, () =>
+        HttpResponse.text("404 page not found", { status: 404 }),
+      ),
+    )
     account.checkIn = {
       automaticExecutionEnabled: false,
       methodKnowledge: { methods: {} },
@@ -435,6 +442,9 @@ describe("Sub2API Pro daily check-in method Adapter", () => {
       observedAt: 200,
     })
 
+    expect(result.detections["tokenfuture:daily-checkin"]?.outcome).toBe(
+      "unsupported",
+    )
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: METHOD_ID,

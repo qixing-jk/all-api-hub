@@ -16,6 +16,8 @@ import {
 } from "~/services/amounts/decimal"
 import {
   AWARD_FULFILLMENT,
+  AWARD_KINDS,
+  AWARD_RESTRICTIONS,
   AWARD_TARGETS,
   BALANCE_VALIDITY_KINDS,
   EVIDENCE_KINDS,
@@ -36,6 +38,8 @@ export const confirmedAwardSchema = z
     validity: balancePositionSchema.shape.validity,
     target: z.enum(AWARD_TARGETS),
     fulfillment: z.enum(AWARD_FULFILLMENT),
+    kind: z.enum(AWARD_KINDS).optional(),
+    restrictions: z.array(z.enum(AWARD_RESTRICTIONS)).optional(),
     event: eventReferenceSchema.optional(),
     exchangedFrom: eventReferenceSchema.optional(),
   })
@@ -148,8 +152,17 @@ export function mergeConfirmedAwards(
       const prior = result[existing]!
       const withAmount =
         award.amount.status === OBSERVATION_STATUSES.Known ? award : prior
+      const kind = award.kind ?? prior.kind
+      const restrictions = [
+        ...new Set([
+          ...(prior.restrictions ?? []),
+          ...(award.restrictions ?? []),
+        ]),
+      ]
       result[existing] = {
         ...withAmount,
+        ...(kind ? { kind } : {}),
+        ...(restrictions.length ? { restrictions } : {}),
         fulfillment:
           fulfillmentPriority[award.fulfillment] >
           fulfillmentPriority[prior.fulfillment]

@@ -11,6 +11,7 @@ import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/t
 import { XIAOEN_WEB_ORIGIN as origin } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectDevBrowser, connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withStoredValue } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -36,11 +37,9 @@ if (process.argv.includes("--prepare-login")) {
   )
   process.exit(0)
 }
-const evidenceDir = path.resolve(
-  process.env.XIAOEN_EVIDENCE_DIR ||
-    `.scratch/supxh-adaptation/evidence/cdp-${Date.now()}`,
-)
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory("supxh-adaptation", "cdp-ui", {
+  directory: process.env.XIAOEN_EVIDENCE_DIR,
+})
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

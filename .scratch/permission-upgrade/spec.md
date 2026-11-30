@@ -31,6 +31,6 @@ node .scratch/permission-upgrade/run-crx-upgrade.mjs chromium
 - 只使用上面的固定 `chromium` 参数复现已验证流程。参数没有白名单校验，其他值也不代表对应浏览器受支持；`edge` 分支只有固定安装路径，且历史实验未通过其 policy test 前提。
 - helper 按临时 profile 对应的唯一浏览器主进程定位窗口，再匹配英文按钮。`DialogName` 参数未参与筛选，不能声称校验了对话框标题或扩展名称。复现时不要在该测试浏览器中进行其他操作。
 - 临时目录在主 `try` 之前创建，浏览器关闭失败也会中断后续清理。因此异常退出后须检查遗留进程、临时 profile 与签名密钥，不能仅凭有 `finally` 就认为已清理。
-- 同一浏览器的报告目录固定，重复运行会覆盖同名报告和截图，失败时还可能混入旧文件。需要保留证据时先移走已有输出，不能把目录中全部文件当成同一次运行的结果。
+- 每次运行在 `.scratch/permission-upgrade/artifacts/` 下创建独立目录，报告和截图归到同一次运行。
 
 该实验不替代现有 [权限警告检查](../../scripts/run-permission-warning-check.mjs)。本次归档只检查脚本语法、文档引用和与原脚本的一致性，未重跑原生升级。

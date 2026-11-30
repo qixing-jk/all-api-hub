@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { EventEmitter } from "node:events"
 import fs from "node:fs/promises"
 import os from "node:os"
@@ -6,6 +7,7 @@ import type { Worker } from "@playwright/test"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { runScenarioWithCleanup } from "~~/e2e/utils/scenarioErrors"
+import { scripts } from "~~/package.json"
 import * as provenance from "~~/scripts/cdp/evidence-provenance.mjs"
 import {
   checkMidcodeInvalidRedemption,
@@ -51,6 +53,46 @@ describe("MidCode live runner registration", () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it("loads the pricing modules through the published Node CLI", () => {
+    const [, ...script] = scripts["e2e:cdp:midcode"].split(" ")
+    const help = execFileSync(process.execPath, [...script, "--help"], {
+      encoding: "utf8",
+    })
+    expect(help).toContain("MidCode (midcode.cc) live CDP acceptance")
+  })
+
+  it("reports an invalid output parent before connecting to a browser", async () => {
+    const fixture = await fs.mkdtemp(
+      path.join(os.tmpdir(), "aah-midcode-parent-"),
+    )
+    const outputParent = path.join(fixture, "already-a-file")
+    await fs.writeFile(outputParent, "fixture")
+    vi.stubEnv("MIDCODE_EVIDENCE_DIR", outputParent)
+    vi.spyOn(console, "log").mockImplementation(() => {})
+    browser.connect.mockClear()
+    let reportFile: string | undefined
+    try {
+      const error = await main(["--suite=onboarding"]).catch(
+        (failure) => failure,
+      )
+      reportFile = error.report?.reportFile
+      expect(reportFile).toBeDefined()
+      expect(
+        JSON.parse(await fs.readFile(reportFile!, "utf8")).scenarios,
+      ).toContainEqual(
+        expect.objectContaining({ id: "onboarding", status: "blocked" }),
+      )
+      expect(browser.connect).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      if (reportFile) {
+        await fs.rm(reportFile)
+        await fs.rmdir(path.dirname(reportFile))
+      }
+      await fs.rm(fixture, { recursive: true, force: true })
+    }
   })
 
   it.each([false, true])(
@@ -504,15 +546,8 @@ describe("MidCode live runner registration", () => {
           (error: unknown) => error,
         )
         const [runDir] = await fs.readdir(evidenceDir)
-        const suiteDir = (
-          await fs.readdir(path.join(evidenceDir, runDir!))
-        ).find((name) => name.startsWith("aah-cdp-suites-"))!
-        const reportFile = path.join(
-          evidenceDir,
-          runDir!,
-          suiteDir,
-          "report.json",
-        )
+        expect(runDir).toMatch(/^\d{8}T\d{6}Z-cdp-keys(?:-\w+)?$/)
+        const reportFile = path.join(evidenceDir, runDir!, "report.json")
         const report = JSON.parse(await fs.readFile(reportFile, "utf8"))
         expect(report.ok).toBe(false)
         expect(report.lifecycle.status).toBe("failed")

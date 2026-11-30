@@ -453,9 +453,10 @@ const _fetchApiWithMapper = async <T, TResult>(
 
   return await executePreparedRequest(
     request,
-    { url, options: fetchOptions },
+    { url, options: fetchOptions, beforeDispatch: options.beforeDispatch },
     async ({
       options: dispatchedFetchOptions,
+      beforeDispatch,
       dispatch,
       onDispatch,
       onResponse,
@@ -515,6 +516,7 @@ const _fetchApiWithMapper = async <T, TResult>(
           {
             ...dispatchedContext,
             protectionBypassExecution: execution,
+            beforeDispatch,
             transportLifecycleObserver: { onDispatch, onResponse },
           },
           primaryRequest,
@@ -568,7 +570,7 @@ const _fetchApiWithMapper = async <T, TResult>(
           endpoint: options.endpoint,
           fetchOptions: dispatchedFetchOptions,
           responseType,
-          options,
+          options: beforeDispatch ? { ...options, beforeDispatch } : options,
           onDispatch,
           onResponse,
         },

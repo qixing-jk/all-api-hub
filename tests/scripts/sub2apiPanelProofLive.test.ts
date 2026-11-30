@@ -225,6 +225,17 @@ describe("signed session live acceptance runner", () => {
     expect(mocks.mkdir).not.toHaveBeenCalled()
     expect(mocks.connect).not.toHaveBeenCalled()
   })
+  it("reserves a separate worktree directory before opening a browser-session run", async () => {
+    mocks.connect.mockRejectedValue(new Error("stop before browser attachment"))
+    await expect(main([...args, "--browser-session"])).rejects.toThrow(
+      "stop before browser attachment",
+    )
+    expect(mocks.mkdir).toHaveBeenNthCalledWith(
+      2,
+      expect.stringMatching(/artifacts[/\\]\d{8}T\d{6}Z-cdp-browser-session$/),
+      { mode: 0o700 },
+    )
+  })
   it.each([
     "/api/v1/auth/me",
     "/api/v1/keys?page=1&page_size=1",

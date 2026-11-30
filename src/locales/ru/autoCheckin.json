@@ -17,10 +17,16 @@
       "entitlement": "Награда в виде права доступа",
       "exchangedFrom": "Получено в обмен на {{event}}",
       "fulfillmentUnknown": "Получение не подтверждено",
+      "giftCredit": "Бонусные средства",
       "noExpiry": "Нет срока действия",
       "observedAt": "Зафиксировано: {{date}}",
       "pendingRedemption": "Ожидает активации",
       "redeemed": "Активировано",
+      "restrictions": {
+        "eligibleGroupsOnly": "Только для разрешённых групп",
+        "nonTransferable": "Передача недоступна",
+        "nonWithdrawable": "Вывод недоступен"
+      },
       "targetUnknown": "Назначение награды неизвестно",
       "title": "Подтвержденные награды",
       "unknownAsset": "Неизвестный актив",
@@ -213,15 +219,22 @@
       "freeGg": "FreeGG",
       "geniusProgrammer": "Гениальное реле программатора",
       "hiyo": "Привет Бесплатно",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Сидруне",
       "sub2apiPro": "Sub2API Про",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Кодекс Сяобай",
       "xingchi": "Синчи",
       "xingya": "Синья"
+    },
+    "vcGift": {
+      "description": "Награды поступают на бонусный счёт и доступны только для разрешённых групп. Их нельзя вывести или передать. Если требуется проверка безопасности, выполните отметку на панели сайта."
     }
   },
   "providerFallback": {

@@ -77,7 +77,10 @@ export const LAOZHANG_HOSTNAMES = [
 
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
 
+export const HUBWAY_ORIGIN = "https://hubway.cc"
 export const LOXO_ORIGIN = "https://loxo.cc"
+export const VC_ORIGIN = "https://sub.vcnovb.cn"
+export const VC_CHECK_IN_PAGE_PATH = "/dashboard"
 
 export const MODELFLARE_HOSTNAME = "modelflare.dev"
 

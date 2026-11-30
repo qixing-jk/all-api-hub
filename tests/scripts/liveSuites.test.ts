@@ -11,9 +11,91 @@ import { UI_SCENARIO_STATUSES } from "~~/scripts/cdp/ui-scenarios.mjs"
 
 const dirs: string[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await Promise.all(
     dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  )
+})
+
+it("names concurrent runs by UTC start time and selected suite under the supplied parent", async () => {
+  const evidenceDir = path.join(await directory(), "evidence")
+  const mkdir = vi.spyOn(fs, "mkdir")
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date("2026-11-30T03:54:32.000Z"))
+  const options = {
+    suite: "probe",
+    suites: [{ id: "probe", covers: [], run: async () => {} }],
+    evidenceDir,
+  }
+  const reports = await Promise.all([
+    runLiveSuites(options),
+    runLiveSuites(options),
+  ])
+  expect(mkdir).toHaveBeenCalledWith(evidenceDir, {
+    recursive: true,
+    mode: 0o700,
+  })
+  const runDirectories = reports.map(({ reportFile }) =>
+    path.dirname(reportFile),
+  )
+  expect(new Set(runDirectories).size).toBe(2)
+  for (const run of runDirectories) {
+    expect(path.dirname(run)).toBe(evidenceDir)
+    expect(path.basename(run)).toMatch(
+      /^20261130T035432Z-cdp-probe(?:-[\w]+)?$/,
+    )
+    if (path.basename(run) === "20261130T035432Z-cdp-probe")
+      expect(mkdir).toHaveBeenCalledWith(run, { mode: 0o700 })
+    if (process.platform !== "win32")
+      expect((await fs.stat(run)).mode & 0o777).toBe(0o700)
+  }
+})
+
+it("writes the report beside captures when the caller supplies a run directory", async () => {
+  const parent = await directory()
+  const outputDirectory = path.join(parent, "requested-run")
+  const report = await runLiveSuites({
+    suite: "ui",
+    outputDirectory,
+    suites: [
+      {
+        id: "ui",
+        covers: [],
+        async run({ evidenceDir }) {
+          await fs.writeFile(path.join(evidenceDir, "capture.txt"), "fixture")
+        },
+      },
+    ],
+  })
+  expect(report.reportFile).toBe(path.join(outputDirectory, "report.json"))
+  expect((await fs.readdir(outputDirectory)).sort()).toEqual([
+    "capture.txt",
+    "report.json",
+  ])
+})
+
+it("refuses to replace another report inside the run directory", async () => {
+  const evidenceDir = await directory()
+  let existingReport: string | undefined
+  await expect(
+    runLiveSuites({
+      suite: "ui",
+      evidenceDir,
+      suites: [
+        {
+          id: "ui",
+          covers: [],
+          async run({ evidenceDir: runDirectory }) {
+            existingReport = path.join(runDirectory, "report.json")
+            await fs.writeFile(existingReport, "original detailed report")
+          },
+        },
+      ],
+    }),
+  ).rejects.toMatchObject({ code: "EEXIST" })
+  await expect(fs.readFile(existingReport!, "utf8")).resolves.toBe(
+    "original detailed report",
   )
 })
 async function directory() {
@@ -126,6 +208,7 @@ it("blocks a suite when run-directory setup fails with an empty error", async ()
     })
     expect(run).not.toHaveBeenCalled()
     expect(reportFile).toBeDefined()
+    expect(path.dirname(path.dirname(reportFile!))).toBe(evidenceDir)
   } finally {
     const file =
       reportFile ??

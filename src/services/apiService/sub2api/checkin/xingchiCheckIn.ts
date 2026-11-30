@@ -2,12 +2,8 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
-import {
-  classifySiblingStatusDto,
-  SIBLING_DTO_VERDICTS,
-} from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
+import { assertCompatibleSiblingStatusDto } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
 import {
   PASSIVE_CHECK_IN_AUTH,
   readAuthenticatedCheckInStatus,
@@ -42,22 +38,11 @@ export function parseXingchiDailyCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
   const data = parseEnvelopeData(response, XINGCHI_CHECK_IN_ENDPOINT)
-  if (
-    Object.hasOwn(data, "claimed_today") &&
-    (Object.hasOwn(data, "checked_in_today") ||
-      Object.hasOwn(data, "today_checked_in"))
-  ) {
-    throw invalidResponse(XINGCHI_CHECK_IN_ENDPOINT)
-  }
-  if (
-    !Object.hasOwn(data, "claimed_today") &&
-    classifySiblingStatusDto(
-      AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
-      data,
-    ) === SIBLING_DTO_VERDICTS.Foreign
-  ) {
-    throw new ForeignCheckInContractError(XINGCHI_CHECK_IN_ENDPOINT, data)
-  }
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    data,
+    invalidResponse,
+  )
   if (
     typeof data.enabled !== "boolean" ||
     typeof data.claimed_today !== "boolean"

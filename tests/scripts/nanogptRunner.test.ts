@@ -1,6 +1,12 @@
-import { readFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import {
+  nanoGptEvidenceName,
+  nanoGptEvidencePath,
+} from "~~/scripts/suites/nanogpt/evidence.mjs"
 import { main, parseArgs } from "~~/scripts/test-nanogpt-e2e-live.mjs"
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +18,23 @@ const mocks = vi.hoisted(() => ({
   onboarding: vi.fn(),
   currentTab: vi.fn(),
 }))
+let outputParent: string
+
+vi.mock("../../scripts/cdp/run-directory.mjs", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("~~/scripts/cdp/run-directory.mjs")>()
+  return {
+    createCdpRunDirectory: (
+      feature: string,
+      scenario: string,
+      options?: { parent?: string; directory?: string },
+    ) =>
+      actual.createCdpRunDirectory(feature, scenario, {
+        ...options,
+        parent: options?.parent ?? outputParent,
+      }),
+  }
+})
 vi.mock("~~/scripts/cdp/client.mjs", () => ({
   connectWorktreeExtension: mocks.connect,
   defaultCdpUrl: () => "http://localhost:9332",
@@ -25,7 +48,11 @@ vi.mock("~~/scripts/suites/nanogpt/ui.mjs", () => ({
   runNanoGptOnboarding: mocks.onboarding,
   runNanoGptCurrentTabDetection: mocks.currentTab,
 }))
-beforeEach(() => {
+beforeEach(async () => {
+  outputParent = await mkdtemp(path.join(tmpdir(), "aah-nanogpt-runner-"))
+  vi.stubEnv("NANOGPT_EVIDENCE_DIR", undefined)
+  vi.stubEnv("NANOGPT_API_KEY", undefined)
+  vi.stubEnv("NANOGPT_API_KEY_FILE", undefined)
   vi.resetAllMocks()
   vi.spyOn(console, "log").mockImplementation(() => {})
   mocks.connect.mockResolvedValue({ close: mocks.close })
@@ -38,7 +65,11 @@ beforeEach(() => {
   ])
     run.mockResolvedValue({ ok: true })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  await rm(outputParent, { recursive: true, force: true })
+})
 
 it("all includes public catalog, protocol, detection and uninterrupted onboarding", async () => {
   await main(["--suite=all"])
@@ -53,6 +84,19 @@ it("all includes public catalog, protocol, detection and uninterrupted onboardin
   expect(mocks.connect).toHaveBeenCalledOnce()
   expect(mocks.close).toHaveBeenCalledOnce()
 })
+it("names exact-override captures with the run prefix", () => {
+  expect(
+    nanoGptEvidenceName("20261130T000000Z-cdp-probe", "public-catalog.json"),
+  ).toBe("20261130T000000Z-cdp-probe-public-catalog.json")
+  expect(
+    nanoGptEvidencePath(
+      "C:/captures",
+      "20261130T000000Z-cdp-probe",
+      "public-catalog.json",
+    ),
+  ).toContain("20261130T000000Z-cdp-probe-public-catalog.json")
+  expect(nanoGptEvidenceName(undefined, "report.json")).toBe("report.json")
+})
 it("keeps missing credentials incomplete and still executes independent suites", async () => {
   mocks.probe.mockResolvedValue({ skipped: true, reason: "missing_api_key" })
   await expect(main(["--suite=all"])).rejects.toThrow("probe (blocked)")
@@ -61,9 +105,42 @@ it("keeps missing credentials incomplete and still executes independent suites",
   expect(mocks.close).toHaveBeenCalledOnce()
 })
 it("public protocol-only selection does not connect to a browser", async () => {
-  await main(["--suite=probe"])
+  mocks.probe.mockImplementation(async ({ evidenceDir }) => {
+    await writeFile(path.join(evidenceDir, "public-catalog.json"), "{}")
+    return { ok: true }
+  })
+  const report = await main(["--suite=probe"])
+  await expect(
+    readFile(
+      path.join(path.dirname(report.reportFile), "public-catalog.json"),
+      "utf8",
+    ),
+  ).resolves.toBe("{}")
   expect(mocks.probe).toHaveBeenCalledOnce()
   expect(mocks.connect).not.toHaveBeenCalled()
+})
+it("keeps an exact capture override and reserves separate summaries", async () => {
+  const captureDirectory = path.join(outputParent, "my-captures")
+  vi.stubEnv("NANOGPT_EVIDENCE_DIR", captureDirectory)
+  mocks.probe.mockImplementation(async ({ evidenceDir }) => {
+    await writeFile(path.join(evidenceDir, "public-catalog.json"), "{}")
+    return { ok: true }
+  })
+  const first = await main(["--suite=probe"])
+  const second = await main(["--suite=probe"])
+
+  await expect(
+    readFile(path.join(captureDirectory, "public-catalog.json"), "utf8"),
+  ).resolves.toBe("{}")
+  expect(first.reportFile).not.toBe(second.reportFile)
+  for (const report of [first, second]) {
+    const saved = JSON.parse(await readFile(report.reportFile, "utf8"))
+    expect(saved.ok).toBe(true)
+    expect(saved.environment.captureDirectory).toBe(captureDirectory)
+    expect(saved.environment.capturePrefix).toBe(
+      path.basename(path.dirname(report.reportFile)),
+    )
+  }
 })
 it("retains an action failure even when browser detach also fails", async () => {
   mocks.detection.mockRejectedValue(new Error("detection failed"))

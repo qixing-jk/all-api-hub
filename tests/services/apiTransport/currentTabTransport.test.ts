@@ -97,6 +97,39 @@ it("cancels a pending POST retry before a reloaded tab can receive it", async ()
   }
 })
 
+it("rechecks mutation admission before retrying a current-tab send", async () => {
+  const messaging = await vi.importActual<
+    typeof import("~/utils/browser/runtimeMessages")
+  >("~/utils/browser/runtimeMessages")
+  mocks.send.mockImplementationOnce(messaging.sendTabMessageWithRetry)
+  const sendMessage = vi
+    .spyOn(browser.tabs, "sendMessage")
+    .mockRejectedValueOnce(new Error("Receiving end does not exist"))
+    .mockResolvedValue({ success: true, data: "submitted" })
+  vi.useFakeTimers()
+  try {
+    let eligible = true
+    const rejected = new Error("Account removed")
+    const result = execute({
+      options: { method: "POST" },
+      beforeDispatch: async () => {
+        if (!eligible) throw rejected
+      },
+    }).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sendMessage).toHaveBeenCalledOnce()
+    eligible = false
+    await vi.runAllTimersAsync()
+    expect(sendMessage).toHaveBeenCalledOnce()
+    expect(await result).toBe(rejected)
+    expect(mocks.onDispatch).not.toHaveBeenCalled()
+    expect(mocks.fallback).not.toHaveBeenCalled()
+  } finally {
+    sendMessage.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
 it("retains possible dispatch when a retried POST is already in flight at cancellation", async () => {
   const messaging = await vi.importActual<
     typeof import("~/utils/browser/runtimeMessages")

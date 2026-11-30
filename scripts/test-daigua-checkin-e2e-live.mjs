@@ -6,6 +6,7 @@ import { expect } from "@playwright/test"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import {
   getAccounts,
   withStoredValue,
@@ -26,11 +27,12 @@ assert.ok(
 const baseUrl = new URL(process.env.DAIGUA_BASE_URL || "https://api.daigua.icu")
   .origin
 const token = process.env.DAIGUA_ACCESS_TOKEN
-const evidenceDir = path.resolve(
-  process.env.DAIGUA_EVIDENCE_DIR || ".scratch/daigua-checkin/evidence/live",
-)
 assert.ok(token, "Set DAIGUA_ACCESS_TOKEN to a current console access token")
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory(
+  "daigua-checkin",
+  "cdp-checkin",
+  { directory: process.env.DAIGUA_EVIDENCE_DIR },
+)
 
 async function read(endpoint) {
   const response = await fetch(`${baseUrl}${endpoint}`, {

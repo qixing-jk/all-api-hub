@@ -4,6 +4,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
 
+import { createCdpRunDirectory } from "../../cdp/run-directory.mjs"
 import { withTemporaryAccount } from "../../cdp/sandbox.mjs"
 import { configureExtensionPage, dismissModals } from "../../cdp/ui-driver.mjs"
 
@@ -13,11 +14,16 @@ export async function runAimlapiKeyParity({
   extensionId,
   serviceWorker,
   managementKey,
-  evidenceDir = ".scratch/aimlapi-integration/artifacts",
+  evidenceDir: outputParent,
 }) {
   if (!managementKey) throw new Error("AIMLAPI_MANAGEMENT_KEY is required")
-  await fs.mkdir(evidenceDir, { recursive: true })
-  evidenceDir = await fs.mkdtemp(path.join(evidenceDir, "keys-"))
+  const evidenceDir = await createCdpRunDirectory(
+    "aimlapi-integration",
+    "cdp-keys",
+    {
+      parent: outputParent,
+    },
+  )
   console.log(`Key parity evidence: ${evidenceDir}`)
   const api = async (endpoint, options = {}) => {
     const response = await fetch(`https://api.aimlapi.com${endpoint}`, {

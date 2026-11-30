@@ -16,6 +16,7 @@ import {
 } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { withTemporaryAccount } from "./cdp/sandbox.mjs"
 import {
   configureExtensionPage,
@@ -33,16 +34,15 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 // Read-only by default. --mutate creates and deletes one disposable AI Gateway
 // key through the extension's own Key Management UI. Requires a Vercel access
 // token for the team that owns AI Gateway, supplied through
-// VERCEL_ACCESS_TOKEN or a local evidence file. No inference request, no
-// credential creation and no spend is performed.
+// VERCEL_ACCESS_TOKEN in the environment or the shared .env.local. The
+// previous checkout-local token file is also accepted for existing setups.
+// No inference request, credential creation or spend is performed by default.
 await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const mutate = process.argv.includes("--mutate")
-const evidenceDir = path.resolve(
-  process.env.VERCEL_AI_GATEWAY_EVIDENCE_DIR ||
-    `.scratch/vercel-ai-gateway/evidence/cdp-${Date.now()}`,
-)
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory("vercel-ai-gateway", "cdp-ui", {
+  directory: process.env.VERCEL_AI_GATEWAY_EVIDENCE_DIR,
+})
 
 const readLocalToken = async () => {
   if (process.env.VERCEL_ACCESS_TOKEN?.trim())
@@ -58,7 +58,7 @@ const readLocalToken = async () => {
 const accessToken = await readLocalToken()
 if (!accessToken) {
   console.error(
-    "Missing VERCEL_ACCESS_TOKEN (or .scratch/vercel-ai-gateway/evidence/pat.txt).",
+    "Set VERCEL_ACCESS_TOKEN in the environment or the primary checkout's .env.local.",
   )
   process.exit(2)
 }

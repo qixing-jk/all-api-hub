@@ -147,11 +147,17 @@ const getRetainedKnownStatusFacts = (
     CheckInMethodStatus,
     { outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known }
   >,
-  "availability" | "requiresManualVerification" | "resetTimeZone"
+  | "availability"
+  | "availabilityMessage"
+  | "requiresManualVerification"
+  | "resetTimeZone"
 > => {
   if (status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known) return {}
   return {
     ...(status.availability ? { availability: status.availability } : {}),
+    ...(status.availabilityMessage
+      ? { availabilityMessage: status.availabilityMessage }
+      : {}),
     ...(status.requiresManualVerification
       ? { requiresManualVerification: status.requiresManualVerification }
       : {}),

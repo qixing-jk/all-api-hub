@@ -1,4 +1,3 @@
-import type { AccountLoginProvider } from "~/constants/accountLogin"
 import {
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
@@ -25,7 +24,7 @@ import type { LoginProviderEvidenceMap } from "~/types/loginProviderEvidence"
 export function buildAutoCheckinAccountSnapshot(
   account: SiteAccount,
   accountName: string,
-  loginProviderOwners?: ReadonlyMap<AccountLoginProvider, SiteAccount>,
+  loginProviderOwners?: ReadonlyMap<string, SiteAccount>,
   globalAutomaticExecutionEnabled = true,
 ): AutoCheckinAccountSnapshot {
   const compatibility = inspectSelectedCheckInCompatibility({
@@ -33,7 +32,11 @@ export function buildAutoCheckinAccountSnapshot(
     // Scheduled runs have passed their execution gate; UI reads supply the current switch.
     globalAutomaticExecutionEnabled,
     loginProviderClaimedByAnother:
-      getLoginProviderClaimedByAnother(account, loginProviderOwners) !== null,
+      getLoginProviderClaimedByAnother(
+        account,
+        loginProviderOwners,
+        "checkIn",
+      ) !== null,
   })
   const selectionState = compatibility.state.selectionState
   const detectionEnabled =
@@ -79,6 +82,11 @@ export function buildAutoCheckinAccountSnapshot(
         ? selectedStatus.evidence.legacyDayKey
         : undefined,
     skipReason,
+    ...(skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.availabilityMessage
+      ? { skipMessage: selectedStatus.availabilityMessage }
+      : {}),
   }
 }
 

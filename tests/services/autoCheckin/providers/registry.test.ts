@@ -33,6 +33,7 @@ import type {
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { relayForProvider } from "~/services/checkin/autoCheckin/providers/relayfor"
 import { sub2apiProProvider } from "~/services/checkin/autoCheckin/providers/sub2apiPro"
+import { vcProvider } from "~/services/checkin/autoCheckin/providers/vc"
 import { veloeraProvider } from "~/services/checkin/autoCheckin/providers/veloera"
 import { voApiV2Provider } from "~/services/checkin/autoCheckin/providers/voapiV2"
 import { wongGongyiProvider } from "~/services/checkin/autoCheckin/providers/wong"
@@ -114,6 +115,9 @@ describe("autoCheckinMethodRegistry", () => {
     expect(registrationContracts.map(({ id }) => id).sort()).toEqual(
       Object.values(AUTO_CHECKIN_METHOD_IDS).sort(),
     )
+    expect(registrationContracts).toHaveLength(
+      Object.values(AUTO_CHECKIN_METHOD_IDS).length,
+    )
     expect(registrationContracts).toEqual(
       expect.arrayContaining([
         {
@@ -150,6 +154,11 @@ describe("autoCheckinMethodRegistry", () => {
           id: "sub2api-pro:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.SUB2API],
           provider: sub2apiProProvider,
+        },
+        {
+          id: "vc:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.SUB2API],
+          provider: vcProvider,
         },
         {
           id: "denxio:daily-checkin",
@@ -428,14 +437,18 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
       AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     ])
     expect(
       autoCheckinMethodRegistry

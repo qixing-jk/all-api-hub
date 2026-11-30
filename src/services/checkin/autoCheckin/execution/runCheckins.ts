@@ -2,6 +2,7 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
+import { getAccountCheckInAttribution } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
@@ -12,16 +13,17 @@ import {
   trackBackgroundAutoCheckinRunAnalytics,
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
+  allowSnapshotStatusRecheck,
   attachResultsToSnapshots,
   buildAccountSnapshot,
   buildAnalyticsSnapshots,
+  buildSkippedSnapshotResult,
   isFailedCheckinStatus,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -252,6 +254,8 @@ export async function runCheckins(options: {
 
     const accountSnapshots: AutoCheckinAccountSnapshot[] = []
     const runnableAccounts: SiteAccount[] = []
+    const results: Record<string, CheckinAccountResult> = {}
+    const timestamp = Date.now()
 
     // Build snapshots and determine runnable accounts
     for (const account of enabledAccounts) {
@@ -265,23 +269,22 @@ export async function runCheckins(options: {
       } else if (preparationFailedIds.has(account.id)) {
         snapshot.skipReason = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
       } else if (
-        (!isDailyRun || selectedConfirmations.has(account.id)) &&
-        canConfirmSelectedCheckInMethod(snapshot.skipReason)
+        snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+        ((!isDailyRun || selectedConfirmations.has(account.id)) &&
+          canConfirmSelectedCheckInMethod(snapshot.skipReason))
       ) {
-        const methodId = account.checkIn.selection.methodId
-        const provider =
-          methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-        if (provider?.forExecution && provider.getReadiness(account).ready)
-          delete snapshot.skipReason
+        allowSnapshotStatusRecheck(account, snapshot)
       }
       accountSnapshots.push(snapshot)
-      if (!snapshot.skipReason) {
+      if (snapshot.skipReason) {
+        results[account.id] = {
+          ...buildSkippedSnapshotResult(snapshot, timestamp),
+          ...getAccountCheckInAttribution(account, timestamp),
+        }
+      } else {
         runnableAccounts.push(account)
       }
     }
-
-    const results: Record<string, CheckinAccountResult> = {}
-    const timestamp = Date.now()
 
     for (const account of disabledAccounts) {
       results[account.id] = {
@@ -293,22 +296,7 @@ export async function runCheckins(options: {
         ),
         reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
         timestamp,
-      }
-    }
-
-    // Record skipped accounts to results
-    for (const snapshot of accountSnapshots) {
-      if (snapshot.skipReason) {
-        results[snapshot.accountId] = {
-          accountId: snapshot.accountId,
-          accountName: snapshot.accountName,
-          status: CHECKIN_RESULT_STATUS.SKIPPED,
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            snapshot.skipReason,
-          ),
-          reasonCode: snapshot.skipReason,
-          timestamp,
-        }
+        ...getAccountCheckInAttribution(account, timestamp),
       }
     }
 

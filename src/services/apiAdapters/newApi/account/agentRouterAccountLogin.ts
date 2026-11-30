@@ -67,6 +67,8 @@ export const agentRouterAccountLogin: AccountLoginCapability = {
     ...AGENT_ROUTER_ACCOUNT_LOGIN.methods.map((id) => ({
       id,
       label: NEW_API_OAUTH_PROVIDER_LABELS[id],
+      browserIdentity: true as const,
+      automaticCheckIn: true as const,
       configuration: { kind: ACCOUNT_LOGIN_CONFIGURATION_KINDS.None },
     })),
   ],

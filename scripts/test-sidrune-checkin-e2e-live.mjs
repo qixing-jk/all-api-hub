@@ -6,6 +6,7 @@ import path from "node:path"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -14,9 +15,6 @@ loadLocalEnv()
 applyIsolateFlag(process.argv)
 const methodId = "sidrune:daily-checkin"
 const origin = process.env.SIDRUNE_ORIGIN || "https://global.sidrune.ai"
-const evidenceDir = path.resolve(
-  process.env.SIDRUNE_EVIDENCE_DIR || ".scratch/sidrune-checkin/evidence/cdp",
-)
 
 /** Read-only by default. --execute allows one eligible daily grant via the UI. */
 async function main() {
@@ -26,7 +24,11 @@ async function main() {
       "Set SIDRUNE_ACCESS_TOKEN; credentials must not be passed on the command line",
     )
   const execute = process.argv.includes("--execute")
-  fs.mkdirSync(evidenceDir, { recursive: true })
+  const evidenceDir = await createCdpRunDirectory(
+    "sidrune-checkin",
+    execute ? "cdp-checkin" : "cdp-completed",
+    { directory: process.env.SIDRUNE_EVIDENCE_DIR },
+  )
   const dev = await connectDevExtension()
   const probe = await dev.context.newPage()
   let fixtureId

@@ -176,6 +176,8 @@ The main task ran the existing InputGroup, SearchableSelect, MultiSelect, UI and
 
 旧 jsdom 27 的 ShadowRoot 样式缓存问题有本地独立复现、Tooltip 红测试及 Chromium 对照。30.1.0 解决该缓存问题，但扩大验证又复现了 [#4347](https://github.com/jsdom/jsdom/issues/4347)：移除焦点元素后的下一次 focus 会错误触发 window blur，导致 Radix Select 开后即关。保留现有断言，没有添加全局 blur 拦截或产品补丁。30.1.0 的 DOM 全量尝试因此终止，不计为通过。
 
+这个修复的版本分界来自节点变更路径。29.1.1 和 30.0.1 仍以 `_attached` 决定是否失效样式缓存，已连接的 ShadowRoot 后代可能走不到缓存失效。30.1.0 改用 `isConnected`，覆盖了 Tooltip 清除临时透明度的场景。29.1 系列针对样式表变更的缓存修复只覆盖其自己的路径。回归验证应保留「连接后读取计算透明度，再清除内联样式」的顺序。[29.1.1 节点实现](https://github.com/jsdom/jsdom/blob/v29.1.1/lib/jsdom/living/nodes/Node-impl.js) · [30.0.1 节点实现](https://github.com/jsdom/jsdom/blob/v30.0.1/lib/jsdom/living/nodes/Node-impl.js) · [30.1.0 节点实现](https://github.com/jsdom/jsdom/blob/v30.1.0/lib/jsdom/living/nodes/Node-impl.js)
+
 后续核实此问题已回补到 [30.1.1](https://github.com/jsdom/jsdom/releases/tag/v30.1.1)，[30.1.3](https://github.com/jsdom/jsdom/releases/tag/v30.1.3) 还修复焦点/样式读取退化。30.1.3 是可用的较窄升级候选，不能再把它与有缺陷的 30.1.0 混为一谈。最终采用 [31.0.0](https://github.com/jsdom/jsdom/releases/tag/v31.0.0)，其额外收益是重做 Shadow DOM / CSS 级联、伪元素和可更新的 computed style 支持。项目没有安装可选的 native canvas 后端，现有 canvas mocks 保留；默认 HTML 解析和资源配置经过下述 DOM 验证。
 
 31.0.0 的全量 DOM 运行覆盖 620 个文件、8,087 项测试，首次结果为 8,080 通过、7 失败。逐项处理 CSS transition 规范化、连接到文档后读取 computed style、按真实输入触发组合框，以及 FormField/Card 结构断言的适配。另一个失败暴露了实际浏览器中的焦点丢失：保存时按钮禁用，失败后焦点停在 body，使 Escape 不能关闭弹窗。ChannelFilterDialog 已接入现有 focusFallbackKey；后续批量选择回归又确认共享 Modal 需要将“仍是 activeElement、但已 disabled”的按钮视为需要恢复焦点。两处均有失败测试和修复后的浏览器验证，保存期间仍禁止关闭。

@@ -125,6 +125,7 @@ async function fetchViaCurrentTabContent<T>(context: {
   fetchOptions: RequestInit
   operationSemantics?: FetchApiOptions["operationSemantics"]
   responseType: TempWindowResponseType
+  beforeDispatch?: () => Promise<void>
   onDispatch: () => void
   onResponse: () => void
   onResponseInspectionError: () => void
@@ -152,6 +153,7 @@ async function fetchViaCurrentTabContent<T>(context: {
 
   try {
     let response: unknown
+    const guard = context.beforeDispatch
     try {
       response = await sendTabMessageWithRetry(
         context.fetchContext.tabId,
@@ -169,6 +171,16 @@ async function fetchViaCurrentTabContent<T>(context: {
           onReceiverRetryWait: (waiting) => {
             hasAffirmativePreDispatchEvidence = waiting
           },
+          ...(guard
+            ? {
+                beforeSend: async () => {
+                  hasAffirmativePreDispatchEvidence = true
+                  await guard()
+                  abortSignal?.throwIfAborted()
+                  hasAffirmativePreDispatchEvidence = false
+                },
+              }
+            : {}),
         },
       )
     } catch (error) {
@@ -271,6 +283,7 @@ export async function executeWithCurrentTabContentPreference<T, TResult>(
 
   let response: AcquiredTransportResponse<T>
   let responseInspectionFailed = false
+  let dispatchGuardRejected = false
   let dispatched = false
   try {
     response = await fetchViaCurrentTabContent<T>({
@@ -281,6 +294,18 @@ export async function executeWithCurrentTabContentPreference<T, TResult>(
       fetchOptions: context.fetchOptions,
       operationSemantics: context.options.operationSemantics,
       responseType: context.responseType,
+      ...(context.options.beforeDispatch
+        ? {
+            beforeDispatch: async () => {
+              try {
+                await context.options.beforeDispatch?.()
+              } catch (error) {
+                dispatchGuardRejected = true
+                throw error
+              }
+            },
+          }
+        : {}),
       onDispatch: () => {
         dispatched = true
         context.onDispatch()
@@ -300,6 +325,7 @@ export async function executeWithCurrentTabContentPreference<T, TResult>(
         API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid ||
       context.fetchOptions.signal?.aborted ||
       error instanceof CurrentTabLocalError ||
+      dispatchGuardRejected ||
       responseInspectionFailed ||
       (dispatched && !replaySafe)
     logger.debug(

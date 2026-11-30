@@ -136,6 +136,7 @@ export async function main(args = process.argv.slice(2)) {
 
   const environment = { cdpUrl, targetUrl: baseUrl }
   return runLiveSuites({
+    feature: "omniroute-adaptation",
     suite,
     environment,
     suites: [

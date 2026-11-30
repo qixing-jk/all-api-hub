@@ -144,6 +144,12 @@ describe("BizDecipher free daily check-in protocol", () => {
     { credit_balance: Number.NaN },
     { checked_in_today: false },
     { today_checked_in: true },
+    {
+      enabled: true,
+      checked_in: false,
+      server_date: "2026-11-24",
+      timezone: "UTC",
+    },
   ])("rejects incomplete or contradictory status %j", async (fields) => {
     vi.mocked(fetchApiResponse).mockResolvedValue(
       response({ ...statusData, ...fields }),

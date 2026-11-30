@@ -26,7 +26,7 @@ const help = `Mobile extension debugging (JSON / JSONL)
   pnpm browser:mobile eval --browser NAME --expression 'JSON.stringify(...)'
   pnpm browser:mobile logs --browser NAME --duration 10000
   pnpm browser:mobile reload --browser NAME
-  pnpm browser:mobile screenshot --browser NAME --output .scratch/mobile.png
+  pnpm browser:mobile screenshot --browser NAME --output .scratch/mobile-browser/artifacts/mobile.png
   pnpm browser:mobile dev --browser NAME [--port PORT] [--duration MILLISECONDS]
   pnpm browser:mobile dev-ui --browser edge|lemur --extension DEV_ID [--target ID]
 Options: --device SERIAL, --package ANDROID_PACKAGE, --extension EXTENSION_ID,

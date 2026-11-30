@@ -8,6 +8,7 @@ import { expect } from "@playwright/test"
 import { MODEL_LIST_TEST_IDS as models } from "../src/features/ModelList/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { probePageSession } from "./cdp/session-preflight.mjs"
 import { configureExtensionPage, dismissModals } from "./cdp/ui-driver.mjs"
@@ -18,10 +19,10 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const baseline = process.argv.includes("--baseline")
-const dir = path.resolve(
-  `.scratch/dayaai-integration/evidence/price-labels-${baseline ? "before" : "after"}-${Date.now()}`,
+const dir = await createCdpRunDirectory(
+  "dayaai-integration",
+  `cdp-model-prices-${baseline ? "before" : "after"}`,
 )
-await fs.mkdir(dir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

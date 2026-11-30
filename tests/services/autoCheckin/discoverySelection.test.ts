@@ -4,6 +4,7 @@ import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { ApiError } from "~/services/apiTransport/errors"
 import { fetchApi, fetchApiResponse } from "~/services/apiTransport/request"
+import type { ApiTransportResponse } from "~/services/apiTransport/type"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
@@ -12,6 +13,7 @@ import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/provid
 import { createAutoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers/registry"
 import { AuthTypeEnum } from "~/types"
 import type { CheckInMethodDetection, CheckInMethodId } from "~/types/checkIn"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 vi.mock("~/services/apiService/newApiFamily/request", () => ({
@@ -165,6 +167,118 @@ it.each([
     ).toEqual(result.decision)
   },
 )
+
+it.each([
+  ["vc:daily-checkin", "/api/v1/user/checkin?", "https://sub.vcnovb.cn"],
+  ["hubway:daily-checkin", "/api/v1/checkins/overview", "https://hubway.cc"],
+] as const)(
+  "selects confirmed Sub2API Pro when the %s probe returns HTML",
+  async (methodId, statusPath, origin) => {
+    vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
+    vi.mocked(fetchApiResponse).mockImplementation(
+      async (_request, options): Promise<ApiTransportResponse<unknown>> => {
+        if (options.endpoint === "/api/v1/redeem/checkin/status") {
+          return {
+            ok: true,
+            status: 200,
+            headers: {},
+            body: {
+              code: 0,
+              message: "",
+              data: {
+                enabled: true,
+                checked_in_today: false,
+                reward_min: 1,
+                reward_max: 2,
+              },
+            },
+          }
+        }
+        if (options.endpoint.startsWith(statusPath)) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { "content-type": "text/html" },
+            body: "<!doctype html><title>Dashboard</title>",
+          }
+        }
+        return { ok: false, status: 404, headers: {}, body: null }
+      },
+    )
+    const account = discoveryAccount(origin)
+    account.site_type = SITE_TYPES.SUB2API
+    const registry = createAutoCheckinMethodRegistry(
+      autoCheckinMethodRegistry.registrations.filter(
+        ({ id }) => id === "sub2api-pro:daily-checkin" || id === methodId,
+      ),
+    )
+    const result = await discoverCheckInMethods({
+      account,
+      config: account.checkIn,
+      registry,
+    })
+    expect(result.detections[methodId]?.outcome).toBe("unknown")
+    expect(result.detections["sub2api-pro:daily-checkin"]?.outcome).toBe(
+      "matched",
+    )
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: "sub2api-pro:daily-checkin",
+    })
+    expect(result.config.selection.methodId).toBe("sub2api-pro:daily-checkin")
+  },
+)
+
+it("selects confirmed BizDecipher when the Huihui status probe times out", async () => {
+  vi.mocked(fetchApi).mockResolvedValue({ code: 0, message: "", data: {} })
+  vi.mocked(fetchApiResponse).mockImplementation(async (_request, options) => {
+    if (!new Headers(options.options?.headers).has("X-User-UI-Request")) {
+      throw new ApiError("Gateway timeout", 504)
+    }
+    const query = new URLSearchParams(options.endpoint.split("?")[1])
+    return {
+      ok: true,
+      status: 200,
+      headers: {},
+      body: {
+        code: 0,
+        message: "success",
+        data: {
+          date: getDayKeyFromUnixSeconds(
+            Date.now() / 1000,
+            query.get("timezone")!,
+          ),
+          free_claimed: false,
+          balance: 8,
+          credit_balance: 40,
+        },
+      },
+    }
+  })
+  const account = discoveryAccount("https://bizdecipher.com")
+  account.site_type = SITE_TYPES.SUB2API
+  const registry = createAutoCheckinMethodRegistry(
+    autoCheckinMethodRegistry.registrations.filter(
+      ({ id }) =>
+        id === "bizdecipher:free-checkin" || id === "huihui:daily-checkin",
+    ),
+  )
+  const result = await discoverCheckInMethods({
+    account,
+    config: account.checkIn,
+    registry,
+  })
+  expect(result.detections["huihui:daily-checkin"]).toMatchObject({
+    outcome: "unknown",
+    reason: "timeout",
+  })
+  expect(result.detections["bizdecipher:free-checkin"]?.outcome).toBe("matched")
+  expect(result.decision).toEqual({
+    outcome: "resolved",
+    methodId: "bizdecipher:free-checkin",
+  })
+  expect(result.config.selection.methodId).toBe("bizdecipher:free-checkin")
+})
 
 it.each(
   [
@@ -346,6 +460,7 @@ const knownSub2ApiSourceAddresses = [
   ["nexavlinks:daily-checkin", "https://www.nexavlinks.com"],
   ["freeapi:daily-checkin", "https://freeapi.site"],
   ["xingchi:daily-checkin", "https://xingchiapi.com"],
+  ["tokenfuture:daily-checkin", "https://tokenfuture.si"],
   ["bai-api:daily-checkin", "https://byeapi.top"],
   ["bai-api:daily-checkin", "https://api.byeapi.top"],
 ] as const satisfies readonly (readonly [CheckInMethodId, string])[]

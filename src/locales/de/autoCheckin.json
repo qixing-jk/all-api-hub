@@ -17,10 +17,16 @@
       "entitlement": "Nutzungsrecht als Prämie",
       "exchangedFrom": "Eingetauscht aus {{event}}",
       "fulfillmentUnknown": "Einlösungsstatus unbekannt",
+      "giftCredit": "Bonusguthaben",
       "noExpiry": "Kein Ablaufdatum",
       "observedAt": "Erfasst am {{date}}",
       "pendingRedemption": "Einlösung ausstehend",
       "redeemed": "Eingelöst",
+      "restrictions": {
+        "eligibleGroupsOnly": "Nur für berechtigte Gruppen",
+        "nonTransferable": "Keine Übertragung möglich",
+        "nonWithdrawable": "Keine Auszahlung möglich"
+      },
       "targetUnknown": "Prämienziel unbekannt",
       "title": "Bestätigte Prämien",
       "unknownAsset": "Unbekannter Vermögenswert",
@@ -205,15 +211,22 @@
       "freeGg": "FreeGG",
       "geniusProgrammer": "Genius Programmer Relay",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
     }
   },
   "providerFallback": {

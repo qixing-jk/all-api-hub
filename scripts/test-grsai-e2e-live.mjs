@@ -64,6 +64,7 @@ export async function main(args = process.argv.slice(2)) {
   const { siteUrl, token, suite, cdpUrl } = parseArgs(args)
   const environment = { cdpUrl, targetUrl: siteUrl }
   return runLiveSuites({
+    feature: "grsai-adaptation",
     suite,
     environment,
     suites: [

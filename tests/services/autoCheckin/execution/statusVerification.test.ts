@@ -43,6 +43,7 @@ import {
   runnableCheckIn,
   schedulerTestState,
 } from "~~/tests/services/autoCheckin/schedulerTestHarness"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("execution/statusVerification", () => {
   beforeEach(() => {
@@ -56,6 +57,69 @@ describe("execution/statusVerification", () => {
     site_type: SITE_TYPES.NEW_API,
     checkIn: runnableCheckIn(true, SITE_TYPES.NEW_API),
   } as any
+
+  it("retains upgraded awards when readback supplies a different reset calendar", async () => {
+    vi.setSystemTime(new Date("2026-11-29T16:01:00Z"))
+    const methodId = AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn
+    const account = buildSiteAccount({
+      site_type: SITE_TYPES.SUB2API,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: { mode: "manual", methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: Date.now() },
+              },
+            },
+          },
+        },
+      },
+    })
+    schedulerTestState.storedStatus = {
+      perAccount: {
+        [account.id]: {
+          accountId: account.id,
+          accountName: account.site_name,
+          methodId,
+          status: "success",
+          timestamp: Date.now() - 1000,
+          reward: { quota: 250_000 },
+        },
+      },
+    }
+    mockedAccountStorage.getAccountById.mockResolvedValue(account)
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(
+      account,
+    )
+    mockedRefreshSelectedStatus.mockImplementation(
+      async ({ onOutcome, config }: any) => {
+        onOutcome(CHECK_IN_STATUS_REFRESH_OUTCOMES.Read)
+        return config
+      },
+    )
+    mockedInspection.getSelectedCheckInStatus.mockReturnValue({
+      outcome: "known",
+      availability: "enabled",
+      today: "checked",
+      resetTimeZone: "Etc/UTC",
+      evidence: { source: "probe", observedAt: Date.now() },
+    })
+    await expect(
+      autoCheckinScheduler.verifyAccountStatus(account.id),
+    ).resolves.toMatchObject({ outcome: "verified" })
+    expect(
+      schedulerTestState.storedStatus.perAccount[account.id],
+    ).toMatchObject({
+      siteDay: "2026-11-29",
+      resetTimeZone: "Etc/UTC",
+      awards: [{ amount: { status: "known", value: "250000" } }],
+    })
+    expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
+  })
 
   it.each([
     {

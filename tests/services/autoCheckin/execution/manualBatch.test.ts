@@ -3,6 +3,7 @@ import "~~/tests/services/autoCheckin/schedulerTestHarness"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { runAutoCheckinNow } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
@@ -23,8 +24,35 @@ import {
   runnableCheckIn,
   schedulerTestState,
 } from "~~/tests/services/autoCheckin/schedulerTestHarness"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("manualBatch", () => {
+  it("preserves the native unlock instructions when a cached disabled status skips before execution", async () => {
+    const checkIn = runnableCheckIn()
+    const methodId = AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn
+    checkIn.methodKnowledge.methods[methodId]!.status = {
+      outcome: "known",
+      availability: "disabled",
+      today: "not_checked",
+      availabilityMessage: "Invite 5 friends or redeem 5 yuan to unlock",
+      evidence: { source: "probe", observedAt: Date.now() },
+    }
+    const account = buildSiteAccount({
+      id: "locked",
+      site_type: SITE_TYPES.VELOERA,
+      checkIn,
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
+    expect(schedulerTestState.storedStatus.perAccount?.locked).toMatchObject({
+      status: "skipped",
+      reasonCode: "method_disabled",
+      rawMessage: "Invite 5 friends or redeem 5 yuan to unlock",
+    })
+    expect(
+      schedulerTestState.storedStatus.perAccount?.locked.messageKey,
+    ).toBeUndefined()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     mockedBrowserApi.hasAlarmsAPI.mockReturnValue(true)

@@ -120,6 +120,8 @@ describe("AgentRouter login provider claims", () => {
     mockedLoginProviderEvidence.readAll.mockResolvedValue({
       a: {
         provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+        scope: "https://agentrouter.org",
+        identity: String(rejected.account_info.id),
         outcome: "identity_mismatch",
         at: 1,
       },

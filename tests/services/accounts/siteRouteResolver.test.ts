@@ -33,6 +33,66 @@ vi.mock("~/services/apiAdapters/registry", () => ({
 }))
 
 describe("siteRouteResolver", () => {
+  it("opens the registered VC dashboard for manual check-in", async () => {
+    const target = {
+      baseUrl: "https://sub.vcnovb.cn",
+      siteType: SITE_TYPES.SUB2API,
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://sub.vcnovb.cn/dashboard",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://sub.vcnovb.cn/dashboard")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://docs.vcnovb.cn" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+  })
+  it("uses a positively matched VC method's recovery route on a compatible deployment", async () => {
+    const baseUrl = "https://custom-vc.example"
+    const target = {
+      baseUrl,
+      siteType: SITE_TYPES.SUB2API,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: { mode: "automatic", methodId: "vc:daily-checkin" },
+        methodKnowledge: {
+          methods: {
+            "vc:daily-checkin": {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 1 },
+              },
+            },
+          },
+        },
+      },
+    } as const
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe(baseUrl + "/dashboard")
+    await expect(
+      resolveAccountSiteRouteUrl(
+        {
+          ...target,
+          checkIn: { ...target.checkIn, nativePagePath: "/manual" },
+        },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).resolves.toBe(baseUrl + "/manual")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        {
+          ...target,
+          checkIn: { ...target.checkIn, methodKnowledge: { methods: {} } },
+        },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+  })
   it("opens Loxo's native check-in recovery page and honors an account override", async () => {
     const target = { baseUrl: "https://loxo.cc", siteType: SITE_TYPES.SUB2API }
     expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
@@ -53,6 +113,60 @@ describe("siteRouteResolver", () => {
         SITE_ROUTE_KINDS.CheckIn,
       ),
     ).toBeNull()
+  })
+
+  it.each([
+    ["https://hubway.cc/", undefined, "https://hubway.cc/daily-benefits"],
+    [
+      "https://hubway.cc",
+      "/custom-checkin",
+      "https://hubway.cc/custom-checkin",
+    ],
+    ["https://hubway.cc", "", "https://hubway.cc/daily-benefits"],
+    ["https://other-sub2api.example", undefined, null],
+    ["https://hubway.cc.example.test", undefined, null],
+    ["http://hubway.cc", undefined, null],
+    ["https://hubway.cc:8443", undefined, null],
+  ])(
+    "resolves HUBWAY's native page without changing other Sub2API origins: %s %s",
+    async (baseUrl, nativePagePath, expected) => {
+      const target = {
+        baseUrl: baseUrl!,
+        siteType: SITE_TYPES.SUB2API,
+        checkIn: { nativePagePath: nativePagePath ?? undefined },
+      }
+      expect(
+        getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).toBe(expected)
+      await expect(
+        resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).resolves.toBe(expected)
+    },
+  )
+
+  it("opens Huihui's native affiliate check-in page without changing other Sub2API routes", async () => {
+    const target = {
+      baseUrl: "https://api.huihuiyun.top/",
+      siteType: SITE_TYPES.SUB2API,
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://api.huihuiyun.top/affiliate",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://api.huihuiyun.top/affiliate")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://other.example" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBeNull()
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, checkIn: { nativePagePath: "/custom" } },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBe("https://api.huihuiyun.top/custom")
   })
   it("uses a registered deployment's check-in page before probing its theme", async () => {
     const target = {

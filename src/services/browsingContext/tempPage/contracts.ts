@@ -17,6 +17,7 @@ export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
 
 /** Process-local guards; never part of a serialized protected-task request. */
 export interface TempContextTaskLocalHooks {
+  beforeFetchDispatch?: () => Promise<void>
   beforeNativePageAction?: () => Promise<
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled

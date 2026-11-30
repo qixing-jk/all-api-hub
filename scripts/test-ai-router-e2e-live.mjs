@@ -50,6 +50,7 @@ export async function main(args = process.argv.slice(2)) {
   const { token, suite, cdpUrl } = parseArgs(args)
   const environment = { cdpUrl, targetUrl: "https://ai-router.dev" }
   return runLiveSuites({
+    feature: "ai-router-adaptation",
     suite,
     environment,
     suites: [

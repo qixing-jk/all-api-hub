@@ -47,9 +47,7 @@ export function parseArgs(args) {
   // Resolve the default port after the flag pass so `--isolate` is honored.
   applyIsolateFlag(args)
   let cdpUrl = process.env.CDP_URL || defaultCdpUrl()
-  let evidenceDir =
-    process.env.REQUESTY_EVIDENCE_DIR ||
-    `.scratch/requesty-adaptation/live/ui-${Date.now()}`
+  let evidenceDir = process.env.REQUESTY_EVIDENCE_DIR
 
   for (const arg of args) {
     if (arg.startsWith("--url=")) {
@@ -75,7 +73,7 @@ Requesty 现场端到端测试运行器 (CDP & Protocol Probe)
   --key=<key>         管理密钥 rqsty-... (默认读 REQUESTY_MANAGE_KEY)
   --suite=<type>      运行套件: 'all' (默认), 'probe' (纯协议), 'ui' (纯界面)
   --cdp=<url>         CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
-  --evidence-dir=<p>  证据截图目录 (默认: .scratch/requesty-adaptation/live/ui-<时间戳>)
+  --evidence-dir=<p>  自定义截图目录。每轮报告写入 .scratch/requesty-adaptation/artifacts/ 下的独立目录
   --isolate           使用当前 worktree 的隔离调试浏览器 profile
   --help, -h          显示帮助说明
 
@@ -100,9 +98,16 @@ Requesty 现场端到端测试运行器 (CDP & Protocol Probe)
 }
 
 export async function main(args = process.argv.slice(2)) {
-  const { siteUrl, key, suite, cdpUrl, evidenceDir } = parseArgs(args)
+  const {
+    siteUrl,
+    key,
+    suite,
+    cdpUrl,
+    evidenceDir: screenshotDirectory,
+  } = parseArgs(args)
   const environment = { cdpUrl, targetUrl: siteUrl }
   return runLiveSuites({
+    feature: "requesty-adaptation",
     suite,
     environment,
     suites: [
@@ -114,11 +119,16 @@ export async function main(args = process.argv.slice(2)) {
       {
         id: "ui",
         covers: ["extension.ui"],
-        run: async () => {
+        run: async ({ evidenceDir }) => {
           const dev = await connectRequestyExtension({ cdpUrl })
           environment.extensionId = dev.extensionId
           return runScenarioWithCleanup({
-            run: () => runRequestyUiTest({ ...dev, key, evidenceDir }),
+            run: () =>
+              runRequestyUiTest({
+                ...dev,
+                key,
+                evidenceDir: screenshotDirectory || evidenceDir,
+              }),
             finalizers: [() => dev.close()],
             cleanupMessage: "Live UI connection cleanup failed",
             failureMessage: "Live UI execution and cleanup failed",

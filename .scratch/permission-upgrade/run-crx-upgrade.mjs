@@ -8,13 +8,14 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { chromium, expect } from "@playwright/test"
 
+import { createCdpRunDirectory } from "../../scripts/cdp/run-directory.mjs"
+
 const runFile = promisify(execFile)
 const browserLabel = process.argv[2] ?? "chromium"
-const reportDir = path.resolve(
-  ".scratch/permission-upgrade",
+const reportDir = await createCdpRunDirectory(
+  "permission-upgrade",
   `crx-${browserLabel}`,
 )
-await fs.mkdir(reportDir, { recursive: true })
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "aah-crx-upgrade-"))
 const statePath = path.join(reportDir, "active-profile.json")
 const source = path.resolve(".output/chrome-mv3")
@@ -217,9 +218,8 @@ try {
   report.installPolicies = policies
   assert.equal(
     await policy.evaluate(async (policies) => {
-      const { PolicyTestBrowserProxy } = await import(
-        "/test/policy_test_browser_proxy.js"
-      )
+      const { PolicyTestBrowserProxy } =
+        await import("/test/policy_test_browser_proxy.js")
       return PolicyTestBrowserProxy.getInstance().applyTestPolicies(
         JSON.stringify(policies),
         "",

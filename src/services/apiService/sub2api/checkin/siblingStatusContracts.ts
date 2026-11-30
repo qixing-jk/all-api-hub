@@ -1,6 +1,12 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { FREE_API_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/freeApiCheckInProtocol"
+import {
+  TOKEN_FUTURE_CHECK_IN_ENDPOINT,
+  TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+} from "~/services/apiService/sub2api/checkin/tokenFutureCheckInProtocol"
 import { USER_CHECK_IN_STATUS_ENDPOINT } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import { VC_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/vcCheckInProtocol"
 import { XINGCHI_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/xingchiCheckInProtocol"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { parseDayKey } from "~/utils/core/dayKey"
@@ -18,6 +24,7 @@ import { parseDayKey } from "~/utils/core/dayKey"
 export const SIBLING_DTO_VERDICTS = {
   Own: "own",
   Foreign: "foreign",
+  Mixed: "mixed",
   Unknown: "unknown",
 } as const
 
@@ -40,6 +47,7 @@ export interface SiblingStatusDtoDiscriminator {
   readonly methodId: CheckInMethodId
   /** The status path whose DTO family this entry distinguishes. */
   readonly endpoint: string
+  readonly completionField: string
   /** Fields that belong to this method's own status contract alone. */
   readonly ownDtoMatches: (data: Record<string, unknown>) => boolean
   /** An observed sibling sample the entry must not claim as its own. */
@@ -57,70 +65,219 @@ export function isBizDecipherStatusDto(
     typeof data.balance === "number" &&
     Number.isFinite(data.balance) &&
     typeof data.credit_balance === "number" &&
-    Number.isFinite(data.credit_balance) &&
-    !Object.hasOwn(data, "checked_in_today") &&
-    !Object.hasOwn(data, "today_checked_in")
+    Number.isFinite(data.credit_balance)
   )
 }
+
+/** Narrow the VC fingerprint for both sibling classification and its native parser. */
+export function isVcStatusDto(data: Record<string, unknown>): data is Record<
+  string,
+  unknown
+> & {
+  enabled: boolean
+  checked_in: boolean
+  date: string
+  timezone: string
+  resets_at: string
+} {
+  return (
+    typeof data.enabled === "boolean" &&
+    typeof data.checked_in === "boolean" &&
+    typeof data.date === "string" &&
+    Boolean(parseDayKey(data.date)) &&
+    typeof data.timezone === "string" &&
+    typeof data.resets_at === "string" &&
+    Number.isFinite(Date.parse(data.resets_at)) &&
+    !Object.hasOwn(data, "checked_in_today") &&
+    !Object.hasOwn(data, "today_checked_in") &&
+    !Object.hasOwn(data, "claimed_today")
+  )
+}
+
+/** A foreign TokenFuture status needs the verified calendar, even for a past day. */
+function isTokenFutureStatusDto(data: Record<string, unknown>) {
+  return (
+    typeof data.enabled === "boolean" &&
+    typeof data.checked_in === "boolean" &&
+    typeof data.server_date === "string" &&
+    Boolean(parseDayKey(data.server_date)) &&
+    data.timezone === TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE
+  )
+}
+
+const hasFreeApiHistory = (data: Record<string, unknown>) =>
+  Array.isArray(data.recent)
+
+const hasRewardBounds = (data: Record<string, unknown>) =>
+  typeof data.min_amount === "number" && typeof data.max_amount === "number"
+
+const hasClawhudCalendar = (data: Record<string, unknown>) =>
+  typeof data.today === "string" &&
+  Boolean(parseDayKey(data.today)) &&
+  typeof data.timezone === "string" &&
+  data.timezone.length > 0
 
 /**
  * Several deployments serve the `/api/v1/user/checkin(/status)` family with
  * distinct DTOs: FreeAPI and Clawhud read `checked_in_today`, the Genius
- * Programmer fork reads `today_checked_in`. FreeAPI's reward window
- * (`min_amount`) and Clawhud's totals (`total_count`) separate the two
- * `checked_in_today` shapes; a payload that carries only
- * `{enabled, checked_in_today}` matches neither fingerprint and stays
- * `unknown` rather than claiming either contract.
+ * Programmer fork reads `today_checked_in`. Native FreeAPI and Clawhud
+ * responses both carry reward bounds and totals. FreeAPI identifies its
+ * history with `recent`; Clawhud identifies its calendar with `today`
+ * and `timezone`. Without those fields, a response matches both reduced
+ * fingerprints only when it has both bounds and totals. A response with
+ * just `{enabled, checked_in_today}` stays unknown.
  * Xingchi reads `claimed_today` on the shared path.
  * BizDecipher distinguishes its free gift with `free_claimed` and separate wallets.
  */
 export const SIBLING_STATUS_DTO_DISCRIMINATORS = [
   {
+    methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    endpoint: VC_CHECK_IN_ENDPOINT,
+    completionField: "checked_in",
+    ownDtoMatches: isVcStatusDto,
+    siblingDtoSample: { enabled: true, checked_in_today: false },
+  },
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+    endpoint: TOKEN_FUTURE_CHECK_IN_ENDPOINT,
+    completionField: "checked_in",
+    ownDtoMatches: isTokenFutureStatusDto,
+    siblingDtoSample: { enabled: true, claimed_today: false },
+  },
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    endpoint: USER_CHECK_IN_STATUS_ENDPOINT,
+    completionField: "checked_in_today",
+    ownDtoMatches: (data) =>
+      !Object.hasOwn(data, "enabled") &&
+      typeof data.unlocked === "boolean" &&
+      typeof data.checked_in_today === "boolean" &&
+      typeof data.invite_required === "number" &&
+      Number.isFinite(data.invite_required) &&
+      data.invite_required >= 0 &&
+      typeof data.redeem_required === "number" &&
+      Number.isFinite(data.redeem_required) &&
+      data.redeem_required >= 0 &&
+      typeof data.today === "string" &&
+      Boolean(parseDayKey(data.today)) &&
+      typeof data.timezone === "string" &&
+      !Object.hasOwn(data, "today_checked_in") &&
+      !Object.hasOwn(data, "claimed_today"),
+    siblingDtoSample: {
+      enabled: true,
+      checked_in_today: false,
+      total_count: 1,
+      total_amount: 0.1,
+    },
+  },
+  {
     methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     endpoint: XINGCHI_CHECK_IN_ENDPOINT,
+    completionField: "claimed_today",
     ownDtoMatches: (data) =>
       typeof data.enabled === "boolean" &&
-      typeof data.claimed_today === "boolean" &&
-      !Object.hasOwn(data, "checked_in_today") &&
-      !Object.hasOwn(data, "today_checked_in"),
+      typeof data.claimed_today === "boolean",
     siblingDtoSample: { enabled: true, checked_in_today: false },
   },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     endpoint: USER_CHECK_IN_STATUS_ENDPOINT,
+    completionField: "free_claimed",
     ownDtoMatches: isBizDecipherStatusDto,
     siblingDtoSample: { enabled: true, checked_in_today: false },
   },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     endpoint: FREE_API_CHECK_IN_ENDPOINT,
+    completionField: "checked_in_today",
     ownDtoMatches: (data) =>
-      data.enabled === true &&
+      typeof data.enabled === "boolean" &&
       typeof data.checked_in_today === "boolean" &&
-      typeof data.min_amount === "number" &&
-      typeof data.max_amount === "number",
+      hasRewardBounds(data) &&
+      (hasFreeApiHistory(data) || !hasClawhudCalendar(data)),
     siblingDtoSample: { enabled: true, checked_in_today: false },
   },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
     endpoint: USER_CHECK_IN_STATUS_ENDPOINT,
-    ownDtoMatches: (data) =>
-      data.enabled === true &&
-      typeof data.checked_in_today === "boolean" &&
-      typeof data.total_count === "number" &&
-      typeof data.total_amount === "number",
+    completionField: "checked_in_today",
+    ownDtoMatches: (data) => {
+      if (
+        typeof data.enabled !== "boolean" ||
+        typeof data.checked_in_today !== "boolean"
+      )
+        return false
+      const hasTotals =
+        typeof data.total_count === "number" &&
+        typeof data.total_amount === "number"
+      return hasClawhudCalendar(data)
+        ? hasTotals || hasRewardBounds(data)
+        : hasTotals && !hasFreeApiHistory(data)
+    },
     siblingDtoSample: { enabled: true, checked_in_today: false },
   },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
     endpoint: USER_CHECK_IN_STATUS_ENDPOINT,
+    completionField: "today_checked_in",
     ownDtoMatches: (data) =>
-      data.enabled === true &&
+      typeof data.enabled === "boolean" &&
       typeof data.today_checked_in === "boolean" &&
       Array.isArray(data.recent_records),
     siblingDtoSample: { enabled: true, checked_in_today: false },
   },
 ] as const satisfies readonly SiblingStatusDtoDiscriminator[]
+
+const completionFields = [
+  ...new Set(
+    SIBLING_STATUS_DTO_DISCRIMINATORS.map((entry) => entry.completionField),
+  ),
+]
+const hasMixedCompletionFields = (data: Record<string, unknown>) =>
+  completionFields.filter((field) => Object.hasOwn(data, field)).length > 1
+
+const partialStatusSiblings = new Set<CheckInMethodId>([
+  AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
+  AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+])
+
+/** Classify one response while preserving the owning parser's partial DTO rules. */
+function classifyStatusFor(
+  entry: SiblingStatusDtoDiscriminator,
+  data: Record<string, unknown>,
+): SiblingDtoVerdict {
+  if (hasMixedCompletionFields(data)) return SIBLING_DTO_VERDICTS.Mixed
+  const [match, conflictingMatch] = SIBLING_STATUS_DTO_DISCRIMINATORS.filter(
+    (candidate) => candidate.ownDtoMatches(data),
+  )
+  if (conflictingMatch) return SIBLING_DTO_VERDICTS.Mixed
+  if (match === entry) return SIBLING_DTO_VERDICTS.Own
+  // FreeAPI and Clawhud can share partial enabled-status DTOs. Huihui also
+  // uses checked_in_today, but its unlocked status is a distinct contract.
+  if (
+    match &&
+    partialStatusSiblings.has(entry.methodId) &&
+    partialStatusSiblings.has(match.methodId)
+  )
+    return SIBLING_DTO_VERDICTS.Unknown
+  return match ? SIBLING_DTO_VERDICTS.Foreign : SIBLING_DTO_VERDICTS.Unknown
+}
+
+/** Reject mixed status fields and recognize foreign DTOs before native parsing. */
+export function assertCompatibleSiblingStatusDto(
+  methodId: (typeof SIBLING_STATUS_DTO_DISCRIMINATORS)[number]["methodId"],
+  data: Record<string, unknown>,
+  invalidResponse: (endpoint: string) => Error,
+) {
+  const entry = SIBLING_STATUS_DTO_DISCRIMINATORS.find(
+    (entry) => entry.methodId === methodId,
+  )!
+  const verdict = classifyStatusFor(entry, data)
+  if (verdict === SIBLING_DTO_VERDICTS.Mixed)
+    throw invalidResponse(entry.endpoint)
+  if (verdict === SIBLING_DTO_VERDICTS.Foreign)
+    throw new ForeignCheckInContractError(entry.endpoint, data)
+}
 
 /** Returns discriminator entries, optionally narrowed to one method's own. */
 export function getCheckInFamilyDiscriminators(
@@ -145,11 +302,7 @@ export function classifySiblingStatusDto(
   const ownEntry = SIBLING_STATUS_DTO_DISCRIMINATORS.find(
     (entry) => entry.methodId === methodId,
   )
-  if (!ownEntry) return SIBLING_DTO_VERDICTS.Unknown
-  if (ownEntry.ownDtoMatches(data)) return SIBLING_DTO_VERDICTS.Own
-  return SIBLING_STATUS_DTO_DISCRIMINATORS.some(
-    (entry) => entry.methodId !== methodId && entry.ownDtoMatches(data),
-  )
-    ? SIBLING_DTO_VERDICTS.Foreign
+  return ownEntry
+    ? classifyStatusFor(ownEntry, data)
     : SIBLING_DTO_VERDICTS.Unknown
 }

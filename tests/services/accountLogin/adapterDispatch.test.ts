@@ -12,6 +12,13 @@ import type {
 } from "~/services/apiAdapters/contracts/accountLogin"
 
 const nativeLogin = vi.hoisted(() => ({
+  methods: [
+    {
+      id: "oidc:company",
+      label: "Company SSO",
+      configuration: { kind: "none" },
+    },
+  ],
   supports: vi.fn<AccountLoginCapability["supports"]>(),
   discover: vi.fn<AccountLoginCapability["discover"]>(),
   login: vi.fn<AccountLoginCapability["login"]>(),

@@ -5,7 +5,10 @@ import {
 } from "~/services/apiTransport/safariNativeCookie"
 import { isChromium } from "~/utils/browser"
 import { getChromiumRequestHeaderApi } from "~/utils/browser/requestHeaderApi"
-import { assertFetchDispatchDeadline } from "~/utils/browser/requestInitMessage"
+import {
+  assertFetchDispatchDeadline,
+  type DispatchBoundRequestInit,
+} from "~/utils/browser/requestInitMessage"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorText"
@@ -23,6 +26,7 @@ export interface CookieRequestSession {
 }
 
 interface HeaderFetchExecution {
+  beforeDispatch?: () => Promise<void>
   cookieSession?: CookieRequestSession
   /** Apply runtime compatibility for servers requiring a matching Origin. */
   matchRequestOrigin?: boolean
@@ -144,7 +148,7 @@ export function sanitizeHeaderOverrideError(
  */
 export async function fetchWithHeaderOverrides(
   input: RequestInfo | URL,
-  init?: RequestInit,
+  init?: DispatchBoundRequestInit,
   overrides?: HeaderOverrides,
   execution?: HeaderFetchExecution,
 ): Promise<Response> {
@@ -160,7 +164,8 @@ export async function fetchWithHeaderOverrides(
   const session = execution?.cookieSession
   // Safari private Cookies use the bundled native session, never browser-wide
   // DNR rules or ambient browser credentials. The bridge fails closed.
-  if (session && isSafariNativeCookieEnabled())
+  if (session && isSafariNativeCookieEnabled()) {
+    if (execution?.beforeDispatch) await execution.beforeDispatch()
     return fetchSafariNativeCookie(
       input,
       init,
@@ -168,6 +173,7 @@ export async function fetchWithHeaderOverrides(
       session,
       execution?.onDispatch,
     )
+  }
   if (session) {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (
@@ -250,7 +256,8 @@ export async function fetchWithHeaderOverrides(
       t("apiCredentialProfiles:dialog.errors.userAgentPermission"),
     )
   }
-  const dispatch = () => {
+  const dispatch = async () => {
+    if (execution?.beforeDispatch) await execution.beforeDispatch()
     assertFetchDispatchDeadline(options)
     execution?.onDispatch?.()
     return fetch(input, options)

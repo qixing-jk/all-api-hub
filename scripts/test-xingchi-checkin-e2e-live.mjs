@@ -36,12 +36,9 @@ assert(
 )
 const target = "https://xingchiapi.com"
 const method = "xingchi:daily-checkin"
-async function runAcceptance() {
-  const output = path.resolve(
-    ".scratch/pr-1935/artifacts",
-    `live-${Date.now()}`,
-  )
-  await fs.mkdir(output, { recursive: true })
+async function runAcceptance({ evidenceDir }) {
+  const output = path.join(evidenceDir, "onboarding-checkin")
+  await fs.mkdir(output)
   const result = {
     target,
     execute,
@@ -423,7 +420,10 @@ async function runAcceptance() {
 await runLiveSuites({
   suite:
     process.argv.find((arg) => arg.startsWith("--suite="))?.slice(8) ?? "all",
-  evidenceDir: path.resolve(".scratch/pr-1935/artifacts"),
+  feature: "pr-1935",
+  scenario: process.argv.includes("--expect-already-claimed")
+    ? "cdp-completed"
+    : "cdp-checkin",
   environment: { target, execute },
   suites: [
     {

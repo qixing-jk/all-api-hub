@@ -209,6 +209,9 @@ export async function executeAuthorizedTempContextTask(
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,
+          ...(localHooks?.beforeFetchDispatch
+            ? [{ beforeDispatch: localHooks.beforeFetchDispatch }]
+            : []),
         )
         return
       case TEMP_CONTEXT_TASK_KINDS.OctopusApiFetch:

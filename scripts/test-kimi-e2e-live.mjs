@@ -153,6 +153,7 @@ export async function main(args = process.argv.slice(2)) {
 
   const environment = { cdpUrl, targetUrl: siteUrl }
   return runLiveSuites({
+    feature: "kimi-open-platform",
     suite,
     environment,
     suites: [

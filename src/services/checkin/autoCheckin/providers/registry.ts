@@ -9,8 +9,13 @@ import {
   AI_ROUTER_ORIGINS,
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
-import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
-import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
+import {
+  HUBWAY_ORIGIN,
+  LOXO_ORIGIN,
+  VC_CHECK_IN_PAGE_PATH,
+  VC_ORIGIN,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
@@ -43,6 +48,10 @@ import {
   resolveHiyoCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
 import {
+  HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+  HUBWAY_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
+import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
   linxiStatusRoute,
 } from "~/services/apiService/sub2api/checkin/linxiCheckInProtocol"
@@ -52,6 +61,10 @@ import {
   resolveNexaVlinksCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
 import {
+  TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+  tokenFutureStatusRoute,
+} from "~/services/apiService/sub2api/checkin/tokenFutureCheckInProtocol"
+import {
   createToolcodeCheckInStatusEndpoint,
   resolveToolcodeCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/toolcodeCheckInProtocol"
@@ -59,6 +72,10 @@ import {
   createUserCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import {
+  createVcCheckInStatusEndpoint,
+  VC_CHECK_IN_RESET_TIME_ZONE,
+} from "~/services/apiService/sub2api/checkin/vcCheckInProtocol"
 import {
   createXingchiDailyCheckInStatusEndpoint,
   resolveXingchiCheckInTimezone,
@@ -126,13 +143,17 @@ type CheckInMethodDisclosureKey =
   | "methods.login.description"
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
+  | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
   | "denxio"
   | "xiaobaiCode"
   | "clawhud"
+  | "huihui"
   | "freeApi"
   | "xingchi"
+  | "vc"
+  | "tokenFuture"
   | "freeGg"
   | "baiApi"
   | "sub2apiPro"
@@ -147,6 +168,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "xingya"
   | "linxi"
   | "apiKeyCasa"
+  | "hubway"
   | "agentRouter"}`
 
 export type CheckInMethodPresentationMetadata = {
@@ -160,6 +182,7 @@ export type CheckInMethodPresentationMetadata = {
 }
 
 interface AutoCheckinMethodDefinitionBase {
+  readonly nativePagePath?: string
   /** Calendar used by the site to reset its daily check-in. Defaults to the device calendar. */
   readonly resetTimeZone?: string
   /** The method can verify a deployment-specific reset timezone in its protocol. */
@@ -197,10 +220,15 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    // Hosted Huihui fork: duplicate guarantees have not been verified.
+    AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
   ])
 
 /**
@@ -671,6 +699,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.huihui" },
+    discoveryOrigins: ["https://api.huihuiyun.top"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "慧慧云",
+    },
+    supportsStatusReadback: true,
+    reportsResetTimeZone: true,
+    resetTimeZone: "Asia/Shanghai",
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserCheckInStatusEndpoint(resolveUserCheckInTimezone()) },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn]: {
     // #1622 and .scratch/daigua-checkin/spec.md identify this deployment.
     discoveryOrigins: ["https://api.daigua.icu"],
@@ -738,6 +785,47 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
           resolveXingchiCheckInTimezone(),
         ),
       },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: {
+    presentation: {
+      sourceNameKey: "methods.sources.vc",
+      disclosureKey: "methods.vcGift.description",
+    },
+    id: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "VC",
+    },
+    discoveryOrigins: [VC_ORIGIN],
+    nativePagePath: VC_CHECK_IN_PAGE_PATH,
+    resetTimeZone: VC_CHECK_IN_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    // Defer to verified methods when the VC probe is inconclusive.
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: () => [{ path: createVcCheckInStatusEndpoint() }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.tokenFuture" },
+    discoveryOrigins: ["https://tokenfuture.si"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "TokenFuture",
+    },
+    resetTimeZone: TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: tokenFutureStatusRoute() },
     ],
     legacy: false,
     newAccountCompatibility: false,
@@ -838,6 +926,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    resetTimeZone: HUBWAY_CHECK_IN_RESET_TIME_ZONE,
+    discoveryOrigins: [HUBWAY_ORIGIN],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.hubway" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "HUBWAY",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: HUBWAY_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn,
     siteTypes: [SITE_TYPES.EMRANK],
@@ -907,6 +1011,15 @@ export function getCheckInResetTimeZone(
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
     definition.resetTimeZone
   )
+}
+
+/** Return the recovery page declared for a verified selected method. */
+export function getCheckInMethodNativePagePath(
+  methodId: CheckInMethodId,
+): string | undefined {
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.nativePagePath
 }
 
 /** Whether persisted observations of this method may carry a site-reported zone. */

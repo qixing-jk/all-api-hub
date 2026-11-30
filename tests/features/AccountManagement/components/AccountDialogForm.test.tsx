@@ -1543,6 +1543,7 @@ describe("AccountDialog AccountForm", () => {
     props.claimedLoginProviders = [
       {
         provider: "github",
+        providerLabel: "GitHub",
         owner: { id: "other-account", site_name: "Other AgentRouter" },
       },
     ]
@@ -1571,6 +1572,7 @@ describe("AccountDialog AccountForm", () => {
     props.claimedLoginProviders = [
       {
         provider: "github",
+        providerLabel: "GitHub",
         owner: { id: "other-account", site_name: "Other AgentRouter" },
       },
     ]

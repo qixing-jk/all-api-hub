@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
 
+import { createCdpRunDirectory } from "../../cdp/run-directory.mjs"
 import { withUiCreatedAccount } from "../../cdp/sandbox.mjs"
 import { openExtensionPage } from "../../cdp/ui-driver.mjs"
 
@@ -19,7 +20,7 @@ export async function runAimlapiAutomaticOnboarding({
   context,
   extensionId,
   serviceWorker,
-  evidenceDir = ".scratch/aimlapi-integration/artifacts",
+  evidenceDir: outputDirectory,
 }) {
   const cookies = await context.cookies("https://aimlapi.com")
   const cookie = cookies.find((c) => c.name === "playground.token")
@@ -67,7 +68,13 @@ export async function runAimlapiAutomaticOnboarding({
     dismissUpdateLog: true,
   })
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await fs.mkdir(evidenceDir, { recursive: true })
+  const evidenceDir = await createCdpRunDirectory(
+    "aimlapi-integration",
+    "cdp-automatic",
+    {
+      directory: outputDirectory,
+    },
+  )
   try {
     await page
       .getByTestId("account-management-add-account-button")

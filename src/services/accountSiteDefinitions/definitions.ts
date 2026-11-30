@@ -111,6 +111,7 @@ import {
   GRSAI_API_BASE_URL,
   GRSAI_DISPLAY_NAME,
   GRSAI_HOSTNAMES,
+  HUBWAY_ORIGIN,
   KIMI_API_BASE_URL,
   KIMI_CONSOLE_ORIGIN,
   KIMI_DISPLAY_NAME,
@@ -165,6 +166,8 @@ import {
   TEAMO_ROUTER_HOSTNAMES,
   TEAMO_ROUTER_INFERENCE_BASE_URL,
   TEAMO_ROUTER_LOGIN_PATH,
+  VC_CHECK_IN_PAGE_PATH,
+  VC_ORIGIN,
   VERCEL_ACCESS_TOKENS_PATH,
   VERCEL_AI_GATEWAY_API_BASE_URL,
   VERCEL_AI_GATEWAY_DISPLAY_NAME,
@@ -1048,12 +1051,16 @@ const ACCOUNT_SITE_DEFINITIONS = [
   },
   {
     siteType: SITE_TYPES.SUB2API,
+    checkInPathsByOrigin: {
+      [HUBWAY_ORIGIN]: "/daily-benefits",
+      "https://api.huihuiyun.top": "/affiliate",
+      [LOXO_ORIGIN]: "/check-in",
+      [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://tokenfuture.si": "/custom/public-benefits",
+    },
     scopes: ACCOUNT_AND_MANAGED_SCOPES,
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Sub2Api,
     legacyAccountTokenScope: "account",
-    checkInPathsByOrigin: {
-      [LOXO_ORIGIN]: "/check-in",
-    },
     accountLogin: {
       passwordIdentity: ACCOUNT_PASSWORD_IDENTITIES.Email,
       supportsCredentialRecovery: true,

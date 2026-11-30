@@ -19,7 +19,6 @@ import {
 } from "~/components/ui"
 import {
   ACCOUNT_LOGIN_CONFIGURATION_KINDS,
-  ACCOUNT_LOGIN_PROVIDER_LABELS,
   ACCOUNT_PASSWORD_IDENTITIES,
 } from "~/constants/accountLogin"
 import { AccountFormSection } from "~/features/AccountManagement/components/AccountDialog/form/AccountFormSection"
@@ -203,7 +202,7 @@ export function AccountLoginSection({
           <p className="mt-density-1 text-xs text-muted-foreground">
             {t("messages:errors.validation.loginProviderInUse", {
               provider: claimedLoginProviders
-                .map((claim) => ACCOUNT_LOGIN_PROVIDER_LABELS[claim.provider])
+                .map((claim) => claim.providerLabel)
                 .join(" / "),
               account: claimedLoginProviders
                 .map((claim) => claim.owner.site_name)

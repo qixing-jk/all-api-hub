@@ -8,10 +8,14 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import {
+  getAccountCheckInAttribution,
   getSelectedCheckInStatus,
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInSiteAttribution,
+  isCheckInMethodStatusCurrent,
+} from "~/services/checkin/autoCheckin/domain"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
@@ -64,6 +68,7 @@ export async function retryAccount(
     throw new Error(t("messages:storage.accountNotFound", { id: accountId }))
   }
 
+  const timestamp = Date.now()
   const outcome =
     account.disabled === true
       ? {
@@ -75,7 +80,8 @@ export async function retryAccount(
               AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
             ),
             reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
-            timestamp: Date.now(),
+            timestamp,
+            ...getAccountCheckInAttribution(account, timestamp),
           },
           reused: false,
         }
@@ -340,6 +346,14 @@ export async function verifyAccountStatus(
       }
     }
 
+    Object.assign(
+      updatedResult,
+      getCheckInSiteAttribution(
+        selectedMethodId,
+        updatedResult.timestamp,
+        selectedStatus.resetTimeZone,
+      ),
+    )
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {

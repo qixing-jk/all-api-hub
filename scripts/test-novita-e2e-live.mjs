@@ -19,6 +19,7 @@ import { TOKEN_PROVISIONING_TEST_IDS as provisioning } from "../src/features/Tok
 import { NOVITA_CONSOLE_CREDENTIAL_PREFIX } from "../src/services/apiService/novita/constants.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import {
   configureExtensionPage,
@@ -54,11 +55,9 @@ applyIsolateFlag(process.argv)
 const apiKey = (process.env.NOVITA_API_KEY || "").trim()
 const detectOnly = process.argv.includes("--detect-only")
 const mutate = process.argv.includes("--mutate")
-const evidenceDir = path.resolve(
-  process.env.NOVITA_EVIDENCE_DIR ||
-    `.scratch/novita-adaptation/artifacts/cdp-${Date.now()}`,
-)
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory("novita-adaptation", "cdp-ui", {
+  directory: process.env.NOVITA_EVIDENCE_DIR,
+})
 
 /** Kept in sync with `src/constants/money.ts`; the runner is plain JS. */
 const QUOTA_PER_USD = 500_000

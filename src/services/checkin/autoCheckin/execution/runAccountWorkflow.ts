@@ -1,4 +1,3 @@
-import { type AccountLoginProvider } from "~/constants/accountLogin"
 import { resolveLoginProviderOwners } from "~/services/accountLogin/providerClaims"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
@@ -118,7 +117,7 @@ class AccountCheckinRunWorkflow {
    */
   async resolveLoginProviderOwners(
     accounts: readonly SiteAccount[],
-  ): Promise<Map<AccountLoginProvider, SiteAccount>> {
+  ): Promise<Map<string, SiteAccount>> {
     return resolveLoginProviderOwners(
       accounts,
       await loginProviderEvidence.readAll(),
@@ -160,7 +159,7 @@ class AccountCheckinRunWorkflow {
     accountDisplayNameById: Map<string, string>
     tempWindowRequestSource: TempWindowRequestSource
     protectionBypassExecution: ProtectionBypassExecution
-    loginProviderOwners: ReadonlyMap<AccountLoginProvider, SiteAccount>
+    loginProviderOwners: ReadonlyMap<string, SiteAccount>
     allowAutomaticDiscovery?: boolean
     selectedConfirmations?: ReadonlyMap<string, CheckInMethodId>
   }): Promise<AccountCheckinExecutionOutcome[]> {
