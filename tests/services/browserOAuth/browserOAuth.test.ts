@@ -1073,6 +1073,7 @@ describe("browser OAuth context", () => {
   it.each(["page", "content", "capture"] as const)(
     "closes an active login cancelled during %s wait without accepting late work",
     async (phase) => {
+      if (phase === "content") vi.useFakeTimers()
       const controller = new AbortController()
       let release!: () => void
       let waiting = false
@@ -1111,6 +1112,12 @@ describe("browser OAuth context", () => {
       })
       await vi.waitFor(() => expect(waiting).toBe(true))
       controller.abort()
+      if (phase === "content") {
+        // The stalled content reply also holds cleanup until its existing deadline.
+        await vi.advanceTimersByTimeAsync(2_999)
+        expect(browserApi.removeWindow).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+      }
       await expect(started).resolves.toMatchObject({ status: "cancelled" })
       expect(browserApi.removeWindow).toHaveBeenCalledOnce()
       const navigations = browserApi.updateTab.mock.calls.length
@@ -1118,6 +1125,7 @@ describe("browser OAuth context", () => {
       await Promise.resolve()
       await Promise.resolve()
       expect(browserApi.updateTab).toHaveBeenCalledTimes(navigations)
+      if (phase === "content") expect(vi.getTimerCount()).toBe(0)
     },
   )
 

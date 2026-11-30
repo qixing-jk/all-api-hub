@@ -13,13 +13,13 @@ Regular E2E is path-triggered and includes desktop Firefox smoke tests. The [bro
 
 ### Browser test sharding and build variants
 
-Scheduled browser compatibility runs cover every supported Chrome version and all three shards. A manual run can select comma-separated `chrome_versions` and `shards`. Both default to `all`. For example, run the second shard on Chrome 114 and Chrome stable with:
+Scheduled browser compatibility runs cover every supported Chrome version and both shards. Two shards keep the eight-version matrix at sixteen jobs, below the 20-job concurrency limit; a third shard queued four jobs for roughly 20 minutes on every scheduled run. A manual run can select comma-separated `chrome_versions` and `shards`. Both default to `all`. For example, run the second shard on Chrome 114 and Chrome stable with:
 
 ```bash
 gh workflow run e2e-browser-compat.yml -f chrome_versions=114,stable -f shards=2
 ```
 
-Shard numbers select one of three groups balanced by measured spec duration. The build freezes one duration profile for all selected browsers and failed-job reruns; without usable timings, each job falls back to Playwright's test-count split. The isolated performance suite runs for each selected browser when shard 2 is included.
+Shard numbers select one of two groups balanced by measured spec duration. The build freezes one duration profile for all selected browsers and failed-job reruns; without usable timings, each job falls back to Playwright's test-count split. The isolated performance suite runs for each selected browser when shard 2 is included.
 
 The default E2E suite uses six runners and balances specs by measured duration. Each shard records a JSON report, and a follow-up job caches `.e2e-durations/spec-durations.json` built from those reports. Pull requests restore the base branch's copy. Without a duration manifest, the jobs fall back to Playwright's `--shard`. Use `node scripts/write-e2e-spec-durations.mjs` and `node scripts/e2e-shard-plan.mjs --index 1 --total 6` to reproduce the pipeline locally.
 

@@ -221,7 +221,7 @@ describe("browser compatibility matrix selection", () => {
           "148",
           "stable",
         ],
-        shard: [1, 2, 3],
+        shard: [1, 2],
       })
     }
   })
@@ -230,11 +230,11 @@ describe("browser compatibility matrix selection", () => {
     ["114, stable", "2", ["114", "stable"], [2]],
     [
       "all",
-      "1, 3",
+      "1, 2",
       ["114", "116", "120", "122", "144", "147", "148", "stable"],
-      [1, 3],
+      [1, 2],
     ],
-    ["stable,114,114", "all", ["114", "stable"], [1, 2, 3]],
+    ["stable,114,114", "all", ["114", "stable"], [1, 2]],
   ])(
     "selects Chrome %s and shards %s",
     (versions, shards, chrome_version, shard) => {
@@ -247,6 +247,7 @@ describe("browser compatibility matrix selection", () => {
   it.each([
     ["114,invalid", "2", "Chrome versions"],
     ["stable", "2,4", "shards"],
+    ["stable", "3", "shards"],
     ["stable", "all,2", "shards"],
     ["114,", "2", "Chrome versions"],
   ])(
@@ -384,7 +385,7 @@ describe("scheduled E2E build reuse", () => {
       "matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}",
     )
     expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
-    expect(tests).toContain('AAH_E2E_SHARD_TOTAL: "3"')
+    expect(tests).toContain('AAH_E2E_SHARD_TOTAL: "2"')
     expect(tests).toContain(
       "--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}",
     )

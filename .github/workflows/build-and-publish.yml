@@ -117,7 +117,9 @@ jobs:
         with:
           ref: ${{ steps.get_ref.outputs.checkout_ref }}
           path: source
-          fetch-depth: 0 # 确保获取完整历史，以便 tag、commit 都能找到
+          # The full-history checkout above resolves tags and the source ref.
+          # Packaging only reads the target tree and its HEAD revision.
+          fetch-depth: 1
 
       - name: Package extension
         id: package
@@ -281,7 +283,9 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.checkout_ref }}
           path: source
-          fetch-depth: 0
+          # Publishing consumes packaged archives and the target tree. No
+          # source history is needed after the ref has been resolved.
+          fetch-depth: 1
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v5
@@ -359,7 +363,9 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.checkout_ref }}
           path: source
-          fetch-depth: 0
+          # Safari asset preparation reads the built tree and does not inspect
+          # commit history.
+          fetch-depth: 1
 
       - name: Download Safari workflow artifact
         uses: actions/download-artifact@v7

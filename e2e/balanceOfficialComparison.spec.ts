@@ -294,10 +294,13 @@ test("compares native site amounts in matched account rows and balance details",
       await page.keyboard.press("Escape")
     }
   }
-  for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: 1000 })
-    for (const sample of samples) {
-      const row = await show(sample.id)
+  // Keep each matched row through its viewport checks to avoid searching for
+  // the same account again at every width.
+  for (const sample of samples) {
+    const row = await show(sample.id)
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await expect(row).toBeVisible()
       await row.hover()
       const actions = row
         .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowCopyUrlButton)

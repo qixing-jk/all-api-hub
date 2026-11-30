@@ -227,6 +227,23 @@ describe("nightly release scheduling", () => {
     expect(job).not.toContain("id: target")
   })
 
+  it("does not fetch the nightly target twice before packaging", () => {
+    const start = workflow.indexOf("  nightly:")
+    const job = workflow.slice(
+      start,
+      workflow.indexOf("  safari-nightly-assets:"),
+    )
+    expect(job).not.toContain("- name: Refresh refs")
+    expect(job).not.toContain("git fetch origin")
+  })
+
+  it("uses a shallow checkout for Safari asset preparation", () => {
+    const start = workflow.indexOf("  safari-nightly-assets:")
+    const job = workflow.slice(start)
+    expect(job).toContain("ref: ${{ needs.nightly.outputs.commit_ref }}")
+    expect(job).toContain("fetch-depth: 1")
+  })
+
   it("publishes the tag last, so it marks a complete build", () => {
     const upload = workflow.indexOf("- name: Upload nightly assets")
     const moveTag = workflow.indexOf("- name: Move nightly tag")
