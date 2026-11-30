@@ -270,10 +270,6 @@ const dynamicImportAllowlist = [
     file: "src/services/redemption/redemptionAssist.ts",
     imports: ["~/services/redemption/accountCandidate"],
   },
-  {
-    file: "src/utils/browser/tempWindowFetch.ts",
-    imports: ["~/entrypoints/background/protectionBypassCoordinator"],
-  },
 ]
 const browserApiSyntaxRestrictions = [
   {

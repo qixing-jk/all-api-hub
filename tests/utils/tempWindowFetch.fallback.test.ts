@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { protectionBypassCoordinator } from "~/entrypoints/background/protectionBypassCoordinator"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_OPERATION_SEMANTICS } from "~/services/apiTransport/type"
 import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
@@ -19,6 +20,7 @@ import {
   canUseTempWindowFetch,
   executeWithTempWindowFallback,
   getTempWindowFallbackBlockStatus,
+  registerBackgroundProtectionBypassExecutor,
   tempWindowFetch,
   tempWindowGetRenderedTitle,
   tempWindowTriggerCheckinPageAction,
@@ -294,17 +296,24 @@ describe("tempWindowFetch runtime helpers and fallback gating", () => {
         },
       )
 
-      await expect(
-        executeWithTempWindowFallback(
-          buildContext({
-            operationSemantics: API_OPERATION_SEMANTICS.Mutation,
-            forceTempWindow: true,
-            beforeDispatch,
-            transportLifecycleObserver: observer,
-          }),
-          primary,
-        ),
-      ).rejects.toBe(denial)
+      const unregisterExecutor = registerBackgroundProtectionBypassExecutor(
+        protectionBypassCoordinator,
+      )
+      try {
+        await expect(
+          executeWithTempWindowFallback(
+            buildContext({
+              operationSemantics: API_OPERATION_SEMANTICS.Mutation,
+              forceTempWindow: true,
+              beforeDispatch,
+              transportLifecycleObserver: observer,
+            }),
+            primary,
+          ),
+        ).rejects.toBe(denial)
+      } finally {
+        unregisterExecutor()
+      }
       expect(beforeDispatch).toHaveBeenCalledOnce()
       expect(primary).not.toHaveBeenCalled()
       expect(mocks.sendRuntimeMessageMock).not.toHaveBeenCalled()
