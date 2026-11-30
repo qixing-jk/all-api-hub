@@ -293,6 +293,7 @@ it("persists a failed lifecycle if the suites pass and cleanup fails", async () 
       main(["--suite=protocol", `--evidence-dir=${parent}`]),
     ).rejects.toThrow("detach failed")
     const [runDirectory] = await fs.readdir(parent)
+    if (!runDirectory) throw new Error("Expected a retained run directory")
     const saved = JSON.parse(
       await fs.readFile(path.join(parent, runDirectory, "report.json"), "utf8"),
     )

@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from "vitest"
 
 import { runRouterParkCheckIn } from "~~/scripts/suites/routerpark/checkin.mjs"
 
+type CheckInRunnerOptions = Parameters<typeof runRouterParkCheckIn>[0]
+
 const { openExtensionPage } = vi.hoisted(() => ({
   openExtensionPage: vi
     .fn()
@@ -47,7 +49,7 @@ it.each([
         accountId: "owned-account",
         site: { evaluate: (read: () => Promise<unknown>) => read() },
         capture: undefined,
-      }),
+      } as unknown as CheckInRunnerOptions),
     ).rejects.toThrow("Invalid Router Park check-in status")
     expect(openExtensionPage).not.toHaveBeenCalled()
   },
@@ -128,7 +130,7 @@ it("uses the owned row after a fresh status read and confirms its USD award", as
       accountId: "owned-account",
       site,
       capture: undefined,
-    }),
+    } as unknown as CheckInRunnerOptions),
   ).resolves.toMatchObject({
     "checkin.grant": "passed",
     "checkin.grant.reward": "passed",

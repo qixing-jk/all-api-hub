@@ -31,7 +31,9 @@ it("only reads Router Park and retains evidence without console identities or AP
   vi.stubGlobal("fetch", fetchMock)
   try {
     const result = await runRouterParkProbe({
-      site: { evaluate: async (read: () => Promise<unknown>) => read() },
+      site: {
+        evaluate: async (read: () => Promise<unknown>) => read(),
+      } as unknown as Parameters<typeof runRouterParkProbe>[0]["site"],
       evidenceDir,
     })
     expect(result).toMatchObject({ keyCount: 1, modelIds: ["model-fixture"] })
