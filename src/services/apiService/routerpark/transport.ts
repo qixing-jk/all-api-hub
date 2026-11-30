@@ -144,26 +144,31 @@ async function readRouterParkUncached(
     // body. The caller can then apply its retry policy instead of treating
     // the transport failure as an unreadable challenge.
     if (!response.ok) {
-      throw new ApiError(
-        `Router Park request failed: ${response.status}`,
-        response.status,
-        endpoint,
-        httpErrorCode(response.status),
-        undefined,
-        error,
+      throw Object.assign(
+        new ApiError(
+          `Router Park request failed: ${response.status}`,
+          response.status,
+          endpoint,
+          httpErrorCode(response.status),
+          undefined,
+          error,
+        ),
+        { unattributedMessage: true },
       )
     }
     throw error
   }
   if (!response.ok) {
     const { message, code } = readErrorMessage(parsed)
-    throw new ApiError(
+    const error = new ApiError(
       message || `Router Park request failed: ${response.status}`,
       response.status,
       endpoint,
       httpErrorCode(response.status),
       code,
     )
+    if (!response.body?.trim()) error.unattributedMessage = true
+    throw error
   }
   if (!isRead) notifyApiTransportObserver(scoped.observer, "onMutationAccepted")
   return parsed

@@ -300,6 +300,8 @@ describe("routerParkProvider", () => {
     { admitted: false, response: "confirmed" },
     { admitted: true, response: "lost" },
     { admitted: true, response: "malformed" },
+    { admitted: true, response: "interceptor" },
+    { admitted: true, response: "empty-401" },
   ])(
     "tracks claim admission and uncertain dispatch ($admitted, $response)",
     async ({ admitted, response }) => {
@@ -336,6 +338,12 @@ describe("routerParkProvider", () => {
         http.post(`${origin}/api/user/check-in`, async ({ request: req }) => {
           posts.push(await req.json())
           if (response === "lost") return HttpResponse.error()
+          if (response === "interceptor")
+            return HttpResponse.html("<html>sign in again</html>", {
+              status: 401,
+            })
+          if (response === "empty-401")
+            return new HttpResponse(null, { status: 401 })
           if (response === "malformed")
             return HttpResponse.json({ success: true, data: null })
           return HttpResponse.json({
@@ -369,7 +377,7 @@ describe("routerParkProvider", () => {
         admitted ? 1 : 0,
       )
       expect(mutationLifecycle.onMutationAccepted).toHaveBeenCalledTimes(
-        admitted && response !== "lost" ? 1 : 0,
+        admitted && ["confirmed", "malformed"].includes(response) ? 1 : 0,
       )
       if (!admitted) {
         expect(posts).toEqual([])

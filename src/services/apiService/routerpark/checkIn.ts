@@ -1,4 +1,7 @@
-import { ApiError } from "~/services/apiTransport/errors"
+import {
+  ApiError,
+  hasUnattributedMessage,
+} from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
@@ -140,7 +143,8 @@ export async function claimRouterParkCheckIn(
 
 /** A rejected captcha or page token is the site telling the user to retry by hand. */
 export function isRouterParkCaptchaRejection(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
+  if (!(error instanceof ApiError) || hasUnattributedMessage(error))
+    return false
   if (error.statusCode === 401) return true
   const message = error.message ?? ""
   return /验证码|captcha|verification token/i.test(message)
