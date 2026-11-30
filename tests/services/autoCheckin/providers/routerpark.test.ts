@@ -296,12 +296,13 @@ describe("routerParkProvider", () => {
   })
 
   it.each([
-    { admitted: true, lost: false },
-    { admitted: false, lost: false },
-    { admitted: true, lost: true },
+    { admitted: true, response: "confirmed" },
+    { admitted: false, response: "confirmed" },
+    { admitted: true, response: "lost" },
+    { admitted: true, response: "malformed" },
   ])(
-    "tracks claim admission and uncertain dispatch ($admitted, $lost)",
-    async ({ admitted, lost }) => {
+    "tracks claim admission and uncertain dispatch ($admitted, $response)",
+    async ({ admitted, response }) => {
       const posts: unknown[] = []
       server.use(
         http.get(`${origin}/api/auth/session`, () =>
@@ -334,7 +335,9 @@ describe("routerParkProvider", () => {
         ),
         http.post(`${origin}/api/user/check-in`, async ({ request: req }) => {
           posts.push(await req.json())
-          if (lost) return HttpResponse.error()
+          if (response === "lost") return HttpResponse.error()
+          if (response === "malformed")
+            return HttpResponse.json({ success: true, data: null })
           return HttpResponse.json({
             success: true,
             data: { reward: 500, newBalance: 3500 },
@@ -366,7 +369,7 @@ describe("routerParkProvider", () => {
         admitted ? 1 : 0,
       )
       expect(mutationLifecycle.onMutationAccepted).toHaveBeenCalledTimes(
-        admitted && !lost ? 1 : 0,
+        admitted && response !== "lost" ? 1 : 0,
       )
       if (!admitted) {
         expect(posts).toEqual([])
@@ -383,7 +386,7 @@ describe("routerParkProvider", () => {
           captchaCode: "6756",
         },
       ])
-      if (lost) {
+      if (response !== "confirmed") {
         expect(outcome.status).toBe(CHECKIN_RESULT_STATUS.UNCERTAIN)
         expect(outcome.awards).toBeUndefined()
         return
@@ -410,51 +413,53 @@ describe("routerParkProvider", () => {
     },
   )
 
-  it("treats a rejected captcha as a manual step without replaying the claim", async () => {
-    let posts = 0
-    server.use(
-      http.get(`${origin}/api/auth/session`, () => HttpResponse.json(session)),
-      http.get(`${origin}/api/user/check-in`, () =>
-        HttpResponse.json({
-          success: true,
-          data: { totalCheckIns: 2, hasCheckedInToday: false },
-        }),
-      ),
-      http.get(`${origin}/user/${userId}/console`, () =>
-        HttpResponse.html(
-          `<html><body><script>self.__next_f.push([1,"{\\"checkInToken\\":\\"1793641944954.f8fc39\\"}"])</script></body></html>`,
-          { headers: { "Content-Type": "text/html; charset=utf-8" } },
+  it.each([401, 400])(
+    "treats a rejected captcha as a manual step without replaying the claim (HTTP %s)",
+    async (status) => {
+      let posts = 0
+      server.use(
+        http.get(`${origin}/api/auth/session`, () =>
+          HttpResponse.json(session),
         ),
-      ),
-      http.get(`${origin}/api/user/check-in/captcha`, () =>
-        HttpResponse.json({
-          success: true,
-          data: {
-            token: "captcha-token",
-            image: `data:image/svg+xml;base64,${Buffer.from(
-              `<svg xmlns="http://www.w3.org/2000/svg"><text>1</text><text>2</text><text>3</text><text>4</text></svg>`,
-            ).toString("base64")}`,
-          },
+        http.get(`${origin}/api/user/check-in`, () =>
+          HttpResponse.json({
+            success: true,
+            data: { totalCheckIns: 2, hasCheckedInToday: false },
+          }),
+        ),
+        http.get(`${origin}/user/${userId}/console`, () =>
+          HttpResponse.html(
+            `<html><body><script>self.__next_f.push([1,"{\\"checkInToken\\":\\"1793641944954.f8fc39\\"}"])</script></body></html>`,
+            { headers: { "Content-Type": "text/html; charset=utf-8" } },
+          ),
+        ),
+        http.get(`${origin}/api/user/check-in/captcha`, () =>
+          HttpResponse.json({
+            success: true,
+            data: {
+              token: "captcha-token",
+              image: `data:image/svg+xml;base64,${Buffer.from(
+                `<svg xmlns="http://www.w3.org/2000/svg"><text>1</text><text>2</text><text>3</text><text>4</text></svg>`,
+              ).toString("base64")}`,
+            },
+          }),
+        ),
+        http.post(`${origin}/api/user/check-in`, () => {
+          posts += 1
+          return HttpResponse.json({ error: "验证码错误或已过期" }, { status })
         }),
-      ),
-      http.post(`${origin}/api/user/check-in`, () => {
-        posts += 1
-        return HttpResponse.json(
-          { error: "验证码错误或已过期" },
-          { status: 401 },
-        )
-      }),
-    )
-    const outcome = await routerParkProvider.checkIn(account, {
-      tempWindowRequestSource: {} as never,
-      protectionBypassExecution: {} as never,
-    })
-    expect(posts).toBe(1)
-    expect(outcome).toMatchObject({
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-    })
-  })
+      )
+      const outcome = await routerParkProvider.checkIn(account, {
+        tempWindowRequestSource: {} as never,
+        protectionBypassExecution: {} as never,
+      })
+      expect(posts).toBe(1)
+      expect(outcome).toMatchObject({
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      })
+    },
+  )
 
   it("enables automatic claims for new accounts now that the claim is unattended", async () => {
     const completion = getSiteTypeCapabilities(SITE_TYPES.ROUTERPARK).account
