@@ -637,5 +637,5 @@ artifact consumers passed their existing local and hosted validation, and the
 candidate is retained.
 
 Raw job timing records remain in `build-baseline-jobs.json` and
-`build-candidate-jobs.json`. The temporary baseline tag is retained until the
-round's evidence is finalized, then should be deleted.
+`build-candidate-jobs.json`. The temporary baseline tag was deleted after the
+matched pair completed.
