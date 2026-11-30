@@ -30,7 +30,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          # The docs build and dry-run deployment only consume the tree.
+          fetch-depth: 1
           # 如果你的文档需要 Git 子模块，取消注释下一行
           # submodules: true
 
