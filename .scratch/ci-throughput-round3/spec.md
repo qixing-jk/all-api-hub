@@ -663,9 +663,9 @@ reports under `.scratch/ci-throughput-round3/`.
 
 ## Docs check shallow checkout candidate
 
-The docs workflow only runs documentation tests, link checks and the VuePress
-build. Local execution passed all ten docs tests, validated 159 Markdown files
-and built 160 pages. Repository history has no consumer in these commands.
+The docs workflow runs documentation tests, link checks and the VuePress build.
+Local execution passed all ten docs tests, validated 159 Markdown files and
+built 160 pages. The build also uses Git history for page dates and contributors.
 
 For hosted validation, a temporary branch added a manual dispatch entry so the
 existing pull-request workflow could run without opening a PR. Baseline run
@@ -680,15 +680,19 @@ used the same inputs with `fetch-depth: 1`. Both runs succeeded.
 
 The candidate reduced the observed workflow span by 13 seconds and runner work
 by 13 seconds. The temporary dispatch entry and branch were deleted after the
-matched pair. Commit `3b9202bb00` retains only the shallow checkout change on
-the optimization branch.
+matched pair. Commit `3b9202bb00` initially retained the shallow checkout change.
 
-The deploy-docs workflow also uses a full checkout and its build does not read
-history. Its latest normal hosted run `46305401864` spent 18 seconds in
+The deploy-docs workflow uses the same VuePress build. Its normal hosted run
+`46305401864` spent 18 seconds in
 checkout inside a 56-second job. A temporary branch enabled the action's
 `dry-run` input for matched validation. Baseline run `46373203503` completed in
 62 seconds with 56 seconds of job work. Candidate run `46382789225` completed
 in 39 seconds with 34 seconds of job work, and checkout fell from 20 to 5
 seconds. Both dry-run deployments and builds succeeded. Commit `9b2e60c40d`
-retains only `fetch-depth: 1`, while the dry-run branch was deleted after the
-comparison.
+initially retained the shallow checkout change. The dry-run branch was deleted
+after the comparison.
+
+Both workflows now use full history again. In a two-commit fixture, the locked
+VuePress Git plugin attributed an unchanged page to the unrelated tip commit
+with a depth-one checkout. A full checkout restored the page's original commit
+and author. The timings above describe the rejected shallow-checkout candidates.

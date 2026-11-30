@@ -31,8 +31,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
-          # Docs checks only read the checked-out tree. No history is consumed.
-          fetch-depth: 1
+          # Match the deployed build's Git history for page dates and contributors.
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v5
