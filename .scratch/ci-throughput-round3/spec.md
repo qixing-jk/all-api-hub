@@ -684,7 +684,11 @@ matched pair. Commit `3b9202bb00` retains only the shallow checkout change on
 the optimization branch.
 
 The deploy-docs workflow also uses a full checkout and its build does not read
-history. Its latest hosted run `46305401864` spent 18 seconds in checkout inside
-a 56-second job. Manual execution deploys directly to `gh-pages`, and the
-workflow has no dry-run publication mode, so it remains a future candidate
-without a remote replay in this round.
+history. Its latest normal hosted run `46305401864` spent 18 seconds in
+checkout inside a 56-second job. A temporary branch enabled the action's
+`dry-run` input for matched validation. Baseline run `46373203503` completed in
+62 seconds with 56 seconds of job work. Candidate run `46382789225` completed
+in 39 seconds with 34 seconds of job work, and checkout fell from 20 to 5
+seconds. Both dry-run deployments and builds succeeded. Commit `9b2e60c40d`
+retains only `fetch-depth: 1`, while the dry-run branch was deleted after the
+comparison.
