@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next"
 
-import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
 import {
-  FinancialMetricLabel,
+  FINANCIAL_METRIC_KINDS,
   type FinancialMetricKind,
-} from "~/components/FinancialMetricLabel"
+} from "~/components/financialMetricKinds"
+import { FinancialMetricLabel } from "~/components/FinancialMetricLabel"
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
 import { Button, Card } from "~/components/ui"
 import {

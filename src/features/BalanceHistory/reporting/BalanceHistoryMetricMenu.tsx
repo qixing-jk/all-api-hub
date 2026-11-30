@@ -2,11 +2,11 @@ import { ChevronDown } from "lucide-react"
 import type { Ref } from "react"
 import { useTranslation } from "react-i18next"
 
-import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
 import {
-  FinancialMetricIcon,
+  FINANCIAL_METRIC_KINDS,
   type FinancialMetricKind,
-} from "~/components/FinancialMetricLabel"
+} from "~/components/financialMetricKinds"
+import { FinancialMetricIcon } from "~/components/FinancialMetricLabel"
 import {
   DropdownMenu,
   DropdownMenuContent,
