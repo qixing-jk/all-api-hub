@@ -714,6 +714,10 @@
       "requestyManagePermissionHelp": "Dieser Schlüssel kann Verwaltungsendpunkte aufrufen und andere Schlüssel verwalten.",
       "requestyMonthlyLimit": "Monatslimit (USD)",
       "requestyMonthlyLimitPlaceholder": "0 oder leer = unbegrenzt",
+      "routerpark": {
+        "quotaHelp": "Maximal 100 $ pro Schlüssel. 0 wird abgelehnt; lassen Sie unbegrenztes Kontingent aktiviert, um kein Limit festzulegen.",
+        "quotaUsd": "Kontingent (USD)"
+      },
       "storageLocation": "Speicherort",
       "storageLocationGlobal": "Globaler Knoten",
       "storageLocationHelp": "Wo die von diesem Schlüssel erzeugten Medien abgelegt werden.",

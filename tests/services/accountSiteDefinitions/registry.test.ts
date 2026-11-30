@@ -188,6 +188,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.TEAMO_ROUTER
   | typeof SITE_TYPES.REFABLE
   | typeof SITE_TYPES.MIDCODE
+  | typeof SITE_TYPES.ROUTERPARK
   | typeof SITE_TYPES.UNKNOWN
 
 type ExpectedManagedSiteType =
@@ -620,6 +621,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.TEAMO_ROUTER,
       SITE_TYPES.REFABLE,
       SITE_TYPES.MIDCODE,
+      SITE_TYPES.ROUTERPARK,
       SITE_TYPES.UNKNOWN,
     ])
   })

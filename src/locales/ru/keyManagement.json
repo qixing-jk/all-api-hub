@@ -738,6 +738,10 @@
       "requestyManagePermissionHelp": "Этот ключ может вызывать конечные точки управления и управлять другими ключами.",
       "requestyMonthlyLimit": "Ежемесячный лимит (USD)",
       "requestyMonthlyLimitPlaceholder": "0 или пусто означает неограниченно",
+      "routerpark": {
+        "quotaHelp": "Не более $100 на ключ. Значение 0 отклоняется. Оставьте безлимитную квоту включённой, чтобы снять ограничение.",
+        "quotaUsd": "Квота (USD)"
+      },
       "storageLocation": "Место хранения",
       "storageLocationGlobal": "Глобальный узел",
       "storageLocationHelp": "Где хранятся носители, созданные этим ключом.",

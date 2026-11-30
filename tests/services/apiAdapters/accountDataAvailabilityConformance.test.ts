@@ -10,6 +10,7 @@ import {
 } from "~/constants/siteType"
 import type { AccountData } from "~/services/accounts/accountDataModel"
 import { normalizeAccountTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { ROUTERPARK_SESSION_COOKIE_NAME } from "~/services/accountSiteDefinitions/identifiers"
 import type { SiteBackendFamily } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { EMRANK_SESSION_COOKIE_NAME } from "~/services/apiService/emrank/constants"
@@ -40,6 +41,7 @@ const partial = (
 
 /** Neutral fixture identity: NanoGPT keys prove the account through this address. */
 const NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS = "nano_conformance_deposit_address"
+const ROUTERPARK_CONFORMANCE_USER_ID = "0f9f4d1e-6a3b-4c58-9d27-2b8e5a7c1f30"
 
 const collectedRequests = {
   newApiStat: 0,
@@ -68,6 +70,7 @@ const collectedRequests = {
   midcodeBalance: 0,
   midcodeStats: 0,
   midcodeTokens: 0,
+  routerParkStats: 0,
 }
 
 const expectClassifiedAvailability = (data: AccountData) => {
@@ -249,6 +252,60 @@ const producerFixturesByFamily = {
       ),
     ],
     expectRequests: () => {},
+  },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark]: {
+    baseUrl: "https://routerpark.com",
+    authType: AuthTypeEnum.Cookie,
+    // The console renders these counters as 今日用量, so they are the site's own
+    // "today"; it publishes no per-day award total, leaving income unavailable.
+    expectedAvailability: {
+      consumption: providerDay,
+      requests: providerDay,
+      tokens: providerDay,
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://routerpark.com/api/auth/session", () =>
+        HttpResponse.json({
+          user: {
+            id: ROUTERPARK_CONFORMANCE_USER_ID,
+            name: "user",
+            email: "user@example.com",
+          },
+          expires: "2026-11-27T12:01:13.061Z",
+        }),
+      ),
+      http.get("https://routerpark.com/api/user/stats", () => {
+        collectedRequests.routerParkStats += 1
+        return HttpResponse.json({
+          success: true,
+          data: {
+            balance: { amount: 3000, amount_usd: "30.00" },
+            usage: {
+              daily_spend: 0,
+              daily_spend_usd: "0.00",
+              daily_requests: 0,
+              daily_tokens: 0,
+              daily_cache_hits: 0,
+              monthly_spend: 0,
+              monthly_spend_usd: "0.00",
+              monthly_requests: 0,
+              monthly_tokens: 0,
+              monthly_cache_hits: 0,
+              total_spend: 1250,
+              total_spend_usd: "12.50",
+              total_requests: 12,
+              total_tokens: 4096,
+            },
+            limits: { daily_spend_limit: 10000 },
+            remaining: { daily_spend_remaining: 10000 },
+          },
+        })
+      }),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.routerParkStats).toBe(snapshotCount)
+    },
   },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Krill]: {
     baseUrl: "https://www.krill-code.com",
@@ -1293,7 +1350,9 @@ const createRequest = (siteType: AccountSiteType) => {
                       ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
                       : siteType === SITE_TYPES.MIDCODE
                         ? "404"
-                        : "user-1",
+                        : siteType === SITE_TYPES.ROUTERPARK
+                          ? ROUTERPARK_CONFORMANCE_USER_ID
+                          : "user-1",
       accessToken:
         siteType === SITE_TYPES.TEAMO_ROUTER
           ? "sk-teamo-account-token"
@@ -1409,6 +1468,7 @@ describe("AccountData availability producer conformance", () => {
       midcodeBalance: 0,
       midcodeStats: 0,
       midcodeTokens: 0,
+      routerParkStats: 0,
     })
     server.use(
       ...Object.values(producerFixturesByFamily).flatMap(
@@ -1620,6 +1680,9 @@ describe("AccountData availability producer conformance", () => {
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Refable) {
         installCookieTransport("tg_refable_refresh", "refable.example.invalid")
+      }
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark) {
+        installCookieTransport(ROUTERPARK_SESSION_COOKIE_NAME, "routerpark.com")
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Dahl) {
         const boundary = installCookieTransport()

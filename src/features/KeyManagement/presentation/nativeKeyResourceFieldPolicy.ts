@@ -36,6 +36,7 @@ import { buildRefableFields } from "./refableKeyResourceFieldPolicy"
 import { buildRelayForFields } from "./relayForKeyResourceFieldPolicy"
 import { buildRequestyFields } from "./requestyKeyResourceFieldPolicy"
 import { buildRightCodeFields } from "./rightCodeKeyResourceFieldPolicy"
+import { buildRouterParkFields } from "./routerParkKeyResourceFieldPolicy"
 import { buildSub2ApiFields } from "./sub2ApiKeyResourceFieldPolicy"
 import { buildVercelAiGatewayFields } from "./vercelAiGatewayKeyResourceFieldPolicy"
 import { buildVoApiV2Fields } from "./voApiV2KeyResourceFieldPolicy"
@@ -49,6 +50,7 @@ const resolveSiteFields = (
     (typeof editorKinds)[keyof typeof editorKinds],
     () => AccountKeyResourceFieldConfiguration
   > = {
+    [editorKinds.RouterPark]: () => buildRouterParkFields(mode),
     [editorKinds.Novita]: () => buildNovitaFields(mode, descriptors),
     [editorKinds.NanoGpt]: buildNanoGptKeyFields,
     [editorKinds.AimlApi]: () => buildAimlApiFields(mode),

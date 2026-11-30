@@ -158,6 +158,12 @@ import {
   RIGHTCODE_DISPLAY_NAME,
   RIGHTCODE_HOSTNAMES,
   RIGHTCODE_LOGIN_PATH,
+  ROUTERPARK_ANNOUNCEMENTS_PATH,
+  ROUTERPARK_DISPLAY_NAME,
+  ROUTERPARK_HOSTNAMES,
+  ROUTERPARK_LOGIN_PATH,
+  ROUTERPARK_OPENAI_BASE_URL,
+  ROUTERPARK_WEB_ORIGIN,
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
@@ -287,6 +293,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.TEAMO_ROUTER,
   SITE_TYPES.REFABLE,
   SITE_TYPES.MIDCODE,
+  SITE_TYPES.ROUTERPARK,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -2270,6 +2277,66 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         inferFromHostname: true,
         inferenceApiBaseUrls: {
           openAiCompatible: TEAMO_ROUTER_INFERENCE_BASE_URL,
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.ROUTERPARK,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark,
+    onboarding: {
+      displayName: ROUTERPARK_DISPLAY_NAME,
+      // Google/GitHub OAuth only: the console has no password or email form,
+      // so the browser session is the whole authentication story.
+      detection: { hostnames: ROUTERPARK_HOSTNAMES },
+      routes: {
+        loginPath: ROUTERPARK_LOGIN_PATH,
+        // `/user/<uuid>/console` is one page holding the balance, the key
+        // manager and the check-in calendar; the adapter resolves the uuid.
+        usagePath: null,
+        adminCredentialsPath: null,
+        checkInPath: null,
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: ROUTERPARK_ANNOUNCEMENTS_PATH,
+      },
+    },
+    productProfile: {
+      metrics: {
+        // The console's `daily_*` counters have no verified reset timezone;
+        // they are not relabelled as the extension's "today".
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        // Console-issued `sk-…` keys authenticate `/api/user/balance` only;
+        // every other account route answers 401, so Cookie is the sole
+        // credential that serves the promised operations.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: ROUTERPARK_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: ROUTERPARK_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: ROUTERPARK_WEB_ORIGIN,
+        duplicateOrigin: ROUTERPARK_WEB_ORIGIN,
+        inferenceApiBaseUrls: {
+          openAiCompatible: ROUTERPARK_OPENAI_BASE_URL,
+          anthropic: ROUTERPARK_WEB_ORIGIN,
         },
       },
     },

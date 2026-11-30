@@ -51,6 +51,7 @@ import { refableCapabilities } from "./refable"
 import { relayForCapabilities } from "./relayfor"
 import { requestyCapabilities } from "./requesty"
 import { rightCodeCapabilities } from "./rightcode"
+import { routerParkCapabilities } from "./routerpark"
 import { sharedChatCapabilities } from "./sharedchat"
 import { createShellApiCapabilities } from "./shellApi"
 import { sub2ApiCapabilities } from "./sub2api"
@@ -126,6 +127,7 @@ const accountCapabilityFactories = {
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Emrank]: () => emRankCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark]: () => routerParkCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.VercelAiGateway]: () =>
     vercelAiGatewayCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.AiMlApi]: () => aimlApiCapabilities,

@@ -28,6 +28,7 @@ import { pmplanBrowserIdentity } from "~/services/apiAdapters/pmplan/browserIden
 import { refableBrowserIdentity } from "~/services/apiAdapters/refable/browserIdentity"
 import { relayForBrowserIdentity } from "~/services/apiAdapters/relayfor/browserIdentity"
 import { rightCodeBrowserIdentity } from "~/services/apiAdapters/rightcode/account/browserIdentity"
+import { routerParkBrowserIdentity } from "~/services/apiAdapters/routerpark/browserIdentity"
 import { sharedChatBrowserIdentity } from "~/services/apiAdapters/sharedchat/browserIdentity"
 import { sub2ApiBrowserIdentity } from "~/services/apiAdapters/sub2api/auth/browserIdentity"
 import { teamRouterBrowserIdentity } from "~/services/apiAdapters/teamorouter/browserIdentity"
@@ -59,6 +60,7 @@ import { pmplanContentSessionExtractor } from "./contentSession/pmplan"
 import { refableContentSessionExtractor } from "./contentSession/refable"
 import { relayForContentSessionExtractor } from "./contentSession/relayfor"
 import { rightCodeContentSessionExtractor } from "./contentSession/rightcode"
+import { routerParkContentSessionExtractor } from "./contentSession/routerpark"
 import { sharedChatContentSessionExtractor } from "./contentSession/sharedchat"
 import { sub2ApiContentSessionExtractor } from "./contentSession/sub2api"
 import { teamRouterContentSessionExtractor } from "./contentSession/teamorouter"
@@ -145,6 +147,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: relayForContentSessionExtractor,
     identity: relayForBrowserIdentity,
+  },
+  {
+    sessionExtractor: routerParkContentSessionExtractor,
+    identity: routerParkBrowserIdentity,
   },
   {
     sessionExtractor: grsaiContentSessionExtractor,

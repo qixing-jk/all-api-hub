@@ -726,6 +726,10 @@
       "requestyManagePermissionHelp": "Esta chave pode chamar endpoints de gerenciamento e gerenciar outras chaves.",
       "requestyMonthlyLimit": "Limite mensal (USD)",
       "requestyMonthlyLimitPlaceholder": "0 ou vazio significa ilimitado",
+      "routerpark": {
+        "quotaHelp": "No máximo $100 por chave. 0 é rejeitado; deixe a cota ilimitada ativada para não ter limite.",
+        "quotaUsd": "Cota (USD)"
+      },
       "storageLocation": "Local de armazenamento",
       "storageLocationGlobal": "Nó global",
       "storageLocationHelp": "Onde ficam as mídias geradas por esta chave.",

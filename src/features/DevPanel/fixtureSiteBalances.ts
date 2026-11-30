@@ -421,6 +421,9 @@ export function buildDevSiteFinancialScenarios(
           ]
           break
         }
+        case SITE_TYPES.ROUTERPARK:
+          positions = [position("balance", "30")]
+          break
         case SITE_TYPES.NANOGPT:
           positions = [
             position("usd", "42.75"),

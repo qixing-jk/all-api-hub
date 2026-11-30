@@ -702,6 +702,10 @@
       "requestyManagePermissionHelp": "该密钥可调用管理接口并管理其他密钥。",
       "requestyMonthlyLimit": "每月限额（USD）",
       "requestyMonthlyLimitPlaceholder": "0 或留空表示不限",
+      "routerpark": {
+        "quotaHelp": "单个密钥最多 $100；不接受 0，保持开启无限额度则不受限制。",
+        "quotaUsd": "额度（美元）"
+      },
       "storageLocation": "存储地域",
       "storageLocationGlobal": "全球节点",
       "storageLocationHelp": "该密钥生成的图片、视频等内容的存放节点。",
