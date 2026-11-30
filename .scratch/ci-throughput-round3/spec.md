@@ -682,3 +682,9 @@ The candidate reduced the observed workflow span by 13 seconds and runner work
 by 13 seconds. The temporary dispatch entry and branch were deleted after the
 matched pair. Commit `3b9202bb00` retains only the shallow checkout change on
 the optimization branch.
+
+The deploy-docs workflow also uses a full checkout and its build does not read
+history. Its latest hosted run `46305401864` spent 18 seconds in checkout inside
+a 56-second job. Manual execution deploys directly to `gh-pages`, and the
+workflow has no dry-run publication mode, so it remains a future candidate
+without a remote replay in this round.
