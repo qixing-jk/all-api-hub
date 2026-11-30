@@ -660,3 +660,25 @@ work. These audits produced no low-risk candidate worth a hosted matched pair.
 
 The raw scheduled and real-site timing records remain in the local scratch
 reports under `.scratch/ci-throughput-round3/`.
+
+## Docs check shallow checkout candidate
+
+The docs workflow only runs documentation tests, link checks and the VuePress
+build. Local execution passed all ten docs tests, validated 159 Markdown files
+and built 160 pages. Repository history has no consumer in these commands.
+
+For hosted validation, a temporary branch added a manual dispatch entry so the
+existing pull-request workflow could run without opening a PR. Baseline run
+`46355880889` used the original full checkout. Candidate run `46359208573`
+used the same inputs with `fetch-depth: 1`. Both runs succeeded.
+
+| Hosted measurement | Baseline | Candidate |
+| --- | ---: | ---: |
+| Workflow elapsed | 47s | 34s |
+| Executed job work | 42s | 29s |
+| Checkout step | 16s | 4s |
+
+The candidate reduced the observed workflow span by 13 seconds and runner work
+by 13 seconds. The temporary dispatch entry and branch were deleted after the
+matched pair. Commit `3b9202bb00` retains only the shallow checkout change on
+the optimization branch.
