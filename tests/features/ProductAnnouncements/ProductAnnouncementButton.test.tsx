@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { requestProductAnnouncementPopoverOpen } from "~/features/ProductAnnouncements/events"
 import { useProductAnnouncements } from "~/features/ProductAnnouncements/hooks/useProductAnnouncements"
 import { ProductAnnouncementButton } from "~/features/ProductAnnouncements/ProductAnnouncementButton"
+import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { PRODUCT_ANALYTICS_EVENTS } from "~/services/productAnalytics/contracts"
 import { ProductAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { render, renderHook, screen, waitFor } from "~~/tests/test-utils/render"
@@ -66,6 +67,13 @@ const dismissedNotice = {
   title: "Dismissed notice",
   seen: true,
   dismissed: true,
+} as const
+
+const infoNotice = {
+  ...riskNotice,
+  id: "info",
+  severity: "info",
+  title: "Product update",
 } as const
 
 function createState(
@@ -177,6 +185,271 @@ describe("ProductAnnouncementButton", () => {
     trackProductAnalyticsEventMock.mockReset()
   })
 
+  it("refreshes a mounted entry when another page changes announcement storage", async () => {
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    renderButton()
+    await screen.findByRole("button", {
+      name: "productAnnouncements:actions.openWithUnread",
+    })
+    sendMessageMock.mockResolvedValue(
+      createState({ notices: [{ ...infoNotice, seen: true }] }),
+    )
+    await act(async () => {
+      await browser.storage.local.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { seenAt: { info: 1 } },
+      })
+    })
+    expect(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.open",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId("product-announcement-unread-dot"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("marks a new revision arriving in an open list even after the older revision was read", async () => {
+    const user = userEvent.setup()
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    renderButton()
+    await user.click(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    )
+    await waitFor(() =>
+      expect(sendMessageMock).toHaveBeenCalledWith(
+        ProductAnnouncementsMessageTypes.MarkSeen,
+        {
+          announcements: [{ id: "info", revision: 1 }],
+        },
+      ),
+    )
+    sendMessageMock.mockResolvedValue(
+      createState({ notices: [{ ...infoNotice, revision: 2 }] }),
+    )
+    await act(async () => {
+      await browser.storage.local.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { revision: 2 },
+      })
+    })
+    await waitFor(() =>
+      expect(sendMessageMock).toHaveBeenCalledWith(
+        ProductAnnouncementsMessageTypes.MarkSeen,
+        {
+          announcements: [{ id: "info", revision: 2 }],
+        },
+      ),
+    )
+  })
+
+  it("ignores unrelated storage changes and removes the subscription on unmount", async () => {
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    const { unmount } = renderButton()
+    await screen.findByRole("button", {
+      name: "productAnnouncements:actions.openWithUnread",
+    })
+    sendMessageMock.mockClear()
+    await act(async () => {
+      await browser.storage.local.set({ unrelated: 1 })
+      await browser.storage.sync.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: {},
+      })
+    })
+    expect(sendMessageMock).not.toHaveBeenCalled()
+    unmount()
+    await browser.storage.local.set({
+      [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { changed: true },
+    })
+    expect(sendMessageMock).not.toHaveBeenCalled()
+  })
+
+  it("shows an accessible unread dot for info announcements in settings", async () => {
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+
+    renderButton()
+
+    expect(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    ).toBeVisible()
+    expect(screen.getByTestId("product-announcement-unread-dot")).toBeVisible()
+    expect(
+      screen.queryByTestId("product-announcement-badge"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("keeps the popup list open after info is marked read and hides its entry on close", async () => {
+    const user = userEvent.setup()
+    let seen = false
+    sendMessageMock.mockImplementation((type) => {
+      if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
+        seen = true
+        return Promise.resolve({ success: true, data: undefined })
+      }
+      return Promise.resolve(
+        createState({ notices: [{ ...infoNotice, seen }] }),
+      )
+    })
+
+    render(
+      <ProductAnnouncementButton surface="popup-header" onlyWhenUnreadOrRisk />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    )
+
+    expect(await screen.findByText("Product update")).toBeVisible()
+    expect(
+      screen.getByRole("dialog", { name: "productAnnouncements:title" }),
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("product-announcement-unread-dot"),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId("product-announcement-button")).toHaveAttribute(
+      "aria-label",
+      "productAnnouncements:actions.open",
+    )
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "productAnnouncements:actions.close",
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("product-announcement-button"),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it.each([
+    ["read", { ...infoNotice, seen: true }],
+    ["dismissed", { ...infoNotice, dismissed: true }],
+  ])(
+    "does not flag %s info or expose a popup entry",
+    async (_reason, notice) => {
+      sendMessageMock.mockResolvedValue(createState({ notices: [notice] }))
+      render(
+        <>
+          <ProductAnnouncementButton surface="options-header" />
+          <ProductAnnouncementButton
+            surface="popup-header"
+            onlyWhenUnreadOrRisk
+          />
+        </>,
+        {
+          withReleaseUpdateStatusProvider: false,
+          withThemeProvider: false,
+          withUserPreferencesProvider: false,
+        },
+      )
+
+      await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(2))
+      expect(screen.getAllByTestId("product-announcement-button")).toHaveLength(
+        1,
+      )
+      expect(
+        screen.getByRole("button", {
+          name: "productAnnouncements:actions.open",
+        }),
+      ).toBeVisible()
+      expect(
+        screen.queryByTestId("product-announcement-unread-dot"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId("product-announcement-badge"),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it("prioritizes the risk count over unread info without counting info", async () => {
+    sendMessageMock.mockResolvedValue(
+      createState({ notices: [riskNotice, warningNotice, infoNotice] }),
+    )
+    renderButton()
+
+    expect(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithRiskCount",
+      }),
+    ).toBeVisible()
+    expect(screen.getByTestId("product-announcement-badge")).toHaveTextContent(
+      "2",
+    )
+    expect(
+      screen.queryByTestId("product-announcement-unread-dot"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("retains the unread dot until marking read succeeds and keeps settings history available", async () => {
+    const user = userEvent.setup()
+    let seen = false
+    let resolveMarkSeen: (value: { success: boolean }) => void = () => {}
+    sendMessageMock.mockImplementation((type) => {
+      if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
+        return new Promise<{ success: boolean }>((resolve) => {
+          resolveMarkSeen = (response) => {
+            seen = response.success
+            resolve(response)
+          }
+        })
+      }
+      return Promise.resolve(
+        createState({ notices: [{ ...infoNotice, seen }] }),
+      )
+    })
+    renderButton()
+    await user.click(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    )
+    expect(await screen.findByText("Product update")).toBeVisible()
+    expect(screen.getByTestId("product-announcement-unread-dot")).toBeVisible()
+
+    await act(async () => resolveMarkSeen({ success: false }))
+    expect(screen.getByTestId("product-announcement-unread-dot")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "productAnnouncements:actions.close",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    )
+    await act(async () => resolveMarkSeen({ success: true }))
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("product-announcement-unread-dot"),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText("Product update")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "productAnnouncements:actions.close",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "productAnnouncements:actions.open" }),
+    )
+    expect(await screen.findByText("Product update")).toBeVisible()
+  })
+
   it("marks unseen notices seen when opened", async () => {
     const user = userEvent.setup()
     renderButton()
@@ -203,7 +476,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
   })
@@ -276,7 +549,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
     expect(screen.getByTestId("product-announcement-badge")).toHaveTextContent(
@@ -306,7 +579,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["warning"] },
+        { announcements: [{ id: "warning", revision: 2 }] },
       )
     })
   })
@@ -391,61 +664,70 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
   })
 
-  it("retries marking the same notice seen after a failed seen update", async () => {
-    const user = userEvent.setup()
-    sendMessageMock.mockImplementation((type) => {
-      if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
-        const markSeenCalls = sendMessageMock.mock.calls.filter(
-          ([messageType]) =>
-            messageType === ProductAnnouncementsMessageTypes.MarkSeen,
-        )
+  it.each(["failed response", "rejected request"])(
+    "retries marking the same notice seen after a %s",
+    async (failure) => {
+      const user = userEvent.setup()
+      sendMessageMock.mockImplementation((type) => {
+        if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
+          const markSeenCalls = sendMessageMock.mock.calls.filter(
+            ([messageType]) =>
+              messageType === ProductAnnouncementsMessageTypes.MarkSeen,
+          )
 
-        if (markSeenCalls.length === 1) {
-          return Promise.resolve({ success: false, error: "temporary failure" })
+          if (markSeenCalls.length === 1) {
+            if (failure === "rejected request") {
+              return Promise.reject(new Error("background unavailable"))
+            }
+            return Promise.resolve({
+              success: false,
+              error: "temporary failure",
+            })
+          }
+
+          return Promise.resolve({ success: true, data: undefined })
         }
 
-        return Promise.resolve({ success: true, data: undefined })
-      }
+        return Promise.resolve(
+          createState({
+            notices: [riskNotice],
+            activeNotices: [riskNotice],
+            unseenActiveCount: 1,
+          }),
+        )
+      })
 
-      return Promise.resolve(
-        createState({
-          notices: [riskNotice],
-          activeNotices: [riskNotice],
-          unseenActiveCount: 1,
-        }),
-      )
-    })
+      renderButton()
 
-    renderButton()
+      const trigger = await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithRiskCount",
+      })
+      await user.click(trigger)
+      await waitFor(() => {
+        expect(
+          sendMessageMock.mock.calls.filter(
+            ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
+          ),
+        ).toHaveLength(1)
+      })
 
-    const trigger = await screen.findByRole("button", {
-      name: "productAnnouncements:actions.openWithRiskCount",
-    })
-    await user.click(trigger)
-    await waitFor(() => {
-      expect(
-        sendMessageMock.mock.calls.filter(
-          ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
-        ),
-      ).toHaveLength(1)
-    })
+      await user.click(trigger)
+      await user.click(trigger)
 
-    await user.click(trigger)
-    await user.click(trigger)
-
-    await waitFor(() => {
-      expect(
-        sendMessageMock.mock.calls.filter(
-          ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
-        ),
-      ).toHaveLength(2)
-    })
-  })
+      await waitFor(() => {
+        expect(
+          sendMessageMock.mock.calls.filter(
+            ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
+          ),
+        ).toHaveLength(2)
+      })
+    },
+  )
 
   it("dismisses a notice through a uniquely labelled dismiss button and reloads", async () => {
     const user = userEvent.setup()
@@ -625,11 +907,14 @@ describe("ProductAnnouncementButton", () => {
       }),
     )
 
-    render(<ProductAnnouncementButton surface="popup-header" onlyWhenRisk />, {
-      withReleaseUpdateStatusProvider: false,
-      withThemeProvider: false,
-      withUserPreferencesProvider: false,
-    })
+    render(
+      <ProductAnnouncementButton surface="popup-header" onlyWhenUnreadOrRisk />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
 
     await user.click(
       await screen.findByRole("button", {
@@ -927,11 +1212,14 @@ describe("ProductAnnouncementButton", () => {
       }),
     )
 
-    render(<ProductAnnouncementButton surface="popup-header" onlyWhenRisk />, {
-      withReleaseUpdateStatusProvider: false,
-      withThemeProvider: false,
-      withUserPreferencesProvider: false,
-    })
+    render(
+      <ProductAnnouncementButton surface="popup-header" onlyWhenUnreadOrRisk />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
 
     expect(
       screen.queryByTestId("product-announcement-reserved-slot"),
@@ -959,11 +1247,14 @@ describe("ProductAnnouncementButton", () => {
       }),
     )
 
-    render(<ProductAnnouncementButton surface="popup-header" onlyWhenRisk />, {
-      withReleaseUpdateStatusProvider: false,
-      withThemeProvider: false,
-      withUserPreferencesProvider: false,
-    })
+    render(
+      <ProductAnnouncementButton surface="popup-header" onlyWhenUnreadOrRisk />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
 
     const button = await screen.findByRole("button", {
       name: "productAnnouncements:actions.openWithRiskCount",
@@ -978,6 +1269,19 @@ describe("ProductAnnouncementButton", () => {
     expect(
       screen.queryByTestId("product-announcement-reserved-slot"),
     ).not.toBeInTheDocument()
+  })
+
+  it("accepts an empty read acknowledgement without sending a mutation", async () => {
+    const { result } = renderHook(() => useProductAnnouncements(), {
+      withReleaseUpdateStatusProvider: false,
+      withThemeProvider: false,
+      withUserPreferencesProvider: false,
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    sendMessageMock.mockClear()
+
+    await expect(result.current.markSeen([])).resolves.toBe(true)
+    expect(sendMessageMock).not.toHaveBeenCalled()
   })
 
   it("ignores stale announcement loads after a newer reload wins", async () => {

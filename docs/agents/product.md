@@ -49,6 +49,8 @@ Judge the result by task completion, clarity, effort and recovery across the act
 
 Maintain the feed in [`public/product-announcements.json`](../../public/product-announcements.json). Keep `schemaVersion: 1` and the `announcements` array so released clients can continue to refresh general announcements. Give each entry a unique `id` and provide `revision`, `severity`, `startsAt`, `expiresAt`, and localized `content`. The start time is inclusive and the expiry time is exclusive. Use UTC timestamps with the `Z` suffix.
 
+Increase `revision` when an update needs renewed attention: a newer revision becomes unread and clears an older dismissal. Keep the revision unchanged for copy corrections that should not notify users again. Read state and dismissal are independent; reading clears the info dot, while visible warning/critical notices keep their risk count until dismissed or no longer applicable. Older timestamp-only read records inherit their cached revision; records absent from the cache remain read until their next known revision can be recorded.
+
 The table shows the fields that control the audience. Use the [complete test fixture](../../tests/services/productAnnouncements/fixtures/browser-targeting-feed.json) to rehearse a release locally.
 
 | Audience | Feed array | Example fields |

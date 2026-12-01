@@ -5,6 +5,7 @@
     "dismissFor": "{{title}} ausblenden",
     "open": "Produktankündigungen",
     "openWithRiskCount": "Produktankündigungen, {{riskCount}} aktive Risikohinweise",
+    "openWithUnread": "Produktankündigungen, ungelesene Ankündigungen",
     "restore": "Wiederherstellen",
     "restoreFor": "{{title}} wiederherstellen",
     "viewAll": "Alle anzeigen"

@@ -75,6 +75,32 @@ const baseFeed = {
 }
 
 describe("product announcement feed normalization", () => {
+  it("makes a newer revision unread while preserving read and dismissed state independently", () => {
+    const feed = {
+      ...baseFeed,
+      announcements: [{ ...baseFeed.announcements[1], revision: 2 }],
+    }
+    const options = {
+      currentVersion: "3.44.0",
+      locale: "en",
+      now,
+      dismissed: { "info-note": 1 },
+      seenAt: { "info-note": now - 1000 },
+      seenRevision: { "info-note": 1 },
+    }
+    const updated = normalizeProductAnnouncementFeed(feed, options)
+    expect(updated.notices[0]).toMatchObject({ seen: false, dismissed: false })
+    expect(
+      selectProductAnnouncementView(updated.notices).unseenActiveCount,
+    ).toBe(1)
+    expect(
+      normalizeProductAnnouncementFeed(feed, {
+        ...options,
+        seenRevision: { "info-note": 2 },
+      }).notices[0],
+    ).toMatchObject({ seen: true, dismissed: false })
+  })
+
   const targetingOptions = {
     currentVersion: "4.13.0",
     locale: "en",

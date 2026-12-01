@@ -25,6 +25,7 @@ interface NormalizeOptions {
   now: number
   dismissed: Record<string, number>
   seenAt: Record<string, number>
+  seenRevision?: Record<string, number>
 }
 
 interface NormalizeProductAnnouncementResult {
@@ -258,7 +259,10 @@ function normalizeProductAnnouncement(
     message: localized.message,
     dismissed:
       typeof dismissedRevision === "number" && dismissedRevision >= revision,
-    seen: typeof options.seenAt[id] === "number",
+    seen:
+      typeof options.seenRevision?.[id] === "number"
+        ? options.seenRevision[id] >= revision
+        : typeof options.seenAt[id] === "number",
   }
 
   if (localized.cta) {

@@ -5,6 +5,7 @@
     "dismissFor": "Dismiss {{title}}",
     "open": "Product announcements",
     "openWithRiskCount": "Product announcements, {{riskCount}} active risk notices",
+    "openWithUnread": "Product announcements, unread announcements",
     "restore": "Restore",
     "restoreFor": "Restore {{title}}",
     "viewAll": "View all"
