@@ -1286,3 +1286,50 @@ it.each([true, false])(
     ).toBeNull()
   },
 )
+
+it.each([true, false])(
+  "offers the status action on a recoverable native key (enabled=%s)",
+  async (enabled) => {
+    // Native providers that keep a revealable secret still expose enable/disable
+    // through `statusActions`; the runtime-key header must render them.
+    const user = userEvent.setup()
+    const onEdit = vi.fn()
+    const nativeRow: NativeKeyManagementRow = {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: "refable" },
+        status: enabled ? "enabled" : "disabled",
+        actions: {
+          canUpdate: true,
+          canDelete: true,
+          canRotate: false,
+          canEnable: !enabled,
+          canDisable: enabled,
+        },
+      },
+    }
+    render(
+      <NativeAccountKeyResourceListItem
+        row={nativeRow}
+        account={createAccount({
+          id: "account-example",
+          siteType: "refable",
+        })}
+        cardAdapter={getAccountKeyResourceCardAdapter("refable")}
+        onEdit={onEdit}
+        onDelete={vi.fn()}
+        onExpandedChange={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: `keyManagement:native.actions.${enabled ? "disable" : "enable"}`,
+      }),
+    )
+    expect(onEdit).toHaveBeenCalledWith(
+      nativeRow.facts.ref,
+      enabled ? "disable" : "enable",
+    )
+  },
+)
