@@ -150,6 +150,7 @@ describe("account detection onboarding outcomes", () => {
       recoveryData,
       undefined,
       false,
+      expect.any(Function),
     )
     expect(form.enterManual).toHaveBeenCalledOnce()
     expect(result.current.state.detectionError).toEqual(detailedError)
@@ -188,6 +189,7 @@ describe("account detection onboarding outcomes", () => {
       recoveryData,
       "new-api",
       true,
+      expect.any(Function),
     )
     expect(form.enterManual).toHaveBeenCalledOnce()
     expect(form.applyDetected).not.toHaveBeenCalled()

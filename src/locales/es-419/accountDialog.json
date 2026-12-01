@@ -480,7 +480,7 @@
     "openLdohSiteList": "Abrir lista de sitios LDOH",
     "openrouterBootstrap": "Crear una clave de administración de OpenRouter",
     "openrouterBootstrapInfo": "Esta acción crea una nueva clave de administración en OpenRouter y luego la usa para detectar y completar los datos de la cuenta.",
-    "reDetectInfo": "Si cambia la información del sitio, se recomienda hacer clic en el botón 'Volver a detectar' (debes iniciar sesión por tu cuenta en el sitio de destino primero)"
+    "reDetectInfo": "Si cambian las credenciales o el protocolo del sitio, inicia sesión con la misma cuenta y selecciona «Volver a detectar». Otra cuenta nunca reemplaza esta configuración."
   },
   "login": {
     "automaticRecovery": "Recuperar el inicio de sesión automáticamente",
@@ -625,6 +625,45 @@
     "manualReview": "Es posible que exista una clave de administración con esta etiqueta en OpenRouter.",
     "manualRevocation": "Revisa las claves de administración y elimina manualmente la clave etiquetada si no la necesitas.",
     "title": "La creación de la clave de OpenRouter requiere tu atención"
+  },
+  "reDetect": {
+    "applyMigration": "Aplicar configuración de migración",
+    "applyMigrationWithToken": "Cambiar y agregar token",
+    "authTypeChange": "La autenticación cambiará de {{fromType}} a {{toType}}.",
+    "buttonTooltip": "Actualiza este borrador con la sesión iniciada. Los cambios de protocolo se muestran para revisión después de confirmar que es la misma cuenta.",
+    "cookieWillBeCleared": "Al aplicar el cambio se borrará la cookie guardada. Se necesitará un token de acceso nuevo.",
+    "detected_identity_missing": {
+      "description": "Es posible que el sitio ahora use {{targetType}}, pero no proporcionó un ID de usuario. La configuración actual no cambió.",
+      "title": "No se pudo verificar la cuenta con sesión iniciada"
+    },
+    "detectingAnnouncement": "Leyendo los datos del sitio y verificando la cuenta iniciada…",
+    "dismiss": "Cerrar mensaje",
+    "fillDetectedUserId": "Completar ID detectado",
+    "identity_mismatch": {
+      "description": "Estás editando {{savedIdentity}}. La cuenta con sesión iniciada es {{detectedIdentity}}. No se aplicaron cambios. Vuelve a la cuenta original o agrega este acceso por separado.",
+      "title": "Se detectó otra cuenta; se conservó la configuración"
+    },
+    "keepCurrentSetup": "Mantener configuración actual",
+    "openSiteLogin": "Abrir inicio de sesión del sitio",
+    "pending_migration": {
+      "description": "Se verificó la misma cuenta ({{detectedIdentity}}). Al aplicar esta configuración, el tipo de sitio cambiará de {{fromType}} a {{targetType}}.",
+      "title": "Revisa el cambio de protocolo del sitio"
+    },
+    "preHint": "Vuelve a detectar para actualizar el borrador con tu sesión actual. Solo se ofrecerá un cambio de protocolo tras confirmar que es la misma cuenta.",
+    "preHintMissingSavedUserId": "Esta cuenta no tiene un ID de usuario guardado. La detección conservará el tipo de sitio hasta que guardes un ID.",
+    "preservedAssets": "Se conservarán el historial de saldo, las etiquetas, las notas, el tipo de cambio y la configuración de check-in automático.",
+    "saveAndMigrate": "Guardar y migrar",
+    "saved_identity_missing": {
+      "description": "Es posible que el sitio ahora use {{targetType}} y la cuenta con sesión sea {{detectedIdentity}}, pero no se puede vincular automáticamente. Completa el ID detectado, guarda la cuenta y vuelve a detectar.",
+      "title": "La cuenta guardada no tiene ID de usuario"
+    },
+    "saveDisabledWhileDetecting": "La detección está en curso. Espera a que termine antes de guardar.",
+    "siteTypeChange": "Tipo de sitio",
+    "staged_migration": {
+      "description": "El borrador ahora usa {{targetType}}. Guarda para migrar esta cuenta o deshaz el cambio para restaurar la configuración anterior.",
+      "title": "Configuración de migración aplicada al borrador"
+    },
+    "undoMigration": "Deshacer migración"
   },
   "sections": {
     "accountAuth": {

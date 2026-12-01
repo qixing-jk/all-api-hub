@@ -176,6 +176,8 @@ export default function AutoDetectErrorAlert({
   return (
     <div className="mb-density-4 space-y-density-3">
       <Alert
+        role="alert"
+        aria-atomic="true"
         variant={
           [
             AutoDetectErrorType.UNAUTHORIZED,
@@ -226,6 +228,17 @@ export default function AutoDetectErrorAlert({
               )}
             </div>
           )}
+          {error.type === AutoDetectErrorType.IDENTITY_MISMATCH &&
+            onRetryAutoDetect && (
+              <Button
+                type="button"
+                onClick={onRetryAutoDetect}
+                variant="outline"
+                size="sm"
+              >
+                {t("mode.reDetect")}
+              </Button>
+            )}
         </div>
       </Alert>
 

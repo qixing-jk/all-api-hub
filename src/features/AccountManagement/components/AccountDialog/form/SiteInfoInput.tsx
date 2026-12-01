@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { HelpHintIcon } from "~/components/icons/productIcons"
 import Tooltip from "~/components/Tooltip"
-import { Button } from "~/components/ui"
+import { Button, InlineMessage } from "~/components/ui"
 import { AccountSiteUrlInput } from "~/features/AccountManagement/components/AccountDialog/form/AccountSiteUrlInput"
 import {
   CookieAuthPermissionRecommendation,
@@ -29,6 +29,8 @@ interface SiteInfoInputBaseProps {
   isDetected: boolean
   onClearUrl: () => void
   sitePolicy: SiteInfoInputPresentationSitePolicy
+  isEditMode?: boolean
+  savedAccountUserId?: string
   // Props for "add" mode
   currentTabUrl?: string | null
   isCurrentSiteAdded?: boolean
@@ -85,7 +87,8 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
   const { t } = useTranslation(["accountDialog", "common"])
   const isAuthTypeLocked = props.sitePolicy.forceAccessTokenAuth
   const canUseCookieAuth = props.sitePolicy.allowCookieAuthSession
-  const isSiteUrlLocked = isDetected || props.sitePolicy.lockSiteUrl
+  const isSiteUrlLocked =
+    props.sitePolicy.lockSiteUrl || (isDetected && !props.isEditMode)
   const enableRecentTabs = !isSiteUrlLocked && !!onUseCurrentTab
   const shouldShowCookiePermissionRecommendation =
     !isDetected &&
@@ -192,6 +195,13 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
         </>
       )}
       <div className="flex flex-col justify-between gap-y-density-2 text-xs empty:hidden">
+        {props.isEditMode && (
+          <InlineMessage role="note" size="sm" className="mt-1">
+            {props.savedAccountUserId
+              ? t("reDetect.preHint")
+              : t("reDetect.preHintMissingSavedUserId")}
+          </InlineMessage>
+        )}
         {shouldShowCookiePermissionRecommendation && (
           <CookieAuthPermissionRecommendation
             cookieAuthPermissionsGranted={props.cookieAuthPermissionsGranted}

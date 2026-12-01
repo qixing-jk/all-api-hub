@@ -45,6 +45,7 @@ export enum AutoDetectErrorType {
   COOKIE_SESSION_REJECTED = "cookie_session_rejected",
   CURRENT_TAB_RELOAD_REQUIRED = "current_tab_reload_required",
   INVALID_RESPONSE = "invalid_response",
+  IDENTITY_MISMATCH = "identity_mismatch",
   NETWORK_ERROR = "network_error",
   UNKNOWN = "unknown",
   FORBIDDEN = "forbidden",

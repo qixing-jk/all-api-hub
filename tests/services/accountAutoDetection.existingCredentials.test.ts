@@ -8,6 +8,7 @@ import { autoDetectAccount } from "~/services/accounts/accountAutoDetection"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { findSavedAccountAccessTokens } from "~/services/accounts/autoDetect/existingCredentials"
+import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -104,6 +105,7 @@ describe("account detection with existing credentials", () => {
         success: false,
         autoDetectFailureReason:
           AUTO_DETECT_FAILURE_REASONS.AccountIdentityMismatch,
+        detailedError: { type: AutoDetectErrorType.IDENTITY_MISMATCH },
       })
       expect(result.recoveryData?.userId).toBeUndefined()
       expect(result.recoveryData?.accessToken).toBeUndefined()

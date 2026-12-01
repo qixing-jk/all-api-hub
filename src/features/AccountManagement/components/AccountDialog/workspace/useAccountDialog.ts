@@ -601,6 +601,10 @@ export function useAccountDialog({
     handleVerifyNovitaCredential,
     handleAcquireNovitaConsole,
     handleShowManualForm,
+    feedback: detectionFeedback,
+    confirmMigration,
+    keepCurrentSetup,
+    undoMigration,
   } = useAccountDialogDetection({
     context: {
       mode,
@@ -968,6 +972,10 @@ export function useAccountDialog({
       },
       handleUseCurrentTabUrl,
       handleAutoDetect,
+      detectionFeedback,
+      confirmMigration,
+      keepCurrentSetup,
+      undoMigration,
       handleRedetectCheckInMethods,
       handleShowManualForm,
       handleSaveAccount,

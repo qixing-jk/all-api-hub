@@ -243,7 +243,7 @@ export function AccountFormLayout({
         }
       }}
     >
-      <aside className="sticky -top-density-4 z-10 -mx-4 -mt-density-4 min-w-0 border-b border-border bg-popover px-4 sm:-top-density-6 sm:-mx-6 sm:-mt-density-6 sm:px-6 lg:static lg:top-0 lg:mx-0 lg:mt-0 lg:border-r lg:border-b-0 lg:px-0 lg:pr-4">
+      <aside className="sticky -top-density-4 z-10 -mx-4 min-w-0 border-b border-border bg-popover px-4 sm:-top-density-6 sm:-mx-6 sm:px-6 lg:static lg:top-0 lg:mx-0 lg:border-r lg:border-b-0 lg:px-0 lg:pr-4">
         <div
           ref={directoryRef}
           className="flex min-w-0 items-center bg-popover lg:sticky lg:top-0 lg:flex-col lg:items-stretch"

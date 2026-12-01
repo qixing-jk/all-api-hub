@@ -480,7 +480,7 @@
     "openLdohSiteList": "Open LDOH site list",
     "openrouterBootstrap": "Create an OpenRouter Management Key",
     "openrouterBootstrapInfo": "This action creates a new Management Key in OpenRouter, then uses it to detect and fill in the account details.",
-    "reDetectInfo": "If the site information changes, it is recommended to click the 'Re-detect' button (you need to log in to the target site first by yourself)"
+    "reDetectInfo": "If credentials or site protocol change, sign in to the same account and select Re-detect. A different account never replaces this setup."
   },
   "login": {
     "automaticRecovery": "Automatically recover login",
@@ -625,6 +625,45 @@
     "manualReview": "A Management Key with this label may exist in OpenRouter.",
     "manualRevocation": "Review Management Keys and delete the labeled key manually if you do not need it.",
     "title": "OpenRouter key creation needs your attention"
+  },
+  "reDetect": {
+    "applyMigration": "Apply migration setup",
+    "applyMigrationWithToken": "Switch and add token",
+    "authTypeChange": "Authentication changes from {{fromType}} to {{toType}}.",
+    "buttonTooltip": "Refresh this draft from your signed-in session. Protocol changes are shown for review after verifying the same account.",
+    "cookieWillBeCleared": "Applying this change clears the saved Cookie. A new access token will be required.",
+    "detected_identity_missing": {
+      "description": "The site may now use {{targetType}}, but it did not provide a User ID. Existing setup is unchanged.",
+      "title": "Could not verify the signed-in account"
+    },
+    "detectingAnnouncement": "Reading site details and verifying the signed-in account…",
+    "dismiss": "Close message",
+    "fillDetectedUserId": "Fill detected User ID",
+    "identity_mismatch": {
+      "description": "Editing {{savedIdentity}}. The signed-in account is {{detectedIdentity}}. No changes were applied. Switch back to the original account and re-detect, or add this login separately.",
+      "title": "Different account detected — existing setup kept"
+    },
+    "keepCurrentSetup": "Keep current setup",
+    "openSiteLogin": "Open site sign-in",
+    "pending_migration": {
+      "description": "Verified the same account ({{detectedIdentity}}). Site type will change from {{fromType}} to {{targetType}} after you apply this setup.",
+      "title": "Review the site protocol change"
+    },
+    "preHint": "Re-detect refreshes this draft from the signed-in session. A site protocol change is offered only after verifying the same account.",
+    "preHintMissingSavedUserId": "This account has no saved User ID. Re-detect will keep its site type until you save a User ID.",
+    "preservedAssets": "Balance history, tags, notes, exchange rate, and automatic check-in settings stay unchanged.",
+    "saveAndMigrate": "Save & migrate",
+    "saved_identity_missing": {
+      "description": "The site may now use {{targetType}} and the signed-in account is {{detectedIdentity}}, but this saved account cannot be matched automatically. Its site type and credentials are unchanged. Fill the detected ID, save this account, then re-detect.",
+      "title": "The saved account has no User ID"
+    },
+    "saveDisabledWhileDetecting": "Re-detect is in progress. Wait for it to finish before saving.",
+    "siteTypeChange": "Site type",
+    "staged_migration": {
+      "description": "The draft now uses {{targetType}}. Save to migrate this account, or undo to restore the previous setup.",
+      "title": "Migration setup applied to this draft"
+    },
+    "undoMigration": "Undo migration"
   },
   "sections": {
     "accountAuth": {

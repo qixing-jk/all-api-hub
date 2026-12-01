@@ -480,7 +480,7 @@
     "openLdohSiteList": "Mở danh sách trang web LDOH",
     "openrouterBootstrap": "Tạo Management Key trên OpenRouter",
     "openrouterBootstrapInfo": "Thao tác này tạo một Management Key mới trên OpenRouter, sau đó dùng khóa đó để nhận dạng và điền thông tin tài khoản.",
-    "reDetectInfo": "Nếu thông tin trang web thay đổi, bạn nên nhấp vào nút \"Nhận dạng lại\" (cần tự đăng nhập vào trang web đích trước)"
+    "reDetectInfo": "Nếu thông tin đăng nhập hoặc giao thức trang web thay đổi, hãy đăng nhập cùng tài khoản rồi chọn “Nhận dạng lại”. Tài khoản khác sẽ không ghi đè cấu hình này."
   },
   "login": {
     "automaticRecovery": "Tự động khôi phục đăng nhập",
@@ -625,6 +625,45 @@
     "manualReview": "Một Management Key có nhãn này có thể đang tồn tại trong OpenRouter.",
     "manualRevocation": "Hãy kiểm tra Management Keys và xóa thủ công khóa có nhãn này nếu bạn không cần nó.",
     "title": "Cần xử lý việc tạo khóa OpenRouter"
+  },
+  "reDetect": {
+    "applyMigration": "Áp dụng cấu hình di chuyển",
+    "applyMigrationWithToken": "Chuyển đổi và thêm mã",
+    "authTypeChange": "Phương thức xác thực sẽ đổi từ {{fromType}} sang {{toType}}.",
+    "buttonTooltip": "Cập nhật bản nháp từ phiên đăng nhập hiện tại. Thay đổi giao thức sẽ được hiển thị để xem lại sau khi xác minh đúng cùng tài khoản.",
+    "cookieWillBeCleared": "Áp dụng thay đổi sẽ xóa Cookie đã lưu. Bạn sẽ cần mã truy cập mới.",
+    "detected_identity_missing": {
+      "description": "Trang web có thể đã chuyển sang {{targetType}} nhưng không cung cấp ID người dùng. Cấu hình hiện tại không thay đổi.",
+      "title": "Không thể xác minh tài khoản đã đăng nhập"
+    },
+    "detectingAnnouncement": "Đang đọc thông tin trang và xác minh tài khoản đã đăng nhập…",
+    "dismiss": "Đóng thông báo",
+    "fillDetectedUserId": "Điền ID người dùng đã nhận diện",
+    "identity_mismatch": {
+      "description": "Bạn đang sửa {{savedIdentity}}. Tài khoản đã đăng nhập là {{detectedIdentity}}. Không có thay đổi nào được áp dụng. Hãy quay lại tài khoản ban đầu hoặc thêm thông tin đăng nhập này riêng.",
+      "title": "Phát hiện tài khoản khác; đã giữ nguyên cấu hình"
+    },
+    "keepCurrentSetup": "Giữ cấu hình hiện tại",
+    "openSiteLogin": "Mở trang đăng nhập",
+    "pending_migration": {
+      "description": "Đã xác minh cùng một tài khoản ({{detectedIdentity}}). Sau khi áp dụng, loại trang web sẽ đổi từ {{fromType}} sang {{targetType}}.",
+      "title": "Xem lại thay đổi giao thức trang web"
+    },
+    "preHint": "Nhận diện lại sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
+    "preHintMissingSavedUserId": "Tài khoản này chưa lưu ID người dùng. Nhận diện lại sẽ giữ nguyên loại trang cho đến khi bạn lưu ID.",
+    "preservedAssets": "Lịch sử số dư, thẻ, ghi chú, tỷ giá và cài đặt tự động điểm danh sẽ được giữ nguyên.",
+    "saveAndMigrate": "Lưu và di chuyển",
+    "saved_identity_missing": {
+      "description": "Trang web có thể đã chuyển sang {{targetType}} và tài khoản đang đăng nhập là {{detectedIdentity}}, nhưng không thể tự động đối chiếu. Nhập ID đã phát hiện, lưu tài khoản rồi nhận dạng lại.",
+      "title": "Tài khoản đã lưu thiếu ID người dùng"
+    },
+    "saveDisabledWhileDetecting": "Đang nhận diện lại. Hãy đợi hoàn tất rồi mới lưu.",
+    "siteTypeChange": "Loại trang",
+    "staged_migration": {
+      "description": "Bản nháp hiện dùng {{targetType}}. Lưu để di chuyển tài khoản hoặc hoàn tác để khôi phục cấu hình trước đó.",
+      "title": "Đã áp dụng cấu hình di chuyển vào bản nháp"
+    },
+    "undoMigration": "Hoàn tác di chuyển"
   },
   "sections": {
     "accountAuth": {
