@@ -2559,7 +2559,7 @@ describe("AccountDialog", () => {
     )
   })
 
-  it("applies profile default auth when continuing a sponsor without explicit auth", async () => {
+  it("defaults the upgraded AnyRouter sponsor URL to Access Token", async () => {
     const user = userEvent.setup()
     vi.stubGlobal("open", vi.fn())
     mockSponsorRecommendationItems[0] = {
@@ -2595,7 +2595,9 @@ describe("AccountDialog", () => {
       { applyAuthDefault: false },
     )
     expect(mockSetters.setSiteType).toHaveBeenCalledWith(SITE_TYPES.ANYROUTER)
-    expect(mockSetters.setAuthType).toHaveBeenCalledWith(AuthTypeEnum.Cookie)
+    expect(mockSetters.setAuthType).toHaveBeenCalledWith(
+      AuthTypeEnum.AccessToken,
+    )
   })
 
   it("shows the selected sponsor post-click note below the site URL helpers", async () => {

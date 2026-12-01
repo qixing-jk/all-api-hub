@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import type { ApiServiceAccountRequest } from "~/services/accounts/accountDataModel"
@@ -18,11 +19,14 @@ import {
 } from "~/services/amounts/financialConstants"
 import * as adapterRegistry from "~/services/apiAdapters/registry"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { discoverAccountCheckInMethods } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { getSelectedCheckInStatus } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { accountStorageTestSurface as accounts } from "~~/tests/test-utils/accountStorageTestSurface"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const origin = "https://save-checkin.example.invalid"
 
@@ -36,6 +40,192 @@ describe("account saving through the shared check-in update", () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  it.each([
+    {
+      tokenUserId: 42,
+      checkInAvailable: true,
+      expected: "new-api:daily-checkin",
+    },
+    {
+      tokenUserId: 42,
+      checkInAvailable: false,
+      expected: "anyrouter:daily-checkin",
+    },
+    {
+      tokenUserId: 43,
+      checkInAvailable: true,
+      expected: "anyrouter:daily-checkin",
+    },
+  ])(
+    "migrates the original AnyRouter account only with same-user token evidence ($tokenUserId, $checkInAvailable)",
+    async ({ tokenUserId, checkInAvailable, expected }) => {
+      const url = "https://anyrouter.top"
+      const original = buildSiteAccount({
+        site_type: SITE_TYPES.ANYROUTER,
+        site_url: url,
+        authType: AuthTypeEnum.Cookie,
+        cookieAuth: { sessionCookie: "session=old" },
+        notes: "keep this note",
+        checkIn: createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.ANYROUTER,
+          supported: true,
+          automaticExecutionEnabled: false,
+        }),
+      })
+      original.account_info.id = "42"
+      const id = await accounts.addAccount(original)
+      const savedBefore = (await accounts.getAccountById(id))!
+      server.use(
+        http.get(`${url}/api/user/self`, ({ request }) => {
+          expect(request.headers.get("authorization")).toBe(
+            "Bearer valid-panel-token",
+          )
+          return HttpResponse.json({ success: true, data: { id: tokenUserId } })
+        }),
+        http.get(`${url}/api/user/checkin`, () =>
+          checkInAvailable
+            ? HttpResponse.json({
+                success: true,
+                data: {
+                  enabled: true,
+                  stats: { checked_in_today: true, records: [] },
+                },
+              })
+            : HttpResponse.json({ success: false }, { status: 403 }),
+        ),
+      )
+      const result = await validateAndUpdateAccount({
+        accountId: id,
+        url,
+        siteName: "Any Router",
+        username: "owner",
+        userId: "42",
+        exchangeRate: "7",
+        accessToken: "valid-panel-token",
+        notes: original.notes,
+        tagIds: [],
+        checkInConfig: savedBefore.checkIn,
+        siteType: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.AccessToken,
+        cookieAuthSessionCookie: "",
+        options: { deferDataRefresh: true },
+      })
+
+      expect(result.success).toBe(tokenUserId === 42)
+      const saved = await accounts.getAccountById(id)
+      expect(saved).toMatchObject({
+        id,
+        notes: original.notes,
+        checkIn: {
+          automaticExecutionEnabled: false,
+          selection: { methodId: expected },
+        },
+      })
+      expect(saved?.site_type).toBe(
+        tokenUserId === 42 ? SITE_TYPES.NEW_API : SITE_TYPES.ANYROUTER,
+      )
+      if (expected === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn) {
+        expect(saved?.cookieAuth).toBeUndefined()
+        expect(
+          saved?.checkIn.methodKnowledge.methods[expected]?.status,
+        ).toMatchObject({ today: "checked" })
+      }
+      if (tokenUserId === 42 && !checkInAvailable) {
+        const discovery = await discoverAccountCheckInMethods(saved!, {})
+        expect(discovery.config.selection.methodId).toBe(
+          AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        )
+        await discoverSavedAccountCheckIn(saved!, {})
+        const afterFailedDiscovery = (await accounts.getAccountById(id))!
+        expect(afterFailedDiscovery.checkIn.selection.methodId).toBe(
+          AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        )
+        server.use(
+          http.get(`${url}/api/user/checkin`, () =>
+            HttpResponse.json({
+              success: true,
+              data: {
+                enabled: true,
+                stats: { checked_in_today: false, records: [] },
+              },
+            }),
+          ),
+        )
+        await discoverSavedAccountCheckIn(afterFailedDiscovery, {})
+        expect(
+          (await accounts.getAccountById(id))?.checkIn.selection.methodId,
+        ).toBe(AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn)
+      }
+    },
+  )
+
+  it.each([
+    { verifiedUserId: 42, success: true },
+    { verifiedUserId: 43, success: false },
+  ])(
+    "migrates another saved site type only for the same verified user ($verifiedUserId)",
+    async ({ verifiedUserId, success }) => {
+      const url = origin
+      const original = buildSiteAccount({
+        site_type: SITE_TYPES.PMAPI,
+        site_url: url,
+        authType: AuthTypeEnum.Cookie,
+        cookieAuth: { sessionCookie: "session=old" },
+        notes: "keep this note",
+        tagIds: ["keep-tag"],
+        manualBalanceUsd: "12.50",
+        checkIn: createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.PMAPI,
+          supported: true,
+          automaticExecutionEnabled: false,
+        }),
+      })
+      original.account_info.id = "42"
+      const id = await accounts.addAccount(original)
+      const savedBefore = (await accounts.getAccountById(id))!
+      server.use(
+        http.get(`${url}/api/user/self`, () =>
+          HttpResponse.json({
+            success: true,
+            data: { id: verifiedUserId },
+          }),
+        ),
+      )
+
+      const result = await validateAndUpdateAccount({
+        accountId: id,
+        url,
+        siteName: "Migrated API",
+        username: "owner",
+        userId: "42",
+        exchangeRate: "7",
+        accessToken: "valid-panel-token",
+        notes: original.notes,
+        tagIds: ["keep-tag"],
+        manualBalanceUsd: "12.50",
+        checkInConfig: savedBefore.checkIn,
+        siteType: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.AccessToken,
+        cookieAuthSessionCookie: "",
+        options: { deferDataRefresh: true },
+      })
+
+      expect(result.success).toBe(success)
+      const saved = (await accounts.getAccountById(id))!
+      expect(saved).toMatchObject({
+        id,
+        site_type: success ? SITE_TYPES.NEW_API : SITE_TYPES.PMAPI,
+        notes: original.notes,
+        tagIds: ["keep-tag"],
+        manualBalanceUsd: "12.50",
+      })
+      if (success) {
+        expect(saved.cookieAuth).toBeUndefined()
+        expect(saved.checkIn.selection).toEqual(savedBefore.checkIn.selection)
+      } else expect(saved).toEqual(savedBefore)
+    },
+  )
 
   it.each([
     [false, false],

@@ -742,6 +742,12 @@ export function applySiteAccountUpdates(params: {
   if (Object.prototype.hasOwnProperty.call(params.updates, "login")) {
     merged.login = normalizeAccountLogin(params.updates.login)
   }
+  if (
+    Object.hasOwn(params.updates, "cookieAuth") &&
+    params.updates.cookieAuth === undefined
+  ) {
+    delete merged.cookieAuth
+  }
   // Route overrides are a complete map owned by the draft. Deep-merging it
   // resurrects deleted method entries (and ignores an explicit clear).
   if (

@@ -60,6 +60,38 @@ describe("createTaskLimiter", () => {
     expect(events).toHaveLength(9)
   })
 
+  it("keeps the AnyRouter origin at four burst slots and 30 requests per minute after migration", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      ...getSiteRequestBudget(),
+      resolveBudget: getSiteRequestBudget,
+    })
+    const ran = vi.fn()
+    const submit = (key: string, siteType?: string) =>
+      limit(
+        key,
+        () => createTaskLease(async () => ran(key)),
+        undefined,
+        undefined,
+        siteType,
+      )
+    const pending = [
+      ...Array.from({ length: 4 }, () =>
+        submit("https://anyrouter.top", SITE_TYPES.NEW_API),
+      ),
+      submit("https://anyrouter.top"),
+    ]
+    await submit("https://new.example.com", SITE_TYPES.NEW_API)
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(
+      ran.mock.calls.filter(([key]) => key === "https://anyrouter.top"),
+    ).toHaveLength(4)
+    await vi.advanceTimersByTimeAsync(1)
+    await Promise.all(pending)
+    expect(
+      ran.mock.calls.filter(([key]) => key === "https://anyrouter.top"),
+    ).toHaveLength(5)
+  })
+
   it("pauses only the affected origin after 429 and lets queued work be cancelled", async () => {
     const limit = createSiteRequestLeaseLimiter({
       maxConcurrentPerSite: 2,

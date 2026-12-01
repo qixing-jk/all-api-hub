@@ -1427,7 +1427,14 @@ describe("useAccountDialog save and auto-config flows", () => {
       excludeFromTotalBalance: true,
       excludeFromTodayIncome: false,
       sub2apiAuth: undefined,
-      options: { deferDataRefresh: true, selectionChanged: false },
+      options: {
+        deferDataRefresh: true,
+        selectionChanged: false,
+        protectionBypassExecution: userCommandExecution(
+          "reauthenticate_account",
+          "background",
+        ),
+      },
     })
     expect(toast.success).toHaveBeenCalledWith(
       "accountDialog:messages.updateSuccess",

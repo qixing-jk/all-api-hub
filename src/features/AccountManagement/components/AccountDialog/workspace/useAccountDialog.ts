@@ -602,7 +602,16 @@ export function useAccountDialog({
     handleAcquireNovitaConsole,
     handleShowManualForm,
   } = useAccountDialogDetection({
-    context: { mode, url, draft, formSource, isDetected },
+    context: {
+      mode,
+      url,
+      draft,
+      formSource,
+      isDetected,
+      savedAccount: account
+        ? { siteType: account.siteType, userId: String(account.userId) }
+        : null,
+    },
     evidence: {
       credentialEvidence,
       automaticExecutionPreferenceChangedRef,

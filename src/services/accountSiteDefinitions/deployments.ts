@@ -1,4 +1,26 @@
-import { AGENT_ROUTER_ORIGIN } from "./identifiers"
+import { AGENT_ROUTER_ORIGIN, SITE_TYPES } from "./identifiers"
+
+/** The hosted console verified against New API rc.52. */
+export const ANYROUTER_CONSOLE = {
+  origin: "https://anyrouter.top",
+  siteType: SITE_TYPES.NEW_API,
+  legacySiteType: SITE_TYPES.ANYROUTER,
+} as const
+
+/** The hosted console verified against New API rc.52. Other AnyRouter deployments keep their legacy behavior. */
+export function isAnyRouterConsole(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const parsed = new URL(url)
+    return (
+      parsed.origin === ANYROUTER_CONSOLE.origin &&
+      !parsed.username &&
+      !parsed.password
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Verified account-service aliases: https://agentrouter.org/api/status FAQ. */
 export const AGENT_ROUTER_ORIGINS = [

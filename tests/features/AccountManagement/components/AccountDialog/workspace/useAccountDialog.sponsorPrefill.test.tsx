@@ -492,7 +492,7 @@ describe("useAccountDialog sponsor prefill", () => {
     await waitFor(() => {
       expect(result.current.state.url).toBe("https://anyrouter.top")
       expect(result.current.state.siteType).toBe(SITE_TYPES.ANYROUTER)
-      expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+      expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
       expect(result.current.state.formSource).toBe(
         ACCOUNT_DIALOG_FORM_SOURCES.SPONSOR,
       )

@@ -37,6 +37,7 @@ import { type useAccountDuplicateConfirmation } from "~/features/AccountManageme
 import toast from "~/lib/notify"
 import { type autoDetectAccount } from "~/services/accounts/accountAutoDetection"
 import type { AccountAutoDetectRecoveryData } from "~/services/accounts/autoDetect/recovery"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { type AuthTypeEnum } from "~/types"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import { getErrorMessage } from "~/utils/core/error"
@@ -48,6 +49,7 @@ type DetectionInput = {
     draft: AccountDialogDraft
     formSource: AccountDialogFormSource
     isDetected: boolean
+    savedAccount?: { siteType: AccountSiteType; userId: string } | null
   }
   evidence: {
     credentialEvidence: ReturnType<typeof createAccountCredentialEvidence>
@@ -107,7 +109,7 @@ export function useAccountDialogDetection({
   duplicateConfirmation,
 }: DetectionInput) {
   const { t } = useTranslation(["accountDialog", "settings", "messages"])
-  const { mode, url, draft, formSource, isDetected } = context
+  const { mode, url, draft, formSource, isDetected, savedAccount } = context
   const { siteType, checkIn, authType, cookieAuthSessionCookie } = draft
   const currentCookie = useRef(cookieAuthSessionCookie)
   currentCookie.current = cookieAuthSessionCookie
@@ -141,6 +143,19 @@ export function useAccountDialogDetection({
     isCurrent: () => boolean,
   ) => {
     if (!isCurrent()) return false
+    const detectedUserId = normalizeAccountIdentity(resultData.userId)
+    const savedUserId = normalizeAccountIdentity(savedAccount?.userId)
+    if (
+      mode === DIALOG_MODES.EDIT &&
+      savedAccount &&
+      isAccountSiteType(resultData.siteType) &&
+      resultData.siteType !== SITE_TYPES.UNKNOWN &&
+      resultData.siteType !== savedAccount.siteType &&
+      (!detectedUserId || !savedUserId || detectedUserId !== savedUserId)
+    ) {
+      toast.error(t("accountDialog:messages.autoDetectIdentityMismatch"))
+      return false
+    }
     rememberCookieStore(resultData.fetchContext?.cookieStoreId)
 
     const detectedCheckIn = normalizeDetectedCheckIn(resultData.checkIn)
@@ -216,22 +231,32 @@ export function useAccountDialogDetection({
   const applyAutoDetectRecoveryData = (
     recoveryData: AccountAutoDetectRecoveryData | undefined,
     contextSiteType: AccountSiteType | undefined,
+    accessTokenVerificationRequired?: boolean,
   ) => {
     const recovery = resolveAutoDetectRecovery({
       recoveryData,
       contextSiteType,
       currentSiteType: selectedSiteTypeRef.current,
       canAdoptSiteType: mode === DIALOG_MODES.ADD,
+      ...(mode === DIALOG_MODES.EDIT && savedAccount
+        ? { editCredentialRecovery: { userId: savedAccount.userId } }
+        : {}),
     })
 
+    const isAccountSiteMigration =
+      mode === DIALOG_MODES.EDIT && recovery.shouldAdoptSiteType
     if (recovery.shouldAdoptSiteType && recovery.recoveredSiteType) {
       setSiteType(recovery.recoveredSiteType)
+      // Completion has already exhausted reusable tokens before requesting new verification.
+      if (isAccountSiteMigration && accessTokenVerificationRequired)
+        setAccessToken("")
     }
 
     if (!recoveryData) return
     if (recoveryData.sub2apiWebsiteSessionBound === true)
       sub2ApiSession.rememberBoundSessionUrl(url.trim())
     if (
+      !isAccountSiteMigration &&
       !credentialEvidence.read().hasAccessToken &&
       recoveryData.accessToken?.trim()
     ) {
@@ -251,7 +276,10 @@ export function useAccountDialogDetection({
     updateDraft((prev) => {
       return mergeAutoDetectRecoveryIntoDraft({
         draft: prev,
-        recoveryData,
+        recoveryData:
+          isAccountSiteMigration && accessTokenVerificationRequired
+            ? { ...recoveryData, accessToken: undefined }
+            : recoveryData,
         nextSiteType: recovery.nextSiteType,
         hasExplicitAuthType: hasExplicitAuthTypeRef.current,
         sub2apiRefreshTokenPreferenceChanged:

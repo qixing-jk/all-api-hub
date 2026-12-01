@@ -9,7 +9,10 @@ import {
   AI_ROUTER_ORIGINS,
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
-import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
+import {
+  AGENT_ROUTER_ORIGINS,
+  ANYROUTER_CONSOLE,
+} from "~/services/accountSiteDefinitions/deployments"
 import {
   HUBWAY_ORIGIN,
   LOXO_ORIGIN,
@@ -981,7 +984,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     // These verified console domains are tie-break hints. The public protocol
     // marker, rather than the hostname, establishes a match on other mirrors.
     discoveryOrigins: XINGYA_CHECK_IN_ORIGINS,
-    excludedOrigins: AGENT_ROUTER_ORIGINS,
+    excludedOrigins: [...AGENT_ROUTER_ORIGINS, ANYROUTER_CONSOLE.origin],
     source: {
       kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
       sourceName: "Xingya",

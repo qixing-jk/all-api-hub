@@ -169,6 +169,21 @@ describe("detectSiteType", () => {
   })
 
   describe("getAccountSiteType", () => {
+    it.each([
+      ["https://anyrouter.top", SITE_TYPES.NEW_API],
+      ["https://legacy-anyrouter.example.invalid", SITE_TYPES.ANYROUTER],
+    ])("resolves an Any Router title at %s to %s", async (origin, siteType) => {
+      server.use(
+        http.get(origin + "/", () =>
+          HttpResponse.html(
+            "<html><head><title>Any Router</title></head></html>",
+          ),
+        ),
+      )
+
+      await expect(getAccountSiteType(origin)).resolves.toBe(siteType)
+    })
+
     describe("Domain-based detection", () => {
       it("detects the canonical ModelFlare deployment without title fetch", async () => {
         let titleFetched = false

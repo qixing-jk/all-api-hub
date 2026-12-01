@@ -934,7 +934,7 @@ describe("useAccountDialog current tab detection", () => {
     })
 
     expect(result.current.state.url).toBe("https://anyrouter.top")
-    expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+    expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
   })
 
   it("warns about duplicate AIHubMix accounts matched by stable identity", async () => {
@@ -1013,7 +1013,7 @@ describe("useAccountDialog current tab detection", () => {
     await waitFor(() => {
       expect(result.current.state.currentTabUrl).toBe("https://anyrouter.top")
       expect(result.current.state.url).toBe("https://anyrouter.top")
-      expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+      expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
     })
   })
 
@@ -1046,7 +1046,7 @@ describe("useAccountDialog current tab detection", () => {
     })
 
     await act(async () => {
-      result.current.setters.setAuthType(AuthTypeEnum.AccessToken)
+      result.current.setters.setAuthType(AuthTypeEnum.Cookie)
       resolveTabs?.([
         {
           id: 13,
@@ -1059,7 +1059,7 @@ describe("useAccountDialog current tab detection", () => {
       expect(result.current.state.currentTabUrl).toBe("https://anyrouter.top")
       expect(result.current.state.url).toBe("https://anyrouter.top")
     })
-    expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
+    expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
   })
 
   it("keeps the url field empty when the setting is disabled", async () => {

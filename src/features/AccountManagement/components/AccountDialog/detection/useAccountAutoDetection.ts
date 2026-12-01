@@ -98,6 +98,7 @@ interface DetectionInvocation {
     applyRecovery: (
       data: AccountAutoDetectRecoveryData | undefined,
       siteType: AccountSiteType | undefined,
+      accessTokenVerificationRequired?: boolean,
     ) => void
     enterManual: () => void
     setAccessToken: (value: string) => void
@@ -469,6 +470,8 @@ export function useAccountAutoDetection({
               form.applyRecovery(
                 result.recoveryData,
                 result.autoDetectContext?.siteType,
+                result.detailedError?.type ===
+                  AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
               )
               if (isAccessTokenRecoveryError(result.detailedError)) {
                 setAuthType(AuthTypeEnum.AccessToken)

@@ -1,8 +1,9 @@
 import { AUTO_DETECT_FAILURE_REASONS } from "~/constants/autoDetect"
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
-import type { AccountSiteType } from "~/constants/siteType"
+import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { isAgentRouterLoginUrl } from "~/services/accountLogin/providers/agentrouter/config"
 import { AutoDetectCompletionError } from "~/services/accounts/autoDetectCompletion/types"
+import { isAnyRouterConsole } from "~/services/accountSiteDefinitions/deployments"
 import type { AccountCompletionCapability } from "~/services/apiAdapters/contracts/accountCompletion"
 import { createNewApiAccountBootstrap } from "~/services/apiAdapters/newApi/account/accountBootstrap"
 import {
@@ -23,6 +24,10 @@ const EXISTING_TOKEN_VERIFICATION_FAILED_MESSAGE =
   "Existing account access token could not be verified"
 const COOKIE_SESSION_REJECTED_MESSAGE =
   "The deployment rejected the cookie session"
+const ANYROUTER_RETIRED_TOKEN_CODES = new Set([
+  "ACCESS_TOKEN_EXPIRED",
+  "ACCESS_TOKEN_LEGACY_RETIRED",
+])
 
 export const createNewApiAccountCompletion = (
   siteType: AccountSiteType,
@@ -37,6 +42,8 @@ export const createNewApiAccountCompletion = (
       detected,
       context,
     } = request
+    const requiresScopedToken =
+      siteType === SITE_TYPES.NEW_API && isAnyRouterConsole(url)
     const modernDashboardAuth = credentials.selectDashboardAuth(
       detected.transientAuth,
     )
@@ -80,9 +87,10 @@ export const createNewApiAccountCompletion = (
         })
       : createNewApiAccountBootstrap(siteType)
 
-    const effectiveAuthType = modernDashboardAuth
-      ? AuthTypeEnum.AccessToken
-      : requestedAuthType
+    const effectiveAuthType =
+      modernDashboardAuth || requiresScopedToken
+        ? AuthTypeEnum.AccessToken
+        : requestedAuthType
 
     const createRequest = (
       auth: Parameters<typeof helpers.createServiceRequest>[0]["auth"],
@@ -121,7 +129,9 @@ export const createNewApiAccountCompletion = (
               error instanceof ApiError &&
               error.statusCode === 401 &&
               (!error.upstreamCode ||
-                error.upstreamCode === "AUTH_UNAUTHORIZED")
+                error.upstreamCode === "AUTH_UNAUTHORIZED" ||
+                (requiresScopedToken &&
+                  ANYROUTER_RETIRED_TOKEN_CODES.has(error.upstreamCode)))
             ) {
               return
             }
@@ -146,6 +156,17 @@ export const createNewApiAccountCompletion = (
           const tokenInfo = await tryReuseAccessToken(accessToken)
           if (tokenInfo) return tokenInfo
         }
+      }
+
+      if (requiresScopedToken) {
+        validateModernDashboardAuth()
+        helpers.captureRecoveryData({ authType: AuthTypeEnum.AccessToken })
+        throw helpers.createCompletionError(
+          AUTO_DETECT_FAILURE_REASONS.AccessTokenVerificationRequired,
+          new Error(
+            "Create a scoped access token in the site security settings",
+          ),
+        )
       }
 
       if (modernDashboardAuth) {

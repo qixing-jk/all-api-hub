@@ -1,4 +1,5 @@
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { isAnyRouterConsole } from "~/services/accountSiteDefinitions/deployments"
 import {
   getAccountSiteCompatUserIdHeaderRules,
   getAccountSiteDomainRules,
@@ -435,6 +436,8 @@ export const getAccountSiteType = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<AccountSiteType> => {
+  if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
+
   const domainSiteType = detectAccountSiteTypeFromDomain(url)
   if (domainSiteType !== SITE_TYPES.UNKNOWN) {
     return domainSiteType

@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { validateNewApiAccessToken } from "~/services/apiService/newApiFamily/accessTokens/validation"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
+import {
+  PROTECTION_BYPASS_SURFACES,
+  PROTECTION_BYPASS_USER_COMMANDS,
+} from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 
@@ -18,6 +24,41 @@ const endpoint = "/api/user/self"
 const url = target.baseUrl + endpoint
 
 describe("validateNewApiAccessToken", () => {
+  it("permits only recognized protection challenges during the AnyRouter save command", async () => {
+    const request = vi
+      .spyOn(newApiFamilyRequests, "data")
+      .mockResolvedValue({ id: 17 })
+    const execution = createUserCommandProtectionBypassExecution(
+      PROTECTION_BYPASS_USER_COMMANDS.ReauthenticateAccount,
+      PROTECTION_BYPASS_SURFACES.Options,
+    )
+    try {
+      await expect(
+        validateNewApiAccessToken({
+          ...target,
+          baseUrl: "https://anyrouter.top",
+          protectionBypassExecution: execution,
+        }),
+      ).resolves.toEqual({ status: "valid" })
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          protectionBypassExecution: execution,
+          allowAccountCredentialRecovery: false,
+        }),
+        expect.objectContaining({
+          tempWindowFallback: {
+            codes: [API_ERROR_CODES.ROBOT_CHALLENGE],
+            statusCodes: [],
+          },
+          currentTabTransport: "disabled",
+          options: { method: "GET", credentials: "omit", redirect: "error" },
+        }),
+      )
+    } finally {
+      request.mockRestore()
+    }
+  })
+
   it("verifies the exact credential with an isolated GET and bounded timeout", async () => {
     const request = vi.spyOn(newApiFamilyRequests, "data")
     const runtime = vi.spyOn(browser.runtime, "sendMessage")

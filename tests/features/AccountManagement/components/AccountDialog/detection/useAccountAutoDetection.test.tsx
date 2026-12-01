@@ -146,7 +146,11 @@ describe("account detection onboarding outcomes", () => {
     })
     const { run, form, result } = setup(vi.fn())
     await act(() => run("https://app.requesty.ai"))
-    expect(form.applyRecovery).toHaveBeenLastCalledWith(recoveryData, undefined)
+    expect(form.applyRecovery).toHaveBeenLastCalledWith(
+      recoveryData,
+      undefined,
+      false,
+    )
     expect(form.enterManual).toHaveBeenCalledOnce()
     expect(result.current.state.detectionError).toEqual(detailedError)
   })
@@ -180,7 +184,11 @@ describe("account detection onboarding outcomes", () => {
     )
     expect(complete.mock.lastCall?.[1]).not.toHaveProperty("diagnostics")
     expect(JSON.stringify(complete.mock.calls)).not.toContain("local-only")
-    expect(form.applyRecovery).toHaveBeenCalledWith(recoveryData, "new-api")
+    expect(form.applyRecovery).toHaveBeenCalledWith(
+      recoveryData,
+      "new-api",
+      true,
+    )
     expect(form.enterManual).toHaveBeenCalledOnce()
     expect(form.applyDetected).not.toHaveBeenCalled()
     expect(result.current.state.detectionError).toEqual(detailedError)

@@ -9,7 +9,7 @@ import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 type SiteRequestLimiterConfig = {
   enabled?: boolean
-  resolveBudget?: (siteType?: string) => SiteRequestBudget
+  resolveBudget?: (siteType?: string, key?: string) => SiteRequestBudget
   maxConcurrentPerSite: number
   requestsPerMinute: number
   burst: number
@@ -187,7 +187,7 @@ export function createSiteRequestLeaseLimiter(
   }
 
   const getState = (key: string, siteType?: string) => {
-    const budget = config.resolveBudget?.(siteType) ?? {
+    const budget = config.resolveBudget?.(siteType, key) ?? {
       maxConcurrentPerSite,
       requestsPerMinute,
       burst: capacity,

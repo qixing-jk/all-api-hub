@@ -93,10 +93,10 @@ describe("add-account prefill validation", () => {
       siteType: SITE_TYPES.ANYROUTER,
       siteUrl: "https://anyrouter.top",
     }
-    expect(normalizeAddAccountPrefill(prefill)?.authType).toBe("cookie")
+    expect(normalizeAddAccountPrefill(prefill)?.authType).toBe("access_token")
     expect(
       normalizeAddAccountPrefill({ ...prefill, authType: "" })?.authType,
-    ).toBe("cookie")
+    ).toBe("access_token")
     expect(
       normalizeAddAccountPrefill({ ...prefill, authType: "unsupported" }),
     ).toBeNull()

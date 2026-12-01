@@ -153,6 +153,47 @@ describe("account dialog auto-detect draft mapping", () => {
     })
   })
 
+  it.each([
+    ["42", true],
+    ["43", false],
+  ])(
+    "offers site migration recovery only for the saved account identity (%s)",
+    (userId, shouldAdoptSiteType) => {
+      const resolution = resolveAutoDetectRecovery({
+        recoveryData: {
+          siteType: SITE_TYPES.NEW_API,
+          userId,
+          authType: AuthTypeEnum.AccessToken,
+        },
+        currentSiteType: SITE_TYPES.ANYROUTER,
+        canAdoptSiteType: false,
+        editCredentialRecovery: { userId: "42" },
+      })
+
+      expect(resolution.shouldAdoptSiteType).toBe(shouldAdoptSiteType)
+    },
+  )
+
+  it("adopts any detected known site type for the same saved user", () => {
+    expect(
+      resolveAutoDetectRecovery({
+        recoveryData: {
+          siteType: SITE_TYPES.VELOERA,
+          userId: "42",
+          authType: AuthTypeEnum.AccessToken,
+        },
+        currentSiteType: SITE_TYPES.NEW_API,
+        canAdoptSiteType: false,
+        editCredentialRecovery: {
+          userId: " 42 ",
+        },
+      }),
+    ).toMatchObject({
+      shouldAdoptSiteType: true,
+      nextSiteType: SITE_TYPES.VELOERA,
+    })
+  })
+
   it("fills empty recovery fields without replacing user-owned draft values", () => {
     const draft = {
       ...createEmptyAccountDialogDraft(SITE_TYPES.SUB2API),

@@ -31,9 +31,14 @@ import {
   applySiteAccountUpdates,
 } from "~/services/accounts/editing/accountDefaults"
 import { isValidAccount } from "~/services/accounts/editing/accountFormValidation"
+import { prepareAccountSiteMigration } from "~/services/accounts/editing/accountSiteMigration"
 import { fetchAccountDataWithCheckInStatus } from "~/services/accounts/refresh/fetchAccountData"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  AccountWriteRejectedError,
+  type AccountWriteGuard,
+} from "~/services/core/accountWriteGuard"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { SiteHealthStatus, type SiteAccount } from "~/types"
 import type { AccountSaveResponse } from "~/types/serviceResponse"
@@ -62,7 +67,7 @@ async function saveCheckInDraft(
     )
     return saved ? { ok: true } : { ok: false, message: genericMessage }
   } catch (error) {
-    if (error instanceof LoginProviderClaimConflictError) {
+    if (error instanceof AccountWriteRejectedError) {
       return { ok: false, message: error.message }
     }
     return { ok: false, message: genericMessage }
@@ -82,7 +87,7 @@ export async function validateAndUpdateAccount(
     exchangeRate,
     notes,
     tagIds,
-    checkInConfig,
+    checkInConfig: requestedCheckInConfig,
     siteType,
     authType,
     cookieAuthSessionCookie,
@@ -133,7 +138,7 @@ export async function validateAndUpdateAccount(
   const persistence =
     getSiteTypeCapabilities(normalizedSiteType).account?.persistence
   let existingAccount: SiteAccount | undefined
-  if (persistence) {
+  if (persistence || accountId) {
     try {
       existingAccount = (await accountQueries.getAllAccountsOrThrow()).find(
         (account) => account.id === accountId,
@@ -163,6 +168,35 @@ export async function validateAndUpdateAccount(
       }
     }
   }
+  const migration =
+    existingAccount &&
+    normalizedSiteType !== "unknown" &&
+    existingAccount.site_type !== normalizedSiteType
+      ? await prepareAccountSiteMigration({
+          account: existingAccount,
+          targetSiteType: normalizedSiteType,
+          url,
+          userId,
+          authType,
+          accessToken,
+          checkIn: requestedCheckInConfig,
+          selectionChanged: options.selectionChanged,
+          protectionBypassExecution: options.protectionBypassExecution,
+        })
+      : undefined
+  if (migration && !migration.ok)
+    return { success: false, message: migration.message }
+
+  const checkInConfig = migration?.checkIn ?? requestedCheckInConfig
+  const discoveryBaseSelection = migration
+    ? migration.discoveryBaseSelection
+    : options.discoveryBaseSelection
+  const guard: AccountWriteGuard | undefined = migration
+    ? (config, nextAccount) => {
+        migration.guard(config, nextAccount)
+        loginProviderGuard?.(config, nextAccount)
+      }
+    : loginProviderGuard
   let preparedIdentity: Awaited<
     ReturnType<typeof prepareAccountPersistenceIdentity>
   >
@@ -200,6 +234,7 @@ export async function validateAndUpdateAccount(
     authType,
     cookieAuthSessionCookie,
     sessionCookieHeader,
+    clearCookieAuth: migration !== undefined,
     manualBalanceUsd,
     excludeFromTotalBalance,
     excludeFromTodayIncome,
@@ -221,8 +256,8 @@ export async function validateAndUpdateAccount(
     const save = await saveCheckInDraft(accountId, updateData, checkInConfig, {
       userTimestampMode: AccountUpdateUserTimestampMode.Touch,
       selectionChanged: options.selectionChanged,
-      discoveryBaseSelection: options.discoveryBaseSelection,
-      guard: loginProviderGuard,
+      discoveryBaseSelection,
+      guard,
       loadedKimiAuth: options.loadedKimiAuth,
       loadedSub2ApiAuth: options.loadedSub2ApiAuth,
     })
@@ -352,9 +387,9 @@ export async function validateAndUpdateAccount(
     const save = await saveCheckInDraft(accountId, updateData, checkInConfig, {
       userTimestampMode: AccountUpdateUserTimestampMode.Touch,
       selectionChanged: options.selectionChanged,
-      discoveryBaseSelection: options.discoveryBaseSelection,
+      discoveryBaseSelection,
       refreshed: freshAccountData.checkIn,
-      guard: loginProviderGuard,
+      guard,
       loadedKimiAuth: options.loadedKimiAuth,
       loadedSub2ApiAuth: options.loadedSub2ApiAuth,
       balanceRefresh: { ...balanceRefresh, data: freshAccountData },
@@ -420,8 +455,8 @@ export async function validateAndUpdateAccount(
       {
         userTimestampMode: AccountUpdateUserTimestampMode.Touch,
         selectionChanged: options.selectionChanged,
-        discoveryBaseSelection: options.discoveryBaseSelection,
-        guard: loginProviderGuard,
+        discoveryBaseSelection,
+        guard,
         loadedKimiAuth: options.loadedKimiAuth,
         loadedSub2ApiAuth: options.loadedSub2ApiAuth,
         balanceRefresh,

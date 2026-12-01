@@ -1,5 +1,9 @@
 import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
 import { getAccountSiteDefinitions } from "~/services/accountSiteDefinitions"
+import {
+  ANYROUTER_CONSOLE,
+  isAnyRouterConsole,
+} from "~/services/accountSiteDefinitions/deployments"
 import { AuthTypeEnum } from "~/types"
 
 import { getAccountSiteProductProfile } from "./registry"
@@ -49,6 +53,11 @@ export function resolveAccountSiteDefaultAuthType({
   const resolvedSiteType = isAccountSiteType(siteType)
     ? siteType
     : resolveAccountSiteTypeForDefaultAuthUrl(url)
+  if (
+    resolvedSiteType === ANYROUTER_CONSOLE.legacySiteType &&
+    isAnyRouterConsole(url)
+  )
+    return AuthTypeEnum.AccessToken
   const profile = resolvedSiteType
     ? getAccountSiteProductProfile(resolvedSiteType)
     : null

@@ -157,9 +157,16 @@ export function buildAccountPersistenceContext(
   input: AccountPersistenceInput & {
     accountIdentity: SiteAccount["account_info"]["id"]
     sessionCookieHeader: string
+    clearCookieAuth?: boolean
   },
 ) {
   const manualQuota = parseManualQuotaFromUsd(input.manualBalanceUsd)
+  const cookieFields: Pick<SiteAccount, "cookieAuth"> =
+    input.authType === AuthTypeEnum.Cookie
+      ? { cookieAuth: { sessionCookie: input.sessionCookieHeader.trim() } }
+      : input.clearCookieAuth
+        ? { cookieAuth: undefined }
+        : {}
 
   return {
     sessionCookieHeader: input.sessionCookieHeader,
@@ -182,10 +189,7 @@ export function buildAccountPersistenceContext(
       authType: input.authType,
       excludeFromTotalBalance: input.excludeFromTotalBalance === true,
       excludeFromTodayIncome: input.excludeFromTodayIncome === true,
-      cookieAuth:
-        input.authType === AuthTypeEnum.Cookie
-          ? { sessionCookie: input.sessionCookieHeader.trim() }
-          : undefined,
+      ...cookieFields,
       ...normalizeSupplementalAuthInput(
         input.siteType,
         input.sub2apiAuth,
