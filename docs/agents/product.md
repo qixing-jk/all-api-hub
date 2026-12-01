@@ -45,6 +45,29 @@ Judge the result by task completion, clarity, effort and recovery across the act
 - When settings controls are added, renamed, moved, or removed, update their search definitions and deep-link targets together. Relevant owners include `*.search.ts`, `searchTargets.ts`, DOM IDs, URL anchors, and `ANCHOR_TO_TAB`.
 - Share target-ID constants between UI and search/navigation. Use focused unit/component coverage for search and anchor contracts; use E2E only for unresolved browser integration risk.
 
+## Publishing product announcements
+
+Maintain the feed in [`public/product-announcements.json`](../../public/product-announcements.json). Keep `schemaVersion: 1` and the `announcements` array so released clients can continue to refresh general announcements. Give each entry a unique `id` and provide `revision`, `severity`, `startsAt`, `expiresAt`, and localized `content`. The start time is inclusive and the expiry time is exclusive. Use UTC timestamps with the `Z` suffix.
+
+The table shows the fields that control the audience. Use the [complete test fixture](../../tests/services/productAnnouncements/fixtures/browser-targeting-feed.json) to rehearse a release locally.
+
+| Audience | Feed array | Example fields |
+| --- | --- | --- |
+| Firefox only | `targetedAnnouncements` | `{ "browsers": ["firefox"], "affectedVersions": ">=4.13.0 <4.14.0" }` |
+| Chrome and Edge | `targetedAnnouncements` | `{ "browsers": ["chrome", "edge"], "affectedVersions": ">=4.13.0" }` |
+| Entire Chromium family | `targetedAnnouncements` | `{ "browsers": ["chromium"], "affectedVersions": ">=4.13.0" }` |
+| All browsers | `announcements` | `{ "affectedVersions": "*" }` (omit `browsers`) |
+
+The planned minimum client version is **4.13.0**, provided that release includes browser targeting. If the feature ships later, use the actual first supported version as the lower bound. The browser, `affectedVersions`, and time window must all match. A targeted entry requires a non-empty `browsers` array containing case-sensitive values from `chrome`, `edge`, `chromium`, `firefox`, and `safari`. The client hides the entire targeted entry if any value is invalid or the browser is unrecognized.
+
+The Firefox and Safari WXT build targets identify those browsers. Chrome and Edge share the Chromium build. The background matches the `Google Chrome` brand for Chrome and the `Microsoft Edge` brand or Edge UA token for Edge. The `chromium` target covers Chrome, Edge, and other Chromium browsers that report the `Chromium` brand, a `Chromium/` UA token, or a distinct Brave, Opera, or Vivaldi signal. A generic `Chrome/` compatibility token alone matches only general announcements. Chrome shows an entry once when its targets include both `chromium` and `chrome`.
+
+Brand matching depends on the signals reported by the browser. Vivaldi can report only Chrome-compatible brands by default, which can match Chrome targeting. Avoid `chrome` or `edge` for announcements that must strictly exclude browsers masking their brands. Use `chromium` when the announcement applies to the whole family.
+
+1. Confirm that the first client version with targeting has shipped on the intended browser channels. Put targeted entries exclusively in `targetedAnnouncements` and keep general entries in `announcements`.
+2. Set the actual first supported version as the lower bound in `affectedVersions` and apply any additional version constraints, such as `>=4.13.0 <4.14.0`. Older clients read only `announcements`. When moving an already published general notice, older clients may continue to show the cached general text until they refresh successfully or the original entry expires.
+3. Run `pnpm exec vitest run tests/services/productAnnouncements`. Verify the candidate feed on a matching and a non-matching browser. Run `pnpm check:product-announcements:legacy` to check it with the actual 4.12.0 parser from local Git history. Pass a JSON path as an argument to check a different candidate file. If a shallow clone lacks the old revision, run `git fetch origin tag v4.12.0` first. Publish the feed separately after review.
+
 ## User-facing errors
 
 - Provide useful local feedback when backend messages are absent or unsuitable, while preserving safe upstream codes/messages that help the affected user recover.

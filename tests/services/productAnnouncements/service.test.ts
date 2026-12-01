@@ -7,6 +7,8 @@ import { PRODUCT_ANNOUNCEMENT_REFRESH_ALARM } from "~/services/productAnnounceme
 import { productAnnouncementService } from "~/services/productAnnouncements/service"
 import { productAnnouncementStorage } from "~/services/productAnnouncements/storage"
 
+import browserTargetingFeed from "./fixtures/browser-targeting-feed.json"
+
 const fetchMock = vi.fn()
 const storage = new Storage({ area: "local" })
 const browserApiMocks = vi.hoisted(() => ({
@@ -35,6 +37,20 @@ vi.mock("~~/public/product-announcements.json", () => ({
             title: "Bundled notice",
             message: "Bundled fallback notice",
           },
+        },
+      },
+    ],
+    targetedAnnouncements: [
+      {
+        id: "bundled-safari",
+        revision: 1,
+        severity: "warning",
+        browsers: ["safari"],
+        affectedVersions: ">=4.13.0",
+        startsAt: "2026-01-01T00:00:00Z",
+        expiresAt: "2027-01-01T00:00:00Z",
+        content: {
+          "zh-CN": { title: "Safari notice", message: "Bundled Safari notice" },
         },
       },
     ],
@@ -118,6 +134,193 @@ describe("product announcement service", () => {
       lastShownAt: {},
     })
   })
+
+  it.each([
+    { build: "firefox", brands: [], riskIds: ["firefox-only"] },
+    { build: "safari", brands: [], riskIds: [] },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Google Chrome"],
+      riskIds: ["chrome-and-edge", "chrome-only", "chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Microsoft Edge"],
+      riskIds: ["chrome-and-edge", "chromium-family", "edge-only"],
+    },
+    {
+      build: "chrome",
+      brands: [],
+      userAgent: "Chrome/158.0.0.0 Edg/158.0.0.0",
+      riskIds: ["chrome-and-edge", "chromium-family", "edge-only"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium"],
+      userAgent: "Chrome/158.0.0.0",
+      riskIds: ["chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Brave"],
+      riskIds: ["chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Opera"],
+      riskIds: ["chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Google Chrome", "Vivaldi"],
+      riskIds: ["chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Microsoft Edge", "Vivaldi"],
+      riskIds: ["chromium-family"],
+    },
+    {
+      build: "chrome",
+      brands: ["Chromium", "Google Chrome"],
+      userAgent: "Chrome/158.0.0.0 OPR/141.0.0.0",
+      riskIds: ["chromium-family"],
+    },
+  ])(
+    "filters the refreshed feed in $build $brands $userAgent to $riskIds",
+    async ({ build, brands, userAgent, riskIds }) => {
+      vi.stubEnv("BROWSER", build)
+      vi.stubGlobal("navigator", {
+        userAgent,
+        userAgentData: { brands: brands.map((brand) => ({ brand })) },
+      })
+      try {
+        const now = Date.parse("2026-12-01T00:00:00Z")
+        fetchMock.mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            ...browserTargetingFeed,
+            targetedAnnouncements: [
+              ...browserTargetingFeed.targetedAnnouncements,
+              ...["chrome", "edge", "chromium"].map((browser) => ({
+                ...browserTargetingFeed.targetedAnnouncements[0],
+                id:
+                  browser === "chromium"
+                    ? "chromium-family"
+                    : `${browser}-only`,
+                browsers: [browser],
+              })),
+            ],
+          }),
+        })
+
+        await expect(
+          productAnnouncementService.refreshRemoteFeed(now),
+        ).resolves.toBe(true)
+        const { view } = await productAnnouncementService.getCurrentState({
+          locale: "en",
+          currentVersion: "4.13.0",
+          now,
+        })
+        expect(view.notices.map(({ id }) => id)).toEqual([
+          ...riskIds,
+          "general",
+        ])
+        expect(view.unseenActiveCount).toBe(riskIds.length + 1)
+        expect(view.activeRiskCount).toBe(riskIds.length)
+        expect(view.primaryRiskNotice?.id).toBe(riskIds[0])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
+
+  it.each([
+    {
+      build: "chrome",
+      brands: ["Google Chrome"],
+      userAgent: "",
+      visible: true,
+    },
+    {
+      build: "chrome",
+      brands: ["Microsoft Edge"],
+      userAgent: "",
+      visible: true,
+    },
+    { build: "chrome", brands: ["Chromium"], userAgent: "", visible: true },
+    {
+      build: "chrome",
+      brands: [],
+      userAgent: "Chromium/158.0.0.0",
+      visible: true,
+    },
+    {
+      build: "chrome",
+      brands: [],
+      userAgent: "Chrome/158.0.0.0",
+      visible: false,
+    },
+    { build: "chrome", brands: [], userAgent: "", visible: false },
+    { build: "firefox", brands: [], userAgent: "", visible: false },
+    { build: "safari", brands: [], userAgent: "", visible: false },
+  ])(
+    "matches the Chromium family in $build $brands $userAgent",
+    async ({ build, brands, userAgent, visible }) => {
+      vi.stubEnv("BROWSER", build)
+      vi.stubGlobal("navigator", {
+        userAgent,
+        userAgentData: { brands: brands.map((brand) => ({ brand })) },
+      })
+      try {
+        const now = Date.parse("2026-12-01T00:00:00Z")
+        const chromiumNotice = {
+          ...browserTargetingFeed.targetedAnnouncements[0],
+          id: "chromium-family",
+          browsers: ["chromium"],
+        }
+        fetchMock.mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            ...browserTargetingFeed,
+            targetedAnnouncements: [chromiumNotice],
+          }),
+        })
+
+        await expect(
+          productAnnouncementService.refreshRemoteFeed(now),
+        ).resolves.toBe(true)
+        const { view } = await productAnnouncementService.getCurrentState({
+          locale: "en",
+          currentVersion: "4.13.0",
+          now,
+        })
+        expect(view.notices.map(({ id }) => id)).toEqual(
+          visible ? ["chromium-family", "general"] : ["general"],
+        )
+        expect(view.activeRiskCount).toBe(visible ? 1 : 0)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
+
+  it.each([
+    { build: "safari", ids: ["bundled-notice", "bundled-safari"] },
+    { build: "firefox", ids: ["bundled-notice"] },
+  ])(
+    "applies the same browser filter to bundled fallback in $build",
+    async ({ build, ids }) => {
+      vi.stubEnv("BROWSER", build)
+      fetchMock.mockRejectedValue(new Error("network failed"))
+      const { view } = await productAnnouncementService.getCurrentState({
+        locale: "zh-CN",
+        currentVersion: "4.13.0",
+        now: Date.parse("2026-06-06T00:00:00Z"),
+      })
+      expect(view.notices.map(({ id }) => id)).toEqual(ids)
+    },
+  )
 
   it("returns cached state immediately when refresh fails", async () => {
     await productAnnouncementStorage.updateState((state) => {

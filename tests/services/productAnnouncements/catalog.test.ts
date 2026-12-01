@@ -11,6 +11,8 @@ import {
 } from "~/services/productAnnouncements/constants"
 import shippedFeed from "~~/public/product-announcements.json"
 
+import browserTargetingFeed from "./fixtures/browser-targeting-feed.json"
+
 const now = Date.parse("2026-06-06T12:00:00.000Z")
 const baseFeed = {
   schemaVersion: PRODUCT_ANNOUNCEMENT_SCHEMA_VERSION,
@@ -73,6 +75,96 @@ const baseFeed = {
 }
 
 describe("product announcement feed normalization", () => {
+  const targetingOptions = {
+    currentVersion: "4.13.0",
+    locale: "en",
+    now: Date.parse("2026-12-01T00:00:00.000Z"),
+    dismissed: {},
+    seenAt: {},
+  }
+
+  it.each([
+    ["firefox", ["firefox-only", "general"]],
+    ["chrome", ["chrome-and-edge", "general"]],
+    ["edge", ["chrome-and-edge", "general"]],
+    ["safari", ["general"]],
+    [undefined, ["general"]],
+  ] as const)("matches the browser list for %s", (currentBrowser, ids) => {
+    const result = normalizeProductAnnouncementFeed(browserTargetingFeed, {
+      ...targetingOptions,
+      currentBrowser,
+    })
+    expect(result.notices.map(({ id }) => id)).toEqual(ids)
+  })
+
+  it.each(
+    [
+      undefined,
+      null,
+      "firefox",
+      [],
+      ["Firefox"],
+      [42],
+      ["firefox", "unsupported"],
+    ].map((browsers) => ({ browsers })),
+  )("hides a targeted notice with browsers=$browsers", ({ browsers }) => {
+    const result = normalizeProductAnnouncementFeed(
+      {
+        ...browserTargetingFeed,
+        targetedAnnouncements: [
+          { ...browserTargetingFeed.targetedAnnouncements[0], browsers },
+        ],
+      },
+      { ...targetingOptions, currentBrowser: "firefox" },
+    )
+    expect(result.notices.map(({ id }) => id)).toEqual(["general"])
+  })
+
+  it.each([
+    { version: "4.12.0", date: "2026-12-01T00:00:00.000Z", visible: false },
+    { version: "4.13.0", date: "2026-11-30T23:59:59.999Z", visible: false },
+    { version: "4.13.0", date: "2026-12-01T00:00:00.000Z", visible: true },
+    { version: "4.13.99", date: "2098-12-31T23:59:59.999Z", visible: true },
+    { version: "4.13.99", date: "2099-01-01T00:00:00.000Z", visible: false },
+    { version: "4.14.0", date: "2026-12-01T00:00:00.000Z", visible: false },
+  ])(
+    "applies dates and versions together for $version at $date",
+    ({ version, date, visible }) => {
+      const result = normalizeProductAnnouncementFeed(browserTargetingFeed, {
+        ...targetingOptions,
+        currentBrowser: "firefox",
+        currentVersion: version,
+        now: Date.parse(date),
+      })
+      expect(result.notices.some(({ id }) => id === "firefox-only")).toBe(
+        visible,
+      )
+    },
+  )
+
+  it("keeps browser fields out of the published legacy announcement array", () => {
+    for (const notice of shippedFeed.announcements) {
+      expect(notice).not.toHaveProperty("browsers")
+    }
+  })
+
+  it("hides a targeted notice misplaced in the legacy announcement array", () => {
+    const result = normalizeProductAnnouncementFeed(
+      {
+        ...browserTargetingFeed,
+        announcements: [
+          ...browserTargetingFeed.announcements,
+          ...browserTargetingFeed.targetedAnnouncements,
+        ],
+      },
+      { ...targetingOptions, currentBrowser: "firefox" },
+    )
+    expect(result.notices.map(({ id }) => id)).toEqual([
+      "firefox-only",
+      "general",
+    ])
+  })
+
   it("ships Russian content for notices available in Brazilian Portuguese", () => {
     for (const { content } of shippedFeed.announcements) {
       if (PORTUGUESE_BRAZIL_LANG in content) {

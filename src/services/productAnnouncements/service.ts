@@ -15,6 +15,7 @@ import { createRuntimeMessageFailure } from "~/services/runtimeMessaging/result"
 import type { RuntimeMessageResponse } from "~/services/runtimeMessaging/result"
 import { createAlarm, getAlarm, onAlarm } from "~/utils/browser/alarms"
 import { getExtensionVersion } from "~/utils/browser/runtime"
+import { detectExtensionBrowserProduct } from "~/utils/browser/userAgent"
 import { isDevelopmentMode } from "~/utils/core/environment"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
@@ -30,6 +31,7 @@ import {
 } from "./messaging"
 
 const logger = createLogger("ProductAnnouncementService")
+const bundledProductAnnouncementFeed: ValidProductAnnouncementFeed = bundledFeed
 const REFRESH_INTERVAL_MS =
   PRODUCT_ANNOUNCEMENT_REFRESH_INTERVAL_MINUTES * 60 * 1000
 const REMOTE_FEED_FETCH_TIMEOUT_MS = 15_000
@@ -92,32 +94,43 @@ function getRuntimeProductAnnouncementFeed(
     return feed
   }
 
-  const bundledAnnouncements = bundledFeed.announcements
+  const bundledAnnouncements = bundledProductAnnouncementFeed.announcements
+  const bundledTargeted = Array.isArray(
+    bundledProductAnnouncementFeed.targetedAnnouncements,
+  )
+    ? bundledProductAnnouncementFeed.targetedAnnouncements
+    : []
   const devAnnouncements = Array.isArray(
     bundledFeed._examples?.devAnnouncements,
   )
     ? bundledFeed._examples.devAnnouncements
     : []
   const localAnnouncements = [...bundledAnnouncements, ...devAnnouncements]
-  if (localAnnouncements.length === 0) {
+  if (localAnnouncements.length === 0 && bundledTargeted.length === 0) {
     return feed
   }
 
   const localAnnouncementIds = new Set(
-    localAnnouncements
+    [...localAnnouncements, ...bundledTargeted]
       .map(getRawAnnouncementId)
       .filter((id): id is string => id !== null),
   )
-  const feedAnnouncements = feed.announcements
+  const isNotReplaced = (announcement: unknown) => {
+    const id = getRawAnnouncementId(announcement)
+    return id === null || !localAnnouncementIds.has(id)
+  }
 
   return {
     ...feed,
     announcements: [
-      ...feedAnnouncements.filter((announcement) => {
-        const id = getRawAnnouncementId(announcement)
-        return id === null || !localAnnouncementIds.has(id)
-      }),
+      ...feed.announcements.filter(isNotReplaced),
       ...localAnnouncements,
+    ],
+    targetedAnnouncements: [
+      ...(Array.isArray(feed.targetedAnnouncements)
+        ? feed.targetedAnnouncements.filter(isNotReplaced)
+        : []),
+      ...bundledTargeted,
     ],
   }
 }
@@ -165,6 +178,7 @@ class ProductAnnouncementService {
     const now = options.now ?? Date.now()
     const normalizeOptions = {
       currentVersion,
+      currentBrowser: detectExtensionBrowserProduct(),
       locale: options.locale,
       now,
       dismissed: state.dismissed,
