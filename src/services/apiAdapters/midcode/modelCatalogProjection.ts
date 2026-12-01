@@ -4,6 +4,7 @@ import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
+  type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
 import type { ProviderModelCatalogModel } from "~/services/modelList/providerCatalogAdmission"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
@@ -28,14 +29,19 @@ const PROTOCOL_ENDPOINTS: ReadonlyMap<string, string> = new Map([
 const label = (translationKey: string, fallback: string) =>
   createModelDisplayLabel(`displayFacts.${translationKey}`, fallback)
 
+type MidcodePublishedVip = { name: string; priceDisplay: string }
+
 type MidcodePublishedGroup = {
   groupName: string
   priceDisplay: string
   contextPricing: boolean
-  vipPrices: { name: string; priceDisplay: string }[]
+  vipPrices: MidcodePublishedVip[]
 }
 
-type PricedGroup = MidcodePublishedGroup & { plan: PricingPlan | undefined }
+type PricedGroup = Omit<MidcodePublishedGroup, "vipPrices"> & {
+  plan: PricingPlan | undefined
+  vipPrices: (MidcodePublishedVip & { plan: PricingPlan | undefined })[]
+}
 
 /** Native formatted prices retain their routing-group and membership scope. */
 type MidcodeChannel = {
@@ -164,7 +170,7 @@ function priceFacts(
 }
 
 /** Detailed rates share a table; VIP prices never silently replace a normal group rate. */
-function priceSections(groups: readonly PricedGroup[], billingType: string) {
+function priceSections(groups: readonly PricedGroup[]) {
   const entries: Extract<
     ModelDisplayFact,
     { type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable }
@@ -187,12 +193,7 @@ function priceSections(groups: readonly PricedGroup[], billingType: string) {
     if (group.plan) addEntries(group.groupName, group.plan)
     for (const vip of group.vipPrices) {
       const name = `${group.groupName} · ${vip.name}`
-      const plan = parseMidcodePrice(
-        vip.priceDisplay,
-        billingType,
-        group.contextPricing,
-      )
-      if (plan) addEntries(name, plan)
+      if (vip.plan) addEntries(name, vip.plan)
       else unpublishedVipFacts.push(unparsedPriceFact(name, vip.priceDisplay))
     }
   }
@@ -221,14 +222,18 @@ function priceSections(groups: readonly PricedGroup[], billingType: string) {
 /** Projects one native channel into the canonical catalog row. */
 function toCatalogRow(channel: MidcodeChannel): ProviderModelCatalogModel {
   const endpoint = PROTOCOL_ENDPOINTS.get(channel.protocol)
-  const groups = channel.groupPrices.map((group) => ({
-    ...group,
-    plan: parseMidcodePrice(
-      group.priceDisplay,
-      channel.billingType,
-      group.contextPricing,
-    ),
-  }))
+  const groups = channel.groupPrices.map((group): PricedGroup => {
+    const parsePrice = (value: string) =>
+      parseMidcodePrice(value, channel.billingType, group.contextPricing)
+    return {
+      ...group,
+      plan: parsePrice(group.priceDisplay),
+      vipPrices: group.vipPrices.map((vip) => ({
+        ...vip,
+        plan: parsePrice(vip.priceDisplay),
+      })),
+    }
+  })
   const reference = referenceGroup(groups)
   const pricingPlan = reference
     ? reference.plan
@@ -238,7 +243,33 @@ function toCatalogRow(channel: MidcodeChannel): ProviderModelCatalogModel {
         channel.contextPricing,
       )
   const summaryFacts = priceFacts(channel, groups, pricingPlan, reference)
-  const sections = priceSections(groups, channel.billingType)
+  const sections = priceSections(groups)
+  const billingType =
+    channel.billingType === MIDCODE_BILLING_TYPES.Count ? 1 : 0
+  const publishedOffers = groups.flatMap(
+    (group, index): PublishedModelOffer[] => [
+      {
+        scope: {
+          kind: "reference",
+          id: `group:${index}`,
+          label: group.groupName,
+        },
+        billingType,
+        pricingPlan: group.plan,
+        publishedPriceText: group.priceDisplay || undefined,
+      },
+      ...group.vipPrices.map((vip, vipIndex): PublishedModelOffer => ({
+        scope: {
+          kind: "reference",
+          id: `group:${index}:vip:${vipIndex}`,
+          label: `${group.groupName} · ${vip.name}`,
+        },
+        billingType,
+        pricingPlan: vip.plan,
+        publishedPriceText: vip.priceDisplay || undefined,
+      })),
+    ],
+  )
   return {
     model_name: channel.routingModel,
     display_name: channel.name || channel.routingModel,
@@ -259,7 +290,8 @@ function toCatalogRow(channel: MidcodeChannel): ProviderModelCatalogModel {
           },
         }
       : {}),
-    quota_type: channel.billingType === MIDCODE_BILLING_TYPES.Count ? 1 : 0,
+    quota_type: billingType,
+    ...(publishedOffers.length ? { publishedOffers } : {}),
     model_ratio: 0,
     model_price: 0,
     completion_ratio: 1,

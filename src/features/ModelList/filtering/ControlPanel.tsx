@@ -357,9 +357,13 @@ export function ControlPanel({
               isModelListPriceSortMode(sortMode) &&
               (pricingScenarioSettings && setPricingScenarioSettings ? (
                 <PricingScenarioControls
-                  plans={filteredModels.flatMap((item) =>
-                    item.model?.pricingPlan ? [item.model.pricingPlan] : [],
-                  )}
+                  plans={[
+                    ...new Set(
+                      filteredModels.flatMap(
+                        (item) => item.offerPricingPlans ?? [],
+                      ),
+                    ),
+                  ]}
                   settings={pricingScenarioSettings}
                   onChange={setPricingScenarioSettings}
                 >

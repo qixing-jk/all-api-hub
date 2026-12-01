@@ -256,6 +256,7 @@ const priceMetadataSchema = z
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.KEY_GROUP_UNKNOWN),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING),
+        z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.NATIVE_QUOTA_ONLY),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_INVALID),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE),
@@ -297,6 +298,20 @@ const productCanonicalModelSchema = z
     presentation: modelPresentationSchema.optional(),
     quota_type: z.union([z.literal(0), z.literal(1)]),
     pricingPlan: pricingPlanSchema.optional(),
+    publishedOffers: z
+      .array(
+        z.strictObject({
+          scope: z.strictObject({
+            kind: z.literal("reference"),
+            id: trimmedNonBlankStringSchema,
+            label: trimmedNonBlankStringSchema,
+          }),
+          billingType: z.union([z.literal(0), z.literal(1)]),
+          pricingPlan: pricingPlanSchema.optional(),
+          publishedPriceText: trimmedNonBlankStringSchema.optional(),
+        }),
+      )
+      .optional(),
     model_ratio: finiteNonnegativeNumberSchema,
     model_price: z.union([finiteNonnegativeNumberSchema, perCallPriceSchema]),
     token_price_usd_per_million: tokenPriceSchema.optional(),

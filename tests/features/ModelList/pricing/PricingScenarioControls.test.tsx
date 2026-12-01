@@ -1023,7 +1023,9 @@ it("selects image size and displays a per-image quote without token weights", as
   )
   await user.click(await screen.findByRole("option", { name: "2K" }))
   expect(await screen.findByText("$0.200000")).toBeVisible()
-  expect(screen.getByText("modelList:scenario.imagePrice")).toBeVisible()
+  expect(
+    screen.getByText("/ modelList:scenario.compactRateUnits.image"),
+  ).toBeVisible()
   expect(
     screen.queryByText("modelList:scenario.calculationHint"),
   ).not.toBeInTheDocument()

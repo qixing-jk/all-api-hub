@@ -29,23 +29,35 @@ import {
   calculateWeightedTokenPrice,
   type ModelPriceComparisonWeights,
 } from "~/features/ModelList/pricing/priceComparison"
+import {
+  completeQuoteAmount,
+  currencyPriceAsset,
+  findPriceMinima,
+  priceComparisonDomain,
+  type ComparablePrice,
+} from "~/features/ModelList/pricing/priceMinima"
 import { resolveAccountSitePricingUrl } from "~/services/accounts/accountSiteProfile/urls"
 import {
   isModelPriceUnavailable,
+  MODEL_PRICE_PRECISION_KINDS,
+  MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
 } from "~/services/modelList/pricingModel"
 import { resolveCanonicalPricingPlan } from "~/services/modelPricing/canonicalPricingPlan"
 import {
+  hasPublishedNativeOffers,
+  resolveModelOffer,
+  resolveReferenceModelOffers,
+  selectModelOfferGroups,
+  type ModelOffer,
+} from "~/services/modelPricing/modelOffers"
+import {
   CALCULATED_PRICE_KINDS,
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
-  QUOTE_STATUSES,
   QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
-import type {
-  PricingScenario,
-  QuoteResult,
-} from "~/services/modelPricing/pricingPlan"
+import type { PricingScenario } from "~/services/modelPricing/pricingPlan"
 import { readPublishedPricing } from "~/services/modelPricing/publishedPricing"
 import {
   QUOTA_COMPARISON_SCOPES,
@@ -64,12 +76,8 @@ type PricingBillingMode =
   | typeof MODEL_LIST_BILLING_MODES.TOKEN_BASED
   | typeof MODEL_LIST_BILLING_MODES.PER_CALL
 
-interface ComparablePriceKey {
-  domain?: string
-  unit?: QuoteResult["unit"]
+interface ComparablePriceKey extends ComparablePrice {
   billingMode: PricingBillingMode
-  primary: number | null
-  secondary: number | null
 }
 
 const BILLING_MODE_ORDER: Record<PricingBillingMode, number> = {
@@ -102,6 +110,8 @@ function getComparablePriceKey(
   showRealPrice: boolean,
   priceComparisonWeights: ModelPriceComparisonWeights,
 ): ComparablePriceKey {
+  const currency = showRealPrice ? "CNY" : "USD"
+  const asset = currencyPriceAsset(currency)
   if (item.model.quotaPricing) {
     const plan = item.model.quotaPricing
     const quote = item.calculatedPrice.quotaQuote
@@ -115,7 +125,8 @@ function getComparablePriceKey(
         ? QUOTA_COMPARISON_SCOPES.Unit
         : `${item.source.kind}:${sourceId}`
     return {
-      domain: JSON.stringify(["quota", plan.unit.id, scope, quote?.status]),
+      asset: JSON.stringify(["quota", plan.unit.id, scope, quote?.status]),
+      unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
       billingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
       primary:
         quote?.status === QUOTA_QUOTE_STATUSES.Complete
@@ -129,27 +140,35 @@ function getComparablePriceKey(
   const quote = item.calculatedPrice.quote
   if (quote)
     return {
+      asset: currencyPriceAsset(quote.currency),
       unit: quote.unit,
       billingMode:
         quote.unit === QUOTE_UNITS.REQUEST
           ? MODEL_LIST_BILLING_MODES.PER_CALL
           : MODEL_LIST_BILLING_MODES.TOKEN_BASED,
-      primary: quote.status === QUOTE_STATUSES.COMPLETE ? quote.amount : null,
+      primary: completeQuoteAmount(quote),
       secondary: null,
     }
   if (
     isModelPriceUnavailable(item.model) ||
     item.calculatedPrice.kind === CALCULATED_PRICE_KINDS.UNAVAILABLE
   ) {
+    const billingMode = getModelBillingMode(item.model.quota_type)
     return {
-      billingMode: getModelBillingMode(item.model.quota_type),
+      asset,
+      unit:
+        item.model.price_metadata?.billing_mode_known === false
+          ? QUOTE_UNITS.UNRESOLVED
+          : billingMode === MODEL_LIST_BILLING_MODES.PER_CALL
+            ? QUOTE_UNITS.REQUEST
+            : QUOTE_UNITS.MILLION_SELECTED_TOKENS,
+      billingMode,
       primary: null,
       secondary: null,
     }
   }
 
   if (item.calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN) {
-    const currency = showRealPrice ? "CNY" : "USD"
     const exchangeRate = getSourceExchangeRate(item)
     const inputPrice = resolvePriceAmount(
       item.calculatedPrice.usdPerMillionTokens.input,
@@ -190,6 +209,8 @@ function getComparablePriceKey(
     )
 
     return {
+      asset,
+      unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
       billingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
       primary: weightedPrice,
       secondary: null,
@@ -202,6 +223,8 @@ function getComparablePriceKey(
   if (typeof perCallPrice === "number") {
     const normalized = perCallPrice * exchangeRate
     return {
+      asset,
+      unit: QUOTE_UNITS.REQUEST,
       billingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
       primary: isFiniteNumber(normalized) ? normalized : null,
       secondary: isFiniteNumber(normalized) ? normalized : null,
@@ -212,6 +235,8 @@ function getComparablePriceKey(
     const input = perCallPrice.input * exchangeRate
     const output = perCallPrice.output * exchangeRate
     return {
+      asset,
+      unit: QUOTE_UNITS.REQUEST,
       billingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
       primary: isFiniteNumber(input) ? input : null,
       secondary: isFiniteNumber(output) ? output : null,
@@ -219,6 +244,8 @@ function getComparablePriceKey(
   }
 
   return {
+    asset,
+    unit: QUOTE_UNITS.REQUEST,
     billingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
     primary: null,
     secondary: null,
@@ -249,28 +276,15 @@ function compareNullableNumber(
   return 0
 }
 
-/** Resolves the billing unit for planned and legacy prices. */
-function comparisonUnit(key: ComparablePriceKey) {
-  return (
-    key.unit ??
-    (key.billingMode === MODEL_LIST_BILLING_MODES.PER_CALL
-      ? QUOTE_UNITS.REQUEST
-      : QUOTE_UNITS.MILLION_SELECTED_TOKENS)
-  )
-}
-
 /** Compares prices within their billing units in the requested direction. */
 function comparePriceKeys(
-  a: ComparablePriceKey,
-  b: ComparablePriceKey,
+  a: ComparablePrice,
+  b: ComparablePrice,
   direction: 1 | -1,
 ) {
-  const domainComparison = compareCodePoints(
-    a.domain ?? "currency",
-    b.domain ?? "currency",
-  )
+  const domainComparison = compareCodePoints(a.asset, b.asset)
   if (domainComparison) return domainComparison
-  const unitComparison = compareCodePoints(comparisonUnit(a), comparisonUnit(b))
+  const unitComparison = compareCodePoints(a.unit, b.unit)
   if (unitComparison) return unitComparison
   const primaryComparison = compareNullableNumber(
     a.primary,
@@ -298,6 +312,11 @@ function hasComparablePriceValue(priceKey: ComparablePriceKey) {
   return isFiniteNumber(priceKey.primary) || isFiniteNumber(priceKey.secondary)
 }
 
+/** Applies the comparison domain to planned and legacy prices. */
+function getPriceDomain(key: ComparablePrice) {
+  return priceComparisonDomain(key.asset, key.unit)
+}
+
 /** Returns the source label used for deterministic sorting. */
 function getSourceSortLabel(item: CalculatedModelItem) {
   return item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
@@ -305,15 +324,14 @@ function getSourceSortLabel(item: CalculatedModelItem) {
     : item.source.profile.name
 }
 
-/** Picks the best priced calculated item across candidate groups. */
-function resolveBestCalculatedItem(
+/** Shares projections and on-demand prices across a model's rows. */
+function createModelOfferEvaluator(
   rawItem: ModelListItem,
-  groupCandidates: string[] | undefined,
   showRealPrice: boolean,
   priceComparisonWeights: ModelPriceComparisonWeights,
   pricingScenario?: PricingScenario,
   isPriceComparisonActive = pricingScenario !== undefined,
-): CalculatedModelItem {
+) {
   const calculatePrice = (
     model: typeof rawItem.model,
     groupMultiplier: number,
@@ -373,138 +391,257 @@ function resolveBestCalculatedItem(
       isComparisonActive: isPriceComparisonActive,
     }
   }
-  const activeGroupContext = resolveActiveModelGroupContext({
-    context: rawItem.groupContext,
-    candidateGroups: groupCandidates,
-  })
-  const createCalculatedItem = (params: {
-    calculatedPrice: ReturnType<typeof calculateModelPrice>
-    activeGroupContext: ActiveModelGroupContext
-    effectiveGroup?: string
-    hasUniquelyOptimalGroup?: boolean
-  }): CalculatedModelItem => ({
-    model: rawItem.model,
-    calculatedPrice: params.calculatedPrice,
-    source: rawItem.source,
-    sourceIdentity: rawItem.sourceIdentity,
-    ...(rawItem.isProviderCatalogFallback
-      ? { isProviderCatalogFallback: true }
-      : {}),
-    groupRatios: rawItem.groupRatios,
-    groupContext: rawItem.groupContext,
-    activeGroupContext: params.activeGroupContext,
-    effectiveGroup: params.effectiveGroup,
-    modelMetadata: rawItem.modelMetadata,
-    comparableModelIdentity: rawItem.comparableModelIdentity,
-    resolvedVendor: rawItem.resolvedVendor,
-    hasUniquelyOptimalGroup: params.hasUniquelyOptimalGroup,
-  })
-
-  if (
-    rawItem.groupContext.accessState ===
-    MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
-  ) {
-    return createCalculatedItem({
-      calculatedPrice: calculatePrice(rawItem.model, 1),
-      activeGroupContext,
-    })
+  const sourceOffer = resolveModelOffer(rawItem)
+  const groupOffers = new Map(
+    rawItem.groupContext.usableGroups.map((group) => [
+      group,
+      resolveModelOffer(rawItem, group),
+    ]),
+  )
+  const referenceOffers = resolveReferenceModelOffers(rawItem.model)
+  const referenceOffersById = new Map(
+    referenceOffers.flatMap((offer) =>
+      offer.scope.kind === "reference"
+        ? [[offer.scope.id, offer] as const]
+        : [],
+    ),
+  )
+  const referenceOfferIds = [...referenceOffersById.keys()]
+  const prices = new Map<ModelOffer, ReturnType<typeof calculatePrice>>()
+  const getOfferPrice = (offer: ModelOffer, factor: number) => {
+    const cached = prices.get(offer)
+    if (cached) return cached
+    const price = calculatePrice(offer.model, factor)
+    prices.set(offer, price)
+    return price
   }
+  const readOfferPrices: CalculatedModelItem["readOfferPrices"] =
+    groupOffers.size || referenceOffersById.size
+      ? (groups, kind) =>
+          groups.flatMap((group) => {
+            const offer = (
+              kind === "reference" ? referenceOffersById : groupOffers
+            ).get(group)
+            if (!offer) return []
+            const {
+              scope,
+              multiplier,
+              model,
+              pricingFactor,
+              publishedPriceText,
+            } = offer
+            return [
+              {
+                offer: { scope, multiplier },
+                price:
+                  scope.kind === "reference"
+                    ? model.pricingPlan && {
+                        publishedPricing: readPublishedPricing(
+                          model.pricingPlan,
+                          1,
+                        ),
+                      }
+                    : pricingFactor !== undefined
+                      ? getOfferPrice(offer, pricingFactor)
+                      : undefined,
+                publishedPriceText,
+              },
+            ]
+          })
+      : undefined
+  const hasNativeOffers = hasPublishedNativeOffers(rawItem.model)
 
-  if (isModelPriceUnavailable(rawItem.model)) {
-    return createCalculatedItem({
-      calculatedPrice: calculatePrice(rawItem.model, 1),
-      activeGroupContext,
-    })
-  }
-
-  if (activeGroupContext.activePriceableGroups.length === 0) {
-    const unavailableReason =
-      rawItem.groupContext.accessState === MODEL_GROUP_ACCESS_STATES.KNOWN &&
-      rawItem.groupContext.usableGroups.length === 0
-        ? MODEL_UNAVAILABLE_PRICE_REASONS.NO_USABLE_GROUP
-        : MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE
-
-    return createCalculatedItem({
-      calculatedPrice: {
-        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
-        billingMode: isTokenBillingType(rawItem.model.quota_type)
-          ? "token"
-          : "per-call",
-        reason: unavailableReason,
-      },
-      activeGroupContext,
-    })
-  }
-
-  let bestResult: CalculatedModelItem | null = null
-  let bestKey: ComparablePriceKey | null = null
-  let bestPriceMatchCount = 0
-
-  for (const group of activeGroupContext.activePriceableGroups) {
-    const groupRatio = rawItem.groupRatios[group]
-    if (groupRatio === undefined) continue
-    const calculatedPrice = calculatePrice(rawItem.model, groupRatio)
-    const candidateItem = createCalculatedItem({
-      calculatedPrice,
-      effectiveGroup: group,
-      activeGroupContext: resolveActiveModelGroupContext({
-        context: rawItem.groupContext,
-        candidateGroups: groupCandidates,
-        effectiveGroup: group,
-      }),
-    })
-    const candidateKey = getComparablePriceKey(
-      candidateItem,
-      showRealPrice,
-      priceComparisonWeights,
+  return (
+    activeGroupContext: ActiveModelGroupContext,
+    offerGroupCandidates: string[] | undefined,
+  ): CalculatedModelItem => {
+    const usesSourceOffer =
+      rawItem.groupContext.accessState ===
+        MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE ||
+      (isModelPriceUnavailable(rawItem.model) && !hasNativeOffers)
+    const offerPricingPlans = (
+      usesSourceOffer
+        ? [sourceOffer]
+        : activeGroupContext.activePriceableGroups.map((group) =>
+            groupOffers.get(group),
+          )
+    ).flatMap((offer) =>
+      offer?.pricingFactor !== undefined && offer.model.pricingPlan
+        ? [offer.model.pricingPlan]
+        : [],
     )
-
-    if (!bestResult || !bestKey) {
-      bestResult = candidateItem
-      bestKey = candidateKey
-      bestPriceMatchCount = 1
-      continue
-    }
-
-    const priceComparison = comparePriceKeys(candidateKey, bestKey, 1)
-    if (priceComparison < 0) {
-      bestResult = candidateItem
-      bestKey = candidateKey
-      bestPriceMatchCount = 1
-      continue
-    }
-
-    if (priceComparison === 0) {
-      bestPriceMatchCount += 1
-
-      if (compareCodePoints(group, bestResult.effectiveGroup ?? "") < 0) {
-        bestResult = candidateItem
-        bestKey = candidateKey
-      }
-    }
-  }
-
-  if (!bestResult) {
-    return createCalculatedItem({
-      calculatedPrice: {
-        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
-        billingMode: isTokenBillingType(rawItem.model.quota_type)
-          ? "token"
-          : "per-call",
-        reason: MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE,
+    const createCalculatedItem = (params: {
+      offer?: ModelOffer
+      model?: ModelListItem["model"]
+      calculatedPrice: ReturnType<typeof calculateModelPrice>
+      activeGroupContext: ActiveModelGroupContext
+      hasUniquelyOptimalGroup?: boolean
+      alternateComparisonPrices?: ComparablePrice[]
+    }): CalculatedModelItem => ({
+      model: params.offer?.model ?? params.model ?? rawItem.model,
+      calculatedPrice: params.calculatedPrice,
+      source: rawItem.source,
+      sourceIdentity: rawItem.sourceIdentity,
+      ...(rawItem.isProviderCatalogFallback
+        ? { isProviderCatalogFallback: true }
+        : {}),
+      groupRatios: rawItem.groupRatios,
+      groupContext: rawItem.groupContext,
+      activeGroupContext: params.activeGroupContext,
+      effectiveGroup:
+        params.offer && params.offer.scope.kind !== "source"
+          ? params.offer.scope.id
+          : undefined,
+      effectiveOffer: params.offer && {
+        scope: params.offer.scope,
+        multiplier: params.offer.multiplier,
       },
-      activeGroupContext,
+      readOfferPrices,
+      offerPricingPlans:
+        rawItem.model.availability?.available === false
+          ? []
+          : offerPricingPlans,
+      offerGroupCandidates,
+      referenceOfferIds,
+      modelMetadata: rawItem.modelMetadata,
+      comparableModelIdentity: rawItem.comparableModelIdentity,
+      resolvedVendor: rawItem.resolvedVendor,
+      hasUniquelyOptimalGroup: params.hasUniquelyOptimalGroup,
+      alternateComparisonPrices: params.alternateComparisonPrices,
     })
-  }
 
-  return {
-    ...bestResult,
-    // Keep deterministic tie-breaking for price calculation, but only present
-    // one group as optimal when it is the unique lowest-price candidate.
-    hasUniquelyOptimalGroup:
-      activeGroupContext.activePriceableGroups.length > 1
-        ? bestPriceMatchCount === 1
-        : undefined,
+    if (usesSourceOffer) {
+      return createCalculatedItem({
+        offer: sourceOffer,
+        calculatedPrice: getOfferPrice(sourceOffer, 1),
+        activeGroupContext,
+      })
+    }
+
+    const priceableGroups = activeGroupContext.activePriceableGroups.filter(
+      (group) => groupOffers.get(group)?.pricingFactor !== undefined,
+    )
+    if (priceableGroups.length === 0) {
+      const activeGroups = activeGroupContext.activeUsableGroups
+      const [firstGroup] = activeGroups
+      const firstOffer =
+        firstGroup === undefined ? undefined : groupOffers.get(firstGroup)
+      const unavailableOffer =
+        activeGroups.length === 1 && hasNativeOffers ? firstOffer : undefined
+      const hasMixedBilling =
+        hasNativeOffers &&
+        firstOffer !== undefined &&
+        activeGroups.some(
+          (group) =>
+            groupOffers.get(group)?.model.quota_type !==
+            firstOffer.model.quota_type,
+        )
+      const billingType =
+        hasNativeOffers && !hasMixedBilling
+          ? (firstOffer?.model.quota_type ?? rawItem.model.quota_type)
+          : rawItem.model.quota_type
+      const unavailableReason =
+        rawItem.groupContext.accessState === MODEL_GROUP_ACCESS_STATES.KNOWN &&
+        rawItem.groupContext.usableGroups.length === 0
+          ? MODEL_UNAVAILABLE_PRICE_REASONS.NO_USABLE_GROUP
+          : (unavailableOffer?.model.price_metadata?.unavailable_reason ??
+            rawItem.model.price_metadata?.unavailable_reason ??
+            (hasNativeOffers
+              ? MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING
+              : MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE))
+
+      return createCalculatedItem({
+        offer: unavailableOffer,
+        model:
+          hasNativeOffers && !unavailableOffer
+            ? {
+                ...rawItem.model,
+                quota_type: billingType,
+                pricingPlan: undefined,
+                price_metadata: {
+                  ...rawItem.model.price_metadata,
+                  source:
+                    rawItem.model.price_metadata?.source ??
+                    MODEL_PRICE_SOURCE_KINDS.NONE,
+                  precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+                  unavailable_reason: unavailableReason,
+                  ...(hasMixedBilling && { billing_mode_known: false }),
+                },
+              }
+            : undefined,
+        calculatedPrice: {
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: isTokenBillingType(billingType) ? "token" : "per-call",
+          reason: unavailableReason,
+        },
+        activeGroupContext,
+      })
+    }
+
+    const candidates = selectModelOfferGroups(
+      rawItem,
+      priceableGroups,
+      isPriceComparisonActive,
+    ).flatMap((group) => {
+      const offer = groupOffers.get(group)
+      if (offer?.pricingFactor === undefined) return []
+      const calculatedPrice = getOfferPrice(offer, offer.pricingFactor)
+      const key = getComparablePriceKey(
+        { model: offer.model, calculatedPrice, source: rawItem.source },
+        showRealPrice,
+        priceComparisonWeights,
+      )
+      return [{ group, offer, calculatedPrice, key }]
+    })
+    const minima = findPriceMinima(
+      candidates,
+      ({ key }) =>
+        hasComparablePriceValue(key) ? getPriceDomain(key) : undefined,
+      (a, b) => comparePriceKeys(a.key, b.key, 1),
+    )
+    // Keep the native unit preference when several units can quote this scenario.
+    const preferred = candidates.find(({ key }) =>
+      minima.has(getPriceDomain(key)),
+    )
+    const minimum = preferred && minima.get(getPriceDomain(preferred.key))
+    const winner = minimum
+      ? minimum.winners.reduce((first, candidate) =>
+          compareCodePoints(candidate.group, first.group) < 0
+            ? candidate
+            : first,
+        )
+      : candidates[0]
+
+    if (!winner) {
+      return createCalculatedItem({
+        calculatedPrice: {
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: isTokenBillingType(rawItem.model.quota_type)
+            ? "token"
+            : "per-call",
+          reason: MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE,
+        },
+        activeGroupContext,
+      })
+    }
+    return createCalculatedItem({
+      offer: winner.offer,
+      calculatedPrice: winner.calculatedPrice,
+      activeGroupContext: {
+        ...activeGroupContext,
+        actionGroups: [winner.group],
+      },
+      hasUniquelyOptimalGroup:
+        activeGroupContext.activePriceableGroups.length > 1
+          ? !!minimum && minimum.count > 1 && minimum.winners.length === 1
+          : undefined,
+      alternateComparisonPrices:
+        minima.size > 1
+          ? Array.from(minima.values()).flatMap((entry) =>
+              entry === minimum ? [] : [entry.winners[0].key],
+            )
+          : undefined,
+    })
   }
 }
 
@@ -513,6 +650,7 @@ export function calculateModelListPrices(params: {
   expandGroups?: boolean
   rawItems: ModelListItem[]
   getGroupCandidates: (item: ModelListItem) => string[] | undefined
+  getOfferGroupCandidates?: (item: ModelListItem) => string[] | undefined
   showRealPrice: boolean
   priceComparisonWeights: ModelPriceComparisonWeights
   pricingScenario?: PricingScenario
@@ -521,6 +659,7 @@ export function calculateModelListPrices(params: {
   const {
     rawItems,
     getGroupCandidates,
+    getOfferGroupCandidates,
     showRealPrice,
     priceComparisonWeights,
     pricingScenario,
@@ -529,33 +668,40 @@ export function calculateModelListPrices(params: {
 
   return rawItems.flatMap((item) => {
     const candidates = getGroupCandidates(item)
-    const calculate = (groups: string[] | undefined) =>
-      resolveBestCalculatedItem(
-        item,
-        groups,
-        showRealPrice,
-        priceComparisonWeights,
-        pricingScenario,
-        isPriceComparisonActive,
-      )
+    const context = resolveActiveModelGroupContext({
+      context: item.groupContext,
+      candidateGroups: candidates,
+    })
+    const offerGroupCandidates = getOfferGroupCandidates?.(item)
+    const calculate = createModelOfferEvaluator(
+      item,
+      showRealPrice,
+      priceComparisonWeights,
+      pricingScenario,
+      isPriceComparisonActive,
+    )
     if (
       params.expandGroups &&
       item.source.capabilities.supportsGroupFiltering &&
       item.groupContext.accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
     ) {
-      const context = resolveActiveModelGroupContext({
-        context: item.groupContext,
-        candidateGroups: candidates,
-      })
       if (context.activeUsableGroups.length > 0) {
+        const priceable = new Set(context.activePriceableGroups)
         return context.activeUsableGroups.map((group) => ({
-          ...calculate([group]),
+          ...calculate(
+            {
+              activeUsableGroups: [group],
+              activePriceableGroups: priceable.has(group) ? [group] : [],
+              actionGroups: [group],
+            },
+            [group],
+          ),
           comparisonGroup: group,
           hasUniquelyOptimalGroup: false,
         }))
       }
     }
-    return [calculate(candidates)]
+    return [calculate(context, offerGroupCandidates)]
   })
 }
 
@@ -563,19 +709,33 @@ export function calculateModelListPrices(params: {
 export function createModelListPriceCalculator() {
   type Input = Parameters<typeof calculateModelListPrices>[0]
   type Entry = {
-    input: Omit<Input, "rawItems" | "getGroupCandidates"> & {
+    input: Omit<
+      Input,
+      "rawItems" | "getGroupCandidates" | "getOfferGroupCandidates"
+    > & {
       item: ModelListItem
       groups: string[] | undefined
+      offerGroups: string[] | undefined
     }
     result: CalculatedModelItem[]
   }
   let previous = new Map<string, Entry>()
 
-  return ({ rawItems, getGroupCandidates, ...options }: Input) => {
+  return ({
+    rawItems,
+    getGroupCandidates,
+    getOfferGroupCandidates,
+    ...options
+  }: Input) => {
     const next = new Map<string, Entry>()
     const results = rawItems.flatMap((item) => {
       const key = getModelItemKey(item)
-      const input = { ...options, item, groups: getGroupCandidates(item) }
+      const input = {
+        ...options,
+        item,
+        groups: getGroupCandidates(item),
+        offerGroups: getOfferGroupCandidates?.(item),
+      }
       const cached = previous.get(key)
       const entry =
         cached && isEqual(cached.input, input)
@@ -586,6 +746,7 @@ export function createModelListPriceCalculator() {
                 ...options,
                 rawItems: [item],
                 getGroupCandidates: () => input.groups,
+                getOfferGroupCandidates: () => input.offerGroups,
               }),
             }
       next.set(key, entry)
@@ -615,6 +776,7 @@ export function rankModelListPrices(params: {
   } = params
   const priceKeys = new Map<string, ComparablePriceKey>()
   items.forEach((item) => {
+    if (item.model.availability?.available === false) return
     if (!supportsPricingDerivedBehavior(item)) {
       if (!item.model.quotaPricing && isModelPriceUnavailable(item.model)) {
         priceKeys.set(
@@ -633,67 +795,35 @@ export function rankModelListPrices(params: {
 
   const lowestPriceKeys = new Set<string>()
   if (compareAcrossSources) {
-    const groups = new Map<string, CalculatedModelItem[]>()
-
-    items.forEach((item) => {
-      const priceKey = priceKeys.get(getModelItemKey(item))
-      if (!priceKey) {
-        return
-      }
-
-      const groupKey = JSON.stringify([
-        item.comparableModelIdentity.key,
-        priceKey.billingMode,
-        comparisonUnit(priceKey),
-        priceKey.domain ?? "currency",
-      ])
-      const group = groups.get(groupKey) ?? []
-      group.push(item)
-      groups.set(groupKey, group)
+    const pricedItems = items.flatMap((item) => {
+      const itemKey = getModelItemKey(item)
+      const priceKey = priceKeys.get(itemKey)
+      return priceKey && hasComparablePriceValue(priceKey)
+        ? [
+            { item, itemKey, priceKey, visible: true },
+            ...(item.alternateComparisonPrices ?? []).map((alternate) => ({
+              item,
+              itemKey,
+              priceKey: alternate,
+              visible: false,
+            })),
+          ]
+        : []
     })
-
-    groups.forEach((groupItems) => {
-      const comparableItems = groupItems.filter((item) => {
-        const priceKey = priceKeys.get(getModelItemKey(item))
-        return priceKey && hasComparablePriceValue(priceKey)
-      })
-
-      // The badge describes this comparison's complete quotes. Provenance
-      // remains visible on each quote and does not determine comparability.
-      const [firstComparableItem] = comparableItems
-      if (comparableItems.length < 2 || !firstComparableItem) {
-        return
-      }
-
-      let bestItem = firstComparableItem
-      let bestPriceKey = priceKeys.get(getModelItemKey(bestItem))
-
-      comparableItems.slice(1).forEach((item) => {
-        const itemPriceKey = priceKeys.get(getModelItemKey(item))
-        if (!bestPriceKey || !itemPriceKey) {
-          return
-        }
-
-        if (comparePriceKeys(itemPriceKey, bestPriceKey, 1) < 0) {
-          bestItem = item
-          bestPriceKey = itemPriceKey
-        }
-      })
-
-      if (!bestPriceKey) {
-        return
-      }
-
-      const resolvedBestPriceKey = bestPriceKey
-      comparableItems.forEach((item) => {
-        const itemPriceKey = priceKeys.get(getModelItemKey(item))
-        if (
-          itemPriceKey &&
-          comparePriceKeys(itemPriceKey, resolvedBestPriceKey, 1) === 0
-        ) {
-          lowestPriceKeys.add(getModelItemKey(item))
-        }
-      })
+    const minima = findPriceMinima(
+      pricedItems,
+      ({ item, priceKey }) =>
+        JSON.stringify([
+          item.comparableModelIdentity.key,
+          getPriceDomain(priceKey),
+        ]),
+      (a, b) => comparePriceKeys(a.priceKey, b.priceKey, 1),
+    )
+    minima.forEach(({ count, winners }) => {
+      if (count > 1)
+        winners.forEach(({ itemKey, visible }) => {
+          if (visible) lowestPriceKeys.add(itemKey)
+        })
     })
   }
 
@@ -781,6 +911,10 @@ export function rankModelListPrices(params: {
 
   return sortedWithIndices.map(({ item, itemKey, priceKey }) => ({
     ...item,
+    comparisonPriceDomain: getPriceDomain(
+      priceKey ??
+        getComparablePriceKey(item, showRealPrice, priceComparisonWeights),
+    ),
     isLowestPrice: lowestPriceKeys.has(itemKey),
     isPriceComparable:
       priceKey !== undefined && hasComparablePriceValue(priceKey),

@@ -1,16 +1,26 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
+import {
+  createModelListFilterPipeline,
+  getModelBillingGroupCandidates,
+} from "~/features/ModelList/filtering/modelFiltering"
+import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   fetchChannels,
   fetchInferenceOrigin,
 } from "~/services/apiService/foxcode/catalog"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
+import { buildModelListAccountFixture } from "~~/tests/test-utils/modelListSource"
 
 const origin = "https://foxcode.rjj.cc"
 const request = {
@@ -98,6 +108,90 @@ it.each([
     code: "JSON_PARSE_ERROR",
   })
 })
+
+it.each([
+  { description: "missing price row", entry: undefined },
+  { description: "missing times flag", entry: { input: 3, output: 15 } },
+  { description: "nonboolean times flag", entry: { times: "false" } },
+])(
+  "keeps $description visible under either billing filter",
+  async ({ entry }) => {
+    server.use(
+      http.get(`${origin}/api/model-pricing`, () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            pricing: {
+              claude: { times: false },
+              image: { times: true },
+              unknown: entry,
+            },
+          },
+        }),
+      ),
+    )
+    const pricing =
+      await getSiteTypeCapabilities(
+        "foxcode",
+      ).account!.modelPricing!.fetchPricing(request)
+    const prepared = prepareModelListSource({
+      source: createAccountSource(buildModelListAccountFixture("foxcode")),
+      pricing,
+    })
+    const items = prepared.items.map((item) => ({
+      ...item,
+      comparableModelIdentity: {
+        key: `exact:${item.model.model_name}`,
+        displayName: item.model.model_name,
+      },
+      resolvedVendor: { state: "unknown" as const },
+    }))
+    for (const [billingMode, knownModel] of [
+      [MODEL_LIST_BILLING_MODES.PER_CALL, "image"],
+      [MODEL_LIST_BILLING_MODES.TOKEN_BASED, "claude"],
+    ] as const) {
+      const filtered = createModelListFilterPipeline({
+        items,
+        filters: {
+          searchTerm: "",
+          selectedBillingMode: billingMode,
+          selectedGroups: [],
+          selectedModelCapabilities: [],
+        },
+        supportsModelCapabilityFilter: false,
+        isAllAccounts: false,
+        accountFilterAccountIds: [],
+        getGroupCandidates: () => undefined,
+      })
+        .forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+        .getFilteredModels()
+      expect(filtered.map((item) => item.model.model_name).sort()).toEqual([
+        knownModel,
+        "unknown",
+      ])
+      const quotes = calculateModelListPrices({
+        rawItems: filtered,
+        getGroupCandidates: (item) =>
+          getModelBillingGroupCandidates(item, undefined, billingMode),
+        showRealPrice: false,
+        priceComparisonWeights: {
+          input: 1,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        },
+      })
+      expect(
+        quotes.find((item) => item.model.model_name === "unknown"),
+      ).toMatchObject({
+        model: { price_metadata: { billing_mode_known: false } },
+        effectiveOffer: { scope: { kind: "route", id: "official" } },
+        activeGroupContext: { actionGroups: ["official"] },
+        calculatedPrice: { kind: "unavailable" },
+      })
+    }
+  },
+)
 
 it("preserves channel labels and explicitly unavailable multipliers", async () => {
   server.use(
@@ -198,4 +292,70 @@ it("projects native USD token and request rates with channel multipliers through
     catalog.data.find((model) => model.model_name === "unknown")!.price_metadata
       ?.precision,
   ).toBe("unavailable")
+})
+
+it.each([
+  { pricing: "missing multiplier", fields: {} },
+  {
+    pricing: "channel overrides",
+    fields: { quotaMultiplier: 0.125, groupOverrides: { openai: {} } },
+  },
+])("quotes a known route when another has $pricing", async ({ fields }) => {
+  server.use(
+    http.get(`${origin}/api/system-config/public/model_square_config`, () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          config: {
+            channels: [
+              { key: "official", models: ["claude"], ...fields },
+              { key: "discount", models: ["claude"], quotaMultiplier: 4 },
+            ],
+          },
+        },
+      }),
+    ),
+  )
+  const pricing =
+    await getSiteTypeCapabilities(
+      "foxcode",
+    ).account!.modelPricing!.fetchPricing(request)
+  const prepared = prepareModelListSource({
+    source: createAccountSource(buildModelListAccountFixture("foxcode")),
+    pricing,
+  })
+  const claude = prepared.items.find(
+    (item) => item.model.model_name === "claude",
+  )!
+  const weights = { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const [quoted, unpriced] = calculateModelListPrices({
+    rawItems: [
+      {
+        ...claude,
+        comparableModelIdentity: { key: "exact:claude", displayName: "claude" },
+        resolvedVendor: { state: "unknown" },
+      },
+    ],
+    getGroupCandidates: () => undefined,
+    expandGroups: true,
+    showRealPrice: false,
+    priceComparisonWeights: weights,
+    pricingScenario: { purpose: "token-index", usage: weights },
+  }).sort((left, right) =>
+    (left.comparisonGroup ?? "").localeCompare(right.comparisonGroup ?? ""),
+  )
+
+  expect(quoted).toMatchObject({
+    effectiveOffer: {
+      scope: { kind: "route", id: "discount" },
+      multiplier: 0.25,
+    },
+    activeGroupContext: { actionGroups: ["discount"] },
+    calculatedPrice: { quote: { status: "complete", amount: 0.75 } },
+  })
+  expect(unpriced).toMatchObject({
+    effectiveOffer: { scope: { kind: "route", id: "official" } },
+    activeGroupContext: { actionGroups: ["official"] },
+    calculatedPrice: { kind: "unavailable" },
+  })
 })

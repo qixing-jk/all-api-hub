@@ -10,6 +10,7 @@ import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
  * scoped and never needs a runtime key's secret to be revealed.
  */
 export const rightCodeModelPricing: ModelPricingCapability = {
+  cacheVersion: "channel-offers-v2",
   runtimeKeyFallback: MODEL_PRICING_RUNTIME_KEY_FALLBACKS.ACCOUNT_PRICING,
   fetchPricing: async (
     request: ApiServiceRequest,

@@ -8,6 +8,7 @@ import {
   type ModelCatalogModel,
   type ModelGroupAccessEvidence,
 } from "~/services/modelCatalog/snapshot"
+import { resolveModelGroupMultiplier } from "~/services/modelPricing/modelOffers"
 
 export const MODEL_GROUP_ACCESS_STATES = {
   KNOWN: "known",
@@ -68,11 +69,10 @@ export function createModelGroupResolver(params: {
           : [],
     )
   const sourceUsable = groupsForEvidence(params.groupAccess)
-  const priced = new Set(Object.keys(params.groupRatios))
   return (
     model: Pick<
       ModelCatalogModel,
-      "enable_groups" | "price_metadata" | "groupAccess"
+      "enable_groups" | "price_metadata" | "groupAccess" | "publishedOffers"
     >,
   ): ModelGroupContext => {
     const evidence = model.groupAccess ?? params.groupAccess
@@ -104,7 +104,11 @@ export function createModelGroupResolver(params: {
             : MODEL_GROUP_ACCESS_STATES.KNOWN,
       supportedGroups,
       usableGroups,
-      priceableGroups: usableGroups.filter((group) => priced.has(group)),
+      priceableGroups: usableGroups.filter(
+        (group) =>
+          resolveModelGroupMultiplier(model, group, params.groupRatios) !==
+          undefined,
+      ),
     }
   }
 }
