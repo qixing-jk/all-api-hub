@@ -11,7 +11,7 @@ export function ResourceFieldLabel({
   return (
     <Label
       className={cn(
-        "mb-density-1-5 flex w-fit max-w-full leading-5",
+        "mb-density-1-5 flex w-fit max-w-full leading-5 text-muted-foreground",
         className,
       )}
       {...props}

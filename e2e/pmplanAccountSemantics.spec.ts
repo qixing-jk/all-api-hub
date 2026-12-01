@@ -1,3 +1,5 @@
+import { addDays, format } from "date-fns"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
@@ -25,7 +27,10 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
-import { openNativeKeyEditor } from "~~/scripts/flows/native-key-editor.mjs"
+import {
+  openNativeKeyEditor,
+  setNativeKeyEditorDateTime,
+} from "~~/scripts/flows/native-key-editor.mjs"
 
 // Controlled native-contract fixtures, including variants unavailable in the live Lite account.
 const accountId = "pmplan-semantics"
@@ -459,12 +464,18 @@ test("PM-Plan keeps a one-time key available after inventory readback fails", as
   ).toBeVisible()
   await page.locator("#resource-editor-expiry").click()
   await page.getByRole("option", { name: "Custom time", exact: true }).click()
-  const customTime = editor.getByLabel("Custom time", { exact: true })
-  await customTime.fill("2001-01-01T00:00")
+  const customTime = editor.getByRole("button", {
+    name: "Custom time",
+    exact: true,
+  })
+  const today = new Date()
+  const yesterday = format(addDays(today, -1), "yyyy-MM-dd")
+  const tomorrow = format(addDays(today, 1), "yyyy-MM-dd")
+  await setNativeKeyEditorDateTime(page, customTime, `${yesterday}T00:00`)
   await page.getByTestId(keys.nativeEditorSubmitButton).click()
   await expect(customTime).toHaveAttribute("aria-invalid", "true")
   expect(writes).toBe(0)
-  await customTime.fill("2099-01-01T00:00")
+  await setNativeKeyEditorDateTime(page, customTime, `${tomorrow}T00:00`)
   await expect(customTime).toHaveAttribute("aria-invalid", "false")
   await editor.screenshot({
     path: testInfo.outputPath("pmplan-custom-expiry-empty-models.png"),

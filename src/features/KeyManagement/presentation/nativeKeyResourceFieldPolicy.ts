@@ -169,7 +169,8 @@ export function getNativeKeyResourceEditorPresentation(
       limits: (t) => t("keyManagement:native.editor.budgetsAndLimits"),
       basic: (t) => t("keyManagement:dialog.basicInfo"),
       spending: (t) => t("keyManagement:dialog.quotaSettings"),
-      lifecycle: (t) => t("keyManagement:dialog.expiration"),
+      lifecycle: (t, standaloneFieldLabel) =>
+        standaloneFieldLabel ?? t("keyManagement:dialog.lifecycle"),
       advanced: (t) => t("keyManagement:dialog.advancedSettings"),
     },
   }

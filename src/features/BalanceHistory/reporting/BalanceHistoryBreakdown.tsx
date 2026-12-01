@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 
 import { EChart } from "~/components/charts/EChart"
 import { SegmentedControl } from "~/components/SegmentedControl"
-import { Input, Label } from "~/components/ui"
+import { BoundedDateField } from "~/components/ui/BoundedDateField"
 import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryMetricMenu } from "~/features/BalanceHistory/reporting/BalanceHistoryMetricMenu"
 import { type useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
@@ -124,23 +124,14 @@ export function BalanceHistoryBreakdown({
         </div>
 
         {isBalanceMetric && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
-            <Label className="text-xs text-muted-foreground">
-              {t("breakdown.controls.reference")}
-            </Label>
-            <Input
-              type="date"
-              size="sm"
-              containerClassName="w-40"
-              value={breakdownBalanceDayKey || effectiveRange.endDayKey}
-              min={effectiveRange.startDayKey}
-              max={effectiveRange.endDayKey}
-              aria-label={t("breakdown.controls.reference")}
-              onChange={(event) =>
-                setBreakdownBalanceDayKey(event.target.value)
-              }
-            />
-          </div>
+          <BoundedDateField
+            className="w-72 max-w-full"
+            label={t("breakdown.controls.reference")}
+            value={breakdownBalanceDayKey || effectiveRange.endDayKey}
+            min={effectiveRange.startDayKey}
+            max={effectiveRange.endDayKey}
+            onChange={setBreakdownBalanceDayKey}
+          />
         )}
 
         {hasComparison && hasNegativeValues && (

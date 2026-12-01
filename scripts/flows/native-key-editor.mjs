@@ -30,6 +30,37 @@ export async function openNativeKeyEditor(
   return waitForNativeKeyEditor(page, { readyField, timeoutMs })
 }
 
+/** Select a local date and time through the native editor's English test UI. */
+export async function setNativeKeyEditorDateTime(page, trigger, value) {
+  const target = new Date(value)
+  await trigger.click()
+  const popup = page.locator(
+    `[id="${await trigger.getAttribute("aria-controls")}"]`,
+  )
+  const grid = popup.getByRole("grid")
+  await grid.waitFor({ state: "visible" })
+  const current = new Date(await grid.getAttribute("aria-label"))
+  const monthOffset =
+    (target.getFullYear() - current.getFullYear()) * 12 +
+    target.getMonth() -
+    current.getMonth()
+  const monthButton = popup.getByRole("button", {
+    name: monthOffset < 0 ? /previous month/i : /next month/i,
+  })
+  for (let step = 0; step < Math.abs(monthOffset); step += 1) {
+    await monthButton.click()
+  }
+  const dayLabel = await page.evaluate(
+    (localValue) => new Date(localValue).toLocaleDateString(),
+    value,
+  )
+  await grid.locator(`button[data-day="${dayLabel}"]`).click()
+  const time = popup.getByLabel("Time", { exact: true })
+  await time.fill(value.slice(11, 16))
+  await time.press("Escape")
+  await popup.waitFor({ state: "hidden", timeout: 10_000 })
+}
+
 /** Submit once; the caller owns provider readback and uncertain-write recovery. */
 export async function submitNativeKeyEditor(
   page,

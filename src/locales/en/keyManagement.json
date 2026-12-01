@@ -246,6 +246,7 @@
     "groupLabel": "Group",
     "ipLimits": "IP Limits",
     "ipPlaceholder": "Leave empty for no limit, separate multiple IPs with commas",
+    "lifecycle": "Lifecycle",
     "modelLimits": "Model Limits",
     "novitaConsoleRequired": "Creating keys requires console authorization. Edit this account to acquire a console credential for the same Novita account, or create the key in the Novita console.",
     "quotaPlaceholder": "Please enter quota amount (USD)",
@@ -553,7 +554,7 @@
       },
       "description": "Description (optional)",
       "emrank": {
-        "expiration": "Expiry",
+        "expiration": "Expiry option",
         "expirationOptions": {
           "custom": "Custom time",
           "day": "One day",
@@ -897,7 +898,6 @@
       "sections": {
         "advanced": "Advanced",
         "basic": "Basic",
-        "lifecycle": "Lifecycle",
         "spending": "Spending"
       },
       "summary": "API key settings",

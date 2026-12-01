@@ -1,6 +1,7 @@
 import { Fragment } from "react"
 
-import { Input, Label, Switch, Textarea } from "~/components/ui"
+import { Input, Switch, Textarea } from "~/components/ui"
+import { DateTimePicker } from "~/components/ui/DateTimePicker"
 import { NativeResourceChoiceField } from "~/features/ResourceEditor/components/NativeResourceChoiceField"
 import { ResourceFieldLabel } from "~/features/ResourceEditor/components/ResourceFieldLabel"
 import { ResourceManualOptionControl } from "~/features/ResourceEditor/components/ResourceOptionLoadFeedback"
@@ -33,7 +34,7 @@ function FieldMessage({ id, message }: { id: string; message: string }) {
     <p
       id={id}
       role="alert"
-      className="text-destructive-text mt-density-1 text-xs"
+      className="mt-density-1 text-xs text-destructive-text"
     >
       {message}
     </p>
@@ -65,8 +66,8 @@ export function NativeResourceField<TSection extends string>({
 
   const issueCode = issuesByFieldId.get(descriptor.fieldId)
   const errorMessage = issueCode
-    ? presentation.issueLabelResolvers?.[issueCode]?.(t) ??
-      RESOURCE_EDITOR_OPTION_STATE_LABEL_RESOLVERS.error(t)
+    ? (presentation.issueLabelResolvers?.[issueCode]?.(t) ??
+      RESOURCE_EDITOR_OPTION_STATE_LABEL_RESOLVERS.error(t))
     : undefined
   const id = fieldDomId(descriptor.fieldId)
   const helpId = presentation.resolveHelp ? `${id}-help` : undefined
@@ -82,7 +83,7 @@ export function NativeResourceField<TSection extends string>({
   const resolvedOptions =
     descriptor.type === RESOURCE_FIELD_TYPES.Select ||
     descriptor.type === RESOURCE_FIELD_TYPES.MultiSelect
-      ? optionState?.options ?? descriptor.options
+      ? (optionState?.options ?? descriptor.options)
       : undefined
   const isManualOptionLoader =
     isDynamicOptionField(descriptor) &&
@@ -123,7 +124,7 @@ export function NativeResourceField<TSection extends string>({
   }
   const help =
     presentation.resolveHelp && helpId ? (
-      <p id={helpId} className="text-muted-foreground mt-density-1 text-xs">
+      <p id={helpId} className="mt-density-1 text-xs text-muted-foreground">
         {fieldDisabled && presentation.resolveDisabledHelp
           ? presentation.resolveDisabledHelp(t)
           : presentation.resolveHelp(t)}
@@ -179,14 +180,14 @@ export function NativeResourceField<TSection extends string>({
     if (descriptor.readOnly && presentation.resolveReadOnlyValue) {
       return (
         <div key={descriptor.fieldId}>
-          <span className="text-foreground mb-2 block text-sm font-medium">
+          <span className="mb-density-1-5 block text-sm font-medium text-muted-foreground">
             {label}
           </span>
           <output
             id={id}
             aria-label={label}
             aria-describedby={describedBy}
-            className="text-foreground block text-sm"
+            className="block text-sm text-foreground"
           >
             {presentation.resolveReadOnlyValue(
               t,
@@ -203,24 +204,52 @@ export function NativeResourceField<TSection extends string>({
         <ResourceFieldLabel htmlFor={id} required={descriptor.required}>
           {label}
         </ResourceFieldLabel>
-        <Input
-          id={id}
-          type={
-            descriptor.type === RESOURCE_FIELD_TYPES.DateTime
-              ? "datetime-local"
-              : "text"
-          }
-          value={readResourceString(values, descriptor.fieldId)}
-          onChange={(event) =>
-            onValueChange(descriptor.fieldId, event.target.value)
-          }
-          disabled={fieldDisabled}
-          readOnly={descriptor.readOnly}
-          required={descriptor.required}
-          placeholder={presentation.resolvePlaceholder?.(t)}
-          aria-invalid={Boolean(errorMessage)}
-          aria-describedby={describedBy}
-        />
+        {descriptor.type === RESOURCE_FIELD_TYPES.DateTime ? (
+          <DateTimePicker
+            id={id}
+            label={label}
+            value={readResourceString(values, descriptor.fieldId)}
+            onChange={(value) => onValueChange(descriptor.fieldId, value)}
+            disabled={fieldDisabled}
+            readOnly={descriptor.readOnly}
+            placeholder={
+              presentation.resolvePlaceholder?.(t) ??
+              (descriptor.nullable
+                ? t("common:datePicker.noExpiration")
+                : t("common:datePicker.placeholder"))
+            }
+            invalid={Boolean(errorMessage)}
+            describedBy={describedBy}
+            presets={
+              presentation.dateTimePresets?.map((preset) => ({
+                label: preset.label(t),
+                value: preset.value,
+              })) ??
+              (descriptor.nullable && !descriptor.required
+                ? [
+                    {
+                      label: t("common:datePicker.noExpiration"),
+                      value: () => "",
+                    },
+                  ]
+                : undefined)
+            }
+          />
+        ) : (
+          <Input
+            id={id}
+            value={readResourceString(values, descriptor.fieldId)}
+            onChange={(event) =>
+              onValueChange(descriptor.fieldId, event.target.value)
+            }
+            disabled={fieldDisabled}
+            readOnly={descriptor.readOnly}
+            required={descriptor.required}
+            placeholder={presentation.resolvePlaceholder?.(t)}
+            aria-invalid={Boolean(errorMessage)}
+            aria-describedby={describedBy}
+          />
+        )}
         {help}
         {error}
       </div>
@@ -304,9 +333,11 @@ export function NativeResourceField<TSection extends string>({
   if (descriptor.type === RESOURCE_FIELD_TYPES.Boolean) {
     return (
       <div key={descriptor.fieldId}>
-        <div className="gap-y-density-4 flex items-start justify-between gap-x-4">
+        <div className="flex items-start justify-between gap-x-4 gap-y-density-4">
           <div className="min-w-0">
-            <Label htmlFor={id}>{label}</Label>
+            <ResourceFieldLabel htmlFor={id} className="mb-0">
+              {label}
+            </ResourceFieldLabel>
             {help}
           </div>
           <Switch
