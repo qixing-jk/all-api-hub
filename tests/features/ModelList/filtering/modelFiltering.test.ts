@@ -233,6 +233,51 @@ describe("model list filtering scopes", () => {
     ).toEqual(["request-offer", "unknown-offer"])
   })
 
+  it("applies billing filters to non-group legacy rows without published offers", () => {
+    const legacyRow = (name: string, quotaType: 0 | 1, billingKnown = true) => {
+      const row = item("a", name, "provider")
+      row.source.capabilities.supportsPricing = true
+      row.groupContext = {
+        accessState: MODEL_GROUP_ACCESS_STATES.KNOWN,
+        supportedGroups: [],
+        usableGroups: [],
+        priceableGroups: [],
+      }
+      row.model = {
+        ...row.model,
+        quota_type: quotaType,
+        pricingPlan: undefined,
+        publishedOffers: [],
+        price_metadata: {
+          source: "provider-catalog",
+          precision: "exact",
+          billing_mode_known: billingKnown,
+        },
+      }
+      return row
+    }
+    const view = pipeline([
+      legacyRow("legacy-token", 0),
+      legacyRow("legacy-request", 1),
+      legacyRow("legacy-unknown", 0, false),
+    ]).forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+
+    expect(
+      view
+        .getFilteredModels({
+          selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+        })
+        .map((row) => row.model.model_name),
+    ).toEqual(["legacy-token", "legacy-unknown"])
+    expect(
+      view
+        .getFilteredModels({
+          selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+        })
+        .map((row) => row.model.model_name),
+    ).toEqual(["legacy-request", "legacy-unknown"])
+  })
+
   it("hides denied account offers by default and restores them in visibility previews", () => {
     const denied = buildModelListItemFixture("a", { vip: 1 }, ["vip"])
     const allowed = buildModelListItemFixture("b", { a: 1 }, ["a"])

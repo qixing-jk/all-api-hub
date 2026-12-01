@@ -140,6 +140,33 @@ describe("rightCodeAccountKeyResources", () => {
     },
   )
 
+  it("does not infer channel compatibility when an unbound key has no known channel", async () => {
+    const session = await openSession()
+    mockFetchRightCodeKeys.mockResolvedValueOnce([
+      key({ bound_upstream_id: null, allowed_prefixes: null }),
+    ])
+
+    const facts = atIndex(
+      (await (await session.openCollection("account")).list()).items,
+      0,
+    )
+    const runtimeKey = buildAccountKeyResourceRuntimeKeyFromFacts(
+      buildDisplaySiteData({
+        id: "account-example",
+        siteType: SITE_TYPES.RIGHT_CODE,
+      }),
+      facts,
+    )
+
+    expect(runtimeKey.modelAccess.groups).toEqual([])
+    expect(
+      isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
+        id: "shared-model",
+        enableGroups: ["1"],
+      }),
+    ).toBe(false)
+  })
+
   it.each([
     ["sk-inventory-plaintext", "sk-inventory-plaintext"],
     ["sk-****masked", ""],
