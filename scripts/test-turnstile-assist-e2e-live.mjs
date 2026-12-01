@@ -6,6 +6,7 @@ import { expect } from "@playwright/test"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { withStoredValue } from "./cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
 import { startTurnstileTestServer } from "./fixtures/turnstile-server.mjs"
@@ -18,10 +19,10 @@ assert.ok(
 )
 applyIsolateFlag(process.argv.slice(2))
 const port = Number(process.env.AAH_TURNSTILE_PORT || 8787)
-const evidenceDir = path.resolve(
-  `.scratch/turnstile-channels/live-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "turnstile-channels",
+  "cdp-assist",
 )
-await fs.mkdir(evidenceDir, { recursive: true })
 const servers = []
 let dev
 let optionsPage

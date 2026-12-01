@@ -1,10 +1,13 @@
 import type { TFunction } from "i18next"
 import { Plus, X } from "lucide-react"
 import { useId } from "react"
-import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Button, Input } from "~/components/ui"
-import type { ManagedResourceFieldPresentation } from "~/features/ManagedSiteChannels/editor/managedResourceFieldPolicy"
+import {
+  MANAGED_RESOURCE_CHANNEL_FIELD_ROLES,
+  type ManagedResourceFieldPresentation,
+} from "~/features/ManagedSiteChannels/editor/managedResourceFieldPolicy"
 import { ResourceFieldLabel } from "~/features/ResourceEditor/components/ResourceFieldLabel"
 import { readResourceList } from "~/features/ResourceEditor/model/resourceEditorProjection"
 import type {
@@ -12,6 +15,7 @@ import type {
   ResourceFieldDescriptor,
   ResourceFieldValue,
 } from "~/services/apiAdapters/contracts/resourceNative"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 /** Renders reusable advanced channel controls without provider protocol knowledge. */
 export function ManagedResourceAdvancedProjectionField({
@@ -32,7 +36,6 @@ export function ManagedResourceAdvancedProjectionField({
   onValueChange: (id: string, value: ResourceFieldValue) => void
 }) {
   const id = useId()
-  const { i18n } = useTranslation()
   const label = presentation.resolveLabel(t)
   const fieldId = descriptor.fieldId
   const role = presentation.channelFieldRole
@@ -46,7 +49,7 @@ export function ManagedResourceAdvancedProjectionField({
     .filter(Boolean)
     .join(" ")
   const help = (
-    <p id={helpId} className="text-muted-foreground mt-density-1 text-xs">
+    <p id={helpId} className="mt-density-1 text-xs text-muted-foreground">
       {presentation.resolveHelp?.(t)}
     </p>
   )
@@ -54,31 +57,40 @@ export function ManagedResourceAdvancedProjectionField({
     <p
       id={errorId}
       role="alert"
-      className="text-destructive-text mt-density-1 text-xs"
+      className="mt-density-1 text-xs text-destructive-text"
     >
       {errorMessage}
     </p>
   ) : null
-  if (role === "timestamp" || role === "model-summary") {
+  if (
+    role === MANAGED_RESOURCE_CHANNEL_FIELD_ROLES.Timestamp ||
+    role === MANAGED_RESOURCE_CHANNEL_FIELD_ROLES.ModelSummary
+  ) {
     const timestamp = values[fieldId]
     const text =
-      role === "timestamp"
-        ? typeof timestamp === "number" &&
-          timestamp > 0 &&
-          Number.isFinite(new Date(timestamp * 1000).getTime())
-          ? new Date(timestamp * 1000).toLocaleString(i18n.language)
-          : t("managedSiteChannels:editor.advanced.neverChecked")
-        : list.length
-          ? list.join(", ")
-          : t("managedSiteChannels:editor.advanced.noModels")
+      role === MANAGED_RESOURCE_CHANNEL_FIELD_ROLES.Timestamp ? (
+        <DateTime
+          value={
+            typeof timestamp === "number"
+              ? new Date(timestamp * 1000)
+              : undefined
+          }
+          mode={TIME_DISPLAY_MODES.Relative}
+          fallback={t("managedSiteChannels:editor.advanced.neverChecked")}
+        />
+      ) : list.length ? (
+        list.join(", ")
+      ) : (
+        t("managedSiteChannels:editor.advanced.noModels")
+      )
     return (
-      <div className="text-muted-foreground text-xs">
+      <div className="text-xs text-muted-foreground">
         <span className="font-medium">{label}: </span>
         <span className="break-all">{text}</span>
       </div>
     )
   }
-  if (role !== "string-mapping") return null
+  if (role !== MANAGED_RESOURCE_CHANNEL_FIELD_ROLES.StringMapping) return null
   const change = (index: number, value: string) => {
     const next = [...list]
     next[index] = value
@@ -86,7 +98,7 @@ export function ManagedResourceAdvancedProjectionField({
   }
   return (
     <div>
-      <div className="mb-density-1-5 gap-y-density-1 flex flex-wrap items-center justify-between gap-x-3">
+      <div className="mb-density-1-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-density-1">
         <ResourceFieldLabel className="mb-0">{label}</ResourceFieldLabel>
         <Button
           type="button"
@@ -101,7 +113,7 @@ export function ManagedResourceAdvancedProjectionField({
         </Button>
       </div>
       {descriptor.readOnly ? (
-        <p role="alert" className="text-muted-foreground text-xs">
+        <p role="alert" className="text-xs text-muted-foreground">
           {t("managedSiteChannels:editor.advanced.invalidExisting")}
         </p>
       ) : null}
@@ -117,7 +129,7 @@ export function ManagedResourceAdvancedProjectionField({
             : [
                 <div
                   key={index}
-                  className="gap-y-density-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-density-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                 >
                   <div className="col-span-2 min-w-0 sm:col-span-1">
                     <ResourceFieldLabel

@@ -16,6 +16,7 @@ import { IMPORT_EXPORT_TEST_IDS } from "~/features/ImportExport/testIds"
 import { resolveProductAnalyticsActionContext } from "~/services/productAnalytics/actionConfig"
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES } from "~/services/productAnalytics/contracts"
 import { WebdavAutoSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
+import { WEBDAV_SYNC_STATUSES } from "~/types/webdav"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import {
@@ -468,7 +469,7 @@ export function setupWebdavSettingsTestHarness() {
             data: {
               isSyncing: false,
               lastSyncTime: 0,
-              lastSyncStatus: "idle",
+              lastSyncStatus: WEBDAV_SYNC_STATUSES.Idle,
               lastSyncError: null,
             },
           }

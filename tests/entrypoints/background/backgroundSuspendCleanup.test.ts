@@ -50,8 +50,7 @@ const originalBrowser = (globalThis as any).browser
 
 describe("background onSuspend temp-context cleanup", () => {
   let onInstalledListener:
-    | ((details: { reason: string }) => void | Promise<void>)
-    | undefined
+    ((details: { reason: string }) => void | Promise<void>) | undefined
   let onStartupListener: (() => void | Promise<void>) | undefined
   let onSuspendListener: (() => void | Promise<void>) | undefined
   let cleanupTempContextsOnSuspendMock: ReturnType<typeof vi.fn>
@@ -275,6 +274,39 @@ describe("background onSuspend temp-context cleanup", () => {
     // worker is handled in the same activation.
     expect(setupTempPageReclaimRetryListenerMock).toHaveBeenCalledTimes(1)
     expect(setupCheckInFeedbackTabHintsMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("can execute a native check-in task from background startup without runtime messaging", async () => {
+    const result = { success: true, reason: "clicked" }
+    const sendRuntimeMessage = vi.fn().mockResolvedValue(undefined)
+    vi.doMock("~/utils/browser/runtimeMessages", () => ({ sendRuntimeMessage }))
+    vi.doMock("~/entrypoints/background/protectionBypassCoordinator", () => ({
+      protectionBypassCoordinator: { execute: async () => result },
+    }))
+
+    try {
+      await import("~/entrypoints/background/index")
+      const { tempWindowTriggerCheckinPageAction } =
+        await import("~/utils/browser/tempWindowFetch")
+
+      await expect(
+        tempWindowTriggerCheckinPageAction({
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/console/personal",
+          siteType: "new-api",
+          expectedUserId: "42",
+          protectionBypassExecution: {
+            version: 2,
+            kind: "user_command",
+            command: "manual_checkin",
+            surface: "options",
+          },
+        }),
+      ).resolves.toEqual(result)
+      expect(sendRuntimeMessage).not.toHaveBeenCalled()
+    } finally {
+      vi.doUnmock("~/entrypoints/background/protectionBypassCoordinator")
+    }
   })
 
   it("starts a new temp-page browser session on browser startup", async () => {

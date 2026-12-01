@@ -8,7 +8,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui"
-import type { AccountDedupeKeepStrategy } from "~/services/accounts/identity/accountDedupe"
+import {
+  ACCOUNT_DEDUPE_KEEP_STRATEGIES,
+  type AccountDedupeKeepStrategy,
+} from "~/services/accounts/identity/accountDedupe"
 
 import { DedupeAccountsGroupsList } from "./DedupeAccountsGroupsList"
 import type {
@@ -16,19 +19,7 @@ import type {
   DedupeAccountsKeepChangeInput,
 } from "./types"
 
-const STRATEGIES: Array<{
-  value: AccountDedupeKeepStrategy
-}> = [
-  {
-    value: "keepPinned",
-  },
-  {
-    value: "keepEnabled",
-  },
-  {
-    value: "keepMostRecentlyUpdated",
-  },
-]
+const STRATEGIES = Object.values(ACCOUNT_DEDUPE_KEEP_STRATEGIES)
 
 /**
  * Resolve the localized label for a dedupe keep-strategy option.
@@ -38,12 +29,12 @@ function getDedupeStrategyLabel(
   strategy: AccountDedupeKeepStrategy,
 ) {
   switch (strategy) {
-    case "keepPinned":
-      return t("ui:dialog.dedupeAccounts.strategy.keepPinned")
-    case "keepEnabled":
-      return t("ui:dialog.dedupeAccounts.strategy.keepEnabled")
-    case "keepMostRecentlyUpdated":
-      return t("ui:dialog.dedupeAccounts.strategy.keepMostRecentlyUpdated")
+    case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned:
+      return t("account:dedupe.strategy.keepPinned")
+    case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepEnabled:
+      return t("account:dedupe.strategy.keepEnabled")
+    case ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepMostRecentlyUpdated:
+      return t("account:dedupe.strategy.keepMostRecentlyUpdated")
   }
 }
 
@@ -87,13 +78,13 @@ export function DedupeAccountsDialogBody({
     <div className="space-y-density-4">
       {groups.length > 0 && (
         <>
-          <h3 className="text-foreground text-sm font-semibold">
-            {t("ui:dialog.dedupeAccounts.exactTitle")}
+          <h3 className="text-sm font-semibold text-foreground">
+            {t("account:dedupe.exactTitle")}
           </h3>
-          <div className="gap-y-density-3 flex flex-col gap-x-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-density-1 min-w-0">
-              <div className="text-foreground text-sm font-medium">
-                {t("ui:dialog.dedupeAccounts.strategyLabel")}
+          <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 space-y-density-1">
+              <div className="text-sm font-medium text-foreground">
+                {t("account:dedupe.strategyLabel")}
               </div>
               <Select
                 value={strategy}
@@ -106,17 +97,17 @@ export function DedupeAccountsDialogBody({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {STRATEGIES.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {getDedupeStrategyLabel(t, item.value)}
+                  {STRATEGIES.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {getDedupeStrategyLabel(t, value)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
-              {t("ui:dialog.dedupeAccounts.summary", {
+            <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
+              {t("account:dedupe.summary", {
                 groups: groups.length,
                 deleteCount,
               })}
@@ -126,15 +117,15 @@ export function DedupeAccountsDialogBody({
       )}
 
       {groups.length > 0 && (
-        <div className="text-muted-foreground text-xs">
-          {t("ui:dialog.dedupeAccounts.manualPickHint")}
+        <div className="text-xs text-muted-foreground">
+          {t("account:dedupe.manualPickHint")}
         </div>
       )}
 
       {groups.length === 0 ? (
         !hasSuspectedGroups && (
-          <div className="dark:bg-secondary/30 dark:text-secondary-foreground border-border bg-surface-subtle text-muted-foreground py-density-4 rounded-lg border px-4 text-sm">
-            {t("ui:dialog.dedupeAccounts.empty")}
+          <div className="rounded-lg border border-border bg-surface-subtle px-4 py-density-4 text-sm text-muted-foreground dark:bg-secondary/30 dark:text-secondary-foreground">
+            {t("account:dedupe.empty")}
           </div>
         )
       ) : (
@@ -152,10 +143,10 @@ export function DedupeAccountsDialogBody({
       )}
 
       {unscannableCount > 0 && (
-        <div className="border-warning-border bg-warning-soft text-warning-soft-foreground py-density-4 rounded-lg border px-4 text-sm">
+        <div className="rounded-lg border border-warning-border bg-warning-soft px-4 py-density-4 text-sm text-warning-soft-foreground">
           <Trans
             t={t}
-            i18nKey="ui:dialog.dedupeAccounts.unscannableHint"
+            i18nKey="account:dedupe.unscannableHint"
             values={{ count: unscannableCount }}
           />
         </div>

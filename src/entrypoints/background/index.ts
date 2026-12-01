@@ -46,6 +46,7 @@ import {
   onStartup,
   onSuspend,
 } from "~/utils/browser/runtime"
+import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/tempWindowFetch"
 import { isTestMode } from "~/utils/core/environment"
 import { createLogger, setLogHistoryWriter } from "~/utils/core/logger"
 import { openOrFocusOptionsMenuItem } from "~/utils/navigation/optionsPage"
@@ -55,6 +56,7 @@ import {
   setupCookieInterceptorListeners,
 } from "./cookieInterceptor"
 import { applyDevActionBranding } from "./devActionBranding"
+import { protectionBypassCoordinator } from "./protectionBypassCoordinator"
 import { initializeServices } from "./servicesInit"
 import {
   reclaimOrphanedTempPages,
@@ -79,6 +81,7 @@ function shouldAutoOpenPermissionsOnboarding(): boolean {
 }
 
 export default defineBackground(() => {
+  registerBackgroundProtectionBypassExecutor(protectionBypassCoordinator)
   setLogHistoryWriter(appendLogHistory)
   logger.debug("Hello background", { id: getRuntimeId() })
 

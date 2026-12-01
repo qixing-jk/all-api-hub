@@ -77,7 +77,7 @@ vi.mock("~/utils/feedback/preferenceFeedback", () => ({
   ) =>
     failure.type === "stale"
       ? "settings:messages.preferencesChangedExternally"
-      : options?.fallback ?? "settings:messages.updateFailed",
+      : (options?.fallback ?? "settings:messages.updateFailed"),
   showUpdateToast: showUpdateToastMock,
 }))
 
@@ -249,7 +249,7 @@ describe("AxonHubSettings", () => {
 
     expect(
       screen.getByRole("textbox", {
-        name: "settings:axonHub.fields.baseUrlLabel",
+        name: "settings:managedSiteConnection.fields.baseUrl",
       }),
     ).toBeInTheDocument()
     expect(
@@ -271,7 +271,7 @@ describe("AxonHubSettings", () => {
     ).toBeInTheDocument()
 
     const baseUrlInput = screen.getByLabelText(
-      "settings:axonHub.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
     fireEvent.change(baseUrlInput, {
       target: { value: "  https://new-axonhub.example  " },
@@ -288,7 +288,7 @@ describe("AxonHubSettings", () => {
     })
     expect(mockedShowUpdateToast).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true }),
-      "settings:axonHub.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
 
     const emailInput = screen.getByLabelText(
@@ -348,7 +348,7 @@ describe("AxonHubSettings", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByLabelText("settings:axonHub.fields.baseUrlLabel"),
+        screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
       ).toHaveValue("https://updated.example")
       expect(
         screen.getByLabelText("settings:axonHub.fields.emailLabel"),
@@ -415,7 +415,7 @@ describe("AxonHubSettings", () => {
     render(<AxonHubSettings />)
 
     fireEvent.change(
-      screen.getByLabelText("settings:axonHub.fields.baseUrlLabel"),
+      screen.getByLabelText("settings:managedSiteConnection.fields.baseUrl"),
       {
         target: { value: "  https://validated.example  " },
       },

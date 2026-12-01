@@ -64,12 +64,16 @@ export function AccountAuthMethodField({
         )
       }
       className={
-        continuous && authType === AuthTypeEnum.Cookie
+        continuous &&
+        authType === AuthTypeEnum.Cookie &&
+        sitePolicy.allowCookieAuthSession
           ? "sm:max-w-sm"
           : undefined
       }
       description={
-        continuous && authType === AuthTypeEnum.Cookie
+        continuous &&
+        authType === AuthTypeEnum.Cookie &&
+        sitePolicy.allowCookieAuthSession
           ? undefined
           : isAuthTypeLocked
             ? t("siteInfo.authMethodSelectedForSite", {
@@ -77,7 +81,9 @@ export function AccountAuthMethodField({
               })
             : sitePolicy.usesBrowserCookieSession &&
                 authType === AuthTypeEnum.Cookie
-              ? t("siteInfo.browserCookieSession")
+              ? sitePolicy.allowCookieAuthSession
+                ? t("siteInfo.browserCookieSession")
+                : t("siteInfo.browserCookieSessionOnly")
               : continuous
                 ? undefined
                 : t("siteInfo.cookieWarning")
@@ -87,7 +93,10 @@ export function AccountAuthMethodField({
         value={authType}
         onChange={onAuthTypeChange}
         disabled={isDetected || isAuthTypeLocked}
-        allowCookie={sitePolicy.allowCookieAuthSession}
+        allowCookie={
+          sitePolicy.allowCookieAuthSession ||
+          sitePolicy.usesBrowserCookieSession === true
+        }
         triggerClassName="w-full"
         validation={validation}
       />

@@ -83,12 +83,17 @@ function isFiniteNumber(value: number | null | undefined): value is number {
 }
 
 /** Resolves the exchange rate for account-backed prices. */
-function getSourceExchangeRate(item: Pick<CalculatedModelItem, "source">) {
+function getSourceExchangeRate(
+  item: Pick<CalculatedModelItem, "source" | "model">,
+) {
   if (item.source.kind !== MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT) {
     return 1
   }
 
-  return resolveAccountExchangeRate(item.source.account)
+  return resolveAccountExchangeRate(
+    item.source.account,
+    item.model.price_metadata,
+  )
 }
 
 /** Builds a normalized price key used for comparisons and sorting. */
@@ -352,7 +357,12 @@ function resolveBestCalculatedItem(
       groupMultiplier,
       currency: showRealPrice ? "CNY" : "USD",
       ...(rawItem.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-        ? { cnyPerUsd: resolveKnownAccountExchangeRate(rawItem.source.account) }
+        ? {
+            cnyPerUsd: resolveKnownAccountExchangeRate(
+              rawItem.source.account,
+              model.price_metadata,
+            ),
+          }
         : {}),
     })
     quote.source = publishedPricing.source

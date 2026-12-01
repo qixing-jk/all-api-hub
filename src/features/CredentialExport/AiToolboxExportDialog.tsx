@@ -126,44 +126,44 @@ const getAppDefaultBaseUrl = (
 const getAiToolboxAppLabel = (t: TFunction, app: AiToolboxApp) => {
   switch (app) {
     case "claude":
-      return t("ui:dialog.aiToolbox.appOptions.claude")
+      return t("exportTools:aiToolbox.appOptions.claude")
     case "claudedesktop":
-      return t("ui:dialog.aiToolbox.appOptions.claudedesktop")
+      return t("exportTools:aiToolbox.appOptions.claudedesktop")
     case "codex":
-      return t("ui:dialog.aiToolbox.appOptions.codex")
+      return t("exportTools:aiToolbox.appOptions.codex")
     case "grok":
-      return t("ui:dialog.aiToolbox.appOptions.grok")
+      return t("exportTools:aiToolbox.appOptions.grok")
     case "kimi":
-      return t("ui:dialog.aiToolbox.appOptions.kimi")
+      return t("exportTools:aiToolbox.appOptions.kimi")
     case "gemini":
-      return t("ui:dialog.aiToolbox.appOptions.gemini")
+      return t("exportTools:aiToolbox.appOptions.gemini")
     case "opencode":
-      return t("ui:dialog.aiToolbox.appOptions.opencode")
+      return t("exportTools:aiToolbox.appOptions.opencode")
     case "openclaw":
-      return t("ui:dialog.aiToolbox.appOptions.openclaw")
+      return t("exportTools:aiToolbox.appOptions.openclaw")
     case "pi":
-      return t("ui:dialog.aiToolbox.appOptions.pi")
+      return t("exportTools:aiToolbox.appOptions.pi")
     case "omp":
-      return t("ui:dialog.aiToolbox.appOptions.omp")
+      return t("exportTools:aiToolbox.appOptions.omp")
     case "hermes":
-      return t("ui:dialog.aiToolbox.appOptions.hermes")
+      return t("exportTools:aiToolbox.appOptions.hermes")
     case "dsh":
-      return t("ui:dialog.aiToolbox.appOptions.dsh")
+      return t("exportTools:aiToolbox.appOptions.dsh")
   }
 }
 
 const getApiFormatLabel = (t: TFunction, option: ApiFormatOption) => {
   switch (option) {
     case AUTOMATIC_API_FORMAT:
-      return t("ui:dialog.aiToolbox.formatOptions.automatic")
+      return t("exportTools:aiToolbox.formatOptions.automatic")
     case AI_TOOLBOX_API_FORMATS.AnthropicMessages:
-      return t("ui:dialog.aiToolbox.formatOptions.anthropicMessages")
+      return t("exportTools:aiToolbox.formatOptions.anthropicMessages")
     case AI_TOOLBOX_API_FORMATS.OpenAIResponses:
-      return t("ui:dialog.aiToolbox.formatOptions.openAIResponses")
+      return t("exportTools:aiToolbox.formatOptions.openAIResponses")
     case AI_TOOLBOX_API_FORMATS.OpenAIChat:
-      return t("ui:dialog.aiToolbox.formatOptions.openAIChat")
+      return t("exportTools:aiToolbox.formatOptions.openAIChat")
     case AI_TOOLBOX_API_FORMATS.GeminiNative:
-      return t("ui:dialog.aiToolbox.formatOptions.geminiNative")
+      return t("exportTools:aiToolbox.formatOptions.geminiNative")
   }
 }
 
@@ -178,7 +178,7 @@ const getApiFormatLabel = (t: TFunction, option: ApiFormatOption) => {
  */
 export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
   const { isOpen, onClose, source, analyticsContext } = props
-  const { t } = useTranslation(["ui", "common"])
+  const { t } = useTranslation(["exportTools", "common"])
   const [app, setApp] = useState<AiToolboxApp>(DEFAULT_APP)
   const [apiFormat, setApiFormat] =
     useState<ApiFormatOption>(AUTOMATIC_API_FORMAT)
@@ -402,11 +402,11 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
       panelTestId={AI_TOOLBOX_EXPORT_TEST_IDS.dialog}
       header={
         <div>
-          <div className="text-foreground text-base font-semibold">
-            {t("ui:dialog.aiToolbox.title")}
+          <div className="text-base font-semibold text-foreground">
+            {t("exportTools:aiToolbox.title")}
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
-            {t("ui:dialog.aiToolbox.description")}
+          <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:aiToolbox.description")}
           </p>
         </div>
       }
@@ -426,7 +426,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
             disabled={isSubmitting}
             data-testid={AI_TOOLBOX_EXPORT_TEST_IDS.exportButton}
           >
-            {t("ui:dialog.aiToolbox.actions.export")}
+            {t("common:actions.export")}
           </Button>
         </ActionGroup>
       }
@@ -434,14 +434,14 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
       <form className="space-y-density-4" id={formId} onSubmit={handleSubmit}>
         <div>
           <Label htmlFor="ai-toolbox-app">
-            {t("ui:dialog.aiToolbox.fields.app")}
+            {t("exportTools:provider.fields.app")}
           </Label>
           <Select
             value={app ?? ""}
             onValueChange={(value) => setApp(value as AiToolboxApp)}
           >
             <SelectTrigger id="ai-toolbox-app" className="mt-density-1">
-              <SelectValue placeholder={t("ui:dialog.aiToolbox.fields.app")} />
+              <SelectValue placeholder={t("exportTools:provider.fields.app")} />
             </SelectTrigger>
             <SelectContent>
               {AI_TOOLBOX_APPS.map((value) => (
@@ -455,39 +455,39 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
 
         <div>
           <Label htmlFor="ai-toolbox-name">
-            {t("ui:dialog.aiToolbox.fields.name")}
+            {t("exportTools:provider.fields.name")}
           </Label>
           <Input
             id="ai-toolbox-name"
             value={providerName}
             className="mt-density-1"
-            placeholder={t("ui:dialog.aiToolbox.placeholders.name")}
+            placeholder={t("exportTools:aiToolbox.placeholders.name")}
             onChange={(event) => setProviderName(event.target.value)}
           />
         </div>
 
         <div>
           <Label htmlFor="ai-toolbox-homepage">
-            {t("ui:dialog.aiToolbox.fields.homepage")}
+            {t("exportTools:provider.fields.homepage")}
           </Label>
           <Input
             id="ai-toolbox-homepage"
             value={homepage}
             className="mt-density-1"
-            placeholder={t("ui:dialog.aiToolbox.placeholders.homepage")}
+            placeholder={t("exportTools:provider.placeholders.homepage")}
             onChange={(event) => setHomepage(event.target.value)}
           />
         </div>
 
         <div>
           <Label htmlFor="ai-toolbox-base-url">
-            {t("ui:dialog.aiToolbox.fields.baseUrl")}
+            {t("exportTools:aiToolbox.fields.baseUrl")}
           </Label>
           <Input
             id="ai-toolbox-base-url"
             value={baseUrl}
             className="mt-density-1"
-            placeholder={t("ui:dialog.aiToolbox.placeholders.baseUrl")}
+            placeholder={t("exportTools:aiToolbox.placeholders.baseUrl")}
             onChange={(event) => {
               setIsBaseUrlCustomized(true)
               setBaseUrl(event.target.value)
@@ -497,7 +497,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
 
         <div>
           <Label htmlFor="ai-toolbox-api-format">
-            {t("ui:dialog.aiToolbox.fields.apiFormat")}
+            {t("exportTools:aiToolbox.fields.apiFormat")}
           </Label>
           <Select
             value={apiFormat}
@@ -514,21 +514,21 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
               ))}
             </SelectContent>
           </Select>
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
-            {t("ui:dialog.aiToolbox.descriptions.apiFormat")}
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:aiToolbox.descriptions.apiFormat")}
           </p>
         </div>
 
         <div>
           <Label htmlFor="ai-toolbox-model">
-            {t("ui:dialog.aiToolbox.fields.model")}
+            {t("exportTools:aiToolbox.fields.model")}
           </Label>
           <SearchableSelect
             id="ai-toolbox-model"
             className="mt-density-1"
             value={model}
             onChange={setModel}
-            placeholder={t("ui:dialog.aiToolbox.placeholders.model")}
+            placeholder={t("exportTools:provider.placeholders.model")}
             loading={isLoadingModels}
             onRetryFetch={() => void loadModels(source.id)}
             fetchResult={
@@ -544,7 +544,7 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
             options={[
               {
                 value: "",
-                label: t("ui:dialog.aiToolbox.modelOptions.none"),
+                label: t("exportTools:provider.modelOptions.none"),
               },
               ...upstreamModelOptions,
             ]}
@@ -553,20 +553,20 @@ export function AiToolboxExportDialog(props: AiToolboxExportDialogProps) {
             data-testid={AI_TOOLBOX_EXPORT_TEST_IDS.modelPicker}
             searchInputTestId={AI_TOOLBOX_EXPORT_TEST_IDS.modelSearchInput}
           />
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
-            {t("ui:dialog.aiToolbox.descriptions.model")}
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:provider.descriptions.model")}
           </p>
         </div>
 
         <div>
           <Label htmlFor="ai-toolbox-notes">
-            {t("ui:dialog.aiToolbox.fields.notes")}
+            {t("exportTools:provider.fields.notes")}
           </Label>
           <Input
             id="ai-toolbox-notes"
             value={notes}
             className="mt-density-1"
-            placeholder={t("ui:dialog.aiToolbox.placeholders.notes")}
+            placeholder={t("exportTools:provider.placeholders.notes")}
             onChange={(event) => setNotes(event.target.value)}
           />
         </div>

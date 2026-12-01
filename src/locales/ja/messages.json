@@ -24,14 +24,6 @@
     "managementKeyRequired": "AI/ML API には管理キーが必要です。「Management keys」で作成し、ここに貼り付けてください。",
     "networkFallback": "AI/ML API に接続できませんでした。ネットワークを確認して再試行してください。"
   },
-  "aiToolbox": {
-    "attemptingRedirect": "AI Toolbox へリダイレクトを試行中",
-    "invalidApp": "未対応の AI Toolbox 対象アプリです",
-    "invalidBaseUrl": "API ベース URL が無効、または不足しています",
-    "invalidHomepage": "ホームページ URL が無効、または不足しています",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "AI Toolbox を開けません。インストールされているか確認してください"
-  },
   "autodetect": {
     "currentTabNeedsReload": "拡張機能がこのページの検出スクリプトに接続できません。ページを再読み込みして自動検出を再試行してください。改善しない場合は、このサイトへのアクセスが拡張機能に許可されているか確認してください。",
     "failed": "自動検出に失敗しました: {{error}}",
@@ -46,8 +38,7 @@
     "unexpectedData": "自動検出に失敗しました。サイトが予期しないデータを返しました。情報を手動入力するか、対象サイトにログインしていることを確認してください"
   },
   "axonhub": {
-    "configMissing": "先に設定で AxonHub のアドレス、管理者メール、パスワードを設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で AxonHub のアドレス、管理者メール、パスワードを設定してください"
   },
   "background": {
     "cannotCreateWindowOrTab": "ウィンドウを作成できないか、タブを取得できません",
@@ -58,29 +49,9 @@
     "windowCreationUnavailable": "この処理ではブラウザーが一時ウィンドウを開ける必要がありますが、ウィンドウ作成を利用できません。拡張機能によるウィンドウ作成を許可するか、対応しているブラウザーで再試行してください。",
     "windowNotFound": "ウィンドウまたはタブが見つかりません"
   },
-  "ccswitch": {
-    "attemptingRedirect": "CC Switch へリダイレクトを試行中",
-    "invalidApp": "未対応の CC Switch 対象アプリです",
-    "invalidEndpoint": "API エンドポイントが無効、または不足しています",
-    "invalidHomepage": "ホームページ URL が無効、または不足しています",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "CC Switch を開けません。インストールされているか確認してください"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Cherry Studio へリダイレクトを試行中",
-    "missingCredentials": "必要なアカウント情報またはキー情報が不足しています",
-    "unableToOpen": "開けません。Cherry Studio がインストールされているか確認してください"
-  },
   "claudecodehub": {
     "configMissing": "先に設定で Claude Code Hub のアドレスと管理者トークンを設定してください",
     "noChannelsToSync": "同期できるプロバイダーがありません"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "先に設定で Claude Code Router の Base URL を設定してください",
-    "importFailed": "Claude Code Router へのプロバイダーインポートに失敗しました",
-    "importSuccess": "プロバイダー {{name}} を Claude Code Router に正常にインポートしました",
-    "modelsMissing": "少なくとも 1 つのモデルを指定してください",
-    "updateSuccess": "Claude Code Router のプロバイダー {{name}} を正常に更新しました"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI がリクエストを拒否しました。管理キーの誤入力が多すぎないか、またはサーバー側でアクセス制限されていないか確認してください。",
@@ -100,11 +71,15 @@
     "sessionUnavailable": "ログインセッションを利用できません。同じアカウントに再ログインしてください。インポートした Cookie を使用している場合は、再インポートしてください。"
   },
   "donehub": {
-    "configMissing": "先に設定で Done Hub のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で Done Hub のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "errors": {
     "api": {
+      "browserBackgroundVerificationFailed": "サイトの認証をバックグラウンドで完了できませんでした。再試行しても失敗する場合は、このサイトの互換性の問題として報告してください。",
+      "browserLoginCleanupUnconfirmed": "新しいログインセッションの削除を確認できませんでした。再試行する前にサイトで有効なセッションを確認してください。",
+      "browserProofLoginRequired": "この認証情報はサイトのログインセッションに属しています。サイトで同じアカウントにログインして再試行してください。アカウントのログインを設定して独立したセッションを取得することもできます。",
+      "browserProofRejected": "サイトがリクエストの署名を拒否しました。再試行しても失敗する場合は、このサイトの互換性の問題をご報告ください。",
+      "browserProofSecondFactorRequired": "このアカウントは追加認証が必要ですが、このサイトの拡張機能ログインではまだ対応していません。",
       "invalidResponseFormat": "無効な応答形式です",
       "missingRecoveryPolicy": "拡張機能がこのリクエストを準備できませんでした。拡張機能を更新するか、問題を報告してください。",
       "nonJsonContent": "JSON ではなく {{contentType}} が返されました（HTTP {{status}}）",
@@ -125,38 +100,28 @@
       "bookmarkNameRequired": "ブックマーク名は空にできません",
       "bookmarkUrlRequired": "ブックマーク URL は空にできません",
       "incompleteAccountInfo": "アカウント情報をすべて入力してください",
-      "loginProviderInUse": "{{provider}} のログイン方法は、自動チェックインを有効にした AgentRouter アカウント「{{account}}」で使用されています。もう一方の方法に変更するか、そのアカウントの自動チェックインを無効にするか、この選択をクリアしてください。",
+      "loginProviderInUse": "このサイトまたは確認済みミラーで、アカウント「{{account}}」が {{provider}} を自動ログインに使用しています。別のログイン方法を選ぶか、そのアカウントの自動チェックインとログイン復旧を無効にするか、この選択を解除してください。",
       "updateAccountFailed": "アカウントの更新に失敗しました {{error}}",
       "urlRequired": "サイト URL は空にできません",
       "userIdNumeric": "ユーザー ID は数値である必要があります"
     }
   },
   "gptLoad": {
-    "configMissing": "先に設定で gpt-load のデプロイアドレスと管理キーを設定してください",
-    "noChannelsToSync": "同期するチャンネルがありません"
+    "configMissing": "先に設定で gpt-load のデプロイアドレスと管理キーを設定してください"
   },
   "grsai": {
     "openApiTokenRejected": "これは Grsai のユーザー情報ページに表示される Token です。プラットフォームのオープン API 用であり、コンソールは受け付けません。「自動検出」でログイン済みのコンソールセッションを読み取るか、コンソールのセッショントークンを貼り付けてください。",
     "sessionExpired": "保存された Grsai コンソールセッションの有効期限が切れています（セッションは約 30 日）。Grsai コンソールに再ログインしてから、「自動検出」でアカウントを追加し直してください。"
   },
-  "kelivo": {
-    "copied": "Kelivo モバイル版のインポートコードをコピーしました。モバイル版のプロバイダーインポートに貼り付けてください。",
-    "copyFailed": "Kelivo インポートコードをコピーできません。クリップボードの権限を確認して再試行してください。",
-    "customGoogleEndpointUnsupported": "Kelivo インポートコードではカスタム Google API アドレスを保持できません。",
-    "invalidBaseUrl": "Base URL には有効な HTTP または HTTPS アドレスを指定してください。",
-    "missingCredentials": "プロバイダー名と完全な API キーが必要です。",
-    "unsupportedApiType": "この API プロトコルは Kelivo にエクスポートできません。"
-  },
   "magpie": {
-    "configMissing": "設定で Magpie Web URL と Web 管理キーを設定してください。",
-    "noChannelsToSync": "同期するチャンネルがありません"
+    "configMissing": "設定で Magpie Web URL と Web 管理キーを設定してください。"
   },
   "managedSite": {
+    "noChannelsToSync": "同期するチャネルがありません",
     "unsupportedModelSync": "このバージョンでは {{siteName}} の管理サイトモデル同期はサポートされていません"
   },
   "newapi": {
-    "configMissing": "先に設定で New API のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で New API のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "novita": {
     "apiKeyRequired": "完全な Novita API Key を入力するか、同じアカウントでログインしてコンソール認証情報を取得してください。両方を同時に保存できます。",
@@ -169,12 +134,10 @@
   },
   "octopus": {
     "configMissing": "先に設定で Octopus のアドレス、ユーザー名、パスワードを設定してください",
-    "corsError": "これは CORS 設定が原因の可能性があります。Octopus 設定の CORS ホワイトリストを確認してください。",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "corsError": "これは CORS 設定が原因の可能性があります。Octopus 設定の CORS ホワイトリストを確認してください。"
   },
   "omniroute": {
-    "configMissing": "先に設定で OmniRoute のデプロイ先アドレスとアクセストークンを設定してください",
-    "noChannelsToSync": "同期できるチャネルがありません"
+    "configMissing": "先に設定で OmniRoute のデプロイ先アドレスとアクセストークンを設定してください"
   },
   "openrouter": {
     "bootstrap": {
@@ -214,12 +177,12 @@
   "sub2api": {
     "authPersistenceFailed": "更新された Sub2API のログイン情報をこのアカウントに安全に保存できませんでした。アカウントを更新または再インポートしてから、もう一度お試しください。",
     "configMissing": "先に基本設定で Sub2API のベース URL と管理者 API Key を設定してください。",
-    "loginRequired": "先に Sub2API ダッシュボードへログインして（拡張機能が localStorage から auth_token / auth_user を読めるようにして）、再試行してください。",
-    "refreshTokenInvalid": "Sub2API の Refresh Token が無効または更新済みです。ダッシュボードからセッションを再取り込み（推奨: シークレット / プライベートウィンドウ）するか、新しい refresh_token を貼り付けて再試行してください。"
+    "independentSessionRequired": "この独立した Sub2API セッションの署名鍵を利用できません。アカウント編集画面の「再ログイン」または「セッション取得」でセッションを再取得してください。",
+    "loginRequired": "Sub2API のウェブサイトにログインして再試行するか、アカウントログインを設定して独立したセッションを取得してください。",
+    "refreshTokenInvalid": "この Sub2API リフレッシュトークンではセッションを更新できません。「再ログイン」または「セッション取得」を使うか、サイトが許可している場合は新しいトークンを再インポートするか貼り付けてください。"
   },
   "toast": {
     "error": {
-      "copyFailed": "コピーに失敗しました",
       "duplicateCleanupFailed": "重複アカウントの削除に失敗しました: {{error}}",
       "externalCheckInNonePending": "本日まだ開いていない外部チェックイン先はありません。",
       "externalCheckInPartialFailed_one": "{{totalCount}} 件の外部チェックインのうち {{failedCount}} 件を開けませんでした。",
@@ -269,8 +232,7 @@
     "selectGroupTitle": "キーのグループを選択"
   },
   "veloera": {
-    "configMissing": "先に設定で Veloera のアドレス、管理者トークン、ユーザー ID を設定してください",
-    "noChannelsToSync": "同期するチャネルがありません"
+    "configMissing": "先に設定で Veloera のアドレス、管理者トークン、ユーザー ID を設定してください"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway には、ゲートウェイを所有するチームの Vercel アクセストークンが必要です。"

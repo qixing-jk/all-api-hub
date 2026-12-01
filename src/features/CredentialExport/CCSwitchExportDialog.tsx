@@ -112,48 +112,48 @@ const getConservativeCodexEndpoint = (baseUrl: string) =>
 const getCCSwitchAppLabel = (t: TFunction, app: CCSwitchApp) => {
   switch (app) {
     case CCSWITCH_APP_IDS.ClaudeCode:
-      return t("ui:dialog.ccswitch.appOptions.claude")
+      return t("exportTools:ccswitch.appOptions.claude")
     case CCSWITCH_APP_IDS.ClaudeDesktop:
-      return t("ui:dialog.ccswitch.appOptions.claudeDesktop")
+      return t("exportTools:ccswitch.appOptions.claudeDesktop")
     case CCSWITCH_APP_IDS.Antigravity:
-      return t("ui:dialog.ccswitch.appOptions.agy")
+      return t("exportTools:ccswitch.appOptions.agy")
     case CCSWITCH_APP_IDS.Pi:
-      return t("ui:dialog.ccswitch.appOptions.pi")
+      return t("exportTools:ccswitch.appOptions.pi")
     case CCSWITCH_APP_IDS.MiniMaxCode:
-      return t("ui:dialog.ccswitch.appOptions.mcode")
+      return t("exportTools:ccswitch.appOptions.mcode")
     case CCSWITCH_APP_IDS.KimiCode:
-      return t("ui:dialog.ccswitch.appOptions.kimi")
+      return t("exportTools:ccswitch.appOptions.kimi")
     case CCSWITCH_APP_IDS.DeepSeekHarness:
-      return t("ui:dialog.ccswitch.appOptions.dsh")
+      return t("exportTools:ccswitch.appOptions.dsh")
     case CCSWITCH_APP_IDS.OhMyPi:
-      return t("ui:dialog.ccswitch.appOptions.omp")
+      return t("exportTools:ccswitch.appOptions.omp")
     case CCSWITCH_APP_IDS.Codex:
-      return t("ui:dialog.ccswitch.appOptions.codex")
+      return t("exportTools:ccswitch.appOptions.codex")
     case CCSWITCH_APP_IDS.Gemini:
-      return t("ui:dialog.ccswitch.appOptions.gemini")
+      return t("exportTools:ccswitch.appOptions.gemini")
     case CCSWITCH_APP_IDS.GrokBuild:
-      return t("ui:dialog.ccswitch.appOptions.grokbuild")
+      return t("exportTools:ccswitch.appOptions.grokbuild")
     case CCSWITCH_APP_IDS.Hermes:
-      return t("ui:dialog.ccswitch.appOptions.hermes")
+      return t("exportTools:ccswitch.appOptions.hermes")
     case CCSWITCH_APP_IDS.OpenCode:
-      return t("ui:dialog.ccswitch.appOptions.opencode")
+      return t("exportTools:ccswitch.appOptions.opencode")
     case CCSWITCH_APP_IDS.OpenClaw:
-      return t("ui:dialog.ccswitch.appOptions.openclaw")
+      return t("exportTools:ccswitch.appOptions.openclaw")
   }
 }
 
 const getCCSwitchLimitationNotice = (t: TFunction, app: CCSwitchApp) => {
   if (ccSwitchRequiresModel(app))
-    return t("ui:dialog.ccswitch.notices.modelRequired")
+    return t("exportTools:ccswitch.notices.modelRequired")
   switch (app) {
     case CCSWITCH_APP_IDS.ClaudeDesktop:
-      return t("ui:dialog.ccswitch.notices.claudeDesktop")
+      return t("exportTools:ccswitch.notices.claudeDesktop")
     case CCSWITCH_APP_IDS.Hermes:
-      return t("ui:dialog.ccswitch.notices.hermes")
+      return t("exportTools:ccswitch.notices.hermes")
     case CCSWITCH_APP_IDS.OpenCode:
-      return t("ui:dialog.ccswitch.notices.opencode")
+      return t("exportTools:ccswitch.notices.opencode")
     case CCSWITCH_APP_IDS.OpenClaw:
-      return t("ui:dialog.ccswitch.notices.openclaw")
+      return t("exportTools:ccswitch.notices.openclaw")
     default:
       return null
   }
@@ -169,7 +169,7 @@ const getCCSwitchLimitationNotice = (t: TFunction, app: CCSwitchApp) => {
  */
 export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   const { isOpen, onClose, source, analyticsContext } = props
-  const { t } = useTranslation(["ui", "common"])
+  const { t } = useTranslation(["exportTools", "common"])
   const [app, setApp] = useState<CCSwitchApp>(DEFAULT_APP)
   const [model, setModel] = useState("")
   const [notes, setNotes] = useState("")
@@ -207,8 +207,8 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
     const discoveryEndpoint = isEndpointCustomized ? endpoint : source.baseUrl
     const normalizedEndpoint = normalizeHttpUrl(discoveryEndpoint)
     return normalizedEndpoint
-      ? toProtocolRoot("openai-compatible", normalizedEndpoint) ??
-          normalizedEndpoint
+      ? (toProtocolRoot("openai-compatible", normalizedEndpoint) ??
+          normalizedEndpoint)
       : ""
   }, [endpoint, isEndpointCustomized, source.baseUrl])
 
@@ -364,14 +364,14 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
       onClose={onClose}
       panelTestId={CC_SWITCH_EXPORT_TEST_IDS.dialog}
       header={
-        <div className="gap-y-density-2 flex items-center gap-x-2">
+        <div className="flex items-center gap-x-2 gap-y-density-2">
           <CCSwitchIcon size="lg" />
           <div>
-            <div className="text-foreground text-base font-semibold">
-              {t("ui:dialog.ccswitch.title")}
+            <div className="text-base font-semibold text-foreground">
+              {t("exportTools:ccswitch.title")}
             </div>
-            <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
-              {t("ui:dialog.ccswitch.description")}
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
+              {t("exportTools:ccswitch.description")}
             </p>
           </div>
         </div>
@@ -392,7 +392,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             disabled={ccSwitchRequiresModel(app) && !model.trim()}
             data-testid={CC_SWITCH_EXPORT_TEST_IDS.exportButton}
           >
-            {t("ui:dialog.ccswitch.actions.export")}
+            {t("common:actions.export")}
           </Button>
         </ActionGroup>
       }
@@ -400,7 +400,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
       <form className="space-y-density-4" id={formId} onSubmit={handleSubmit}>
         <div>
           <Label htmlFor="ccswitch-app">
-            {t("ui:dialog.ccswitch.fields.app")}
+            {t("exportTools:provider.fields.app")}
           </Label>
           <Select
             value={app}
@@ -413,7 +413,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
                 limitationNotice ? APP_LIMITATION_NOTICE_ID : undefined
               }
             >
-              <SelectValue placeholder={t("ui:dialog.ccswitch.fields.app")} />
+              <SelectValue placeholder={t("exportTools:provider.fields.app")} />
             </SelectTrigger>
             <SelectContent>
               {CCSWITCH_APPS.map((value) => (
@@ -431,7 +431,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="border-warning-border bg-warning-soft text-warning-soft-foreground py-density-2 rounded-lg border px-3 text-sm"
+            className="rounded-lg border border-warning-border bg-warning-soft px-3 py-density-2 text-sm text-warning-soft-foreground"
           >
             {limitationNotice}
           </div>
@@ -439,39 +439,39 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
 
         <div>
           <Label htmlFor="ccswitch-name">
-            {t("ui:dialog.ccswitch.fields.name")}
+            {t("exportTools:provider.fields.name")}
           </Label>
           <Input
             id="ccswitch-name"
             value={providerName}
             className="mt-density-1"
-            placeholder={t("ui:dialog.ccswitch.placeholders.name")}
+            placeholder={t("exportTools:ccswitch.placeholders.name")}
             onChange={(event) => setProviderName(event.target.value)}
           />
         </div>
 
         <div>
           <Label htmlFor="ccswitch-homepage">
-            {t("ui:dialog.ccswitch.fields.homepage")}
+            {t("exportTools:provider.fields.homepage")}
           </Label>
           <Input
             id="ccswitch-homepage"
             value={homepage}
             className="mt-density-1"
-            placeholder={t("ui:dialog.ccswitch.placeholders.homepage")}
+            placeholder={t("exportTools:provider.placeholders.homepage")}
             onChange={(event) => setHomepage(event.target.value)}
           />
         </div>
 
         <div>
           <Label htmlFor="ccswitch-endpoint">
-            {t("ui:dialog.ccswitch.fields.endpoint")}
+            {t("exportTools:ccswitch.fields.endpoint")}
           </Label>
           <Input
             id="ccswitch-endpoint"
             value={endpoint}
             className="mt-density-1"
-            placeholder={t("ui:dialog.ccswitch.placeholders.endpoint")}
+            placeholder={t("exportTools:ccswitch.placeholders.endpoint")}
             onChange={(event) => {
               setIsEndpointCustomized(true)
               setEndpoint(event.target.value)
@@ -481,14 +481,14 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
 
         <div>
           <Label htmlFor="ccswitch-model">
-            {t("ui:dialog.ccswitch.fields.model")}
+            {t("exportTools:ccswitch.fields.model")}
           </Label>
           <SearchableSelect
             id="ccswitch-model"
             className="mt-density-1"
             value={model}
             onChange={setModel}
-            placeholder={t("ui:dialog.ccswitch.placeholders.model")}
+            placeholder={t("exportTools:provider.placeholders.model")}
             loading={isLoadingModels}
             fetchResult={modelFetchResult}
             onRetryFetch={() => {
@@ -498,7 +498,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             options={[
               {
                 value: "",
-                label: t("ui:dialog.ccswitch.modelOptions.none"),
+                label: t("exportTools:provider.modelOptions.none"),
               },
               ...upstreamModelOptions,
             ]}
@@ -506,20 +506,20 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
             data-testid={CC_SWITCH_EXPORT_TEST_IDS.modelPicker}
             searchInputTestId={CC_SWITCH_EXPORT_TEST_IDS.modelSearchInput}
           />
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-xs">
-            {t("ui:dialog.ccswitch.descriptions.model")}
+          <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:provider.descriptions.model")}
           </p>
         </div>
 
         <div>
           <Label htmlFor="ccswitch-notes">
-            {t("ui:dialog.ccswitch.fields.notes")}
+            {t("exportTools:provider.fields.notes")}
           </Label>
           <Input
             id="ccswitch-notes"
             value={notes}
             className="mt-density-1"
-            placeholder={t("ui:dialog.ccswitch.placeholders.notes")}
+            placeholder={t("exportTools:provider.placeholders.notes")}
             onChange={(event) => setNotes(event.target.value)}
           />
         </div>

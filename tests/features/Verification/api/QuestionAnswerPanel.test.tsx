@@ -12,6 +12,7 @@ import {
 } from "~/features/Verification/api/useQuestionAnswerTest"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import en from "~/locales/en/aiApiVerification.json"
+import enCommon from "~/locales/en/common.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { VERIFICATION_GENERATION_PART_TYPES } from "~/services/verification/aiApiVerification/generationProgress"
 import { runQuestionAnswerTest } from "~/services/verification/modelQuality/questionAnswer"
@@ -21,6 +22,7 @@ import { testI18n } from "~~/tests/test-utils/i18n"
 import { render } from "~~/tests/test-utils/render"
 
 testI18n.addResourceBundle("en", "aiApiVerification", en)
+testI18n.addResourceBundle("en", "common", enCommon)
 
 function Workspace({
   inWorkspace = false,

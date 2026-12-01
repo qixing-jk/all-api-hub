@@ -19,6 +19,7 @@ export interface RawProductAnnouncementFeed {
   schemaVersion?: unknown
   defaultLocale?: unknown
   announcements?: unknown
+  targetedAnnouncements?: unknown
   _examples?: {
     devAnnouncements?: unknown
   }
@@ -29,19 +30,16 @@ interface ProductAnnouncementCtaBase {
   url: string
 }
 
-export interface ProductAnnouncementExternalCta
-  extends ProductAnnouncementCtaBase {
+export interface ProductAnnouncementExternalCta extends ProductAnnouncementCtaBase {
   kind: typeof PRODUCT_ANNOUNCEMENT_CTA_KINDS.External
 }
 
-export interface ProductAnnouncementExtensionCta
-  extends ProductAnnouncementCtaBase {
+export interface ProductAnnouncementExtensionCta extends ProductAnnouncementCtaBase {
   kind: typeof PRODUCT_ANNOUNCEMENT_CTA_KINDS.Extension
 }
 
 export type ProductAnnouncementCta =
-  | ProductAnnouncementExternalCta
-  | ProductAnnouncementExtensionCta
+  ProductAnnouncementExternalCta | ProductAnnouncementExtensionCta
 
 export interface ProductAnnouncement {
   id: string
@@ -63,5 +61,12 @@ export interface ProductAnnouncementState {
   cachedFeed?: RawProductAnnouncementFeed
   dismissed: Record<string, number>
   seenAt: Record<string, number>
+  /** Highest read revision; absent entries retain legacy read state until a feed supplies their version. */
+  seenRevision?: Record<string, number>
   lastShownAt: Record<string, number>
 }
+
+export type ProductAnnouncementReference = Pick<
+  ProductAnnouncement,
+  "id" | "revision"
+>

@@ -127,7 +127,7 @@ export function RuntimeKeyActionControls({
   account,
   onOpenDeeplinkExport,
 }: RuntimeKeyActionControlsProps) {
-  const { t } = useTranslation(["ui", "keyManagement", "settings"])
+  const { t } = useTranslation(["keyManagement", "settings", "exportTools"])
   const { managedSiteType, claudeCodeRouterBaseUrl, claudeCodeRouterApiKey } =
     useUserPreferencesContext()
   const { markGatewayGuidanceOnboardingCompleted } = useFeatureGuidanceContext()
@@ -314,7 +314,7 @@ export function RuntimeKeyActionControls({
     if (!claudeCodeRouterBaseUrl) {
       showResultToast({
         success: false,
-        message: t("messages:claudeCodeRouter.configMissing"),
+        message: t("exportTools:claudeCodeRouter.messages.configMissing"),
       })
       return
     }
@@ -394,8 +394,8 @@ export function RuntimeKeyActionControls({
           <IconButton
             aria-label={
               copiedRuntimeKeyId === runtimeKey.id
-                ? t("dialog.copyKey.copied")
-                : t("dialog.copyKey.copy")
+                ? t("keyManagement:copyKeyDialog.copied")
+                : t("keyManagement:copyKeyDialog.copy")
             }
             variant="ghost"
             size="sm"

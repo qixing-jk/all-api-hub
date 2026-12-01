@@ -88,6 +88,22 @@ const createAmbiguousState = (): CheckInAccountState => ({
 })
 
 describe("check-in presentation", () => {
+  it("shows the account eligibility explanation instead of claiming the site disabled check-in", () => {
+    expect(
+      getCheckInRedetectionFeedbackPresentation(t, {
+        kind: "completed",
+        decisionOutcome: "resolved",
+        selectedMethodDisabled: true,
+        selectedMethodUnavailableMessage:
+          "签到未解锁：需邀请 5 人或兑换满 5 元",
+        saveRequired: false,
+        unknownReasons: [],
+      }),
+    ).toMatchObject({
+      tone: "warning",
+      title: "签到未解锁：需邀请 5 人或兑换满 5 元",
+    })
+  })
   it("reads method names from the shared check-in namespace independently of the form", async () => {
     const instance = createInstance()
     await instance.init({
@@ -285,7 +301,7 @@ describe("check-in presentation", () => {
     ).toMatchObject({
       selectedMethodId: methodId,
       triggerLabel: "methods.generic.name",
-      attentionMessage: "form.checkInSelectionStale",
+      attentionMessage: "form.checkIn.selection.stale",
       redetectionHint: null,
     })
   })
@@ -324,10 +340,10 @@ describe("check-in presentation", () => {
 
       expect(updated.selection).toEqual(config.selection)
       expect(presentation.triggerLabel).toContain(
-        "form.checkInMethodNeedsConfirmation:methods.generic.name",
+        "form.checkIn.method.needsConfirmation:methods.generic.name",
       )
       expect(presentation.attentionMessage).toBe(
-        "form.checkInSelectionUnconfirmed",
+        "form.checkIn.selection.unconfirmed",
       )
       expect(presentation.redetectionHint).toBeNull()
     },
@@ -375,8 +391,8 @@ describe("check-in presentation", () => {
       selectedMethodId: undefined,
       description: null,
       triggerLabel:
-        "form.automaticCheckInSelectionWithDetail:form.checkInMethodNeedsChoice",
-      attentionMessage: "form.checkInSelectionAutomaticNeedsChoice",
+        "form.checkIn.selection.automaticLabelWithDetail:form.checkIn.method.needsChoice",
+      attentionMessage: "form.checkIn.selection.automaticNeedsChoice",
     })
   })
 
@@ -466,7 +482,7 @@ describe("check-in presentation", () => {
       }),
     ).toEqual({
       tone: "destructive",
-      title: "messages.operationFailed:messages.checkInRedetectUnknown",
+      title: "common:feedback.operationFailed:messages.checkInRedetectUnknown",
     })
   })
 })

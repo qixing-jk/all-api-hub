@@ -120,23 +120,23 @@ describe("CCSwitchExportDialog", () => {
     )
     const user = userEvent.setup()
     await user.click(
-      await screen.findByLabelText("ui:dialog.ccswitch.fields.app"),
+      await screen.findByLabelText("exportTools:provider.fields.app"),
     )
     await user.click(
       await screen.findByRole("option", {
-        name: `ui:dialog.ccswitch.appOptions.${app}`,
+        name: `exportTools:ccswitch.appOptions.${app}`,
       }),
     )
     const button = screen.getByRole("button", {
-      name: "ui:dialog.ccswitch.actions.export",
+      name: "common:actions.export",
     })
     expect(button).toBeDisabled()
     await waitFor(() =>
       expect(
-        screen.getByLabelText("ui:dialog.ccswitch.fields.model"),
+        screen.getByLabelText("exportTools:ccswitch.fields.model"),
       ).not.toBeDisabled(),
     )
-    await user.click(screen.getByLabelText("ui:dialog.ccswitch.fields.model"))
+    await user.click(screen.getByLabelText("exportTools:ccswitch.fields.model"))
     await user.click(await screen.findByRole("option", { name: "test-model" }))
     expect(button).toBeEnabled()
     await user.click(button)
@@ -172,17 +172,17 @@ describe("CCSwitchExportDialog", () => {
       />,
     )
     const model = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.model",
+      "exportTools:ccswitch.fields.model",
     )
     await waitFor(() => expect(model).toHaveAttribute("aria-busy", "true"))
-    await user.click(screen.getByLabelText("ui:dialog.ccswitch.fields.app"))
+    await user.click(screen.getByLabelText("exportTools:provider.fields.app"))
     await user.click(
       await screen.findByRole("option", {
-        name: `ui:dialog.ccswitch.appOptions.${app}`,
+        name: `exportTools:ccswitch.appOptions.${app}`,
       }),
     )
     const button = screen.getByRole("button", {
-      name: "ui:dialog.ccswitch.actions.export",
+      name: "common:actions.export",
     })
     expect(button).toBeDisabled()
     expect(model).toBeEnabled()
@@ -222,7 +222,7 @@ describe("CCSwitchExportDialog", () => {
     )
     await screen.findByLabelText("ui:searchableSelect.fetchSuccess")
     fireEvent.change(
-      screen.getByLabelText("ui:dialog.ccswitch.fields.endpoint"),
+      screen.getByLabelText("exportTools:ccswitch.fields.endpoint"),
       { target: { value: "https://new.test/v1" } },
     )
     expect(
@@ -239,7 +239,7 @@ describe("CCSwitchExportDialog", () => {
       await screen.findByLabelText("ui:searchableSelect.fetchSuccess"),
     ).toBeVisible()
     await userEvent.click(
-      screen.getByLabelText("ui:dialog.ccswitch.fields.model"),
+      screen.getByLabelText("exportTools:ccswitch.fields.model"),
     )
     expect(await screen.findByRole("option", { name: "updated" })).toBeVisible()
     expect(screen.queryByRole("option", { name: "known" })).toBeNull()
@@ -259,7 +259,7 @@ describe("CCSwitchExportDialog", () => {
       />,
     )
     const model = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.model",
+      "exportTools:ccswitch.fields.model",
     )
     await waitFor(() => expect(model).toHaveAttribute("aria-busy", "true"))
     expect(model).not.toHaveTextContent("common:status.loading")
@@ -325,10 +325,10 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
     const nameInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.name",
+      "exportTools:provider.fields.name",
     )
 
     expect(
@@ -352,7 +352,7 @@ describe("CCSwitchExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.ccswitch.fields.name"),
+      await screen.findByLabelText("exportTools:provider.fields.name"),
     ).toHaveValue("Example - Test Token")
   })
 
@@ -370,7 +370,7 @@ describe("CCSwitchExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.ccswitch.fields.name"),
+      await screen.findByLabelText("exportTools:provider.fields.name"),
     ).toHaveValue("Example - Key A")
   })
 
@@ -399,7 +399,7 @@ describe("CCSwitchExportDialog", () => {
     })
 
     const modelCombo = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.model",
+      "exportTools:ccswitch.fields.model",
     )
     await user.click(modelCombo)
     expect(await screen.findByText("gpt-4")).toBeInTheDocument()
@@ -452,15 +452,15 @@ describe("CCSwitchExportDialog", () => {
         />,
       )
       await user.click(
-        await screen.findByLabelText("ui:dialog.ccswitch.fields.app"),
+        await screen.findByLabelText("exportTools:provider.fields.app"),
       )
       await user.click(
         await screen.findByRole("option", {
-          name: "ui:dialog.ccswitch.appOptions.codex",
+          name: "exportTools:ccswitch.appOptions.codex",
         }),
       )
       expect(
-        screen.getByLabelText("ui:dialog.ccswitch.fields.endpoint"),
+        screen.getByLabelText("exportTools:ccswitch.fields.endpoint"),
       ).toHaveValue(baseUrl)
       expect(mockDiscoverOpenAICompatibleModels).not.toHaveBeenCalled()
     },
@@ -488,7 +488,7 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const endpointInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
     expect(endpointInput).toHaveValue("https://ark.example.invalid/api/v3")
 
@@ -500,12 +500,12 @@ describe("CCSwitchExportDialog", () => {
     })
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.codex",
+        name: "exportTools:ccswitch.appOptions.codex",
       }),
     )
 
@@ -536,13 +536,13 @@ describe("CCSwitchExportDialog", () => {
     })
 
     const endpointInput = screen.getByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
-    const appSelect = screen.getByLabelText("ui:dialog.ccswitch.fields.app")
+    const appSelect = screen.getByLabelText("exportTools:provider.fields.app")
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.codex",
+        name: "exportTools:ccswitch.appOptions.codex",
       }),
     )
 
@@ -598,13 +598,13 @@ describe("CCSwitchExportDialog", () => {
       })
 
       const endpointInput = screen.getByLabelText(
-        "ui:dialog.ccswitch.fields.endpoint",
+        "exportTools:ccswitch.fields.endpoint",
       )
-      const appSelect = screen.getByLabelText("ui:dialog.ccswitch.fields.app")
+      const appSelect = screen.getByLabelText("exportTools:provider.fields.app")
       await user.click(appSelect)
       await user.click(
         await screen.findByRole("option", {
-          name: "ui:dialog.ccswitch.appOptions.codex",
+          name: "exportTools:ccswitch.appOptions.codex",
         }),
       )
 
@@ -634,17 +634,17 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const endpointInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
     expect(endpointInput).toHaveValue("https://x.test")
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.gemini",
+        name: "exportTools:ccswitch.appOptions.gemini",
       }),
     )
 
@@ -673,7 +673,7 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const endpointInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
     await waitFor(() => {
       expect(endpointInput).toHaveValue("https://api.moonshot.ai/anthropic")
@@ -684,10 +684,10 @@ describe("CCSwitchExportDialog", () => {
   // (`https://api.example.com/v1`) because their clients append only an
   // operation path, so the export must add the segment the account root lacks.
   it.each([
-    "ui:dialog.ccswitch.appOptions.opencode",
-    "ui:dialog.ccswitch.appOptions.openclaw",
-    "ui:dialog.ccswitch.appOptions.hermes",
-    "ui:dialog.ccswitch.appOptions.grokbuild",
+    "exportTools:ccswitch.appOptions.opencode",
+    "exportTools:ccswitch.appOptions.openclaw",
+    "exportTools:ccswitch.appOptions.hermes",
+    "exportTools:ccswitch.appOptions.grokbuild",
   ])("fills the versioned base URL for %s", async (appLabel) => {
     const user = userEvent.setup()
     mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
@@ -704,10 +704,10 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const endpointInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
 
     await user.click(appSelect)
@@ -724,20 +724,20 @@ describe("CCSwitchExportDialog", () => {
 
   it.each([
     {
-      appLabel: "ui:dialog.ccswitch.appOptions.opencode",
-      notice: "ui:dialog.ccswitch.notices.opencode",
+      appLabel: "exportTools:ccswitch.appOptions.opencode",
+      notice: "exportTools:ccswitch.notices.opencode",
     },
     {
-      appLabel: "ui:dialog.ccswitch.appOptions.openclaw",
-      notice: "ui:dialog.ccswitch.notices.openclaw",
+      appLabel: "exportTools:ccswitch.appOptions.openclaw",
+      notice: "exportTools:ccswitch.notices.openclaw",
     },
     {
-      appLabel: "ui:dialog.ccswitch.appOptions.hermes",
-      notice: "ui:dialog.ccswitch.notices.hermes",
+      appLabel: "exportTools:ccswitch.appOptions.hermes",
+      notice: "exportTools:ccswitch.notices.hermes",
     },
     {
-      appLabel: "ui:dialog.ccswitch.appOptions.claudeDesktop",
-      notice: "ui:dialog.ccswitch.notices.claudeDesktop",
+      appLabel: "exportTools:ccswitch.appOptions.claudeDesktop",
+      notice: "exportTools:ccswitch.notices.claudeDesktop",
     },
   ])(
     "shows the protocol limitation notice for $appLabel",
@@ -761,7 +761,7 @@ describe("CCSwitchExportDialog", () => {
       expect(screen.queryByText(notice)).toBeNull()
 
       const appSelect = await screen.findByLabelText(
-        "ui:dialog.ccswitch.fields.app",
+        "exportTools:provider.fields.app",
       )
       await user.click(appSelect)
       await user.click(
@@ -784,19 +784,19 @@ describe("CCSwitchExportDialog", () => {
   it.each([
     {
       app: CCSWITCH_APP_IDS.Antigravity,
-      appLabel: "ui:dialog.ccswitch.appOptions.agy",
+      appLabel: "exportTools:ccswitch.appOptions.agy",
     },
     {
       app: CCSWITCH_APP_IDS.ClaudeDesktop,
-      appLabel: "ui:dialog.ccswitch.appOptions.claudeDesktop",
+      appLabel: "exportTools:ccswitch.appOptions.claudeDesktop",
     },
     {
       app: CCSWITCH_APP_IDS.GrokBuild,
-      appLabel: "ui:dialog.ccswitch.appOptions.grokbuild",
+      appLabel: "exportTools:ccswitch.appOptions.grokbuild",
     },
     {
       app: CCSWITCH_APP_IDS.Hermes,
-      appLabel: "ui:dialog.ccswitch.appOptions.hermes",
+      appLabel: "exportTools:ccswitch.appOptions.hermes",
     },
   ] as const)(
     "submits the selected $app CC Switch app",
@@ -821,13 +821,13 @@ describe("CCSwitchExportDialog", () => {
       )
 
       const appSelect = await screen.findByLabelText(
-        "ui:dialog.ccswitch.fields.app",
+        "exportTools:provider.fields.app",
       )
       await user.click(appSelect)
       await user.click(await screen.findByRole("option", { name: appLabel }))
       await user.click(
         screen.getByRole("button", {
-          name: "ui:dialog.ccswitch.actions.export",
+          name: "common:actions.export",
         }),
       )
 
@@ -863,17 +863,21 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.codex",
+        name: "exportTools:ccswitch.appOptions.codex",
       }),
     )
 
-    expect(screen.queryByText("ui:dialog.ccswitch.notices.opencode")).toBeNull()
-    expect(screen.queryByText("ui:dialog.ccswitch.notices.openclaw")).toBeNull()
+    expect(
+      screen.queryByText("exportTools:ccswitch.notices.opencode"),
+    ).toBeNull()
+    expect(
+      screen.queryByText("exportTools:ccswitch.notices.openclaw"),
+    ).toBeNull()
     expect(appSelect).not.toHaveAttribute("aria-describedby")
   })
 
@@ -893,16 +897,16 @@ describe("CCSwitchExportDialog", () => {
     )
 
     const endpointInput = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.endpoint",
+      "exportTools:ccswitch.fields.endpoint",
     )
     const appSelect = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.app",
+      "exportTools:provider.fields.app",
     )
 
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.codex",
+        name: "exportTools:ccswitch.appOptions.codex",
       }),
     )
 
@@ -917,7 +921,7 @@ describe("CCSwitchExportDialog", () => {
     await user.click(appSelect)
     await user.click(
       await screen.findByRole("option", {
-        name: "ui:dialog.ccswitch.appOptions.opencode",
+        name: "exportTools:ccswitch.appOptions.opencode",
       }),
     )
 
@@ -948,10 +952,12 @@ describe("CCSwitchExportDialog", () => {
     })
 
     const modelCombo = await screen.findByLabelText(
-      "ui:dialog.ccswitch.fields.model",
+      "exportTools:ccswitch.fields.model",
     )
     expect(modelCombo).toBeEnabled()
-    expect(modelCombo).toHaveTextContent("ui:dialog.ccswitch.modelOptions.none")
+    expect(modelCombo).toHaveTextContent(
+      "exportTools:provider.modelOptions.none",
+    )
     expect(screen.queryByText("gpt-4")).toBeNull()
     mockDiscoverOpenAICompatibleModels.mockResolvedValueOnce(
       createModelDiscovery([{ id: "gpt-4" }]),
@@ -986,7 +992,7 @@ describe("CCSwitchExportDialog", () => {
     )
 
     expect(
-      await screen.findByLabelText("ui:dialog.ccswitch.fields.notes"),
+      await screen.findByLabelText("exportTools:provider.fields.notes"),
     ).toHaveValue("token note")
   })
 
@@ -1012,7 +1018,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1059,7 +1065,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1095,7 +1101,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1148,7 +1154,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 
@@ -1187,7 +1193,7 @@ describe("CCSwitchExportDialog", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.ccswitch.actions.export",
+        name: "common:actions.export",
       }),
     )
 

@@ -24,6 +24,10 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+
+// Each scenario owns its browser, stored history, routes and report paths.
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 // Feedback collection uses real extension storage and UI with controlled site responses.
 // Storage read faults verify collection recovery. No check-in command is triggered.
@@ -234,10 +238,12 @@ for (const scenario of cases) {
       await expect(
         dialog.getByRole("button", { name: copy.open }),
       ).toBeEnabled()
-      await dialog.screenshot({
-        path: testInfo.outputPath("feedback-collecting.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+        await dialog.screenshot({
+          path: testInfo.outputPath("feedback-collecting.png"),
+          animations: "disabled",
+        })
+      }
       resumeScan()
     }
     await expect(
@@ -349,15 +355,19 @@ for (const scenario of cases) {
       .locator("summary")
       .filter({ hasText: copy.details })
       .click()
-    await dialog.getByTestId("checkin-feedback-preview").screenshot({
-      path: testInfo.outputPath("report-preview.png"),
-      animations: "disabled",
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await dialog.getByTestId("checkin-feedback-preview").screenshot({
+        path: testInfo.outputPath("report-preview.png"),
+        animations: "disabled",
+      })
+    }
     await dialog.getByText(copy.preview, { exact: true }).click()
-    await dialog.screenshot({
-      path: testInfo.outputPath("feedback-dialog.png"),
-      animations: "disabled",
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await dialog.screenshot({
+        path: testInfo.outputPath("feedback-dialog.png"),
+        animations: "disabled",
+      })
+    }
     if (fault === "storage") {
       await dialog.getByText(copy.preview, { exact: true }).click()
       await expect(
@@ -415,10 +425,12 @@ for (const scenario of cases) {
         .toBe(true)
       await writeFile(testInfo.outputPath("feedback-reloaded.md"), reloaded)
       await dialog.getByText(copy.preview, { exact: true }).click()
-      await dialog.screenshot({
-        path: testInfo.outputPath("feedback-reloaded.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+        await dialog.screenshot({
+          path: testInfo.outputPath("feedback-reloaded.png"),
+          animations: "disabled",
+        })
+      }
     }
     expect(
       siteRequests.filter((request) => request.startsWith("POST ")),

@@ -17,10 +17,16 @@
       "entitlement": "权益奖励",
       "exchangedFrom": "兑换来源：{{event}}",
       "fulfillmentUnknown": "兑现状态未知",
+      "giftCredit": "赠金",
       "noExpiry": "无到期时间",
       "observedAt": "观测于 {{date}}",
       "pendingRedemption": "待兑换",
       "redeemed": "已兑换",
+      "restrictions": {
+        "eligibleGroupsOnly": "仅限符合条件的分组使用",
+        "nonTransferable": "不可转赠",
+        "nonWithdrawable": "不可提现"
+      },
       "targetUnknown": "奖励去向未知",
       "title": "已确认奖励",
       "unknownAsset": "未知资产",
@@ -91,7 +97,6 @@
       "rowsPerPage": "每页显示",
       "summary": "显示第 {{start}}–{{end}} 条，共 {{total}} 条"
     },
-    "refresh": "刷新",
     "retryStatusLoad": "重新读取结果",
     "runNow": "立即执行",
     "statistics": {
@@ -163,6 +168,10 @@
       "settingsSaved": "自动签到设置已保存。",
       "statusVerified": "已验证所选签到状态。",
       "uiOpenPretriggerEligible": "界面打开预触发条件满足。"
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "本轮有账号的签到结果待确认，请查看执行结果。",
+      "runCompletedWithFailures": "本轮自动签到有失败账号，请查看执行结果。"
     }
   },
   "methods": {
@@ -173,6 +182,10 @@
     "daily": {
       "description": "此方式使用 {{source}} 的第三方签到协议，仅适用于支持该协议的部署。",
       "name": "{{source}} 签到"
+    },
+    "freeGgAllowance": {
+      "description": "领取每日额度，每天 UTC+8 零点重置。访问站点或刷新账号也可能触发领取；执行前会先检查额度日志，已领取则跳过。",
+      "name": "{{source}} 每日额度"
     },
     "generic": {
       "name": "每日签到"
@@ -187,18 +200,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "柏API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "詞元公益站",
       "daigua": "DaiGua",
       "denxio": "登仙公益站",
       "freeApi": "露娜",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "天才程序员中转站",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "慧慧云",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "小白Code",
+      "xingchi": "星驰",
       "xingya": "星芽"
+    },
+    "vcGift": {
+      "description": "奖励进入赠金账户，仅可用于允许赠金的分组，不可提现或转赠。需要安全验证时，请前往站点仪表盘签到。"
     }
   },
   "providerFallback": {
@@ -213,6 +238,7 @@
     "nativePageTargetNotFound": "该站点的签到页面上没有找到签到按钮（可能页面还没加载完，或站点改版了）。请打开该页面手动签到：{{checkInUrl}}",
     "nativePageTriggerFailed": "扩展没能点到该站点签到页面上的签到按钮（可能页面响应慢，或操作被暂时限制）。请打开该页面手动签到：{{checkInUrl}}",
     "nativePageVerificationRequired": "签到被人机验证阻止，等待时间内未检测到验证完成。请打开签到页面完成验证码，并确认今日已签到；若扩展状态未更新，再点击“重新尝试”：{{checkInUrl}}",
+    "oauthPreparationFailed": "签到在第三方授权开始前失败。可稍后重试，或打开站点手动签到。",
     "relayForBenefits": "已领取权益：{{details}}",
     "relayForMakeup": "今日没有可领取奖励。补签请前往官网日历主动选择日期：{{url}}",
     "relayForPartial": "已领取 {{completed}} / {{total}} 个活动，剩余结果：{{error}}",
@@ -352,7 +378,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "关闭",
     "completedToast": "自动签到完成：本次签到 {{success}} · 已签到 {{alreadyChecked}} · 未执行 {{skipped}}。",
     "dialogDescription": "打开扩展界面时触发了今日计划的自动签到。",
     "dialogTitle": "自动签到已完成",

@@ -100,7 +100,7 @@ describe("ApiCheckModalHost", () => {
       "webAiApiCheck:modal.placeholders.sourceUrl",
     )
     await user.clear(source)
-    await user.type(source, "https://source.example.com/credentials")
+    await pasteIntoField(user, source, "https://source.example.com/credentials")
     await user.click(
       screen.getByRole("button", {
         name: "webAiApiCheck:modal.actions.saveToProfiles",
@@ -288,7 +288,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -354,7 +354,7 @@ describe("ApiCheckModalHost", () => {
     )
     await user.click(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     )
 
@@ -467,7 +467,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -533,7 +533,7 @@ describe("ApiCheckModalHost", () => {
     ).not.toBeInTheDocument()
     expect(
       within(probeCard).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.retry",
+        name: "common:actions.retry",
       }),
     ).toBeInTheDocument()
   })
@@ -1694,7 +1694,7 @@ describe("ApiCheckModalHost", () => {
         name: "webAiApiCheck:modal.placeholders.tags",
       }),
     )
-    expect(screen.queryByLabelText("accountDialog:form.tagsDelete")).toBeNull()
+    expect(screen.queryByLabelText("common:actions.delete")).toBeNull()
     await user.click(await screen.findByText("Work"))
     await user.click(await screen.findByText("Expiring"))
 
@@ -1824,14 +1824,12 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Created",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -1842,7 +1840,7 @@ describe("ApiCheckModalHost", () => {
     })
     expect(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsSelectedCount",
+        name: "ui:tagPicker.selectedCount",
       }),
     ).toBeInTheDocument()
   })
@@ -1873,14 +1871,12 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Created",
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.tagsCreate",
+        name: "ui:tagPicker.create",
       }),
     )
 
@@ -1888,7 +1884,7 @@ describe("ApiCheckModalHost", () => {
       await screen.findByRole("alert", {
         name: "",
       }),
-    ).toHaveTextContent("accountDialog:messages.operationFailed")
+    ).toHaveTextContent("common:feedback.operationFailed")
   })
 
   it("renames global tags in the modal tag picker", async () => {
@@ -1903,24 +1899,17 @@ describe("ApiCheckModalHost", () => {
       }),
     )
     await user.type(
-      await screen.findByPlaceholderText(
-        "accountDialog:form.tagsSearchPlaceholder",
-      ),
+      await screen.findByPlaceholderText("ui:tagPicker.searchPlaceholder"),
       "Work",
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
     const renameInput = (await screen.findAllByDisplayValue("Work")).find(
       (input) =>
-        input.getAttribute("placeholder") !==
-        "accountDialog:form.tagsSearchPlaceholder",
+        input.getAttribute("placeholder") !== "ui:tagPicker.searchPlaceholder",
     ) as HTMLInputElement
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     await waitFor(() => {
       expectTypedApiCheckMessage(WebAiApiCheckMessageTypes.RenameTag, {
@@ -1964,21 +1953,17 @@ describe("ApiCheckModalHost", () => {
         name: "webAiApiCheck:modal.placeholders.tags",
       }),
     )
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRename"),
-    )
+    await user.click(await screen.findByLabelText("ui:tagPicker.rename"))
     const renameInput = await screen.findByDisplayValue("Work")
     await user.clear(renameInput)
     await user.type(renameInput, "Renamed")
-    await user.click(
-      await screen.findByLabelText("accountDialog:form.tagsRenameSave"),
-    )
+    await user.click(await screen.findByLabelText("common:actions.save"))
 
     expect(
       await screen.findByRole("alert", {
         name: "",
       }),
-    ).toHaveTextContent("accountDialog:messages.operationFailed")
+    ).toHaveTextContent("common:feedback.operationFailed")
   })
 
   it("omits an invalid profile expiration date when saving metadata", async () => {

@@ -336,6 +336,8 @@ export function useModelListData(routeParams?: Record<string, string>) {
     modelGroupOverrides: state.modelGroupOverrides,
     expandGroups: state.expandGroups,
     showUnavailableModels,
+    showFreeModelsOnly:
+      sourceCapabilities.supportsPricing && state.showFreeModelsOnly,
     pricingScenario,
     isPriceComparisonActive: isModelListPriceSortMode(sortMode),
     pricingData: modelData.pricingData,

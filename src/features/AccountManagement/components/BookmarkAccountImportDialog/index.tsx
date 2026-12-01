@@ -35,32 +35,32 @@ interface BookmarkAccountImportDialogProps {
 }
 
 const errorMessageKeys = {
-  "permission-denied": "ui:dialog.bookmarkAccountImport.permissionDenied",
-  "api-unavailable": "ui:dialog.bookmarkAccountImport.apiUnavailable",
-  "read-failed": "ui:dialog.bookmarkAccountImport.readFailed",
-  empty: "ui:dialog.bookmarkAccountImport.empty",
-  "no-candidates": "ui:dialog.bookmarkAccountImport.noCandidates",
-  "import-failed": "ui:dialog.bookmarkAccountImport.importFailed",
-  "reload-failed": "ui:dialog.bookmarkAccountImport.reloadFailed",
+  "permission-denied": "account:bookmarkImport.permissionDenied",
+  "api-unavailable": "account:bookmarkImport.apiUnavailable",
+  "read-failed": "account:bookmarkImport.readFailed",
+  empty: "account:bookmarkImport.empty",
+  "no-candidates": "account:bookmarkImport.noCandidates",
+  "import-failed": "account:bookmarkImport.importFailed",
+  "reload-failed": "account:bookmarkImport.reloadFailed",
 } as const
 
 /** Resolves the import action label with its selected count. */
 function translateImportCount(t: TFunction, count: number) {
-  return t("ui:dialog.bookmarkAccountImport.actions.importSelected", {
+  return t("account:bookmarkImport.actions.importSelected", {
     count,
   })
 }
 
 /** Resolves the selected bookmark count shown before scanning. */
 function translateSelectedBookmarkCount(t: TFunction, count: number) {
-  return t("ui:dialog.bookmarkAccountImport.selectedBookmarkCount", {
+  return t("account:bookmarkImport.selectedBookmarkCount", {
     count,
   })
 }
 
 /** Resolves duplicate candidate status with the existing-account count. */
 function translateDuplicateStatus(t: TFunction, count: number) {
-  return t("ui:dialog.bookmarkAccountImport.status.duplicate", {
+  return t("account:bookmarkImport.status.duplicate", {
     count,
   })
 }
@@ -72,15 +72,15 @@ function translateFailureCategory(
 ) {
   switch (category) {
     case "detection":
-      return t("ui:dialog.bookmarkAccountImport.failures.detection")
+      return t("account:bookmarkImport.failures.detection")
     case "login":
-      return t("ui:dialog.bookmarkAccountImport.failures.login")
+      return t("account:bookmarkImport.failures.login")
     case "verification":
-      return t("ui:dialog.bookmarkAccountImport.failures.verification")
+      return t("account:bookmarkImport.failures.verification")
     case "save":
-      return t("ui:dialog.bookmarkAccountImport.failures.save")
+      return t("account:bookmarkImport.failures.save")
     case "unknown":
-      return t("ui:dialog.bookmarkAccountImport.failures.unknown")
+      return t("account:bookmarkImport.failures.unknown")
   }
 }
 
@@ -102,7 +102,7 @@ function CandidateStatusBadge({
 
   return (
     <Badge variant="secondary">
-      {t("ui:dialog.bookmarkAccountImport.status.ready")}
+      {t("account:bookmarkImport.status.ready")}
     </Badge>
   )
 }
@@ -120,15 +120,15 @@ export default function BookmarkAccountImportDialog({
   const batchImportSteps = [
     {
       icon: FolderOpen,
-      label: t("ui:dialog.bookmarkAccountImport.initialSteps.chooseScope"),
+      label: t("account:bookmarkImport.initialSteps.chooseScope"),
     },
     {
       icon: ListChecks,
-      label: t("ui:dialog.bookmarkAccountImport.initialSteps.review"),
+      label: t("account:bookmarkImport.initialSteps.review"),
     },
     {
       icon: ShieldCheck,
-      label: t("ui:dialog.bookmarkAccountImport.initialSteps.skipExisting"),
+      label: t("account:bookmarkImport.initialSteps.skipExisting"),
     },
   ]
 
@@ -139,10 +139,10 @@ export default function BookmarkAccountImportDialog({
       </div>
       <div className="min-w-0 space-y-density-1">
         <h2 className="text-base font-semibold text-foreground">
-          {t("ui:dialog.bookmarkAccountImport.title")}
+          {t("account:bookmarkImport.title")}
         </h2>
         <p className="text-sm leading-5 text-muted-foreground dark:text-secondary-foreground">
-          {t("ui:dialog.bookmarkAccountImport.description")}
+          {t("account:bookmarkImport.description")}
         </p>
       </div>
     </div>
@@ -159,7 +159,7 @@ export default function BookmarkAccountImportDialog({
             ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportBackToScopeButton
           }
         >
-          {t("ui:dialog.bookmarkAccountImport.actions.backToScope")}
+          {t("account:bookmarkImport.actions.backToScope")}
         </Button>
         <Button
           type="button"
@@ -176,7 +176,7 @@ export default function BookmarkAccountImportDialog({
         variant="secondary"
         onClick={() => void dialog.startImport(true)}
       >
-        {t("ui:dialog.bookmarkAccountImport.actions.retryFailed")}
+        {t("account:bookmarkImport.actions.retryFailed")}
       </Button>
     ) : null
 
@@ -211,7 +211,7 @@ export default function BookmarkAccountImportDialog({
           ) : (
             <div className="space-y-density-3">
               <p className="text-sm leading-6 text-muted-foreground dark:text-secondary-foreground">
-                {t("ui:dialog.bookmarkAccountImport.initialValue")}
+                {t("account:bookmarkImport.initialValue")}
               </p>
               <div className="grid gap-x-2 gap-y-density-2 sm:grid-cols-3">
                 {batchImportSteps.map(({ icon: Icon, label }) => (
@@ -228,7 +228,7 @@ export default function BookmarkAccountImportDialog({
                 ))}
               </div>
               <p className="text-xs leading-5 text-muted-foreground">
-                {t("ui:dialog.bookmarkAccountImport.permissionNeeded")}
+                {t("account:bookmarkImport.permissionNeeded")}
               </p>
             </div>
           )}
@@ -241,7 +241,7 @@ export default function BookmarkAccountImportDialog({
                 ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportAllowScanButton
               }
             >
-              {t("ui:dialog.bookmarkAccountImport.actions.allowAndScan")}
+              {t("account:bookmarkImport.actions.allowAndScan")}
             </Button>
           </div>
         </div>
@@ -250,7 +250,7 @@ export default function BookmarkAccountImportDialog({
       {dialog.stage === "scanning" && (
         <div className="flex items-center gap-x-3 gap-y-density-3 rounded-lg border border-primary-soft-border bg-primary-soft px-4 py-density-4 text-sm text-primary-soft-foreground">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-          <span>{t("ui:dialog.bookmarkAccountImport.scanning")}</span>
+          <span>{t("account:bookmarkImport.scanning")}</span>
         </div>
       )}
 
@@ -262,7 +262,7 @@ export default function BookmarkAccountImportDialog({
             </InlineMessage>
           )}
           <InlineMessage tone="neutral" role="note">
-            {t("ui:dialog.bookmarkAccountImport.scopeHelp")}
+            {t("account:bookmarkImport.scopeHelp")}
           </InlineMessage>
           <BookmarkTreeSelector
             tree={dialog.bookmarkTree}
@@ -286,7 +286,7 @@ export default function BookmarkAccountImportDialog({
                 ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportScanSelectedButton
               }
             >
-              {t("ui:dialog.bookmarkAccountImport.actions.scanSelected")}
+              {t("account:bookmarkImport.actions.scanSelected")}
             </Button>
           </div>
         </div>
@@ -295,7 +295,7 @@ export default function BookmarkAccountImportDialog({
       {dialog.stage === "review" && (
         <div className="space-y-density-4">
           <InlineMessage tone="neutral" role="note">
-            {t("ui:dialog.bookmarkAccountImport.bestEffortHelp")}
+            {t("account:bookmarkImport.bestEffortHelp")}
           </InlineMessage>
           {dialog.error === "import-failed" && (
             <Alert
@@ -315,7 +315,7 @@ export default function BookmarkAccountImportDialog({
               }
             />
             <span className="leading-5 text-secondary-foreground">
-              {t("ui:dialog.bookmarkAccountImport.includeExisting")}
+              {t("account:bookmarkImport.includeExisting")}
             </span>
           </label>
 
@@ -367,7 +367,7 @@ export default function BookmarkAccountImportDialog({
         <div className="flex items-center gap-x-3 gap-y-density-3 rounded-lg border border-primary-soft-border bg-primary-soft px-4 py-density-4 text-sm text-primary-soft-foreground">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
           <span>
-            {t("ui:dialog.bookmarkAccountImport.importing", {
+            {t("account:bookmarkImport.importing", {
               completed: dialog.progress.completedCount,
               total: dialog.progress.totalCount,
             })}
@@ -388,7 +388,7 @@ export default function BookmarkAccountImportDialog({
             <Alert
               compact
               variant="default"
-              description={t("ui:dialog.bookmarkAccountImport.recoveryHelp")}
+              description={t("account:bookmarkImport.recoveryHelp")}
             />
           )}
           {dialog.error === "reload-failed" && (
@@ -402,7 +402,7 @@ export default function BookmarkAccountImportDialog({
             tone={dialog.result.failureCount > 0 ? "warning" : "success"}
             role="alert"
           >
-            {t("ui:dialog.bookmarkAccountImport.resultSummary", {
+            {t("account:bookmarkImport.resultSummary", {
               success: dialog.result.successCount,
               failed: dialog.result.failureCount,
               skipped: dialog.result.skippedCount,
@@ -433,7 +433,7 @@ export default function BookmarkAccountImportDialog({
                   </div>
                   <p className="text-xs text-muted-foreground dark:text-secondary-foreground">
                     {row.status === "success"
-                      ? t("ui:dialog.bookmarkAccountImport.status.imported")
+                      ? t("account:bookmarkImport.status.imported")
                       : translateFailureCategory(t, row.failureCategory)}
                   </p>
                 </div>
@@ -447,9 +447,7 @@ export default function BookmarkAccountImportDialog({
                       ACCOUNT_MANAGEMENT_TEST_IDS.bookmarkImportOpenFailedAddAccountButton
                     }
                   >
-                    {t(
-                      "ui:dialog.bookmarkAccountImport.actions.openAddAccount",
-                    )}
+                    {t("account:bookmarkImport.actions.openAddAccount")}
                   </Button>
                 )}
               </div>

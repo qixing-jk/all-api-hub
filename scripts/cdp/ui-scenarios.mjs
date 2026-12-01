@@ -7,6 +7,71 @@ export const UI_SCENARIO_STATUSES = {
   NotRun: "not_run",
 }
 
+/** A scenario satisfies the run when it passed or was outside the selection. */
+export function isSuccessfulUiScenario({ status }) {
+  return (
+    status === UI_SCENARIO_STATUSES.Passed ||
+    status === UI_SCENARIO_STATUSES.NotSelected
+  )
+}
+
+/** Project detailed coverage into the live-suite result without relabeling blocked checks as failures. */
+export function summarizeUiSuite(report) {
+  if (
+    report.scenarios.some(
+      ({ status }) => status === UI_SCENARIO_STATUSES.Failed,
+    )
+  )
+    return { ok: false }
+  const gaps = report.scenarios.filter(
+    (entry) => !isSuccessfulUiScenario(entry),
+  )
+  if (gaps.length)
+    return {
+      skipped: true,
+      reason: gaps
+        .map(
+          ({ id, reason }) =>
+            `${id}: ${reason || "Required coverage was not executed"}`,
+        )
+        .join("; "),
+    }
+  return { ok: true }
+}
+
+/** Keep only sanitized runner error messages and causal structure, never stacks or custom payloads. */
+export function describeScenarioError(error, ancestors = new Set()) {
+  if (ancestors.has(error)) return { message: "[Circular error]" }
+  if (!(error instanceof Error))
+    return { message: typeof error === "string" ? error : "Non-Error failure" }
+  const next = new Set(ancestors).add(error)
+  return {
+    message: error.message,
+    ...(error.cause !== undefined
+      ? { cause: describeScenarioError(error.cause, next) }
+      : {}),
+    ...(error instanceof AggregateError
+      ? {
+          errors: error.errors.map((child) =>
+            describeScenarioError(child, next),
+          ),
+        }
+      : {}),
+  }
+}
+
+/** A compact text view of the same safe error tree for logs and CLI failures. */
+export function summarizeScenarioError(error) {
+  const messages = []
+  const visit = (entry) => {
+    messages.push(entry.message)
+    if (entry.cause) visit(entry.cause)
+    entry.errors?.forEach(visit)
+  }
+  visit(error)
+  return [...new Set(messages)].join("; ")
+}
+
 /** Reject invalid selection before browser navigation or other setup. */
 export function validateUiScenarios(scenarios, selected) {
   const ids = new Set()
@@ -82,20 +147,18 @@ export async function runUiScenarios({
       })
     } catch (error) {
       failed = true
+      const failure = describeScenarioError(error)
       results.push({
         ...result,
         status: UI_SCENARIO_STATUSES.Failed,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: summarizeScenarioError(failure),
+        error: failure,
         durationMs: Math.round(performance.now() - started),
       })
     }
   }
   return {
-    ok: results.every(({ status }) =>
-      [UI_SCENARIO_STATUSES.Passed, UI_SCENARIO_STATUSES.NotSelected].includes(
-        status,
-      ),
-    ),
+    ok: results.every(isSuccessfulUiScenario),
     scenarios: results,
   }
 }

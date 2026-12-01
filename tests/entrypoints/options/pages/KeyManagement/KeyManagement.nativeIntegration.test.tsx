@@ -751,6 +751,104 @@ function expectSecretActionTelemetry(
 }
 
 describe("KeyManagement native page integration", () => {
+  it("keeps association scope and status selections unchanged during native creation", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({
+      id: "pending-account",
+      siteType: SITE_TYPES.OPENROUTER,
+    })
+    const first = createScope("first", "first", "First workspace", true)
+    const second = createScope("second", "second", "Second workspace", false)
+    const submitted = deferred<any>()
+    const submit = vi.fn(() => submitted.promise)
+    const editor = createOpenRouterEditor({
+      scopes: [first, second],
+      destinationScopeKey: first.scopeKey,
+      submit,
+    })
+    const { session } = createNativeSession({
+      scopes: [first, second],
+      createEditor: editor,
+    })
+    createDisplayAccountApiContextMock.mockReturnValue({
+      accountKeyResources: { open: vi.fn().mockResolvedValue(session) },
+      request: {},
+    })
+    legacyHarnessConfig = {
+      accounts: [account],
+      initialSelectedAccount: account.id,
+    }
+    render(
+      <KeyManagement
+        routeParams={{
+          accountId: account.id,
+          workspace: first.routeKey,
+          associationId: "missing-association",
+        }}
+      />,
+    )
+    const add = await screen.findByTestId(
+      KEY_MANAGEMENT_TEST_IDS.addTokenButton,
+    )
+    await waitFor(() => expect(add).toBeEnabled())
+    await user.click(add)
+    await user.click(
+      await screen.findByTestId(
+        KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton,
+      ),
+    )
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    replaceWithinOptionsPageMock.mockClear()
+    const scope = screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeScopeSelect)
+    const status = screen.getByTestId(
+      KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
+    )
+    const initialScope = scope.textContent
+    const initialStatus = status.textContent
+    // Component-level event wiring complements Chromium's real keyboard reproduction.
+    await user.click(scope)
+    await user.click(
+      await screen.findByRole("option", { name: /Second workspace/ }),
+    )
+    await user.click(status)
+    await user.click(
+      await screen.findByRole("option", {
+        name: "keyManagement:native.status.enabled",
+      }),
+    )
+    expect(scope).toHaveTextContent(initialScope!)
+    expect(status).toHaveTextContent(initialStatus!)
+    expect(replaceWithinOptionsPageMock).not.toHaveBeenCalled()
+    await act(async () =>
+      submitted.reject(
+        new AccountKeyResourceError({
+          code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+        }),
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "common:actions.cancel",
+      }),
+    )
+    await user.click(status)
+    await user.click(
+      await screen.findByRole("option", {
+        name: "keyManagement:native.status.enabled",
+      }),
+    )
+    expect(status).toHaveTextContent("keyManagement:native.status.enabled")
+    expect(replaceWithinOptionsPageMock).toHaveBeenCalledWith("#keys", {
+      accountId: account.id,
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
   afterEach(() => vi.restoreAllMocks())
 
   it.each(["default", "all-groups"] as const)(

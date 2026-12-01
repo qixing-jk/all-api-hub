@@ -2,16 +2,28 @@ import {
   TEMP_CONTEXT_MODES,
   type TempContextMode,
 } from "~/constants/tempContextMode"
+import type { ApiTransportBrowserFetchContext } from "~/services/apiTransport/type"
 import {
   type AuthorizedTempContextOutcome,
   type TempContextTask,
 } from "~/services/protectionBypass/contracts"
 import { type ProtectionBypassPolicyDecision } from "~/services/protectionBypass/policy"
+import type { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
 
 export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
   TempContextTask,
   { kind: TKind }
 >["params"]
+
+/** Process-local guards; never part of a serialized protected-task request. */
+export interface TempContextTaskLocalHooks {
+  beforeFetchDispatch?: () => Promise<void>
+  beforeNativePageAction?: () => Promise<
+    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+    | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled
+    | undefined
+  >
+}
 
 export const TEMP_CONTEXT_TYPES = {
   Window: TEMP_CONTEXT_MODES.Window,
@@ -21,6 +33,11 @@ export const TEMP_CONTEXT_TYPES = {
 export interface TempContextTabSnapshot {
   url?: string
   status?: string
+}
+
+export type TempContextAcquireOptions = ApiTransportBrowserFetchContext & {
+  signal?: AbortSignal
+  allowInteractive?: boolean
 }
 
 export type ReportAuthorizedTempContextOutcome = (

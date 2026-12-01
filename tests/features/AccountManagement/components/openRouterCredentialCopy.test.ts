@@ -54,10 +54,10 @@ const localeResources = [
 
 describe("OpenRouter credential copy", () => {
   it("uses the approved user-facing Simplified Chinese guidance", () => {
-    expect(zhCnAccountDialog.form.openrouterManagementKeyGuidanceTitle).toBe(
+    expect(zhCnAccountDialog.form.credentials.openrouter.guidanceTitle).toBe(
       "使用 OpenRouter 管理密钥",
     )
-    expect(zhCnAccountDialog.form.openrouterManagementKeyGuidance).toBe(
+    expect(zhCnAccountDialog.form.credentials.openrouter.guidance).toBe(
       "请在 OpenRouter 的 Management Keys 页面新建管理密钥并立即复制，然后粘贴到这里。现有管理密钥的明文无法再次显示。",
     )
     expect(zhCnMessages.openrouter.managementKeyRequired).toBe(
@@ -74,11 +74,11 @@ describe("OpenRouter credential copy", () => {
       expect(accountDialog.siteInfo.authMethodSelectedForSite).toContain(
         "{{siteType}}",
       )
-      expect(accountDialog.siteInfo).toHaveProperty("sub2apiHint")
+      expect(accountDialog.siteInfo).not.toHaveProperty("sub2apiHint")
       expect(
-        accountDialog.form.openrouterManagementKeyGuidanceTitle,
+        accountDialog.form.credentials.openrouter.guidanceTitle,
       ).toBeTruthy()
-      expect(accountDialog.form.openrouterManagementKeyGuidance).toBe(
+      expect(accountDialog.form.credentials.openrouter.guidance).toBe(
         expectedGuidance,
       )
       expect(messages.openrouter.managementKeyRequired).toBe(expectedRequired)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { PORTUGUESE_BRAZIL_LANG, RUSSIAN_LANG } from "~/constants/i18n"
 import {
   normalizeProductAnnouncementFeed,
   selectProductAnnouncementView,
@@ -8,6 +9,9 @@ import {
   PRODUCT_ANNOUNCEMENT_SCHEMA_VERSION,
   PRODUCT_ANNOUNCEMENT_SEVERITIES,
 } from "~/services/productAnnouncements/constants"
+import shippedFeed from "~~/public/product-announcements.json"
+
+import browserTargetingFeed from "./fixtures/browser-targeting-feed.json"
 
 const now = Date.parse("2026-06-06T12:00:00.000Z")
 const baseFeed = {
@@ -71,6 +75,156 @@ const baseFeed = {
 }
 
 describe("product announcement feed normalization", () => {
+  it("makes a newer revision unread while preserving read and dismissed state independently", () => {
+    const feed = {
+      ...baseFeed,
+      announcements: [{ ...baseFeed.announcements[1], revision: 2 }],
+    }
+    const options = {
+      currentVersion: "3.44.0",
+      locale: "en",
+      now,
+      dismissed: { "info-note": 1 },
+      seenAt: { "info-note": now - 1000 },
+      seenRevision: { "info-note": 1 },
+    }
+    const updated = normalizeProductAnnouncementFeed(feed, options)
+    expect(updated.notices[0]).toMatchObject({ seen: false, dismissed: false })
+    expect(
+      selectProductAnnouncementView(updated.notices).unseenActiveCount,
+    ).toBe(1)
+    expect(
+      normalizeProductAnnouncementFeed(feed, {
+        ...options,
+        seenRevision: { "info-note": 2 },
+      }).notices[0],
+    ).toMatchObject({ seen: true, dismissed: false })
+  })
+
+  const targetingOptions = {
+    currentVersion: "4.13.0",
+    locale: "en",
+    now: Date.parse("2026-12-01T00:00:00.000Z"),
+    dismissed: {},
+    seenAt: {},
+  }
+
+  it.each([
+    ["firefox", ["firefox-only", "general"]],
+    ["chrome", ["chrome-and-edge", "general"]],
+    ["edge", ["chrome-and-edge", "general"]],
+    ["safari", ["general"]],
+    [undefined, ["general"]],
+  ] as const)("matches the browser list for %s", (currentBrowser, ids) => {
+    const result = normalizeProductAnnouncementFeed(browserTargetingFeed, {
+      ...targetingOptions,
+      currentBrowser,
+    })
+    expect(result.notices.map(({ id }) => id)).toEqual(ids)
+  })
+
+  it.each(
+    [
+      undefined,
+      null,
+      "firefox",
+      [],
+      ["Firefox"],
+      [42],
+      ["firefox", "unsupported"],
+    ].map((browsers) => ({ browsers })),
+  )("hides a targeted notice with browsers=$browsers", ({ browsers }) => {
+    const result = normalizeProductAnnouncementFeed(
+      {
+        ...browserTargetingFeed,
+        targetedAnnouncements: [
+          { ...browserTargetingFeed.targetedAnnouncements[0], browsers },
+        ],
+      },
+      { ...targetingOptions, currentBrowser: "firefox" },
+    )
+    expect(result.notices.map(({ id }) => id)).toEqual(["general"])
+  })
+
+  it.each([
+    { version: "4.12.0", date: "2026-12-01T00:00:00.000Z", visible: false },
+    { version: "4.13.0", date: "2026-11-30T23:59:59.999Z", visible: false },
+    { version: "4.13.0", date: "2026-12-01T00:00:00.000Z", visible: true },
+    { version: "4.13.99", date: "2098-12-31T23:59:59.999Z", visible: true },
+    { version: "4.13.99", date: "2099-01-01T00:00:00.000Z", visible: false },
+    { version: "4.14.0", date: "2026-12-01T00:00:00.000Z", visible: false },
+  ])(
+    "applies dates and versions together for $version at $date",
+    ({ version, date, visible }) => {
+      const result = normalizeProductAnnouncementFeed(browserTargetingFeed, {
+        ...targetingOptions,
+        currentBrowser: "firefox",
+        currentVersion: version,
+        now: Date.parse(date),
+      })
+      expect(result.notices.some(({ id }) => id === "firefox-only")).toBe(
+        visible,
+      )
+    },
+  )
+
+  it("keeps browser fields out of the published legacy announcement array", () => {
+    for (const notice of shippedFeed.announcements) {
+      expect(notice).not.toHaveProperty("browsers")
+    }
+  })
+
+  it("hides a targeted notice misplaced in the legacy announcement array", () => {
+    const result = normalizeProductAnnouncementFeed(
+      {
+        ...browserTargetingFeed,
+        announcements: [
+          ...browserTargetingFeed.announcements,
+          ...browserTargetingFeed.targetedAnnouncements,
+        ],
+      },
+      { ...targetingOptions, currentBrowser: "firefox" },
+    )
+    expect(result.notices.map(({ id }) => id)).toEqual([
+      "firefox-only",
+      "general",
+    ])
+  })
+
+  it("ships Russian content for notices available in Brazilian Portuguese", () => {
+    for (const { content } of shippedFeed.announcements) {
+      if (PORTUGUESE_BRAZIL_LANG in content) {
+        expect(content).toHaveProperty(RUSSIAN_LANG)
+      }
+    }
+  })
+
+  it("selects the published Russian announcement copy and its CTA", () => {
+    const publishedAt = Date.parse("2026-10-01T12:00:00.000Z")
+    const publishedNotices = shippedFeed.announcements.filter(
+      ({ startsAt, expiresAt }) =>
+        Date.parse(startsAt) <= publishedAt &&
+        publishedAt < Date.parse(expiresAt),
+    )
+    const result = normalizeProductAnnouncementFeed(shippedFeed, {
+      currentVersion: "3.53.0",
+      locale: "ru-RU",
+      now: publishedAt,
+      dismissed: {},
+      seenAt: {},
+    })
+
+    expect(result.errors).toEqual([])
+    expect(result.notices).toMatchObject(
+      publishedNotices.map(({ id, content }) => ({
+        id,
+        title: content.ru.title,
+        message: content.ru.message,
+        cta: { label: content.ru.cta.label },
+      })),
+    )
+  })
+
   it("returns an unsupported schema error for incompatible feeds", () => {
     expect(
       normalizeProductAnnouncementFeed(

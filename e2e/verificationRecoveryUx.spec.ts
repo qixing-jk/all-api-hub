@@ -19,6 +19,9 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+
+parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
 for (const width of [390, 1600]) {
   test(`sidebar controls stay in the toolbar at ${width}px`, async ({

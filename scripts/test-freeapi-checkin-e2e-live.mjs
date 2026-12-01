@@ -6,6 +6,7 @@ import path from "node:path"
 
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -14,9 +15,6 @@ loadLocalEnv()
 applyIsolateFlag(process.argv)
 const methodId = "freeapi:daily-checkin"
 const origin = process.env.FREEAPI_ORIGIN || "https://freeapi.site"
-const evidenceDir = path.resolve(
-  process.env.FREEAPI_EVIDENCE_DIR || ".scratch/freeapi-checkin/evidence/cdp",
-)
 
 /** Kept in sync with `src/constants/money.ts`; the runner is plain JS. */
 const QUOTA_PER_USD = Number(
@@ -36,7 +34,11 @@ async function main() {
       "Set FREEAPI_ACCESS_TOKEN; credentials must not be passed on the command line",
     )
   const execute = process.argv.includes("--execute")
-  fs.mkdirSync(evidenceDir, { recursive: true })
+  const evidenceDir = await createCdpRunDirectory(
+    "freeapi-checkin",
+    execute ? "cdp-checkin" : "cdp-completed",
+    { directory: process.env.FREEAPI_EVIDENCE_DIR },
+  )
   const dev = await connectDevExtension()
   const probe = await dev.context.newPage()
   let fixtureId

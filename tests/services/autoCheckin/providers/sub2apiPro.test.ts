@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -38,6 +39,7 @@ import {
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createAutoCheckinMutationLifecycle } from "~~/tests/test-utils/autoCheckin"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -187,6 +189,30 @@ vi.mock(
 )
 
 vi.mock(
+  "~/services/apiService/sub2api/checkin/xingchiCheckIn",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/apiService/sub2api/checkin/xingchiCheckIn")
+    >()),
+    fetchXingchiDailyCheckInStatus: vi
+      .fn()
+      .mockRejectedValue(new ApiError("unsupported Xingchi protocol", 404)),
+  }),
+)
+
+vi.mock(
+  "~/services/apiService/sub2api/checkin/linxiCheckIn",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/apiService/sub2api/checkin/linxiCheckIn")
+    >()),
+    fetchLinxiStatus: vi
+      .fn()
+      .mockRejectedValue(new ApiError("unsupported Linxi protocol", 404)),
+  }),
+)
+
+vi.mock(
   "~/services/apiService/sub2api/checkin/nexavlinksCheckIn",
   async (importOriginal) => ({
     ...(await importOriginal<
@@ -195,6 +221,19 @@ vi.mock(
     fetchNexaVlinksDailyCheckInStatus: vi
       .fn()
       .mockRejectedValue(new ApiError("unsupported NexaVlinks protocol", 404)),
+  }),
+)
+
+vi.mock(
+  "~/services/apiService/sub2api/checkin/loxoCheckIn",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/apiService/sub2api/checkin/loxoCheckIn")
+    >()),
+    fetchLoxoCheckInStatus: vi
+      .fn()
+      .mockRejectedValue(new ApiError("unsupported Loxo protocol", 404)),
+    performLoxoCheckIn: vi.fn(),
   }),
 )
 
@@ -399,6 +438,11 @@ describe("Sub2API Pro daily check-in method Adapter", () => {
       checkedInToday: false,
     })
     const account = createAccount(false)
+    server.use(
+      http.get(`${account.site_url}/api/v1/user/checkin`, () =>
+        HttpResponse.text("404 page not found", { status: 404 }),
+      ),
+    )
     account.checkIn = {
       automaticExecutionEnabled: false,
       methodKnowledge: { methods: {} },
@@ -411,6 +455,9 @@ describe("Sub2API Pro daily check-in method Adapter", () => {
       observedAt: 200,
     })
 
+    expect(result.detections["tokenfuture:daily-checkin"]?.outcome).toBe(
+      "unsupported",
+    )
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: METHOD_ID,

@@ -1,11 +1,11 @@
 import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
-import { AGENT_ROUTER_ORIGINS } from "~/services/accountLogin/providers/agentrouter/config"
 import {
   ACCOUNT_SITE_ADAPTER_FAMILIES,
   getAccountSiteDefinition,
   type AccountSiteBackendFamily,
   type AccountSiteType,
 } from "~/services/accountSiteDefinitions"
+import { AGENT_ROUTER_ORIGINS } from "~/services/accountSiteDefinitions/deployments"
 import { claudeCodeHubManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/claudeCodeHub"
 import { gptLoadManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/gptLoad"
 import { magpieManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/magpie"
@@ -40,17 +40,22 @@ import { cliProxyApiCapabilities } from "./managedSites/cliProxyApi"
 import { doneHubManagedSiteCapabilities } from "./managedSites/doneHub"
 import { sub2ApiManagedSiteCapabilities } from "./managedSites/sub2api"
 import { veloeraManagedSiteCapabilities } from "./managedSites/veloera"
+import { midcodeCapabilities } from "./midcode"
 import { nanoGptCapabilities } from "./nanogpt"
 import { createNewApiCapabilities } from "./newApi"
 import { novitaCapabilities } from "./novita"
 import { openRouterCapabilities } from "./openrouter"
 import { pmApiCapabilities } from "./pmapi"
+import { pmplanCapabilities } from "./pmplan"
+import { refableCapabilities } from "./refable"
 import { relayForCapabilities } from "./relayfor"
 import { requestyCapabilities } from "./requesty"
 import { rightCodeCapabilities } from "./rightcode"
+import { routerParkCapabilities } from "./routerpark"
 import { sharedChatCapabilities } from "./sharedchat"
 import { createShellApiCapabilities } from "./shellApi"
 import { sub2ApiCapabilities } from "./sub2api"
+import { teamRouterCapabilities } from "./teamorouter"
 import { vercelAiGatewayCapabilities } from "./vercelAiGateway"
 import { voApiV2Capabilities } from "./voapiV2"
 import { xiaoenCapabilities } from "./xiaoen"
@@ -108,16 +113,21 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Krill]: () => krillCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Daya]: () => dayaCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmapi]: () => pmApiCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan]: () => pmplanCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Cubence]: () => cubenceCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.RightCode]: () => rightCodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.RelayFor]: () => relayForCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Refable]: () => refableCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Requesty]: () => requestyCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.OpenRouter]: () => openRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Novita]: () => novitaCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: () => teamRouterCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode]: () => midcodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.KimiOpenPlatform]: (siteType) =>
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Emrank]: () => emRankCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark]: () => routerParkCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.VercelAiGateway]: () =>
     vercelAiGatewayCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.AiMlApi]: () => aimlApiCapabilities,

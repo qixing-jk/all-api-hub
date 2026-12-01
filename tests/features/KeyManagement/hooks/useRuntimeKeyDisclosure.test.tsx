@@ -253,7 +253,7 @@ describe("native runtime key disclosure", () => {
 
     await act(async () => view.result.current.copy())
 
-    expect(error).toHaveBeenCalledWith("messages.copyFailed")
+    expect(error).toHaveBeenCalledWith("common:feedback.copyFailed")
     expect(readObservation).not.toHaveBeenCalled()
   })
 
@@ -261,7 +261,7 @@ describe("native runtime key disclosure", () => {
     writeText.mockRejectedValueOnce(new Error("denied"))
     const view = renderDisclosure()
     await act(async () => view.result.current.copy())
-    expect(error).toHaveBeenCalledWith("messages.copyFailed")
+    expect(error).toHaveBeenCalledWith("common:feedback.copyFailed")
     expect(success).not.toHaveBeenCalled()
     expect(view.result.current.secret).toBeNull()
   })

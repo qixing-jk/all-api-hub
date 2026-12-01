@@ -6,7 +6,10 @@ import {
 } from "~/services/webdav/autoSync/webdavAutoSyncAlarms"
 import { isCloudSyncConfigured } from "~/services/webdav/autoSync/webdavAutoSyncPolicy"
 import { uploadLocalCloudSyncSnapshot } from "~/services/webdav/sync/cloudSyncTransaction"
-import { type WebdavSyncRunLifecycle } from "~/services/webdav/sync/webdavSyncRunLifecycle"
+import {
+  WEBDAV_SYNC_RUN_OUTCOMES,
+  type WebdavSyncRunLifecycle,
+} from "~/services/webdav/sync/webdavSyncRunLifecycle"
 import {
   resolveWebdavSyncDataSelection,
   WEBDAV_SYNC_STRATEGIES,
@@ -165,7 +168,7 @@ export class WebdavAccountChangeUpload {
         },
       },
     )
-    if (outcome.kind === "busy") {
+    if (outcome.kind === WEBDAV_SYNC_RUN_OUTCOMES.Busy) {
       logger.debug("常规同步正在进行中，延后尽力而为上传")
       await this.scheduleBestEffortUpload("sync_in_progress")
     }

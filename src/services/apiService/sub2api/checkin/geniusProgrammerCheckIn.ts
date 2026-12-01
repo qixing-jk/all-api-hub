@@ -1,11 +1,7 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
-import {
-  classifySiblingStatusDto,
-  SIBLING_DTO_VERDICTS,
-} from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
+import { assertCompatibleSiblingStatusDto } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
 import {
   executeSub2ApiCheckInWithRecovery,
   type Sub2ApiCheckInRecoveryOptions,
@@ -99,21 +95,11 @@ export function parseGeniusProgrammerDailyCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
   const data = parseData(response, USER_CHECK_IN_STATUS_ENDPOINT)
-  if (
-    Object.hasOwn(data, "checked_in_today") &&
-    Object.hasOwn(data, "today_checked_in")
-  ) {
-    throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)
-  }
-  if (
-    !Object.hasOwn(data, "today_checked_in") &&
-    classifySiblingStatusDto(
-      AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
-      data,
-    ) === SIBLING_DTO_VERDICTS.Foreign
-  ) {
-    throw new ForeignCheckInContractError(USER_CHECK_IN_STATUS_ENDPOINT, data)
-  }
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
+    data,
+    invalidResponse,
+  )
   if (
     typeof data.enabled !== "boolean" ||
     typeof data.today_checked_in !== "boolean"

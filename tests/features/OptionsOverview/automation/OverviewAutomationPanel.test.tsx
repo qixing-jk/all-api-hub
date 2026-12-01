@@ -311,6 +311,7 @@ describe("OverviewAutomationPanel", () => {
 
   it("exposes the collapsed status and summary on the row trigger", () => {
     const item = createAutoCheckinItem()
+    item.summaryRows[0]!.value = new Date(Date.now() - 300_000).toISOString()
     renderPanel(item)
 
     expect(
@@ -318,9 +319,7 @@ describe("OverviewAutomationPanel", () => {
         name: /^optionsOverview:automation\.items\.autoCheckin\.label/,
       }),
     ).toHaveAccessibleName(
-      `optionsOverview:automation.items.autoCheckin.label, optionsOverview:automation.status.partial, optionsOverview:autoCheckin.lastRun: ${new Date(
-        item.autoCheckinPanel!.lastRunAt!,
-      ).toLocaleString()}`,
+      "optionsOverview:automation.items.autoCheckin.label, optionsOverview:automation.status.partial, optionsOverview:autoCheckin.lastRun: 5 minutes ago",
     )
   })
 
@@ -421,6 +420,25 @@ describe("OverviewAutomationPanel", () => {
         name: "optionsOverview:autoCheckin.actions.open",
       }),
     ).toBeInTheDocument()
+  })
+
+  it("shows the scheduled time in the standalone card before the first check-in", () => {
+    const panel = createNotRunAutoCheckinItem().autoCheckinPanel!
+    render(
+      <OverviewAutoCheckinPanel panel={panel} t={t} onNavigate={vi.fn()} />,
+      {
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    expect(
+      screen.getByText("optionsOverview:autoCheckin.empty.notRun.description"),
+    ).toBeVisible()
+    expect(screen.getByRole("time")).toHaveAttribute(
+      "datetime",
+      panel.nextRunAt,
+    )
   })
   it("navigates from the row shortcut and expands the auto check-in details once", async () => {
     const user = userEvent.setup()

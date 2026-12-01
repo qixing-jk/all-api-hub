@@ -51,7 +51,7 @@ export default function ClaudeCodeHubSettings() {
     reset: resetClaudeCodeHubConfig,
     fields: {
       baseUrl: {
-        setting: t("claudeCodeHub.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         policy: MANAGED_SITE_CONFIG_TEXT_POLICIES.Trimmed,
         update: (value, options) => updateClaudeCodeHubBaseUrl(value, options),
       },
@@ -103,7 +103,7 @@ export default function ClaudeCodeHubSettings() {
         <CardList>
           <CardItem
             id="claude-code-hub-base-url"
-            title={t("claudeCodeHub.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("claudeCodeHub.fields.baseUrlDesc")}
             rightContent={
               <Input

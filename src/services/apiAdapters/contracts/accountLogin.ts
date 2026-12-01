@@ -23,13 +23,17 @@ import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 
 /** Adapters select their identity fields; login does not require saved API credentials. */
 export type AccountLoginTarget = Pick<SiteAccount, "site_url"> &
-  Partial<Pick<SiteAccount, "site_type" | "login">> & {
-    account_info: Partial<Pick<SiteAccount["account_info"], "id" | "username">>
+  Partial<Pick<SiteAccount, "id" | "site_type" | "login">> & {
+    account_info: Partial<
+      Pick<SiteAccount["account_info"], "id" | "username" | "access_token">
+    >
   }
 
 /** Optional effects observed during login; absence does not make login fail. */
 export interface AccountLoginEvidence {
   checkedIn?: boolean
+  /** This operation issued the returned credential; existing browser sessions omit it. */
+  credentialIssued?: boolean
 }
 
 /** Captured console credentials retain their provider-owned renewal material. */
@@ -41,7 +45,10 @@ export type AccountLoginCredential =
 export interface AccountAuthenticatedSession {
   readonly tabId: number
   readonly abortSignal?: AbortSignal
-  navigate(url: string): Promise<unknown>
+  navigate(
+    url: string,
+    options?: { reuseCurrentPage?: boolean },
+  ): Promise<unknown>
   waitForReadyPage(url: string): Promise<void>
   setVerificationReason(reason: LoginVerificationReason): void
   assertOrigin(): Promise<void>
@@ -80,6 +87,10 @@ export interface AccountLoginMethod {
 
 /** Implemented method facts; deployment discovery separately reports current availability. */
 export interface AccountLoginMethodDefinition extends AccountLoginMethod {
+  /** Uses the browser's current external identity for unattended authentication. */
+  browserIdentity?: true
+  /** Automatic check-in executes this login method itself. */
+  automaticCheckIn?: true
   configuration:
     | { kind: typeof ACCOUNT_LOGIN_CONFIGURATION_KINDS.None }
     | {
@@ -156,6 +167,11 @@ export interface AccountLoginCapability {
   discover(account: AccountLoginTarget): Promise<AccountLoginMethod[]>
   supports(account: AccountLoginTarget): boolean
   login(request: AccountLoginRequest): Promise<AccountLoginResult>
+  /** Revoke only a newly issued, abandoned credential, never a borrowed browser session. */
+  discardCredential?(
+    account: AccountLoginTarget,
+    credential: AccountLoginCredential,
+  ): Promise<void>
 }
 
 /** A successful recovery must include an independently verified credential. */

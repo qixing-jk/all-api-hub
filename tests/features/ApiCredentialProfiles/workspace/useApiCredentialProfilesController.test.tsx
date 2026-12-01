@@ -1,8 +1,10 @@
+import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { useApiCredentialProfilesController } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfilesController"
+import toast from "~/lib/notify"
 import { TelemetryRefreshSupersededError } from "~/services/apiCredentialProfiles/telemetry/contracts"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -20,7 +22,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { SiteHealthStatus } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
-import { act, render, renderHook } from "~~/tests/test-utils/render"
+import { act, render, renderHook, waitFor } from "~~/tests/test-utils/render"
 
 const {
   completeProductAnalyticsActionMock,
@@ -236,6 +238,28 @@ describe("useApiCredentialProfilesController", () => {
     trackProductAnalyticsActionCompletedMock.mockReset()
     toastPromiseMock.mockReset()
     updateProfileMock.mockReset()
+  })
+
+  it("shows shared copy feedback when the clipboard rejects a profile API key", async () => {
+    userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("Clipboard unavailable"))
+    tagStorageListTagsMock.mockResolvedValue([])
+    const { result } = renderController()
+    const profile = buildProfile()
+
+    try {
+      act(() => result.current.handleCopyApiKey(profile))
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed"),
+      )
+      expect(writeText).toHaveBeenCalledWith(profile.apiKey)
+      expect(toast.success).not.toHaveBeenCalled()
+    } finally {
+      writeText.mockRestore()
+    }
   })
 
   it("passes telemetry config through create and update flows", async () => {

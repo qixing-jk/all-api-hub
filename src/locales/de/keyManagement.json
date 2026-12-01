@@ -181,6 +181,31 @@
     "helpLabel": "Hinweise zur Mehrfachauswahl",
     "unavailableReason": "Dieser Schlüssel unterstützt keine Batch-Aktionen."
   },
+  "copyKeyDialog": {
+    "copied": "Kopiert",
+    "copy": "Kopieren",
+    "copyFailedManual": "Kopieren fehlgeschlagen, bitte manuell kopieren",
+    "createCustomKey": "Benutzerdefinierten Schlüssel erstellen",
+    "createFailed": "Schlüssel konnte nicht erstellt werden: {{error}}",
+    "createKey": "Standardschlüssel erstellen",
+    "createNotSupported": "Dieses Konto unterstützt das Erstellen von Schlüsseln über diesen Dialog nicht.",
+    "createSuccess": "Schlüssel erstellt",
+    "creatingKey": "Standardschlüssel wird erstellt...",
+    "defaultGroup": "Standardgruppe",
+    "disabled": "Deaktiviert",
+    "enabled": "Aktiviert",
+    "getFailed": "Schlüssel konnten nicht abgerufen werden",
+    "keyCopied": "Schlüssel in Zwischenablage kopiert",
+    "loadFailed": "Schlüsselliste konnte nicht geladen werden: {{error}}",
+    "loading": "Schlüsselliste wird geladen...",
+    "managementConfigurationRequired": "Zum Laden und Verwalten der Schlüsselliste der Website ist ein Verwaltungstoken erforderlich. Gespeicherte API-Schlüssel können weiterhin unabhängig davon verwendet werden.",
+    "noKeyFoundAfterCreate": "Nach der Erstellung wurde kein Schlüssel gefunden. Bitte versuchen Sie es erneut.",
+    "noKeys": "Noch keine Schlüsseldaten",
+    "noKeysDescription": "Erstellen Sie schnell einen Standardschlüssel oder einen benutzerdefinierten Schlüssel mit erweiterten Einstellungen.",
+    "title": "Schlüsselliste",
+    "totalKeys_one": "Gesamt {{count}} Schlüssel",
+    "totalKeys_other": "Insgesamt {{count}} Schlüssel"
+  },
   "createdKey": {
     "subtitle": "{{name}} wurde erstellt. Sie können ihn jetzt kopieren oder später erneut anzeigen.",
     "title": "Schlüssel erstellt"
@@ -285,6 +310,8 @@
     "models": "Modellbeschränkungen:",
     "neverExpires": "Läuft nie ab",
     "note": "Hinweis:",
+    "owner": "Inhaber",
+    "requestCount": "Verwendete Anfragen",
     "tools": "Erlaubte Tools",
     "ungrouped": "Nicht gruppiert",
     "websiteVerificationSecret": "Die Verwaltungs-API liefert keine vollständigen Schlüssel. Öffnen Sie die API-Seite von NanoGPT und schließen Sie die erforderliche Anmeldeprüfung ab, um einen vorhandenen Schlüssel erneut anzuzeigen oder zu kopieren."
@@ -378,7 +405,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Ausgewählte Schlüssel gespeichert. Prüfen Sie die markierten Verknüpfungen in der API-Anmeldeinformationsbibliothek.",
     "batchSaveToApiProfilesFailed": "Ausgewählte Schlüssel konnten nicht in der API-Anmeldeinformationsbibliothek gespeichert werden",
     "batchSaveToApiProfilesPartialFailed": "Gespeicherte Schlüssel: {{savedCount}}/{{totalCount}}. Nicht gespeicherte Schlüssel: {{failedCount}}.",
-    "copyFailed": "Kopieren fehlgeschlagen",
     "keyCopied": "Schlüssel {{name}} in Zwischenablage kopiert",
     "keyDeleted": "Schlüssel {{name}} gelöscht",
     "keyDeletedSimple": "Schlüssel gelöscht",
@@ -435,7 +461,6 @@
     "detailsLoadFailed": "Schlüsseldetails konnten nicht geladen werden.",
     "editor": {
       "actions": {
-        "cancel": "Abbrechen",
         "save": "Schlüssel speichern"
       },
       "aimlapi": {
@@ -604,6 +629,19 @@
         "retryOn": "Ein",
         "validDuration": "Gültigkeit nach Aktivierung (Tage)"
       },
+      "midcode": {
+        "groupOrderHelp": "Innerhalb eines Anbieters werden die Gruppen der Reihe nach verwendet: zuerst die bevorzugte Gruppe, dann die Fallbacks.",
+        "inactiveGroup": "Diese Gruppe ist inaktiv. Bestehende Zuordnungen können entfernt, aber keine neuen hinzugefügt werden.",
+        "inconsistentDiscount": "Rabatt variiert",
+        "modelCount_one": "{{count}} Modell",
+        "modelCount_other": "{{count}} Modelle",
+        "noOfficialPrice": "Kein offizieller Preis",
+        "officialPriceRatio": "{{percent}}% des offiziellen Preises",
+        "todayConsumed": "Heutiger Verbrauch",
+        "totalConsumed": "Gesamtverbrauch",
+        "unassignedProvider": "Nicht zugewiesener Anbieter",
+        "unavailableGroup": "Diese Gruppe kann nicht geändert werden. Bestehende Zuordnungen bleiben erhalten."
+      },
       "modelAllowlist": "Modell-Freigabeliste",
       "nanogpt": {
         "anonymized": "Anonymisiertes Routing",
@@ -649,15 +687,37 @@
         "rpm": "Anfragen pro Minute",
         "rpmHelp": "Maximale Anfragen pro Minute für dieses Token; 0 bedeutet unbegrenzt."
       },
+      "pmplan": {
+        "customExpiryHelp": "Geben Sie ein zukünftiges Ablaufdatum mit Uhrzeit in Ihrer lokalen Zeitzone ein.",
+        "modelsHelp": "Leer lassen, um alle aktuell und künftig für das Konto verfügbaren Modelle zu erlauben. Schlüssel teilen die rollierenden Nutzungslimits des Kontos."
+      },
       "quotaCredits": "Verbleibende Credits",
       "quotaCreditsHelp": "Sobald diese Credits aufgebraucht sind, funktioniert der Schlüssel nicht mehr.",
       "quotaUsd": "Kontingent (USD)",
+      "refable": {
+        "allowedModels": "Erlaubte Modelle",
+        "allowedModelsHelp": "Leer lassen, um alle Modelle der ausgewählten Gruppe zuzulassen.",
+        "concurrency": "Gleichzeitige Anfragen",
+        "expiry": {
+          "days30": "In 30 Tagen",
+          "days7": "In 7 Tagen",
+          "days90": "In 90 Tagen",
+          "keep": "Aktuelles Ablaufdatum beibehalten",
+          "never": "Läuft nie ab"
+        },
+        "ipWhitelist": "IP-Allowlist",
+        "rpm": "Anfragen pro Minute"
+      },
       "remainingCount": "Verbleibende Aufrufe",
       "remainingCountPlaceholder": "Wie viele Aufrufe dieser Schlüssel noch erlaubt",
       "requestyManagePermission": "Verwaltungsberechtigung",
       "requestyManagePermissionHelp": "Dieser Schlüssel kann Verwaltungsendpunkte aufrufen und andere Schlüssel verwalten.",
       "requestyMonthlyLimit": "Monatslimit (USD)",
       "requestyMonthlyLimitPlaceholder": "0 oder leer = unbegrenzt",
+      "routerpark": {
+        "quotaHelp": "Maximal 100 $ pro Schlüssel. 0 wird abgelehnt; lassen Sie unbegrenztes Kontingent aktiviert, um kein Limit festzulegen.",
+        "quotaUsd": "Kontingent (USD)"
+      },
       "storageLocation": "Speicherort",
       "storageLocationGlobal": "Globaler Knoten",
       "storageLocationHelp": "Wo die von diesem Schlüssel erzeugten Medien abgelegt werden.",
@@ -713,6 +773,8 @@
       "manageNotGranted": "Nur Inferenz"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Das Widerrufen dieses Schlüssels kann Kontofunktionen unterbrechen, die ihn verwenden. Aktualisieren Sie zuerst den Zugangsschlüssel des Kontos; dieser Schlüssel kann hier nicht wiederhergestellt werden.",
+      "accountCredentialWarningTitle": "Den eigenen Zugangsschlüssel des Kontos widerrufen",
       "description": "„{{name}}“ widerrufen? Der Schlüssel wird dauerhaft deaktiviert. Der Eintrag bleibt bis zur Löschung erhalten.",
       "feedback": {
         "error": "Dieser Schlüssel konnte nicht widerrufen werden. Aktualisiere die Seite und versuche es erneut."
@@ -749,7 +811,6 @@
   "noKeys": "Noch keine Schlüsseldaten",
   "noMatchingKeys": "Keine passenden Schlüssel gefunden",
   "oneTimeKey": {
-    "close": "Schließen",
     "closeConfirm": {
       "cancel": "Zurück zum Schlüssel",
       "confirm": "Trotzdem schließen",

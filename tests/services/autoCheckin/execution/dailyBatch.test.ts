@@ -1204,9 +1204,49 @@ describe("dailyBatch", () => {
       runType: AUTO_CHECKIN_RUN_TYPE.DAILY,
     })
 
-    expect(outcome).toEqual({ persisted: false })
+    expect(outcome).toMatchObject({ persisted: false })
 
     vi.useRealTimers()
+  })
+
+  it("reports completed account results when writing batch history fails", async () => {
+    const account = buildSiteAccount({
+      id: "unsaved-batch",
+      site_type: SITE_TYPES.VELOERA,
+      checkIn: runnableCheckIn(),
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    const checkIn = vi.fn(async () => ({ status: "success" }))
+    resolveProviderForTest.mockReturnValue({
+      getReadiness: () => ({ ready: true }),
+      checkIn,
+    })
+    mockedAutoCheckinStorage.updateStatus.mockResolvedValueOnce({
+      ok: false,
+      result: null,
+    })
+
+    const summary = {
+      totalEligible: 1,
+      executed: 1,
+      successCount: 1,
+      failedCount: 0,
+      skippedCount: 0,
+      needsRetry: false,
+    }
+    await expect(
+      runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL }),
+    ).resolves.toEqual({ persisted: false, summary })
+
+    expect(checkIn).toHaveBeenCalledOnce()
+    expect(mockedBrowserApi.sendRuntimeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.AutoCheckinRunCompleted,
+        updatedAccountIds: [account.id],
+        summary,
+      }),
+      { maxAttempts: 1 },
+    )
   })
 
   it("marks the day as attempted when a daily run has no runnable accounts", async () => {
@@ -1384,7 +1424,7 @@ describe("dailyBatch", () => {
       runCheckinsForTest({
         runType: AUTO_CHECKIN_RUN_TYPE.DAILY,
       }),
-    ).resolves.toEqual({ persisted: true })
+    ).resolves.toEqual({ persisted: true, executionFailed: true })
 
     expect(schedulerTestState.storedStatus.lastRunResult).toBe("failed")
     expect(schedulerTestState.storedStatus.lastDailyRunDay).toBe("2024-01-01")

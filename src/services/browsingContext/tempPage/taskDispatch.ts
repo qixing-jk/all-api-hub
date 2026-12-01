@@ -8,6 +8,7 @@ import {
   REQUESTY_PROVISIONING_STATES,
 } from "~/services/apiAdapters/requesty/keys/managementKeyPageContract"
 import { executeTempCheckinFeedbackScan } from "~/services/browsingContext/tempPage/checkinFeedbackScan"
+import { executeTempCheckinPageDiscovery } from "~/services/browsingContext/tempPage/checkinPageDiscovery"
 import { handleTempWindowOpenRouterManagementKeyAction } from "~/services/browsingContext/tempPage/openrouterManagementKeyAction"
 import { handleTempWindowRequestyManagementKeyAction } from "~/services/browsingContext/tempPage/requestyManagementKeyAction"
 import {
@@ -29,6 +30,7 @@ import { executeTempWindowCheckinPageAction } from "./checkinTask"
 import {
   type AuthorizeTempContextAtAcquire,
   type ReportAuthorizedTempContextOutcome,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { reportAuthorizedTempContextOutcome } from "./failures"
 import {
@@ -124,6 +126,7 @@ export async function executeAuthorizedTempContextTask(
   authorizeAtAcquire: AuthorizeTempContextAtAcquire,
   sendResponse: (response?: any) => void,
   reportOutcome?: ReportAuthorizedTempContextOutcome,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   authorizeAtAcquire.reportOutcome = reportOutcome
   const presentation = resolveAuthorizedTaskPresentation(
@@ -147,6 +150,15 @@ export async function executeAuthorizedTempContextTask(
 
   if (task.kind === TEMP_CONTEXT_TASK_KINDS.CheckinFeedbackScan) {
     await executeTempCheckinFeedbackScan(
+      task.params,
+      suppressMinimize,
+      authorizeAtAcquire,
+      sendResponse,
+    )
+    return
+  }
+  if (task.kind === TEMP_CONTEXT_TASK_KINDS.CheckinPageDiscovery) {
+    await executeTempCheckinPageDiscovery(
       task.params,
       suppressMinimize,
       authorizeAtAcquire,
@@ -197,6 +209,9 @@ export async function executeAuthorizedTempContextTask(
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,
+          ...(localHooks?.beforeFetchDispatch
+            ? [{ beforeDispatch: localHooks.beforeFetchDispatch }]
+            : []),
         )
         return
       case TEMP_CONTEXT_TASK_KINDS.OctopusApiFetch:
@@ -222,6 +237,7 @@ export async function executeAuthorizedTempContextTask(
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,
+          localHooks,
         )
         return
       case TEMP_CONTEXT_TASK_KINDS.CredentialPageInspect:

@@ -54,9 +54,9 @@ export function getAccountDialogSitePolicy(
 ): AccountDialogSitePolicy {
   const productProfile = getAccountSiteProductProfile(siteType)
   const onboarding = getAccountSiteDefinition(siteType)?.onboarding
-  const allowsCookieAuth = productProfile.auth.allowedAuthTypes.includes(
-    AuthTypeEnum.Cookie,
-  )
+  const allowsCookieAuth =
+    productProfile.auth.allowedAuthTypes.includes(AuthTypeEnum.Cookie) &&
+    productProfile.auth.supportsStoredCookie !== false
   const usesSub2ApiRefreshSession =
     productProfile.authSession.kind ===
     ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.Sub2ApiRefreshToken

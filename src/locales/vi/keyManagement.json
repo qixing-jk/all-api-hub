@@ -175,6 +175,30 @@
     "helpLabel": "Về việc chọn hàng loạt",
     "unavailableReason": "Khóa này không hỗ trợ thao tác hàng loạt."
   },
+  "copyKeyDialog": {
+    "copied": "Đã sao chép",
+    "copy": "Sao chép",
+    "copyFailedManual": "Sao chép thất bại, vui lòng sao chép thủ công",
+    "createCustomKey": "Tạo API Key tùy chỉnh",
+    "createFailed": "Tạo API Key thất bại: {{error}}",
+    "createKey": "Tạo nhanh API Key mặc định",
+    "createNotSupported": "Tài khoản này hiện không hỗ trợ tạo API Key tại đây.",
+    "createSuccess": "Đã tạo API Key",
+    "creatingKey": "Đang tạo nhanh API Key mặc định...",
+    "defaultGroup": "Nhóm mặc định",
+    "disabled": "Vô hiệu hóa",
+    "enabled": "Kích hoạt",
+    "getFailed": "Lấy dữ liệu thất bại",
+    "keyCopied": "Đã sao chép API Key vào khay nhớ tạm",
+    "loadFailed": "Tải danh sách API Key thất bại: {{error}}",
+    "loading": "Đang lấy danh sách API Key...",
+    "managementConfigurationRequired": "Cần token quản lý để tải và quản lý danh sách khóa của trang web. Các khóa API đã lưu vẫn có thể được sử dụng độc lập.",
+    "noKeyFoundAfterCreate": "Tạo thành công nhưng không lấy được API Key, vui lòng thử lại.",
+    "noKeys": "Chưa có dữ liệu API Key",
+    "noKeysDescription": "Tài khoản này hiện không có API Key khả dụng, bạn có thể tạo nhanh API Key mặc định hoặc tạo tùy chỉnh rồi sao chép.",
+    "title": "Danh sách API Key",
+    "totalKeys_other": "Tổng cộng {{count}} API Key"
+  },
   "createdKey": {
     "subtitle": "Đã tạo {{name}}. Bạn có thể sao chép ngay hoặc hiển thị lại sau này.",
     "title": "Đã tạo khóa"
@@ -278,6 +302,8 @@
     "models": "Giới hạn mô hình:",
     "neverExpires": "Không bao giờ hết hạn",
     "note": "Ghi chú:",
+    "owner": "Chủ sở hữu",
+    "requestCount": "Số yêu cầu đã dùng",
     "tools": "Công cụ được phép",
     "ungrouped": "Chưa phân nhóm",
     "websiteVerificationSecret": "API quản lý không cung cấp khóa đầy đủ. Truy cập trang API của NanoGPT và hoàn tất xác minh đăng nhập theo yêu cầu để xem hoặc sao chép lại khóa hiện có."
@@ -368,7 +394,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Đã lưu các khóa đã chọn. Hãy kiểm tra các liên kết được đánh dấu trong thư viện thông tin xác thực API.",
     "batchSaveToApiProfilesFailed": "Không thể lưu các khóa đã chọn vào thư viện thông tin xác thực API",
     "batchSaveToApiProfilesPartialFailed": "Đã lưu {{savedCount}}/{{totalCount}} khóa đã chọn. {{failedCount}} khóa chưa được lưu.",
-    "copyFailed": "Sao chép thất bại",
     "keyCopied": "Khóa {{name}} đã được sao chép vào clipboard",
     "keyDeleted": "Khóa {{name}} đã bị xóa",
     "keyDeletedSimple": "Khóa đã bị xóa",
@@ -425,7 +450,6 @@
     "detailsLoadFailed": "Không thể tải chi tiết khóa.",
     "editor": {
       "actions": {
-        "cancel": "Hủy",
         "save": "Lưu khóa"
       },
       "aimlapi": {
@@ -594,6 +618,18 @@
         "retryOn": "Bật",
         "validDuration": "Thời hạn sau khi kích hoạt (ngày)"
       },
+      "midcode": {
+        "groupOrderHelp": "Trong mỗi nhà cung cấp, các nhóm được thử theo thứ tự: nhóm đầu tiên được ưu tiên, các nhóm còn lại là dự phòng.",
+        "inactiveGroup": "Nhóm này đã ngừng hoạt động. Có thể xóa liên kết hiện có nhưng không thể thêm mới.",
+        "inconsistentDiscount": "Mức giảm giá khác nhau",
+        "modelCount_other": "{{count}} mô hình",
+        "noOfficialPrice": "Chưa có giá chính thức",
+        "officialPriceRatio": "{{percent}}% giá chính thức",
+        "todayConsumed": "Tiêu thụ hôm nay",
+        "totalConsumed": "Tiêu thụ lũy kế",
+        "unassignedProvider": "Chưa gán nhà cung cấp",
+        "unavailableGroup": "Không thể thay đổi nhóm này. Liên kết hiện có được giữ nguyên."
+      },
       "modelAllowlist": "Danh sách mô hình được phép",
       "nanogpt": {
         "anonymized": "Định tuyến ẩn danh",
@@ -639,15 +675,37 @@
         "rpm": "Yêu cầu mỗi phút",
         "rpmHelp": "Số yêu cầu tối đa mỗi phút của token này; 0 nghĩa là không giới hạn."
       },
+      "pmplan": {
+        "customExpiryHelp": "Nhập ngày giờ hết hạn trong tương lai theo múi giờ của thiết bị.",
+        "modelsHelp": "Để trống để cho phép mọi mô hình hiện tại và tương lai mà tài khoản có thể dùng. Các khóa dùng chung hạn mức theo cửa sổ trượt của tài khoản."
+      },
       "quotaCredits": "Tín dụng còn lại",
       "quotaCreditsHelp": "Khóa sẽ ngừng hoạt động khi số tín dụng này hết.",
       "quotaUsd": "Hạn mức (USD)",
+      "refable": {
+        "allowedModels": "Mô hình được phép",
+        "allowedModelsHelp": "Để trống để cho phép mọi mô hình mà nhóm đã chọn cung cấp.",
+        "concurrency": "Số yêu cầu đồng thời",
+        "expiry": {
+          "days30": "Sau 30 ngày",
+          "days7": "Sau 7 ngày",
+          "days90": "Sau 90 ngày",
+          "keep": "Giữ nguyên hạn hiện tại",
+          "never": "Không hết hạn"
+        },
+        "ipWhitelist": "Danh sách IP cho phép",
+        "rpm": "Số yêu cầu mỗi phút"
+      },
       "remainingCount": "Số lượt còn lại",
       "remainingCountPlaceholder": "Khóa này còn gọi được bao nhiêu lượt",
       "requestyManagePermission": "Quyền quản lý",
       "requestyManagePermissionHelp": "Khóa này có thể gọi các endpoint quản lý và quản lý các khóa khác.",
       "requestyMonthlyLimit": "Hạn mức hàng tháng (USD)",
       "requestyMonthlyLimitPlaceholder": "0 hoặc để trống nghĩa là không giới hạn",
+      "routerpark": {
+        "quotaHelp": "Tối đa $100 mỗi khóa. 0 bị từ chối; hãy bật hạn mức không giới hạn để không bị giới hạn.",
+        "quotaUsd": "Hạn mức (USD)"
+      },
       "storageLocation": "Vị trí lưu trữ",
       "storageLocationGlobal": "Nút toàn cầu",
       "storageLocationHelp": "Nơi lưu nội dung do khóa này tạo ra.",
@@ -703,6 +761,8 @@
       "manageNotGranted": "Chỉ suy luận"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Thu hồi khóa này có thể làm gián đoạn các tính năng tài khoản sử dụng khóa đó. Hãy cập nhật thông tin xác thực của tài khoản trước; không thể khôi phục khóa này tại đây.",
+      "accountCredentialWarningTitle": "Thu hồi thông tin xác thực của tài khoản",
       "description": "Thu hồi “{{name}}”? Khóa sẽ bị vô hiệu hóa vĩnh viễn. Bản ghi được giữ lại cho đến khi bạn xóa.",
       "feedback": {
         "error": "Không thể thu hồi khóa này. Hãy làm mới và thử lại."
@@ -739,7 +799,6 @@
   "noKeys": "Chưa có dữ liệu khóa",
   "noMatchingKeys": "Không tìm thấy khóa khớp",
   "oneTimeKey": {
-    "close": "Đóng",
     "closeConfirm": {
       "cancel": "Quay lại xem khóa",
       "confirm": "Vẫn đóng",

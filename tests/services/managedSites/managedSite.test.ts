@@ -13,7 +13,7 @@ describe("supportsManagedSiteBaseUrlChannelLookup", () => {
   it("uses Magpie's own empty-sync message", () => {
     const t = ((key: string) => key) as TFunction
     expect(getManagedSiteNoChannelsToSyncMessage(t, "magpie")).toBe(
-      "messages:magpie.noChannelsToSync",
+      "messages:managedSite.noChannelsToSync",
     )
   })
 

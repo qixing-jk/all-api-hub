@@ -1,10 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
 import {
-  isAccountLoginProvider,
-  type AccountLoginProvider,
-} from "~/constants/accountLogin"
-import {
   LOGIN_PROVIDER_EVIDENCE_STORAGE_KEYS,
   STORAGE_LOCKS,
 } from "~/services/core/storageKeys"
@@ -27,10 +23,12 @@ const LOGIN_PROVIDER_EVIDENCE_STORAGE_LOCK =
 
 const EMPTY_EVIDENCE: LoginProviderEvidenceMap = {}
 
-/** Narrows one persisted entry, dropping anything written by an older shape. */
+/** Old unscoped observations cannot prove the current target; account settings survive. */
 function normalizeEvidence(value: unknown): LoginProviderEvidence | null {
   if (!isPlainObject(value)) return null
-  if (!isAccountLoginProvider(value.provider)) return null
+  if (typeof value.provider !== "string" || !value.provider.trim()) return null
+  if (typeof value.scope !== "string" || !value.scope.trim()) return null
+  if (typeof value.identity !== "string" || !value.identity.trim()) return null
   if (
     value.outcome !== LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success &&
     value.outcome !== LOGIN_PROVIDER_EVIDENCE_OUTCOMES.IdentityMismatch
@@ -41,6 +39,8 @@ function normalizeEvidence(value: unknown): LoginProviderEvidence | null {
 
   return {
     provider: value.provider,
+    scope: value.scope,
+    identity: value.identity,
     outcome: value.outcome,
     at: value.at,
   }
@@ -56,21 +56,25 @@ function normalizeEvidence(value: unknown): LoginProviderEvidence | null {
 class LoginProviderEvidenceStore {
   private storage = new Storage({ area: "local" })
 
+  /** Writes must distinguish a failed read from an empty store. */
+  private async readStored(): Promise<LoginProviderEvidenceMap> {
+    const stored = await this.storage.get(STORAGE_KEY)
+    if (!isPlainObject(stored)) return EMPTY_EVIDENCE
+    const evidence: Record<string, LoginProviderEvidence> = {}
+    for (const [accountId, value] of Object.entries(stored)) {
+      const normalized = normalizeEvidence(value)
+      if (normalized) evidence[accountId] = normalized
+    }
+    return evidence
+  }
+
   /**
    * Reads all evidence. A read failure reports "no evidence", which falls back
    * to the deterministic account-id ordering instead of blocking a run.
    */
   async readAll(): Promise<LoginProviderEvidenceMap> {
     try {
-      const stored = await this.storage.get(STORAGE_KEY)
-      if (!isPlainObject(stored)) return EMPTY_EVIDENCE
-
-      const evidence: Record<string, LoginProviderEvidence> = {}
-      for (const [accountId, value] of Object.entries(stored)) {
-        const normalized = normalizeEvidence(value)
-        if (normalized) evidence[accountId] = normalized
-      }
-      return evidence
+      return await this.readStored()
     } catch (error) {
       logger.warn("Login provider evidence could not be read", { error })
       return EMPTY_EVIDENCE
@@ -80,7 +84,9 @@ class LoginProviderEvidenceStore {
   /** Records one login outcome. Never fails the caller's check-in on error. */
   async record(input: {
     accountId: string
-    provider: AccountLoginProvider
+    provider: string
+    scope: string
+    identity: string
     outcome: LoginProviderEvidenceOutcome
     at?: number
   }): Promise<void> {
@@ -88,11 +94,13 @@ class LoginProviderEvidenceStore {
       await withExtensionStorageWriteLock(
         LOGIN_PROVIDER_EVIDENCE_STORAGE_LOCK,
         async () => {
-          const current = await this.readAll()
+          const current = await this.readStored()
           await this.storage.set(STORAGE_KEY, {
             ...current,
             [input.accountId]: {
               provider: input.provider,
+              scope: input.scope,
+              identity: input.identity,
               outcome: input.outcome,
               at: input.at ?? Date.now(),
             },

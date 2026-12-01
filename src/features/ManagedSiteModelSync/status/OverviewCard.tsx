@@ -1,9 +1,11 @@
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Button, Card, CardContent } from "~/components/ui"
 import type { ProductAnalyticsScopedActionConfig } from "~/services/productAnalytics/actionConfig"
 import { formatFullTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 interface OverviewCardProps {
   enabled: boolean
@@ -65,29 +67,29 @@ export default function OverviewCard(props: OverviewCardProps) {
   return (
     <Card>
       <CardContent padding="md">
-        <div className="gap-y-density-4 grid grid-cols-1 gap-x-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-density-4 md:grid-cols-3">
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("execution.overview.autoSync")}
             </div>
             <div className="mt-density-1 text-lg font-semibold">
               {enabled ? (
-                <span className="bg-success-soft text-success-soft-foreground inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold">
+                <span className="inline-flex items-center rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-soft-foreground">
                   {t("execution.overview.enabled")}
                 </span>
               ) : (
-                <span className="bg-muted text-secondary-foreground dark:bg-secondary inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold">
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-secondary-foreground dark:bg-secondary">
                   {t("execution.overview.disabled")}
                 </span>
               )}
-              <span className="text-muted-foreground dark:text-secondary-foreground ml-2 text-sm font-medium">
+              <span className="ml-2 text-sm font-medium text-muted-foreground dark:text-secondary-foreground">
                 {formatInterval(t, intervalMs)}
               </span>
             </div>
           </div>
 
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("execution.statistics.nextRun")}
             </div>
             <div className="mt-density-1 text-lg font-semibold">
@@ -101,18 +103,22 @@ export default function OverviewCard(props: OverviewCardProps) {
           </div>
 
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("execution.overview.lastRun")}
             </div>
             <div className="mt-density-1 text-lg font-semibold">
-              {formatIsoOrFallback(lastRunAt, t("execution.overview.never"))}
+              <DateTime
+                value={lastRunAt}
+                mode={TIME_DISPLAY_MODES.Relative}
+                fallback={t("execution.overview.never")}
+              />
             </div>
           </div>
         </div>
 
         {!enabled && onConfigureAutoSync ? (
-          <div className="border-border bg-surface-subtle dark:bg-card/60 gap-y-density-3 py-density-3 flex flex-col gap-x-3 rounded-md border px-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-muted-foreground dark:text-secondary-foreground text-sm">
+          <div className="flex flex-col gap-x-3 gap-y-density-3 rounded-md border border-border bg-surface-subtle px-3 py-density-3 sm:flex-row sm:items-center sm:justify-between dark:bg-card/60">
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("execution.overview.disabledHint")}
             </p>
             <Button

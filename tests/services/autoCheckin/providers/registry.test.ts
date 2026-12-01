@@ -9,9 +9,12 @@ import { apiKeyCasaProvider } from "~/services/checkin/autoCheckin/providers/api
 import { baiApiProvider } from "~/services/checkin/autoCheckin/providers/baiApi"
 import { dayaProvider } from "~/services/checkin/autoCheckin/providers/daya"
 import { denxioProvider } from "~/services/checkin/autoCheckin/providers/denxio"
+import { freeggProvider } from "~/services/checkin/autoCheckin/providers/freegg"
+import { loxoProvider } from "~/services/checkin/autoCheckin/providers/loxo"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
 import { nexavlinksProvider } from "~/services/checkin/autoCheckin/providers/nexavlinks"
 import { pmApiProvider } from "~/services/checkin/autoCheckin/providers/pmapi"
+import { pmplanProvider } from "~/services/checkin/autoCheckin/providers/pmplan"
 import {
   AUTO_CHECKIN_METHOD_DEFINITIONS,
   AUTO_CHECKIN_METHOD_SOURCE_KINDS,
@@ -30,6 +33,7 @@ import type {
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { relayForProvider } from "~/services/checkin/autoCheckin/providers/relayfor"
 import { sub2apiProProvider } from "~/services/checkin/autoCheckin/providers/sub2apiPro"
+import { vcProvider } from "~/services/checkin/autoCheckin/providers/vc"
 import { veloeraProvider } from "~/services/checkin/autoCheckin/providers/veloera"
 import { voApiV2Provider } from "~/services/checkin/autoCheckin/providers/voapiV2"
 import { wongGongyiProvider } from "~/services/checkin/autoCheckin/providers/wong"
@@ -108,7 +112,12 @@ describe("autoCheckinMethodRegistry", () => {
       }),
     )
 
-    expect(registrationContracts).toHaveLength(28)
+    expect(registrationContracts.map(({ id }) => id).sort()).toEqual(
+      Object.values(AUTO_CHECKIN_METHOD_IDS).sort(),
+    )
+    expect(registrationContracts).toHaveLength(
+      Object.values(AUTO_CHECKIN_METHOD_IDS).length,
+    )
     expect(registrationContracts).toEqual(
       expect.arrayContaining([
         {
@@ -132,6 +141,11 @@ describe("autoCheckinMethodRegistry", () => {
           provider: newApiProvider,
         },
         {
+          id: "freegg:daily-allowance",
+          candidateSiteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.UNKNOWN],
+          provider: freeggProvider,
+        },
+        {
           id: "voapi-v2:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.VO_API_V2],
           provider: voApiV2Provider,
@@ -140,6 +154,11 @@ describe("autoCheckinMethodRegistry", () => {
           id: "sub2api-pro:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.SUB2API],
           provider: sub2apiProProvider,
+        },
+        {
+          id: "vc:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.SUB2API],
+          provider: vcProvider,
         },
         {
           id: "denxio:daily-checkin",
@@ -162,6 +181,11 @@ describe("autoCheckinMethodRegistry", () => {
           provider: baiApiProvider,
         },
         {
+          id: "loxo:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.SUB2API],
+          provider: loxoProvider,
+        },
+        {
           id: "apikey-casa:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.SUB2API],
           provider: apiKeyCasaProvider,
@@ -182,6 +206,11 @@ describe("autoCheckinMethodRegistry", () => {
           provider: pmApiProvider,
         },
         {
+          id: "pmplan:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.PMPLAN],
+          provider: pmplanProvider,
+        },
+        {
           id: "relayfor:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.RELAYFOR],
           provider: relayForProvider,
@@ -198,6 +227,11 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
     ])
     expect(getLegacyAutoCheckinMethodIds(SITE_TYPES.ONE_API)).toEqual([])
+    expect(getAutoCheckinCandidateMethodIds(SITE_TYPES.PMPLAN)).toEqual([
+      AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+    ])
+    expect(getLegacyAutoCheckinMethodIds(SITE_TYPES.PMPLAN)).toEqual([])
+    expect(getNewAccountCompatibilityMethodIds(SITE_TYPES.PMPLAN)).toEqual([])
   })
 
   it("exposes only safe read-only status operations", () => {
@@ -395,6 +429,7 @@ describe("autoCheckinMethodRegistry", () => {
         .map(({ id }) => id),
     ).toEqual([
       AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn,
@@ -402,13 +437,19 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
       AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     ])
     expect(
       autoCheckinMethodRegistry
@@ -440,6 +481,22 @@ describe("autoCheckinMethodRegistry", () => {
       expect(candidatesFor(siteUrl)).not.toContain(
         AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
       )
+    }
+  })
+
+  it("offers the Linxi method for discovery on any Sub2API origin", () => {
+    for (const siteUrl of [
+      "https://sub.100xlabs.space",
+      "https://k40.shengqainbang.cn/home",
+      "http://k40.linxigzs.top:8080",
+      "https://k40.linxigzs.top:8080",
+      "https://other-sub2api.example",
+    ]) {
+      expect(
+        autoCheckinMethodRegistry
+          .getCandidates(SITE_TYPES.SUB2API, siteUrl)
+          .map(({ id }) => id),
+      ).toContain(AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn)
     }
   })
 

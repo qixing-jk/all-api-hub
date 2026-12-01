@@ -332,7 +332,7 @@ export type AccountKeyResourceFacts = {
   readonly displayName: string
   readonly maskedLabel: string
   readonly status: AccountKeyResourceStatus
-  /** Provider evidence; local linked plaintext is reconciled only for presentation. */
+  /** Provider evidence or shared inventory hint; linked plaintext is reconciled for presentation. */
   readonly accountCredentialIdentity?: AccountCredentialIdentity
   /** Verified inventory plaintext for the current snapshot only; never persist as display metadata. */
   readonly runtimeSecret?: string

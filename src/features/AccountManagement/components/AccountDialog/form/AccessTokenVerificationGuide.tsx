@@ -94,16 +94,20 @@ export function AccessTokenVerificationGuide({
     getAccountSiteDefinition(siteType)?.onboarding?.accessTokenVerificationGuide
   const guideCopy = {
     [GUIDE_COPIES.AiMlApi]: {
-      title: t("form.aimlApiManagementKeyGuidanceTitle"),
-      generateStep: t("form.aimlApiManagementKeyGuidance"),
+      title: t(
+        "accountDialog:form.credentials.aimlApi.managementKey.guidanceTitle",
+      ),
+      generateStep: t(
+        "accountDialog:form.credentials.aimlApi.managementKey.guidance",
+      ),
       pasteStep: t("accessTokenVerification.aimlapi.pasteStep"),
       openPage: t("accessTokenVerification.aimlapi.openPage"),
       openPageFailed: t("accessTokenVerification.aimlapi.openPageFailed"),
     },
     [GUIDE_COPIES.NanoGpt]: {
       description: t("accessTokenVerification.nanogpt.description"),
-      title: t("form.nanoGptApiKeyGuidanceTitle"),
-      generateStep: t("form.nanoGptApiKeyGuidance"),
+      title: t("accountDialog:form.credentials.nanoGpt.guidanceTitle"),
+      generateStep: t("accountDialog:form.credentials.nanoGpt.guidance"),
       pasteStep: t("accessTokenVerification.nanogpt.pasteStep"),
       openPage: t("accessTokenVerification.nanogpt.openPage"),
       openPageFailed: t("accessTokenVerification.nanogpt.openPageFailed"),
@@ -139,6 +143,20 @@ export function AccessTokenVerificationGuide({
       generateStep: t("accessTokenVerification.novita.generateStep"),
       openPage: t("accessTokenVerification.novita.openPage"),
       openPageFailed: t("accessTokenVerification.novita.openPageFailed"),
+    },
+    [GUIDE_COPIES.TeamRouter]: {
+      title: t("accessTokenVerification.teamorouter.title"),
+      pasteStep: t("accessTokenVerification.teamorouter.pasteStep"),
+      generateStep: t("accessTokenVerification.teamorouter.generateStep"),
+      openPage: t("accessTokenVerification.teamorouter.openPage"),
+      openPageFailed: t("accessTokenVerification.teamorouter.openPageFailed"),
+    },
+    [GUIDE_COPIES.Midcode]: {
+      title: t("accessTokenVerification.midcode.title"),
+      pasteStep: t("accessTokenVerification.midcode.pasteStep"),
+      generateStep: t("accessTokenVerification.midcode.generateStep"),
+      openPage: t("accessTokenVerification.midcode.openPage"),
+      openPageFailed: t("accessTokenVerification.midcode.openPageFailed"),
     },
   } satisfies Record<
     AccountSiteAccessTokenVerificationGuide["copy"],

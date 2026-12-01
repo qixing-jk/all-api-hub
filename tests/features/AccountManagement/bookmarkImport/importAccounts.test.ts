@@ -340,7 +340,7 @@ describe("runBookmarkAccountImport", () => {
           candidateId: "bookmark-import:https://beta.example.invalid",
           status: "failed",
           failureCategory: "detection",
-          safeMessageKey: "ui:dialog.bookmarkAccountImport.failures.detection",
+          safeMessageKey: "account:bookmarkImport.failures.detection",
         },
       ],
     })
@@ -406,7 +406,7 @@ describe("runBookmarkAccountImport", () => {
     expect(result.rows[0]).toMatchObject({
       status: "failed",
       failureCategory: "save",
-      safeMessageKey: "ui:dialog.bookmarkAccountImport.failures.save",
+      safeMessageKey: "account:bookmarkImport.failures.save",
     })
   })
 
@@ -489,7 +489,7 @@ describe("runBookmarkAccountImport", () => {
         {
           status: "failed",
           failureCategory: "unknown",
-          safeMessageKey: "ui:dialog.bookmarkAccountImport.failures.unknown",
+          safeMessageKey: "account:bookmarkImport.failures.unknown",
         },
         {
           status: "success",

@@ -5,6 +5,7 @@
     "dismissFor": "不再顯示：{{title}}",
     "open": "產品公告",
     "openWithRiskCount": "產品公告，{{riskCount}} 則風險公告待處理",
+    "openWithUnread": "產品公告，有未讀公告",
     "restore": "恢復顯示",
     "restoreFor": "恢復顯示：{{title}}",
     "viewAll": "查看全部"

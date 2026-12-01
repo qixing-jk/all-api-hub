@@ -39,7 +39,7 @@ function AccountCheckInRouteField({
   useEffect(() => setValue(savedPath), [savedPath])
   const error =
     value !== "" && !normalizeCheckInRoutePath(value)
-      ? t("form.checkInRoutePathInvalid")
+      ? t("accountDialog:form.checkIn.route.invalid")
       : undefined
   const controlId = `${ROUTE_PATH_CONTROL_ID}-${methodId}`
 
@@ -65,12 +65,14 @@ function AccountCheckInRouteField({
     <FormField
       label={
         multiple
-          ? t("form.checkInRoutePathForMethod", {
+          ? t("accountDialog:form.checkIn.route.forMethod", {
               method: getCheckInMethodPresentation(t, methodId).label,
             })
-          : t("form.checkInRoutePath")
+          : t("accountDialog:form.checkIn.route.label")
       }
-      description={multiple ? undefined : t("form.checkInRoutePathDesc")}
+      description={
+        multiple ? undefined : t("accountDialog:form.checkIn.route.desc")
+      }
       error={error}
       htmlFor={controlId}
     >
@@ -100,7 +102,12 @@ export function AccountCheckInRouteFields({
   const { t } = useTranslation("accountDialog")
   const methods = candidateMethodIds.filter(supportsCheckInRouteOverride)
   if (methods.length === 0) return null
-  const multiple = methods.length > 1
+  const multiple =
+    methods.length > 1 ||
+    Boolean(
+      checkIn.selection.methodId &&
+      !methods.some((methodId) => methodId === checkIn.selection.methodId),
+    )
   return (
     <div className="space-y-density-2">
       {methods.map((methodId) => (
@@ -114,7 +121,7 @@ export function AccountCheckInRouteFields({
       ))}
       {multiple && (
         <p className="text-xs text-muted-foreground">
-          {t("form.checkInRoutePathDesc")}
+          {t("accountDialog:form.checkIn.route.desc")}
         </p>
       )}
     </div>

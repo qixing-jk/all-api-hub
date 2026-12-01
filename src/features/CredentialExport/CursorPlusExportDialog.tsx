@@ -113,17 +113,17 @@ export function CursorPlusExportDialog({
   source,
   analyticsContext = cursorPlusExportAnalyticsContext,
 }: CursorPlusExportDialogProps) {
-  const { t } = useTranslation(["ui", "common", "messages"])
+  const { t } = useTranslation(["exportTools", "common", "messages"])
   const getProtocolLabel = (value: CursorPlusProviderType) => {
     switch (value) {
       case CURSOR_PLUS_PROVIDER_TYPES.Anthropic:
-        return t("ui:dialog.cursorPlus.protocols.anthropic")
+        return t("exportTools:cursorPlus.protocols.anthropic")
       case CURSOR_PLUS_PROVIDER_TYPES.Gemini:
-        return t("ui:dialog.cursorPlus.protocols.gemini")
+        return t("exportTools:cursorPlus.protocols.gemini")
       case CURSOR_PLUS_PROVIDER_TYPES.OpenAIResponses:
-        return t("ui:dialog.cursorPlus.protocols.openAIResponses")
+        return t("exportTools:cursorPlus.protocols.openAIResponses")
       case CURSOR_PLUS_PROVIDER_TYPES.OpenAIChat:
-        return t("ui:dialog.cursorPlus.protocols.openAIChat")
+        return t("exportTools:cursorPlus.protocols.openAIChat")
     }
   }
   const defaultProviderName = useCredentialExportDisplayName(source)
@@ -260,14 +260,14 @@ export function CursorPlusExportDialog({
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: { itemCount: 1, modelCount: provider.models.length },
       })
-      toast.success(t("ui:dialog.cursorPlus.messages.copySuccess"))
+      toast.success(t("exportTools:cursorPlus.messages.copySuccess"))
     } catch (error) {
       if (!action.isCurrent()) return
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
       })
       toast.error(
-        t("ui:dialog.cursorPlus.messages.copyFailed", {
+        t("exportTools:cursorPlus.messages.copyFailed", {
           error: getErrorMessage(error, t("messages:errors.unknown")),
         }),
       )
@@ -301,11 +301,11 @@ export function CursorPlusExportDialog({
       panelTestId={CURSOR_PLUS_EXPORT_TEST_IDS.dialog}
       header={
         <div className="pr-8">
-          <div className="text-foreground text-base font-semibold">
-            {t("ui:dialog.cursorPlus.title")}
+          <div className="text-base font-semibold text-foreground">
+            {t("exportTools:cursorPlus.title")}
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
-            {t("ui:dialog.cursorPlus.description")}
+          <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:cursorPlus.description")}
           </p>
         </div>
       }
@@ -321,18 +321,18 @@ export function CursorPlusExportDialog({
             loading={isCopying}
             onClick={() => void handleCopy()}
           >
-            {t("ui:dialog.cursorPlus.actions.copy")}
+            {t("exportTools:cursorPlus.actions.copy")}
           </Button>
         </ActionGroup>
       }
     >
       <Alert
         variant="primary"
-        title={t("ui:dialog.cursorPlus.guidance.title")}
-        description={t("ui:dialog.cursorPlus.guidance.description")}
+        title={t("exportTools:cursorPlus.guidance.title")}
+        description={t("exportTools:cursorPlus.guidance.description")}
       />
 
-      <FormField label={t("ui:dialog.cursorPlus.labels.providerName")}>
+      <FormField label={t("exportTools:cursorPlus.labels.providerName")}>
         <Input
           value={providerName}
           data-testid={CURSOR_PLUS_EXPORT_TEST_IDS.providerNameInput}
@@ -341,12 +341,12 @@ export function CursorPlusExportDialog({
       </FormField>
 
       <FormField
-        label={t("ui:dialog.cursorPlus.labels.baseUrl")}
-        description={t("ui:dialog.cursorPlus.labels.baseUrlDescription")}
+        label={t("exportTools:cursorPlus.labels.baseUrl")}
+        description={t("exportTools:cursorPlus.labels.baseUrlDescription")}
         error={
           hasValidBaseUrl
             ? undefined
-            : t("ui:dialog.cursorPlus.messages.invalidBaseUrl")
+            : t("exportTools:cursorPlus.messages.invalidBaseUrl")
         }
       >
         <Input
@@ -361,8 +361,8 @@ export function CursorPlusExportDialog({
       </FormField>
 
       <FormField
-        label={t("ui:dialog.cursorPlus.labels.protocol")}
-        description={t("ui:dialog.cursorPlus.labels.protocolDescription")}
+        label={t("exportTools:cursorPlus.labels.protocol")}
+        description={t("exportTools:cursorPlus.labels.protocolDescription")}
       >
         <Select
           value={protocol}
@@ -373,7 +373,9 @@ export function CursorPlusExportDialog({
             if (option) setProtocol(option)
           }}
         >
-          <SelectTrigger aria-label={t("ui:dialog.cursorPlus.labels.protocol")}>
+          <SelectTrigger
+            aria-label={t("exportTools:cursorPlus.labels.protocol")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -387,8 +389,8 @@ export function CursorPlusExportDialog({
       </FormField>
 
       {!isLoading && !isError && !isEmpty ? (
-        <div className="dark:text-secondary-foreground text-muted-foreground text-sm">
-          {t("ui:dialog.cursorPlus.status.loaded", {
+        <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
+          {t("exportTools:cursorPlus.status.loaded", {
             count: inventory.modelIds.length,
           })}
         </div>
@@ -398,10 +400,10 @@ export function CursorPlusExportDialog({
           variant={isError ? "destructive" : "warning"}
           title={
             isError
-              ? t("ui:dialog.cursorPlus.status.error")
-              : t("ui:dialog.cursorPlus.status.empty")
+              ? t("exportTools:cursorPlus.status.error")
+              : t("exportTools:cursorPlus.status.empty")
           }
-          description={t("ui:dialog.cursorPlus.status.manualRecovery")}
+          description={t("exportTools:cursorPlus.status.manualRecovery")}
         >
           <Button
             type="button"
@@ -410,34 +412,34 @@ export function CursorPlusExportDialog({
             data-testid={CURSOR_PLUS_EXPORT_TEST_IDS.retryButton}
             onClick={() => void loadModels(source.id)}
           >
-            {t("ui:dialog.cursorPlus.actions.retry")}
+            {t("exportTools:cursorPlus.actions.retry")}
           </Button>
         </Alert>
       ) : null}
 
       <FormField
-        label={t("ui:dialog.cursorPlus.labels.models")}
-        description={t("ui:dialog.cursorPlus.labels.modelsDescription")}
+        label={t("exportTools:cursorPlus.labels.models")}
+        description={t("exportTools:cursorPlus.labels.modelsDescription")}
       >
         <span role="status" aria-live="polite" className="sr-only">
-          {isLoading ? t("ui:dialog.cursorPlus.status.loading") : ""}
+          {isLoading ? t("exportTools:cursorPlus.status.loading") : ""}
         </span>
         <CompactMultiSelect
           options={modelOptions}
           loading={isLoading}
           aria-description={
-            isLoading ? t("ui:dialog.cursorPlus.status.loading") : undefined
+            isLoading ? t("exportTools:cursorPlus.status.loading") : undefined
           }
           selected={selectedModelIds}
           onChange={(values) => {
             setHasCustomizedModels(true)
             setSelectedModelIds(values)
           }}
-          aria-label={t("ui:dialog.cursorPlus.labels.models")}
+          aria-label={t("exportTools:cursorPlus.labels.models")}
           inputTestId={CURSOR_PLUS_EXPORT_TEST_IDS.modelSelectorInput}
-          placeholder={t("ui:dialog.cursorPlus.placeholders.models")}
+          placeholder={t("exportTools:cursorPlus.placeholders.models")}
           searchPlaceholder={t(
-            "ui:dialog.cursorPlus.placeholders.searchModels",
+            "exportTools:cursorPlus.placeholders.searchModels",
           )}
           allowCustom
           parseCommaStrings
@@ -448,8 +450,8 @@ export function CursorPlusExportDialog({
 
       <Alert
         variant="warning"
-        title={t("ui:dialog.cursorPlus.warning.title")}
-        description={t("ui:dialog.cursorPlus.warning.description")}
+        title={t("exportTools:cursorPlus.warning.title")}
+        description={t("exportTools:cursorPlus.warning.description")}
       />
     </Modal>
   )

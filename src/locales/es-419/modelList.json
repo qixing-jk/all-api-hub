@@ -1,17 +1,19 @@
 {
-  "accountGroupFilterAllIncluded": "Incluir todos los grupos para esta cuenta",
-  "accountGroupFilterClearAll": "Borrar todo",
-  "accountGroupFilterDescription": "Excluye grupos específicos de la cuenta de la comparación de precios. De forma predeterminada, cada cuenta conserva todos sus grupos disponibles.",
-  "accountGroupFilterNoGroups": "No hay grupos de cuenta disponibles para filtrar en este momento.",
-  "accountGroupFilterNoGroupsIncluded": "No hay grupos incluidos para esta cuenta",
-  "accountGroupFilterResetAll": "Restablecer todo",
-  "accountGroupFilterSelectAll": "Seleccionar todo",
-  "accountGroupFilterSelectedSummary": "{{selected}} grupos seleccionados / {{total}}",
-  "accountGroupFilterTitle": "Filtro de grupos de cuenta",
-  "accountGroupFilterTrigger": "Filtrar grupos de cuenta",
-  "accountGroupFilterTriggerCount_one": "{{count}} cuenta filtrada",
-  "accountGroupFilterTriggerCount_many": "{{count}} cuentas filtradas",
-  "accountGroupFilterTriggerCount_other": "{{count}} cuentas filtradas",
+  "accountGroupFilter": {
+    "allIncluded": "Incluir todos los grupos para esta cuenta",
+    "clearAll": "Borrar todo",
+    "description": "Excluye grupos específicos de la cuenta de la comparación de precios. De forma predeterminada, cada cuenta conserva todos sus grupos disponibles.",
+    "noGroups": "No hay grupos de cuenta disponibles para filtrar en este momento.",
+    "noGroupsIncluded": "No hay grupos incluidos para esta cuenta",
+    "resetAll": "Restablecer todo",
+    "selectAll": "Seleccionar todo",
+    "selectedSummary": "{{selected}} grupos seleccionados / {{total}}",
+    "title": "Filtro de grupos de cuenta",
+    "trigger": "Filtrar grupos de cuenta",
+    "triggerCount_one": "{{count}} cuenta filtrada",
+    "triggerCount_many": "{{count}} cuentas filtradas",
+    "triggerCount_other": "{{count}} cuentas filtradas"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "La lista de modelos devolvió un formato no compatible.",
@@ -199,14 +201,27 @@
     "compactionCharge": "Compactación remota",
     "consoleSettings": "Configuración oficial",
     "contextLimit": "Límite de contexto",
+    "currentValue": "{{value}} · Actual",
     "defaultDimensions": "Dimensiones predeterminadas",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de salida",
+    "midcodeGroupPrice": "Precio del grupo",
+    "midcodeNoPublishedPrice": "Este canal no publica ningún precio",
+    "midcodePublishedPrice": "Precio publicado (texto del sitio)",
     "modelKind": "Tipo de modelo",
     "modelKinds": {
       "decision": "Decisión",
       "embedding": "Embeddings",
       "reranker": "Reordenamiento"
+    },
+    "officialPrices": {
+      "cacheRead": "Precio oficial de lectura de caché",
+      "cacheWrite": "Precio oficial de escritura de caché",
+      "cacheWrite1h": "Precio oficial de escritura de caché por una hora",
+      "image": "Precio oficial por imagen",
+      "imageInput": "Precio oficial de entrada de imagen",
+      "input": "Precio oficial de entrada",
+      "output": "Precio oficial de salida"
     },
     "openRouter": {
       "architecture": {
@@ -316,12 +331,15 @@
     "providerAvailable": "Disponible en el sitio",
     "providerReferenceCatalog": "Catálogo completo del sitio",
     "releaseDate": "Fecha de publicación",
+    "requestPrice": "Precio por solicitud",
+    "routingSuppliers": "Proveedores ascendentes",
     "sections": {
       "specifications": "Especificaciones"
     },
     "subscriptionMultiplier": "Multiplicador de suscripción",
     "subscriptionPlan": "Suscripción",
     "supportedDimensions": "Dimensiones admitidas",
+    "supportedPlans": "Planes disponibles",
     "supportsImages": "Compatibilidad con imágenes",
     "tokenCount_one": "{{formattedCount}} token",
     "tokenCount_many": "{{formattedCount}} tokens",
@@ -344,6 +362,8 @@
     "description": "Este catálogo se carga actualmente mediante una alternativa con clave de cuenta, por lo que solo admite descubrimiento y verificación de modelos. Actualizar datos reintentará la ruta directa de la cuenta.",
     "title": "Catálogo alternativo con clave de cuenta"
   },
+  "freeModelsOnly": "Solo modelos gratuitos",
+  "freeModelsOnlyHint": "Muestra los modelos con precio cero confirmado para las cuentas y los grupos actuales.",
   "groupRatioTooltip": "Proporción del grupo {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Multiplicador de grupo no disponible",
   "groupSelectionHint": "Deja esto vacío para comparar entre todos los grupos; el ordenamiento por precio usa el mejor precio dentro del conjunto de grupos seleccionado",
@@ -354,7 +374,6 @@
   "input": "Entrada:",
   "input1MTokens": "Entrada (1M tokens)",
   "keyDialog": {
-    "copyFailed": "Error al copiar",
     "createAnotherKey": "Crear otra clave",
     "createCustomKey": "Crear clave personalizada",
     "createDisabledTitle": "Creación de claves no disponible",
@@ -392,11 +411,11 @@
   "lowestPriceWithinAccountFilters": "Dentro de los filtros de cuenta actuales, es el menor precio estimado entre las ofertas comparables para el mismo modelo y modo de facturación.",
   "lowestPriceWithinBillingMode": "Es el menor precio estimado entre las ofertas comparables para el mismo modelo y modo de facturación.",
   "messages": {
-    "copyFailed": "Error al copiar",
     "modelNameCopied": "Nombre del modelo copiado",
     "modelNamesCopied": "Nombres de modelos copiados",
     "siteUrlCopied": "URL del sitio copiada"
   },
+  "minimumReferencePrice": "Precio de canal más bajo",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} modelo de esta lista aún no tiene detalles de capacidades, por eso los filtros de capacidades lo omiten.",
     "coverageHint_many": "{{count}} modelos de esta lista aún no tienen detalles de capacidades, por eso los filtros de capacidades los omiten.",
@@ -504,9 +523,11 @@
   "pricingDescription": "Los precios provienen del sitio. Las unidades de cobro, como millones de tokens, imágenes, segundos y solicitudes, se comparan por separado. Revisa la unidad de cada cotización; el sitio determina los cargos reales.",
   "pricingNote": "Nota sobre precios de modelos",
   "pricingNotes": {
+    "accountChannelMinimum": "Los mínimos de entrada y salida se calculan por separado entre los canales disponibles para tu plan y pueden corresponder a canales distintos. El costo real depende del canal seleccionado.",
     "allChannels": "Todos los canales",
     "ambiguousCharges": "Varios cargos comparten una medida de uso, pero no se pueden distinguir sus cantidades o fases de facturación. Se conservan las demás tarifas conocidas.",
     "ambiguousVariantCharges": "La fuente publica cargos por unidad y por variante, pero no aclara si se suman o se sustituyen.",
+    "catalogChannelMinimum": "Los mínimos de entrada y salida se calculan por separado entre todos los canales, incluidos los no disponibles para tu plan. Solo como referencia.",
     "dedicatedPrices": "Precios dedicados con multiplicadores incluidos",
     "defaultRoute": "Ruta predeterminada",
     "endpointSourceConflict": "Los registros oficiales de distintos endpoints declaran reglas de cobro incompatibles para este modelo; no se puede determinar el precio aplicable.",
@@ -556,8 +577,8 @@
     "sortDesc": "Consumo de cuota: de mayor a menor",
     "source": "Reglas de facturación"
   },
-  "realAmount": "Monto real de recarga",
-  "realAmountHint": "Convierte los precios con la tasa de conversión configurada en cada cuenta.",
+  "realAmount": "Precios en CNY",
+  "realAmountHint": "Usa el tipo de cambio del catálogo del proveedor si está disponible. En caso contrario, usa el de la cuenta o el predeterminado si la cuenta no tiene un valor válido.",
   "refreshData": "Actualizar datos",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Este catálogo se carga mediante una clave existente para esta cuenta, por lo que solo admite descubrimiento y verificación de modelos. Esta cuenta no puede crear nuevas claves de API aquí; Actualizar datos reintentará la ruta directa de la cuenta.",

@@ -1,0 +1,1154 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ModelList 跨站聚合 · 效果预览</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #111722;
+        --panel: #1a2230;
+        --soft: #222d3d;
+        --line: #303c4d;
+        --text: #e9eef6;
+        --muted: #96a5ba;
+        --blue: #76acff;
+        --green: #72d6b2;
+        --amber: #f2c36f;
+        --red: #f69a9e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 "Segoe UI",
+          "Microsoft YaHei",
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button,
+      input,
+      select {
+        color: inherit;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 8px 12px;
+      }
+      button:hover {
+        background: var(--soft);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .primary {
+        background: #326dd0;
+        border-color: #326dd0;
+        color: white;
+      }
+      .primary:hover {
+        background: #3f7ce0;
+      }
+      .muted,
+      small {
+        color: var(--muted);
+      }
+      small {
+        font-size: 12px;
+      }
+      .mono {
+        font-family: Consolas, "Cascadia Mono", monospace;
+      }
+      .shell {
+        display: flex;
+        min-height: 100vh;
+      }
+      .sidebar {
+        width: 190px;
+        flex-shrink: 0;
+        background: #141d2a;
+        border-right: 1px solid var(--line);
+        padding: 25px 14px;
+      }
+      .brand {
+        font-weight: 650;
+        font-size: 18px;
+        padding: 0 9px 27px;
+        letter-spacing: -0.4px;
+      }
+      .brand i {
+        font-style: normal;
+        background: #3875d9;
+        border-radius: 9px;
+        padding: 5px 9px;
+        margin-right: 6px;
+        color: white;
+      }
+      .nav-label {
+        font-size: 11px;
+        color: #7a8ea8;
+        margin: 20px 10px 7px;
+      }
+      .nav {
+        padding: 10px 12px;
+        color: #aebbd0;
+        display: flex;
+        gap: 11px;
+        border-radius: 7px;
+        margin-bottom: 4px;
+      }
+      .nav.active {
+        background: #263d60;
+        color: #b8d4ff;
+      }
+      .nav b {
+        font-weight: 400;
+        width: 17px;
+      }
+      .workspace {
+        min-width: 0;
+        flex: 1;
+      }
+      .preview-bar {
+        padding: 12px 25px;
+        border-bottom: 1px solid #52504a;
+        background: #24262c;
+        display: flex;
+        gap: 13px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .preview-bar strong {
+        font-size: 12px;
+        color: var(--amber);
+      }
+      .preview-bar span {
+        font-size: 12px;
+        color: #c3c8d0;
+      }
+      .preview-tabs {
+        display: flex;
+        gap: 5px;
+        margin-left: auto;
+      }
+      .preview-tabs button {
+        padding: 5px 10px;
+        font-size: 12px;
+      }
+      .preview-tabs .selected {
+        color: var(--blue);
+        border-color: #5b87bf;
+        background: #253752;
+      }
+      .main {
+        padding: 27px 30px 90px;
+        max-width: 1680px;
+        margin: auto;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        margin-bottom: 23px;
+      }
+      .header h1 {
+        font-size: 23px;
+        font-weight: 650;
+        margin: 0 0 5px;
+        letter-spacing: -0.5px;
+      }
+      .header p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .right {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .chips {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 12px 0 21px;
+      }
+      .account-chip {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 12px;
+        padding: 9px 12px;
+      }
+      .account-chip b {
+        font-family: Consolas, monospace;
+        font-weight: 500;
+      }
+      .account-chip.active {
+        border-color: #6c9dde;
+        background: #253752;
+      }
+      .bad {
+        color: var(--red);
+      }
+      .good {
+        color: var(--green);
+      }
+      .warn {
+        color: var(--amber);
+      }
+      .toolbar {
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        margin-bottom: 18px;
+      }
+      .toolbar-line {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .toolbar-line + .toolbar-line {
+        margin-top: 13px;
+        padding-top: 13px;
+        border-top: 1px solid var(--line);
+      }
+      .search {
+        flex: 1;
+        min-width: 180px;
+        background: #131d2a;
+      }
+      .toggle.active {
+        color: var(--amber);
+        background: #443b2b;
+        border-color: #736342;
+      }
+      .scenario {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .scenario select {
+        background: #202d40;
+      }
+      .segment {
+        display: flex;
+        background: #111a27;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .segment button {
+        border: 0;
+        background: none;
+        padding: 5px 11px;
+        font-size: 12px;
+      }
+      .segment button.active {
+        background: #35445a;
+        color: white;
+      }
+      .check {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      input[type="checkbox"] {
+        accent-color: #7baeff;
+        width: 15px;
+        height: 15px;
+        cursor: pointer;
+      }
+      .meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 1px 10px;
+        font-size: 12px;
+        color: var(--muted);
+        gap: 12px;
+      }
+      .meta strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+      .table-wrap {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        overflow: auto;
+        max-height: 590px;
+        background: var(--panel);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        min-width: 1070px;
+        text-align: left;
+      }
+      thead {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #263143;
+      }
+      th {
+        color: #b5c2d3;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        padding: 12px 10px;
+      }
+      th button {
+        background: none;
+        border: 0;
+        padding: 0;
+        font-size: 12px;
+        color: inherit;
+      }
+      td {
+        padding: 11px 10px;
+        border-bottom: 1px solid #2a3648;
+        font-size: 13px;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      tbody tr:hover {
+        background: #202e42;
+      }
+      .model {
+        font-weight: 550;
+        font-size: 12px;
+      }
+      .model-cell {
+        min-width: 148px;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        border-radius: 5px;
+        padding: 2px 6px;
+        background: #29394d;
+        color: #b7c9df;
+      }
+      .status {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+      }
+      .status::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .price {
+        position: relative;
+        min-width: 143px;
+      }
+      .price button {
+        position: relative;
+        z-index: 0;
+        text-align: left;
+        border: 0;
+        background: none;
+        padding: 2px 0;
+        color: inherit;
+        font-family: Consolas, monospace;
+        font-size: 15px;
+      }
+      .price small {
+        display: block;
+        font-size: 10px;
+        margin-top: 2px;
+      }
+      .price-line {
+        height: 3px;
+        width: var(--w);
+        max-width: 100%;
+        background: #4e82bc;
+        border-radius: 2px;
+        opacity: 0.65;
+        margin-top: 5px;
+      }
+      .star {
+        border: 0;
+        background: none;
+        color: #8390a3;
+        font-size: 20px;
+        padding: 0 3px;
+      }
+      .star.on {
+        color: var(--amber);
+      }
+      .row-actions {
+        display: flex;
+        gap: 5px;
+        white-space: nowrap;
+      }
+      .row-actions button {
+        font-size: 11px;
+        padding: 5px 7px;
+        background: transparent;
+      }
+      .best {
+        color: var(--green);
+        font-size: 10px;
+        display: inline-block;
+        margin-left: 6px;
+      }
+      .empty {
+        padding: 70px 20px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 13px;
+      }
+      .offer-card {
+        padding: 17px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--panel);
+      }
+      .offer-card .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .offer-card .top .model {
+        font-size: 14px;
+      }
+      .offer-card .numbers {
+        display: flex;
+        gap: 24px;
+        margin: 16px 0;
+      }
+      .offer-card .numbers strong {
+        font:
+          18px Consolas,
+          monospace;
+      }
+      .offer-card .bottom {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      .hint {
+        margin-top: 13px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .gallery {
+        padding: 24px;
+        max-width: 1640px;
+        margin: auto;
+      }
+      .gallery h2 {
+        margin: 0 0 8px;
+        font-size: 20px;
+      }
+      .gallery p {
+        color: var(--muted);
+        margin-top: 0;
+        font-size: 13px;
+      }
+      .gallery img {
+        width: 100%;
+        display: block;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+      }
+      .gallery-nav {
+        display: flex;
+        gap: 8px;
+        margin: 15px 0;
+      }
+      .gallery-nav button.active {
+        background: #2c466c;
+        border-color: #5b87bf;
+      }
+      .float {
+        position: fixed;
+        bottom: 16px;
+        left: calc(50% + 85px);
+        transform: translateX(-50%);
+        z-index: 5;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        background: #e4ecf8;
+        color: #1f3656;
+        border: 1px solid #99b2d2;
+        border-radius: 30px;
+        padding: 6px 8px;
+        font-size: 12px;
+        box-shadow: 0 6px 24px #0005;
+        white-space: nowrap;
+      }
+      .float button {
+        background: transparent;
+        color: inherit;
+        border: 0;
+        padding: 4px 10px;
+      }
+      .float span {
+        min-width: 162px;
+        text-align: center;
+      }
+      .toast {
+        position: fixed;
+        bottom: 76px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 11px 19px;
+        border: 1px solid #587696;
+        background: #294462;
+        border-radius: 8px;
+        z-index: 20;
+        box-shadow: 0 8px 30px #0004;
+      }
+      dialog {
+        max-width: 620px;
+        width: calc(100% - 30px);
+        background: #1b2637;
+        color: var(--text);
+        border: 1px solid #4d6685;
+        border-radius: 13px;
+        padding: 25px;
+      }
+      dialog::backdrop {
+        background: #070e1ccc;
+        backdrop-filter: blur(3px);
+      }
+      dialog h2 {
+        margin: 0 0 10px;
+        font-size: 20px;
+      }
+      dialog p {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      dialog .close {
+        float: right;
+        border: 0;
+        background: none;
+        font-size: 19px;
+        padding: 0 5px;
+      }
+      dialog .item {
+        padding: 11px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      dialog code {
+        word-break: break-all;
+        color: #b9d4fa;
+        font-size: 12px;
+      }
+      dialog footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 9px;
+        margin-top: 21px;
+      }
+      dialog .list {
+        max-height: 330px;
+        overflow: auto;
+      }
+      .calc {
+        padding: 18px;
+        background: #132030;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-family: Consolas, monospace;
+        margin: 18px 0;
+      }
+      .hidden {
+        display: none !important;
+      }
+      @media (max-width: 900px) {
+        .sidebar {
+          display: none;
+        }
+        .main {
+          padding: 20px 15px 85px;
+        }
+        .preview-bar {
+          padding: 12px 15px;
+        }
+        .preview-tabs {
+          margin-left: 0;
+        }
+        .header {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+        .right {
+          flex-wrap: wrap;
+        }
+        .float {
+          left: 50%;
+        }
+        .meta {
+          align-items: flex-start;
+        }
+        .scenario {
+          flex-wrap: wrap;
+        }
+        .gallery {
+          padding: 16px;
+        }
+        .card-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand"><i>A</i>All API Hub</div>
+        <div class="nav-label">工作区</div>
+        <div class="nav"><b>◫</b>总览</div>
+        <div class="nav"><b>▣</b>账号管理</div>
+        <div class="nav"><b>◇</b>API 凭据库</div>
+        <div class="nav"><b>▤</b>书签管理</div>
+        <div class="nav-label">模型与接口</div>
+        <div class="nav active"><b>▥</b>模型列表</div>
+        <div class="nav"><b>⚿</b>密钥管理</div>
+        <div class="nav"><b>↗</b>渠道管理</div>
+        <div class="nav-label">自动化</div>
+        <div class="nav"><b>✓</b>自动签到</div>
+        <div class="nav"><b>◷</b>用量分析</div>
+        <div class="nav-label">本地交互草图</div>
+        <small style="display: block; padding: 5px 10px"
+          >所有来源与数值均为演示数据。不会连接站点或导出真实凭据。</small
+        >
+      </aside>
+      <div class="workspace">
+        <div class="preview-bar">
+          <strong>设计预览 · 非正式功能</strong
+          ><span id="preview-description"></span>
+          <div class="preview-tabs">
+            <button data-variant="fork">原 Fork 截图</button
+            ><button data-variant="table">建议：紧凑表格</button
+            ><button data-variant="cards">建议：增强卡片</button>
+          </div>
+        </div>
+        <div id="gallery" class="gallery hidden">
+          <h2>原 Fork：模型筛选</h2>
+          <p>
+            kim2020112/all-api-hub · feature/model-hub ·
+            12b2a72b。以下由原始界面代码渲染，使用预置的手动 API
+            演示来源；价格、余额和测速记录都是示例。
+          </p>
+          <div class="gallery-nav">
+            <button data-shot="favorites" class="active">
+              常用模型 / 跨站比价</button
+            ><button data-shot="catalog">全部模型</button
+            ><button data-shot="testing">模型测试</button>
+          </div>
+          <img
+            id="fork-shot"
+            src="baseline/fork-favorites.png"
+            alt="Fork 原始常用模型界面，演示数据"
+          />
+          <p style="margin-top: 15px">
+            原 Fork 采用独立入口。右上方可切换到我们建议集成进 ModelList
+            的交互草图。
+          </p>
+        </div>
+        <main id="main" class="main">
+          <div class="header">
+            <div>
+              <h1>模型列表</h1>
+              <p>比较同一模型的不同供应，结合余额和最近验证记录作选择。</p>
+            </div>
+            <div class="right">
+              <select id="source" aria-label="数据源">
+                <option value="all">所有账号 · 5</option></select
+              ><button id="currency" title="切换余额和价格的演示币种">
+                USD / 美元</button
+              ><button id="export" class="primary">导出所选 · 0</button>
+            </div>
+          </div>
+          <div id="chips" class="chips"></div>
+          <div class="toolbar">
+            <div class="toolbar-line">
+              <input
+                id="search"
+                class="search"
+                placeholder="搜索模型、站点或分组，例如 gpt-4o"
+                aria-label="搜索模型"
+              /><button id="favorites" class="toggle">☆ 只看收藏</button
+              ><label class="check"
+                ><input id="funded" type="checkbox" />隐藏零余额</label
+              ><select id="sort" aria-label="排序">
+                <option value="price">同模型价格最低</option>
+                <option value="latency">验证耗时升序</option>
+                <option value="balance">余额降序</option>
+              </select>
+              <div class="segment">
+                <button data-variant="cards">▦ 卡片</button
+                ><button data-variant="table">▥ 表格</button>
+              </div>
+            </div>
+            <div class="toolbar-line">
+              <div class="scenario">
+                <span class="muted">算费场景</span
+                ><select id="scenario" aria-label="算费场景">
+                  <option value="conversation">
+                    Azure Conversation · 对话
+                  </option>
+                  <option value="code">Azure Code · 代码</option></select
+                ><small id="weights"></small>
+              </div>
+              <small style="margin-left: auto"
+                >切换布局保留筛选和算费条件</small
+              >
+            </div>
+          </div>
+          <div class="meta">
+            <span id="count"></span
+            ><span
+              >报价单位：每百万选定 Token ·
+              <strong>验证耗时不是首字延迟</strong></span
+            >
+          </div>
+          <div id="results"></div>
+          <p class="hint">
+            试一试：搜索 gpt-4o → 隐藏零余额 → 切换算费场景 →
+            选择供应并查看导出预览。模型名左侧 ★ 可收藏。
+          </p>
+        </main>
+      </div>
+    </div>
+    <div class="float">
+      <button id="previous" aria-label="上一种预览">←</button
+      ><span id="variant-label"></span
+      ><button id="next" aria-label="下一种预览">→</button>
+    </div>
+    <dialog id="dialog">
+      <button class="close" id="close-dialog" aria-label="关闭">×</button>
+      <div id="dialog-content"></div>
+      <footer><button id="dismiss">关闭预览</button></footer>
+    </dialog>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script>
+      // THROWAWAY PROTOTYPE: compare original fork screenshots with in-place ModelList layouts.
+      // All data is synthetic. No backend requests, credentials, exports or storage writes.
+      const sources = [
+        {
+          id: "north",
+          name: "北辰 API",
+          group: "default",
+          balance: 0,
+          rate: 7.1,
+          input: 0.12,
+          output: 0.12,
+          latency: 1100,
+          status: "pass",
+        },
+        {
+          id: "star",
+          name: "星桥 API",
+          group: "standard",
+          balance: 42.1,
+          rate: 6.9,
+          input: 0.22,
+          output: 0.2,
+          latency: 980,
+          status: "pass",
+        },
+        {
+          id: "cloud",
+          name: "云帆 API",
+          group: "premium",
+          balance: 18.5,
+          rate: 7.2,
+          input: 0.13,
+          output: 0.5,
+          latency: 760,
+          status: "pass",
+        },
+        {
+          id: "mountain",
+          name: "远山 API",
+          group: "default",
+          balance: 8.3,
+          rate: 6.8,
+          input: 0.29,
+          output: 0.25,
+          latency: 1850,
+          status: "fail",
+        },
+        {
+          id: "sail",
+          name: "青帆 API",
+          group: "default",
+          balance: null,
+          rate: 7,
+          input: null,
+          output: null,
+          latency: null,
+          status: "unknown",
+        },
+      ]
+      const catalog = [
+        ["gpt-4o", "OpenAI", 2.5, 10],
+        ["claude-3-5-sonnet", "Anthropic", 3, 15],
+        ["gemini-1.5-pro", "Google", 1.25, 5],
+        ["gpt-4o-mini", "OpenAI", 0.15, 0.6],
+      ]
+      const rows = catalog.flatMap(([model, vendor, input, output], mi) =>
+        sources.map((s) => ({
+          ...s,
+          key: s.id + ":" + model,
+          model,
+          vendor,
+          inputPrice: s.input === null ? null : input * s.input,
+          outputPrice: s.output === null ? null : output * s.output,
+          latency: s.latency === null ? null : s.latency + mi * 210,
+        })),
+      )
+      const state = {
+        variant: new URLSearchParams(location.search).get("variant") || "table",
+        source: "all",
+        query: "",
+        onlyFavorites: false,
+        hideZero: false,
+        sort: "price",
+        scenario: "conversation",
+        currency: "USD",
+        favorites: new Set(["gpt-4o", "claude-3-5-sonnet"]),
+        selected: new Set(),
+      }
+      const variants = ["fork", "table", "cards"]
+      if (!variants.includes(state.variant)) state.variant = "table"
+      const $ = (s) => document.querySelector(s)
+      const $$ = (s) => [...document.querySelectorAll(s)]
+      const labels = {
+        fork: "原 Fork · 源码实跑截图",
+        table: "集成方案 · 紧凑表格",
+        cards: "集成方案 · 增强卡片",
+      }
+      const inputWeight = () =>
+        state.scenario === "conversation" ? 0.8454 : 0.9866
+      const amount = (r) =>
+        r.inputPrice === null
+          ? null
+          : (r.inputPrice * inputWeight() +
+              r.outputPrice * (1 - inputWeight())) *
+            (state.currency === "CNY" ? r.rate : 1)
+      const symbol = () => (state.currency === "USD" ? "$" : "¥")
+      const money = (v, d = 2) => (v === null ? "—" : symbol() + v.toFixed(d))
+      const balance = (r) =>
+        r.balance === null
+          ? null
+          : r.balance * (state.currency === "CNY" ? r.rate : 1)
+      const status = (r) =>
+        `<span class="status ${r.status === "pass" ? "good" : r.status === "fail" ? "bad" : "muted"}">${r.status === "pass" ? "验证通过" : r.status === "fail" ? "验证失败" : "暂无记录"}</span>`
+      const star = (r) =>
+        `<button class="star ${state.favorites.has(r.model) ? "on" : ""}" data-star="${r.model}" aria-label="${state.favorites.has(r.model) ? "取消收藏" : "收藏"} ${r.model}" aria-pressed="${state.favorites.has(r.model)}">${state.favorites.has(r.model) ? "★" : "☆"}</button>`
+      const select = (r) =>
+        `<input type="checkbox" data-select="${r.key}" aria-label="选择 ${r.name} ${r.model}" ${state.selected.has(r.key) ? "checked" : ""}>`
+      const action = (r) =>
+        `<div class="row-actions"><button data-details="${r.key}">详情</button><button data-export="${r.key}">导出</button></div>`
+      function getRows() {
+        return rows
+          .filter(
+            (r) =>
+              (state.source === "all" || r.id === state.source) &&
+              (!state.onlyFavorites || state.favorites.has(r.model)) &&
+              (!state.hideZero || r.balance !== 0) &&
+              (!state.query ||
+                [r.model, r.name, r.group].some((x) =>
+                  x.toLowerCase().includes(state.query),
+                )),
+          )
+          .sort((a, b) =>
+            state.sort === "balance"
+              ? (balance(b) ?? -Infinity) - (balance(a) ?? -Infinity)
+              : state.sort === "latency"
+                ? (a.latency ?? Infinity) - (b.latency ?? Infinity)
+                : a.model.localeCompare(b.model) ||
+                  (amount(a) ?? Infinity) - (amount(b) ?? Infinity),
+          )
+      }
+      function captureOfferFocus() {
+        const active = document.activeElement
+        for (const attribute of ["select", "star", "details", "export"]) {
+          const value = active?.dataset?.[attribute]
+          if (value) return { attribute, value }
+        }
+        return null
+      }
+      function restoreOfferFocus(focus) {
+        if (!focus) return
+        const element = $$(`[data-${focus.attribute}]`).find(
+          (candidate) => candidate.dataset[focus.attribute] === focus.value,
+        )
+        element?.focus()
+      }
+      function render(focus = null) {
+        const current = getRows()
+        $("#gallery").classList.toggle("hidden", state.variant !== "fork")
+        $("#main").classList.toggle("hidden", state.variant === "fork")
+        $("#variant-label").textContent = labels[state.variant]
+        $("#preview-description").textContent =
+          state.variant === "fork"
+            ? "原始界面，演示数据"
+            : "ModelList 就地增强草图 · 所有数值均为示例"
+        $$("[data-variant]").forEach((b) => {
+          b.classList.toggle("selected", b.dataset.variant === state.variant)
+          b.classList.toggle("active", b.dataset.variant === state.variant)
+          b.setAttribute(
+            "aria-pressed",
+            String(b.dataset.variant === state.variant),
+          )
+        })
+        $("#source").value = state.source
+        $("#currency").textContent =
+          state.currency === "USD" ? "USD / 美元" : "CNY / 人民币"
+        $("#favorites").classList.toggle("active", state.onlyFavorites)
+        $("#favorites").textContent = state.onlyFavorites
+          ? "★ 只看收藏"
+          : "☆ 只看收藏"
+        $("#favorites").setAttribute(
+          "aria-pressed",
+          String(state.onlyFavorites),
+        )
+        $("#export").textContent = `导出所选 · ${state.selected.size}`
+        $("#export").disabled = !state.selected.size
+        $("#weights").textContent =
+          `输入 ${(inputWeight() * 100).toFixed(2)}% / 输出 ${((1 - inputWeight()) * 100).toFixed(2)}% · 缓存未建模`
+        $("#chips").innerHTML =
+          `<button class="account-chip ${state.source === "all" ? "active" : ""}" data-source="all">全部来源 <b>5</b></button>` +
+          sources
+            .map(
+              (s) =>
+                `<button class="account-chip ${state.source === s.id ? "active" : ""}" data-source="${s.id}">${s.name}<b class="${s.balance === 0 ? "bad" : s.balance === null ? "muted" : ""}">${money(balance(s))}</b></button>`,
+            )
+            .join("")
+        $("#count").innerHTML =
+          `<strong>${new Set(current.map((r) => r.model)).size}</strong> 个模型 / <strong>${current.length}</strong> 条供应 · 已收藏 ${state.favorites.size} 个模型`
+        if (!current.length) {
+          $("#results").innerHTML =
+            '<div class="empty">没有匹配的供应。清空搜索或关闭筛选后重试。</div>'
+          restoreOfferFocus(focus)
+          return
+        }
+        const minima = new Map()
+        for (const r of current) {
+          if (amount(r) !== null)
+            minima.set(
+              r.model,
+              Math.min(minima.get(r.model) ?? Infinity, amount(r)),
+            )
+        }
+        const price = (r) =>
+          `<div class="price"><button data-details="${r.key}" title="查看示例算费明细">${money(amount(r), 4)}</button>${amount(r) !== null && minima.get(r.model) === amount(r) ? '<span class="best">最低价</span>' : ""}<small>${amount(r) === null ? "缺少报价依据" : "/ 1M 选定 Token"}</small><div class="price-line" style="--w:${amount(r) === null ? 0 : Math.min(105, (amount(r) / (minima.get(r.model) || 1)) * 37)}px"></div></div>`
+        if (state.variant === "cards") {
+          $("#results").innerHTML =
+            '<div class="card-grid">' +
+            current
+              .map(
+                (r) =>
+                  `<article class="offer-card"><div class="top"><div>${star(r)} <span class="model mono">${r.model}</span></div>${select(r)}</div><div>${r.name} <span class="tag">${r.group}</span> <small>演示账号</small></div><div class="numbers"><div><small>场景报价</small>${price(r)}</div><div><small>账号余额</small><br><strong class="${r.balance === 0 ? "bad" : ""}">${money(balance(r))}</strong>${r.balance === 0 ? '<br><small class="bad">余额为零</small>' : ""}</div></div><div class="bottom"><div>${status(r)}<br><small>${r.latency === null ? "暂无验证记录" : `${r.latency} ms · 5 分钟前`}</small></div>${action(r)}</div></article>`,
+              )
+              .join("") +
+            "</div>"
+        } else {
+          $("#results").innerHTML =
+            `<div class="table-wrap"><table><thead><tr><th>选择</th><th>收藏</th><th>模型 / 厂商</th><th>站点 / 账号</th><th>分组</th><th><button data-sort="price">场景报价 ↕</button></th><th><button data-sort="balance">可用余额 ↕</button></th><th><button data-sort="latency">验证耗时 ↕</button></th><th>最近状态</th><th>操作</th></tr></thead><tbody>` +
+            current
+              .map(
+                (r) =>
+                  `<tr><td>${select(r)}</td><td>${star(r)}</td><td class="model-cell"><div class="model mono">${r.model}</div><small>${r.vendor}</small></td><td>${r.name}<br><small>演示账号</small></td><td><span class="tag">${r.group}</span></td><td>${price(r)}</td><td><span class="mono ${r.balance === 0 ? "bad" : ""}">${money(balance(r))}</span>${r.balance === 0 ? '<br><small class="bad">余额为零</small>' : r.balance === null ? "<br><small>未知</small>" : ""}</td><td class="mono">${r.latency === null ? "—" : r.latency + " ms"}</td><td>${status(r)}<br><small>${r.status === "unknown" ? "尚无历史结果" : "5 分钟前 · 示例"}</small></td><td>${action(r)}</td></tr>`,
+              )
+              .join("") +
+            "</tbody></table></div>"
+        }
+        restoreOfferFocus(focus)
+      }
+      function setVariant(v) {
+        state.variant = v
+        const url = new URL(location.href)
+        url.searchParams.set("variant", v)
+        history.replaceState(null, "", url)
+        render()
+      }
+      function message(text) {
+        $("#toast").textContent = text
+        $("#toast").classList.remove("hidden")
+        clearTimeout(message.timer)
+        message.timer = setTimeout(
+          () => $("#toast").classList.add("hidden"),
+          2400,
+        )
+      }
+      function showDialog(html) {
+        $("#dialog-content").innerHTML = html
+        $("#dialog").showModal()
+      }
+      function exportRows(selected) {
+        showDialog(
+          `<h2>CC Switch 导出预览</h2><p>以下展示“从选中的供应继续配置”的交互。正式功能需匹配可用 runtime key 与分组；本预览不会唤起客户端，也不会输出凭据。</p><div class="list">` +
+            selected
+              .map(
+                (r) =>
+                  `<div class="item"><strong>${r.name} · <span class="mono">${r.model}</span></strong><br><small>分组 ${r.group} · ${money(amount(r), 4)} / 1M 选定 Token</small><br><code>https://${r.id}.example.invalid/v1</code>${r.balance === 0 ? '<p class="bad">此账号余额为零，使用前需要核查。</p>' : ""}${r.status === "fail" ? '<p class="warn">最近验证失败，需重新核查可用性。</p>' : ""}</div>`,
+              )
+              .join("") +
+            "</div><p>API Key：实际接入时再从既有密钥流程选择，不使用账号登录令牌。</p>",
+        )
+      }
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest("button")
+        if (!b) return
+        if (b.dataset.variant) setVariant(b.dataset.variant)
+        if (b.dataset.source) {
+          state.source = b.dataset.source
+          render()
+        }
+        if (b.dataset.star) {
+          const focus = captureOfferFocus()
+          const m = b.dataset.star
+          state.favorites.has(m)
+            ? state.favorites.delete(m)
+            : state.favorites.add(m)
+          render(focus)
+          message(state.favorites.has(m) ? `已收藏 ${m}` : `已取消收藏 ${m}`)
+        }
+        if (b.dataset.sort) {
+          const focus = captureOfferFocus()
+          state.sort = b.dataset.sort
+          $("#sort").value = state.sort
+          render(focus)
+        }
+        if (b.dataset.export)
+          exportRows([rows.find((r) => r.key === b.dataset.export)])
+        if (b.dataset.details) {
+          const r = rows.find((r) => r.key === b.dataset.details)
+          showDialog(
+            `<h2>${r.model}</h2><p>${r.name} / ${r.group} · 示例算费详情</p><div class="calc">输入单价 $${r.inputPrice?.toFixed(4) ?? "未知"} × ${(inputWeight() * 100).toFixed(2)}%<br>+ 输出单价 $${r.outputPrice?.toFixed(4) ?? "未知"} × ${((1 - inputWeight()) * 100).toFixed(2)}%<br><br>= ${money(amount(r), 4)} / 1M 选定 Token</div><p>${state.currency === "CNY" ? `示例账号充值换算率：${r.rate} CNY/USD。` : ""}预览仅计算文本输入/输出加权示例；正式实现继续使用仓库现有算费引擎与完整条件解释。</p><p>${status(r)} · ${r.latency ?? "—"} ms。这里展示的是验证耗时，不是首字延迟。</p>`,
+          )
+        }
+        if (b.dataset.shot) {
+          $("#fork-shot").src = `baseline/fork-${b.dataset.shot}.png`
+          $$("[data-shot]").forEach((x) =>
+            x.classList.toggle("active", x === b),
+          )
+        }
+      })
+      document.addEventListener("change", (e) => {
+        if (e.target.dataset.select) {
+          const focus = captureOfferFocus()
+          const k = e.target.dataset.select
+          e.target.checked ? state.selected.add(k) : state.selected.delete(k)
+          render(focus)
+        }
+      })
+      $("#source").onchange = (e) => {
+        state.source = e.target.value
+        render()
+      }
+      $("#currency").onclick = () => {
+        state.currency = state.currency === "USD" ? "CNY" : "USD"
+        render()
+      }
+      $("#search").oninput = (e) => {
+        state.query = e.target.value.trim().toLowerCase()
+        render()
+      }
+      $("#favorites").onclick = () => {
+        state.onlyFavorites = !state.onlyFavorites
+        render()
+      }
+      $("#funded").onchange = (e) => {
+        state.hideZero = e.target.checked
+        render()
+      }
+      $("#sort").onchange = (e) => {
+        state.sort = e.target.value
+        render()
+      }
+      $("#scenario").onchange = (e) => {
+        state.scenario = e.target.value
+        render()
+      }
+      $("#export").onclick = () =>
+        exportRows(rows.filter((r) => state.selected.has(r.key)))
+      $("#close-dialog").onclick = $("#dismiss").onclick = () =>
+        $("#dialog").close()
+      function cycle(delta) {
+        setVariant(
+          variants[
+            (variants.indexOf(state.variant) + delta + variants.length) %
+              variants.length
+          ],
+        )
+      }
+      $("#previous").onclick = () => cycle(-1)
+      $("#next").onclick = () => cycle(1)
+      document.addEventListener("keydown", (e) => {
+        if (
+          ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) ||
+          e.target.isContentEditable ||
+          $("#dialog").open
+        )
+          return
+        if (e.key === "ArrowLeft") {
+          e.preventDefault()
+          cycle(-1)
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault()
+          cycle(1)
+        }
+      })
+      $("#source").innerHTML += sources
+        .map((s) => `<option value="${s.id}">${s.name}</option>`)
+        .join("")
+      render()
+    </script>
+  </body>
+</html>

@@ -79,7 +79,7 @@ vi.mock("~/utils/feedback/preferenceFeedback", () => ({
   ) =>
     failure.type === "stale"
       ? "settings:messages.preferencesChangedExternally"
-      : options?.fallback ?? "settings:messages.updateFailed",
+      : (options?.fallback ?? "settings:messages.updateFailed"),
   showUpdateToast: showUpdateToastMock,
 }))
 
@@ -261,7 +261,7 @@ describe("OctopusSettings", () => {
 
     expect(mockedShowUpdateToast).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true }),
-      "settings:octopus.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
 
     const usernameInput = screen.getByLabelText(
@@ -387,7 +387,7 @@ describe("OctopusSettings", () => {
 
     expect(mockedShowUpdateToast).toHaveBeenCalledWith(
       expect.objectContaining({ ok: false }),
-      "settings:octopus.fields.baseUrlLabel",
+      "settings:managedSiteConnection.fields.baseUrl",
     )
   })
 

@@ -18,15 +18,17 @@ export function DialogFooter({
   onClose,
   onOpenKeyManagement,
 }: DialogFooterProps) {
-  const { t } = useTranslation(["ui", "common", "account"])
+  const { t } = useTranslation(["keyManagement", "common", "account"])
 
   return (
-    <div className="gap-y-density-2 flex flex-wrap items-center justify-between gap-x-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-density-2">
       <div className="flex items-center space-x-2">
         {keyCount > 0 && (
-          <div className="dark:text-secondary-foreground text-muted-foreground flex items-center space-x-1.5 text-xs">
+          <div className="flex items-center space-x-1.5 text-xs text-muted-foreground dark:text-secondary-foreground">
             <KeyRound className="h-3 w-3" />
-            <span>{t("ui:dialog.copyKey.totalKeys", { count: keyCount })}</span>
+            <span>
+              {t("keyManagement:copyKeyDialog.totalKeys", { count: keyCount })}
+            </span>
           </div>
         )}
       </div>

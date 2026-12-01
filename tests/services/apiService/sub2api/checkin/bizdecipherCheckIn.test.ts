@@ -24,9 +24,15 @@ vi.mock("~/services/apiTransport/request", async (importOriginal) => ({
 vi.mock("~/services/apiService/sub2api/auth/browserAuth", () => ({
   recoverSub2ApiBrowserAuth: vi.fn(),
 }))
-vi.mock("~/services/apiService/sub2api/auth/tokenRefresh", () => ({
-  refreshSub2ApiTokens: vi.fn(),
-}))
+vi.mock(
+  "~/services/apiService/sub2api/auth/tokenRefresh",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/apiService/sub2api/auth/tokenRefresh")
+    >()),
+    refreshSub2ApiTokens: vi.fn(),
+  }),
+)
 
 const request: ApiServiceRequest = {
   directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
@@ -138,6 +144,12 @@ describe("BizDecipher free daily check-in protocol", () => {
     { credit_balance: Number.NaN },
     { checked_in_today: false },
     { today_checked_in: true },
+    {
+      enabled: true,
+      checked_in: false,
+      server_date: "2026-11-24",
+      timezone: "UTC",
+    },
   ])("rejects incomplete or contradictory status %j", async (fields) => {
     vi.mocked(fetchApiResponse).mockResolvedValue(
       response({ ...statusData, ...fields }),

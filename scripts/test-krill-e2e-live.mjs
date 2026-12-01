@@ -14,6 +14,7 @@ import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "../src/services/accounts/keys/a
 import { KRILL_WEB_ORIGIN as origin } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -33,16 +34,16 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const mutate = process.argv.includes("--mutate")
-const evidenceDir = path.resolve(
-  process.env.KRILL_EVIDENCE_DIR ||
-    `.scratch/krill-ai-adaptation/evidence/cdp-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "krill-ai-adaptation",
+  "cdp-ui",
+  { directory: process.env.KRILL_EVIDENCE_DIR },
 )
 execFileSync("git", [
   "check-ignore",
   "-q",
   path.join(evidenceDir, "index.json"),
 ])
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

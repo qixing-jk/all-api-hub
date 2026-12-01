@@ -17,10 +17,16 @@
       "entitlement": "Recompensa de direito de uso",
       "exchangedFrom": "Trocada a partir de {{event}}",
       "fulfillmentUnknown": "Status de entrega desconhecido",
+      "giftCredit": "Saldo de bônus",
       "noExpiry": "Sem expiração",
       "observedAt": "Observado em {{date}}",
       "pendingRedemption": "Resgate pendente",
       "redeemed": "Resgatada",
+      "restrictions": {
+        "eligibleGroupsOnly": "Apenas para grupos habilitados",
+        "nonTransferable": "Não pode ser transferido",
+        "nonWithdrawable": "Não pode ser sacado"
+      },
       "targetUnknown": "Destino da recompensa desconhecido",
       "title": "Recompensas confirmadas",
       "unknownAsset": "Ativo desconhecido",
@@ -95,7 +101,6 @@
       "rowsPerPage": "Linhas por página",
       "summary": "Mostrando {{start}}–{{end}} de {{total}}"
     },
-    "refresh": "Atualizar",
     "retryStatusLoad": "Carregar resultados novamente",
     "runNow": "Executar agora",
     "statistics": {
@@ -171,6 +176,10 @@
       "settingsSaved": "As configurações de check-in automático foram salvas.",
       "statusVerified": "O status de check-in selecionado foi verificado.",
       "uiOpenPretriggerEligible": "O pré-acionamento de abertura da UI é elegível."
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "Alguns check-ins aguardam confirmação. Consulte os resultados para ver os detalhes.",
+      "runCompletedWithFailures": "O check-in automático terminou com falhas. Consulte os resultados para ver os detalhes."
     }
   },
   "methods": {
@@ -181,6 +190,10 @@
     "daily": {
       "description": "Este método usa o protocolo de check-in de terceiros do {{source}} e funciona apenas em instalações compatíveis.",
       "name": "Check-in diário do {{source}}"
+    },
+    "freeGgAllowance": {
+      "description": "Resgata o crédito diário, com reinício à meia-noite UTC+8. Visitar o site ou atualizar a conta também pode resgatá-lo. O registro é verificado primeiro para evitar um novo resgate.",
+      "name": "Crédito diário de {{source}}"
     },
     "generic": {
       "name": "Check-in diário"
@@ -195,18 +208,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "Bai API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "Clawhud",
       "daigua": "DaiGua",
       "denxio": "Denxio",
       "freeApi": "Luna",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "Genius Programmer Relay",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
+      "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "As recompensas vão para o saldo de bônus e só podem ser usadas nos grupos permitidos. Não podem ser sacadas ou transferidas. Se for necessária uma verificação de segurança, faça o check-in no painel do site."
     }
   },
   "providerFallback": {
@@ -221,6 +246,7 @@
     "nativePageTargetNotFound": "O botão de check-in não foi encontrado na página de check-in deste site (a página pode estar carregando ou o site mudou). Abra essa página e faça o check-in manual: {{checkInUrl}}",
     "nativePageTriggerFailed": "A extensão não conseguiu clicar no botão de check-in da página deste site (a página pode estar lenta ou a ação foi limitada temporariamente). Abra essa página e faça o check-in manual: {{checkInUrl}}",
     "nativePageVerificationRequired": "Uma verificação humana bloqueou o check-in e sua conclusão não foi detectada durante a espera. Abra a página, resolva o captcha e confirme o check-in de hoje. Se o status da extensão não atualizar, tente novamente: {{checkInUrl}}",
+    "oauthPreparationFailed": "O check-in foi interrompido antes de iniciar a autorização com o provedor externo. Tente novamente mais tarde ou abra o site e faça o check-in manual.",
     "relayForBenefits": "Benefícios recebidos: {{details}}",
     "relayForMakeup": "Nada disponível hoje. Escolha datas anteriores no calendário oficial: {{url}}",
     "relayForPartial": "Recebidas {{completed}} de {{total}} campanhas. Resultado restante: {{error}}",
@@ -360,7 +386,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Fechar",
     "completedToast": "Check-in automático: {{success}} realizados · {{alreadyChecked}} já realizados · {{skipped}} ignorados.",
     "dialogDescription": "A execução diária programada de hoje foi acionada antecipadamente quando a UI foi aberta.",
     "dialogTitle": "Check-in automático concluído",

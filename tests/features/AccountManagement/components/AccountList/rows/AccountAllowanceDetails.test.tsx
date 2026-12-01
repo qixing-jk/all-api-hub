@@ -96,6 +96,34 @@ const englishI18n = () =>
   })
 
 describe("AccountAllowanceDetails", () => {
+  it("shows live relative freshness while preserving the precise expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const now = Date.now()
+    const expiry = new Date(2026, 11, 1, 12, 45)
+    const i18n = await englishI18n()
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AccountAllowanceDetails
+          snapshot={snapshot([
+            entry(
+              "plan",
+              "Plan",
+              { observedAt: now - 300_000 },
+              { validity: { kind: "expires", at: expiry.getTime() } },
+            ),
+          ])}
+        />
+      </I18nextProvider>,
+    )
+    expect(screen.getByRole("time")).toHaveTextContent("5 minutes ago")
+    expect(screen.getByText(/Expires:/)).toHaveTextContent(
+      expiry.toLocaleString("en"),
+    )
+  })
   it("keeps the rolling reset rule visible beside the named period", async () => {
     const i18n = await englishI18n()
     render(

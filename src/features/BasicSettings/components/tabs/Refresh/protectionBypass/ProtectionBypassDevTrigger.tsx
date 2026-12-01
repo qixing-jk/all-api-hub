@@ -327,9 +327,9 @@ export function ProtectionBypassDevTrigger() {
       rightContent={
         <div
           data-testid="shield-dev-trigger-form"
-          className="gap-y-density-3 grid w-full min-w-0 gap-x-3 text-left"
+          className="grid w-full min-w-0 gap-x-3 gap-y-density-3 text-left"
         >
-          <div className="gap-y-density-3 grid gap-x-3 [@container(min-width:42rem)]:grid-cols-[minmax(0,1fr)_8rem]">
+          <div className="grid gap-x-3 gap-y-density-3 [@container(min-width:42rem)]:grid-cols-[minmax(0,1fr)_8rem]">
             <div className="space-y-density-1-5">
               <Label htmlFor="shield-dev-trigger-preset">
                 {t("refresh.shieldDevTriggerPresetLabel")}
@@ -396,10 +396,10 @@ export function ProtectionBypassDevTrigger() {
           {presetId.startsWith("turnstile_") && (
             <Muted>{t("refresh.shieldDevTriggerTurnstileHint")}</Muted>
           )}
-          <div className="gap-y-density-2 flex flex-wrap items-center gap-x-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
             {isWaiting ? (
               <Button size="sm" variant="outline" onClick={handleCancel}>
-                {t("refresh.shieldDevTriggerCancel")}
+                {t("common:actions.cancel")}
               </Button>
             ) : (
               <Button size="sm" onClick={handleStart} loading={isRunning}>
@@ -432,7 +432,7 @@ export function ProtectionBypassDevTrigger() {
             <div
               role="group"
               aria-label={t("refresh.shieldDevFocusTitle")}
-              className="gap-y-density-1 grid gap-x-1"
+              className="grid gap-x-1 gap-y-density-1"
             >
               <BodySmall className="font-medium">
                 {t("refresh.shieldDevFocusTitle")}

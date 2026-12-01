@@ -8,6 +8,7 @@ import { CURRENCIES, QUOTA_PER_USD } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { isSelectedCheckInStatusCurrent } from "~/features/AccountManagement/checkInStatus"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import {
   accountBalanceScope,
@@ -46,6 +47,7 @@ import * as dailyBalanceCapture from "~/services/history/dailyBalanceHistory/cap
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { tagStorage } from "~/services/tags/tagStorage"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import {
   createAccountModelVerificationHistoryTarget,
@@ -144,6 +146,7 @@ vi.mock("@plasmohq/storage", () => {
 
 vi.mock("~/services/apiAdapters/registry", () => ({
   getSiteTypeCapabilities: mockgetSiteTypeCapabilities,
+  getAccountLoginCapability: () => null,
 }))
 
 // History coordination is covered at the refresh boundary; storage tests must
@@ -883,6 +886,74 @@ describe("accountStorage core behaviors", () => {
       ),
     ).toBeNull()
   })
+
+  it("remembers a verified native destination separately and drops it after a manual path edit", async () => {
+    const account = createAccount({
+      site_type: SITE_TYPES.NEW_API,
+      checkIn: { ...createCanonicalCheckIn(), nativePagePath: "/broken" },
+    })
+    seedStorage([account])
+    expect(
+      await accountCheckInState.rememberNativeCheckInPage(
+        account,
+        account.site_url + "/invite",
+      ),
+    ).toBe(true)
+    const saved = await accountStorage.getAccountById(account.id)
+    expect(saved?.checkIn).toMatchObject({
+      nativePagePath: "/broken",
+      nativePageHint: {
+        path: "/invite",
+        configuredPath: "/broken",
+        origin: account.site_url,
+        userId: account.account_info.id,
+        siteType: SITE_TYPES.NEW_API,
+      },
+    })
+    await accountMutations.updateAccountWithCheckInDraft(
+      account.id,
+      {},
+      { ...saved!.checkIn, nativePagePath: "/manual" },
+      { userTimestampMode: AccountUpdateUserTimestampMode.Touch },
+    )
+    expect(
+      (await accountStorage.getAccountById(account.id))?.checkIn.nativePageHint,
+    ).toBeUndefined()
+    expect(
+      await accountCheckInState.rememberNativeCheckInPage(
+        account,
+        account.site_url + "/late",
+      ),
+    ).toBe(false)
+    expect(
+      (await accountStorage.getAccountById(account.id))?.checkIn.nativePageHint,
+    ).toBeUndefined()
+  })
+
+  it("stores a same-origin destination without a configured path and refuses cross-origin updates", async () => {
+    const account = createAccount({ site_type: SITE_TYPES.NEW_API })
+    seedStorage([account])
+    expect(
+      await accountCheckInState.rememberNativeCheckInPage(
+        account,
+        account.site_url + "/rewards?tab=daily#/checkin",
+      ),
+    ).toBe(true)
+    for (const invalidUrl of [
+      "/relative",
+      "https://other.example.test/confirm",
+    ])
+      expect(
+        await accountCheckInState.rememberNativeCheckInPage(
+          account,
+          invalidUrl,
+        ),
+      ).toBe(false)
+    const hint = (await accountStorage.getAccountById(account.id))?.checkIn
+      .nativePageHint
+    expect(hint?.path).toBe("/rewards?tab=daily#/checkin")
+    expect(hint).not.toHaveProperty("configuredPath")
+  })
   it("preserves newly configured credentials when saving an old check-in draft", async () => {
     const login = {
       methodId: ACCOUNT_LOGIN_METHODS.Password,
@@ -1578,6 +1649,48 @@ describe("accountStorage core behaviors", () => {
       storageHooks.afterGet = async () => {}
     }
   })
+
+  it.each(["config", "tags"])(
+    "keeps readable accounts visible when %s migration cannot be persisted",
+    async (kind) => {
+      const account = createAccount({
+        id: "readable-legacy",
+        ...(kind === "config" ? { configVersion: 5 } : { tags: ["Work"] }),
+      })
+      seedStorage([account])
+      const original = structuredClone(
+        storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS),
+      )
+      storageHooks.beforeSet = async () => {
+        throw new Error("write unavailable")
+      }
+      try {
+        const accounts = await accountStorage.getAllAccounts()
+        expect(accounts).toEqual([
+          expect.objectContaining({ id: account.id, configVersion: 9 }),
+        ])
+        expect(storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS)).toEqual(original)
+        expect(await accountStorage.getEnabledAccounts()).toHaveLength(1)
+      } finally {
+        storageHooks.beforeSet = async () => {}
+      }
+      // A later successful read retries the migration without discarding accounts.
+      const recoveredAccounts = await accountStorage.getAllAccounts()
+      expect(recoveredAccounts).toHaveLength(1)
+      const persistedConfig = storageData.get(
+        ACCOUNT_STORAGE_KEYS.ACCOUNTS,
+      ) as AccountStorageConfig
+      const persistedAccount = atIndex(persistedConfig.accounts, 0)
+      expect(persistedAccount.configVersion).toBe(9)
+      if (kind === "tags") {
+        const tags = await tagStorage.listTags()
+        expect(tags.map(({ name }) => name)).toEqual(["Work"])
+        const workTag = atIndex(tags, 0)
+        expect(atIndex(recoveredAccounts, 0).tagIds).toEqual([workTag.id])
+        expect(persistedAccount.tagIds).toEqual([workTag.id])
+      }
+    },
+  )
 
   it("canonicalizes legacy accounts before unrelated storage mutations", async () => {
     const legacyAccount = createAccount({
@@ -2279,6 +2392,136 @@ describe("accountStorage core behaviors", () => {
     const updated = accounts.find((acc) => acc.id === "with-tags")
 
     expect(updated?.tagIds).toEqual([])
+  })
+
+  it("addAccounts publishes one complete batch and preserves existing accounts", async () => {
+    const existing = createAccount({ id: "keep", notes: "user data" })
+    seedStorage([existing])
+    const published: string[][] = []
+    storageHooks.beforeSet = async (key, value) => {
+      if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) {
+        published.push(
+          value.accounts.map((account: SiteAccount) => account.site_name),
+        )
+      }
+    }
+    const source = [
+      createAccount({ site_name: "Batch A" }),
+      createAccount({ site_name: "Batch B" }),
+    ]
+    const sourceBefore = structuredClone(source)
+    const ids = await accountMutations.addAccounts(source)
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids).not.toContain(existing.id)
+    expect(published).toEqual([[existing.site_name, "Batch A", "Batch B"]])
+    const saved = await accountStorage.getAllAccounts()
+    expect(saved.find((account) => account.id === existing.id)).toEqual(
+      existing,
+    )
+    expect(
+      ids.map((id) => saved.find((account) => account.id === id)?.site_name),
+    ).toEqual(["Batch A", "Batch B"])
+    expect(source).toEqual(sourceBefore)
+  })
+
+  it("addAccounts rejects the entire batch when a later account violates the guard", async () => {
+    seedStorage([createAccount({ id: "keep" })])
+    const before = structuredClone(
+      storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS),
+    )
+    const write = vi.fn()
+    storageHooks.beforeSet = write
+    const seenNames: string[][] = []
+    await expect(
+      accountMutations.addAccounts(
+        [
+          createAccount({ site_name: "Duplicate" }),
+          createAccount({ site_name: "Duplicate" }),
+        ],
+        {
+          guard: (config, next) => {
+            seenNames.push(config.accounts.map((account) => account.site_name))
+            if (
+              config.accounts.some(
+                (account) => account.site_name === next.site_name,
+              )
+            )
+              throw new AccountWriteRejectedError("duplicate")
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(AccountWriteRejectedError)
+    expect(seenNames).toEqual([["Test Site"], ["Test Site", "Duplicate"]])
+    expect(write).not.toHaveBeenCalled()
+    expect(storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS)).toEqual(before)
+  })
+
+  it.each(["read", "write"])(
+    "addAccounts leaves saved data untouched on a %s failure",
+    async (operation) => {
+      seedStorage([createAccount({ id: "keep" })])
+      const before = structuredClone(
+        storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS),
+      )
+      const error = new Error(`batch ${operation} failed`)
+      const fail = async (key: string) => {
+        if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) throw error
+      }
+      if (operation === "read") storageHooks.beforeGet = fail
+      else storageHooks.beforeSet = fail
+      await expect(
+        accountMutations.addAccounts([
+          createAccount({ site_name: "A" }),
+          createAccount({ site_name: "B" }),
+        ]),
+      ).rejects.toBe(error)
+      expect(storageData.get(ACCOUNT_STORAGE_KEYS.ACCOUNTS)).toEqual(before)
+    },
+  )
+
+  it("addAccounts preserves a concurrent single-account save", async () => {
+    seedStorage([createAccount({ id: "keep" })])
+    const writing = createDeferred<void>()
+    const release = createDeferred<void>()
+    storageHooks.beforeSet = async (key) => {
+      if (key === ACCOUNT_STORAGE_KEYS.ACCOUNTS) {
+        writing.resolve()
+        await release.promise
+      }
+    }
+    const batch = accountMutations.addAccounts([
+      createAccount({ site_name: "A" }),
+      createAccount({ site_name: "B" }),
+    ])
+    await writing.promise
+    const single = accountMutations.addAccount(
+      createAccount({ site_name: "Concurrent" }),
+    )
+    release.resolve()
+    const [ids, singleId] = await Promise.all([batch, single])
+    const accounts = await accountStorage.getAllAccounts()
+    expect(accounts.map((account) => account.id)).toEqual([
+      "keep",
+      ...ids,
+      singleId,
+    ])
+    expect(accounts.map((account) => account.site_name)).toEqual([
+      "Test Site",
+      "A",
+      "B",
+      "Concurrent",
+    ])
+  })
+
+  it("addAccounts treats an empty batch as a no-op even when storage is unavailable", async () => {
+    storageHooks.beforeGet = async () => {
+      throw new Error("unavailable")
+    }
+    const write = vi.fn()
+    storageHooks.beforeSet = write
+    await expect(accountMutations.addAccounts([])).resolves.toEqual([])
+    expect(write).not.toHaveBeenCalled()
   })
 
   it("addAccount runs the write guard inside the transaction and aborts on rejection", async () => {
@@ -5074,7 +5317,7 @@ describe("accountStorage core behaviors", () => {
 
       expect(mockRefreshAccountData).toHaveBeenCalledOnce()
       expect(rejectedCommit).toBe(true)
-      expect(result).toMatchObject({ refreshed: false, reEnabled: false })
+      expect(result).toBeNull()
       expect(
         (await accountStorage.getAccountById("disabled-persist-fail"))
           ?.disabled,
@@ -5500,6 +5743,28 @@ describe("accountStorage core behaviors", () => {
           .routeOverrides?.["new-api:daily-checkin"],
       ).toEqual(edit)
     }
+  })
+
+  it("persists a native page edit and clear through the atomic account editor save", async () => {
+    const account = createAccount({ site_type: SITE_TYPES.NEW_API })
+    seedStorage([account])
+    await accountStorage.updateAccountWithCheckInDraft(
+      account.id,
+      {},
+      { ...account.checkIn, nativePagePath: "/invite" },
+      { userTimestampMode: AccountUpdateUserTimestampMode.Touch },
+    )
+    const saved = await accountStorage.getAccountById(account.id)
+    expect(saved?.checkIn.nativePagePath).toBe("/invite")
+    await accountStorage.updateAccountWithCheckInDraft(
+      account.id,
+      {},
+      { ...saved!.checkIn, nativePagePath: undefined },
+      { userTimestampMode: AccountUpdateUserTimestampMode.Touch },
+    )
+    expect(
+      (await accountStorage.getAccountById(account.id))?.checkIn.nativePagePath,
+    ).toBeUndefined()
   })
 
   it("keeps account fields and the check-in draft unchanged when their atomic save fails", async () => {
@@ -6408,7 +6673,8 @@ describe("accountStorage core behaviors", () => {
           tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
           protectionBypassExecution: execution,
         })
-        expect(result?.refreshed).toBe(true)
+        if (success) expect(result?.refreshed).toBe(true)
+        else expect(result).toBeNull()
         if (probes) {
           expect(discover).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -6478,11 +6744,7 @@ describe("accountStorage core behaviors", () => {
       "unsupported-refresh",
     )
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        refreshed: true,
-      }),
-    )
+    expect(result).toBeNull()
     expect(mockFetchSupportCheckIn).not.toHaveBeenCalled()
     expect(mockRefreshAccountData).not.toHaveBeenCalled()
     expect(updatedAccount?.health).toEqual({

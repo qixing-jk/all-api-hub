@@ -62,7 +62,7 @@ describe("CopyKeyDialog APIyi family defaults", () => {
         { withFeatureGuidanceProvider: true },
       )
 
-      await screen.findByText("ui:dialog.copyKey.title")
+      await screen.findByText("keyManagement:copyKeyDialog.title")
       expect(
         screen.queryByText("keyManagement:keyDetails.createResponseOnlySecret"),
       ).not.toBeInTheDocument()
@@ -73,7 +73,9 @@ describe("CopyKeyDialog APIyi family defaults", () => {
         }),
       )
       await user.click(
-        await screen.findByRole("button", { name: "ui:dialog.copyKey.copy" }),
+        await screen.findByRole("button", {
+          name: "keyManagement:copyKeyDialog.copy",
+        }),
       )
 
       await waitFor(() =>

@@ -32,6 +32,7 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { SiteHealthStatus } from "~/types"
+import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { fireEvent, render, screen, within } from "~~/tests/test-utils/render"
@@ -250,6 +251,59 @@ function renderListItem(
 }
 
 describe("ApiCredentialProfileListItem", () => {
+  it.each([
+    { baseUrl: "https://another.example.com" },
+    {
+      baseUrl: "https://plan.pmcat.top",
+      telemetryConfig: { mode: "disabled" as const },
+    },
+    {
+      baseUrl: "https://plan.pmcat.top",
+      telemetryConfig: { mode: "customReadOnlyEndpoint" as const },
+    },
+  ])(
+    "omits the PM-Plan automatic usage notice for $baseUrl with $telemetryConfig",
+    (overrides) => {
+      renderListItem(buildProfile(overrides))
+      expect(
+        screen.queryByText(
+          "apiCredentialProfiles:telemetry.pmplanAccountUsageHint",
+        ),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it("explains PM-Plan account-only usage while keeping model refresh available", async () => {
+    const user = userEvent.setup()
+    const profile = buildProfile({
+      baseUrl: "https://plan.pmcat.top",
+      telemetrySnapshot: {
+        schemaVersion: 2,
+        health: { status: SiteHealthStatus.Healthy },
+        lastSyncTime: 1,
+        attempts: [],
+        facts: { models: { count: 19, preview: ["gpt-4o"] } },
+      },
+    })
+    const onRefreshTelemetry = vi.fn()
+    renderListItem(profile, { onRefreshTelemetry })
+
+    expect(
+      screen.getByText(
+        "apiCredentialProfiles:telemetry.pmplanAccountUsageHint",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.telemetryBalance),
+    ).toHaveTextContent("apiCredentialProfiles:telemetry.notProvided")
+    await user.click(
+      screen.getByRole("button", {
+        name: "common:actions.refresh",
+      }),
+    )
+    expect(onRefreshTelemetry).toHaveBeenCalledWith(profile)
+  })
+
   beforeAll(() => {
     testI18n.addResource(
       "en",
@@ -693,7 +747,7 @@ describe("ApiCredentialProfileListItem", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     )
 
@@ -746,51 +800,26 @@ describe("ApiCredentialProfileListItem", () => {
     ).not.toBeInTheDocument()
     const createdAtFull = new Date(createdAt).toLocaleString()
     const updatedAtFull = new Date(updatedAt).toLocaleString()
-    const createdAtBadge = screen.getByTitle(createdAtFull)
-    const updatedAtBadge = screen.getByTitle(updatedAtFull)
-    const verificationSummary = screen.getByTestId("verification-summary")
-    const toolbar = screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.toolbar)
-
-    expect(
-      screen.getByLabelText(
-        `apiCredentialProfiles:list.createdAt: ${createdAtFull}`,
-      ),
-    ).toBe(createdAtBadge)
-    expect(
-      screen.getByLabelText(
-        `apiCredentialProfiles:list.updatedAt: ${updatedAtFull}`,
-      ),
-    ).toBe(updatedAtBadge)
-    expect(createdAtBadge.parentElement).not.toBe(
-      verificationSummary.parentElement,
+    const createdAtBadge = screen.getByLabelText(
+      `apiCredentialProfiles:list.createdAt: ${createdAtFull}`,
     )
-    expect(createdAtBadge.parentElement?.parentElement).toBe(
-      toolbar.parentElement,
+    const updatedAtBadge = screen.getByLabelText(
+      `apiCredentialProfiles:list.updatedAt: ${updatedAtFull}`,
     )
-    expect(updatedAtBadge.parentElement?.parentElement).toBe(
-      toolbar.parentElement,
+    expect(within(createdAtBadge).getByRole("time")).toHaveTextContent(
+      /^06\/01 08:30$/,
     )
-
-    expect(createdAtBadge).toHaveTextContent(
-      new Date(createdAt).toLocaleString(undefined, {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+    expect(within(updatedAtBadge).getByRole("time")).toHaveTextContent(
+      /^06\/15 09:45$/,
     )
-    expect(updatedAtBadge).toHaveTextContent(
-      new Date(updatedAt).toLocaleString(undefined, {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+    expect(within(createdAtBadge).getByRole("time")).toHaveAttribute(
+      "title",
+      createdAtFull,
     )
-    expect(createdAtBadge).not.toHaveTextContent(createdAtFull)
-    expect(updatedAtBadge).not.toHaveTextContent(updatedAtFull)
+    expect(within(updatedAtBadge).getByRole("time")).toHaveAttribute(
+      "title",
+      updatedAtFull,
+    )
   })
 
   it("distinguishes expired credentials from credentials without an expiration date", () => {
@@ -1222,6 +1251,30 @@ describe("ApiCredentialProfileListItem", () => {
     ).toHaveTextContent("0")
   })
 
+  it("labels TeamoRouter telemetry and explains the different balance and usage scopes", () => {
+    renderListItem(
+      buildProfile({
+        telemetrySnapshot: {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,
+          health: { status: SiteHealthStatus.Healthy },
+          attempts: [],
+          lastSyncTime: 1,
+          facts: {
+            usage: { todayCost: { value: 0, unit: USD_MONEY_UNIT } },
+          },
+        },
+      }),
+    )
+    expect(
+      screen.getByText(
+        "apiCredentialProfiles:telemetry.source.teamorouterUsage",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText("apiCredentialProfiles:telemetry.teamorouterScopeHint"),
+    ).toBeVisible()
+  })
+
   it("shows a provider total token count when split counters are unavailable", () => {
     renderListItem(
       buildProfile({
@@ -1312,7 +1365,7 @@ describe("ApiCredentialProfileListItem", () => {
     expect(telemetryToggle).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).toBeVisible()
     expect(
@@ -1459,7 +1512,7 @@ describe("ApiCredentialProfileListItem", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     )
 
@@ -1550,12 +1603,12 @@ describe("ApiCredentialProfileListItem", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).toBeEnabled()
     expect(
       screen.getByRole("button", {
-        name: "apiCredentialProfiles:telemetry.actions.refresh",
+        name: "common:actions.refresh",
       }),
     ).not.toHaveAttribute("aria-busy")
   })

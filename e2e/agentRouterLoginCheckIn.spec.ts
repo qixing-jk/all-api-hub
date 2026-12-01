@@ -6,7 +6,10 @@ import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { AuthTypeEnum, type AccountStorageConfig } from "~/types"
-import type { AutoCheckinStatus } from "~/types/autoCheckin"
+import {
+  CHECKIN_RESULT_STATUS,
+  type AutoCheckinStatus,
+} from "~/types/autoCheckin"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredAccount,
@@ -33,6 +36,12 @@ for (const scenario of [
   { matchingIdentity: true, provider: "github", unattended: false },
   { matchingIdentity: true, provider: "linuxdo", unattended: true },
   { matchingIdentity: true, provider: "github", unattended: true },
+  {
+    matchingIdentity: true,
+    provider: "linuxdo",
+    unattended: false,
+    preparationFailure: true,
+  },
   {
     matchingIdentity: true,
     provider: "github",
@@ -80,7 +89,16 @@ for (const scenario of [
   const protectionOutcome =
     "protectionOutcome" in scenario ? scenario.protectionOutcome : undefined
   const cancelled = protectionOutcome === "cancel"
-  test(`${unattended ? "background" : "manual"} ${provider} login check-in ${cancelled ? "cancels" : matchingIdentity ? "succeeds" : "rejects another account"} without storing cookies${protectionOutcome ? ` with persistent protection ${protectionOutcome} at ${protectedPage}` : protectedPage ? ` after protection clears at ${protectedPage}` : ""}`, async ({
+  const preparationFailure = "preparationFailure" in scenario
+  const checkInSucceeded = matchingIdentity && !cancelled && !preparationFailure
+  const outcome = preparationFailure
+    ? "explains an OAuth preparation failure"
+    : cancelled
+      ? "cancels"
+      : checkInSucceeded
+        ? "succeeds"
+        : "rejects another account"
+  test(`${unattended ? "background" : "manual"} ${provider} login check-in ${outcome} without storing cookies${protectionOutcome ? ` with persistent protection ${protectionOutcome} at ${protectedPage}` : protectedPage ? ` after protection clears at ${protectedPage}` : ""}`, async ({
     context,
     page,
     extensionId,
@@ -116,6 +134,14 @@ for (const scenario of [
       const url = new URL(route.request().url())
       const path = url.pathname
       calls.push(path)
+      if (
+        preparationFailure &&
+        path === "/api/status" &&
+        !route.request().serviceWorker()
+      ) {
+        await route.fulfill({ status: 503, json: { success: false } })
+        return
+      }
       if (!route.request().serviceWorker() && path === "/api/user/self")
         contentSelfReads++
       if (
@@ -381,7 +407,11 @@ for (const scenario of [
           )?.perAccount?.[saved.id]?.status,
         { timeout: 30_000 },
       )
-      .toBe(matchingIdentity && !cancelled ? "success" : "failed")
+      .toBe(
+        checkInSucceeded
+          ? CHECKIN_RESULT_STATUS.SUCCESS
+          : CHECKIN_RESULT_STATUS.FAILED,
+      )
     if (protectionOutcome) {
       await expect(
         page.getByRole("button", { name: "Open login window", exact: true }),
@@ -395,7 +425,42 @@ for (const scenario of [
         ),
       ).toBe(0)
     }
-    if (!cancelled) {
+    if (preparationFailure) {
+      await expect(
+        page.getByText(
+          "Auto check-in finished with failures. See the results for details.",
+          { exact: true },
+        ),
+      ).toBeVisible()
+      const message = page.getByText(
+        "Check-in stopped before third-party sign-in could start. Try again later, or open the site and check in manually.",
+        { exact: true },
+      )
+      await expect(message).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: message,
+        id: "oauth-preparation-failure",
+        extensionDir,
+      })
+      await page
+        .getByRole("row")
+        .filter({ has: message })
+        .getByRole("button", { name: "More", exact: true })
+        .click()
+      expect(calls).not.toContain("/api/user/logout")
+      expect(calls).not.toContain("/api/oauth/state")
+      expect(calls).not.toContain(`/oauth/${provider}`)
+      const [manualCheckInPage] = await Promise.all([
+        context.waitForEvent("page"),
+        page
+          .getByRole("menuitem", { name: "Manual sign-in", exact: true })
+          .click(),
+      ])
+      await expect(manualCheckInPage).toHaveURL(
+        "https://agentrouter.org/console/personal",
+      )
+    } else if (!cancelled) {
       expect(calls.indexOf("/api/user/logout")).toBeLessThan(
         calls.indexOf("/api/oauth/state"),
       )

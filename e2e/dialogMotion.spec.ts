@@ -33,12 +33,34 @@ async function sampleFade(page: Page, phase: "open" | "closed") {
       await new Promise<void>((resolve, reject) => {
         const captured = new Set<Element>()
         const animations: Animation[] = []
-        const timeout = window.setTimeout(() => {
+        const fail = () => {
           cleanup()
           reject(new Error(`Missing ${phase} fade: ${JSON.stringify(samples)}`))
-        }, 2000)
+        }
+        let timeout = window.setTimeout(fail, 2000)
+        // React can block rendering past the deadline while handling the click.
+        // Give the committed animation state its own delivery budget, before
+        // the expired timer can run ahead of its first animationstart event.
+        const observer = new MutationObserver(() => {
+          if (
+            !document.querySelector(
+              `[data-slot="modal-content"][data-state="${phase}"]`,
+            )
+          )
+            return
+          clearTimeout(timeout)
+          timeout = window.setTimeout(fail, 2000)
+          observer.disconnect()
+        })
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-state"],
+        })
         const cleanup = () => {
           clearTimeout(timeout)
+          observer.disconnect()
           document.removeEventListener("animationstart", capture, true)
           animations.forEach((animation) => {
             animation.play()

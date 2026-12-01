@@ -33,6 +33,13 @@
       "openProfile": "LaoZhang のプロフィールを開く",
       "openProfileFailed": "ページを開けませんでした。LaoZhang の「プロフィール → System token」を手動で開き、セキュリティ確認後にトークンをコピーして、ここに戻って入力してください。"
     },
+    "midcode": {
+      "generateStep": "サイトの API キーページで「新しいキー」を選び、名前を入力してモデルグループを 1 つ以上選択します。選択順はプロバイダーごとの優先順位になります。キー全体をすぐにコピーするか、既存のキーを使用してください。",
+      "openPage": "API キーページを開く",
+      "openPageFailed": "API キーページを開けませんでした。サイトのコンソールから手動で開いてください。",
+      "pasteStep": "キー全体を貼り付けます。保存にはユーザー ID も必要です。サイトのコンソールにログインして自動検出を実行するか、ID がわかっている場合は手動で入力してください。再ログインすると、保存済みのキーに影響を与えずにコンソールのセッションを更新できます。",
+      "title": "認証方法"
+    },
     "nanogpt": {
       "description": "NanoGPT アカウントを識別しました。情報は保持されています。推論 API キーまたは管理トークンを入力して追加を続けてください。",
       "openPage": "NanoGPT の API キーページを開く",
@@ -57,6 +64,13 @@
       "generateStep": "既存の System token を使用するか、サイトのプロフィール → System token で認証を完了し、ここに戻って貼り付けてください。",
       "openProfile": "プロフィールを開く",
       "openProfileFailed": "ページを開けませんでした。サイトのプロフィール → System token で認証を完了し、ここに戻って貼り付けてください。"
+    },
+    "teamorouter": {
+      "generateStep": "TeamoRouter にサインインし、「Dashboard → API Keys」を開いて Create key を選び、名前を付けます。",
+      "openPage": "API Keys を開く",
+      "openPageFailed": "API Keys ページを開けませんでした。TeamoRouter のダッシュボードを手動で開いてください。",
+      "pasteStep": "作成ダイアログに一度だけ表示されるキー（sk-teamo- で始まります）をコピーして、ここに貼り付けます。",
+      "title": "認証情報の方法"
     },
     "title": "Access Token を手動で入力",
     "vercel": {
@@ -185,146 +199,269 @@
     "verificationGuide": "入力欄の Cookie が有効か確認するには「検証」をクリックしてください。"
   },
   "form": {
-    "accessToken": "Access Token",
-    "aimlApiKey": "通常の API キー（任意）",
-    "aimlApiKeyHelp": "AI/ML API は残高・請求・使用量を通常の API キーにのみ表示し、キー管理には上の管理キーが必要です。通常の API キーを追加すると残高を取得できます。未設定でもキー管理は可能ですが、残高は利用不可として表示されます。",
-    "aimlApiKeyPlaceholder": "通常の API キーを貼り付け",
-    "aimlApiManagementKey": "AI/ML API 管理キー",
-    "aimlApiManagementKeyGuidance": "AI/ML API の「API keys」を開き、「Management keys」タブに切り替えて管理キーを作成し、表示された直後にコピーしてください（表示は一度だけです）。推論用の API キーではキーを管理できないため、ここには使用できません。",
-    "aimlApiManagementKeyGuidanceTitle": "AI/ML API の管理キーを使用してください",
-    "autoCheckInEnabled": "毎日の自動チェックインを有効化",
-    "autoCheckInEnabledDesc": "グローバル自動チェックインが有効なとき、このアカウントを日次チェックイン対象にするかどうか",
-    "autoCheckInPausedBySiteDesc": "この設定は保持され、サイト側でチェックインが有効になると自動チェックインを再開します。",
-    "autoCheckInPendingDesc": "このアカウントでは自動チェックインが有効ですが、利用可能な方法が検出されるまで実行されません。",
-    "autoCreateAccessToken": "管理キーを自動作成",
-    "autoCreateAccessTokenFailed": "キーを自動作成できませんでした。API Keys ページで作成し、ここに貼り付けてください。",
-    "autoCreateAccessTokenUnconfirmed": "キーは作成された可能性がありますが読み戻せませんでした。重複作成を避けるため、先に API Keys ページを確認してください。",
-    "automaticCheckInSelection": "自動選択",
-    "automaticCheckInSelectionWithDetail": "自動選択：{{detail}}",
-    "checkInMethod": "チェックイン方法",
-    "checkInMethodNeedsChoice": "複数の方法を検出しました。選択してください",
-    "checkInMethodNeedsConfirmation": "{{method}}（未確認）",
-    "checkInMethodNotSelected": "方法が選択されていません",
-    "checkInMethodPendingConfirmation": "利用可能な方法を確認中",
-    "checkInMethodUnavailable": "利用可能な方法はありません",
-    "checkInRoutePath": "チェックイン API パス（任意）",
-    "checkInRoutePathDesc": "サイトが組み込みのチェックイン API を変更している場合に入力します。空欄なら既定のパスを使用し、「方法を検出」で先に自動判定を試みます。",
-    "checkInRoutePathForMethod": "{{method}}のチェックイン API パス（任意）",
-    "checkInRoutePathInvalid": "ホスト・クエリ・フラグメントを含まない、/ で始まる同一サイトのパスを入力してください。",
-    "checkInSelectionAutomatic": "自動チェックインが有効な場合、方式が非対応になると再検出します。",
-    "checkInSelectionAutomaticNeedsChoice": "複数の方法を利用できます。1つを手動で選択してください。",
-    "checkInSelectionAutomaticPending": "利用可能な方法が未確認です。自動チェックインが有効な場合は必要に応じて再検出し、方法が確認されるまでチェックインしません。",
-    "checkInSelectionAutomaticUnavailable": "利用可能な方法が見つかりません。自動チェックインが有効な場合は必要に応じて再検出します。手動でも再検出できます。",
-    "checkInSelectionManual": "この方式に固定され、自動で切り替わることはありません。",
-    "checkInSelectionScope": "対象：{{description}}",
-    "checkInSelectionStale": "「{{action}}」を選択して、この方式がまだ利用できるか確認してください。",
-    "checkInSelectionUnconfirmed": "このサイトがこの方式に対応しているかは未確認です。「{{action}}」を選択して確認してください。",
-    "checkInStatus": "確認済みの組み込みチェックイン方式はありません",
-    "checkInStatusDesc": "アカウントを更新すると、本日のチェックイン状況のみを確認・表示します。チェックイン自体は実行しません。",
-    "checkInStatusDisabled": "サイト側でチェックインが有効になっていないため、自動チェックインは一時停止しています。",
-    "checkInStatusPending": "候補のチェックイン方法があります。再検出して、この環境で利用できるか確認してください。",
-    "checkInStatusUnavailable": "今日のチェックイン状態を一時的に取得できません。選択した方法と自動チェックイン設定は保持されます。必要に応じて再試行するか、再度ログインしてください。",
-    "checkInStatusUnknown": "チェックイン方法をまだ確認できません。再検出するか、サイトがチェックイン API を変更している場合は下の「チェックイン API パス」に入力してください。",
-    "checkInStatusUnsupported": "下の欄に外部チェックイン用 URL を入力できます。",
-    "continueWhenVerificationRequired": "人間による認証でチェックインできない場合",
-    "continueWhenVerificationRequiredDesc": "ページを開いてもチェックインボタンを押してみるだけです。通常は CAPTCHA を手動で完了する必要があり、成功は保証されません。「サイト認証の補助 → 手動確認が必要なとき」で通知を有効にし、通知から認証ウィンドウを開いて対応してください。終了を選ぶとページは開きません。",
-    "continueWhenVerificationRequiredInheritOff": "全体設定（今回を終了）",
-    "continueWhenVerificationRequiredInheritOn": "全体設定（ページで試行）",
-    "continueWhenVerificationRequiredOff": "今回のチェックインを終了",
-    "continueWhenVerificationRequiredOn": "ページでチェックインを試す",
-    "continueWhenVerificationRequiredOpenSettings": "全体の既定設定を変更",
-    "cookieAuthSessionCookie": "セッション Cookie",
-    "cookieAuthSessionCookieDesc": "ログイン済みブラウザタブからこのアカウントのセッション Cookie を取り込みます（複数アカウントは個別に取り込み）",
-    "cookieAuthSessionCookieHelp": "セッション Cookie について",
-    "cookieAuthSessionCookieHelpDesc": "サイトへのログイン時に発行される Cookie です。ここに貼り付けるか、ブラウザーから取り込めます。同じサイトでもアカウントごとに別の Cookie が必要です。",
-    "cookieAuthSessionCookiePlaceholder": "Cookie ヘッダーの値を貼り付け",
-    "cookiePermissionEnableCookieAuth": "Cookie 複数アカウントに必要な権限を許可",
-    "cookiePermissionEnableShort": "許可",
-    "cookiePermissionHelpAction": "権限設定を開く",
-    "cookiePermissionNeeded": "Cookie の読み取りには許可が必要です",
-    "cookiePermissionRecommendationDesc": "現在のログインページから Cookie を読み取り、更新やチェックインなどのリクエストでアカウントごとに対応する Cookie を付け、同一サイトの複数アカウントを安定して利用するために使います。",
-    "customCheckInDesc": "残高取得や引き換えコード取得に使う外部チェックイン / 福利サイトの URL",
-    "customCheckInUrl": "外部チェックインサイト URL（任意）",
-    "customRedeemUrl": "カスタムチャージ / 引き換えページ URL（任意）",
-    "customRedeemUrlDesc": "チャージ / 交換ページの URL",
-    "detectCheckInMethod": "方法を検出",
-    "exchangeRate": "チャージ金額レート（CNY/USD）",
-    "exchangeRateDesc": "1 USD をチャージするのに必要な人民元額を表します。システムが自動取得を試みますが、取得できない場合は手動入力してください",
-    "exchangeRatePlaceholder": "レートを入力してください",
-    "excludeFromTodayIncome": "今日の収入から除外",
-    "excludeFromTodayIncomeDesc": "更新、チェックイン、アカウント表示を無効にせず、今日の収入合計から除外します",
-    "excludeFromTotalBalance": "総残高から除外",
-    "excludeFromTotalBalanceDesc": "更新やチェックインを無効にせず、このアカウントを総残高集計から除外します",
-    "hideAccessToken": "Access Token を非表示",
-    "hideRefreshToken": "Refresh Token を非表示",
-    "importCookieAuthSessionCookie": "現在のログインから取り込む",
-    "importCookieAuthSessionCookieHint": "ブラウザーでこのサイトに現在ログインしているアカウントの Cookie を読み取ります。",
-    "manualBalanceUsd": "手動残高（USD）",
-    "manualBalanceUsdDesc": "サイトで残高 / クォータを自動取得できない場合に使用します",
-    "manualBalanceUsdError": "有効な金額（0 以上）を入力してください",
-    "manualBalanceUsdPlaceholder": "空欄なら自動取得",
-    "manualVerificationRequiredDesc": "このサイトではチェックイン前に CAPTCHA 認証が必要です。チェックインページで自分で認証を行い、本日のチェックイン完了を確認してください。",
-    "manualVerificationRequiredSwitchOffDesc": "このアカウントの自動チェックインは既定でオフです。オンにすると、手動認証が必要な場合にチェックインページを自動で開くか選べます。",
-    "manualVerificationRequiredTitle": "チェックインには手動認証が必要です",
-    "nanoGptApiKey": "NanoGPT API キー",
-    "nanoGptApiKeyGuidance": "既存の推論 API キーを使用するか、API ページで作成してください。購読監視やキー管理には、設定 → セキュリティで必要な権限の管理トークンを作成します。",
-    "nanoGptApiKeyGuidanceTitle": "NanoGPT の認証情報を補完",
-    "notes": "メモ",
-    "notesPlaceholder": "任意、メモを入力",
-    "novitaApiKey": "Novita アカウント認証情報",
-    "novitaApiKeyGuidance": "ログイン済みの Novita から認証情報を取得し、残高更新、キーの作成・名前変更・削除、モデル/IP ポリシー編集を行います。期限切れ後は同じアカウントでログインし、再検出してください。 独立した sk_ API Key で残高、キー一覧、モデル/IP ポリシー編集を利用できます。Web ログインの維持は不要です。キーの作成・名前変更・削除はできません。有効期間は作成時に決まります。",
-    "novitaApiKeyGuidanceTitle": "認証方法",
-    "openRedeemWithCheckIn": "外部チェックイン利用時に引き換えページも開く",
-    "openrouterManagementKey": "OpenRouter 管理キー",
-    "openrouterManagementKeyGuidance": "OpenRouter の Management Keys ページで新しい管理キーを作成し、すぐにコピーしてここに貼り付けてください。既存の管理キーの平文は再表示できません。",
-    "openrouterManagementKeyGuidanceTitle": "OpenRouter の管理キーを使用",
-    "redetectCheckInMethods": "チェックイン方法を検出",
-    "redetectingCheckInMethods": "チェックイン方法を検出中...",
-    "requestyManageKey": "Requesty 管理キー",
-    "requestyManageKeyGuidance": "Requesty の API Keys ページで管理権限を有効にした新しいキーを作成し、すぐにコピーしてここに貼り付けてください。既存キーの平文は再表示できません。",
-    "requestyManageKeyGuidanceTitle": "Requesty 管理キーを使用",
-    "requestyManageKeyValidationFailed": "管理キーはフォームに保持されていますが、検証できませんでした。Admin Permissions を確認して再試行してください。再試行では既存のキーを使用し、新しいキーは作成しません。",
-    "requestyReusedManageKey": "このサイトのアカウントには管理キーが保存済みのため、再利用しました。新しいキーは作成していません。別の Requesty 組織を追加する場合は、そのコンソールにログインし、Admin Permissions を有効にしたキーを作成して下に貼り付けてください。",
-    "requestySignInRequired": "このブラウザーで Requesty にログインしてから、管理キーの作成を再試行してください。API Keys ページで Admin Permissions を有効にしたキーを作成し、ここに貼り付けることもできます。",
-    "restoreAutomaticCheckInSelection": "自動選択に戻す",
-    "showAccessToken": "Access Token を表示",
-    "showRefreshToken": "Refresh Token を表示",
-    "siteName": "サイト名",
-    "siteType": "サイト種別",
-    "sub2apiImportRefreshToken": "現在ログイン中のアカウントから取り込む",
-    "sub2apiRefreshToken": "Refresh Token",
-    "sub2apiRefreshTokenMode": "プラグインホストセッション（複数アカウント）",
-    "sub2apiRefreshTokenModeDesc": "任意です。現在のダッシュボードセッションの refresh_token を拡張機能に保存することで、各 Sub2API アカウントがバックグラウンドで個別に認証更新できるようになります（同一サイト上の複数アカウントに対応）。",
-    "sub2apiRefreshTokenPlaceholder": "refresh_token の値を貼り付け",
-    "sub2apiRefreshTokenWarningDesc": "Refresh Token はプラグインホストセッションに使う長期有効資格情報です。アカウントと一緒に保存されます（バックアップ / エクスポート等）。ローテーション競合を避けるため、シークレット / プライベートウィンドウから取り込み、その後閉じてください。同じダッシュボードセッションを並行利用しないでください。",
-    "sub2apiRefreshTokenWarningTitle": "注意",
-    "sub2apiTokenExpiresAt": "Access Token の有効期限",
-    "tags": "タグ",
-    "tagsCreate": "\"{{name}}\" を作成",
-    "tagsDelete": "削除",
-    "tagsDeleteCancel": "キャンセル",
-    "tagsDeleteConfirm": "削除",
-    "tagsDeleteDescription": "\"{{name}}\" をグローバルに削除します。すべてのアカウントから取り除かれます。",
-    "tagsDeleteTitle": "タグを削除",
-    "tagsDescription": "タグを使ってアカウントを分類し、すばやく絞り込めます",
-    "tagsNoResults": "タグが見つかりません",
-    "tagsPlaceholder": "タグを追加または選択",
-    "tagsRemove": "{{name}} を削除",
-    "tagsRename": "名前変更",
-    "tagsRenameCancel": "キャンセル",
-    "tagsRenameSave": "保存",
-    "tagsSearchPlaceholder": "タグを検索...",
-    "tagsSelectedCount_other": "{{count}} 個のタグを選択中",
-    "userId": "ユーザー ID",
-    "username": "ユーザー名",
-    "validRateError": "0 より大きい有効な為替レートを入力してください",
-    "vercelAccessToken": "Vercel アクセストークン",
-    "vercelAccessTokenGuidance": "Vercel アカウントのトークンページを開き、AI Gateway を所有するチームのトークンを作成してここに貼り付けてください。先にメール宛ての確認コードを求められる場合があり、トークンは一度しか表示されません。",
-    "vercelAccessTokenGuidanceTitle": "Vercel アクセストークンを使用する",
-    "vercelTeam": "Vercel チーム",
-    "vercelTeamHelp": "AI Gateway の残高とキーを所有するチームを選択します。チームごとに別のアカウントとして保存されます。",
-    "vercelTeamLoadFailed": "チームを読み込めませんでした。アクセストークンを確認して再試行してください。",
-    "vercelTeamPlaceholder": "チームを選択"
+    "checkIn": {
+      "automatic": {
+        "enabled": "毎日の自動チェックインを有効化",
+        "enabledDesc": "グローバル自動チェックインが有効なとき、このアカウントを日次チェックイン対象にするかどうか",
+        "pausedBySiteDesc": "この設定は保持され、サイト側でチェックインが有効になると自動チェックインを再開します。",
+        "pendingDesc": "このアカウントでは自動チェックインが有効ですが、利用可能な方法が検出されるまで実行されません。"
+      },
+      "discovery": {
+        "cancel": "検索をキャンセル",
+        "cancelled": "検索をキャンセルしました。元のパスは保持されます。",
+        "candidates": "チェックインページの候補",
+        "empty": "チェックインページが見つかりません。サイトで確認し、パスを手動で入力できます。",
+        "failed": "ページを確認できませんでした。サイトのログインや認証を確認して再試行してください。元のパスは保持されます。",
+        "label": "チェックインページを探す",
+        "partial": "検索が完了していません。候補を手動で確認してください。",
+        "review": "候補ページを確認してパスを使用してください。アカウントを保存すると反映されます。",
+        "running": "リンクとスクリプトを読み取り中です。チェックインは送信しません。"
+      },
+      "external": {
+        "description": "残高取得や引き換えコード取得に使う外部チェックイン / 福利サイトの URL",
+        "openRedeem": "外部チェックイン利用時に引き換えページも開く",
+        "redeemUrl": "カスタムチャージ / 引き換えページ URL（任意）",
+        "redeemUrlDescription": "チャージ / 交換ページの URL",
+        "url": "外部チェックインサイト URL（任意）"
+      },
+      "manualVerification": {
+        "desc": "このサイトではチェックイン前に CAPTCHA 認証が必要です。チェックインページで自分で認証を行い、本日のチェックイン完了を確認してください。",
+        "switchOffDesc": "このアカウントの自動チェックインは既定でオフです。オンにすると、手動認証が必要な場合にチェックインページを自動で開くか選べます。",
+        "title": "チェックインには手動認証が必要です"
+      },
+      "method": {
+        "detect": "方法を検出",
+        "label": "チェックイン方法",
+        "needsChoice": "複数の方法を検出しました。選択してください",
+        "needsConfirmation": "{{method}}（未確認）",
+        "notSelected": "方法が選択されていません",
+        "pendingConfirmation": "利用可能な方法を確認中",
+        "redetect": "チェックイン方法を検出",
+        "redetecting": "チェックイン方法を検出中...",
+        "unavailable": "利用可能な方法はありません"
+      },
+      "page": {
+        "actionable": "チェックインボタンを検出",
+        "area": "チェックイン領域を検出。実行できるボタンはありません",
+        "areaEvidence": "チェックイン領域",
+        "navigationEvidence": "ナビゲーションリンク",
+        "open": "開いて確認",
+        "openFailed": "ページを開けませんでした。",
+        "path": "チェックインページのパス（任意）",
+        "pathDeploymentDefault": "空欄の場合は、拡張機能がこのサイト向けに設定したチェックインページ {{path}} を使用します。",
+        "pathDesc": "同じサイトのページパスです。API ルートとは独立しています。空欄ではページを自動選択し、実行対象がない場合に他のページを探索します。自動ログイン設定は任意です。",
+        "pathHelp": "チェックインページのパスについて",
+        "pathInvalid": "/ で始まるサイト内のパスを入力してください。ドメインや空白は使用できません。クエリと # ルートは使用できます。",
+        "pathPlaceholder": "空欄でページを自動選択",
+        "scriptEvidence": "スクリプトのルート",
+        "unverified": "ページの手がかりのみ。確認が必要です",
+        "use": "このパスを使用"
+      },
+      "route": {
+        "desc": "サイトが組み込みのチェックイン API を変更している場合に入力します。空欄なら既定のパスを使用し、「方法を検出」で先に自動判定を試みます。",
+        "forMethod": "{{method}}のチェックイン API パス（任意）",
+        "invalid": "ホスト・クエリ・フラグメントを含まない、/ で始まる同一サイトのパスを入力してください。",
+        "label": "チェックイン API パス（任意）"
+      },
+      "selection": {
+        "automatic": "自動チェックインが有効な場合、方式が非対応になると再検出します。",
+        "automaticLabel": "自動選択",
+        "automaticLabelWithDetail": "自動選択：{{detail}}",
+        "automaticNeedsChoice": "複数の方法を利用できます。1つを手動で選択してください。",
+        "automaticPending": "利用可能な方法が未確認です。自動チェックインが有効な場合は必要に応じて再検出し、方法が確認されるまでチェックインしません。",
+        "automaticUnavailable": "利用可能な方法が見つかりません。自動チェックインが有効な場合は必要に応じて再検出します。手動でも再検出できます。",
+        "manual": "この方式に固定され、自動で切り替わることはありません。",
+        "restoreAutomatic": "自動選択に戻す",
+        "scope": "対象：{{description}}",
+        "stale": "「{{action}}」を選択して、この方式がまだ利用できるか確認してください。",
+        "unconfirmed": "このサイトがこの方式に対応しているかは未確認です。「{{action}}」を選択して確認してください。"
+      },
+      "status": {
+        "desc": "アカウントを更新すると、本日のチェックイン状況のみを確認・表示します。チェックイン自体は実行しません。",
+        "disabled": "サイト側でチェックインが有効になっていないため、自動チェックインは一時停止しています。",
+        "label": "確認済みの組み込みチェックイン方式はありません",
+        "pending": "候補のチェックイン方法があります。再検出して、この環境で利用できるか確認してください。",
+        "unavailable": "今日のチェックイン状態を一時的に取得できません。選択した方法と自動チェックイン設定は保持されます。必要に応じて再試行するか、再度ログインしてください。",
+        "unknown": "チェックイン方法をまだ確認できません。再検出するか、サイトがチェックイン API を変更している場合は下の「チェックイン API パス」に入力してください。",
+        "unsupported": "下の欄に外部チェックイン用 URL を入力できます。"
+      },
+      "verificationContinuation": {
+        "desc": "ページを開いてもチェックインボタンを押してみるだけです。通常は CAPTCHA を手動で完了する必要があり、成功は保証されません。「サイト認証の補助 → 手動確認が必要なとき」で通知を有効にし、通知から認証ウィンドウを開いて対応してください。終了を選ぶとページは開きません。",
+        "inheritOff": "全体設定（今回を終了）",
+        "inheritOn": "全体設定（ページで試行）",
+        "label": "人間による認証でチェックインできない場合",
+        "off": "今回のチェックインを終了",
+        "on": "ページでチェックインを試す",
+        "openSettings": "全体の既定設定を変更"
+      }
+    },
+    "cookie": {
+      "import": {
+        "hint": "ブラウザーでこのサイトに現在ログインしているアカウントの Cookie を読み取ります。",
+        "label": "現在のログインから取り込む"
+      },
+      "permissions": {
+        "enableCookieAuth": "Cookie 複数アカウントに必要な権限を許可",
+        "enableShort": "許可",
+        "helpAction": "権限設定を開く",
+        "needed": "Cookie の読み取りには許可が必要です",
+        "recommendationDesc": "現在のログインページから Cookie を読み取り、更新やチェックインなどのリクエストでアカウントごとに対応する Cookie を付け、同一サイトの複数アカウントを安定して利用するために使います。"
+      },
+      "session": {
+        "desc": "ログイン済みブラウザタブからこのアカウントのセッション Cookie を取り込みます（複数アカウントは個別に取り込み）",
+        "help": "セッション Cookie について",
+        "helpDesc": "サイトへのログイン時に発行される Cookie です。ここに貼り付けるか、ブラウザーから取り込めます。同じサイトでもアカウントごとに別の Cookie が必要です。",
+        "label": "セッション Cookie",
+        "placeholder": "Cookie ヘッダーの値を貼り付け"
+      }
+    },
+    "credentials": {
+      "accessToken": {
+        "hide": "Access Token を非表示",
+        "label": "Access Token",
+        "show": "Access Token を表示"
+      },
+      "aimlApi": {
+        "managementKey": {
+          "guidance": "AI/ML API の「API keys」を開き、「Management keys」タブに切り替えて管理キーを作成し、表示された直後にコピーしてください（表示は一度だけです）。推論用の API キーではキーを管理できないため、ここには使用できません。",
+          "guidanceTitle": "AI/ML API の管理キーを使用してください",
+          "label": "AI/ML API 管理キー"
+        },
+        "runtimeKey": {
+          "help": "AI/ML API は残高・請求・使用量を通常の API キーにのみ表示し、キー管理には上の管理キーが必要です。通常の API キーを追加すると残高を取得できます。未設定でもキー管理は可能ですが、残高は利用不可として表示されます。",
+          "label": "通常の API キー（任意）",
+          "placeholder": "通常の API キーを貼り付け"
+        }
+      },
+      "creation": {
+        "failed": "キーを自動作成できませんでした。API Keys ページで作成し、ここに貼り付けてください。",
+        "label": "管理キーを自動作成",
+        "unconfirmed": "キーは作成された可能性がありますが読み戻せませんでした。重複作成を避けるため、先に API Keys ページを確認してください。"
+      },
+      "midcode": {
+        "guidance": "API キーは残高、利用統計、キー、招待情報を読み取り、キーの作成・グループ順の変更・削除ができ、長期間有効です。サイトのコンソールログイン認証情報もセッション内のアカウント読み取り用に併せて保存されます。セッションの終了で失効するため、再度ログインして再検出してください。保存済みのキーは引き続き使用できます。",
+        "guidanceTitle": "認証方法",
+        "label": "MidCode アカウント認証情報"
+      },
+      "nanoGpt": {
+        "guidance": "既存の推論 API キーを使用するか、API ページで作成してください。購読監視やキー管理には、設定 → セキュリティで必要な権限の管理トークンを作成します。",
+        "guidanceTitle": "NanoGPT の認証情報を補完",
+        "label": "NanoGPT API キー"
+      },
+      "novita": {
+        "guidance": "ログイン済みの Novita から認証情報を取得し、残高更新、キーの作成・名前変更・削除、モデル/IP ポリシー編集を行います。期限切れ後は同じアカウントでログインし、再検出してください。 独立した sk_ API Key で残高、キー一覧、モデル/IP ポリシー編集を利用できます。Web ログインの維持は不要です。キーの作成・名前変更・削除はできません。有効期間は作成時に決まります。",
+        "guidanceTitle": "認証方法",
+        "label": "Novita アカウント認証情報"
+      },
+      "openrouter": {
+        "guidance": "OpenRouter の Management Keys ページで新しい管理キーを作成し、すぐにコピーしてここに貼り付けてください。既存の管理キーの平文は再表示できません。",
+        "guidanceTitle": "OpenRouter の管理キーを使用",
+        "label": "OpenRouter 管理キー"
+      },
+      "requesty": {
+        "managementKey": {
+          "guidance": "Requesty の API Keys ページで管理権限を有効にした新しいキーを作成し、すぐにコピーしてここに貼り付けてください。既存キーの平文は再表示できません。",
+          "guidanceTitle": "Requesty 管理キーを使用",
+          "label": "Requesty 管理キー",
+          "validationFailed": "管理キーはフォームに保持されていますが、検証できませんでした。Admin Permissions を確認して再試行してください。再試行では既存のキーを使用し、新しいキーは作成しません。"
+        },
+        "reusedManageKey": "このサイトのアカウントには管理キーが保存済みのため、再利用しました。新しいキーは作成していません。別の Requesty 組織を追加する場合は、そのコンソールにログインし、Admin Permissions を有効にしたキーを作成して下に貼り付けてください。",
+        "signInRequired": "このブラウザーで Requesty にログインしてから、管理キーの作成を再試行してください。API Keys ページで Admin Permissions を有効にしたキーを作成し、ここに貼り付けることもできます。"
+      },
+      "teamoRouter": {
+        "guidance": "TeamoRouter の API Keys ページでキーを作成し、一度だけ表示されるキーを貼り付けてください。API Key またはコンソールトークンを単独で使用することも、両方を別々に保存することもできます。コンソールのログインセッションには有効期限があります。",
+        "guidanceTitle": "TeamoRouter API キーを使用",
+        "label": "TeamoRouter API キー"
+      },
+      "vercel": {
+        "accessToken": {
+          "guidance": "Vercel アカウントのトークンページを開き、AI Gateway を所有するチームのトークンを作成してここに貼り付けてください。先にメール宛ての確認コードを求められる場合があり、トークンは一度しか表示されません。",
+          "guidanceTitle": "Vercel アクセストークンを使用する",
+          "label": "Vercel アクセストークン"
+        },
+        "team": {
+          "help": "AI Gateway の残高とキーを所有するチームを選択します。チームごとに別のアカウントとして保存されます。",
+          "label": "Vercel チーム",
+          "loadFailed": "チームを読み込めませんでした。アクセストークンを確認して再試行してください。",
+          "placeholder": "チームを選択"
+        }
+      }
+    },
+    "financial": {
+      "exchangeRate": {
+        "desc": "1 USD をチャージするのに必要な人民元額を表します。システムが自動取得を試みますが、取得できない場合は手動入力してください",
+        "invalid": "0 より大きい有効な為替レートを入力してください",
+        "label": "チャージ金額レート（CNY/USD）",
+        "placeholder": "レートを入力してください"
+      },
+      "excludeFromTodayIncome": {
+        "desc": "更新、チェックイン、アカウント表示を無効にせず、今日の収入合計から除外します",
+        "label": "今日の収入から除外"
+      },
+      "excludeFromTotalBalance": {
+        "desc": "更新やチェックインを無効にせず、このアカウントを総残高集計から除外します",
+        "label": "総残高から除外"
+      },
+      "manualBalance": {
+        "desc": "サイトで残高 / クォータを自動取得できない場合に使用します",
+        "error": "有効な金額（0 以上）を入力してください",
+        "label": "手動残高（USD）",
+        "placeholder": "空欄なら自動取得"
+      }
+    },
+    "identity": {
+      "siteName": "サイト名",
+      "siteType": "サイト種別",
+      "userId": "ユーザー ID",
+      "username": "ユーザー名"
+    },
+    "notes": {
+      "label": "メモ",
+      "placeholder": "任意、メモを入力"
+    },
+    "session": {
+      "sub2api": {
+        "browserSession": "ブラウザーセッション",
+        "browserSessionDescription": "ウェブサイトのログイン状態を利用します。パスワードの設定は不要です。",
+        "hideRefreshToken": "Refresh Token を非表示",
+        "importBoundHelp": "このサイトのリフレッシュトークンはブラウザー内に保持されます。上の「{{action}}」を使ってください。",
+        "importBoundUnavailable": "このサイトのリフレッシュトークンはブラウザー内に保持されます。",
+        "importing": "取り込み中…",
+        "importRefreshToken": "サイトから取り込む",
+        "importSessionHelp": "取り込むと現在のブラウザーのセッションを共有します。複数の場所で使うと更新できなくなることがあります。",
+        "independentSession": "独立バックグラウンドセッション",
+        "independentSessionDescription": "ウェブサイトに頼らずバックグラウンドで更新します。複数のアカウントに対応します。",
+        "loggingIn": "ログイン中…",
+        "loginForSession": "セッション取得",
+        "loginFullPageHelp": "全画面ページでログインを続けます。",
+        "loginNeedsSetup": "アカウントログインを設定すると、拡張機能がウェブサイトとは別にログインできます。",
+        "loginNeedsUserId": "ユーザー ID を入力すると、独立したセッションを取得できます。",
+        "loginNeedsUserIdAndSetup": "ユーザー ID を入力し、アカウントログインを設定すると、拡張機能が独立してログインできます。",
+        "loginSessionHelp": "アカウントログインの情報を使って、更新可能なセッションを取得します。",
+        "loginSetupAction": "ログインを設定",
+        "loginSidePanelHelp": "サイドパネルでログインを続けます。",
+        "manualEdit": "Refresh Token を表示・編集",
+        "manualImport": "Refresh Token を手動でインポートまたは貼り付け",
+        "noSession": "セッション未取得",
+        "reacquire": "再ログイン",
+        "refreshToken": "Refresh Token",
+        "refreshTokenPlaceholder": "refresh_token の値を貼り付け",
+        "sessionConfigured": "更新用セッションを設定済み",
+        "sessionMode": "セッション方式",
+        "sessionStorage": "更新用の認証情報はアカウントとともに保存され、バックアップやエクスポートにも含まれます。",
+        "showRefreshToken": "Refresh Token を表示",
+        "tokenExpiresAt": "Access Token の有効期限",
+        "validationAcquire": "「セッション取得」をクリックするか、下の手動入力を開いてください。",
+        "validationManual": "下の手動入力を開いて Refresh Token を入力してください。",
+        "validationPaste": "Refresh Token を入力するか、上のログイン設定からセッションを取得してください。",
+        "validationSetup": "アカウントログインを設定してセッションを取得するか、下の手動入力を開いてください。",
+        "validationUserId": "先にユーザー ID を入力してから、ログインしてセッションを取得してください。"
+      }
+    },
+    "tags": {
+      "description": "タグを使ってアカウントを分類し、すばやく絞り込めます",
+      "label": "タグ"
+    }
   },
   "infoPanel": {
     "aimlapiBootstrapInfo": "ログイン中の AI/ML API セッションを使い、専用の管理キーと通常の API キーを再利用または作成します。検証後、ユーザー名と ID を自動入力します。自動接続できない場合は、手動の案内に従ってください。",
@@ -375,6 +512,10 @@
     "sessionCheckInExplanation": "拡張機能がこのアカウントにログインしてから、チェックイン報酬を受け取ります。画像認証などの操作が必要になる場合があります。",
     "sessionCheckInTitle": "チェックインにはログインが必要です",
     "showPassword": "パスワードを表示",
+    "sub2apiAutomaticRecovery": "ログインを自動復旧",
+    "sub2apiDescription": "独立したセッションを取得するには、アカウントログインを設定します。「ログインを自動復旧」をオンにすると、セッションが切れたときもバックグラウンドで再ログインします。",
+    "sub2apiSessionPrompt": "ログインの準備ができました。独立したセッションを取得できます。",
+    "sub2apiSessionReady": "独立したセッションを取得済み",
     "title": "アカウントへのログイン",
     "username": "ログイン用ユーザー名",
     "usernameOrEmail": "ログイン用ユーザー名またはメールアドレス"
@@ -416,14 +557,25 @@
     "importCookiesLoading": "Cookie を取り込み中...",
     "importCookiesPermissionDenied": "このサイトの Cookie を拡張機能が読み取れません。ブラウザ側でこのサイトの Cookie / サイト権限を確認してから再試行してください。",
     "importCookiesSuccess": "Cookie を取り込みました",
+    "importSub2apiSessionBound": "このウェブサイトのセッションでは、リフレッシュトークンはブラウザー内に保持されます。アカウントログインを設定し、「セッション取得」で独立したセッションを作成してください。",
     "importSub2apiSessionMissing": "refresh_token が見つかりません。Sub2API ダッシュボードにログインしてから再試行してください。",
     "importSub2apiSessionSuccess": "Sub2API セッションを取り込みました",
     "loadFailed": "アカウントデータの読み込みに失敗しました",
     "managedSiteSettingsOpened": "{{managedSite}} の設定を新しいタブで開きました。接続情報を入力してから、このボタンをもう一度押してください。",
     "newApiConfigFailed": "New API への自動設定に失敗しました: {{error}}",
-    "operationFailed": "操作に失敗しました: {{error}}",
     "saveAccountFailed": "アカウントの保存に失敗しました",
     "saveFailed": "保存に失敗しました",
+    "sub2apiLoginDraftAbandoned": "アカウント情報が変更されたため、未保存の独立セッションを破棄しました。",
+    "sub2apiLoginDraftChanged": "保存中にアカウントフォームが変更されました。現在の認証情報を確認して、もう一度保存してください。",
+    "sub2apiLoginFailed": "Sub2API にログインできませんでした。アカウントログインの設定を確認して、もう一度お試しください。",
+    "sub2apiLoginIdentityMismatch": "別の Sub2API アカウントでログインしています。ユーザー ID とログイン設定を確認してください。",
+    "sub2apiLoginInteractionRequired": "ウェブサイトで認証を完了してから、もう一度お試しください。",
+    "sub2apiLoginSessionBusy": "このサイトでは別のログイン処理が進行中です。完了してから、もう一度お試しください。",
+    "sub2apiLoginSessionNotIssued": "ログインしましたが、更新可能なセッションを取得できませんでした。再試行するか、サイトのログイン方法を確認してください。",
+    "sub2apiLoginSetupRequired": "セッションを取得する前に、ユーザー ID を入力してアカウントログインを設定してください。",
+    "sub2apiLoginSuccess": "独立した Sub2API セッションを取得しました。アカウントを保存すると有効になります。",
+    "sub2apiLoginUncertain": "拡張機能でログインの結果を確認できませんでした。再試行する前に、ウェブサイトのセッションを確認してください。",
+    "sub2apiLoginUnsupported": "このサイトまたはログイン方法では、独立したセッションを取得できません。",
     "updateSuccess": "アカウント {{name}} を正常に更新しました",
     "urlRequired": "先に URL を入力してください"
   },
@@ -498,13 +650,25 @@
       "cookieAuth": "Cookie 認証"
     },
     "browserCookieSession": "このサイトのブラウザーのログイン状態を使用します。Cookie の取り込みは任意です。セッションの有効期限が切れた場合や別のアカウントに切り替えた場合は、保存済みのアカウントで再ログインして更新してください。",
+    "browserCookieSessionOnly": "このブラウザでのサイトのログイン状態を使用します。保存済みのアカウントでサイトにログインしてから再試行してください。Cookie のインポートはサポートされていません。",
     "cookieWarning": "Access Token を優先してください。Cookie 認証ではセッション Cookie の取り込みが必要で、有効期限切れや更新で使えなくなる場合があり、再取り込みが必要です。同じサイトで複数アカウントを使う場合は、アカウントごとにセッション Cookie を取り込んでください。必要な場合にのみ使用してください。",
     "currentLoginAlreadyAdded": "現在のログインはすでに追加されています",
     "editNow": "今すぐ編集",
     "recentTabSites": "最近アクティブだったタブから選択",
     "siteUrl": "サイト URL",
-    "sub2apiHint": "Sub2API は短期 JWT を使用します。期限切れになると、拡張機能は一時ウィンドウを使って新しい JWT の取得を自動で試みます（サイト側でログイン済みである必要があります）。「プラグインホストセッション」を有効にすると、各アカウントがバックグラウンドで独立して認証更新でき、同じサイト上の複数アカウントに対応できます。",
     "useCurrent": "現在のサイトを使用"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "アカウント管理とモデル呼び出しに対応し、アカウントへのリクエストで優先的に使用されます。認証に失敗した場合、同じアカウントの有効なコンソール認証情報でデータの読み取りを続行できます。無効な API Key は更新してください。",
+    "console": "コンソールトークン",
+    "consoleScope": "サイトのログインセッションでアカウントを管理します。セッションには有効期限があります。再取得しても入力済みの API Key は保持されます。",
+    "consoleVerified": "{{account}} のコンソールトークンを確認しました。",
+    "credentialFieldMismatch": "API Key 欄には sk-teamo- で始まるキーを、コンソールトークン欄にはサイトのログイントークンを入力してください。",
+    "detectSession": "コンソール認証情報を取得",
+    "hideConsoleToken": "コンソールトークンを非表示",
+    "openKeys": "TeamoRouter の API Keys を開く",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "コンソールトークンを表示"
   },
   "title": {
     "add": "アカウントを追加",

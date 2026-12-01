@@ -5,12 +5,14 @@ import { formatDatePickerValue, parseDatePickerValue } from "./datePickerValue"
 
 const COMPACT_DATE_PATTERN = /^\d{5,8}$/
 const SHORT_MONTH_DAY_PATTERN = /^\d{2,4}$/
+const RUSSIAN_DURATION_WITHOUT_QUANTITY =
+  /^(?:(?:через|спустя|после|[+-])\s*)?(?:(?:около|примерно)\s+)?(?:секунд|минут|часов|дней|недель|месяцев|кварталов|годов|лет)(?:\s+назад)?$/iu
 
 /**
  * Returns true when natural input explicitly requests an empty expiration date.
  */
 export function isNoExpirationNaturalInput(input: string): boolean {
-  return /^(不过期|不设置|不设|无到期|没有到期|kein Ablauf|ohne Ablauf|unbegrenzt|no expiration)$/iu.test(
+  return /^(不过期|不设置|不设|无到期|没有到期|kein Ablauf|ohne Ablauf|unbegrenzt|без срока действия|бессрочно|no expiration)$/iu.test(
     input.trim(),
   )
 }
@@ -286,6 +288,15 @@ export function parseNaturalDatePickerValue(
 
   const germanDate = parseChronoDate(normalizedInput, referenceDate, chrono.de)
   if (germanDate) return germanDate
+
+  // Chrono assumes one unit when the quantity is missing, even for "через дней".
+  if (RUSSIAN_DURATION_WITHOUT_QUANTITY.test(normalizedInput)) return null
+
+  // Require a full match so a fragment of malformed input cannot become a date.
+  const russianDate = chrono.ru
+    .parse(normalizedInput, referenceDate, { forwardDate: true })
+    .find((result) => result.index === 0 && result.text === normalizedInput)
+  if (russianDate) return formatDatePickerValue(russianDate.date())
 
   return parseChronoDate(normalizedInput, referenceDate, chrono)
 }

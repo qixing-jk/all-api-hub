@@ -11,21 +11,21 @@ import { screen, within } from "./render"
 
 const GUIDANCE_KEYS_BY_TARGET = {
   [KILO_CODE_EXPORT_TARGETS.KiloV7]: [
-    "ui:dialog.kiloCode.help.kiloV7CatalogInstructions",
-    "ui:dialog.kiloCode.help.kiloV7DownloadInstructions",
-    "ui:dialog.kiloCode.help.kiloV7CopyInstructions",
-    "ui:dialog.kiloCode.help.kiloV7ApiKeyEditorNote",
+    "exportTools:kiloCode.help.kiloV7CatalogInstructions",
+    "exportTools:kiloCode.help.kiloV7DownloadInstructions",
+    "exportTools:kiloCode.help.kiloV7CopyInstructions",
+    "exportTools:kiloCode.help.kiloV7ApiKeyEditorNote",
   ],
   [KILO_CODE_EXPORT_TARGETS.Legacy]: [
-    "ui:dialog.kiloCode.help.legacySingleModelInstructions",
-    "ui:dialog.kiloCode.help.legacyDownloadInstructions",
-    "ui:dialog.kiloCode.help.legacyCopyInstructions",
+    "exportTools:kiloCode.help.legacySingleModelInstructions",
+    "exportTools:kiloCode.help.legacyDownloadInstructions",
+    "exportTools:kiloCode.help.legacyCopyInstructions",
   ],
 } as const satisfies Record<KiloCodeExportTarget, readonly string[]>
 
 const SETTINGS_SIZE_GUIDANCE_KEYS = {
-  single: "ui:dialog.kiloCode.messages.settingsFileTooLargeSingle",
-  multiple: "ui:dialog.kiloCode.messages.settingsFileTooLargeMultiple",
+  single: "exportTools:kiloCode.messages.settingsFileTooLargeSingle",
+  multiple: "exportTools:kiloCode.messages.settingsFileTooLargeMultiple",
 } as const
 
 /** Assert the visible Kilo export guidance and hide guidance for other targets. */
@@ -35,10 +35,10 @@ export function expectKiloCodeUsageGuidance(target: KiloCodeExportTarget) {
     (candidate) => candidate !== target,
   ).flatMap((candidate) => GUIDANCE_KEYS_BY_TARGET[candidate])
   const usageAlert = screen
-    .getByText("ui:dialog.kiloCode.help.usageTitle")
+    .getByText("exportTools:kiloCode.help.usageTitle")
     .closest<HTMLElement>('[role="alert"]')!
   const securityAlert = screen
-    .getByText("ui:dialog.kiloCode.warning.title")
+    .getByText("exportTools:kiloCode.warning.title")
     .closest<HTMLElement>('[role="alert"]')!
 
   const renderedInstructions = instructionsKeys.map((instructionsKey) => {
@@ -60,16 +60,16 @@ export function expectKiloCodeUsageGuidance(target: KiloCodeExportTarget) {
     screen.getAllByRole("alert").indexOf(securityAlert),
   )
   expect(
-    screen.queryByText("ui:dialog.kiloCode.help.afterExportTitle"),
+    screen.queryByText("exportTools:kiloCode.help.afterExportTitle"),
   ).not.toBeInTheDocument()
   expect(
-    screen.queryByText("ui:dialog.kiloCode.help.manualTitle"),
+    screen.queryByText("exportTools:kiloCode.help.manualTitle"),
   ).not.toBeInTheDocument()
   expect(
-    screen.queryByText("ui:dialog.kiloCode.help.kiloV7Title"),
+    screen.queryByText("exportTools:kiloCode.help.kiloV7Title"),
   ).not.toBeInTheDocument()
   expect(
-    screen.queryByText("ui:dialog.kiloCode.help.legacyTitle"),
+    screen.queryByText("exportTools:kiloCode.help.legacyTitle"),
   ).not.toBeInTheDocument()
 }
 

@@ -41,9 +41,15 @@ For live desktop automation or Android Firefox, Edge, and Lemur debugging, use t
 
 ## JetBrains project settings
 
-The repository shares `.idea/modules.xml` and `.idea/all-api-hub.iml` to exclude build output, caches, test reports and visual captures from IDE project analysis and normal project searches. Test source directories (`tests/` and `e2e/`) and feature specifications under `.scratch/` remain included. Personal IDE state and other `.idea` files stay ignored.
+Open the worktree root as its own WebStorm project. WebStorm generates local project metadata under `.idea/`, which Git ignores. Keep that metadata with the checkout that generated it.
 
-These settings use a fixed module name and relative paths. New worktrees inherit them when checking out a revision that contains these files; existing worktree branches need to integrate that revision. Reopen the project if the IDE has not reloaded the module configuration. An explicitly selected directory or custom search scope can have different search behavior.
+In **Find in Files**, choose **Scope → Project Files Excluding Git-Ignored** to search the open worktree's source, tests and feature specs while skipping ignored output. For indexing, the **Automatically exclude ignored directories from the analysis** option under **Settings → Version Control → Git** uses the same ignore rules for directories. See [WebStorm search scopes](https://www.jetbrains.com/help/webstorm/configuring-scopes-and-file-colors.html#predefined-scopes) and [project analysis](https://www.jetbrains.com/help/webstorm/project-analysis.html).
+
+## Disposable worktrees
+
+Use the [scratch retention rules](../agents/issue-tracker.md#retention-and-cleanup) for task output. Keep temporary runs in the current worktree and save selected private files under the primary checkout before removing a worktree. The shared environment loader below supplies local tooling credentials from the primary checkout.
+
+CDP live runners use `.scratch/<feature>/artifacts/<UTC timestamp>-<scenario>/` by default, for example `20261130T035432Z-cdp-completed`. Concurrent runs receive separate directories. Use `scripts/cdp/run-directory.mjs` for standalone captures and pass a feature slug to `runLiveSuites` for suite runners. Keep the report and captures together in the run directory. Existing output overrides retain their documented meaning as an exact directory or a parent for runs.
 
 ## Local tooling environment configuration
 

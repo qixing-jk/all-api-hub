@@ -83,7 +83,7 @@ describe("account menu check-in redetection", () => {
     ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("menuitem", {
-        name: "accountDialog:form.redetectCheckInMethods",
+        name: "accountDialog:form.checkIn.method.redetect",
       }),
     )
     const dialog = await screen.findByRole("dialog")

@@ -50,6 +50,11 @@ export function createCheckInRedetectionFeedback(input: {
       decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
       selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
       selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+    ...(selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
+    selectedStatus.availabilityMessage
+      ? { selectedMethodUnavailableMessage: selectedStatus.availabilityMessage }
+      : {}),
     saveRequired: input.saveRequired,
     unknownReasons: [
       ...new Set(
@@ -91,7 +96,7 @@ export function getCheckInSelectionPresentation(
   const selectedMethod = selectedMethodId
     ? getCheckInMethodPresentation(t, selectedMethodId)
     : {
-        label: t("form.checkInMethodNotSelected"),
+        label: t("form.checkIn.method.notSelected"),
         disclosure: null,
       }
   const needsConfirmation =
@@ -99,49 +104,51 @@ export function getCheckInSelectionPresentation(
     CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown
   const isAutomatic = selection.mode === CHECK_IN_SELECTION_MODES.Automatic
   const selectionLabel = needsConfirmation
-    ? t("form.checkInMethodNeedsConfirmation", { method: selectedMethod.label })
+    ? t("form.checkIn.method.needsConfirmation", {
+        method: selectedMethod.label,
+      })
     : selectedMethod.label
   const automaticDetail =
     selectedChoice?.detectionOutcome ===
     CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported
-      ? t("form.checkInMethodUnavailable")
+      ? t("form.checkIn.method.unavailable")
       : selectedMethodId
         ? selectionLabel
         : state.decision.outcome ===
             CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous
-          ? t("form.checkInMethodNeedsChoice")
+          ? t("form.checkIn.method.needsChoice")
           : state.decision.outcome ===
               CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
-            ? t("form.checkInMethodUnavailable")
-            : t("form.checkInMethodPendingConfirmation")
-  const automaticLabel = t("form.automaticCheckInSelectionWithDetail", {
+            ? t("form.checkIn.method.unavailable")
+            : t("form.checkIn.method.pendingConfirmation")
+  const automaticLabel = t("form.checkIn.selection.automaticLabelWithDetail", {
     detail: automaticDetail,
   })
 
   const attentionMessage = needsConfirmation
-    ? t("form.checkInSelectionUnconfirmed", {
-        action: t("form.detectCheckInMethod"),
+    ? t("form.checkIn.selection.unconfirmed", {
+        action: t("form.checkIn.method.detect"),
       })
     : state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale
-      ? t("form.checkInSelectionStale", {
-          action: t("form.detectCheckInMethod"),
+      ? t("form.checkIn.selection.stale", {
+          action: t("form.checkIn.method.detect"),
         })
       : !isAutomatic || selectedMethodId
         ? null
         : state.decision.outcome ===
             CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous
-          ? t("form.checkInSelectionAutomaticNeedsChoice")
+          ? t("form.checkIn.selection.automaticNeedsChoice")
           : state.decision.outcome ===
               CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
-            ? t("form.checkInSelectionAutomaticUnavailable")
-            : t("form.checkInSelectionAutomaticPending")
+            ? t("form.checkIn.selection.automaticUnavailable")
+            : t("form.checkIn.selection.automaticPending")
   const disclosure = selectedMethod.disclosure
   const description =
     disclosure && attentionMessage
-      ? t("form.checkInSelectionScope", { description: disclosure })
+      ? t("form.checkIn.selection.scope", { description: disclosure })
       : (disclosure ??
         (!isAutomatic && !attentionMessage
-          ? t("form.checkInSelectionManual")
+          ? t("form.checkIn.selection.manual")
           : null))
 
   return {
@@ -149,7 +156,7 @@ export function getCheckInSelectionPresentation(
     triggerLabel: isAutomatic ? automaticLabel : selectionLabel,
     redetectionHint:
       isAutomatic && selectedMethodId && !attentionMessage
-        ? t("form.checkInSelectionAutomatic")
+        ? t("form.checkIn.selection.automatic")
         : null,
     attentionMessage,
     description,
@@ -200,7 +207,7 @@ export function getCheckInRedetectionFeedbackPresentation(
       title:
         feedback.reason === "url-required"
           ? t("messages.urlRequired")
-          : t("messages.operationFailed", {
+          : t("common:feedback.operationFailed", {
               error:
                 feedback.diagnostic.trim() ||
                 t("messages.checkInRedetectUnknown"),
@@ -226,7 +233,9 @@ export function getCheckInRedetectionFeedbackPresentation(
   if (feedback.selectedMethodDisabled) {
     return {
       tone: "warning" as const,
-      title: t("messages.checkInRedetectDisabled"),
+      title:
+        feedback.selectedMethodUnavailableMessage ??
+        t("messages.checkInRedetectDisabled"),
       description: joinFeedbackDescription(descriptionParts),
     }
   }

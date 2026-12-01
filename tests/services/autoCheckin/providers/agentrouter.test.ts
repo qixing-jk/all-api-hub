@@ -50,7 +50,6 @@ function setup() {
     identity: "1",
     evidence: { checkedIn: true },
   })
-  const recordLoginProviderEvidence = vi.fn().mockResolvedValue(undefined)
   const deps = {
     loginAccount: authenticate,
     fetchStatus: vi.fn().mockResolvedValue({
@@ -58,17 +57,28 @@ function setup() {
       data: { system_name: "Agent Router", github_oauth: true },
     }),
     createRequestId: () => "checkin-request",
-    recordLoginProviderEvidence,
   }
   return {
     ...deps,
     authenticate,
-    recordLoginProviderEvidence,
     provider: createAgentRouterProvider(deps),
   }
 }
 
 describe("AgentRouter login check-in", () => {
+  it("explains that the check-in stopped before third-party authorization", async () => {
+    const { provider, authenticate } = setup()
+    authenticate.mockResolvedValue({
+      status: "failed",
+      reason: "oauth_preparation_failed",
+    })
+    await expect(provider.checkIn(account(), context)).resolves.toEqual({
+      status: "failed",
+      reasonCode: "upstream_error",
+      messageKey: "autoCheckin:providerFallback.oauthPreparationFailed",
+    })
+  })
+
   it.each([
     [
       "interaction_required",
@@ -115,7 +125,7 @@ describe("AgentRouter login check-in", () => {
     expect(authenticate).not.toHaveBeenCalled()
   })
   it("uses saved password credentials only when password was explicitly selected, without claiming an OAuth identity", async () => {
-    const { provider, authenticate, recordLoginProviderEvidence } = setup()
+    const { provider, authenticate } = setup()
     const saved = account()
     saved.login = {
       methodId: ACCOUNT_LOGIN_METHODS.Password,
@@ -130,7 +140,6 @@ describe("AgentRouter login check-in", () => {
         methodId: ACCOUNT_LOGIN_METHODS.Password,
       }),
     )
-    expect(recordLoginProviderEvidence).not.toHaveBeenCalled()
   })
 
   it("preserves an uncertain password login rather than reporting check-in success", async () => {
@@ -196,62 +205,6 @@ describe("AgentRouter login check-in", () => {
       )
     },
   )
-  it("records the provider identity a successful login proved", async () => {
-    const { provider, recordLoginProviderEvidence } = setup()
-    await provider.checkIn(account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo), context)
-
-    expect(recordLoginProviderEvidence).toHaveBeenCalledWith({
-      accountId: "account-1",
-      provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
-      outcome: "success",
-    })
-  })
-
-  it("records a proven identity mismatch as a rejection", async () => {
-    const { provider, authenticate, recordLoginProviderEvidence } = setup()
-    authenticate.mockResolvedValue({
-      status: BROWSER_OAUTH_STATUS.IdentityMismatch,
-    })
-
-    await provider.checkIn(account(), context)
-
-    expect(recordLoginProviderEvidence).toHaveBeenCalledWith({
-      accountId: "account-1",
-      provider: ACCOUNT_LOGIN_PROVIDERS.Github,
-      outcome: "identity_mismatch",
-    })
-  })
-
-  it.each([
-    BROWSER_OAUTH_STATUS.Cancelled,
-    BROWSER_OAUTH_STATUS.Failed,
-    BROWSER_OAUTH_STATUS.InteractionRequired,
-    BROWSER_OAUTH_STATUS.SessionBusy,
-  ])("records no evidence for an inconclusive %s login", async (status) => {
-    const { provider, authenticate, recordLoginProviderEvidence } = setup()
-    authenticate.mockResolvedValue({ status })
-
-    await provider.checkIn(account(), context)
-
-    expect(recordLoginProviderEvidence).not.toHaveBeenCalled()
-  })
-
-  it("records evidence even when the check-in benefit was not granted", async () => {
-    const { provider, authenticate, recordLoginProviderEvidence } = setup()
-    authenticate.mockResolvedValue({
-      status: BROWSER_OAUTH_STATUS.Authenticated,
-      identity: "1",
-      evidence: { checkedIn: false },
-    })
-
-    await expect(provider.checkIn(account(), context)).resolves.toMatchObject({
-      status: "uncertain",
-    })
-    expect(recordLoginProviderEvidence).toHaveBeenCalledWith(
-      expect.objectContaining({ outcome: "success" }),
-    )
-  })
-
   it("does not fall back to GitHub when no provider is selected", async () => {
     const { provider, authenticate } = setup()
     await expect(

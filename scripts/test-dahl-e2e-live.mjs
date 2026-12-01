@@ -15,6 +15,7 @@ import {
 } from "../src/services/core/storageKeys.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -45,16 +46,14 @@ const mutate = process.argv.includes("--mutate")
 const namesOnly = process.argv.includes("--names-only")
 const origin = DAHL_WEB_ORIGIN
 const accountName = `AAH Dahl ${randomUUID().slice(0, 8)}`
-const evidenceDir = path.resolve(
-  process.env.DAHL_EVIDENCE_DIR ||
-    `.scratch/dahl-adaptation/evidence/ui-${Date.now()}`,
-)
+const evidenceDir = await createCdpRunDirectory("dahl-adaptation", "cdp-ui", {
+  directory: process.env.DAHL_EVIDENCE_DIR,
+})
 execFileSync("git", [
   "check-ignore",
   "-q",
   path.join(evidenceDir, "index.json"),
 ])
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })
@@ -744,7 +743,7 @@ try {
           await navigator.locks.request(lock, async () => {
             const value = (await globalThis.chrome.storage.local.get(key))[key]
             const names =
-              typeof value === "string" ? JSON.parse(value) : value ?? {}
+              typeof value === "string" ? JSON.parse(value) : (value ?? {})
             if (names[owner]) {
               delete names[owner][String(id)]
               if (Object.keys(names[owner]).length === 0) delete names[owner]

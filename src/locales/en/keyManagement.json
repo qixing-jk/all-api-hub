@@ -181,6 +181,31 @@
     "helpLabel": "About batch selection",
     "unavailableReason": "This key does not support batch actions."
   },
+  "copyKeyDialog": {
+    "copied": "Copied",
+    "copy": "Copy",
+    "copyFailedManual": "Copy failed, please copy manually",
+    "createCustomKey": "Create custom key",
+    "createFailed": "Failed to create key: {{error}}",
+    "createKey": "Create default key",
+    "createNotSupported": "This account does not support creating keys from this dialog.",
+    "createSuccess": "Key created",
+    "creatingKey": "Creating default key...",
+    "defaultGroup": "Default Group",
+    "disabled": "Disabled",
+    "enabled": "Enabled",
+    "getFailed": "Failed to get",
+    "keyCopied": "Key copied to clipboard",
+    "loadFailed": "Failed to load key list: {{error}}",
+    "loading": "Loading key list...",
+    "managementConfigurationRequired": "Loading and managing the site’s key list requires a management token. Saved API keys can still be used independently.",
+    "noKeyFoundAfterCreate": "No key was found after creating one. Please try again.",
+    "noKeys": "No key data yet",
+    "noKeysDescription": "Create a default key quickly, or create a custom key with advanced settings.",
+    "title": "Key List",
+    "totalKeys_one": "Total {{count}} key",
+    "totalKeys_other": "Total {{count}} keys"
+  },
   "createdKey": {
     "subtitle": "{{name}} has been created. You can copy it now or reveal it again later.",
     "title": "Key created"
@@ -285,6 +310,8 @@
     "models": "Model Restrictions:",
     "neverExpires": "Never Expires",
     "note": "Note:",
+    "owner": "Owner",
+    "requestCount": "Requests used",
     "tools": "Allowed tools",
     "ungrouped": "Ungrouped",
     "websiteVerificationSecret": "The management API does not provide full keys. Visit the NanoGPT API page and complete the required sign-in verification to view or copy an existing key again."
@@ -378,7 +405,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Saved selected keys. Review the highlighted associations in the API credential library.",
     "batchSaveToApiProfilesFailed": "Failed to save selected keys to API credential library",
     "batchSaveToApiProfilesPartialFailed": "Saved {{savedCount}} of {{totalCount}} selected keys. {{failedCount}} could not be saved.",
-    "copyFailed": "Copy failed",
     "keyCopied": "Key {{name}} copied to clipboard",
     "keyDeleted": "Key {{name}} deleted",
     "keyDeletedSimple": "Key deleted",
@@ -435,7 +461,6 @@
     "detailsLoadFailed": "Could not load key details.",
     "editor": {
       "actions": {
-        "cancel": "Cancel",
         "save": "Save key"
       },
       "aimlapi": {
@@ -604,6 +629,19 @@
         "retryOn": "On",
         "validDuration": "Validity after activation (days)"
       },
+      "midcode": {
+        "groupOrderHelp": "Within each provider, groups are tried in order: the first is primary and the rest are fallbacks.",
+        "inactiveGroup": "This group is inactive. Existing bindings can be removed, but it cannot be added.",
+        "inconsistentDiscount": "Discount varies",
+        "modelCount_one": "{{count}} model",
+        "modelCount_other": "{{count}} models",
+        "noOfficialPrice": "No official price",
+        "officialPriceRatio": "{{percent}}% of official price",
+        "todayConsumed": "Today’s usage",
+        "totalConsumed": "Total usage",
+        "unassignedProvider": "Unassigned provider",
+        "unavailableGroup": "This group cannot be changed. Existing bindings are retained."
+      },
       "modelAllowlist": "Model allowlist",
       "nanogpt": {
         "anonymized": "Anonymized routing",
@@ -649,15 +687,37 @@
         "rpm": "Requests per minute",
         "rpmHelp": "Maximum requests per minute for this token; 0 means unlimited."
       },
+      "pmplan": {
+        "customExpiryHelp": "Enter a future expiration date and time in your local timezone.",
+        "modelsHelp": "Leave empty to allow all current and future models available to the account. Keys inherit the account’s rolling allowances."
+      },
       "quotaCredits": "Remaining credits",
       "quotaCreditsHelp": "The key stops working once these credits run out.",
       "quotaUsd": "Quota (USD)",
+      "refable": {
+        "allowedModels": "Allowed models",
+        "allowedModelsHelp": "Leave empty to allow every model the selected group serves.",
+        "concurrency": "Concurrent requests",
+        "expiry": {
+          "days30": "In 30 days",
+          "days7": "In 7 days",
+          "days90": "In 90 days",
+          "keep": "Keep current expiry",
+          "never": "Never expires"
+        },
+        "ipWhitelist": "IP allowlist",
+        "rpm": "Requests per minute"
+      },
       "remainingCount": "Remaining calls",
       "remainingCountPlaceholder": "How many calls this key can still make",
       "requestyManagePermission": "Management permission",
       "requestyManagePermissionHelp": "This key can call management endpoints and manage other keys.",
       "requestyMonthlyLimit": "Monthly limit (USD)",
       "requestyMonthlyLimitPlaceholder": "0 or empty means unlimited",
+      "routerpark": {
+        "quotaHelp": "At most $100 per key. 0 is rejected; leave unlimited quota on for no cap.",
+        "quotaUsd": "Quota (USD)"
+      },
       "storageLocation": "Storage location",
       "storageLocationGlobal": "Global node",
       "storageLocationHelp": "Where the media this key generates is stored.",
@@ -713,6 +773,8 @@
       "manageNotGranted": "Inference only"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Revoking this key may interrupt account features that use it. Update the account credential first; this key cannot be restored here.",
+      "accountCredentialWarningTitle": "Revoke the account's own credential",
       "description": "Revoke “{{name}}”? This permanently disables the key. Its record remains until you delete it.",
       "feedback": {
         "error": "Could not revoke this key. Refresh and try again."
@@ -749,7 +811,6 @@
   "noKeys": "No key data yet",
   "noMatchingKeys": "No matching keys found",
   "oneTimeKey": {
-    "close": "Close",
     "closeConfirm": {
       "cancel": "Return to the key",
       "confirm": "Close anyway",

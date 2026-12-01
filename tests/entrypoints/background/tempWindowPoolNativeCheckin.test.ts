@@ -3,13 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { AuthTypeEnum } from "~/types"
+import {
+  CHECKIN_PAGE_ACTION_REASONS,
+  CHECKIN_PAGE_ACTION_STATUSES,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
+import { createTempPageTabFixture } from "./tempPageTabFixture"
 
 const originalBrowser = (globalThis as any).browser
 
 type RuntimeMessage = {
   action: string
   requestId?: string
+  prepareOnly?: boolean
+  waitForVerificationBeforeClick?: boolean
 }
 
 function findLastCallIndex<T>(
@@ -44,7 +54,7 @@ describe("tempWindowPool native check-in page action", () => {
       ) => Promise<Record<string, unknown> | undefined>
     >
   >
-  let tabsGetMock: ReturnType<typeof vi.fn>
+  let tabFixture: ReturnType<typeof createTempPageTabFixture<RuntimeMessage>>
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -55,7 +65,6 @@ describe("tempWindowPool native check-in page action", () => {
     hasWindowsApiMock = vi.fn(() => true)
     onTabRemovedMock = vi.fn(() => () => {})
     onWindowRemovedMock = vi.fn(() => () => {})
-    tabsGetMock = vi.fn().mockResolvedValue({ status: "complete" })
     sendMessageMock = vi.fn(async (_tabId: number, message: RuntimeMessage) => {
       switch (message.action) {
         case RuntimeActionIds.ContentShowShieldBypassUi:
@@ -69,6 +78,7 @@ describe("tempWindowPool native check-in page action", () => {
             success: true,
             data: {
               userId: "target-user",
+              identityVerified: true,
               user: { id: "target-user", username: "Target" },
               siteTypeHint: SITE_TYPES.NEW_API,
             },
@@ -76,9 +86,9 @@ describe("tempWindowPool native check-in page action", () => {
         case RuntimeActionIds.ContentTriggerCheckinPageAction:
           return {
             success: true,
-            status: "clicked",
+            status: CHECKIN_PAGE_ACTION_STATUSES.Clicked,
             clicked: true,
-            reason: "clicked",
+            reason: CHECKIN_PAGE_ACTION_REASONS.Clicked,
             detection: {
               hasTurnstile: false,
               reasons: [],
@@ -91,16 +101,19 @@ describe("tempWindowPool native check-in page action", () => {
           throw new Error(`Unexpected action: ${message.action}`)
       }
     })
+    tabFixture = createTempPageTabFixture(
+      vi.fn().mockResolvedValue({ status: "complete" }),
+      vi.fn().mockResolvedValue(undefined),
+      sendMessageMock,
+    )
     ;(globalThis as any).browser = {
       storage: originalBrowser.storage,
       runtime: {
         getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
       },
       tabs: {
-        get: tabsGetMock,
+        ...tabFixture,
         query: vi.fn().mockResolvedValue([]),
-        update: vi.fn().mockResolvedValue(undefined),
-        sendMessage: sendMessageMock,
       },
       windows: {
         get: vi.fn(),
@@ -152,10 +165,443 @@ describe("tempWindowPool native check-in page action", () => {
     vi.restoreAllMocks()
   })
 
-  it("refuses invalid native page action requests before opening a context", async () => {
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
+  it("does not claim when admission is revoked during inline verification", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    let prepared = false
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.prepareOnly) {
+        prepared = true
+        return {
+          success: true,
+          clicked: false,
+          preparedVerificationProviders: [],
+        }
+      }
+      return original(tabId, message)
+    })
+    const { executeTempWindowCheckinPageAction } =
+      await import("~/services/browsingContext/tempPage/checkinTask")
+    const response = vi.fn()
+    const beforeNativePageAction = vi.fn(async () =>
+      prepared ? ("account_unavailable" as const) : undefined,
     )
+    const task = executeTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/check-in",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.SUB2API,
+        requestId: "revoked-during-verification",
+        waitForVerificationBeforeClick: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin",
+        },
+      },
+      true,
+      response,
+      undefined,
+      { beforeNativePageAction },
+    )
+    await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+      timeout: 10_000,
+    })
+    await task
+    expect(beforeNativePageAction).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "account_unavailable",
+        success: false,
+      }),
+    )
+    expect(
+      sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          !message.prepareOnly,
+      ),
+    ).toHaveLength(0)
+  })
+
+  it.each(["identity_mismatch", "identity_missing"])(
+    "preserves a final page identity rejection without replaying the claim (%s)",
+    async (reason) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const identity =
+        reason === "identity_mismatch" ? { userId: "other" } : null
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.prepareOnly)
+          return {
+            success: true,
+            clicked: false,
+            preparedVerificationProviders: [],
+          }
+        return message.action ===
+          RuntimeActionIds.ContentTriggerCheckinPageAction
+          ? { success: false, reason, identity }
+          : original(tabId, message)
+      })
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "final-identity-rejection",
+          waitForVerificationBeforeClick: true,
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(response).toHaveBeenCalledWith({
+        success: false,
+        reason,
+        identity,
+        expectedUserId: "target-user",
+        pageUrl: "https://example.invalid/check-in",
+      })
+      const actions = sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          !message.prepareOnly,
+      )
+      expect(actions).toHaveLength(1)
+      expect(actions[0]?.[1]).toMatchObject({
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.SUB2API,
+        url: "https://example.invalid/check-in",
+      })
+    },
+  )
+
+  it.each([
+    { preparation: undefined },
+    {
+      preparation: { success: false, error: "Verification page closed" },
+      failure: { error: "Verification page closed" },
+    },
+    { preparation: { success: true, clicked: false } },
+    {
+      preparation: {
+        success: true,
+        clicked: false,
+        preparedVerificationProviders: "turnstile",
+      },
+    },
+    {
+      preparation: {
+        success: true,
+        status: "error",
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+        detection: {
+          hasTurnstile: true,
+          score: 1,
+          reasons: [],
+          title: "",
+          url: null,
+        },
+      },
+      failure: {
+        trigger: expect.objectContaining({
+          verification: { status: "required", provider: "turnstile" },
+        }),
+      },
+    },
+  ])(
+    "does not dispatch after failed inline preparation: %j",
+    async ({ preparation, failure }) => {
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) =>
+        message.prepareOnly ? preparation : original(tabId, message),
+      )
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "inline-preparation-failure",
+          waitForVerificationBeforeClick: true,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reason: "trigger_failed",
+          success: false,
+          pageUrl: "https://example.invalid/check-in",
+          ...failure,
+        }),
+      )
+      expect(
+        sendMessageMock.mock.calls.filter(
+          ([, message]) =>
+            message.action ===
+              RuntimeActionIds.ContentTriggerCheckinPageAction &&
+            !message.prepareOnly,
+        ),
+      ).toHaveLength(0)
+    },
+  )
+
+  it.each(["target-user", "another-user", null])(
+    "requires current identity and forwards prepared verification to the inline click (%s)",
+    async (pageUser) => {
+      let identities = 0
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.prepareOnly)
+          return {
+            success: true,
+            clicked: false,
+            preparedVerificationProviders: ["turnstile"],
+          }
+        if (message.action === RuntimeActionIds.ContentGetUserFromLocalStorage)
+          identities++
+        if (
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          pageUser !== "target-user"
+        )
+          return {
+            success: false,
+            reason: pageUser ? "identity_mismatch" : "identity_missing",
+            identity: pageUser ? { userId: pageUser } : null,
+          }
+        return original(tabId, message)
+      })
+      const { handleTempWindowCheckinPageAction } =
+        await import("./tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const task = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/check-in",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "inline-identity",
+          waitForVerificationBeforeClick: true,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        response,
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(identities).toBe(1)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: pageUser === "target-user",
+          reason:
+            pageUser === "target-user"
+              ? "clicked"
+              : pageUser
+                ? "identity_mismatch"
+                : "identity_missing",
+        }),
+      )
+      const actions = sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      )
+      expect(actions.filter(([, message]) => message.prepareOnly)).toHaveLength(
+        1,
+      )
+      expect(
+        actions.filter(([, message]) => !message.prepareOnly),
+      ).toHaveLength(1)
+      expect(
+        actions.find(([, message]) => !message.prepareOnly)?.[1],
+      ).toMatchObject({
+        expectedUserId: "target-user",
+        preparedVerificationProviders: ["turnstile"],
+      })
+    },
+  )
+
+  it.each(["target-user", "another-user"])(
+    "rechecks identity on the discovered page (%s)",
+    async (pageUser) => {
+      let inspections = 0
+      let identities = 0
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentInspectCheckinPage) {
+          inspections++
+          return {
+            success: true,
+            hasTarget: inspections > 1,
+            candidates: inspections === 1 ? ["/rewards/daily"] : [],
+          }
+        }
+        if (
+          message.action === RuntimeActionIds.ContentGetUserFromLocalStorage &&
+          ++identities > 1
+        )
+          return {
+            success: true,
+            data: { userId: pageUser, identityVerified: true },
+          }
+        return original(tabId, message)
+      })
+      const { handleTempWindowCheckinPageAction } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+      const sendResponse = vi.fn()
+      const request = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/console/personal",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.NEW_API,
+          requestId: "req-discovery",
+          discoverCheckInPage: true,
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        },
+        sendResponse,
+      )
+      await advanceTempWindowTimersUntil(
+        () => sendResponse.mock.calls.length > 0,
+        10_000,
+      )
+      expect(sendResponse).toHaveBeenCalled()
+      await request
+      expect(identities).toBe(2)
+      expect(sendResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: pageUser === "target-user",
+          pageUrl: "https://example.invalid/rewards/daily",
+          reason: pageUser === "target-user" ? "clicked" : "identity_mismatch",
+        }),
+      )
+      const clicks = sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      )
+      expect(clicks).toHaveLength(pageUser === "target-user" ? 1 : 0)
+    },
+  )
+
+  it("rechecks identity after a stale learned page returns to the original destination", async () => {
+    let inspections = 0
+    let identities = 0
+    const original = sendMessageMock.getMockImplementation()!
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.action === RuntimeActionIds.ContentInspectCheckinPage)
+        return { success: true, hasTarget: ++inspections > 1, candidates: [] }
+      if (
+        message.action === RuntimeActionIds.ContentGetUserFromLocalStorage &&
+        ++identities > 1
+      )
+        return {
+          success: true,
+          data: { userId: "another-user", identityVerified: true },
+        }
+      return original(tabId, message)
+    })
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+    const sendResponse = vi.fn()
+    const request = handleTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/console/personal",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.NEW_API,
+        requestId: "req-stale-learned",
+        discoverCheckInPage: true,
+        learnedPagePath: "/old",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      sendResponse,
+    )
+    await advanceTempWindowTimersUntil(
+      () => sendResponse.mock.calls.length > 0,
+      10_000,
+    )
+    expect(sendResponse).toHaveBeenCalled()
+    await request
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, reason: "identity_mismatch" }),
+    )
+    expect(
+      sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      ),
+    ).toHaveLength(0)
+  })
+
+  it("does not dispatch a click when source scanning cannot verify a unique page", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.action === RuntimeActionIds.ContentInspectCheckinPage)
+        return { success: true, hasTarget: false, candidates: [] }
+      if (message.action === RuntimeActionIds.ContentCheckinFeedbackScan)
+        return {
+          success: true,
+          data: {
+            status: "partial",
+            pageCandidates: [{ path: "/daily", sources: ["script"] }],
+          },
+        }
+      return original(tabId, message)
+    })
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+    const reply = vi.fn()
+    const pending = handleTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/profile",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.NEW_API,
+        requestId: "req-incomplete-scan",
+        discoverCheckInPage: true,
+      },
+      reply,
+    )
+    await advanceTempWindowTimersUntil(
+      () => reply.mock.calls.length > 0,
+      10_000,
+    )
+    expect(reply).toHaveBeenCalled()
+    await pending
+    expect(reply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ success: false, reason: "target_not_found" }),
+    )
+    expect(sendMessageMock).not.toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+      }),
+    )
+  })
+
+  it("refuses invalid native page action requests before opening a context", async () => {
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
     await handleTempWindowCheckinPageAction(
@@ -193,9 +639,8 @@ describe("tempWindowPool native check-in page action", () => {
             : result
         },
       )
-      const { handleTempWindowCheckinPageAction } = await import(
-        "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-      )
+      const { handleTempWindowCheckinPageAction } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
       const sendResponse = vi.fn()
       const request = handleTempWindowCheckinPageAction(
@@ -206,7 +651,7 @@ describe("tempWindowPool native check-in page action", () => {
           siteType: SITE_TYPES.NEW_API,
           requestId: "req-native-match",
           authType: AuthTypeEnum.AccessToken,
-          trigger: { kind: "checkinButton" },
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
         },
         sendResponse,
       )
@@ -214,12 +659,20 @@ describe("tempWindowPool native check-in page action", () => {
       await settleTempContextReadiness()
       await request
 
+      // The post-click flow already verified identity in this document.
+      const triggerCall = sendMessageMock.mock.calls.find(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      )
+      expect(triggerCall?.[1]).not.toHaveProperty("expectedUserId")
       expect(sendMessageMock).toHaveBeenCalledWith(
         701,
         expect.objectContaining({
           action: RuntimeActionIds.ContentGetUserFromLocalStorage,
           url: "https://example.invalid/console/personal",
           siteType: SITE_TYPES.NEW_API,
+          verifyIdentity: true,
+          requireFreshIdentity: true,
         }),
       )
       expect(sendMessageMock).toHaveBeenCalledWith(
@@ -227,7 +680,7 @@ describe("tempWindowPool native check-in page action", () => {
         expect.objectContaining({
           action: RuntimeActionIds.ContentTriggerCheckinPageAction,
           requestId: "req-native-match",
-          trigger: { kind: "checkinButton" },
+          trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
         }),
       )
       expect(sendResponse).toHaveBeenCalledWith(
@@ -240,7 +693,7 @@ describe("tempWindowPool native check-in page action", () => {
             siteTypeHint: SITE_TYPES.NEW_API,
           },
           trigger: expect.objectContaining({
-            status: "clicked",
+            status: CHECKIN_PAGE_ACTION_STATUSES.Clicked,
             clicked: true,
           }),
         }),
@@ -250,6 +703,42 @@ describe("tempWindowPool native check-in page action", () => {
       else expect(forwarded).not.toHaveProperty("verification")
     },
   )
+
+  it("does not click when a matching stored identity is unverified", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.action === RuntimeActionIds.ContentGetUserFromLocalStorage)
+        return { success: true, data: { userId: "target-user" } }
+      return original(tabId, message)
+    })
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+    const sendResponse = vi.fn()
+    const pending = handleTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/profile",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.NEW_API,
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      sendResponse,
+    )
+    await settleTempContextReadiness()
+    await pending
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        reason: "identity_missing",
+      }),
+    )
+    expect(
+      sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+      ),
+    ).toHaveLength(0)
+  })
 
   it("does not click when page identity is missing", async () => {
     sendMessageMock.mockImplementation(
@@ -269,9 +758,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
     )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
     const request = handleTempWindowCheckinPageAction(
@@ -319,9 +807,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
     )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
     const request = handleTempWindowCheckinPageAction(
@@ -366,6 +853,7 @@ describe("tempWindowPool native check-in page action", () => {
               success: true,
               data: {
                 userId: "other-user",
+                identityVerified: true,
                 user: { id: "other-user" },
               },
             }
@@ -375,9 +863,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
     )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
     const request = handleTempWindowCheckinPageAction(
@@ -420,6 +907,7 @@ describe("tempWindowPool native check-in page action", () => {
               success: true,
               data: {
                 userId: "target-user",
+                identityVerified: true,
                 user: { id: "target-user" },
               },
             }
@@ -443,9 +931,8 @@ describe("tempWindowPool native check-in page action", () => {
       },
     )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const sendResponse = vi.fn()
     const request = handleTempWindowCheckinPageAction(
@@ -478,9 +965,8 @@ describe("tempWindowPool native check-in page action", () => {
     const {
       handleTempWindowCheckinPageAction,
       handleTempWindowTurnstileFetch,
-    } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const firstRequest = handleTempWindowCheckinPageAction(
       {
@@ -524,15 +1010,16 @@ describe("tempWindowPool native check-in page action", () => {
               success: true,
               data: {
                 userId: "target-user",
+                identityVerified: true,
                 user: { id: "target-user" },
               },
             }
           case RuntimeActionIds.ContentTriggerCheckinPageAction:
             return {
               success: true,
-              status: "clicked",
+              status: CHECKIN_PAGE_ACTION_STATUSES.Clicked,
               clicked: true,
-              reason: "clicked",
+              reason: CHECKIN_PAGE_ACTION_REASONS.Clicked,
               detection: {
                 hasTurnstile: false,
                 reasons: [],
@@ -610,9 +1097,8 @@ describe("tempWindowPool native check-in page action", () => {
   })
 
   it("verifies the live tab url before reusing a cached temp context page", async () => {
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+    const { handleTempWindowCheckinPageAction } =
+      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
     const firstRequest = handleTempWindowCheckinPageAction(
       {
@@ -627,7 +1113,7 @@ describe("tempWindowPool native check-in page action", () => {
     await settleTempContextReadiness()
     await firstRequest
 
-    tabsGetMock.mockResolvedValue({ status: "complete", url: "about:blank" })
+    tabFixture.setDocument(701, "about:blank")
 
     const secondResponse = vi.fn()
     const secondRequest = handleTempWindowCheckinPageAction(
@@ -654,150 +1140,155 @@ describe("tempWindowPool native check-in page action", () => {
     )
   })
 
-  it("maps a content trigger throttle without treating it as success", async () => {
-    sendMessageMock.mockImplementation(
-      async (_tabId: number, message: RuntimeMessage) => {
-        switch (message.action) {
-          case RuntimeActionIds.ContentShowShieldBypassUi:
-            return undefined
-          case RuntimeActionIds.ContentCheckCapGuard:
-          case RuntimeActionIds.ContentCheckAliyunGuard:
-          case RuntimeActionIds.ContentCheckCloudflareGuard:
-            return { success: true, passed: true }
-          case RuntimeActionIds.ContentGetUserFromLocalStorage:
-            return {
-              success: true,
-              data: {
-                userId: "target-user",
-                user: { id: "target-user" },
-              },
-            }
-          case RuntimeActionIds.ContentTriggerCheckinPageAction:
-            return {
-              success: true,
-              status: "throttled",
-              clicked: false,
-              reason: "throttled",
-              detection: {
-                hasTurnstile: false,
-                reasons: [],
-                score: 0,
-                title: "Check in",
-                url: "https://example.invalid/console/personal",
-              },
-            }
-          default:
-            throw new Error(`Unexpected action: ${message.action}`)
-        }
-      },
-    )
+  it.each([
+    {
+      status: CHECKIN_PAGE_ACTION_STATUSES.Throttled,
+      reason: CHECKIN_PAGE_ACTION_REASONS.Throttled,
+      expectedReason: "throttled",
+    },
+    {
+      status: CHECKIN_PAGE_ACTION_STATUSES.Error,
+      reason: CHECKIN_PAGE_ACTION_REASONS.VerificationRequired,
+      expectedReason: "trigger_failed",
+    },
+  ])(
+    "maps a $status content action without treating it as success",
+    async ({ status, reason, expectedReason }) => {
+      sendMessageMock.mockImplementation(
+        async (_tabId: number, message: RuntimeMessage) => {
+          switch (message.action) {
+            case RuntimeActionIds.ContentShowShieldBypassUi:
+              return undefined
+            case RuntimeActionIds.ContentCheckCapGuard:
+            case RuntimeActionIds.ContentCheckAliyunGuard:
+            case RuntimeActionIds.ContentCheckCloudflareGuard:
+              return { success: true, passed: true }
+            case RuntimeActionIds.ContentGetUserFromLocalStorage:
+              return {
+                success: true,
+                data: {
+                  userId: "target-user",
+                  identityVerified: true,
+                  user: { id: "target-user" },
+                },
+              }
+            case RuntimeActionIds.ContentTriggerCheckinPageAction:
+              return {
+                success: true,
+                status,
+                clicked: false,
+                reason,
+                detection: {
+                  hasTurnstile: false,
+                  reasons: [],
+                  score: 0,
+                  title: "Check in",
+                  url: "https://example.invalid/console/personal",
+                },
+              }
+            default:
+              throw new Error(`Unexpected action: ${message.action}`)
+          }
+        },
+      )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+      const { handleTempWindowCheckinPageAction } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
-    const sendResponse = vi.fn()
-    const request = handleTempWindowCheckinPageAction(
-      {
-        originUrl: "https://example.invalid",
-        pageUrl: "https://example.invalid/console/personal",
-        expectedUserId: "target-user",
-        siteType: SITE_TYPES.NEW_API,
-        requestId: "req-native-throttled",
-      },
-      sendResponse,
-    )
+      const sendResponse = vi.fn()
+      const request = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/console/personal",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.NEW_API,
+          requestId: `req-native-${status}`,
+        },
+        sendResponse,
+      )
 
-    await settleTempContextReadiness()
-    await request
+      await settleTempContextReadiness()
+      await request
 
-    expect(sendResponse).toHaveBeenCalledWith(
-      expect.objectContaining({
-        success: false,
-        reason: "throttled",
-        trigger: expect.objectContaining({
-          status: "throttled",
-          clicked: false,
+      expect(sendResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          reason: expectedReason,
+          trigger: expect.objectContaining({
+            status,
+            reason,
+            clicked: false,
+          }),
         }),
-      }),
-    )
-  })
+      )
+    },
+  )
 
-  it("maps missing and failed content trigger responses to trigger_failed", async () => {
-    sendMessageMock.mockImplementation(
-      async (_tabId: number, message: RuntimeMessage) => {
-        switch (message.action) {
-          case RuntimeActionIds.ContentShowShieldBypassUi:
-            return undefined
-          case RuntimeActionIds.ContentCheckCapGuard:
-          case RuntimeActionIds.ContentCheckAliyunGuard:
-          case RuntimeActionIds.ContentCheckCloudflareGuard:
-            return { success: true, passed: true }
-          case RuntimeActionIds.ContentGetUserFromLocalStorage:
-            return {
-              success: true,
-              data: {
-                userId: "target-user",
-                user: { id: "target-user" },
-              },
-            }
-          case RuntimeActionIds.ContentTriggerCheckinPageAction:
-            return message.requestId === "req-native-trigger-no-response"
-              ? undefined
-              : { success: false, error: "content trigger failed" }
-          default:
-            throw new Error(`Unexpected action: ${message.action}`)
-        }
-      },
-    )
+  it.each([
+    {
+      reply: "missing",
+      error: "No response from temp window fetch",
+      unconfirmed: true,
+    },
+    { reply: "rejected", error: "content trigger failed", unconfirmed: false },
+    {
+      reply: "disconnected",
+      error: "Content context closed",
+      unconfirmed: true,
+    },
+    {
+      reply: "preparation disconnected",
+      error: "Preparation context closed",
+      unconfirmed: false,
+    },
+  ])(
+    "reports a $reply final action reply without replaying the click",
+    async ({ reply, error, unconfirmed }) => {
+      const sendMessage = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action !== RuntimeActionIds.ContentTriggerCheckinPageAction)
+          return sendMessage(tabId, message)
+        if (reply === "disconnected" || message.prepareOnly)
+          throw new Error(error)
+        if (reply === "rejected") return { success: false, error }
+        return undefined
+      })
+      const { handleTempWindowCheckinPageAction } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+      const response = vi.fn()
+      const request = handleTempWindowCheckinPageAction(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: "https://example.invalid/console/personal",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.NEW_API,
+          requestId: `req-native-trigger-${reply}`,
+          waitForVerificationBeforeClick: reply === "preparation disconnected",
+        },
+        response,
+      )
 
-    const { handleTempWindowCheckinPageAction } = await import(
-      "~~/tests/entrypoints/background/tempWindowPoolTestAdapter"
-    )
+      await settleTempContextReadiness()
+      await request
 
-    const noResponse = vi.fn()
-    const noResponseRequest = handleTempWindowCheckinPageAction(
-      {
-        originUrl: "https://example.invalid",
-        pageUrl: "https://example.invalid/console/personal",
-        expectedUserId: "target-user",
-        siteType: SITE_TYPES.NEW_API,
-        requestId: "req-native-trigger-no-response",
-      },
-      noResponse,
-    )
-
-    await settleTempContextReadiness()
-    await noResponseRequest
-
-    const failedResponse = vi.fn()
-    const failedRequest = handleTempWindowCheckinPageAction(
-      {
-        originUrl: "https://example.invalid",
-        pageUrl: "https://example.invalid/console/personal",
-        expectedUserId: "target-user",
-        siteType: SITE_TYPES.NEW_API,
-        requestId: "req-native-trigger-failed",
-      },
-      failedResponse,
-    )
-
-    await settleTempContextReadiness()
-    await failedRequest
-
-    expect(noResponse).toHaveBeenCalledWith(
-      expect.objectContaining({
-        success: false,
-        reason: "trigger_failed",
-        error: "No response from temp window fetch",
-      }),
-    )
-    expect(failedResponse).toHaveBeenCalledWith(
-      expect.objectContaining({
-        success: false,
-        reason: "trigger_failed",
-        error: "content trigger failed",
-      }),
-    )
-  })
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          reason: "trigger_failed",
+          error,
+        }),
+      )
+      expect(response.mock.calls[0]?.[0]?.clickUnconfirmed).toBe(
+        unconfirmed ? true : undefined,
+      )
+      expect(
+        sendMessageMock.mock.calls.filter(
+          ([, message]) =>
+            message.action ===
+              RuntimeActionIds.ContentTriggerCheckinPageAction &&
+            !message.prepareOnly,
+        ),
+      ).toHaveLength(reply === "preparation disconnected" ? 0 : 1)
+    },
+  )
 })

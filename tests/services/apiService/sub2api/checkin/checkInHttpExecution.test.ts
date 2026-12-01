@@ -8,6 +8,8 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api/auth/authSession"
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
+import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
@@ -15,9 +17,13 @@ import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/con
 import type { SiteAccount } from "~/types"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
-import { formatLocalDayKey } from "~/utils/core/dayKey"
+import {
+  formatLocalDayKey,
+  getDayKeyFromUnixSeconds,
+} from "~/utils/core/dayKey"
 import { server as interception } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 type HttpCheckInProtocol = {
@@ -29,7 +35,113 @@ type HttpCheckInProtocol = {
   receipt?: () => unknown
 }
 
+const linxiProtocol = {
+  name: "Linxi",
+  methodId: AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+  statusPath: "/api/v1/check-in/status",
+  claimPath: "/api/v1/check-in",
+  status: (checked: boolean) => ({
+    enabled: true,
+    checked_in_today: checked,
+    check_in_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+    turnstile_required: false,
+  }),
+  receipt: () => ({
+    checked_in_today: true,
+    check_in_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+    already_checked_in: false,
+    reward_amount: 1,
+    today_pool: "paid",
+  }),
+} satisfies HttpCheckInProtocol
+
 const protocols = [
+  {
+    name: "VC",
+    methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => {
+      const day = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+      const next = new Date(`${day}T00:00:00+08:00`).getTime() + 86_400_000
+      return {
+        enabled: true,
+        checked_in: checked,
+        date: day,
+        timezone: "Asia/Shanghai",
+        resets_at: new Date(next).toISOString(),
+      }
+    },
+    receipt: () => ({
+      awarded: true,
+      record: {
+        id: 4812,
+        date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+        amount: 0.37,
+      },
+    }),
+  },
+  {
+    name: "HUBWAY",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    statusPath: "/api/v1/checkins/overview",
+    claimPath: "/api/v1/checkins/claim",
+    status: (checked: boolean) => {
+      const today = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+      return {
+        today,
+        sandbox: false,
+        portal: {
+          rules: { enabled: true, daily: 50, visit: 0, milestones: [] },
+        },
+        state: {
+          scenario: "empty",
+          checkins: checked ? [{ date: today, source: "web" }] : [],
+          grants: checked
+            ? [
+                { id: `daily:${today}`, date: today, cents: 50 },
+                { id: `visit:${today}`, date: today, cents: 0 },
+              ]
+            : [],
+        },
+      }
+    },
+    receipt: () => ({
+      alreadyClaimed: false,
+      sandbox: false,
+      awardedCents: 50,
+    }),
+  },
+  {
+    name: "Huihui",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    statusPath: "/api/v1/user/checkin/status",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => ({
+      unlocked: true,
+      checked_in_today: checked,
+      invite_required: 5,
+      redeem_required: 5,
+      timezone: "Asia/Shanghai",
+      today: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+    }),
+    receipt: () => ({ reward_amount: 1 }),
+  },
+  {
+    name: "Xingchi",
+    methodId: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => ({
+      enabled: true,
+      claimed_today: checked,
+      today: "2026-11-28",
+    }),
+    receipt: () => ({
+      amount: 1,
+      status: { enabled: true, claimed_today: true },
+    }),
+  },
   {
     name: "Clawhud",
     methodId: AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
@@ -89,6 +201,26 @@ const protocols = [
       checked_in_at: new Date().toISOString(),
     }),
   },
+  linxiProtocol,
+  {
+    name: "TokenFuture",
+    methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: (checked: boolean) => ({
+      enabled: true,
+      checked_in: checked,
+      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+      timezone: "Asia/Shanghai",
+    }),
+    receipt: () => ({
+      already_checked_in: false,
+      record: {
+        date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+        amount: "1.00000000",
+      },
+    }),
+  },
 ]
 
 const statusProtocols: HttpCheckInProtocol[] = [
@@ -103,6 +235,22 @@ const statusProtocols: HttpCheckInProtocol[] = [
       balance: 2,
       credit_balance: 3,
     }),
+  },
+  {
+    name: "ChatflowsAI",
+    methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    statusPath: "/api/checkin/status",
+    claimPath: "/api/checkin",
+    status: (checked) => {
+      const period = getChatflowsCheckInPeriodBounds(Date.now())
+      return {
+        can_checkin: !checked,
+        period_key: period.periodKey,
+        next_reset_at: new Date(period.nextResetAt).toISOString(),
+        checked_in_at: checked ? new Date(Date.now()).toISOString() : null,
+      }
+    },
+    receipt: () => ({ code: 0, data: { amount: 50 } }),
   },
   {
     name: "Genius Programmer",
@@ -183,6 +331,18 @@ const statusProtocols: HttpCheckInProtocol[] = [
       reward_amount: 0.1,
     }),
   },
+  {
+    name: "Loxo",
+    methodId: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    statusPath: "/api/v1/user/check-in",
+    status: (checked) => ({
+      enabled: true,
+      checked_in_today: checked,
+      captcha_required: false,
+    }),
+    claimPath: "/api/v1/user/check-in",
+    receipt: () => ({ reward: 0.12, streak_days: 3 }),
+  },
 ]
 
 type Scenario =
@@ -195,6 +355,9 @@ type Scenario =
   | "persistenceFailure"
   | "rejectedAfterRotation"
   | "healthy"
+  | "unrelatedLinxiStatus"
+  | "unrelatedTokenFutureStatus"
+  | "unavailableTokenFutureStatus"
   | "expiresAtClaim"
   | "alreadyChecked"
 const refresh = "POST /api/v1/auth/refresh"
@@ -208,7 +371,8 @@ async function withHttpSite<T>(
   const trace: string[] = []
   let checked = scenario === "alreadyChecked"
   const server = createServer((req, res) => {
-    const path = new URL(req.url!, "http://localhost").pathname
+    const url = new URL(req.url!, "http://localhost")
+    const path = url.pathname
     trace.push(`${req.method} ${path}`)
     res.setHeader("content-type", "application/json")
     const reply = (status: number, body: unknown) =>
@@ -216,6 +380,21 @@ async function withHttpSite<T>(
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
+    if (
+      path === "/api/v1/settings/public" &&
+      protocol.methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn
+    ) {
+      if (req.headers.authorization || req.headers.cookie)
+        return void reply(400, {
+          code: 400,
+          message: "Public settings must be credentialless",
+        })
+      return void ok({
+        turnstile_enabled: false,
+        tencent_captcha_enabled: false,
+        aliyun_captcha_enabled: false,
+      })
+    }
     if (req.method === "POST" && path === "/api/v1/auth/refresh")
       return void ok({
         access_token: "renewed",
@@ -250,6 +429,22 @@ async function withHttpSite<T>(
     if (req.method === "GET" && path === protocol.statusPath)
       return void ok(protocol.status(checked))
     if (
+      scenario === "unrelatedLinxiStatus" &&
+      req.method === "GET" &&
+      path === linxiProtocol.statusPath
+    )
+      return void ok({ enabled: true, checked_in_today: false })
+    if (
+      req.method === "GET" &&
+      path === "/api/v1/user/checkin" &&
+      url.searchParams.get("history_page") === "1"
+    ) {
+      if (scenario === "unrelatedTokenFutureStatus")
+        return void ok({ enabled: true, balance: 1 })
+      if (scenario === "unavailableTokenFutureStatus")
+        return void reply(503, { message: "Service unavailable" })
+    }
+    if (
       req.method === "POST" &&
       path === protocol.claimPath &&
       protocol.receipt
@@ -271,21 +466,19 @@ async function withHttpSite<T>(
       protocol.methodId === AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn
     const origin = splitOrigin ? "https://ai-router.dev" : localOrigin
     interception.use(http.all(`${localOrigin}/*`, () => passthrough()))
-    // This adapter is registered only on its console origin. Route both test hosts to loopback.
-    if (splitOrigin) {
-      for (const host of [origin, "https://api.ai-router.dev"]) {
-        interception.use(
-          http.all(`${host}/*`, async ({ request }) => {
-            const url = new URL(request.url)
-            return fetch(localOrigin + url.pathname + url.search, {
-              method: request.method,
-              headers: request.headers,
-              body:
-                request.method === "POST" ? await request.text() : undefined,
-            })
-          }),
-        )
-      }
+    // Route split-origin requests to loopback.
+    const routedHosts = splitOrigin ? [origin, "https://api.ai-router.dev"] : []
+    for (const host of routedHosts) {
+      interception.use(
+        http.all(`${host}/*`, async ({ request }) => {
+          const url = new URL(request.url)
+          return fetch(localOrigin + url.pathname + url.search, {
+            method: request.method,
+            headers: request.headers,
+            body: request.method === "POST" ? await request.text() : undefined,
+          })
+        }),
+      )
     }
     const { methodId } = protocol
     const account = buildSiteAccount({
@@ -308,7 +501,13 @@ async function withHttpSite<T>(
       },
     })
     account.account_info.id = "42"
-    let accessToken = scenario === "healthy" ? "renewed" : "expired"
+    let accessToken =
+      scenario === "healthy" ||
+      scenario === "unrelatedLinxiStatus" ||
+      scenario === "unrelatedTokenFutureStatus" ||
+      scenario === "unavailableTokenFutureStatus"
+        ? "renewed"
+        : "expired"
     account.account_info.access_token = accessToken
     let refreshToken = "fixture-refresh"
     let tokenExpiresAt =
@@ -365,6 +564,125 @@ function executeHttpScenario(
 }
 
 afterEach(() => vi.restoreAllMocks())
+
+describe("Linxi protocol discovery over HTTP", () => {
+  const discover = (account: SiteAccount) =>
+    discoverCheckInMethods({ account, config: buildCheckInConfig() })
+
+  it("selects Linxi by its status response on a new origin", async () => {
+    const { trace, result } = await withHttpSite(
+      linxiProtocol,
+      "healthy",
+      discover,
+    )
+
+    expect(trace).toContain("GET /api/v1/check-in/status")
+    expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+    })
+  })
+
+  it("keeps a verified existing method selectable when the Linxi probe is inconclusive", async () => {
+    const pro = protocols.find(
+      ({ methodId }) =>
+        methodId === AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
+    )!
+    const { trace, result } = await withHttpSite(
+      pro,
+      "unrelatedLinxiStatus",
+      discover,
+    )
+
+    expect(trace).toContain("GET /api/v1/check-in/status")
+    expect(
+      result.detections[AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn],
+    ).toMatchObject({
+      outcome: "unknown",
+      reason: "invalid_response",
+    })
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
+    })
+  })
+})
+
+describe("TokenFuture protocol discovery over HTTP", () => {
+  const vc = protocols.find(
+    ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+  )!
+  const tokenFuture = protocols.find(
+    ({ methodId }) =>
+      methodId === AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
+  )!
+  const discover = (account: SiteAccount) =>
+    discoverCheckInMethods({ account, config: buildCheckInConfig() })
+
+  it.each([
+    { native: vc, sibling: tokenFuture },
+    { native: tokenFuture, sibling: vc },
+  ])(
+    "selects $native.name even when both methods read checked_in",
+    async ({ native, sibling }) => {
+      const { trace, result } = await withHttpSite(native, "healthy", discover)
+
+      expect(result.detections[sibling.methodId]).toMatchObject({
+        outcome: "unsupported",
+      })
+      expect(result.decision).toEqual({
+        outcome: "resolved",
+        methodId: native.methodId,
+      })
+      expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+    },
+  )
+
+  it("keeps both methods inconclusive for a hybrid calendar response", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...vc,
+        status: (checked) => ({
+          ...vc.status(checked),
+          ...tokenFuture.status(checked),
+        }),
+      },
+      "healthy",
+      discover,
+    )
+
+    for (const { methodId } of [vc, tokenFuture]) {
+      expect(result.detections[methodId]).toMatchObject({
+        outcome: "unknown",
+        reason: "invalid_response",
+      })
+    }
+    expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+  })
+
+  it.each([
+    "unrelatedTokenFutureStatus",
+    "unavailableTokenFutureStatus",
+  ] as const)("keeps verified Loxo selectable with %s", async (scenario) => {
+    const loxo = statusProtocols.find(
+      ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    )!
+    const { trace, result } = await withHttpSite(loxo, scenario, (account) =>
+      discoverCheckInMethods({ account, config: buildCheckInConfig() }),
+    )
+
+    expect(trace).toContain("GET /api/v1/user/checkin")
+    expect(trace).toContain("GET /api/v1/user/check-in")
+    expect(
+      result.detections[AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn],
+    ).toMatchObject({ outcome: "unknown" })
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    })
+  })
+})
 
 it("exercises first-request authentication for every registered Sub2API method", () => {
   const registered = Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)
@@ -427,6 +745,8 @@ describe.each(statusProtocols)("$name status over HTTP", (protocol) => {
 describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   const get = `GET ${protocol.statusPath}`
   const post = `POST ${protocol.claimPath}`
+  const beforeClaim =
+    protocol.name === "VC" ? [get, "GET /api/v1/settings/public"] : []
   it("reports authentication when a renewed imported selection is still rejected", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
@@ -456,7 +776,15 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   )
   it("recovers the first status read and sends the claim once", async () => {
     const { trace, result } = await executeHttpScenario(protocol, "renew")
-    expect(trace).toEqual([get, refresh, identity, get, post])
+    expect(trace).toEqual([
+      get,
+      refresh,
+      identity,
+      get,
+      ...beforeClaim,
+      post,
+      ...(protocol.name === "Xingchi" ? [get] : []),
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "success" },
@@ -467,7 +795,15 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "postUnauthorized",
     )
-    expect(trace).toEqual([get, refresh, identity, get, post, get])
+    expect(trace).toEqual([
+      get,
+      refresh,
+      identity,
+      get,
+      ...beforeClaim,
+      post,
+      get,
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "failed", reasonCode: "authentication_required" },
@@ -487,7 +823,12 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   })
   it("sends no credential requests when the original token works", async () => {
     const { trace, result } = await executeHttpScenario(protocol, "healthy")
-    expect(trace).toEqual([get, post])
+    expect(trace).toEqual([
+      get,
+      ...beforeClaim,
+      post,
+      ...(protocol.name === "Xingchi" ? [get] : []),
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "success" },
@@ -498,7 +839,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "expiresAtClaim",
     )
-    expect(trace).toEqual([get, post, get])
+    expect(trace).toEqual([get, ...beforeClaim, post, get])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "failed", reasonCode: "authentication_required" },
@@ -509,7 +850,15 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       protocol,
       "postMalformedAfterGrant",
     )
-    expect(trace).toEqual([get, refresh, identity, get, post, get])
+    expect(trace).toEqual([
+      get,
+      refresh,
+      identity,
+      get,
+      ...beforeClaim,
+      post,
+      get,
+    ])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "success" },

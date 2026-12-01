@@ -24,7 +24,7 @@ export const claudeCodeRouterSearchControls: OptionsSearchItemDefinition[] = [
     "control:claude-code-router-base-url",
     "claudeCodeRouter",
     "claude-code-router-base-url",
-    "settings:claudeCodeRouter.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     683,
     {
       descriptionKey: "settings:claudeCodeRouter.urlDesc",

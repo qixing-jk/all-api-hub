@@ -2,6 +2,9 @@
 
 Use this workflow before handing off implemented changes. The agent owns execution and evidence collection within the task's existing authorization. Reuse the project's Vitest, Playwright and live-extension runners; keep setup and reruns proportional by reusing valid evidence, without omitting applicable behavioral branches. Documentation-only and instruction-only changes need a diff, reference and consistency review rather than application tests or screenshots.
 
+Scale acceptance to change risk: minimal diff, link or locale checks for documentation, copy or pure test changes; focused behavior checks and a concise Explainer for bounded features; early plan alignment and full affected-contract verification for storage, authentication/credentials, browser permissions or CI/release changes.
+Preserve full applicable visual/CDP acceptance for user-visible UI and site-integration changes; proportionality does not omit required behavioral or visual evidence.
+
 ## Maintain one reviewer entry point
 
 For branch-wide work or UI work spanning several turns, maintain one feature-local acceptance report and update it as the implementation changes. Record a fixed pre-branch or explicitly agreed baseline and the current tested revision/build. Iteration baselines can supplement that comparison; they must not silently replace it. Link the maintained entry point from the feature spec and every handoff.

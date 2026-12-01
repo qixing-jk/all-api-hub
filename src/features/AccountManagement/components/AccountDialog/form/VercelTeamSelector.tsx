@@ -76,7 +76,10 @@ export function VercelTeamSelector({
   }, [accessToken, retry])
   const loaded = state?.token === accessToken ? state : null
   return (
-    <FormField label={t("form.vercelTeam")} required>
+    <FormField
+      label={t("accountDialog:form.credentials.vercel.team.label")}
+      required
+    >
       <Select
         value={value}
         onValueChange={(selected) => {
@@ -88,11 +91,15 @@ export function VercelTeamSelector({
         disabled={!loaded || loaded.error}
       >
         <SelectTrigger
-          aria-label={t("form.vercelTeam")}
+          aria-label={t("accountDialog:form.credentials.vercel.team.label")}
           data-testid="account-management-vercel-team-select"
           {...validationProps}
         >
-          <SelectValue placeholder={t("form.vercelTeamPlaceholder")} />
+          <SelectValue
+            placeholder={t(
+              "accountDialog:form.credentials.vercel.team.placeholder",
+            )}
+          />
         </SelectTrigger>
         <SelectContent>
           {loaded?.teams.map((team) => (
@@ -103,12 +110,12 @@ export function VercelTeamSelector({
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">
-        {t("form.vercelTeamHelp")}
+        {t("accountDialog:form.credentials.vercel.team.help")}
       </p>
       {feedback}
       {loaded?.error && (
         <div role="alert">
-          <p>{t("form.vercelTeamLoadFailed")}</p>
+          <p>{t("accountDialog:form.credentials.vercel.team.loadFailed")}</p>
           <Button
             type="button"
             variant="outline"

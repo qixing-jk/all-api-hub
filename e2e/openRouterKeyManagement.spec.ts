@@ -8,6 +8,7 @@ import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testId
 import { API_CREDENTIAL_PROFILES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { expectTokenCreatedInKeyManagementPage } from "~~/e2e/utils/accountLifecycle"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -432,9 +433,10 @@ test("manages an OpenRouter key through its native one-time-secret lifecycle", a
   await expect
     .poll(() => hasSavedApiCredential(serviceWorker, "Lifecycle key"))
     .toBe(true)
-  await page
-    .getByTestId(TOKEN_PROVISIONING_TEST_IDS.oneTimeKeyCloseButton)
-    .click()
+  await expectTokenCreatedInKeyManagementPage({
+    page,
+    tokenName: "Lifecycle key",
+  })
   await expect(secretInput).toBeHidden()
   await expect.poll(routeState.getCreatedSecretIssueCount).toBe(1)
 

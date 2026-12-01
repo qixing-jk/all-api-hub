@@ -37,7 +37,8 @@ test("explains expired and reset plans without presenting their retained amounts
   await page.emulateMedia({ reducedMotion: "reduce" })
   await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
-  const now = Date.now()
+  const now = Date.parse("2026-11-28T06:30:00Z")
+  await page.clock.setFixedTime(now)
   const scope = accountBalanceScope({
     baseUrl: "https://allowance-fixture.invalid",
     accountId: "elapsed-plan",

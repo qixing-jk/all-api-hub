@@ -70,6 +70,10 @@ describe("useAccountDialog aggregate exclusion flags", () => {
     // before falling back to the page title. Answer them locally so the suite
     // never depends on the network for a detection result.
     server.use(
+      http.get(
+        "https://api.example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () =>
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),

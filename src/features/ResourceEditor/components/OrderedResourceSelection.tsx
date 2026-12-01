@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable"
 import type { TFunction } from "i18next"
 import { ArrowDown, ArrowUp } from "lucide-react"
 
@@ -22,6 +23,8 @@ export function OrderedResourceSelection({
   return (
     <div className="mt-density-2">
       <RepeatableInput
+        className="space-y-0.5"
+        itemClassName="rounded-none border-0 bg-transparent px-0 py-1 shadow-none"
         items={selectedValues.map((id) => ({ id }))}
         onChange={(items) => onChange(items.map((item) => item.id))}
         isDragDisabled={disabled}
@@ -29,26 +32,26 @@ export function OrderedResourceSelection({
         renderItem={({ item, index }) => {
           const option = optionsByValue.get(item.id)
           const name = option?.displayLabel ?? item.id
-          const move = (offset: -1 | 1) => {
-            const next = [...selectedValues]
-            ;[next[index], next[index + offset]] = [
-              next[index + offset]!,
-              next[index]!,
-            ]
-            onChange(next)
-          }
+          const move = (offset: -1 | 1) =>
+            onChange(arrayMove(selectedValues.slice(), index, index + offset))
           return (
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="text-muted-foreground text-xs">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
-              {option?.secondaryLabel && (
-                <span className="text-muted-foreground text-xs">
-                  {option.secondaryLabel}
+              <span className="w-4 shrink-0 text-center text-xs text-muted-foreground tabular-nums">
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm" title={name}>
+                  {name}
                 </span>
-              )}
+                {option?.secondaryLabel && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {option.secondaryLabel}
+                  </span>
+                )}
+              </span>
               <IconButton
                 type="button"
-                size="sm"
+                size="xs"
                 variant="ghost"
                 aria-label={t("common:actions.moveUpItem", { name })}
                 disabled={disabled || index === 0}
@@ -58,7 +61,7 @@ export function OrderedResourceSelection({
               </IconButton>
               <IconButton
                 type="button"
-                size="sm"
+                size="xs"
                 variant="ghost"
                 aria-label={t("common:actions.moveDownItem", { name })}
                 disabled={disabled || index === selectedValues.length - 1}

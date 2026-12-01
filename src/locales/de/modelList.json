@@ -1,16 +1,18 @@
 {
-  "accountGroupFilterAllIncluded": "Alle Gruppen für dieses Konto einschließen",
-  "accountGroupFilterClearAll": "Alles löschen",
-  "accountGroupFilterDescription": "Kontospezifische Gruppen vom Preisvergleich ausschließen. Standardmäßig behält jedes Konto alle verfügbaren Gruppen bei.",
-  "accountGroupFilterNoGroups": "Derzeit sind keine Kontogruppen zum Filtern verfügbar.",
-  "accountGroupFilterNoGroupsIncluded": "Für dieses Konto sind keine Gruppen enthalten",
-  "accountGroupFilterResetAll": "Alles zurücksetzen",
-  "accountGroupFilterSelectAll": "Alles auswählen",
-  "accountGroupFilterSelectedSummary": "{{selected}} ausgewählt / {{total}}",
-  "accountGroupFilterTitle": "Kontogruppenfilter",
-  "accountGroupFilterTrigger": "Kontogruppen filtern",
-  "accountGroupFilterTriggerCount_one": "{{count}} Konto gefiltert",
-  "accountGroupFilterTriggerCount_other": "{{count}} Konten gefiltert",
+  "accountGroupFilter": {
+    "allIncluded": "Alle Gruppen für dieses Konto einschließen",
+    "clearAll": "Alles löschen",
+    "description": "Kontospezifische Gruppen vom Preisvergleich ausschließen. Standardmäßig behält jedes Konto alle verfügbaren Gruppen bei.",
+    "noGroups": "Derzeit sind keine Kontogruppen zum Filtern verfügbar.",
+    "noGroupsIncluded": "Für dieses Konto sind keine Gruppen enthalten",
+    "resetAll": "Alles zurücksetzen",
+    "selectAll": "Alles auswählen",
+    "selectedSummary": "{{selected}} ausgewählt / {{total}}",
+    "title": "Kontogruppenfilter",
+    "trigger": "Kontogruppen filtern",
+    "triggerCount_one": "{{count}} Konto gefiltert",
+    "triggerCount_other": "{{count}} Konten gefiltert"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "Die Modellliste hat ein nicht unterstütztes Format zurückgegeben.",
@@ -192,14 +194,27 @@
     "compactionCharge": "Remote-Komprimierung",
     "consoleSettings": "Offizielle Einstellungen",
     "contextLimit": "Kontextlimit",
+    "currentValue": "{{value}} · Aktuell",
     "defaultDimensions": "Standarddimensionen",
     "inputModalities": "Eingabemodalitäten",
     "maximumOutputTokens": "Maximale Ausgabe-Token",
+    "midcodeGroupPrice": "Gruppenpreis",
+    "midcodeNoPublishedPrice": "Für diesen Kanal ist kein Preis veröffentlicht",
+    "midcodePublishedPrice": "Veröffentlichter Preis (Website-Text)",
     "modelKind": "Modelltyp",
     "modelKinds": {
       "decision": "Entscheidung",
       "embedding": "Embedding",
       "reranker": "Reranker"
+    },
+    "officialPrices": {
+      "cacheRead": "Offizieller Cache-Lesepreis",
+      "cacheWrite": "Offizieller Cache-Schreibpreis",
+      "cacheWrite1h": "Offizieller einstündiger Cache-Schreibpreis",
+      "image": "Offizieller Bildpreis",
+      "imageInput": "Offizieller Bildeingabepreis",
+      "input": "Offizieller Eingabepreis",
+      "output": "Offizieller Ausgabepreis"
     },
     "openRouter": {
       "architecture": {
@@ -308,12 +323,15 @@
     "providerAvailable": "Auf der Website verfügbar",
     "providerReferenceCatalog": "Vollständiger Katalog des Anbieters",
     "releaseDate": "Veröffentlichungsdatum",
+    "requestPrice": "Preis pro Anfrage",
+    "routingSuppliers": "Genutzte Upstreams",
     "sections": {
       "specifications": "Spezifikationen"
     },
     "subscriptionMultiplier": "Abo-Faktor",
     "subscriptionPlan": "Abonnement",
     "supportedDimensions": "Unterstützte Dimensionen",
+    "supportedPlans": "Verfügbare Tarife",
     "supportsImages": "Bildunterstützung",
     "tokenCount_one": "{{formattedCount}} Token",
     "tokenCount_other": "{{formattedCount}} Token",
@@ -335,6 +353,8 @@
     "description": "Dieser Katalog wird derzeit über einen Kontoschlüssel-Fallback geladen und unterstützt daher nur die Modellerkennung und -überprüfung. „Daten aktualisieren“ wird die direkte Kontoroute erneut versuchen.",
     "title": "Kontoschlüssel-Fallback-Katalog"
   },
+  "freeModelsOnly": "Nur kostenlose Modelle",
+  "freeModelsOnlyHint": "Zeigt Modelle an, deren Preis in den aktuellen Konten und Gruppen ausdrücklich null beträgt.",
   "groupRatioTooltip": "Gruppe {{group}} Verhältnis: {{ratio}}x",
   "groupRatioUnavailable": "Gruppenmultiplikator nicht verfügbar",
   "groupSelectionHint": "Lassen Sie dieses Feld leer, um einen Vergleich über alle Gruppen hinweg durchzuführen. Bei der Preissortierung wird der beste Preis innerhalb des ausgewählten Gruppensatzes verwendet",
@@ -345,7 +365,6 @@
   "input": "Eingabe:",
   "input1MTokens": "Eingabe (1 Mio. Token)",
   "keyDialog": {
-    "copyFailed": "Kopieren fehlgeschlagen",
     "createAnotherKey": "Einen weiteren Schlüssel erstellen",
     "createCustomKey": "Benutzerdefinierten Schlüssel erstellen",
     "createDisabledTitle": "Schlüsselerstellung nicht verfügbar",
@@ -383,11 +402,11 @@
   "lowestPriceWithinAccountFilters": "Innerhalb der aktuellen Kontofilter ist dies der niedrigste Schätzpreis unter den vergleichbaren Angeboten für dasselbe Modell und dieselbe Abrechnungsart.",
   "lowestPriceWithinBillingMode": "Dies ist der niedrigste Schätzpreis unter den vergleichbaren Angeboten für dasselbe Modell und dieselbe Abrechnungsart.",
   "messages": {
-    "copyFailed": "Kopieren fehlgeschlagen",
     "modelNameCopied": "Modellname kopiert",
     "modelNamesCopied": "Modellnamen kopiert",
     "siteUrlCopied": "Website-URL kopiert"
   },
+  "minimumReferencePrice": "Niedrigster Kanalpreis",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} Modell in dieser Liste enthält noch keine Funktionsdetails und wird daher von Funktionsfiltern übersprungen.",
     "coverageHint_other": "{{count}} Modelle in dieser Liste enthalten noch keine Funktionsdetails und werden daher von Funktionsfiltern übersprungen.",
@@ -494,9 +513,11 @@
   "pricingDescription": "Die Preise stammen von der Website. Unterschiedliche Einheiten wie Millionen Tokens, Bilder, Sekunden und Anfragen werden getrennt verglichen. Beachten Sie die Einheit jedes Preises; die tatsächlichen Kosten bestimmt die Website.",
   "pricingNote": "Modellpreishinweis",
   "pricingNotes": {
+    "accountChannelMinimum": "Die Mindestpreise für Ein- und Ausgabe werden getrennt über die für Ihren Tarif verfügbaren Kanäle ermittelt und können aus verschiedenen Kanälen stammen. Die tatsächlichen Kosten hängen vom gewählten Kanal ab.",
     "allChannels": "Alle Kanäle",
     "ambiguousCharges": "Mehrere Gebühren verwenden dieselbe Mengeneinheit, ihre Mengen oder Abrechnungsphasen lassen sich jedoch nicht trennen. Andere bekannte Preise bleiben erhalten.",
     "ambiguousVariantCharges": "Die Quelle nennt Einzelgebühren und Variantenpreise, ohne zu erklären, ob sie addiert werden oder einander ersetzen.",
+    "catalogChannelMinimum": "Die Mindestpreise für Ein- und Ausgabe werden getrennt über alle Kanäle ermittelt, einschließlich der für Ihren Tarif nicht verfügbaren Kanäle. Nur als Richtwert.",
     "dedicatedPrices": "Sonderpreise einschließlich Multiplikatoren",
     "defaultRoute": "Standardroute",
     "endpointSourceConflict": "Offizielle Endpunkte nennen für dieses Modell widersprüchliche Abrechnungsregeln; der gültige Preis ist nicht bestimmbar.",
@@ -546,8 +567,8 @@
     "sortDesc": "Kontingentverbrauch: absteigend",
     "source": "Abrechnungsregeln"
   },
-  "realAmount": "Echter Aufladebetrag",
-  "realAmountHint": "Preise mit dem für jedes Konto konfigurierten Umrechnungsfaktor umrechnen.",
+  "realAmount": "CNY-Preise",
+  "realAmountHint": "Für die Umrechnung gilt der Katalogwechselkurs des Anbieters, sofern verfügbar. Andernfalls gilt der im Konto eingestellte Kurs oder, falls dieser ungültig ist, der Standardkurs.",
   "refreshData": "Daten aktualisieren",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Dieser Katalog wird über einen vorhandenen Schlüssel für dieses Konto geladen und unterstützt daher nur die Modellerkennung und -überprüfung. Dieses Konto kann hier keine neuen API-Schlüssel erstellen; mit „Daten aktualisieren“ wird der direkte Kontozugriff erneut versucht.",

@@ -33,6 +33,13 @@
       "openProfile": "Mở hồ sơ LaoZhang",
       "openProfileFailed": "Không thể mở trang. Hãy mở Hồ sơ LaoZhang → System token theo cách thủ công, hoàn tất xác minh bảo mật, sao chép token rồi quay lại đây để nhập."
     },
+    "midcode": {
+      "generateStep": "Mở trang khóa API, chọn “Khóa mới”, nhập tên và chọn ít nhất một nhóm mô hình. Thứ tự chọn quyết định mức ưu tiên trong từng nhà cung cấp. Sao chép toàn bộ khóa ngay hoặc dùng khóa hiện có.",
+      "openPage": "Mở trang khóa API",
+      "openPageFailed": "Không thể mở trang khóa API. Vui lòng mở từ bảng điều khiển của site.",
+      "pasteStep": "Dán toàn bộ khóa. Để lưu, bạn cũng cần ID người dùng. Hãy đăng nhập vào bảng điều khiển của trang web và chạy tự động phát hiện để điền ID, hoặc tự nhập nếu đã biết. Đăng nhập lại sẽ làm mới phiên bảng điều khiển mà không ảnh hưởng đến khóa đã lưu.",
+      "title": "Phương thức thông tin xác thực"
+    },
     "nanogpt": {
       "description": "Đã nhận diện tài khoản NanoGPT và giữ lại thông tin. Thêm khóa API suy luận hoặc token quản lý để tiếp tục.",
       "openPage": "Mở trang khóa API NanoGPT",
@@ -57,6 +64,13 @@
       "generateStep": "Dùng System token hiện có hoặc mở Hồ sơ → System token trên trang web, hoàn tất xác minh rồi quay lại đây để dán.",
       "openProfile": "Mở hồ sơ tài khoản",
       "openProfileFailed": "Không thể mở trang. Hãy mở Hồ sơ → System token trên trang web, hoàn tất xác minh rồi quay lại đây để dán."
+    },
+    "teamorouter": {
+      "generateStep": "Đăng nhập TeamoRouter, mở Dashboard → API Keys, chọn Create key và đặt tên.",
+      "openPage": "Mở API Keys",
+      "openPageFailed": "Không mở được trang API Keys. Vui lòng mở bảng điều khiển TeamoRouter theo cách thủ công.",
+      "pasteStep": "Sao chép khóa chỉ hiển thị một lần trong hộp thoại tạo (bắt đầu bằng sk-teamo-) rồi dán vào đây.",
+      "title": "Phương thức thông tin xác thực"
     },
     "title": "Nhập Access Token thủ công",
     "vercel": {
@@ -185,146 +199,269 @@
     "verificationGuide": "Để kiểm tra Cookie trong ô này, hãy nhấn Xác minh."
   },
   "form": {
-    "accessToken": "Access Token",
-    "aimlApiKey": "Khóa API thường (tùy chọn)",
-    "aimlApiKeyHelp": "AI/ML API chỉ hiển thị số dư, hóa đơn và mức sử dụng cho khóa API thường, còn việc quản lý khóa cần khóa quản trị ở trên. Hãy thêm khóa thường để đọc số dư; nếu không có, tài khoản vẫn quản lý được khóa nhưng số dư sẽ hiển thị là không khả dụng.",
-    "aimlApiKeyPlaceholder": "Dán khóa API thường",
-    "aimlApiManagementKey": "Khóa quản trị AI/ML API",
-    "aimlApiManagementKeyGuidance": "Mở \"API keys\" của AI/ML API, chuyển sang tab \"Management keys\", tạo khóa quản trị và sao chép ngay - khóa chỉ hiển thị một lần. Khóa suy luận không thể quản lý khóa và không dùng được ở đây.",
-    "aimlApiManagementKeyGuidanceTitle": "Hãy dùng khóa quản trị AI/ML API",
-    "autoCheckInEnabled": "Bật tự động điểm danh hàng ngày",
-    "autoCheckInEnabledDesc": "Khi tính năng tự động điểm danh toàn cầu được bật, tài khoản này có tham gia điểm danh hàng ngày hay không",
-    "autoCheckInPausedBySiteDesc": "Cài đặt này vẫn được giữ; tự động điểm danh sẽ tiếp tục khi trang web bật tính năng điểm danh.",
-    "autoCheckInPendingDesc": "Tự động điểm danh đã được bật cho tài khoản này nhưng sẽ không chạy cho đến khi phát hiện phương thức khả dụng.",
-    "autoCreateAccessToken": "Tạo khóa quản lý giúp tôi",
-    "autoCreateAccessTokenFailed": "Không thể tự động tạo khóa. Hãy tạo trên trang API Keys rồi dán vào đây.",
-    "autoCreateAccessTokenUnconfirmed": "Khóa có thể đã được tạo nhưng không đọc lại được. Hãy kiểm tra trang API Keys trước khi tạo thêm.",
-    "automaticCheckInSelection": "Lựa chọn tự động",
-    "automaticCheckInSelectionWithDetail": "Lựa chọn tự động: {{detail}}",
-    "checkInMethod": "Phương thức điểm danh",
-    "checkInMethodNeedsChoice": "Đã phát hiện nhiều phương thức; hãy chọn một",
-    "checkInMethodNeedsConfirmation": "{{method}} (chưa xác nhận)",
-    "checkInMethodNotSelected": "Chưa chọn phương thức",
-    "checkInMethodPendingConfirmation": "Đang chờ xác nhận phương thức khả dụng",
-    "checkInMethodUnavailable": "Không có phương thức khả dụng",
-    "checkInRoutePath": "Đường dẫn API điểm danh (tùy chọn)",
-    "checkInRoutePathDesc": "Đặt giá trị này khi trang đã đổi endpoint điểm danh tích hợp. Để trống để dùng đường dẫn mặc định; «Phát hiện phương thức» sẽ thử tự đọc trước.",
-    "checkInRoutePathForMethod": "Đường dẫn API của {{method}} (tùy chọn)",
-    "checkInRoutePathInvalid": "Nhập đường dẫn cùng trang bắt đầu bằng /, không kèm host, query hay fragment.",
-    "checkInSelectionAutomatic": "Khi bật tự động điểm danh, hệ thống sẽ dò lại nếu phương thức không còn được hỗ trợ.",
-    "checkInSelectionAutomaticNeedsChoice": "Có nhiều phương thức khả dụng. Hãy chọn thủ công một phương thức.",
-    "checkInSelectionAutomaticPending": "Chưa xác nhận được phương thức khả dụng. Khi bật tự động điểm danh, hệ thống sẽ phát hiện lại khi cần và chỉ điểm danh sau khi xác nhận được phương thức.",
-    "checkInSelectionAutomaticUnavailable": "Chưa tìm thấy phương thức khả dụng. Khi bật tự động điểm danh, hệ thống sẽ phát hiện lại khi cần; bạn cũng có thể phát hiện lại thủ công.",
-    "checkInSelectionManual": "Phương thức này được giữ cố định và sẽ không tự động chuyển.",
-    "checkInSelectionScope": "Phạm vi: {{description}}",
-    "checkInSelectionStale": "Chọn “{{action}}” để kiểm tra phương thức này còn khả dụng không.",
-    "checkInSelectionUnconfirmed": "Chưa xác nhận trang web hỗ trợ phương thức này. Chọn “{{action}}” để kiểm tra.",
-    "checkInStatus": "Chưa xác nhận được phương thức điểm danh tích hợp",
-    "checkInStatusDesc": "Khi làm mới tài khoản, hệ thống chỉ kiểm tra và hiển thị trạng thái điểm danh hôm nay, không thực hiện điểm danh.",
-    "checkInStatusDisabled": "Trang web hiện chưa bật tính năng điểm danh nên tự động điểm danh đang tạm dừng.",
-    "checkInStatusPending": "Có phương thức điểm danh tiềm năng. Hãy phát hiện lại để xác nhận bản triển khai này có hỗ trợ hay không.",
-    "checkInStatusUnavailable": "Tạm thời không thể đọc trạng thái điểm danh hôm nay. Phương thức đã chọn và cài đặt tự động vẫn được giữ; hãy thử lại hoặc đăng nhập lại nếu cần.",
-    "checkInStatusUnknown": "Chưa thể xác nhận phương thức điểm danh. Hãy phát hiện lại, hoặc nhập đường dẫn API điểm danh ở dưới nếu trang đã đổi endpoint đó.",
-    "checkInStatusUnsupported": "Bạn vẫn có thể dùng URL điểm danh bên ngoài ở bên dưới.",
-    "continueWhenVerificationRequired": "Khi xác minh chặn điểm danh",
-    "continueWhenVerificationRequiredDesc": "Mở trang chỉ thử nhấp nút điểm danh. Thông thường bạn vẫn cần tự hoàn tất CAPTCHA; không bảo đảm thành công. Hãy bật lời nhắc tại “Hỗ trợ xác minh trang web → Khi cần bạn xác minh”, rồi dùng lời nhắc để mở cửa sổ xác minh. Chọn kết thúc sẽ không mở trang.",
-    "continueWhenVerificationRequiredInheritOff": "Chung (kết thúc lần thử)",
-    "continueWhenVerificationRequiredInheritOn": "Chung (thử trên trang)",
-    "continueWhenVerificationRequiredOff": "Kết thúc lần điểm danh này",
-    "continueWhenVerificationRequiredOn": "Thử điểm danh trên trang",
-    "continueWhenVerificationRequiredOpenSettings": "Đổi mặc định chung",
-    "cookieAuthSessionCookie": "Session Cookie",
-    "cookieAuthSessionCookieDesc": "Nhập Session Cookie của tài khoản này từ tab trình duyệt đã đăng nhập hiện tại (nhiều tài khoản trên cùng một trang web cần được nhập riêng)",
-    "cookieAuthSessionCookieHelp": "Về Cookie phiên đăng nhập",
-    "cookieAuthSessionCookieHelpDesc": "Cookie phiên được tạo khi bạn đăng nhập vào trang web. Dán tại đây hoặc nhập từ trình duyệt. Mỗi tài khoản trên cùng một trang cần Cookie riêng.",
-    "cookieAuthSessionCookiePlaceholder": "Dán giá trị header Cookie",
-    "cookiePermissionEnableCookieAuth": "Cấp quyền cần thiết cho nhiều tài khoản Cookie",
-    "cookiePermissionEnableShort": "Cấp quyền",
-    "cookiePermissionHelpAction": "Đi đến cài đặt quyền",
-    "cookiePermissionNeeded": "Cần quyền để đọc Cookie",
-    "cookiePermissionRecommendationDesc": "Dùng để đọc Cookie từ trang đang đăng nhập và gắn Cookie tương ứng theo từng tài khoản vào các yêu cầu làm mới, điểm danh, v.v., giúp nhiều tài khoản cùng trang hoạt động ổn định.",
-    "customCheckInDesc": "Địa chỉ của trang web điểm danh bên ngoài, trang phúc lợi, v.v., nơi bạn có thể nhận số dư tài khoản hoặc mã quy đổi",
-    "customCheckInUrl": "URL trang web điểm danh bên ngoài (tùy chọn)",
-    "customRedeemUrl": "URL trang nạp tiền/quy đổi tùy chỉnh (tùy chọn)",
-    "customRedeemUrlDesc": "URL của trang nạp tiền/quy đổi",
-    "detectCheckInMethod": "Phát hiện phương thức",
-    "exchangeRate": "Tỷ giá nạp (CNY/USD)",
-    "exchangeRateDesc": "Biểu thị cần bao nhiêu Nhân dân tệ (CNY) để nạp 1 đô la Mỹ (USD). Hệ thống sẽ cố gắng tự động lấy, nếu không lấy được, vui lòng điền thủ công",
-    "exchangeRatePlaceholder": "Vui lòng nhập tỷ giá nạp",
-    "excludeFromTodayIncome": "Không tính vào thu nhập hôm nay",
-    "excludeFromTodayIncomeDesc": "Chỉ ảnh hưởng đến tổng thu nhập hôm nay, không vô hiệu hóa làm mới, điểm danh hoặc hiển thị tài khoản",
-    "excludeFromTotalBalance": "Không tính vào tổng số dư",
-    "excludeFromTotalBalanceDesc": "Chỉ ảnh hưởng đến thống kê \"Tổng số dư\", sẽ không vô hiệu hóa các chức năng như làm mới, điểm danh, v.v.",
-    "hideAccessToken": "Ẩn Access Token",
-    "hideRefreshToken": "Ẩn Refresh Token",
-    "importCookieAuthSessionCookie": "Nhập từ phiên đăng nhập hiện tại",
-    "importCookieAuthSessionCookieHint": "Đọc Cookie của tài khoản đang đăng nhập vào trang này trong trình duyệt.",
-    "manualBalanceUsd": "Số dư thủ công (USD)",
-    "manualBalanceUsdDesc": "Khi trang web không thể tự động lấy số dư/hạn mức, bạn có thể điền thủ công",
-    "manualBalanceUsdError": "Vui lòng nhập số tiền hợp lệ (>= 0)",
-    "manualBalanceUsdPlaceholder": "Để trống để tự động lấy",
-    "manualVerificationRequiredDesc": "Trang này yêu cầu CAPTCHA trước khi điểm danh. Hãy tự hoàn tất xác minh trên trang điểm danh và kiểm tra rằng bạn đã điểm danh hôm nay.",
-    "manualVerificationRequiredSwitchOffDesc": "Điểm danh tự động mặc định tắt cho tài khoản này. Bật để chọn có tự mở trang điểm danh khi cần bạn xác minh hay không.",
-    "manualVerificationRequiredTitle": "Điểm danh cần bạn tự xác minh",
-    "nanoGptApiKey": "Khóa API NanoGPT",
-    "nanoGptApiKeyGuidance": "Dùng khóa suy luận hiện có hoặc tạo trên trang API. Để theo dõi hạn mức hoặc quản lý khóa, tạo token có quyền phù hợp trong Cài đặt → Bảo mật.",
-    "nanoGptApiKeyGuidanceTitle": "Bổ sung thông tin xác thực NanoGPT",
-    "notes": "Ghi chú",
-    "notesPlaceholder": "Tùy chọn, nhập thông tin ghi chú",
-    "novitaApiKey": "Thông tin xác thực tài khoản Novita",
-    "novitaApiKeyGuidance": "Lấy thông tin xác thực từ phiên Novita đã đăng nhập để cập nhật số dư, tạo, đổi tên, xóa khóa và sửa chính sách mô hình/IP. Khi hết hạn, đăng nhập cùng tài khoản và nhận diện lại. Dùng API Key sk_ riêng để xem số dư, danh sách khóa và sửa chính sách mô hình/IP mà không cần duy trì đăng nhập web. Không thể tạo, đổi tên hoặc xóa khóa. Thời hạn được chọn khi tạo.",
-    "novitaApiKeyGuidanceTitle": "Phương thức thông tin xác thực",
-    "openRedeemWithCheckIn": "Đồng thời mở trang nạp tiền khi sử dụng điểm danh bên ngoài",
-    "openrouterManagementKey": "Khóa quản lý OpenRouter",
-    "openrouterManagementKeyGuidance": "Hãy tạo một Management Key mới trên trang Management Keys của OpenRouter và sao chép ngay, rồi dán vào đây. Không thể hiển thị lại bản rõ của Management Key đã có.",
-    "openrouterManagementKeyGuidanceTitle": "Sử dụng khóa quản lý OpenRouter",
-    "redetectCheckInMethods": "Phát hiện phương thức điểm danh",
-    "redetectingCheckInMethods": "Đang phát hiện phương thức điểm danh...",
-    "requestyManageKey": "Khóa quản lý Requesty",
-    "requestyManageKeyGuidance": "Tạo khóa quản lý mới với quyền quản lý được bật trên trang API Keys của Requesty, sao chép ngay lập tức rồi dán vào đây. Khóa hiện có không thể hiển thị lại.",
-    "requestyManageKeyGuidanceTitle": "Sử dụng khóa quản lý Requesty",
-    "requestyManageKeyValidationFailed": "Khóa quản lý đã được giữ trong biểu mẫu nhưng chưa xác minh được. Kiểm tra Admin Permissions rồi thử lại. Lần thử lại sẽ dùng khóa hiện có mà không tạo khóa mới.",
-    "requestyReusedManageKey": "Trang này đã có tài khoản lưu khóa quản lý, nên khóa đó được dùng lại và không tạo khóa mới. Để thêm một tổ chức Requesty khác, hãy đăng nhập console đó, tạo khóa có Admin Permissions rồi dán vào bên dưới.",
-    "requestySignInRequired": "Đăng nhập Requesty trong trình duyệt này rồi thử tạo khóa quản lý lần nữa. Bạn cũng có thể tạo khóa có bật Admin Permissions trên trang API Keys và dán vào đây.",
-    "restoreAutomaticCheckInSelection": "Khôi phục chọn tự động",
-    "showAccessToken": "Hiển thị Access Token",
-    "showRefreshToken": "Hiển thị Refresh Token",
-    "siteName": "Tên trang web",
-    "siteType": "Loại trang web",
-    "sub2apiImportRefreshToken": "Nhập từ tài khoản đăng nhập hiện tại",
-    "sub2apiRefreshToken": "Refresh Token",
-    "sub2apiRefreshTokenMode": "Phiên do tiện ích quản lý (Nhiều tài khoản)",
-    "sub2apiRefreshTokenModeDesc": "Tùy chọn. Lưu refresh_token của tài khoản đang đăng nhập hiện tại vào tiện ích mở rộng, để mỗi tài khoản có thể tự động làm mới và gia hạn xác thực độc lập trong nền, hỗ trợ nhiều tài khoản trên cùng một trang web.",
-    "sub2apiRefreshTokenPlaceholder": "Dán giá trị refresh_token",
-    "sub2apiRefreshTokenWarningDesc": "refresh_token được sử dụng để tiện ích mở rộng gia hạn trạng thái đăng nhập độc lập và sẽ được lưu cùng với bản sao lưu tài khoản. Để giảm thiểu xung đột luân phiên, bạn nên nhập sau khi đăng nhập trong cửa sổ ẩn danh/riêng tư, sau đó đóng cửa sổ đó để tránh làm mới cùng một phiên song song với bảng điều khiển sử dụng hàng ngày.",
-    "sub2apiRefreshTokenWarningTitle": "Mẹo",
-    "sub2apiTokenExpiresAt": "Thời gian hết hạn Access Token",
-    "tags": "Thẻ",
-    "tagsCreate": "Tạo \"{{name}}\"",
-    "tagsDelete": "Xóa",
-    "tagsDeleteCancel": "Hủy",
-    "tagsDeleteConfirm": "Xóa",
-    "tagsDeleteDescription": "Xóa \"{{name}}\" trên toàn cầu. Thao tác này sẽ xóa thẻ khỏi tất cả các tài khoản.",
-    "tagsDeleteTitle": "Xóa thẻ",
-    "tagsDescription": "Sử dụng thẻ để phân loại tài khoản, giúp việc lọc nhanh hơn",
-    "tagsNoResults": "Không tìm thấy thẻ",
-    "tagsPlaceholder": "Thêm hoặc chọn thẻ",
-    "tagsRemove": "Xóa bỏ {{name}}",
-    "tagsRename": "Đổi tên",
-    "tagsRenameCancel": "Hủy",
-    "tagsRenameSave": "Lưu",
-    "tagsSearchPlaceholder": "Tìm kiếm thẻ…",
-    "tagsSelectedCount_other": "Đã chọn {{count}} thẻ",
-    "userId": "User ID",
-    "username": "Tên người dùng",
-    "validRateError": "Vui lòng nhập tỷ giá hợp lệ, lớn hơn 0",
-    "vercelAccessToken": "Mã truy cập Vercel",
-    "vercelAccessTokenGuidance": "Mở trang mã truy cập trong tài khoản Vercel, tạo mã cho nhóm sở hữu AI Gateway rồi dán vào đây. Vercel có thể yêu cầu mã xác minh gửi qua email trước, và mã chỉ hiển thị một lần.",
-    "vercelAccessTokenGuidanceTitle": "Dùng mã truy cập Vercel",
-    "vercelTeam": "Nhóm Vercel",
-    "vercelTeamHelp": "Chọn nhóm sở hữu số dư và khóa AI Gateway. Mỗi nhóm được lưu thành một tài khoản riêng.",
-    "vercelTeamLoadFailed": "Không thể tải nhóm. Kiểm tra token truy cập rồi thử lại.",
-    "vercelTeamPlaceholder": "Chọn nhóm"
+    "checkIn": {
+      "automatic": {
+        "enabled": "Bật tự động điểm danh hàng ngày",
+        "enabledDesc": "Khi tính năng tự động điểm danh toàn cầu được bật, tài khoản này có tham gia điểm danh hàng ngày hay không",
+        "pausedBySiteDesc": "Cài đặt này vẫn được giữ; tự động điểm danh sẽ tiếp tục khi trang web bật tính năng điểm danh.",
+        "pendingDesc": "Tự động điểm danh đã được bật cho tài khoản này nhưng sẽ không chạy cho đến khi phát hiện phương thức khả dụng."
+      },
+      "discovery": {
+        "cancel": "Hủy tìm kiếm",
+        "cancelled": "Đã hủy tìm kiếm. Giữ nguyên đường dẫn.",
+        "candidates": "Các trang điểm danh đề xuất",
+        "empty": "Không tìm thấy trang điểm danh. Bạn có thể tìm trên trang web và nhập đường dẫn thủ công.",
+        "failed": "Không thể kiểm tra trang. Hãy mở trang web để kiểm tra đăng nhập hoặc xác minh rồi thử lại. Giữ nguyên đường dẫn.",
+        "label": "Tìm trang điểm danh",
+        "partial": "Tìm kiếm chưa hoàn tất. Hãy xác nhận các trang đề xuất thủ công.",
+        "review": "Xem trang đề xuất rồi dùng đường dẫn. Lưu tài khoản để áp dụng thay đổi.",
+        "running": "Đang đọc liên kết và tập lệnh. Không gửi điểm danh."
+      },
+      "external": {
+        "description": "Địa chỉ của trang web điểm danh bên ngoài, trang phúc lợi, v.v., nơi bạn có thể nhận số dư tài khoản hoặc mã quy đổi",
+        "openRedeem": "Đồng thời mở trang nạp tiền khi sử dụng điểm danh bên ngoài",
+        "redeemUrl": "URL trang nạp tiền/quy đổi tùy chỉnh (tùy chọn)",
+        "redeemUrlDescription": "URL của trang nạp tiền/quy đổi",
+        "url": "URL trang web điểm danh bên ngoài (tùy chọn)"
+      },
+      "manualVerification": {
+        "desc": "Trang này yêu cầu CAPTCHA trước khi điểm danh. Hãy tự hoàn tất xác minh trên trang điểm danh và kiểm tra rằng bạn đã điểm danh hôm nay.",
+        "switchOffDesc": "Điểm danh tự động mặc định tắt cho tài khoản này. Bật để chọn có tự mở trang điểm danh khi cần bạn xác minh hay không.",
+        "title": "Điểm danh cần bạn tự xác minh"
+      },
+      "method": {
+        "detect": "Phát hiện phương thức",
+        "label": "Phương thức điểm danh",
+        "needsChoice": "Đã phát hiện nhiều phương thức; hãy chọn một",
+        "needsConfirmation": "{{method}} (chưa xác nhận)",
+        "notSelected": "Chưa chọn phương thức",
+        "pendingConfirmation": "Đang chờ xác nhận phương thức khả dụng",
+        "redetect": "Phát hiện phương thức điểm danh",
+        "redetecting": "Đang phát hiện phương thức điểm danh...",
+        "unavailable": "Không có phương thức khả dụng"
+      },
+      "page": {
+        "actionable": "Đã tìm thấy nút điểm danh",
+        "area": "Đã tìm thấy khu vực điểm danh; chưa có nút khả dụng",
+        "areaEvidence": "Khu vực điểm danh",
+        "navigationEvidence": "Liên kết điều hướng",
+        "open": "Mở để xem",
+        "openFailed": "Không thể mở trang.",
+        "path": "Đường dẫn trang điểm danh (tùy chọn)",
+        "pathDeploymentDefault": "Để trống để dùng {{path}}, trang điểm danh mà tiện ích đã đặt sẵn cho trang web này.",
+        "pathDesc": "Đường dẫn trang trong cùng trang web, độc lập với API. Để trống để tự động chọn trang. Nếu thiếu mục tiêu, lúc thực thi sẽ tìm trang khác. Đăng nhập tự động là tùy chọn.",
+        "pathHelp": "Thông tin về đường dẫn trang điểm danh",
+        "pathInvalid": "Nhập đường dẫn cùng trang web bắt đầu bằng /, không có tên miền hoặc khoảng trắng. Cho phép tham số truy vấn và định tuyến #.",
+        "pathPlaceholder": "Để trống để tự chọn trang",
+        "scriptEvidence": "Đường dẫn trong tập lệnh",
+        "unverified": "Chỉ là gợi ý trang; cần xác nhận",
+        "use": "Dùng đường dẫn này"
+      },
+      "route": {
+        "desc": "Đặt giá trị này khi trang đã đổi endpoint điểm danh tích hợp. Để trống để dùng đường dẫn mặc định; «Phát hiện phương thức» sẽ thử tự đọc trước.",
+        "forMethod": "Đường dẫn API của {{method}} (tùy chọn)",
+        "invalid": "Nhập đường dẫn cùng trang bắt đầu bằng /, không kèm host, query hay fragment.",
+        "label": "Đường dẫn API điểm danh (tùy chọn)"
+      },
+      "selection": {
+        "automatic": "Khi bật tự động điểm danh, hệ thống sẽ dò lại nếu phương thức không còn được hỗ trợ.",
+        "automaticLabel": "Lựa chọn tự động",
+        "automaticLabelWithDetail": "Lựa chọn tự động: {{detail}}",
+        "automaticNeedsChoice": "Có nhiều phương thức khả dụng. Hãy chọn thủ công một phương thức.",
+        "automaticPending": "Chưa xác nhận được phương thức khả dụng. Khi bật tự động điểm danh, hệ thống sẽ phát hiện lại khi cần và chỉ điểm danh sau khi xác nhận được phương thức.",
+        "automaticUnavailable": "Chưa tìm thấy phương thức khả dụng. Khi bật tự động điểm danh, hệ thống sẽ phát hiện lại khi cần; bạn cũng có thể phát hiện lại thủ công.",
+        "manual": "Phương thức này được giữ cố định và sẽ không tự động chuyển.",
+        "restoreAutomatic": "Khôi phục chọn tự động",
+        "scope": "Phạm vi: {{description}}",
+        "stale": "Chọn “{{action}}” để kiểm tra phương thức này còn khả dụng không.",
+        "unconfirmed": "Chưa xác nhận trang web hỗ trợ phương thức này. Chọn “{{action}}” để kiểm tra."
+      },
+      "status": {
+        "desc": "Khi làm mới tài khoản, hệ thống chỉ kiểm tra và hiển thị trạng thái điểm danh hôm nay, không thực hiện điểm danh.",
+        "disabled": "Trang web hiện chưa bật tính năng điểm danh nên tự động điểm danh đang tạm dừng.",
+        "label": "Chưa xác nhận được phương thức điểm danh tích hợp",
+        "pending": "Có phương thức điểm danh tiềm năng. Hãy phát hiện lại để xác nhận bản triển khai này có hỗ trợ hay không.",
+        "unavailable": "Tạm thời không thể đọc trạng thái điểm danh hôm nay. Phương thức đã chọn và cài đặt tự động vẫn được giữ; hãy thử lại hoặc đăng nhập lại nếu cần.",
+        "unknown": "Chưa thể xác nhận phương thức điểm danh. Hãy phát hiện lại, hoặc nhập đường dẫn API điểm danh ở dưới nếu trang đã đổi endpoint đó.",
+        "unsupported": "Bạn vẫn có thể dùng URL điểm danh bên ngoài ở bên dưới."
+      },
+      "verificationContinuation": {
+        "desc": "Mở trang chỉ thử nhấp nút điểm danh. Thông thường bạn vẫn cần tự hoàn tất CAPTCHA; không bảo đảm thành công. Hãy bật lời nhắc tại “Hỗ trợ xác minh trang web → Khi cần bạn xác minh”, rồi dùng lời nhắc để mở cửa sổ xác minh. Chọn kết thúc sẽ không mở trang.",
+        "inheritOff": "Chung (kết thúc lần thử)",
+        "inheritOn": "Chung (thử trên trang)",
+        "label": "Khi xác minh chặn điểm danh",
+        "off": "Kết thúc lần điểm danh này",
+        "on": "Thử điểm danh trên trang",
+        "openSettings": "Đổi mặc định chung"
+      }
+    },
+    "cookie": {
+      "import": {
+        "hint": "Đọc Cookie của tài khoản đang đăng nhập vào trang này trong trình duyệt.",
+        "label": "Nhập từ phiên đăng nhập hiện tại"
+      },
+      "permissions": {
+        "enableCookieAuth": "Cấp quyền cần thiết cho nhiều tài khoản Cookie",
+        "enableShort": "Cấp quyền",
+        "helpAction": "Đi đến cài đặt quyền",
+        "needed": "Cần quyền để đọc Cookie",
+        "recommendationDesc": "Dùng để đọc Cookie từ trang đang đăng nhập và gắn Cookie tương ứng theo từng tài khoản vào các yêu cầu làm mới, điểm danh, v.v., giúp nhiều tài khoản cùng trang hoạt động ổn định."
+      },
+      "session": {
+        "desc": "Nhập Session Cookie của tài khoản này từ tab trình duyệt đã đăng nhập hiện tại (nhiều tài khoản trên cùng một trang web cần được nhập riêng)",
+        "help": "Về Cookie phiên đăng nhập",
+        "helpDesc": "Cookie phiên được tạo khi bạn đăng nhập vào trang web. Dán tại đây hoặc nhập từ trình duyệt. Mỗi tài khoản trên cùng một trang cần Cookie riêng.",
+        "label": "Session Cookie",
+        "placeholder": "Dán giá trị header Cookie"
+      }
+    },
+    "credentials": {
+      "accessToken": {
+        "hide": "Ẩn Access Token",
+        "label": "Access Token",
+        "show": "Hiển thị Access Token"
+      },
+      "aimlApi": {
+        "managementKey": {
+          "guidance": "Mở \"API keys\" của AI/ML API, chuyển sang tab \"Management keys\", tạo khóa quản trị và sao chép ngay - khóa chỉ hiển thị một lần. Khóa suy luận không thể quản lý khóa và không dùng được ở đây.",
+          "guidanceTitle": "Hãy dùng khóa quản trị AI/ML API",
+          "label": "Khóa quản trị AI/ML API"
+        },
+        "runtimeKey": {
+          "help": "AI/ML API chỉ hiển thị số dư, hóa đơn và mức sử dụng cho khóa API thường, còn việc quản lý khóa cần khóa quản trị ở trên. Hãy thêm khóa thường để đọc số dư; nếu không có, tài khoản vẫn quản lý được khóa nhưng số dư sẽ hiển thị là không khả dụng.",
+          "label": "Khóa API thường (tùy chọn)",
+          "placeholder": "Dán khóa API thường"
+        }
+      },
+      "creation": {
+        "failed": "Không thể tự động tạo khóa. Hãy tạo trên trang API Keys rồi dán vào đây.",
+        "label": "Tạo khóa quản lý giúp tôi",
+        "unconfirmed": "Khóa có thể đã được tạo nhưng không đọc lại được. Hãy kiểm tra trang API Keys trước khi tạo thêm."
+      },
+      "midcode": {
+        "guidance": "Khóa API đọc số dư, thống kê sử dụng, khóa và thông tin mời, đồng thời có thể tạo khóa, sắp xếp lại nhóm và xóa khóa; khóa có hiệu lực lâu dài. Thông tin đăng nhập bảng điều khiển của site cũng được lưu để đọc tài khoản trong phiên; thông tin này hết hạn khi phiên kết thúc, nên hãy đăng nhập lại và nhận diện lại để làm mới, còn khóa đã lưu vẫn hoạt động.",
+        "guidanceTitle": "Phương thức thông tin xác thực",
+        "label": "Thông tin xác thực tài khoản MidCode"
+      },
+      "nanoGpt": {
+        "guidance": "Dùng khóa suy luận hiện có hoặc tạo trên trang API. Để theo dõi hạn mức hoặc quản lý khóa, tạo token có quyền phù hợp trong Cài đặt → Bảo mật.",
+        "guidanceTitle": "Bổ sung thông tin xác thực NanoGPT",
+        "label": "Khóa API NanoGPT"
+      },
+      "novita": {
+        "guidance": "Lấy thông tin xác thực từ phiên Novita đã đăng nhập để cập nhật số dư, tạo, đổi tên, xóa khóa và sửa chính sách mô hình/IP. Khi hết hạn, đăng nhập cùng tài khoản và nhận diện lại. Dùng API Key sk_ riêng để xem số dư, danh sách khóa và sửa chính sách mô hình/IP mà không cần duy trì đăng nhập web. Không thể tạo, đổi tên hoặc xóa khóa. Thời hạn được chọn khi tạo.",
+        "guidanceTitle": "Phương thức thông tin xác thực",
+        "label": "Thông tin xác thực tài khoản Novita"
+      },
+      "openrouter": {
+        "guidance": "Hãy tạo một Management Key mới trên trang Management Keys của OpenRouter và sao chép ngay, rồi dán vào đây. Không thể hiển thị lại bản rõ của Management Key đã có.",
+        "guidanceTitle": "Sử dụng khóa quản lý OpenRouter",
+        "label": "Khóa quản lý OpenRouter"
+      },
+      "requesty": {
+        "managementKey": {
+          "guidance": "Tạo khóa quản lý mới với quyền quản lý được bật trên trang API Keys của Requesty, sao chép ngay lập tức rồi dán vào đây. Khóa hiện có không thể hiển thị lại.",
+          "guidanceTitle": "Sử dụng khóa quản lý Requesty",
+          "label": "Khóa quản lý Requesty",
+          "validationFailed": "Khóa quản lý đã được giữ trong biểu mẫu nhưng chưa xác minh được. Kiểm tra Admin Permissions rồi thử lại. Lần thử lại sẽ dùng khóa hiện có mà không tạo khóa mới."
+        },
+        "reusedManageKey": "Trang này đã có tài khoản lưu khóa quản lý, nên khóa đó được dùng lại và không tạo khóa mới. Để thêm một tổ chức Requesty khác, hãy đăng nhập console đó, tạo khóa có Admin Permissions rồi dán vào bên dưới.",
+        "signInRequired": "Đăng nhập Requesty trong trình duyệt này rồi thử tạo khóa quản lý lần nữa. Bạn cũng có thể tạo khóa có bật Admin Permissions trên trang API Keys và dán vào đây."
+      },
+      "teamoRouter": {
+        "guidance": "Tạo khóa trên trang API Keys của TeamoRouter rồi dán khóa chỉ hiển thị một lần. Bạn có thể dùng API Key hoặc token bảng điều khiển, hoặc lưu riêng cả hai. Phiên bảng điều khiển sẽ hết hạn.",
+        "guidanceTitle": "Dùng khóa API TeamoRouter",
+        "label": "Khóa API TeamoRouter"
+      },
+      "vercel": {
+        "accessToken": {
+          "guidance": "Mở trang mã truy cập trong tài khoản Vercel, tạo mã cho nhóm sở hữu AI Gateway rồi dán vào đây. Vercel có thể yêu cầu mã xác minh gửi qua email trước, và mã chỉ hiển thị một lần.",
+          "guidanceTitle": "Dùng mã truy cập Vercel",
+          "label": "Mã truy cập Vercel"
+        },
+        "team": {
+          "help": "Chọn nhóm sở hữu số dư và khóa AI Gateway. Mỗi nhóm được lưu thành một tài khoản riêng.",
+          "label": "Nhóm Vercel",
+          "loadFailed": "Không thể tải nhóm. Kiểm tra token truy cập rồi thử lại.",
+          "placeholder": "Chọn nhóm"
+        }
+      }
+    },
+    "financial": {
+      "exchangeRate": {
+        "desc": "Biểu thị cần bao nhiêu Nhân dân tệ (CNY) để nạp 1 đô la Mỹ (USD). Hệ thống sẽ cố gắng tự động lấy, nếu không lấy được, vui lòng điền thủ công",
+        "invalid": "Vui lòng nhập tỷ giá hợp lệ, lớn hơn 0",
+        "label": "Tỷ giá nạp (CNY/USD)",
+        "placeholder": "Vui lòng nhập tỷ giá nạp"
+      },
+      "excludeFromTodayIncome": {
+        "desc": "Chỉ ảnh hưởng đến tổng thu nhập hôm nay, không vô hiệu hóa làm mới, điểm danh hoặc hiển thị tài khoản",
+        "label": "Không tính vào thu nhập hôm nay"
+      },
+      "excludeFromTotalBalance": {
+        "desc": "Chỉ ảnh hưởng đến thống kê \"Tổng số dư\", sẽ không vô hiệu hóa các chức năng như làm mới, điểm danh, v.v.",
+        "label": "Không tính vào tổng số dư"
+      },
+      "manualBalance": {
+        "desc": "Khi trang web không thể tự động lấy số dư/hạn mức, bạn có thể điền thủ công",
+        "error": "Vui lòng nhập số tiền hợp lệ (>= 0)",
+        "label": "Số dư thủ công (USD)",
+        "placeholder": "Để trống để tự động lấy"
+      }
+    },
+    "identity": {
+      "siteName": "Tên trang web",
+      "siteType": "Loại trang web",
+      "userId": "User ID",
+      "username": "Tên người dùng"
+    },
+    "notes": {
+      "label": "Ghi chú",
+      "placeholder": "Tùy chọn, nhập thông tin ghi chú"
+    },
+    "session": {
+      "sub2api": {
+        "browserSession": "Phiên trình duyệt",
+        "browserSessionDescription": "Dùng phiên đăng nhập hiện tại trên trang web. Không cần mật khẩu.",
+        "hideRefreshToken": "Ẩn Refresh Token",
+        "importBoundHelp": "Trang web này giữ mã làm mới trong trình duyệt. Hãy chọn “{{action}}” ở trên.",
+        "importBoundUnavailable": "Trang web này giữ mã làm mới trong trình duyệt.",
+        "importing": "Đang nhập…",
+        "importRefreshToken": "Nhập từ trang web",
+        "importSessionHelp": "Thao tác nhập dùng chung phiên trình duyệt. Dùng phiên ở nhiều nơi có thể làm gián đoạn việc gia hạn.",
+        "independentSession": "Phiên đăng nhập độc lập",
+        "independentSessionDescription": "Gia hạn trong nền mà không cần trang web. Hỗ trợ nhiều tài khoản.",
+        "loggingIn": "Đang đăng nhập…",
+        "loginForSession": "Lấy phiên",
+        "loginFullPageHelp": "Tiếp tục đăng nhập trên trang đầy đủ.",
+        "loginNeedsSetup": "Thiết lập đăng nhập tài khoản để tiện ích có thể đăng nhập riêng với trang web.",
+        "loginNeedsUserId": "Nhập ID người dùng để lấy phiên độc lập.",
+        "loginNeedsUserIdAndSetup": "Nhập ID người dùng và thiết lập đăng nhập tài khoản để tiện ích có thể đăng nhập riêng.",
+        "loginSessionHelp": "Dùng thông tin đăng nhập tài khoản để tạo phiên có thể gia hạn.",
+        "loginSetupAction": "Thiết lập đăng nhập",
+        "loginSidePanelHelp": "Tiếp tục đăng nhập trong thanh bên.",
+        "manualEdit": "Xem hoặc sửa Refresh Token",
+        "manualImport": "Nhập hoặc dán Refresh Token theo cách thủ công",
+        "noSession": "Chưa có phiên",
+        "reacquire": "Đăng nhập lại",
+        "refreshToken": "Refresh Token",
+        "refreshTokenPlaceholder": "Dán giá trị refresh_token",
+        "sessionConfigured": "Đã thiết lập phiên có thể gia hạn",
+        "sessionMode": "Chế độ phiên",
+        "sessionStorage": "Thông tin xác thực dùng để gia hạn được lưu cùng tài khoản và có trong các bản sao lưu cũng như tệp xuất.",
+        "showRefreshToken": "Hiển thị Refresh Token",
+        "tokenExpiresAt": "Thời gian hết hạn Access Token",
+        "validationAcquire": "Chọn “Lấy phiên” hoặc mở tùy chọn nhập thủ công bên dưới.",
+        "validationManual": "Mở tùy chọn nhập thủ công bên dưới để điền Refresh Token.",
+        "validationPaste": "Điền Refresh Token hoặc dùng cách đăng nhập ở trên.",
+        "validationSetup": "Thiết lập đăng nhập và lấy phiên hoặc mở tùy chọn nhập thủ công bên dưới.",
+        "validationUserId": "Nhập ID người dùng trước, sau đó đăng nhập để lấy phiên."
+      }
+    },
+    "tags": {
+      "description": "Sử dụng thẻ để phân loại tài khoản, giúp việc lọc nhanh hơn",
+      "label": "Thẻ"
+    }
   },
   "infoPanel": {
     "aimlapiBootstrapInfo": "Dùng phiên AI/ML API đã đăng nhập để sử dụng lại hoặc tạo khóa quản lý và khóa API thông thường riêng, xác minh rồi tự điền tên người dùng và ID. Nếu không thể kết nối tự động, hãy làm theo hướng dẫn thủ công.",
@@ -375,6 +512,10 @@
     "sessionCheckInExplanation": "Tiện ích đăng nhập tài khoản này rồi nhận phần thưởng điểm danh. Bạn có thể cần tự hoàn thành CAPTCHA.",
     "sessionCheckInTitle": "Cần đăng nhập trước khi điểm danh",
     "showPassword": "Hiện mật khẩu",
+    "sub2apiAutomaticRecovery": "Tự động khôi phục đăng nhập",
+    "sub2apiDescription": "Thiết lập đăng nhập tài khoản để lấy phiên độc lập. Bật “Tự động khôi phục đăng nhập” để tiện ích đăng nhập lại trong nền khi phiên hết hạn.",
+    "sub2apiSessionPrompt": "Thông tin đăng nhập đã sẵn sàng. Bạn có thể lấy phiên độc lập ngay.",
+    "sub2apiSessionReady": "Phiên độc lập đã sẵn sàng.",
     "title": "Đăng nhập tài khoản",
     "username": "Tên đăng nhập",
     "usernameOrEmail": "Tên người dùng hoặc email đăng nhập"
@@ -416,14 +557,25 @@
     "importCookiesLoading": "Đang nhập Cookie...",
     "importCookiesPermissionDenied": "Tiện ích mở rộng không thể đọc Cookie của trang web này, vui lòng kiểm tra quyền truy cập trang web / Cookie cho trang web này trong trình duyệt của bạn và thử lại",
     "importCookiesSuccess": "Nhập Cookie thành công",
+    "importSub2apiSessionBound": "Phiên trên trang web giữ mã làm mới trong trình duyệt. Hãy thiết lập đăng nhập tài khoản và chọn “Lấy phiên” để tạo phiên độc lập.",
     "importSub2apiSessionMissing": "Không tìm thấy refresh_token. Vui lòng đăng nhập vào bảng điều khiển Sub2API và thử lại.",
     "importSub2apiSessionSuccess": "Đã nhập phiên Sub2API",
     "loadFailed": "Tải dữ liệu tài khoản thất bại",
     "managedSiteSettingsOpened": "Đã mở cài đặt {{managedSite}} trong tab mới. Hãy điền thông tin kết nối rồi quay lại bấm nút này.",
     "newApiConfigFailed": "Cấu hình tự động vào New API thất bại: {{error}}",
-    "operationFailed": "Thao tác thất bại: {{error}}",
     "saveAccountFailed": "Lưu tài khoản thất bại",
     "saveFailed": "Lưu thất bại",
+    "sub2apiLoginDraftAbandoned": "Phiên độc lập chưa lưu đã bị hủy vì thông tin tài khoản thay đổi.",
+    "sub2apiLoginDraftChanged": "Biểu mẫu tài khoản đã thay đổi trong khi lưu. Hãy kiểm tra thông tin xác thực hiện tại rồi lưu lại.",
+    "sub2apiLoginFailed": "Không thể đăng nhập Sub2API. Hãy kiểm tra cài đặt đăng nhập tài khoản và thử lại.",
+    "sub2apiLoginIdentityMismatch": "Thông tin đăng nhập thuộc về tài khoản Sub2API khác. Hãy kiểm tra ID người dùng và cài đặt đăng nhập.",
+    "sub2apiLoginInteractionRequired": "Hoàn tất xác minh trên trang web rồi thử lại.",
+    "sub2apiLoginSessionBusy": "Trang web này đang xử lý một lượt đăng nhập khác. Hãy chờ hoàn tất rồi thử lại.",
+    "sub2apiLoginSessionNotIssued": "Đã đăng nhập nhưng không nhận được phiên có thể gia hạn. Hãy thử lại hoặc kiểm tra phương thức đăng nhập của trang web.",
+    "sub2apiLoginSetupRequired": "Hãy nhập ID người dùng và thiết lập đăng nhập tài khoản trước khi lấy phiên.",
+    "sub2apiLoginSuccess": "Đã lấy phiên Sub2API độc lập. Hãy lưu tài khoản để giữ phiên này.",
+    "sub2apiLoginUncertain": "Tiện ích không xác minh được kết quả đăng nhập. Hãy kiểm tra phiên trên trang web trước khi thử lại.",
+    "sub2apiLoginUnsupported": "Trang web hoặc phương thức đăng nhập này không hỗ trợ lấy phiên độc lập.",
     "updateSuccess": "Cập nhật tài khoản {{name}} thành công!",
     "urlRequired": "Vui lòng nhập URL trước"
   },
@@ -498,13 +650,25 @@
       "cookieAuth": "Xác thực Cookie"
     },
     "browserCookieSession": "Sử dụng phiên đăng nhập của trang web này trong trình duyệt. Việc nhập Cookie là tùy chọn. Nếu phiên hết hạn hoặc trình duyệt chuyển sang tài khoản khác, hãy đăng nhập lại tài khoản đã lưu rồi làm mới.",
+    "browserCookieSessionOnly": "Sử dụng phiên đăng nhập hiện tại của trang web trong trình duyệt này. Đăng nhập vào trang web bằng tài khoản đã lưu rồi thử lại. Không hỗ trợ Cookie được nhập.",
     "cookieWarning": "Khuyến nghị ưu tiên sử dụng Access Token. Xác thực Cookie yêu cầu nhập Session Cookie và có thể không hợp lệ do hết hạn/gia hạn, bạn cần nhập lại sau khi không hợp lệ; nhiều tài khoản trên cùng một trang web cần được nhập riêng cho mỗi tài khoản, không khuyến nghị sử dụng trừ khi cần thiết.",
     "currentLoginAlreadyAdded": "Tài khoản đăng nhập hiện tại đã được thêm",
     "editNow": "Chỉnh sửa ngay",
     "recentTabSites": "Chọn từ các tab hoạt động gần đây",
     "siteUrl": "URL trang web",
-    "sub2apiHint": "Sub2API sử dụng JWT ngắn hạn, khi hết hạn, tiện ích mở rộng sẽ tự động sử dụng cửa sổ tạm thời để thử lấy JWT mới (yêu cầu đã đăng nhập trên trang web đó). Sau khi bật \"Phiên do tiện ích quản lý\", mỗi tài khoản có thể tự động làm mới và gia hạn xác thực độc lập trong nền, hỗ trợ nhiều tài khoản trên cùng một trang web.",
     "useCurrent": "Sử dụng trang web hiện tại"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Hỗ trợ quản lý tài khoản và gọi mô hình, được ưu tiên cho các yêu cầu tài khoản. Nếu xác thực thất bại, có thể tiếp tục đọc dữ liệu bằng thông tin xác thực bảng điều khiển hợp lệ của cùng tài khoản. Hãy cập nhật API Key bị từ chối.",
+    "console": "Token bảng điều khiển",
+    "consoleScope": "Quản lý tài khoản bằng phiên đăng nhập trang web. Phiên này sẽ hết hạn; lấy lại token vẫn giữ nguyên API Key đã nhập.",
+    "consoleVerified": "Đã xác minh token bảng điều khiển cho {{account}}.",
+    "credentialFieldMismatch": "Nhập khóa bắt đầu bằng sk-teamo- vào trường API Key và token đăng nhập trang web vào trường Token bảng điều khiển.",
+    "detectSession": "Lấy thông tin xác thực bảng điều khiển",
+    "hideConsoleToken": "Ẩn token bảng điều khiển",
+    "openKeys": "Mở API Keys của TeamoRouter",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Hiện token bảng điều khiển"
   },
   "title": {
     "add": "Thêm tài khoản mới",

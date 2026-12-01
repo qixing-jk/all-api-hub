@@ -1,16 +1,18 @@
 {
-  "accountGroupFilterAllIncluded": "Include all groups for this account",
-  "accountGroupFilterClearAll": "Clear all",
-  "accountGroupFilterDescription": "Exclude account-specific groups from price comparison. By default, every account keeps all of its own available groups.",
-  "accountGroupFilterNoGroups": "No account groups are available to filter right now.",
-  "accountGroupFilterNoGroupsIncluded": "No groups are included for this account",
-  "accountGroupFilterResetAll": "Reset all",
-  "accountGroupFilterSelectAll": "Select all",
-  "accountGroupFilterSelectedSummary": "{{selected}} selected / {{total}}",
-  "accountGroupFilterTitle": "Account Group Filter",
-  "accountGroupFilterTrigger": "Filter Account Groups",
-  "accountGroupFilterTriggerCount_one": "{{count}} account filtered",
-  "accountGroupFilterTriggerCount_other": "{{count}} accounts filtered",
+  "accountGroupFilter": {
+    "allIncluded": "Include all groups for this account",
+    "clearAll": "Clear all",
+    "description": "Exclude account-specific groups from price comparison. By default, every account keeps all of its own available groups.",
+    "noGroups": "No account groups are available to filter right now.",
+    "noGroupsIncluded": "No groups are included for this account",
+    "resetAll": "Reset all",
+    "selectAll": "Select all",
+    "selectedSummary": "{{selected}} selected / {{total}}",
+    "title": "Account Group Filter",
+    "trigger": "Filter Account Groups",
+    "triggerCount_one": "{{count}} account filtered",
+    "triggerCount_other": "{{count}} accounts filtered"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "The model list returned an unsupported format.",
@@ -192,14 +194,27 @@
     "compactionCharge": "Remote compaction",
     "consoleSettings": "Official settings",
     "contextLimit": "Context limit",
+    "currentValue": "{{value}} · Current",
     "defaultDimensions": "Default dimensions",
     "inputModalities": "Input modalities",
     "maximumOutputTokens": "Maximum output tokens",
+    "midcodeGroupPrice": "Group price",
+    "midcodeNoPublishedPrice": "This channel publishes no price",
+    "midcodePublishedPrice": "Published price (site text)",
     "modelKind": "Model type",
     "modelKinds": {
       "decision": "Decision",
       "embedding": "Embedding",
       "reranker": "Reranker"
+    },
+    "officialPrices": {
+      "cacheRead": "Official cache read price",
+      "cacheWrite": "Official cache write price",
+      "cacheWrite1h": "Official one-hour cache write price",
+      "image": "Official image price",
+      "imageInput": "Official image input price",
+      "input": "Official input price",
+      "output": "Official output price"
     },
     "openRouter": {
       "architecture": {
@@ -308,12 +323,15 @@
     "providerAvailable": "Available on site",
     "providerReferenceCatalog": "Full site catalogue",
     "releaseDate": "Release date",
+    "requestPrice": "Request price",
+    "routingSuppliers": "Routed upstreams",
     "sections": {
       "specifications": "Specifications"
     },
     "subscriptionMultiplier": "Subscription multiplier",
     "subscriptionPlan": "Subscription",
     "supportedDimensions": "Supported dimensions",
+    "supportedPlans": "Available plans",
     "supportsImages": "Image support",
     "tokenCount_one": "{{formattedCount}} token",
     "tokenCount_other": "{{formattedCount}} tokens",
@@ -335,6 +353,8 @@
     "description": "This catalog is currently loaded through an account-key fallback, so it only supports model discovery and verification. Refresh Data will retry the direct account route.",
     "title": "Account-key fallback catalog"
   },
+  "freeModelsOnly": "Free models only",
+  "freeModelsOnlyHint": "Show models with confirmed zero pricing for the current accounts and groups.",
   "groupRatioTooltip": "Group {{group}} ratio: {{ratio}}x",
   "groupRatioUnavailable": "Group multiplier unavailable",
   "groupSelectionHint": "Leave this empty to compare across all groups; price sorting uses the best price within the selected group set",
@@ -345,7 +365,6 @@
   "input": "Input:",
   "input1MTokens": "Input (1M tokens)",
   "keyDialog": {
-    "copyFailed": "Copy failed",
     "createAnotherKey": "Create another key",
     "createCustomKey": "Create custom key",
     "createDisabledTitle": "Key creation unavailable",
@@ -383,11 +402,11 @@
   "lowestPriceWithinAccountFilters": "Within the current account filters, this is the lowest estimate among comparable offers for the same model and billing mode.",
   "lowestPriceWithinBillingMode": "This is the lowest estimate among comparable offers for the same model and billing mode.",
   "messages": {
-    "copyFailed": "Copy failed",
     "modelNameCopied": "Model name copied",
     "modelNamesCopied": "Model names copied",
     "siteUrlCopied": "Site URL copied"
   },
+  "minimumReferencePrice": "Lowest channel price",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} model in this list does not have capability details yet, so capability filters skip it.",
     "coverageHint_other": "{{count}} models in this list do not have capability details yet, so capability filters skip them.",
@@ -494,9 +513,11 @@
   "pricingDescription": "Prices come from the site. Different billing units, such as million tokens, images, seconds and requests, are compared separately. Check the unit beside each quote; the site determines actual charges.",
   "pricingNote": "Model Pricing Note",
   "pricingNotes": {
+    "accountChannelMinimum": "Input and output minima are calculated separately across channels available to your plan and may come from different channels. Actual charges depend on the selected channel.",
     "allChannels": "All channels",
     "ambiguousCharges": "Multiple charges share one usage meter, but their quantities or phases cannot be distinguished. Other known rates are retained.",
     "ambiguousVariantCharges": "The source declares both unit charges and a variant schedule without establishing whether these charges are additive or alternative.",
+    "catalogChannelMinimum": "Input and output minima are calculated separately across all channels, including channels unavailable to your plan. For reference only.",
     "dedicatedPrices": "Dedicated prices, multipliers included",
     "defaultRoute": "Default route",
     "endpointSourceConflict": "Official endpoint records for this model declare inconsistent charge contracts; the applicable price cannot be determined.",
@@ -546,8 +567,8 @@
     "sortDesc": "Quota usage: high to low",
     "source": "Billing rules"
   },
-  "realAmount": "Real Recharge Amount",
-  "realAmountHint": "Convert prices using each account’s configured conversion rate.",
+  "realAmount": "CNY prices",
+  "realAmountHint": "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
   "refreshData": "Refresh Data",
   "runtimeKeyFallbackSourceNotice": {
     "description": "This catalog is loaded through an existing key for this account, so it only supports model discovery and verification. This account cannot create new API keys here; Refresh Data will retry the direct account route.",

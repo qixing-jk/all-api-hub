@@ -232,7 +232,7 @@ describe("AutoCheckin account actions", () => {
       expect(await screen.findByText("Alpha")).toBeInTheDocument()
 
       await user.click(
-        screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+        screen.getByRole("button", { name: "common:actions.refresh" }),
       )
 
       await waitFor(() =>
@@ -243,7 +243,7 @@ describe("AutoCheckin account actions", () => {
       )
       expect(screen.getByText("Alpha")).toBeInTheDocument()
       expect(
-        screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+        screen.getByRole("button", { name: "common:actions.refresh" }),
       ).not.toBeDisabled()
     },
   )
@@ -1524,17 +1524,15 @@ describe("AutoCheckin account actions", () => {
     )
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "account:actions.delete",
+        name: "common:actions.delete",
       }),
     )
 
-    expect(
-      await screen.findByText("ui:dialog.delete.title"),
-    ).toBeInTheDocument()
+    expect(await screen.findByText("account:delete.title")).toBeInTheDocument()
 
     await user.click(
       screen.getByRole("button", {
-        name: "ui:dialog.delete.confirmDelete",
+        name: "account:delete.confirmDelete",
       }),
     )
 
@@ -1616,13 +1614,13 @@ describe("AutoCheckin account actions", () => {
     )
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "account:actions.delete",
+        name: "common:actions.delete",
       }),
     )
 
     await user.click(
       await screen.findByRole("button", {
-        name: "ui:dialog.delete.confirmDelete",
+        name: "account:delete.confirmDelete",
       }),
     )
 
@@ -1640,7 +1638,7 @@ describe("AutoCheckin account actions", () => {
       PRODUCT_ANALYTICS_RESULTS.Failure,
       { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
     )
-    expect(screen.getByText("ui:dialog.delete.title")).toBeInTheDocument()
+    expect(screen.getByText("account:delete.title")).toBeInTheDocument()
     expect(statusCalls).toBe(1)
   })
 
@@ -1969,7 +1967,7 @@ describe("AutoCheckin account actions", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "autoCheckin:execution.refresh",
+        name: "common:actions.refresh",
       }),
     )
 

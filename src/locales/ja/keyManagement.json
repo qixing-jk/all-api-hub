@@ -175,6 +175,30 @@
     "helpLabel": "一括選択について",
     "unavailableReason": "このキーは一括操作に対応していません。"
   },
+  "copyKeyDialog": {
+    "copied": "コピー済み",
+    "copy": "コピー",
+    "copyFailedManual": "コピーに失敗しました。手動でコピーしてください",
+    "createCustomKey": "カスタムキーを作成",
+    "createFailed": "キーの作成に失敗しました: {{error}}",
+    "createKey": "既定キーを作成",
+    "createNotSupported": "このアカウントでは、このダイアログからキーを作成できません。",
+    "createSuccess": "キーを作成しました",
+    "creatingKey": "既定キーを作成中...",
+    "defaultGroup": "既定グループ",
+    "disabled": "無効",
+    "enabled": "有効",
+    "getFailed": "取得に失敗しました",
+    "keyCopied": "キーをクリップボードにコピーしました",
+    "loadFailed": "キー一覧の読み込みに失敗しました: {{error}}",
+    "loading": "キー一覧を読み込み中...",
+    "managementConfigurationRequired": "サイトのキー一覧を読み込んで管理するには、管理トークンが必要です。保存済みの API キーは引き続き単独で使用できます。",
+    "noKeyFoundAfterCreate": "作成後にキーが見つかりませんでした。再試行してください。",
+    "noKeys": "まだキーデータがありません",
+    "noKeysDescription": "既定キーをすばやく作成するか、詳細設定付きのカスタムキーを作成してください。",
+    "title": "キー一覧",
+    "totalKeys_other": "合計 {{count}} キー"
+  },
   "createdKey": {
     "subtitle": "{{name}} を作成しました。今すぐコピーでき、後から再表示もできます。",
     "title": "キーを作成しました"
@@ -278,6 +302,8 @@
     "models": "モデル制限:",
     "neverExpires": "期限なし",
     "note": "メモ:",
+    "owner": "所有者",
+    "requestCount": "使用済みリクエスト数",
     "tools": "許可するツール",
     "ungrouped": "グループなし",
     "websiteVerificationSecret": "管理 API は完全なキーを返しません。NanoGPT の API ページで必要なログイン認証を完了すると、既存のキーを再表示またはコピーできます。"
@@ -368,7 +394,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "選択したキーを保存しました。API 認証情報庫で強調表示された関連付けを確認してください。",
     "batchSaveToApiProfilesFailed": "選択したキーを API 認証情報庫に保存できませんでした",
     "batchSaveToApiProfilesPartialFailed": "選択した {{totalCount}} 件のうち {{savedCount}} 件を保存しました。{{failedCount}} 件は保存できませんでした。",
-    "copyFailed": "コピーに失敗しました",
     "keyCopied": "キー {{name}} をクリップボードにコピーしました",
     "keyDeleted": "キー {{name}} を削除しました",
     "keyDeletedSimple": "キーを削除しました",
@@ -425,7 +450,6 @@
     "detailsLoadFailed": "キーの詳細を読み込めませんでした。",
     "editor": {
       "actions": {
-        "cancel": "キャンセル",
         "save": "キーを保存"
       },
       "aimlapi": {
@@ -594,6 +618,18 @@
         "retryOn": "オン",
         "validDuration": "有効化後の有効日数"
       },
+      "midcode": {
+        "groupOrderHelp": "同じプロバイダー内で順に使用します。先頭を優先し、残りをフォールバックに使用します。",
+        "inactiveGroup": "このグループは無効です。既存の関連付けは解除できますが、新たに追加はできません。",
+        "inconsistentDiscount": "割引率が異なります",
+        "modelCount_other": "{{count}} モデル",
+        "noOfficialPrice": "公式価格なし",
+        "officialPriceRatio": "公式価格の {{percent}}%",
+        "todayConsumed": "本日の消費",
+        "totalConsumed": "累計消費",
+        "unassignedProvider": "プロバイダー未設定",
+        "unavailableGroup": "このグループは変更できません。既存の関連付けは保持されます。"
+      },
       "modelAllowlist": "モデル許可リスト",
       "nanogpt": {
         "anonymized": "匿名化ルーティング",
@@ -639,15 +675,37 @@
         "rpm": "毎分のリクエスト上限",
         "rpmHelp": "トークンの1分あたりの最大リクエスト数。0は無制限を示します。"
       },
+      "pmplan": {
+        "customExpiryHelp": "端末のローカルタイムゾーンで、将来の有効期限日時を入力してください。",
+        "modelsHelp": "空欄の場合、アカウントで現在および今後利用可能なすべてのモデルを許可します。キーはアカウントのローリング利用枠を共有します。"
+      },
       "quotaCredits": "残りクレジット",
       "quotaCreditsHelp": "クレジットを使い切ると、このキーは使用できなくなります。",
       "quotaUsd": "クォータ（米ドル）",
+      "refable": {
+        "allowedModels": "許可するモデル",
+        "allowedModelsHelp": "空欄にすると、選択したグループで利用できるすべてのモデルを許可します。",
+        "concurrency": "同時リクエスト数",
+        "expiry": {
+          "days30": "30 日後",
+          "days7": "7 日後",
+          "days90": "90 日後",
+          "keep": "現在の有効期限を維持",
+          "never": "無期限"
+        },
+        "ipWhitelist": "IP 許可リスト",
+        "rpm": "1 分あたりのリクエスト数"
+      },
       "remainingCount": "残り回数",
       "remainingCountPlaceholder": "このキーであと何回呼び出せるか",
       "requestyManagePermission": "管理権限",
       "requestyManagePermissionHelp": "このキーは管理エンドポイントを呼び出し、他のキーを管理できます。",
       "requestyMonthlyLimit": "月次上限（USD）",
       "requestyMonthlyLimitPlaceholder": "0 または空欄で無制限",
+      "routerpark": {
+        "quotaHelp": "キーごとに最大 $100。0 は拒否されます。上限を設けない場合は無制限クォータを有効のままにしてください。",
+        "quotaUsd": "クォータ（USD）"
+      },
       "storageLocation": "ストレージ地域",
       "storageLocationGlobal": "グローバルノード",
       "storageLocationHelp": "このキーが生成した画像や動画などの保存先。",
@@ -703,6 +761,8 @@
       "manageNotGranted": "推論のみ"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "このキーを失効させると、キーを使用するアカウント機能が利用できなくなる場合があります。先にアカウントの認証情報を更新してください。このキーはここでは復元できません。",
+      "accountCredentialWarningTitle": "このアカウントの認証情報を失効させる",
       "description": "「{{name}}」を失効しますか？キーは永久に無効になります。削除するまで記録は残ります。",
       "feedback": {
         "error": "キーを無効化できませんでした。更新して再試行してください。"
@@ -739,7 +799,6 @@
   "noKeys": "まだキーデータがありません",
   "noMatchingKeys": "一致するキーが見つかりません",
   "oneTimeKey": {
-    "close": "閉じる",
     "closeConfirm": {
       "cancel": "キーの確認に戻る",
       "confirm": "そのまま閉じる",

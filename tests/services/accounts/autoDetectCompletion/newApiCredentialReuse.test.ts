@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AUTO_DETECT_FAILURE_REASONS } from "~/constants/autoDetect"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -38,6 +38,16 @@ function mockNewApi(
 }
 
 describe("New API account credential reuse", () => {
+  beforeEach(() => {
+    server.use(
+      http.get(
+        `${baseUrl}/api/user/xingya-checkin`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(`${baseUrl}/api/user/access_tokens`, () => HttpResponse.error()),
+    )
+  })
+
   it("keeps a valid existing PAT when the user endpoint omits the token", async () => {
     let tokenCreations = 0
     const credentialChecks: Array<{

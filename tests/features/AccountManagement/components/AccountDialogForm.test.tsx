@@ -22,11 +22,15 @@ import AccountForm, {
 } from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
 import { ACCOUNT_FORM_MOBILE_DEFAULT_OPEN } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { getAccountDialogSitePolicy } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
-import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
+import {
+  ACCOUNT_CREDENTIAL_OPERATIONS,
+  createEmptyAccountDialogDraft,
+} from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
+import enCommon from "~/locales/en/common.json"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
 import { AuthTypeEnum, type CheckInConfig } from "~/types"
@@ -92,6 +96,112 @@ vi.mock("~/utils/navigation", async (importOriginal) => ({
 const { openSettingsTabInNewTab } = await import("~/utils/navigation")
 
 describe("AccountDialog AccountForm", () => {
+  it.each([
+    [
+      SITE_TYPES.TEAMO_ROUTER,
+      "https://teamorouter.com",
+      "teamoRouterCredentials",
+    ],
+    [SITE_TYPES.NOVITA, "https://novita.ai", "novitaCredentials"],
+  ] as const)(
+    "focuses manual API key entry before opening %s key management",
+    async (siteType, siteUrl, labels) => {
+      const user = userEvent.setup()
+      const props = createProps()
+      props.draft.siteType = siteType
+      props.siteUrl = siteUrl
+      render(
+        <AccountForm
+          {...withSitePolicy(props)}
+          novitaCredentialActions={
+            siteType === SITE_TYPES.NOVITA
+              ? {
+                  onAcquireConsole: vi.fn(),
+                  onVerify: vi.fn(),
+                  isVerifying: false,
+                }
+              : undefined
+          }
+        />,
+      )
+      const input = await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: `accountDialog:${labels}.openKeys`,
+        }),
+      )
+      expect(input).toHaveFocus()
+    },
+  )
+
+  it("preserves the TeamoRouter console token when completing compact API key entry", async () => {
+    const props = createProps()
+    props.compact = true
+    props.siteUrl = "https://teamorouter.com"
+    props.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    props.draft.accessToken =
+      'teamorouter-credentials:{"apiKey":"sk-teamo-daily","consoleToken":"console-session"}'
+    props.onCompleteCompactToken = vi.fn()
+    render(<AccountForm {...withSitePolicy(props)} />)
+    fireEvent.keyDown(
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
+      { key: "Enter" },
+    )
+    expect(props.onCompleteCompactToken).toHaveBeenCalledWith(
+      props.draft.accessToken,
+      true,
+    )
+  })
+  it.each([false, true])(
+    "shows TeamoRouter credentials separately and preserves the companion when editing (compact: %s)",
+    async (compact) => {
+      const props = createProps()
+      props.compact = compact
+      props.siteUrl = "https://teamorouter.cn"
+      props.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+      props.draft.accessToken =
+        'teamorouter-credentials:{"apiKey":"sk-teamo-daily","consoleToken":"console-session"}'
+      const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+      const consoleInput = await screen.findByLabelText(
+        "accountDialog:teamoRouterCredentials.console",
+      )
+      const apiKeyInput = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      expect(consoleInput).toHaveValue("console-session")
+      expect(apiKeyInput).toHaveValue("sk-teamo-daily")
+      expect(consoleInput).not.toBeRequired()
+      expect(apiKeyInput).not.toBeRequired()
+
+      fireEvent.change(apiKeyInput, { target: { value: "" } })
+      const consoleOnly = vi.mocked(props.onAccessTokenChange).mock
+        .lastCall?.[0]
+      expect(consoleOnly).toBeTruthy()
+      props.draft.accessToken = consoleOnly!
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      expect(consoleInput).toHaveValue("console-session")
+      expect(consoleInput).toBeRequired()
+      expect(apiKeyInput).toHaveValue("")
+      expect(apiKeyInput).not.toBeRequired()
+
+      fireEvent.change(apiKeyInput, { target: { value: "sk-teamo-new" } })
+      props.draft.accessToken = vi.mocked(
+        props.onAccessTokenChange,
+      ).mock.lastCall![0]
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      fireEvent.change(consoleInput, { target: { value: "" } })
+      props.draft.accessToken = vi.mocked(
+        props.onAccessTokenChange,
+      ).mock.lastCall![0]
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      expect(consoleInput).toHaveValue("")
+      expect(apiKeyInput).toHaveValue("sk-teamo-new")
+      expect(apiKeyInput).toBeRequired()
+      expect(consoleInput).not.toBeRequired()
+    },
+  )
   it.each([
     [
       "https://xingya.site",
@@ -207,7 +317,7 @@ describe("AccountDialog AccountForm", () => {
     props.siteUrl = "https://anyrouter.top"
     render(<AccountForm {...withSitePolicy(props)} />)
     const credential = await screen.findByRole("group", {
-      name: "accountDialog:form.cookieAuthSessionCookie",
+      name: "accountDialog:form.cookie.session.label",
     })
     expect(within(credential).getByRole("textbox")).toHaveValue(
       "session=fixture",
@@ -226,16 +336,14 @@ describe("AccountDialog AccountForm", () => {
     )
     expect(
       screen.getByRole("button", {
-        name: "accountDialog:form.importCookieAuthSessionCookie",
+        name: "accountDialog:form.cookie.import.label",
       }),
-    ).toHaveAccessibleDescription(
-      "accountDialog:form.importCookieAuthSessionCookieHint",
-    )
+    ).toHaveAccessibleDescription("accountDialog:form.cookie.import.hint")
     const help = await screen.findByRole("button", {
-      name: "accountDialog:form.cookieAuthSessionCookieHelp",
+      name: "accountDialog:form.cookie.session.help",
     })
     expect(help).toHaveAccessibleDescription(
-      "accountDialog:form.cookieAuthSessionCookieHelpDesc",
+      "accountDialog:form.cookie.session.helpDesc",
     )
     expect(
       screen.queryByText(
@@ -256,7 +364,7 @@ describe("AccountDialog AccountForm", () => {
     await user.click(help)
     expect(help).toHaveFocus()
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "accountDialog:form.cookieAuthSessionCookieHelpDesc",
+      "accountDialog:form.cookie.session.helpDesc",
     )
     expect(
       screen.queryByRole("button", {
@@ -499,7 +607,7 @@ describe("AccountDialog AccountForm", () => {
           onAcquireConsole: vi.fn(),
           onVerify: vi.fn(),
           isVerifying: false,
-          operation: "console",
+          operation: ACCOUNT_CREDENTIAL_OPERATIONS.Console,
           verification: { status: "success", accountLabel: "user@example.com" },
         }}
       />,
@@ -541,7 +649,7 @@ describe("AccountDialog AccountForm", () => {
       onAcquireConsole: vi.fn(),
       onVerify: vi.fn(),
       isVerifying: true,
-      operation: "console" as const,
+      operation: ACCOUNT_CREDENTIAL_OPERATIONS.Console,
     }
     const { rerender } = render(
       <AccountForm
@@ -674,7 +782,7 @@ describe("AccountDialog AccountForm", () => {
     const props = createProps()
     props.draft.siteType = SITE_TYPES.NOVITA
     props.draft.accessToken = ""
-    props.draft.novitaCredentialMode = "api-key"
+    props.draft.novitaCredentialMode = ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
     props.siteUrl = "https://novita.ai"
     const onAcquireConsole = vi.fn()
     const onVerify = vi.fn()
@@ -834,7 +942,7 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} continuous />)
     expect(
       await screen.findByRole("textbox", {
-        name: "accountDialog:form.cookieAuthSessionCookie",
+        name: "accountDialog:form.cookie.session.label",
       }),
     ).not.toBeRequired()
     expect(
@@ -874,7 +982,9 @@ describe("AccountDialog AccountForm", () => {
     )
     await user.click(trigger)
     expect(
-      screen.getByPlaceholderText("accountDialog:form.exchangeRatePlaceholder"),
+      screen.getByPlaceholderText(
+        "accountDialog:form.financial.exchangeRate.placeholder",
+      ),
     ).toBeVisible()
     expect(
       within(
@@ -937,7 +1047,7 @@ describe("AccountDialog AccountForm", () => {
       await screen.findAllByText("accountDialog:siteInfo.browserCookieSession"),
     ).toHaveLength(2)
     expect(
-      screen.queryByText("accountDialog:form.cookieAuthSessionCookieDesc"),
+      screen.queryByText("accountDialog:form.cookie.session.desc"),
     ).not.toBeInTheDocument()
   })
   beforeEach(() => {
@@ -1433,6 +1543,7 @@ describe("AccountDialog AccountForm", () => {
     props.claimedLoginProviders = [
       {
         provider: "github",
+        providerLabel: "GitHub",
         owner: { id: "other-account", site_name: "Other AgentRouter" },
       },
     ]
@@ -1461,6 +1572,7 @@ describe("AccountDialog AccountForm", () => {
     props.claimedLoginProviders = [
       {
         provider: "github",
+        providerLabel: "GitHub",
         owner: { id: "other-account", site_name: "Other AgentRouter" },
       },
     ]
@@ -1511,10 +1623,12 @@ describe("AccountDialog AccountForm", () => {
       render(<AccountForm {...withSitePolicy(props)} />)
 
       expect(
-        await screen.findByText("accountDialog:form.openrouterManagementKey"),
+        await screen.findByText(
+          "accountDialog:form.credentials.openrouter.label",
+        ),
       ).toBeInTheDocument()
       expect(
-        screen.getByText("accountDialog:form.openrouterManagementKeyGuidance"),
+        screen.getByText("accountDialog:form.credentials.openrouter.guidance"),
       ).toBeInTheDocument()
       expect(
         screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
@@ -1528,14 +1642,16 @@ describe("AccountDialog AccountForm", () => {
       expect(usernameInput).not.toBeRequired()
       expect(userIdInput).not.toBeRequired()
       expect(
-        screen.getByText("accountDialog:form.username").closest("label"),
+        screen
+          .getByText("accountDialog:form.identity.username")
+          .closest("label"),
       ).not.toHaveTextContent("*")
       expect(
-        screen.getByText("accountDialog:form.userId").closest("label"),
+        screen.getByText("accountDialog:form.identity.userId").closest("label"),
       ).not.toHaveTextContent("*")
       expect(
         screen.getByRole("button", {
-          name: "accountDialog:form.showAccessToken",
+          name: "accountDialog:form.credentials.accessToken.show",
         }),
       ).toBeInTheDocument()
     },
@@ -1572,7 +1688,9 @@ describe("AccountDialog AccountForm", () => {
         ACCOUNT_MANAGEMENT_TEST_IDS.nanoGptManagementTokenInput,
       )
       expect(
-        screen.queryByText("accountDialog:form.nanoGptApiKeyGuidanceTitle"),
+        screen.queryByText(
+          "accountDialog:form.credentials.nanoGpt.guidanceTitle",
+        ),
       ).not.toBeInTheDocument()
       expect(
         screen.getByText("accountDialog:nanoGptCredentials.managementHelp"),
@@ -1591,13 +1709,13 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.nanoGptApiKey"),
+      await screen.findByText("accountDialog:form.credentials.nanoGpt.label"),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("accountDialog:form.nanoGptApiKeyGuidanceTitle"),
+      screen.getByText("accountDialog:form.credentials.nanoGpt.guidanceTitle"),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("accountDialog:form.nanoGptApiKeyGuidance"),
+      screen.getByText("accountDialog:form.credentials.nanoGpt.guidance"),
     ).toBeInTheDocument()
     // The key alone authenticates; neither identity field may be mandatory.
     expect(
@@ -1622,7 +1740,9 @@ describe("AccountDialog AccountForm", () => {
       await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
     ).toBeInTheDocument()
     expect(
-      screen.queryByText("accountDialog:form.nanoGptApiKeyGuidanceTitle"),
+      screen.queryByText(
+        "accountDialog:form.credentials.nanoGpt.guidanceTitle",
+      ),
     ).not.toBeInTheDocument()
   })
 
@@ -1633,10 +1753,12 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...props} sitePolicy={policy} />)
 
     expect(
-      await screen.findByText("accountDialog:form.openrouterManagementKey"),
+      await screen.findByText(
+        "accountDialog:form.credentials.openrouter.label",
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("accountDialog:form.openrouterManagementKeyGuidance"),
+      screen.getByText("accountDialog:form.credentials.openrouter.guidance"),
     ).toBeInTheDocument()
   })
 
@@ -1647,12 +1769,12 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...props} sitePolicy={policy} />)
     expect(
       await screen.findByText(
-        "accountDialog:form.openrouterManagementKeyGuidance",
+        "accountDialog:form.credentials.openrouter.guidance",
       ),
     ).toBeInTheDocument()
     expect(
       screen.queryByText(
-        "accountDialog:form.openrouterManagementKeyGuidanceTitle",
+        "accountDialog:form.credentials.openrouter.guidanceTitle",
       ),
     ).not.toBeInTheDocument()
   })
@@ -1665,10 +1787,12 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.openrouterManagementKey"),
+      await screen.findByText(
+        "accountDialog:form.credentials.openrouter.label",
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByText("accountDialog:form.openrouterManagementKeyGuidance"),
+      screen.queryByText("accountDialog:form.credentials.openrouter.guidance"),
     ).not.toBeInTheDocument()
   })
 
@@ -1682,7 +1806,7 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       await screen.findByText(
-        "accountDialog:form.openrouterManagementKeyGuidance",
+        "accountDialog:form.credentials.openrouter.guidance",
       ),
     ).toBeInTheDocument()
   })
@@ -1753,14 +1877,14 @@ describe("AccountDialog AccountForm", () => {
       screen.getByText("accountDialog:sections.checkInConfig.title"),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("accountDialog:form.checkInStatus"),
+      screen.getByText("accountDialog:form.checkIn.status.label"),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("accountDialog:form.checkInStatusUnsupported"),
+      screen.getByText("accountDialog:form.checkIn.status.unsupported"),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole("switch", {
-        name: "accountDialog:form.checkInStatus",
+        name: "accountDialog:form.checkIn.status.label",
       }),
     ).not.toBeInTheDocument()
     expect(
@@ -1777,7 +1901,9 @@ describe("AccountDialog AccountForm", () => {
     ).toBeInTheDocument()
     expect(within(authSection).getByDisplayValue("alice")).toBeInTheDocument()
     expect(
-      within(authSection).getByPlaceholderText("accountDialog:form.userId"),
+      within(authSection).getByPlaceholderText(
+        "accountDialog:form.identity.userId",
+      ),
     ).toBeInTheDocument()
     expect(
       within(authSection).getByDisplayValue("secret-token"),
@@ -1814,17 +1940,17 @@ describe("AccountDialog AccountForm", () => {
     expect(newApiUserIdInput).toHaveAttribute("autocomplete", "off")
     expect(newApiUserIdInput).toHaveAttribute(
       "placeholder",
-      "accountDialog:form.userId",
+      "accountDialog:form.identity.userId",
     )
     expect(
       screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.usernameInput),
     ).toBeRequired()
     expect(newApiUserIdInput).toBeRequired()
     expect(
-      screen.getByText("accountDialog:form.username").closest("label"),
+      screen.getByText("accountDialog:form.identity.username").closest("label"),
     ).toHaveTextContent("*")
     expect(
-      screen.getByText("accountDialog:form.userId").closest("label"),
+      screen.getByText("accountDialog:form.identity.userId").closest("label"),
     ).toHaveTextContent("*")
 
     props.draft.siteType = SITE_TYPES.AIHUBMIX
@@ -1839,7 +1965,7 @@ describe("AccountDialog AccountForm", () => {
     expect(userIdInput).toHaveAttribute("autocomplete", "off")
     expect(userIdInput).toHaveAttribute(
       "placeholder",
-      "accountDialog:form.userId",
+      "accountDialog:form.identity.userId",
     )
   })
 
@@ -1941,7 +2067,7 @@ describe("AccountDialog AccountForm", () => {
     ).toBeInTheDocument()
     expect(
       within(balanceSection).queryByPlaceholderText(
-        "accountDialog:form.exchangeRatePlaceholder",
+        "accountDialog:form.financial.exchangeRate.placeholder",
       ),
     ).not.toBeInTheDocument()
 
@@ -1953,7 +2079,7 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       within(balanceSection).getByPlaceholderText(
-        "accountDialog:form.exchangeRatePlaceholder",
+        "accountDialog:form.financial.exchangeRate.placeholder",
       ),
     ).toBeInTheDocument()
   })
@@ -2000,10 +2126,10 @@ describe("AccountDialog AccountForm", () => {
       const accessTokenInput = await screen.findByDisplayValue("secret-token")
       expect(accessTokenInput).toHaveAttribute("type", "password")
       expect(
-        screen.getByText("accountDialog:form.validRateError"),
+        screen.getByText("accountDialog:form.financial.exchangeRate.invalid"),
       ).toBeInTheDocument()
       expect(
-        screen.getByText("accountDialog:form.manualBalanceUsdError"),
+        screen.getByText("accountDialog:form.financial.manualBalance.error"),
       ).toBeInTheDocument()
 
       fireEvent.change(await screen.findByDisplayValue("Example Site"), {
@@ -2013,7 +2139,7 @@ describe("AccountDialog AccountForm", () => {
         target: { value: "alice cooper" },
       })
       fireEvent.change(
-        screen.getByPlaceholderText("accountDialog:form.userId"),
+        screen.getByPlaceholderText("accountDialog:form.identity.userId"),
         {
           target: { value: "77" },
         },
@@ -2023,38 +2149,38 @@ describe("AccountDialog AccountForm", () => {
       })
       await user.click(
         screen.getByRole("button", {
-          name: "accountDialog:form.showAccessToken",
+          name: "accountDialog:form.credentials.accessToken.show",
         }),
       )
       fireEvent.change(
         screen.getByPlaceholderText(
-          "accountDialog:form.exchangeRatePlaceholder",
+          "accountDialog:form.financial.exchangeRate.placeholder",
         ),
         { target: { value: "8.8" } },
       )
       fireEvent.change(
         screen.getByPlaceholderText(
-          "accountDialog:form.manualBalanceUsdPlaceholder",
+          "accountDialog:form.financial.manualBalance.placeholder",
         ),
         { target: { value: "12.5" } },
       )
       await user.click(
         screen.getByRole("switch", {
-          name: "accountDialog:form.excludeFromTotalBalance",
+          name: "accountDialog:form.financial.excludeFromTotalBalance.label",
         }),
       )
       await user.click(
         screen.getByRole("switch", {
-          name: "accountDialog:form.excludeFromTodayIncome",
+          name: "accountDialog:form.financial.excludeFromTodayIncome.label",
         }),
       )
       await user.click(
         screen.getByRole("button", {
-          name: "accountDialog:form.tagsPlaceholder",
+          name: "ui:tagPicker.placeholder",
         }),
       )
       fireEvent.change(
-        screen.getByPlaceholderText("accountDialog:form.notesPlaceholder"),
+        screen.getByPlaceholderText("accountDialog:form.notes.placeholder"),
         {
           target: { value: "existing note updated" },
         },
@@ -2120,7 +2246,7 @@ describe("AccountDialog AccountForm", () => {
       expect(props.onImportCookieAuthSessionCookie).not.toHaveBeenCalled()
 
       const permissionHelpButton = screen.getByRole("button", {
-        name: "accountDialog:form.cookiePermissionHelpAction",
+        name: "accountDialog:form.cookie.permissions.helpAction",
       })
       expect(permissionHelpButton).not.toHaveAttribute("aria-busy")
       await user.click(permissionHelpButton)
@@ -2143,12 +2269,12 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       await screen.findByRole("button", {
-        name: "accountDialog:form.importCookieAuthSessionCookie",
+        name: "accountDialog:form.cookie.import.label",
       }),
     ).toBeEnabled()
     expect(
       await screen.findByPlaceholderText(
-        "accountDialog:form.cookieAuthSessionCookiePlaceholder",
+        "accountDialog:form.cookie.session.placeholder",
       ),
     ).toBeRequired()
   })
@@ -2169,11 +2295,11 @@ describe("AccountDialog AccountForm", () => {
       )
       expect(recommendation).toHaveRole("note")
       expect(recommendation).toHaveTextContent(
-        "accountDialog:form.cookiePermissionNeeded",
+        "accountDialog:form.cookie.permissions.needed",
       )
       expect(
         screen.getByText(
-          "accountDialog:form.cookiePermissionRecommendationDesc",
+          "accountDialog:form.cookie.permissions.recommendationDesc",
         ),
       ).toBeInTheDocument()
       expect(
@@ -2184,7 +2310,7 @@ describe("AccountDialog AccountForm", () => {
         ACCOUNT_MANAGEMENT_TEST_IDS.cookiePermissionGrantButton,
       )
       expect(grantButton).toHaveTextContent(
-        "accountDialog:form.cookiePermissionEnableShort",
+        "accountDialog:form.cookie.permissions.enableShort",
       )
       await user.click(grantButton)
 
@@ -2202,11 +2328,63 @@ describe("AccountDialog AccountForm", () => {
       expect(props.onRequestCookieAuthPermissions).toHaveBeenCalledTimes(1)
       expect(
         screen.getByPlaceholderText(
-          "accountDialog:form.cookieAuthSessionCookiePlaceholder",
+          "accountDialog:form.cookie.session.placeholder",
         ),
       ).toBeRequired()
     },
   )
+
+  it("defaults to Browser session and lets the user select Independent session", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.SUB2API
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    const browserSession = await screen.findByRole("radio", {
+      name: "accountDialog:form.session.sub2api.browserSession",
+    })
+    const independentSession = screen.getByRole("radio", {
+      name: "accountDialog:form.session.sub2api.independentSession",
+    })
+    expect(browserSession).toBeChecked()
+    expect(browserSession).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.browserSessionDescription",
+    )
+    expect(independentSession).not.toBeChecked()
+    expect(independentSession).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.independentSessionDescription",
+    )
+    expect(
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiManualDisclosure),
+    ).not.toBeInTheDocument()
+    await userEvent.click(independentSession)
+    expect(props.onSub2apiUseRefreshTokenChange).toHaveBeenCalledWith(true)
+    props.draft.sub2apiUseRefreshToken = true
+    rerender(<AccountForm {...withSitePolicy(props)} />)
+    expect(independentSession).toBeChecked()
+  })
+
+  it("keeps the manual disclosure open when clicking the selected Independent session", async () => {
+    const user = userEvent.setup()
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.sub2apiUseRefreshToken = true
+    render(<AccountForm {...withSitePolicy(props)} />)
+
+    const selectedMode = await screen.findByRole("radio", {
+      name: "accountDialog:form.session.sub2api.independentSession",
+    })
+    expect(selectedMode).toBeChecked()
+    const manual = screen.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiManualDisclosure,
+    )
+    await user.click(manual)
+    await user.click(
+      screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiIndependentSessionOption,
+      ),
+    )
+    expect(props.onSub2apiUseRefreshTokenChange).not.toHaveBeenCalled()
+    expect(manual).toHaveAttribute("aria-expanded", "true")
+  })
 
   it.each([false, true])(
     "renders Sub2API refresh-token controls, visibility toggles, and expiry metadata (continuous: %s)",
@@ -2224,28 +2402,38 @@ describe("AccountDialog AccountForm", () => {
 
       expect(
         await screen.findByText(
-          "accountDialog:form.sub2apiRefreshTokenWarningTitle",
+          "accountDialog:form.session.sub2api.sessionConfigured",
         ),
       ).toBeInTheDocument()
       expect(
-        screen.getByText("accountDialog:form.checkInSelectionAutomaticPending"),
+        screen.getByText(
+          "accountDialog:form.checkIn.selection.automaticPending",
+        ),
       ).toBeInTheDocument()
       expect(
-        screen.queryByText("accountDialog:form.checkInStatusDesc"),
+        screen.queryByText("accountDialog:form.checkIn.status.desc"),
       ).not.toBeInTheDocument()
       expect(
         screen.queryByRole("switch", {
-          name: "accountDialog:form.checkInStatus",
+          name: "accountDialog:form.checkIn.status.label",
         }),
       ).not.toBeInTheDocument()
-      expect(screen.getByDisplayValue("formatted-expiry")).toBeDisabled()
+      expect(
+        screen.getByText("formatted-expiry", { exact: false }),
+      ).toBeVisible()
+      const disclosure = screen.getByRole("button", {
+        name: "accountDialog:form.session.sub2api.manualEdit",
+      })
+      expect(disclosure).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryByDisplayValue("refresh-secret")).toBeNull()
+      await user.click(disclosure)
 
       const refreshTokenInput = screen.getByDisplayValue("refresh-secret")
       expect(refreshTokenInput).toHaveAttribute("type", "password")
 
       await user.click(
         screen.getByRole("button", {
-          name: "accountDialog:form.showRefreshToken",
+          name: "accountDialog:form.session.sub2api.showRefreshToken",
         }),
       )
       expect(screen.getByDisplayValue("refresh-secret")).toHaveAttribute(
@@ -2256,19 +2444,14 @@ describe("AccountDialog AccountForm", () => {
       fireEvent.change(screen.getByDisplayValue("refresh-secret"), {
         target: { value: "refresh-secret-next" },
       })
-      await user.click(
-        screen.getByRole("switch", {
-          name: "accountDialog:form.sub2apiRefreshTokenMode",
-        }),
-      )
 
       expect(props.onSub2apiRefreshTokenChange).toHaveBeenLastCalledWith(
         "refresh-secret-next",
       )
-      expect(props.onSub2apiUseRefreshTokenChange).toHaveBeenCalledWith(false)
+
       expect(props.onImportSub2apiSession).not.toHaveBeenCalled()
       const importingButton = screen.getByRole("button", {
-        name: "common:status.importing",
+        name: "accountDialog:form.session.sub2api.importing",
       })
       expect(importingButton).toBeDisabled()
       expect(importingButton).toHaveAttribute("aria-busy", "true")
@@ -2278,10 +2461,381 @@ describe("AccountDialog AccountForm", () => {
 
       await user.click(
         screen.getByRole("button", {
-          name: "accountDialog:form.sub2apiImportRefreshToken",
+          name: "accountDialog:form.session.sub2api.importRefreshToken",
         }),
       )
       expect(props.onImportSub2apiSession).toHaveBeenCalledTimes(1)
+      await user.click(
+        screen.getByRole("radio", {
+          name: "accountDialog:form.session.sub2api.browserSession",
+        }),
+      )
+      expect(props.onSub2apiUseRefreshTokenChange).toHaveBeenCalledWith(false)
+      expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    },
+  )
+
+  it("focuses the visible session action after validation and the input when manual options are open", async () => {
+    const props = createProps()
+    props.siteUrl = "https://confirmed.example"
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.sub2apiUseRefreshToken = true
+    props.draft.login = {
+      methodId: "password",
+      credentials: { username: "member", password: "secret" },
+    }
+    props.draft.userId = "17"
+    props.isWebsiteSessionBound = true
+    props.onAcquireSub2apiSession = vi.fn()
+    props.validationIssues = [{ field: "refreshToken", kind: "missing" }]
+    props.feedbackStage = "submitted"
+    const ref = createRef<AccountFormHandle>()
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <AccountForm {...withSitePolicy(props)} ref={ref} />,
+    )
+    const acquire = await screen.findByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiLoginSessionButton,
+    )
+    act(() => ref.current?.focusIssue("refreshToken"))
+    expect(acquire).toHaveFocus()
+    expect(acquire).not.toHaveAttribute("aria-invalid")
+    expect(acquire).toHaveAccessibleDescription(
+      /accountDialog:form\.session\.sub2api\.validationAcquire/,
+    )
+    const disclosure = screen.getByRole("button", {
+      name: "accountDialog:form.session.sub2api.manualImport",
+    })
+    await user.click(disclosure)
+    expect(
+      screen.getByText("accountDialog:form.session.sub2api.importBoundHelp"),
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiImportSessionButton,
+      ),
+    ).toBeNull()
+    const token = screen.getByLabelText(
+      "accountDialog:form.session.sub2api.refreshToken",
+    )
+    expect(token).toHaveAttribute("aria-invalid", "true")
+    expect(token).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.validationPaste accountDialog:form.session.sub2api.importBoundHelp",
+    )
+    const feedback = screen.getByText(
+      "accountDialog:form.session.sub2api.validationPaste",
+    )
+    expect(token.closest('[data-slot="field"]')).toContainElement(feedback)
+    act(() => ref.current?.focusIssue("refreshToken"))
+    expect(token).toHaveFocus()
+    await user.click(disclosure)
+    props.draft.sub2apiRefreshToken = "issued"
+    rerender(<AccountForm {...withSitePolicy(props)} ref={ref} />)
+    expect(acquire).toHaveAccessibleName(
+      "accountDialog:form.session.sub2api.reacquire",
+    )
+    expect(
+      screen.queryByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiRefreshTokenInput,
+      ),
+    ).toBeNull()
+  })
+
+  it("guides manual entry when the editor has no independent login action", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.sub2apiUseRefreshToken = true
+    props.validationIssues = [{ field: "refreshToken", kind: "missing" }]
+    props.feedbackStage = "submitted"
+    const user = userEvent.setup()
+    render(<AccountForm {...withSitePolicy(props)} />)
+    const disclosure = await screen.findByRole("button", {
+      name: "accountDialog:form.session.sub2api.manualImport",
+    })
+    expect(disclosure).not.toHaveAttribute("aria-invalid")
+    expect(disclosure).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.validationManual",
+    )
+    await user.click(disclosure)
+    expect(
+      screen.getByLabelText("accountDialog:form.session.sub2api.refreshToken"),
+    ).toHaveAccessibleDescription("accountDialog:validation.requiredField")
+  })
+
+  it("focuses login setup without marking the button as an invalid field", async () => {
+    const props = createProps()
+    props.siteUrl = "https://ordinary.example"
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.sub2apiUseRefreshToken = true
+    props.draft.login = undefined
+    props.isWebsiteSessionBound = true
+    props.onAcquireSub2apiSession = vi.fn()
+    props.validationIssues = [{ field: "refreshToken", kind: "missing" }]
+    props.feedbackStage = "submitted"
+    const ref = createRef<AccountFormHandle>()
+    render(<AccountForm {...withSitePolicy(props)} ref={ref} />)
+    const setup = await screen.findByRole("button", {
+      name: "accountDialog:form.session.sub2api.loginSetupAction",
+    })
+    act(() => ref.current?.focusIssue("refreshToken"))
+    expect(setup).toHaveFocus()
+    expect(setup).not.toHaveAttribute("aria-invalid")
+    expect(setup).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.validationSetup",
+    )
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "accountDialog:form.session.sub2api.manualImport",
+      }),
+    )
+    expect(
+      screen.getByText(
+        "accountDialog:form.session.sub2api.importBoundUnavailable",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByLabelText("accountDialog:form.session.sub2api.refreshToken"),
+    ).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.validationPaste accountDialog:form.session.sub2api.importBoundUnavailable",
+    )
+    expect(
+      screen.queryByText("accountDialog:form.session.sub2api.importBoundHelp"),
+    ).toBeNull()
+  })
+
+  it("asks for the User ID after validation when Account Login is already configured", async () => {
+    const props = createProps()
+    props.siteUrl = "https://ordinary.example"
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.userId = ""
+    props.draft.sub2apiUseRefreshToken = true
+    props.draft.login = {
+      methodId: "password",
+      credentials: { username: "member@example.com", password: "secret" },
+    }
+    props.onAcquireSub2apiSession = vi.fn()
+    props.validationIssues = [{ field: "refreshToken", kind: "missing" }]
+    props.feedbackStage = "submitted"
+    const ref = createRef<AccountFormHandle>()
+    render(<AccountForm {...withSitePolicy(props)} ref={ref} />)
+
+    const disclosure = await screen.findByRole("button", {
+      name: "accountDialog:form.session.sub2api.manualImport",
+    })
+    expect(
+      screen.getByText("accountDialog:form.session.sub2api.validationUserId"),
+    ).toBeVisible()
+    expect(disclosure).toHaveAccessibleDescription(
+      "accountDialog:form.session.sub2api.validationUserId",
+    )
+    act(() => ref.current?.focusIssue("refreshToken"))
+    expect(disclosure).toHaveFocus()
+  })
+
+  it("explains a blocked Sub2API login handoff and allows preparation to be retried", async () => {
+    const props = createProps()
+    props.siteUrl = "https://ordinary.example"
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.userId = "17"
+    props.draft.sub2apiUseRefreshToken = true
+    props.draft.login = {
+      methodId: "password",
+      credentials: { username: "member@example.com", password: "secret" },
+    }
+    const retry = vi.fn()
+    props.onAcquireSub2apiSession = vi.fn()
+    props.sub2apiSessionContinuation = {
+      disabled: true,
+      isPending: false,
+      sidePanelSupported: true,
+      errorMessage: "Preparation failed",
+      onContinue: vi.fn(),
+      onRetry: retry,
+    }
+    render(<AccountForm {...withSitePolicy(props)} />)
+    const error = await screen.findByRole("alert")
+    expect(error).toHaveTextContent("Preparation failed")
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiLoginSessionButton),
+    ).toBeDisabled()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:form.session.sub2api.manualImport",
+      }),
+    )
+    await user.click(
+      screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiImportSessionButton,
+      ),
+    )
+    expect(props.onImportSub2apiSession).toHaveBeenCalledOnce()
+    expect(props.sub2apiSessionContinuation.onContinue).not.toHaveBeenCalled()
+    await user.click(
+      within(error).getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it("shows Sub2API login prerequisites and focuses Account Login from the refresh fields", async () => {
+    const props = createProps()
+    props.siteUrl = "https://ordinary.example"
+    props.draft.siteType = SITE_TYPES.SUB2API
+    props.draft.userId = ""
+    props.draft.login = undefined
+    props.draft.sub2apiUseRefreshToken = true
+    props.onAcquireSub2apiSession = vi.fn()
+    render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByText(
+        "accountDialog:form.session.sub2api.loginNeedsUserIdAndSetup",
+      ),
+    ).toBeVisible()
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "accountDialog:form.session.sub2api.loginSetupAction",
+      }),
+    )
+    expect(
+      screen.getByRole("combobox", { name: "accountDialog:login.method" }),
+    ).toHaveFocus()
+  })
+  it.each([
+    ["", true, "session.sub2api.loginNeedsUserId"],
+    ["17", false, "session.sub2api.loginNeedsSetup"],
+  ] as const)(
+    "offers only the missing login setup step for user %j (configured %s)",
+    async (userId, configured, message) => {
+      const props = createProps()
+      props.siteUrl = "https://ordinary.example"
+      props.draft.siteType = SITE_TYPES.SUB2API
+      props.draft.sub2apiUseRefreshToken = true
+      props.draft.userId = userId
+      props.draft.login = configured
+        ? {
+            methodId: "password",
+            credentials: { username: "member@example.com", password: "secret" },
+          }
+        : undefined
+      props.onAcquireSub2apiSession = vi.fn()
+      render(<AccountForm {...withSitePolicy(props)} />)
+      expect(
+        await screen.findByText(`accountDialog:form.${message}`),
+      ).toBeVisible()
+      expect(
+        screen.getAllByText(
+          "accountDialog:form.session.sub2api.independentSession",
+        ),
+      ).toHaveLength(1)
+      expect(
+        screen.queryByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiLoginSectionAcquireButton,
+        ),
+      ).not.toBeInTheDocument()
+      const setup = screen.queryByRole("button", {
+        name: "accountDialog:form.session.sub2api.loginSetupAction",
+      })
+      if (configured) expect(setup).toBeNull()
+      else expect(setup).toBeVisible()
+    },
+  )
+
+  it.each(["editor", "sidePanel", "fullPage"] as const)(
+    "offers login acquisition with a separate manual disclosure in the %s",
+    async (context) => {
+      const props = createProps()
+      props.siteUrl = "https://ordinary.example"
+      props.draft.siteType = SITE_TYPES.SUB2API
+      props.draft.sub2apiUseRefreshToken = true
+      props.draft.userId = "17"
+      props.draft.login = {
+        methodId: "password",
+        credentials: { username: "member@example.com", password: "secret" },
+      }
+      props.onAcquireSub2apiSession = vi.fn()
+      const continueLogin = vi.fn()
+      if (context !== "editor") {
+        props.sub2apiSessionContinuation = {
+          isPending: false,
+          sidePanelSupported: context === "sidePanel",
+          onContinue: continueLogin,
+        }
+      }
+      const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+      const disclosure = await screen.findByRole("button", {
+        name: "accountDialog:form.session.sub2api.manualImport",
+      })
+      expect(disclosure).toHaveAttribute("aria-expanded", "false")
+      expect(
+        screen.queryByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiImportSessionButton,
+        ),
+      ).toBeNull()
+      await userEvent.setup().click(disclosure)
+      const original = await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiImportSessionButton,
+      )
+      expect(original).toHaveTextContent(
+        "accountDialog:form.session.sub2api.importRefreshToken",
+      )
+      expect(original).toHaveAccessibleDescription(
+        "accountDialog:form.session.sub2api.importSessionHelp",
+      )
+      const token = screen.getByLabelText(
+        "accountDialog:form.session.sub2api.refreshToken",
+      )
+      expect(token.closest('[data-slot="field"]')).toContainElement(original)
+      const user = userEvent.setup()
+      await user.click(original)
+      expect(props.onImportSub2apiSession).toHaveBeenCalledOnce()
+      expect(props.onAcquireSub2apiSession).not.toHaveBeenCalled()
+      expect(continueLogin).not.toHaveBeenCalled()
+      const loginButton = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiLoginSessionButton,
+      )
+      expect(loginButton).toHaveAccessibleName(
+        "accountDialog:form.session.sub2api.loginForSession",
+      )
+      expect(
+        screen.getByText("accountDialog:form.session.sub2api.noSession"),
+      ).toBeVisible()
+      expect(loginButton).toHaveAccessibleDescription(
+        context === "editor"
+          ? "accountDialog:form.session.sub2api.loginSessionHelp"
+          : context === "sidePanel"
+            ? "accountDialog:form.session.sub2api.loginSidePanelHelp"
+            : "accountDialog:form.session.sub2api.loginFullPageHelp",
+      )
+      expect(loginButton.querySelector("svg.lucide-log-in")).toBeInTheDocument()
+      await user.click(loginButton)
+      if (context !== "editor") {
+        expect(
+          loginButton.querySelector("svg.lucide-arrow-up-right"),
+        ).toBeInTheDocument()
+        expect(continueLogin).toHaveBeenCalledExactlyOnceWith()
+        expect(props.onAcquireSub2apiSession).not.toHaveBeenCalled()
+      } else {
+        expect(props.onAcquireSub2apiSession).toHaveBeenCalledOnce()
+      }
+      const localButton = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.sub2apiLoginSectionAcquireButton,
+      )
+      expect(localButton).toHaveAccessibleName(
+        "accountDialog:form.session.sub2api.loginForSession",
+      )
+      await user.click(localButton)
+      if (context === "editor") {
+        expect(props.onAcquireSub2apiSession).toHaveBeenCalledTimes(2)
+      } else {
+        expect(continueLogin).toHaveBeenCalledTimes(2)
+        expect(props.onAcquireSub2apiSession).not.toHaveBeenCalled()
+      }
+      props.draft.sub2apiRefreshToken = "issued"
+      rerender(<AccountForm {...withSitePolicy(props)} />)
+      expect(localButton).not.toBeInTheDocument()
+      expect(
+        screen.getByText("accountDialog:login.sub2apiSessionReady"),
+      ).toBeVisible()
     },
   )
 
@@ -2309,7 +2863,7 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     const field = await screen.findByLabelText(
-      "accountDialog:form.checkInRoutePath",
+      "accountDialog:form.checkIn.route.label",
     )
     expect(field).toHaveAttribute("placeholder", "/api/user/checkin")
 
@@ -2323,6 +2877,40 @@ describe("AccountDialog AccountForm", () => {
           ),
         },
       }),
+    )
+  })
+
+  it("edits a native page path independently and blocks invalid destinations", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.NEW_API
+    props.draft.checkIn = createCheckIn({
+      siteType: SITE_TYPES.NEW_API,
+      supported: true,
+    })
+    props.draft.checkIn.customCheckIn = { url: "https://welfare.example/" }
+    render(
+      <form aria-label="Account editor">
+        <AccountForm {...withSitePolicy(props)} />
+      </form>,
+    )
+    const field = await screen.findByLabelText(
+      "accountDialog:form.checkIn.page.path",
+    )
+    fireEvent.change(field, { target: { value: "//elsewhere.example/invite" } })
+    expect(field).toBeInvalid()
+    expect(field).toHaveValue("//elsewhere.example/invite")
+    expect(props.onCheckInChange).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: "/invite?tab=daily#/claim" } })
+    expect(field).toBeValid()
+    expect(props.onCheckInChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        nativePagePath: "/invite?tab=daily#/claim",
+        customCheckIn: { url: "https://welfare.example/" },
+      }),
+    )
+    fireEvent.change(field, { target: { value: "" } })
+    expect(props.onCheckInChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ nativePagePath: undefined }),
     )
   })
 
@@ -2340,14 +2928,14 @@ describe("AccountDialog AccountForm", () => {
       </form>,
     )
     const field = await screen.findByLabelText(
-      "accountDialog:form.checkInRoutePath",
+      "accountDialog:form.checkIn.route.label",
     )
     await user.click(field)
     await user.paste("https://example.com/api/user/daily")
 
     expect(field).toHaveValue("https://example.com/api/user/daily")
     expect(
-      screen.getByText("accountDialog:form.checkInRoutePathInvalid"),
+      screen.getByText("accountDialog:form.checkIn.route.invalid"),
     ).toBeVisible()
     expect(field).toBeInvalid()
     expect(
@@ -2362,7 +2950,7 @@ describe("AccountDialog AccountForm", () => {
     expect(field).toHaveValue("/api/user/daily")
     expect(field).toBeValid()
     expect(
-      screen.queryByText("accountDialog:form.checkInRoutePathInvalid"),
+      screen.queryByText("accountDialog:form.checkIn.route.invalid"),
     ).not.toBeInTheDocument()
     expect(props.onCheckInChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -2391,7 +2979,7 @@ describe("AccountDialog AccountForm", () => {
     }
     render(<AccountForm {...withSitePolicy(props)} />)
     const field = await screen.findByLabelText(
-      "accountDialog:form.checkInRoutePath",
+      "accountDialog:form.checkIn.route.label",
     )
     const before = Date.now()
     fireEvent.change(field, { target: { value: "/api/user/manual" } })
@@ -2427,7 +3015,7 @@ describe("AccountDialog AccountForm", () => {
     }
     render(<AccountForm {...withSitePolicy(props)} />)
     const field = await screen.findByLabelText(
-      "accountDialog:form.checkInRoutePath",
+      "accountDialog:form.checkIn.route.label",
     )
     const clear = within(field.parentElement!).getByRole("button", {
       name: "Clear",
@@ -2453,7 +3041,7 @@ describe("AccountDialog AccountForm", () => {
       ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
     )
     expect(
-      screen.queryByLabelText("accountDialog:form.checkInRoutePath"),
+      screen.queryByLabelText("accountDialog:form.checkIn.route.label"),
     ).not.toBeInTheDocument()
   })
 
@@ -2469,7 +3057,7 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     const field = await screen.findByLabelText(
-      "accountDialog:form.checkInRoutePath",
+      "accountDialog:form.checkIn.route.label",
     )
     fireEvent.change(field, { target: { value: "/api/user/daily-9f3k" } })
 
@@ -2528,7 +3116,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("switch", {
-        name: "accountDialog:form.autoCheckInEnabled",
+        name: "accountDialog:form.checkIn.automatic.enabled",
       }),
     )
     expect(onCheckInChange).toHaveBeenCalledWith({
@@ -2538,7 +3126,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("switch", {
-        name: "accountDialog:form.openRedeemWithCheckIn",
+        name: "accountDialog:form.checkIn.external.openRedeem",
       }),
     )
     expect(onCheckInChange).toHaveBeenCalledWith({
@@ -2575,7 +3163,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("switch", {
-        name: "accountDialog:form.openRedeemWithCheckIn",
+        name: "accountDialog:form.checkIn.external.openRedeem",
       }),
     )
     expect(onCheckInChange).toHaveBeenCalledWith({
@@ -2607,7 +3195,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("switch", {
-        name: "accountDialog:form.autoCheckInEnabled",
+        name: "accountDialog:form.checkIn.automatic.enabled",
       }),
     )
 
@@ -2628,27 +3216,27 @@ describe("AccountDialog AccountForm", () => {
     // explains why the account starts out of the run.
     expect(
       await screen.findByText(
-        "accountDialog:form.manualVerificationRequiredTitle",
+        "accountDialog:form.checkIn.manualVerification.title",
       ),
     ).toBeVisible()
     expect(
-      screen.getByText("accountDialog:form.manualVerificationRequiredDesc"),
+      screen.getByText("accountDialog:form.checkIn.manualVerification.desc"),
     ).toBeVisible()
     expect(
       screen.getByText(
-        "accountDialog:form.manualVerificationRequiredSwitchOffDesc",
+        "accountDialog:form.checkIn.manualVerification.switchOffDesc",
       ),
     ).toBeVisible()
     // The continuation preference is only consulted once a run reaches the
     // claim, so the choice stays hidden until the account takes part.
     expect(
       screen.queryByRole("combobox", {
-        name: "accountDialog:form.continueWhenVerificationRequired",
+        name: "accountDialog:form.checkIn.verificationContinuation.label",
       }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", {
-        name: "accountDialog:form.continueWhenVerificationRequiredOpenSettings",
+        name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
       }),
     ).not.toBeInTheDocument()
   })
@@ -2664,18 +3252,18 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     const assist = await screen.findByRole("combobox", {
-      name: "accountDialog:form.continueWhenVerificationRequired",
+      name: "accountDialog:form.checkIn.verificationContinuation.label",
     })
     // Inheriting is not an answer on its own: the account shows what it
     // resolves to so the operator does not have to open settings to find out.
     // The default global preference is off.
     expect(assist).toHaveTextContent(
-      "accountDialog:form.continueWhenVerificationRequiredInheritOff",
+      "accountDialog:form.checkIn.verificationContinuation.inheritOff",
     )
 
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.continueWhenVerificationRequiredOpenSettings",
+        name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
       }),
     )
 
@@ -2690,10 +3278,10 @@ describe("AccountDialog AccountForm", () => {
   })
 
   it.each([
-    [true, "accountDialog:form.continueWhenVerificationRequiredOff", false],
+    [true, "accountDialog:form.checkIn.verificationContinuation.off", false],
     [
       false,
-      "accountDialog:form.continueWhenVerificationRequiredInheritOff",
+      "accountDialog:form.checkIn.verificationContinuation.inheritOff",
       undefined,
     ],
   ] as const)(
@@ -2709,7 +3297,7 @@ describe("AccountDialog AccountForm", () => {
       render(<AccountForm {...withSitePolicy(props)} />)
       await user.click(
         await screen.findByRole("combobox", {
-          name: "accountDialog:form.continueWhenVerificationRequired",
+          name: "accountDialog:form.checkIn.verificationContinuation.label",
         }),
       )
       await user.click(await screen.findByRole("option", { name: option }))
@@ -2732,24 +3320,24 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       await screen.findByText(
-        "accountDialog:form.manualVerificationRequiredTitle",
+        "accountDialog:form.checkIn.manualVerification.title",
       ),
     ).toBeVisible()
     expect(
-      screen.getByText("accountDialog:form.manualVerificationRequiredDesc"),
+      screen.getByText("accountDialog:form.checkIn.manualVerification.desc"),
     ).toBeVisible()
 
     const assist = screen.getByRole("combobox", {
-      name: "accountDialog:form.continueWhenVerificationRequired",
+      name: "accountDialog:form.checkIn.verificationContinuation.label",
     })
     expect(assist).toHaveTextContent(
-      "accountDialog:form.continueWhenVerificationRequiredInheritOff",
+      "accountDialog:form.checkIn.verificationContinuation.inheritOff",
     )
 
     await user.click(assist)
     await user.click(
       await screen.findByRole("option", {
-        name: "accountDialog:form.continueWhenVerificationRequiredOn",
+        name: "accountDialog:form.checkIn.verificationContinuation.on",
       }),
     )
 
@@ -2772,21 +3360,23 @@ describe("AccountDialog AccountForm", () => {
 
       expect(
         await screen.findByRole("switch", {
-          name: "accountDialog:form.autoCheckInEnabled",
+          name: "accountDialog:form.checkIn.automatic.enabled",
         }),
       ).toBeChecked()
       expect(
-        screen.getByText("accountDialog:form.autoCheckInPendingDesc"),
+        screen.getByText("accountDialog:form.checkIn.automatic.pendingDesc"),
       ).toBeVisible()
       expect(
         screen.getByRole("combobox", {
-          name: "accountDialog:form.checkInMethod",
+          name: "accountDialog:form.checkIn.method.label",
         }),
       ).toHaveTextContent(
-        "accountDialog:form.automaticCheckInSelectionWithDetail",
+        "accountDialog:form.checkIn.selection.automaticLabelWithDetail",
       )
       expect(
-        screen.getByText("accountDialog:form.checkInSelectionAutomaticPending"),
+        screen.getByText(
+          "accountDialog:form.checkIn.selection.automaticPending",
+        ),
       ).toBeVisible()
     },
   )
@@ -2814,21 +3404,21 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       await screen.findByRole("combobox", {
-        name: "accountDialog:form.checkInMethod",
+        name: "accountDialog:form.checkIn.method.label",
       }),
     ).toHaveTextContent(
-      "accountDialog:form.automaticCheckInSelectionWithDetail",
+      "accountDialog:form.checkIn.selection.automaticLabelWithDetail",
     )
     expect(
       screen.getByText(
-        "accountDialog:form.checkInSelectionAutomaticUnavailable",
+        "accountDialog:form.checkIn.selection.automaticUnavailable",
       ),
     ).toBeVisible()
     expect(
-      screen.getByText("accountDialog:form.checkInStatusUnsupported"),
+      screen.getByText("accountDialog:form.checkIn.status.unsupported"),
     ).toBeVisible()
     expect(
-      screen.queryByText("accountDialog:form.checkInStatusPending"),
+      screen.queryByText("accountDialog:form.checkIn.status.pending"),
     ).not.toBeInTheDocument()
   })
 
@@ -2850,7 +3440,9 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.checkInSelectionUnconfirmed"),
+      await screen.findByText(
+        "accountDialog:form.checkIn.selection.unconfirmed",
+      ),
     ).toBeVisible()
   })
 
@@ -2882,17 +3474,57 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     const selection = await screen.findByRole("combobox", {
-      name: "accountDialog:form.checkInMethod",
+      name: "accountDialog:form.checkIn.method.label",
     })
     expect(selection).toHaveAccessibleDescription(
-      expect.stringContaining("accountDialog:form.checkInStatusUnknown"),
+      expect.stringContaining("accountDialog:form.checkIn.status.unknown"),
     )
     expect(selection).toHaveAccessibleDescription(
-      expect.stringContaining("accountDialog:form.checkInSelectionManual"),
+      expect.stringContaining("accountDialog:form.checkIn.selection.manual"),
     )
     expect(
-      screen.queryByText("accountDialog:form.checkInSelectionUnconfirmed"),
+      screen.queryByText("accountDialog:form.checkIn.selection.unconfirmed"),
     ).not.toBeInTheDocument()
+  })
+
+  it("does not promise account refresh is read-only on the FreeGG allowance deployment", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.NEW_API
+    props.siteUrl = "https://freegg.app"
+    const methodId = AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance
+    props.draft.checkIn = mergeCheckInDiscoveryResults({
+      config: createCheckIn({ siteType: SITE_TYPES.NEW_API, supported: true }),
+      candidateMethodIds: [methodId],
+      detections: {
+        [methodId]: {
+          outcome: "matched",
+          evidence: { source: "probe", observedAt: 300 },
+        },
+      },
+      completedAt: 300,
+    })
+    render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByRole("combobox", {
+        name: "accountDialog:form.checkIn.method.label",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("accountDialog:form.checkIn.status.desc"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("autoCheckin:methods.freeGgAllowance.description"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("textbox", {
+        name: "accountDialog:form.checkIn.route.label",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("textbox", {
+        name: "accountDialog:form.checkIn.route.forMethod",
+      }),
+    ).toBeVisible()
   })
 
   it("shows retained detection failures consistently and recovers after a confirmed probe", async () => {
@@ -2922,16 +3554,18 @@ describe("AccountDialog AccountForm", () => {
     const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.checkInSelectionUnconfirmed"),
+      await screen.findByText(
+        "accountDialog:form.checkIn.selection.unconfirmed",
+      ),
     ).toBeVisible()
     expect(
-      screen.queryByText("accountDialog:form.checkInStatusUnknown"),
+      screen.queryByText("accountDialog:form.checkIn.status.unknown"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("accountDialog:form.checkInStatusDesc"),
+      screen.queryByText("accountDialog:form.checkIn.status.desc"),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("accountDialog:form.checkInSelectionAutomatic"),
+      screen.queryByText("accountDialog:form.checkIn.selection.automatic"),
     ).not.toBeInTheDocument()
 
     props.draft.checkIn = mergeCheckInDiscoveryResults({
@@ -2948,13 +3582,13 @@ describe("AccountDialog AccountForm", () => {
     props.checkInRedetectionFeedback = null
     rerender(<AccountForm {...withSitePolicy(props)} />)
     expect(
-      await screen.findByText("accountDialog:form.checkInStatusDesc"),
+      await screen.findByText("accountDialog:form.checkIn.status.desc"),
     ).toBeVisible()
     expect(
-      screen.getByText("accountDialog:form.checkInSelectionAutomatic"),
+      screen.getByText("accountDialog:form.checkIn.selection.automatic"),
     ).toBeVisible()
     expect(
-      screen.queryByText("accountDialog:form.checkInSelectionUnconfirmed"),
+      screen.queryByText("accountDialog:form.checkIn.selection.unconfirmed"),
     ).not.toBeInTheDocument()
   })
 
@@ -2976,11 +3610,11 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.checkInStatusUnavailable"),
+      await screen.findByText("accountDialog:form.checkIn.status.unavailable"),
     ).toBeVisible()
     expect(
       screen.getByRole("switch", {
-        name: "accountDialog:form.autoCheckInEnabled",
+        name: "accountDialog:form.checkIn.automatic.enabled",
       }),
     ).toBeChecked()
   })
@@ -2999,7 +3633,7 @@ describe("AccountDialog AccountForm", () => {
       render(<AccountForm {...withSitePolicy(props)} />)
 
       const methodSelect = await screen.findByRole("combobox", {
-        name: enAccountDialog.form.checkInMethod,
+        name: enAccountDialog.form.checkIn.method.label,
       })
       expect(methodSelect).toHaveTextContent(
         "Automatic selection: Daily check-in",
@@ -3046,7 +3680,7 @@ describe("AccountDialog AccountForm", () => {
 
       expect(
         await screen.findByRole("combobox", {
-          name: enAccountDialog.form.checkInMethod,
+          name: enAccountDialog.form.checkIn.method.label,
         }),
       ).toHaveTextContent("Automatic selection: Sub2API Pro daily check-in")
       expect(
@@ -3101,7 +3735,7 @@ describe("AccountDialog AccountForm", () => {
       try {
         render(<AccountForm {...withSitePolicy(props)} />)
         const method = await screen.findByRole("combobox", {
-          name: enAccountDialog.form.checkInMethod,
+          name: enAccountDialog.form.checkIn.method.label,
         })
         const section = within(
           screen.getByTestId(
@@ -3161,7 +3795,7 @@ describe("AccountDialog AccountForm", () => {
 
       expect(
         await screen.findByRole("combobox", {
-          name: enAccountDialog.form.checkInMethod,
+          name: enAccountDialog.form.checkIn.method.label,
         }),
       ).toHaveTextContent("Daily check-in")
       expect(
@@ -3198,14 +3832,14 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.checkInStatusDisabled"),
+      await screen.findByText("accountDialog:form.checkIn.status.disabled"),
     ).toBeVisible()
     expect(
-      screen.getByText("accountDialog:form.autoCheckInPausedBySiteDesc"),
+      screen.getByText("accountDialog:form.checkIn.automatic.pausedBySiteDesc"),
     ).toBeVisible()
     expect(
       screen.getByRole("switch", {
-        name: "accountDialog:form.autoCheckInEnabled",
+        name: "accountDialog:form.checkIn.automatic.enabled",
       }),
     ).toBeChecked()
   })
@@ -3233,19 +3867,21 @@ describe("AccountDialog AccountForm", () => {
 
     expect(
       screen.getByRole("combobox", {
-        name: "accountDialog:form.checkInMethod",
+        name: "accountDialog:form.checkIn.method.label",
       }),
     ).toHaveTextContent(
-      "accountDialog:form.automaticCheckInSelectionWithDetail",
+      "accountDialog:form.checkIn.selection.automaticLabelWithDetail",
     )
 
-    await user.click(screen.getByText("accountDialog:form.checkInMethod"))
+    await user.click(
+      screen.getByText("accountDialog:form.checkIn.method.label"),
+    )
     expect(screen.getByRole("listbox")).toBeVisible()
     await user.keyboard("{Escape}")
 
     await user.click(
       screen.getByRole("combobox", {
-        name: "accountDialog:form.checkInMethod",
+        name: "accountDialog:form.checkIn.method.label",
       }),
     )
     await user.click(
@@ -3269,12 +3905,12 @@ describe("AccountDialog AccountForm", () => {
     rerender(<AccountForm {...withSitePolicy(props)} />)
     await user.click(
       screen.getByRole("combobox", {
-        name: "accountDialog:form.checkInMethod",
+        name: "accountDialog:form.checkIn.method.label",
       }),
     )
     await user.click(
       screen.getByRole("option", {
-        name: "accountDialog:form.automaticCheckInSelection",
+        name: "accountDialog:form.checkIn.selection.automaticLabel",
       }),
     )
     expect(props.onCheckInSelectionChange).toHaveBeenLastCalledWith(
@@ -3288,7 +3924,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.restoreAutomaticCheckInSelection",
+        name: "accountDialog:form.checkIn.selection.restoreAutomatic",
       }),
     )
     expect(props.onCheckInSelectionChange).toHaveBeenLastCalledWith(
@@ -3302,7 +3938,7 @@ describe("AccountDialog AccountForm", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.detectCheckInMethod",
+        name: "accountDialog:form.checkIn.method.detect",
       }),
     )
     expect(props.onRedetectCheckInMethods).toHaveBeenCalledOnce()
@@ -3330,13 +3966,13 @@ describe("AccountDialog AccountForm", () => {
     )
 
     expect(
-      screen.getByText("accountDialog:form.checkInSelectionUnconfirmed", {
+      screen.getByText("accountDialog:form.checkIn.selection.unconfirmed", {
         exact: false,
       }),
     ).toBeInTheDocument()
     await user.click(
       screen.getByRole("button", {
-        name: "accountDialog:form.detectCheckInMethod",
+        name: "accountDialog:form.checkIn.method.detect",
       }),
     )
     expect(props.onRedetectCheckInMethods).toHaveBeenCalledOnce()
@@ -3354,7 +3990,7 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     const button = await screen.findByRole("button", {
-      name: "accountDialog:form.redetectingCheckInMethods",
+      name: "accountDialog:form.checkIn.method.redetecting",
     })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute("aria-busy", "true")
@@ -3488,6 +4124,7 @@ describe("AccountDialog AccountForm", () => {
   )
 
   it("announces redetection failures assertively", async () => {
+    testI18n.addResourceBundle("en", "common", enCommon)
     testI18n.addResourceBundle("en", "accountDialog", enAccountDialog)
     const props = createProps()
     props.draft.siteType = SITE_TYPES.NEW_API
@@ -3511,6 +4148,7 @@ describe("AccountDialog AccountForm", () => {
       ).toHaveAttribute("aria-live", "assertive")
     } finally {
       testI18n.removeResourceBundle("en", "accountDialog")
+      testI18n.removeResourceBundle("en", "common")
     }
   })
 
@@ -3530,7 +4168,7 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:form.checkInStatusUnsupported", {
+      await screen.findByText("accountDialog:form.checkIn.status.unsupported", {
         exact: false,
       }),
     ).toBeInTheDocument()
@@ -3541,15 +4179,15 @@ describe("AccountDialog AccountForm", () => {
     ).toBeVisible()
     expect(
       screen.queryByRole("button", {
-        name: "accountDialog:form.detectCheckInMethod",
+        name: "accountDialog:form.checkIn.method.detect",
       }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("accountDialog:form.checkInStatusDesc"),
+      screen.queryByText("accountDialog:form.checkIn.status.desc"),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("switch", {
-        name: "accountDialog:form.autoCheckInEnabled",
+        name: "accountDialog:form.checkIn.automatic.enabled",
       }),
     ).not.toBeInTheDocument()
   })
@@ -3572,7 +4210,7 @@ describe("AccountDialog AccountForm", () => {
         />,
       )
       const button = await screen.findByRole("button", {
-        name: "accountDialog:form.autoCreateAccessToken",
+        name: "accountDialog:form.credentials.creation.label",
       })
       if (status === "working") expect(button).toBeDisabled()
       else {

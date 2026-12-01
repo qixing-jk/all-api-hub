@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next"
 
+import { ACCOUNT_DEDUPE_REASONS } from "~/services/accounts/identity/accountDedupe"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import type { SiteAccount } from "~/types"
-import { formatLocaleDateTime } from "~/utils/core/formatters"
 
 import type { DedupeAccountsDialogGroup } from "./types"
 
@@ -16,23 +16,13 @@ export function buildDedupeAccountLabelMap(
   return buildAccountDisplayNameMap(accounts)
 }
 
-/**
- * Best-effort timestamp formatter that accepts both seconds and milliseconds.
- */
-export function formatTimestamp(
-  timestamp: number | undefined,
-  t: TFunction,
-): string {
-  return formatLocaleDateTime(timestamp, t("common:labels.notAvailable"))
-}
-
 /** Formats the identity shared by accounts in one duplicate group. */
 export function formatDedupeGroupIdentityLabel(
   key: DedupeAccountsDialogGroup["key"],
   t: TFunction,
 ): string {
-  if (key.reason === "same_credential") {
-    return `${key.siteType} · ${t("ui:dialog.dedupeAccounts.sameCredential")}`
+  if (key.reason === ACCOUNT_DEDUPE_REASONS.SameCredential) {
+    return `${key.siteType} · ${t("account:dedupe.sameCredential")}`
   }
-  return t("ui:dialog.dedupeAccounts.userId", { userId: key.userId })
+  return t("account:dedupe.userId", { userId: key.userId })
 }

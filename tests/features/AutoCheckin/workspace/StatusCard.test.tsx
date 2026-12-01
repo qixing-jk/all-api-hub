@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import StatusCard from "~/features/AutoCheckin/workspace/StatusCard"
 import {
@@ -25,6 +25,26 @@ const preferences: AutoCheckinPreferences = {
 }
 
 describe("AutoCheckin StatusCard", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("emphasizes last-run age while keeping the next scheduled time exact", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 10, 28, 14, 30))
+    const next = new Date(2026, 10, 29, 9).getTime()
+    render(
+      <StatusCard
+        preferences={preferences}
+        status={{
+          lastRunAt: new Date(Date.now() - 300_000).toISOString(),
+          nextDailyScheduledAt: new Date(next).toISOString(),
+        }}
+      />,
+      { withThemeProvider: false, withUserPreferencesProvider: false },
+    )
+    expect(screen.getByText("5 minutes ago")).toBeVisible()
+    expect(screen.getByText(new Date(next).toLocaleString())).toBeVisible()
+  })
+
   it.each([
     [
       AUTO_CHECKIN_RUN_RESULT.SUCCESS,

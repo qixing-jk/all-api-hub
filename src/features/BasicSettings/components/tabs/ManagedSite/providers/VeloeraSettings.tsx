@@ -58,7 +58,7 @@ export default function VeloeraSettings() {
     reset: resetVeloeraConfig,
     fields: {
       baseUrl: {
-        setting: t("veloera.fields.baseUrlLabel"),
+        setting: t("settings:managedSiteConnection.fields.baseUrl"),
         policy: MANAGED_SITE_CONFIG_TEXT_POLICIES.TrimmedComparison,
         update: (value, options) => updateVeloeraBaseUrl(value, options),
       },
@@ -116,7 +116,7 @@ export default function VeloeraSettings() {
         <CardList>
           <CardItem
             id="veloera-base-url"
-            title={t("veloera.fields.baseUrlLabel")}
+            title={t("settings:managedSiteConnection.fields.baseUrl")}
             description={t("veloera.urlDesc")}
             rightContent={
               <Input

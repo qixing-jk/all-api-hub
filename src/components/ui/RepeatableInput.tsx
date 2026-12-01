@@ -44,7 +44,9 @@ export interface RepeatableInputProps<TItem extends RepeatableInputItem> {
   itemClassName?: string
 
   isDragDisabled?: boolean
+  isItemDragDisabled?: (item: TItem, index: number) => boolean
   showDragHandle?: boolean
+  showRemoveButton?: boolean
   dragHandleLabel?: string
 
   isDeleteDisabled?: (item: TItem, index: number) => boolean
@@ -72,6 +74,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
   isDeleteDisabled,
   isDragDisabled,
   showDragHandle,
+  showRemoveButton,
   dragHandleLabel,
   removeLabel,
   itemClassName,
@@ -84,6 +87,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
   isDeleteDisabled?: (item: TItem, index: number) => boolean
   isDragDisabled?: boolean
   showDragHandle?: boolean
+  showRemoveButton?: boolean
   dragHandleLabel: string
   removeLabel: string
   itemClassName?: string
@@ -110,7 +114,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
     <div ref={setNodeRef} style={style} className={isDragging ? "z-10" : ""}>
       <div
         className={cn(
-          "border-input bg-background gap-density-2 py-density-2 flex items-center rounded-md border px-2 shadow-xs",
+          "flex items-center gap-density-2 rounded-md border border-input bg-background px-2 py-density-2 shadow-xs",
           isDragging && "opacity-50",
           itemClassName,
         )}
@@ -122,7 +126,7 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
             size="xs"
             aria-label={dragHandleLabel}
             disabled={isDragDisabled}
-            className="text-faint-foreground hover:text-secondary-foreground shrink-0"
+            className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
             {...listeners}
             {...attributes}
           >
@@ -132,16 +136,18 @@ function SortableRepeatableItem<TItem extends RepeatableInputItem>({
         <div className="min-w-0 flex-1">
           {renderItem({ item, index, updateItem })}
         </div>
-        <IconButton
-          variant="ghost"
-          size="xs"
-          aria-label={removeLabel}
-          onClick={removeItem}
-          disabled={isDeleteDisabled?.(item, index)}
-          className="text-faint-foreground hover:text-secondary-foreground shrink-0"
-        >
-          <X className="h-4 w-4" />
-        </IconButton>
+        {showRemoveButton && (
+          <IconButton
+            variant="ghost"
+            size="xs"
+            aria-label={removeLabel}
+            onClick={removeItem}
+            disabled={isDeleteDisabled?.(item, index)}
+            className="shrink-0 text-faint-foreground hover:text-secondary-foreground"
+          >
+            <X className="h-4 w-4" />
+          </IconButton>
+        )}
       </div>
     </div>
   )
@@ -160,7 +166,9 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
   className,
   itemClassName,
   isDragDisabled = false,
+  isItemDragDisabled,
   showDragHandle = true,
+  showRemoveButton = true,
   dragHandleLabel,
   isDeleteDisabled,
   onRemove,
@@ -174,7 +182,7 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
   const resolvedDragHandleLabel =
     dragHandleLabel ?? t("repeatableInput.actions.reorder")
   const resolvedRemoveLabel = removeLabel ?? t("repeatableInput.actions.remove")
-  const resolvedAddLabel = addLabel ?? t("repeatableInput.actions.add")
+  const resolvedAddLabel = addLabel ?? t("common:actions.add")
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -222,8 +230,11 @@ export function RepeatableInput<TItem extends RepeatableInputItem>({
               item={item}
               index={index}
               itemClassName={itemClassName}
-              isDragDisabled={isDragDisabled}
+              isDragDisabled={
+                isDragDisabled || isItemDragDisabled?.(item, index)
+              }
               showDragHandle={showDragHandle}
+              showRemoveButton={showRemoveButton}
               dragHandleLabel={resolvedDragHandleLabel}
               removeLabel={resolvedRemoveLabel}
               isDeleteDisabled={isDeleteDisabled}

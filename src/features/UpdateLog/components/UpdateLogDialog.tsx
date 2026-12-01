@@ -43,7 +43,7 @@ export function UpdateLogDialog({
   onClose,
   version,
 }: UpdateLogDialogProps) {
-  const { t, i18n } = useTranslation(["ui", "common"])
+  const { t, i18n } = useTranslation(["about", "common"])
   const [iframeStatus, setIframeStatus] = useState<IframeStatus>(
     IFRAME_STATUSES.Loading,
   )
@@ -101,7 +101,7 @@ export function UpdateLogDialog({
   const header = (
     <div className="flex w-full flex-wrap items-center justify-between gap-density-3 pr-8">
       <h3 className="text-lg font-semibold text-foreground">
-        {t("ui:dialog.updateLog.updatedTo", { version })}
+        {t("about:changelog.updatedTo", { version })}
       </h3>
     </div>
   )
@@ -117,7 +117,7 @@ export function UpdateLogDialog({
           leftIcon={<Star className="h-4 w-4 text-link" />}
           className="h-auto w-fit justify-start p-0 text-left font-semibold whitespace-normal"
         >
-          {t("ui:dialog.updateLog.starPrompt")}
+          {t("about:changelog.starPrompt")}
         </Button>
       ) : null}
       <div
@@ -143,7 +143,7 @@ export function UpdateLogDialog({
             type="button"
             className="h-auto min-h-(--density-control) w-full py-density-2 text-center whitespace-normal sm:w-auto sm:whitespace-nowrap"
           >
-            {t("ui:dialog.updateLog.openFullChangelog")}
+            {t("about:changelog.openFullChangelog")}
           </Button>
         </div>
       </div>
@@ -168,13 +168,13 @@ export function UpdateLogDialog({
             {iframeStatus === IFRAME_STATUSES.Loading && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/60">
                 <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
-                  {t("ui:dialog.updateLog.loading")}
+                  {t("about:changelog.loading")}
                 </p>
               </div>
             )}
 
             <iframe
-              title={t("ui:dialog.updateLog.title")}
+              title={t("about:changelog.title")}
               src={iframeUrl}
               className="block h-full w-full bg-card"
               onLoad={() => setIframeStatus(IFRAME_STATUSES.Loaded)}
@@ -185,7 +185,7 @@ export function UpdateLogDialog({
 
         {iframeStatus === IFRAME_STATUSES.Failed && (
           <p className="shrink-0 text-sm text-muted-foreground dark:text-secondary-foreground">
-            {t("ui:dialog.updateLog.missingSection", { version })}
+            {t("about:changelog.missingSection", { version })}
           </p>
         )}
       </div>

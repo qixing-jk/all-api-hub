@@ -90,7 +90,7 @@ export function ClaudeCodeRouterImportDialog(
   const { isOpen, onClose, source, routerBaseUrl, routerApiKey } = props
   const { analyticsContext } = props
 
-  const { t } = useTranslation(["ui", "common"])
+  const { t } = useTranslation(["exportTools", "common"])
 
   const defaultProviderName = useCredentialExportDisplayName(source)
   const [providerName, setProviderName] = useState("")
@@ -239,11 +239,11 @@ export function ClaudeCodeRouterImportDialog(
       size="lg"
       header={
         <div className="pr-8">
-          <div className="text-foreground text-base font-semibold">
-            {t("ui:dialog.claudeCodeRouter.title")}
+          <div className="text-base font-semibold text-foreground">
+            {t("exportTools:claudeCodeRouter.title")}
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
-            {t("ui:dialog.claudeCodeRouter.description")}
+          <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
+            {t("exportTools:claudeCodeRouter.description")}
           </p>
         </div>
       }
@@ -261,9 +261,9 @@ export function ClaudeCodeRouterImportDialog(
       }
     >
       <form className="space-y-density-4" id={formId} onSubmit={handleSubmit}>
-        <div className="gap-y-density-4 grid grid-cols-1 gap-x-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-density-4 md:grid-cols-2">
           <FormField
-            label={t("ui:dialog.claudeCodeRouter.fields.providerName")}
+            label={t("exportTools:claudeCodeRouter.fields.providerName")}
             htmlFor={providerNameInputId}
           >
             <Input
@@ -271,16 +271,16 @@ export function ClaudeCodeRouterImportDialog(
               value={providerName}
               onChange={(e) => setProviderName(e.target.value)}
               placeholder={t(
-                "ui:dialog.claudeCodeRouter.placeholders.providerName",
+                "exportTools:claudeCodeRouter.placeholders.providerName",
               )}
             />
           </FormField>
 
           <FormField
-            label={t("ui:dialog.claudeCodeRouter.fields.providerApiBaseUrl")}
+            label={t("exportTools:claudeCodeRouter.fields.providerApiBaseUrl")}
             htmlFor={providerApiBaseUrlInputId}
             description={t(
-              "ui:dialog.claudeCodeRouter.descriptions.providerApiBaseUrl",
+              "exportTools:claudeCodeRouter.descriptions.providerApiBaseUrl",
             )}
           >
             <Input
@@ -288,15 +288,15 @@ export function ClaudeCodeRouterImportDialog(
               value={providerApiBaseUrl}
               onChange={(e) => setProviderApiBaseUrl(e.target.value)}
               placeholder={t(
-                "ui:dialog.claudeCodeRouter.placeholders.providerApiBaseUrl",
+                "exportTools:claudeCodeRouter.placeholders.providerApiBaseUrl",
               )}
             />
           </FormField>
         </div>
 
         <FormField
-          label={t("ui:dialog.claudeCodeRouter.fields.models")}
-          description={t("ui:dialog.claudeCodeRouter.descriptions.models")}
+          label={t("exportTools:claudeCodeRouter.fields.models")}
+          description={t("exportTools:claudeCodeRouter.descriptions.models")}
         >
           <CompactMultiSelect
             options={upstreamModelOptions}
@@ -304,7 +304,7 @@ export function ClaudeCodeRouterImportDialog(
             onChange={setSelectedModels}
             size="default"
             placeholder={t(
-              "ui:dialog.claudeCodeRouter.placeholders.modelsPicker",
+              "exportTools:claudeCodeRouter.placeholders.modelsPicker",
             )}
             loading={isLoadingModels}
             disabled={isLoadingModels}
@@ -314,17 +314,17 @@ export function ClaudeCodeRouterImportDialog(
           />
         </FormField>
 
-        <div className="gap-y-density-3 flex items-start gap-x-3">
+        <div className="flex items-start gap-x-3 gap-y-density-3">
           <Checkbox
             checked={restartAfterSave}
             onCheckedChange={(checked) => setRestartAfterSave(!!checked)}
           />
           <div className="space-y-density-1">
-            <div className="text-foreground text-sm font-medium">
-              {t("ui:dialog.claudeCodeRouter.fields.restartAfterSave")}
+            <div className="text-sm font-medium text-foreground">
+              {t("exportTools:claudeCodeRouter.fields.restartAfterSave")}
             </div>
-            <p className="dark:text-secondary-foreground text-muted-foreground text-xs">
-              {t("ui:dialog.claudeCodeRouter.descriptions.restartAfterSave")}
+            <p className="text-xs text-muted-foreground dark:text-secondary-foreground">
+              {t("exportTools:claudeCodeRouter.descriptions.restartAfterSave")}
             </p>
           </div>
         </div>

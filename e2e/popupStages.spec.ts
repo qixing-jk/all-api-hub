@@ -70,6 +70,7 @@ test("offers bookmark creation in the empty state without a duplicate toolbar", 
   await waitForExtensionRoot(page)
   await page.getByTestId(POPUP_TEST_IDS.bookmarksTab).click()
   await expect(page.getByText("No bookmarks yet")).toBeVisible()
+  await waitForExtensionRoot(page)
   await expect(
     page.getByTestId(POPUP_TEST_IDS.bookmarksPrimaryAction),
   ).toHaveCount(0)
@@ -140,6 +141,7 @@ test("keeps an empty credential library focused on adding a credential", async (
   await waitForExtensionRoot(page)
   await page.getByTestId(POPUP_TEST_IDS.apiCredentialProfilesTab).click()
   await expect(page.getByText("No API credentials saved yet")).toBeVisible()
+  await waitForExtensionRoot(page)
   await expect(
     page.getByTestId(POPUP_TEST_IDS.apiCredentialProfilesPrimaryAction),
   ).toHaveCount(0)

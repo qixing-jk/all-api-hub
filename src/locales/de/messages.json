@@ -26,14 +26,6 @@
     "managementKeyRequired": "AI/ML API benötigt einen Verwaltungsschlüssel. Erstellen Sie ihn unter \"Management keys\" und fügen Sie ihn hier ein.",
     "networkFallback": "AI/ML API ist nicht erreichbar. Prüfen Sie das Netzwerk und versuchen Sie es erneut."
   },
-  "aiToolbox": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zu AI Toolbox",
-    "invalidApp": "Nicht unterstützte AI-Toolbox-Ziel-App",
-    "invalidBaseUrl": "Ungültige oder fehlende API-Basis-URL",
-    "invalidHomepage": "Ungültige oder fehlende Homepage-URL",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "AI Toolbox kann nicht geöffnet werden. Bitte stellen Sie sicher, dass es installiert ist"
-  },
   "autodetect": {
     "currentTabNeedsReload": "Die Erweiterung kann das Erkennungsskript dieser Seite nicht erreichen. Laden Sie die Seite neu und versuchen Sie die automatische Erkennung erneut. Prüfen Sie bei weiteren Fehlern, ob die Erweiterung auf diese Website zugreifen darf.",
     "failed": "Automatische Erkennung fehlgeschlagen: {{error}}",
@@ -48,8 +40,7 @@
     "unexpectedData": "Automatische Erkennung fehlgeschlagen, die Website hat unerwartete Daten zurückgegeben. Bitte geben Sie die Informationen manuell ein oder stellen Sie sicher, dass Sie auf der Zielseite angemeldet sind"
   },
   "axonhub": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Adresse AxonHub, die Administrator-E-Mail-Adresse und das Passwort in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Adresse AxonHub, die Administrator-E-Mail-Adresse und das Passwort in den Grundeinstellungen"
   },
   "background": {
     "cannotCreateWindowOrTab": "Fenster konnte nicht erstellt oder Registerkarte nicht abgerufen werden",
@@ -60,29 +51,9 @@
     "windowCreationUnavailable": "Für diesen Ablauf muss der Browser ein temporäres Fenster öffnen, die Fenstererstellung ist jedoch nicht möglich. Erlauben Sie von der Erweiterung erstellte Fenster oder versuchen Sie es erneut in einem Browser, der sie unterstützt.",
     "windowNotFound": "Fenster oder Tab nicht gefunden"
   },
-  "ccswitch": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zum CC-Switch",
-    "invalidApp": "Nicht unterstützte CC Switch-Ziel-App",
-    "invalidEndpoint": "Ungültiger oder fehlender API-Endpunkt",
-    "invalidHomepage": "Ungültige oder fehlende Homepage-URL",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "CC Switch kann nicht geöffnet werden. Bitte stellen Sie sicher, dass er installiert ist"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "Versuch einer Weiterleitung zu Cherry Studio",
-    "missingCredentials": "Erforderliche Konto- oder Schlüsselinformationen fehlen",
-    "unableToOpen": "Öffnen nicht möglich, bitte stellen Sie sicher, dass Cherry Studio installiert ist"
-  },
   "claudecodehub": {
     "configMissing": "Bitte konfigurieren Sie zuerst die Claude Code Hub-Adresse und den Admin-Token in den Grundeinstellungen",
     "noChannelsToSync": "Keine Anbieter zum Synchronisieren"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Basis-URL des Code-Routers Claude in den Einstellungen",
-    "importFailed": "Fehler beim Importieren des Anbieters in den Claude Code Router",
-    "importSuccess": "Anbieter {{name}} erfolgreich in Claude Code Router importiert",
-    "modelsMissing": "Bitte geben Sie mindestens ein Modell an",
-    "updateSuccess": "Claude-Code-Router-Anbieter {{name}} erfolgreich aktualisiert"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI hat die Anfrage abgelehnt. Überprüfen Sie, ob der Verwaltungsschlüssel zu oft falsch eingegeben wurde oder ob der Zugriff auf den Server eingeschränkt ist.",
@@ -102,11 +73,15 @@
     "sessionUnavailable": "Die Anmeldesitzung ist nicht verfügbar. Melde dich erneut beim selben Konto an. Importiere ein zuvor importiertes Cookie erneut."
   },
   "donehub": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Done Hub-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Done Hub-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen"
   },
   "errors": {
     "api": {
+      "browserBackgroundVerificationFailed": "Die Website-Verifizierung konnte nicht im Hintergrund abgeschlossen werden. Versuchen Sie es erneut. Melden Sie bei weiteren Fehlern ein Kompatibilitätsproblem für diese Website.",
+      "browserLoginCleanupUnconfirmed": "Die Bereinigung der neuen Anmeldesitzung konnte nicht bestätigt werden. Prüfen Sie vor einem erneuten Versuch die aktiven Sitzungen auf der Website.",
+      "browserProofLoginRequired": "Diese Anmeldedaten gehören zu einer Website-Sitzung. Melden Sie sich auf der Website mit demselben Konto an und versuchen Sie es erneut. Sie können auch die Kontoanmeldung konfigurieren, um eine unabhängige Sitzung zu erhalten.",
+      "browserProofRejected": "Die Website hat die Anfragesignatur abgelehnt. Versuchen Sie es erneut. Falls der Fehler bestehen bleibt, melden Sie ein Kompatibilitätsproblem mit dieser Website.",
+      "browserProofSecondFactorRequired": "Dieses Konto erfordert einen zweiten Verifizierungsschritt, den die Erweiterung für diese Website noch nicht unterstützt.",
       "invalidResponseFormat": "Ungültiges Antwortformat",
       "missingRecoveryPolicy": "Die Erweiterung konnte diese Anfrage nicht vorbereiten. Aktualisieren Sie die Erweiterung oder melden Sie das Problem.",
       "nonJsonContent": "{{contentType}} statt JSON zurückgegeben (HTTP {{status}})",
@@ -127,38 +102,28 @@
       "bookmarkNameRequired": "Lesezeichenname darf nicht leer sein",
       "bookmarkUrlRequired": "Lesezeichen-URL darf nicht leer sein",
       "incompleteAccountInfo": "Bitte geben Sie alle Kontoinformationen ein",
-      "loginProviderInUse": "Die Anmeldemethode {{provider}} wird bereits vom AgentRouter-Konto „{{account}}“ mit aktiviertem automatischem Check-in verwendet. Wähle die andere Methode, deaktiviere dort den automatischen Check-in oder leere diese Auswahl.",
+      "loginProviderInUse": "Die Anmeldemethode {{provider}} wird auf dieser Website oder einem bestätigten Spiegel bereits von {{account}} für automatische Anmeldungen verwendet. Wähle eine andere Methode, deaktiviere den automatischen Check-in und die Anmeldewiederherstellung dieses Kontos oder lösche diese Auswahl.",
       "updateAccountFailed": "Konto konnte nicht aktualisiert werden: {{error}}",
       "urlRequired": "Website-URL darf nicht leer sein",
       "userIdNumeric": "Die Benutzer-ID muss eine Zahl sein"
     }
   },
   "gptLoad": {
-    "configMissing": "Configure the gpt-load deployment address and management key in settings first",
-    "noChannelsToSync": "No channels to sync"
+    "configMissing": "Configure the gpt-load deployment address and management key in settings first"
   },
   "grsai": {
     "openApiTokenRejected": "Dies ist das Token von der Grsai-Benutzerinfoseite. Es ist für die offenen APIs der Plattform gedacht, und die Konsole akzeptiert es nicht. Verwende die automatische Erkennung, um die angemeldete Konsolensitzung zu lesen, oder füge stattdessen das Sitzungstoken der Konsole ein.",
     "sessionExpired": "Die gespeicherte Grsai-Konsolensitzung ist abgelaufen (eine Sitzung dauert etwa 30 Tage). Melde dich erneut in der Grsai-Konsole an und füge das Konto dann über die automatische Erkennung hinzu."
   },
-  "kelivo": {
-    "copied": "Importcode für Kelivo Mobile kopiert. Füge ihn beim Anbieterimport in Kelivo Mobile ein.",
-    "copyFailed": "Der Kelivo-Importcode konnte nicht kopiert werden. Prüfe die Zwischenablageberechtigung und versuche es erneut.",
-    "customGoogleEndpointUnsupported": "Kelivo-Importcodes können benutzerdefinierte Google-API-Adressen nicht übernehmen.",
-    "invalidBaseUrl": "Die Base URL muss eine gültige HTTP- oder HTTPS-Adresse sein.",
-    "missingCredentials": "Ein Anbietername und ein vollständiger API-Schlüssel sind erforderlich.",
-    "unsupportedApiType": "Dieses API-Protokoll kann nicht nach Kelivo exportiert werden."
-  },
   "magpie": {
-    "configMissing": "Konfigurieren Sie zuerst die Magpie-Web-Adresse und den Web-Verwaltungsschlüssel.",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Konfigurieren Sie zuerst die Magpie-Web-Adresse und den Web-Verwaltungsschlüssel."
   },
   "managedSite": {
+    "noChannelsToSync": "Keine Kanäle zum Synchronisieren",
     "unsupportedModelSync": "{{siteName}} unterstützt in dieser Version keine Modellsynchronisierung für verwaltete Websites"
   },
   "newapi": {
-    "configMissing": "Bitte konfigurieren Sie zuerst New API Adresse, Admin-Token und Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst New API Adresse, Admin-Token und Benutzer-ID in den Grundeinstellungen"
   },
   "novita": {
     "apiKeyRequired": "Gib einen vollständigen Novita-API-Schlüssel ein oder melde dich beim selben Konto an, um Konsolenzugangsdaten abzurufen. Beide können zusammen gespeichert werden.",
@@ -171,12 +136,10 @@
   },
   "octopus": {
     "configMissing": "Bitte konfigurieren Sie zuerst Octopus Adresse, Benutzernamen und Passwort in den Grundeinstellungen",
-    "corsError": "Dies kann durch die CORS-Konfiguration verursacht werden. Bitte überprüfen Sie die CORS-Whitelist-Einstellung in den Octopus-Einstellungen.",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "corsError": "Dies kann durch die CORS-Konfiguration verursacht werden. Bitte überprüfen Sie die CORS-Whitelist-Einstellung in den Octopus-Einstellungen."
   },
   "omniroute": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die OmniRoute-Adresse und das Zugriffstoken in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die OmniRoute-Adresse und das Zugriffstoken in den Grundeinstellungen"
   },
   "openrouter": {
     "bootstrap": {
@@ -216,12 +179,12 @@
   "sub2api": {
     "authPersistenceFailed": "Die aktualisierte Sub2API-Anmeldung konnte nicht sicher in diesem Konto gespeichert werden. Aktualisieren oder importieren Sie das Konto erneut und versuchen Sie es dann noch einmal.",
     "configMissing": "Bitte konfigurieren Sie zuerst die Sub2API-Basis-URL und den Admin API Key in den Grundeinstellungen.",
-    "loginRequired": "Bitte melden Sie sich zuerst beim Sub2API-Dashboard an (damit die Erweiterung auth_token/auth_user aus localStorage lesen kann) und versuchen Sie es erneut.",
-    "refreshTokenInvalid": "Das Sub2API-Aktualisierungstoken ist ungültig oder wurde rotiert. Importieren Sie die Sitzung erneut aus dem Dashboard (empfohlen: Inkognito-/privates Fenster) oder fügen Sie ein aktualisiertes refresh_token ein und versuchen Sie es erneut."
+    "independentSessionRequired": "Der Signaturschlüssel dieser unabhängigen Sub2API-Sitzung ist nicht verfügbar. Wähle im Kontoeditor „Erneut anmelden“ oder „Sitzung abrufen“, um sie zu ersetzen.",
+    "loginRequired": "Melde dich auf der Sub2API-Website an und versuche es erneut, oder richte die Kontoanmeldung für eine unabhängige Sitzung ein.",
+    "refreshTokenInvalid": "Dieses Sub2API-Aktualisierungstoken kann die Sitzung nicht mehr erneuern. Nutze „Erneut anmelden“ oder „Sitzung abrufen“ oder importiere ein aktuelles Token erneut bzw. füge es ein, wenn die Website das erlaubt."
   },
   "toast": {
     "error": {
-      "copyFailed": "Kopieren fehlgeschlagen",
       "duplicateCleanupFailed": "Fehler beim Löschen doppelter Konten: {{error}}",
       "externalCheckInNonePending": "Es gibt keine externen Check-in-Stationen, die heute nicht geöffnet wurden.",
       "externalCheckInPartialFailed_one": "{{failedCount}} von {{totalCount}} externen Check-ins ist fehlgeschlagen.",
@@ -275,8 +238,7 @@
     "selectGroupTitle": "Schlüsselgruppe auswählen"
   },
   "veloera": {
-    "configMissing": "Bitte konfigurieren Sie zuerst die Veloera-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen",
-    "noChannelsToSync": "Keine Kanäle zum Synchronisieren"
+    "configMissing": "Bitte konfigurieren Sie zuerst die Veloera-Adresse, das Admin-Token und die Benutzer-ID in den Grundeinstellungen"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway benötigt ein Vercel-Zugriffstoken für das Team, dem das Gateway gehört."

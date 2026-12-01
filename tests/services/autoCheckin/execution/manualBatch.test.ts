@@ -3,22 +3,56 @@ import "~~/tests/services/autoCheckin/schedulerTestHarness"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { runAutoCheckinNow } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
-import { AUTO_CHECKIN_RUN_TYPE } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_RUN_TYPE,
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+} from "~/types/autoCheckin"
 import {
   mockedAccountStorage,
   mockedBrowserApi,
   mockedUserPreferences,
   noSelectedCheckIn,
+  OPTIONS_MANUAL_EXECUTION,
   resolveProviderForTest,
   runCheckinsForTest,
   runnableCheckIn,
   schedulerTestState,
 } from "~~/tests/services/autoCheckin/schedulerTestHarness"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("manualBatch", () => {
+  it("preserves the native unlock instructions when a cached disabled status skips before execution", async () => {
+    const checkIn = runnableCheckIn()
+    const methodId = AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn
+    checkIn.methodKnowledge.methods[methodId]!.status = {
+      outcome: "known",
+      availability: "disabled",
+      today: "not_checked",
+      availabilityMessage: "Invite 5 friends or redeem 5 yuan to unlock",
+      evidence: { source: "probe", observedAt: Date.now() },
+    }
+    const account = buildSiteAccount({
+      id: "locked",
+      site_type: SITE_TYPES.VELOERA,
+      checkIn,
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
+    expect(schedulerTestState.storedStatus.perAccount?.locked).toMatchObject({
+      status: "skipped",
+      reasonCode: "method_disabled",
+      rawMessage: "Invite 5 friends or redeem 5 yuan to unlock",
+    })
+    expect(
+      schedulerTestState.storedStatus.perAccount?.locked.messageKey,
+    ).toBeUndefined()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     mockedBrowserApi.hasAlarmsAPI.mockReturnValue(true)
@@ -159,7 +193,7 @@ describe("manualBatch", () => {
     vi.useRealTimers()
   })
 
-  it("allows targeted manual check-in when the global scheduled feature is disabled", async () => {
+  it("returns only the targeted results when scheduled check-in is disabled and history has failures", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2024, 0, 1, 9, 0, 0))
 
@@ -181,12 +215,19 @@ describe("manualBatch", () => {
           reasonCode: "account_disabled",
           timestamp: Date.now() - 60_000,
         },
+        earlier: {
+          accountId: "earlier",
+          accountName: "Earlier account",
+          status: CHECKIN_RESULT_STATUS.FAILED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR,
+          timestamp: Date.now() - 60_000,
+        },
       },
       summary: {
-        totalEligible: 1,
-        executed: 0,
+        totalEligible: 2,
+        executed: 1,
         successCount: 0,
-        failedCount: 0,
+        failedCount: 1,
         skippedCount: 1,
         needsRetry: false,
       },
@@ -208,11 +249,19 @@ describe("manualBatch", () => {
     }
     resolveProviderForTest.mockReturnValue(provider)
 
-    await runCheckinsForTest({
+    const outcome = await runCheckinsForTest({
       runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
       targetAccountIds: ["target"],
     })
 
+    expect(outcome.summary).toEqual({
+      totalEligible: 1,
+      executed: 1,
+      successCount: 1,
+      failedCount: 0,
+      skippedCount: 0,
+      needsRetry: false,
+    })
     expect(provider.checkIn).toHaveBeenCalledTimes(1)
     expect(schedulerTestState.storedStatus.perAccount.target).toMatchObject({
       status: "success",
@@ -221,12 +270,11 @@ describe("manualBatch", () => {
       schedulerTestState.storedStatus.perAccount.target.reasonCode,
     ).toBeUndefined()
     expect(schedulerTestState.storedStatus.summary).toMatchObject({
-      totalEligible: 1,
-      executed: 1,
+      totalEligible: 2,
+      executed: 2,
       successCount: 1,
-      failedCount: 0,
+      failedCount: 1,
       skippedCount: 0,
-      needsRetry: false,
     })
 
     vi.useRealTimers()
@@ -299,6 +347,20 @@ describe("manualBatch", () => {
     vi.useRealTimers()
   })
 
+  it("reports a failed manual command when account loading fails", async () => {
+    mockedAccountStorage.getAllAccounts.mockRejectedValueOnce(
+      new Error("storage exploded"),
+    )
+
+    const response = await runAutoCheckinNow({
+      protectionBypassExecution: OPTIONS_MANUAL_EXECUTION,
+    })
+
+    expect(response).toEqual({ success: false, error: expect.any(String) })
+    expect(JSON.stringify(response)).not.toContain("storage exploded")
+    expect(schedulerTestState.storedStatus.lastRunResult).toBe("failed")
+  })
+
   it("preserves targeted manual history when runCheckins fails before execution", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2024, 0, 1, 9, 15, 0))
@@ -345,7 +407,7 @@ describe("manualBatch", () => {
         runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
         targetAccountIds: ["legacy"],
       }),
-    ).resolves.toEqual({ persisted: true })
+    ).resolves.toEqual({ persisted: true, executionFailed: true })
 
     expect(schedulerTestState.storedStatus.lastRunResult).toBe("failed")
     expect(schedulerTestState.storedStatus.perAccount).toEqual({
@@ -407,7 +469,7 @@ describe("manualBatch", () => {
       runCheckinsForTest({
         runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
       }),
-    ).resolves.toEqual({ persisted: true })
+    ).resolves.toEqual({ persisted: true, executionFailed: true })
 
     expect(mockedAccountStorage.getAllAccounts).not.toHaveBeenCalled()
     expect(schedulerTestState.storedStatus.lastRunResult).toBe("failed")

@@ -21,15 +21,15 @@ vi.mock("~/features/ProductAnnouncements/ProductAnnouncementButton", () => ({
   ProductAnnouncementButton: vi.fn(
     ({
       surface,
-      onlyWhenRisk,
+      onlyWhenUnreadOrRisk,
     }: {
       surface: string
-      onlyWhenRisk?: boolean
+      onlyWhenUnreadOrRisk?: boolean
     }) => (
       <div
         data-testid="product-announcement-button"
         data-surface={surface}
-        data-only-when-risk={onlyWhenRisk ? "true" : "false"}
+        data-only-when-unread-or-risk={onlyWhenUnreadOrRisk ? "true" : "false"}
       />
     ),
   ),

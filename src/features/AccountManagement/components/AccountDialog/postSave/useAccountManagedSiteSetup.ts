@@ -72,7 +72,7 @@ export function useAccountManagedSiteSetup(managedSiteType: ManagedSiteType) {
       })
       .catch((error) => {
         toast.error(
-          t("messages.operationFailed", {
+          t("common:feedback.operationFailed", {
             error: getErrorMessage(error),
           }),
         )

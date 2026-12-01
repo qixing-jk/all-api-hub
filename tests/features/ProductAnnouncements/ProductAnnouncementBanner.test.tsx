@@ -58,7 +58,7 @@ function createState(
         dismissedNotices: overrides.dismissedNotices ?? [],
         primaryRiskNotice:
           overrides.primaryRiskNotice === undefined
-            ? activeNotices[0] ?? null
+            ? (activeNotices[0] ?? null)
             : overrides.primaryRiskNotice,
         unseenActiveCount: 0,
       },
@@ -275,7 +275,7 @@ describe("ProductAnnouncementBanner", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
   })

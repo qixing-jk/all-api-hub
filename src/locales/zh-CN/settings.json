@@ -110,6 +110,10 @@
           "label": "葡语",
           "name": "葡萄牙语（巴西）"
         },
+        "ru": {
+          "label": "RU",
+          "name": "俄语"
+        },
         "vi": {
           "label": "越南",
           "name": "越南语"
@@ -153,7 +157,6 @@
     "description": "配置用于连接 AxonHub 管理后台的集成设置。",
     "fields": {
       "baseUrlDesc": "设置 AxonHub 站点的基础 URL",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "用于 /admin/auth/signin 登录的 AxonHub 管理员邮箱",
       "emailLabel": "管理员邮箱",
@@ -186,7 +189,6 @@
       "adminTokenLabel": "管理员令牌",
       "adminTokenPlaceholder": "输入管理员令牌",
       "baseUrlDesc": "设置 Claude Code Hub 站点的基础 URL",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "隐藏管理员令牌",
       "showAdminToken": "显示管理员令牌"
@@ -206,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API Key",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "基础 URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "配置 Claude Code Router 管理接口连接信息",
     "keyDesc": "用于 /api/config 的可选 APIKEY（如未启用可留空）",
@@ -266,7 +267,6 @@
     "description": "配置用于连接 Done Hub 兼容服务的集成设置。",
     "fields": {
       "adminTokenLabel": "管理员的系统访问令牌",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "隐藏系统访问令牌",
       "showToken": "显示系统访问令牌",
@@ -409,6 +409,9 @@
     "checking": "检查中…",
     "conflict": "配置已在另一页面更新，当前输入已保留。请核对最新配置后重试，或重新加载已保存配置以替换当前输入。",
     "failed": "配置已保存，但连接检查失败：{{reason}}",
+    "fields": {
+      "baseUrl": "基础 URL"
+    },
     "invalidField": "请检查{{field}}后再保存",
     "reload": "重新加载已保存配置",
     "saveError": "配置保存失败。当前输入已保留，请重试。",
@@ -442,7 +445,6 @@
     "description": "配置用于连接 New API 兼容服务的集成设置。",
     "fields": {
       "adminTokenLabel": "管理员的系统访问令牌",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "隐藏登录密码",
       "hideToken": "隐藏系统访问令牌",
@@ -475,7 +477,6 @@
     "description": "配置用于连接 Octopus 自建站点的集成设置。系统将自动使用您的凭据登录并管理 JWT Token。",
     "fields": {
       "baseUrlDesc": "设置 Octopus 站点的基础 URL",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "隐藏密码",
       "passwordDesc": "Octopus 管理员密码，用于自动登录",
@@ -669,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "浏览器始终在前台",
     "shieldDevFocusTransitionRemainedUnfocused": "浏览器始终在后台",
     "shieldDevFocusTransitionUnknown": "无法判断",
-    "shieldDevTriggerCancel": "取消",
     "shieldDevTriggerCountdown": "将在 {{count}} 秒后触发",
     "shieldDevTriggerDelayLabel": "延迟（秒）",
     "shieldDevTriggerDescription": "延迟模拟一种现有自动行为，并通过网站验证辅助请求指定 URL。仅开发模式可见。",
@@ -1008,7 +1008,6 @@
     "description": "配置用于连接 Veloera 兼容服务的集成设置。",
     "fields": {
       "adminTokenLabel": "管理员的系统访问令牌",
-      "baseUrlLabel": "基础 URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "隐藏系统访问令牌",
       "showToken": "显示系统访问令牌",

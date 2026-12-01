@@ -100,7 +100,7 @@ describe("AccountActionButtons", () => {
     )
 
     const refreshMenuItem = screen.getByRole("menuitem", {
-      name: "account:actions.refresh",
+      name: "common:actions.refresh",
     })
     expect(refreshMenuItem).toBeDisabled()
     expect(refreshMenuItem).not.toHaveAttribute("aria-busy")
@@ -129,7 +129,7 @@ describe("AccountActionButtons", () => {
       screen.getByRole("button", { name: "account:actions.copyKey" }),
     )
     await user.click(
-      screen.getByRole("button", { name: "account:actions.edit" }),
+      screen.getByRole("button", { name: "common:actions.edit" }),
     )
 
     await waitFor(() => {
@@ -389,7 +389,7 @@ describe("AccountActionButtons", () => {
       screen.getByRole("button", { name: "account:actions.copyKey" }),
     ).toBeDisabled()
     expect(
-      screen.getByRole("button", { name: "account:actions.edit" }),
+      screen.getByRole("button", { name: "common:actions.edit" }),
     ).toBeDisabled()
 
     await user.click(
@@ -401,7 +401,7 @@ describe("AccountActionButtons", () => {
       name: "account:actions.enableAccount",
     })
     const deleteButton = within(menu).getByRole("menuitem", {
-      name: "account:actions.delete",
+      name: "common:actions.delete",
     })
 
     expect(enableButton).toHaveClass("text-secondary-foreground")
@@ -433,7 +433,7 @@ describe("AccountActionButtons", () => {
     const reopenedMenu = await screen.findByRole("menu")
     const reopenedDeleteButton = await within(reopenedMenu).findByRole(
       "menuitem",
-      { name: "account:actions.delete" },
+      { name: "common:actions.delete" },
     )
 
     await user.click(reopenedDeleteButton)
@@ -473,7 +473,7 @@ describe("AccountActionButtons", () => {
       name: "account:actions.disableAccount",
     })
     const deleteButton = await within(menu).findByRole("menuitem", {
-      name: "account:actions.delete",
+      name: "common:actions.delete",
     })
 
     expect(disableButton).toBeInTheDocument()
@@ -560,10 +560,11 @@ describe("AccountActionButtons", () => {
       "account:actions.noKeyFound",
     )
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
-      PRODUCT_ANALYTICS_RESULTS.Skipped,
+      PRODUCT_ANALYTICS_RESULTS.ActionRequired,
       {
         insights: {
           itemCount: 0,
+          fallbackUsed: true,
         },
       },
     )
@@ -609,7 +610,7 @@ describe("AccountActionButtons", () => {
       // The row action is one operation regardless of how it resolves, so the
       // dialog fallback is reported as an insight instead of a second id.
       expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
-        PRODUCT_ANALYTICS_RESULTS.Success,
+        PRODUCT_ANALYTICS_RESULTS.ActionRequired,
         { insights: { fallbackUsed: true } },
       )
     },

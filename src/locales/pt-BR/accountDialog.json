@@ -33,6 +33,13 @@
       "openProfile": "Abrir perfil do LaoZhang",
       "openProfileFailed": "Não foi possível abrir a página. Abra manualmente Perfil do LaoZhang → System token, conclua a verificação de segurança, copie o token e volte aqui para inseri-lo."
     },
+    "midcode": {
+      "generateStep": "Abra a página de chaves de API, selecione “Nova chave”, dê um nome e escolha pelo menos um grupo de modelos. A ordem de seleção define a prioridade dentro de cada provedor. Copie a chave completa imediatamente ou use uma chave existente.",
+      "openPage": "Abrir página de chaves de API",
+      "openPageFailed": "Não foi possível abrir a página de chaves de API. Abra-a no console do site.",
+      "pasteStep": "Cole a chave completa. Para salvar, você também precisa do seu ID de usuário. Entre no console do site e use a detecção automática para preencher o ID ou informe-o manualmente se já o souber. Entrar novamente atualiza a sessão do console sem afetar a chave salva.",
+      "title": "Método de credencial"
+    },
     "nanogpt": {
       "description": "Sua conta NanoGPT foi identificada. Os dados foram mantidos; adicione uma chave de inferência ou token de gerenciamento.",
       "openPage": "Abrir chaves de API do NanoGPT",
@@ -57,6 +64,13 @@
       "generateStep": "Use um System token existente ou abra Perfil → System token no site, conclua a verificação e volte aqui para colá-lo.",
       "openProfile": "Abrir perfil da conta",
       "openProfileFailed": "Não foi possível abrir a página. Abra Perfil → System token no site, conclua a verificação e volte aqui para colá-lo."
+    },
+    "teamorouter": {
+      "generateStep": "Entre no TeamoRouter, abra Dashboard → API Keys, escolha Create key e dê um nome.",
+      "openPage": "Abrir API Keys",
+      "openPageFailed": "Não foi possível abrir a página API Keys. Abra o painel do TeamoRouter manualmente.",
+      "pasteStep": "Copie a chave exibida uma única vez na janela de criação (ela começa com sk-teamo-) e cole aqui.",
+      "title": "Método de credencial"
     },
     "title": "Insira um Access Token manualmente",
     "vercel": {
@@ -185,148 +199,269 @@
     "verificationGuide": "Para verificar o Cookie deste campo, clique em Verificar."
   },
   "form": {
-    "accessToken": "Token de acesso",
-    "aimlApiKey": "Chave de API comum (opcional)",
-    "aimlApiKeyHelp": "O AI/ML API só mostra saldo, cobrança e uso para uma chave de API comum, enquanto o gerenciamento de chaves exige a chave de gerenciamento acima. Adicione uma chave comum para ler o saldo; sem ela a conta ainda gerencia chaves, mas o saldo aparece como indisponível.",
-    "aimlApiKeyPlaceholder": "Cole uma chave de API comum",
-    "aimlApiManagementKey": "Chave de gerenciamento do AI/ML API",
-    "aimlApiManagementKeyGuidance": "Abra \"API keys\" no AI/ML API, mude para a aba \"Management keys\", crie uma chave de gerenciamento e copie-a imediatamente - ela é exibida apenas uma vez. Chaves de inferência não gerenciam chaves e não servem aqui.",
-    "aimlApiManagementKeyGuidanceTitle": "Use uma chave de gerenciamento do AI/ML API",
-    "autoCheckInEnabled": "Habilitar check-in automático diário",
-    "autoCheckInEnabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
-    "autoCheckInPausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
-    "autoCheckInPendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado.",
-    "autoCreateAccessToken": "Criar uma chave de gerenciamento para mim",
-    "autoCreateAccessTokenFailed": "Não foi possível criar a chave automaticamente. Crie uma na página API Keys e cole aqui.",
-    "autoCreateAccessTokenUnconfirmed": "A chave pode ter sido criada, mas não foi possível lê-la. Verifique a página API Keys antes de criar outra.",
-    "automaticCheckInSelection": "Seleção automática",
-    "automaticCheckInSelectionWithDetail": "Seleção automática: {{detail}}",
-    "checkInMethod": "Método de check-in",
-    "checkInMethodNeedsChoice": "Vários métodos detectados; escolha um",
-    "checkInMethodNeedsConfirmation": "{{method}} (não confirmado)",
-    "checkInMethodNotSelected": "Nenhum método selecionado",
-    "checkInMethodPendingConfirmation": "Aguardando confirmação de um método disponível",
-    "checkInMethodUnavailable": "Nenhum método disponível",
-    "checkInRoutePath": "Caminho da API de check-in (opcional)",
-    "checkInRoutePathDesc": "Defina quando o site alterou o endpoint de check-in integrado. Deixe vazio para usar o caminho padrão; «Detectar método» tenta lê-lo automaticamente primeiro.",
-    "checkInRoutePathForMethod": "Caminho da API de {{method}} (opcional)",
-    "checkInRoutePathInvalid": "Informe um caminho do mesmo site começando com /, sem host, consulta ou fragmento.",
-    "checkInSelectionAutomatic": "Com o check-in automático ativado, uma nova detecção é feita se o método deixar de ser compatível.",
-    "checkInSelectionAutomaticNeedsChoice": "Há vários métodos disponíveis. Escolha um manualmente.",
-    "checkInSelectionAutomaticPending": "Nenhum método disponível foi confirmado. Com o check-in automático ativado, a detecção será repetida quando necessário, e o check-in aguardará a confirmação de um método.",
-    "checkInSelectionAutomaticUnavailable": "Nenhum método disponível encontrado. Com o check-in automático ativado, a detecção será repetida quando necessário; você também pode detectar manualmente.",
-    "checkInSelectionManual": "O método fica fixo e não muda automaticamente.",
-    "checkInSelectionScope": "Escopo: {{description}}",
-    "checkInSelectionStale": "Selecione “{{action}}” para verificar se o método ainda está disponível.",
-    "checkInSelectionUnconfirmed": "O suporte do site a este método ainda não foi confirmado. Selecione “{{action}}” para verificar.",
-    "checkInStatus": "Nenhum método de check-in integrado confirmado",
-    "checkInStatusDesc": "Ao atualizar a conta, o status do check-in de hoje é apenas consultado e exibido. O check-in não é realizado.",
-    "checkInStatusDisabled": "O site ainda não habilitou o check-in, portanto o check-in automático está pausado.",
-    "checkInStatusPending": "Há um método de check-in candidato. Detecte novamente para confirmar se esta implantação oferece suporte.",
-    "checkInStatusUnavailable": "O status do check-in de hoje está temporariamente indisponível. O método selecionado e a configuração automática foram mantidos; tente novamente ou faça login outra vez se necessário.",
-    "checkInStatusUnknown": "Não foi possível confirmar o método de check-in ainda. Detecte novamente ou informe abaixo o caminho da API de check-in caso o site tenha alterado esse endpoint.",
-    "checkInStatusUnsupported": "Você ainda pode usar um URL externo de check-in abaixo.",
-    "continueWhenVerificationRequired": "Se a verificação bloquear o check-in",
-    "continueWhenVerificationRequiredDesc": "Abrir a página apenas tenta clicar no botão de check-in. Geralmente você ainda precisa resolver um CAPTCHA; o sucesso não é garantido. Ative lembretes em “Assistência para verificação de site → Quando a verificação precisa de você” e use-os para abrir a janela de verificação. Encerrar a tentativa não abre a página.",
-    "continueWhenVerificationRequiredInheritOff": "Global (encerrar tentativa)",
-    "continueWhenVerificationRequiredInheritOn": "Global (tentar na página)",
-    "continueWhenVerificationRequiredOff": "Encerrar esta tentativa",
-    "continueWhenVerificationRequiredOn": "Tentar check-in na página",
-    "continueWhenVerificationRequiredOpenSettings": "Alterar padrão global",
-    "cookieAuthSessionCookie": "Cookie de sessão",
-    "cookieAuthSessionCookieDesc": "Importe o cookie de sessão desta conta de uma guia do navegador em que você esteja conectado. Para várias contas, importe cada cookie separadamente.",
-    "cookieAuthSessionCookieHelp": "Sobre o Cookie de sessão",
-    "cookieAuthSessionCookieHelpDesc": "O Cookie de sessão é gerado ao entrar no site. Cole-o aqui ou importe-o do navegador. Cada conta no mesmo site precisa de seu próprio Cookie.",
-    "cookieAuthSessionCookiePlaceholder": "Colar valor do cabeçalho do cookie",
-    "cookiePermissionEnableCookieAuth": "Conceder permissões para autenticação por cookie com várias contas",
-    "cookiePermissionEnableShort": "Autorizar",
-    "cookiePermissionHelpAction": "Abrir configurações de permissões",
-    "cookiePermissionNeeded": "É necessário permitir a leitura de Cookies",
-    "cookiePermissionRecommendationDesc": "Permite ler os cookies da página em que você está conectado e anexar o cookie correto de cada conta às solicitações de atualização, check-in e operações relacionadas. Isso mantém estável o uso de várias contas no mesmo site.",
-    "customCheckInDesc": "URL do site externo de check-in/benefícios onde você pode consultar o saldo da conta ou resgatar códigos",
-    "customCheckInUrl": "URL do site externo de check-in (opcional)",
-    "customRedeemUrl": "URL personalizada da página de recarga/resgate (opcional)",
-    "customRedeemUrlDesc": "URL da página de recarga ou resgate",
-    "detectCheckInMethod": "Detectar método",
-    "exchangeRate": "Proporção do valor de recarga (CNY/USD)",
-    "exchangeRateDesc": "Indica quantos RMB são necessários para recarregar 1 USD. O sistema tentará obter essa taxa automaticamente; preencha-a manualmente se isso não for possível.",
-    "exchangeRatePlaceholder": "Insira a taxa de câmbio",
-    "excludeFromTodayIncome": "Excluir da renda de hoje",
-    "excludeFromTodayIncomeDesc": "Ignora esta conta nos totais da Renda de hoje sem desativar a atualização, o check-in ou a exibição da conta",
-    "excludeFromTotalBalance": "Excluir do saldo total",
-    "excludeFromTotalBalanceDesc": "Ignora esta conta no agregado do Saldo Total sem desativar a atualização ou o check-in",
-    "hideAccessToken": "Ocultar token de acesso",
-    "hideRefreshToken": "Ocultar token de atualização",
-    "importCookieAuthSessionCookie": "Importar do login atual",
-    "importCookieAuthSessionCookieHint": "Ler o Cookie da conta conectada a este site no navegador.",
-    "manualBalanceUsd": "Saldo Manual (USD)",
-    "manualBalanceUsdDesc": "Use esta opção quando o site não puder consultar o saldo ou a cota automaticamente",
-    "manualBalanceUsdError": "Insira um valor válido (>= 0)",
-    "manualBalanceUsdPlaceholder": "Deixe em branco para busca automática",
-    "manualVerificationRequiredDesc": "Este site exige um CAPTCHA antes do check-in. Conclua a verificação na página de check-in e confirme que o check-in de hoje foi concluído.",
-    "manualVerificationRequiredSwitchOffDesc": "O check-in automático fica desativado por padrão nesta conta. Ative-o para escolher se a página deve abrir automaticamente quando a verificação precisar da sua ajuda.",
-    "manualVerificationRequiredTitle": "O check-in precisa da sua verificação",
-    "nanoGptApiKey": "Chave de API NanoGPT",
-    "nanoGptApiKeyGuidance": "Use uma chave de inferência existente ou crie uma na página API. Para monitorar cotas ou gerenciar chaves, crie um token com as permissões necessárias em Configurações → Segurança.",
-    "nanoGptApiKeyGuidanceTitle": "Completar credenciais do NanoGPT",
-    "notes": "Notas",
-    "notesPlaceholder": "Opcional, insira notas",
-    "novitaApiKey": "Credencial da conta Novita",
-    "novitaApiKeyGuidance": "Use a sessão autenticada do Novita para saldo, criação, renomeação, exclusão de chaves e políticas de modelos/IP. Após expirar, entre na mesma conta e detecte novamente. Use uma API Key sk_ separada para saldo, inventário e políticas de modelos/IP sem manter o site conectado. Não permite criar, renomear ou excluir chaves. A validade é escolhida na criação.",
-    "novitaApiKeyGuidanceTitle": "Método de credencial",
-    "openRedeemWithCheckIn": "Abrir também a página de resgate ao usar o check-in externo",
-    "openrouterManagementKey": "Chave de gerenciamento OpenRouter",
-    "openrouterManagementKeyGuidance": "Crie uma nova chave de gerenciamento na página Chaves de gerenciamento do OpenRouter, copie-a imediatamente e cole-a aqui. As Chaves de Gerenciamento existentes não podem ser reveladas novamente.",
-    "openrouterManagementKeyGuidanceTitle": "Use uma chave de gerenciamento OpenRouter",
-    "redetectCheckInMethods": "Detectar o método de check-in",
-    "redetectingCheckInMethods": "Detectando método de check-in...",
-    "requestyManageKey": "Chave de gerenciamento do Requesty",
-    "requestyManageKeyGuidance": "Crie uma nova chave de gerenciamento com permissões de administrador ativadas na página API Keys do Requesty, copie-a imediatamente e cole aqui. Chaves existentes não podem ser reveladas novamente.",
-    "requestyManageKeyGuidanceTitle": "Usar uma chave de gerenciamento do Requesty",
-    "requestyManageKeyValidationFailed": "A chave de gerenciamento foi mantida no formulário, mas não pôde ser verificada. Confira suas Admin Permissions e tente novamente. A tentativa usará esta chave sem criar outra.",
-    "requestyReusedManageKey": "Este site já tem uma conta com chave de gerenciamento salva, então ela foi reutilizada e nenhuma nova foi criada. Para adicionar outra organização Requesty, entre no console dela, crie uma chave com Admin Permissions e cole abaixo.",
-    "requestySignInRequired": "Entre no Requesty neste navegador e tente criar a chave de gerenciamento novamente. Você também pode criar uma chave com Admin Permissions na página API Keys e colá-la aqui.",
-    "restoreAutomaticCheckInSelection": "Restaurar seleção automática",
-    "showAccessToken": "Mostrar token de acesso",
-    "showRefreshToken": "Mostrar token de atualização",
-    "siteName": "Nome do site",
-    "siteType": "Tipo de site",
-    "sub2apiImportRefreshToken": "Importar da conta com login atual",
-    "sub2apiRefreshToken": "Token de atualização",
-    "sub2apiRefreshTokenMode": "Sessão hospedada pela extensão (várias contas)",
-    "sub2apiRefreshTokenModeDesc": "Opcional. Armazene o refresh_token da sessão atual do painel na extensão para que cada conta Sub2API possa atualizar e renovar a autenticação independentemente em segundo plano (suporta várias contas em um site).",
-    "sub2apiRefreshTokenPlaceholder": "Cole o valor de refresh_token",
-    "sub2apiRefreshTokenWarningDesc": "Tokens de atualização são credenciais de longa duração usadas em sessões hospedadas pela extensão. Eles são salvos com a conta, inclusive em backups e exportações. Para evitar conflitos de rotação, importe o token de uma janela anônima ou privativa e feche-a; não use a mesma sessão do painel em paralelo.",
-    "sub2apiRefreshTokenWarningTitle": "Nota",
-    "sub2apiTokenExpiresAt": "O token de acesso expira em",
-    "tags": "Tags",
-    "tagsCreate": "Criar \"{{name}}\"",
-    "tagsDelete": "Excluir",
-    "tagsDeleteCancel": "Cancelar",
-    "tagsDeleteConfirm": "Excluir",
-    "tagsDeleteDescription": "Exclua \"{{name}}\" de todos os lugares. Isso removerá a tag de todas as contas.",
-    "tagsDeleteTitle": "Excluir etiqueta",
-    "tagsDescription": "Use tags para categorizar contas para filtragem rápida",
-    "tagsNoResults": "Nenhuma tag encontrada",
-    "tagsPlaceholder": "Adicionar ou selecionar tags",
-    "tagsRemove": "Remover {{name}}",
-    "tagsRename": "Renomear",
-    "tagsRenameCancel": "Cancelar",
-    "tagsRenameSave": "Salvar",
-    "tagsSearchPlaceholder": "Pesquisar tags...",
-    "tagsSelectedCount_one": "{{count}} tag selecionada",
-    "tagsSelectedCount_many": "{{count}} tags selecionadas",
-    "tagsSelectedCount_other": "{{count}} tags selecionadas",
-    "userId": "ID do usuário",
-    "username": "Nome de usuário",
-    "validRateError": "Insira uma taxa de câmbio válida, maior que 0",
-    "vercelAccessToken": "Token de acesso da Vercel",
-    "vercelAccessTokenGuidance": "Abra a página de tokens da sua conta Vercel, crie um token para a equipe proprietária do AI Gateway e cole aqui. A Vercel pode pedir antes um código enviado por e-mail, e o token é exibido apenas uma vez.",
-    "vercelAccessTokenGuidanceTitle": "Usar um token de acesso da Vercel",
-    "vercelTeam": "Equipe Vercel",
-    "vercelTeamHelp": "Escolha a equipe que possui o saldo e as chaves do AI Gateway. Cada equipe é salva como uma conta separada.",
-    "vercelTeamLoadFailed": "Não foi possível carregar as equipes. Confira o token de acesso e tente novamente.",
-    "vercelTeamPlaceholder": "Selecione uma equipe"
+    "checkIn": {
+      "automatic": {
+        "enabled": "Habilitar check-in automático diário",
+        "enabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
+        "pausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
+        "pendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado."
+      },
+      "discovery": {
+        "cancel": "Cancelar busca",
+        "cancelled": "Busca cancelada. O caminho foi mantido.",
+        "candidates": "Possíveis páginas de check-in",
+        "empty": "Nenhuma página de check-in encontrada. Você pode procurá-la no site e informar o caminho manualmente.",
+        "failed": "Não foi possível verificar a página. Confira o login ou a verificação no site e tente novamente. O caminho foi mantido.",
+        "label": "Buscar página de check-in",
+        "partial": "A busca ficou incompleta. Confira as opções manualmente.",
+        "review": "Confira uma página e use seu caminho. Salve a conta para manter a alteração.",
+        "running": "Lendo links e scripts. Nenhum check-in será enviado."
+      },
+      "external": {
+        "description": "URL do site externo de check-in/benefícios onde você pode consultar o saldo da conta ou resgatar códigos",
+        "openRedeem": "Abrir também a página de resgate ao usar o check-in externo",
+        "redeemUrl": "URL personalizada da página de recarga/resgate (opcional)",
+        "redeemUrlDescription": "URL da página de recarga ou resgate",
+        "url": "URL do site externo de check-in (opcional)"
+      },
+      "manualVerification": {
+        "desc": "Este site exige um CAPTCHA antes do check-in. Conclua a verificação na página de check-in e confirme que o check-in de hoje foi concluído.",
+        "switchOffDesc": "O check-in automático fica desativado por padrão nesta conta. Ative-o para escolher se a página deve abrir automaticamente quando a verificação precisar da sua ajuda.",
+        "title": "O check-in precisa da sua verificação"
+      },
+      "method": {
+        "detect": "Detectar método",
+        "label": "Método de check-in",
+        "needsChoice": "Vários métodos detectados; escolha um",
+        "needsConfirmation": "{{method}} (não confirmado)",
+        "notSelected": "Nenhum método selecionado",
+        "pendingConfirmation": "Aguardando confirmação de um método disponível",
+        "redetect": "Detectar o método de check-in",
+        "redetecting": "Detectando método de check-in...",
+        "unavailable": "Nenhum método disponível"
+      },
+      "page": {
+        "actionable": "Botão de check-in encontrado",
+        "area": "Área de check-in encontrada; sem botão disponível",
+        "areaEvidence": "Área de check-in",
+        "navigationEvidence": "Link de navegação",
+        "open": "Abrir para conferir",
+        "openFailed": "Não foi possível abrir a página.",
+        "path": "Caminho da página de check-in (opcional)",
+        "pathDeploymentDefault": "Deixe em branco para usar {{path}}, a página de check-in definida pela extensão para este site.",
+        "pathDesc": "Caminho de página do mesmo site, independente das rotas API. Deixe em branco para selecionar a página automaticamente. Se o alvo faltar, a execução busca alternativas. O login automático é opcional.",
+        "pathHelp": "Sobre os caminhos de páginas de check-in",
+        "pathInvalid": "Insira um caminho do mesmo site começando com /, sem domínio ou espaços. Parâmetros de consulta e rotas # são permitidos.",
+        "pathPlaceholder": "Vazio para seleção automática",
+        "scriptEvidence": "Rota de script",
+        "unverified": "Apenas uma pista de página; requer confirmação",
+        "use": "Usar este caminho"
+      },
+      "route": {
+        "desc": "Defina quando o site alterou o endpoint de check-in integrado. Deixe vazio para usar o caminho padrão; «Detectar método» tenta lê-lo automaticamente primeiro.",
+        "forMethod": "Caminho da API de {{method}} (opcional)",
+        "invalid": "Informe um caminho do mesmo site começando com /, sem host, consulta ou fragmento.",
+        "label": "Caminho da API de check-in (opcional)"
+      },
+      "selection": {
+        "automatic": "Com o check-in automático ativado, uma nova detecção é feita se o método deixar de ser compatível.",
+        "automaticLabel": "Seleção automática",
+        "automaticLabelWithDetail": "Seleção automática: {{detail}}",
+        "automaticNeedsChoice": "Há vários métodos disponíveis. Escolha um manualmente.",
+        "automaticPending": "Nenhum método disponível foi confirmado. Com o check-in automático ativado, a detecção será repetida quando necessário, e o check-in aguardará a confirmação de um método.",
+        "automaticUnavailable": "Nenhum método disponível encontrado. Com o check-in automático ativado, a detecção será repetida quando necessário; você também pode detectar manualmente.",
+        "manual": "O método fica fixo e não muda automaticamente.",
+        "restoreAutomatic": "Restaurar seleção automática",
+        "scope": "Escopo: {{description}}",
+        "stale": "Selecione “{{action}}” para verificar se o método ainda está disponível.",
+        "unconfirmed": "O suporte do site a este método ainda não foi confirmado. Selecione “{{action}}” para verificar."
+      },
+      "status": {
+        "desc": "Ao atualizar a conta, o status do check-in de hoje é apenas consultado e exibido. O check-in não é realizado.",
+        "disabled": "O site ainda não habilitou o check-in, portanto o check-in automático está pausado.",
+        "label": "Nenhum método de check-in integrado confirmado",
+        "pending": "Há um método de check-in candidato. Detecte novamente para confirmar se esta implantação oferece suporte.",
+        "unavailable": "O status do check-in de hoje está temporariamente indisponível. O método selecionado e a configuração automática foram mantidos; tente novamente ou faça login outra vez se necessário.",
+        "unknown": "Não foi possível confirmar o método de check-in ainda. Detecte novamente ou informe abaixo o caminho da API de check-in caso o site tenha alterado esse endpoint.",
+        "unsupported": "Você ainda pode usar um URL externo de check-in abaixo."
+      },
+      "verificationContinuation": {
+        "desc": "Abrir a página apenas tenta clicar no botão de check-in. Geralmente você ainda precisa resolver um CAPTCHA; o sucesso não é garantido. Ative lembretes em “Assistência para verificação de site → Quando a verificação precisa de você” e use-os para abrir a janela de verificação. Encerrar a tentativa não abre a página.",
+        "inheritOff": "Global (encerrar tentativa)",
+        "inheritOn": "Global (tentar na página)",
+        "label": "Se a verificação bloquear o check-in",
+        "off": "Encerrar esta tentativa",
+        "on": "Tentar check-in na página",
+        "openSettings": "Alterar padrão global"
+      }
+    },
+    "cookie": {
+      "import": {
+        "hint": "Ler o Cookie da conta conectada a este site no navegador.",
+        "label": "Importar do login atual"
+      },
+      "permissions": {
+        "enableCookieAuth": "Conceder permissões para autenticação por cookie com várias contas",
+        "enableShort": "Autorizar",
+        "helpAction": "Abrir configurações de permissões",
+        "needed": "É necessário permitir a leitura de Cookies",
+        "recommendationDesc": "Permite ler os cookies da página em que você está conectado e anexar o cookie correto de cada conta às solicitações de atualização, check-in e operações relacionadas. Isso mantém estável o uso de várias contas no mesmo site."
+      },
+      "session": {
+        "desc": "Importe o cookie de sessão desta conta de uma guia do navegador em que você esteja conectado. Para várias contas, importe cada cookie separadamente.",
+        "help": "Sobre o Cookie de sessão",
+        "helpDesc": "O Cookie de sessão é gerado ao entrar no site. Cole-o aqui ou importe-o do navegador. Cada conta no mesmo site precisa de seu próprio Cookie.",
+        "label": "Cookie de sessão",
+        "placeholder": "Colar valor do cabeçalho do cookie"
+      }
+    },
+    "credentials": {
+      "accessToken": {
+        "hide": "Ocultar token de acesso",
+        "label": "Token de acesso",
+        "show": "Mostrar token de acesso"
+      },
+      "aimlApi": {
+        "managementKey": {
+          "guidance": "Abra \"API keys\" no AI/ML API, mude para a aba \"Management keys\", crie uma chave de gerenciamento e copie-a imediatamente - ela é exibida apenas uma vez. Chaves de inferência não gerenciam chaves e não servem aqui.",
+          "guidanceTitle": "Use uma chave de gerenciamento do AI/ML API",
+          "label": "Chave de gerenciamento do AI/ML API"
+        },
+        "runtimeKey": {
+          "help": "O AI/ML API só mostra saldo, cobrança e uso para uma chave de API comum, enquanto o gerenciamento de chaves exige a chave de gerenciamento acima. Adicione uma chave comum para ler o saldo; sem ela a conta ainda gerencia chaves, mas o saldo aparece como indisponível.",
+          "label": "Chave de API comum (opcional)",
+          "placeholder": "Cole uma chave de API comum"
+        }
+      },
+      "creation": {
+        "failed": "Não foi possível criar a chave automaticamente. Crie uma na página API Keys e cole aqui.",
+        "label": "Criar uma chave de gerenciamento para mim",
+        "unconfirmed": "A chave pode ter sido criada, mas não foi possível lê-la. Verifique a página API Keys antes de criar outra."
+      },
+      "midcode": {
+        "guidance": "Uma chave de API lê saldo, estatísticas de uso, chaves e dados de convite, e pode criar chaves, reordenar seus grupos e excluí-las; permanece válida por longo prazo. A credencial de sessão do console do site é salva junto para leituras de conta vinculadas à sessão; ela expira com a sessão, então entre novamente e detecte de novo para renová-la enquanto a chave salva continua funcionando.",
+        "guidanceTitle": "Método de credencial",
+        "label": "Credencial da conta MidCode"
+      },
+      "nanoGpt": {
+        "guidance": "Use uma chave de inferência existente ou crie uma na página API. Para monitorar cotas ou gerenciar chaves, crie um token com as permissões necessárias em Configurações → Segurança.",
+        "guidanceTitle": "Completar credenciais do NanoGPT",
+        "label": "Chave de API NanoGPT"
+      },
+      "novita": {
+        "guidance": "Use a sessão autenticada do Novita para saldo, criação, renomeação, exclusão de chaves e políticas de modelos/IP. Após expirar, entre na mesma conta e detecte novamente. Use uma API Key sk_ separada para saldo, inventário e políticas de modelos/IP sem manter o site conectado. Não permite criar, renomear ou excluir chaves. A validade é escolhida na criação.",
+        "guidanceTitle": "Método de credencial",
+        "label": "Credencial da conta Novita"
+      },
+      "openrouter": {
+        "guidance": "Crie uma nova chave de gerenciamento na página Chaves de gerenciamento do OpenRouter, copie-a imediatamente e cole-a aqui. As Chaves de Gerenciamento existentes não podem ser reveladas novamente.",
+        "guidanceTitle": "Use uma chave de gerenciamento OpenRouter",
+        "label": "Chave de gerenciamento OpenRouter"
+      },
+      "requesty": {
+        "managementKey": {
+          "guidance": "Crie uma nova chave de gerenciamento com permissões de administrador ativadas na página API Keys do Requesty, copie-a imediatamente e cole aqui. Chaves existentes não podem ser reveladas novamente.",
+          "guidanceTitle": "Usar uma chave de gerenciamento do Requesty",
+          "label": "Chave de gerenciamento do Requesty",
+          "validationFailed": "A chave de gerenciamento foi mantida no formulário, mas não pôde ser verificada. Confira suas Admin Permissions e tente novamente. A tentativa usará esta chave sem criar outra."
+        },
+        "reusedManageKey": "Este site já tem uma conta com chave de gerenciamento salva, então ela foi reutilizada e nenhuma nova foi criada. Para adicionar outra organização Requesty, entre no console dela, crie uma chave com Admin Permissions e cole abaixo.",
+        "signInRequired": "Entre no Requesty neste navegador e tente criar a chave de gerenciamento novamente. Você também pode criar uma chave com Admin Permissions na página API Keys e colá-la aqui."
+      },
+      "teamoRouter": {
+        "guidance": "Crie uma chave na página API Keys do TeamoRouter e cole o segredo exibido uma única vez. Você pode usar uma API Key ou um token do console, ou salvar ambos separadamente. As sessões do console expiram.",
+        "guidanceTitle": "Use uma chave de API do TeamoRouter",
+        "label": "Chave de API do TeamoRouter"
+      },
+      "vercel": {
+        "accessToken": {
+          "guidance": "Abra a página de tokens da sua conta Vercel, crie um token para a equipe proprietária do AI Gateway e cole aqui. A Vercel pode pedir antes um código enviado por e-mail, e o token é exibido apenas uma vez.",
+          "guidanceTitle": "Usar um token de acesso da Vercel",
+          "label": "Token de acesso da Vercel"
+        },
+        "team": {
+          "help": "Escolha a equipe que possui o saldo e as chaves do AI Gateway. Cada equipe é salva como uma conta separada.",
+          "label": "Equipe Vercel",
+          "loadFailed": "Não foi possível carregar as equipes. Confira o token de acesso e tente novamente.",
+          "placeholder": "Selecione uma equipe"
+        }
+      }
+    },
+    "financial": {
+      "exchangeRate": {
+        "desc": "Indica quantos RMB são necessários para recarregar 1 USD. O sistema tentará obter essa taxa automaticamente; preencha-a manualmente se isso não for possível.",
+        "invalid": "Insira uma taxa de câmbio válida, maior que 0",
+        "label": "Proporção do valor de recarga (CNY/USD)",
+        "placeholder": "Insira a taxa de câmbio"
+      },
+      "excludeFromTodayIncome": {
+        "desc": "Ignora esta conta nos totais da Renda de hoje sem desativar a atualização, o check-in ou a exibição da conta",
+        "label": "Excluir da renda de hoje"
+      },
+      "excludeFromTotalBalance": {
+        "desc": "Ignora esta conta no agregado do Saldo Total sem desativar a atualização ou o check-in",
+        "label": "Excluir do saldo total"
+      },
+      "manualBalance": {
+        "desc": "Use esta opção quando o site não puder consultar o saldo ou a cota automaticamente",
+        "error": "Insira um valor válido (>= 0)",
+        "label": "Saldo Manual (USD)",
+        "placeholder": "Deixe em branco para busca automática"
+      }
+    },
+    "identity": {
+      "siteName": "Nome do site",
+      "siteType": "Tipo de site",
+      "userId": "ID do usuário",
+      "username": "Nome de usuário"
+    },
+    "notes": {
+      "label": "Notas",
+      "placeholder": "Opcional, insira notas"
+    },
+    "session": {
+      "sub2api": {
+        "browserSession": "Sessão do navegador",
+        "browserSessionDescription": "Usa seu login atual no site. Não precisa de senha.",
+        "hideRefreshToken": "Ocultar token de atualização",
+        "importBoundHelp": "Este site mantém o token de renovação no navegador. Use “{{action}}” acima.",
+        "importBoundUnavailable": "Este site mantém o token de renovação no navegador.",
+        "importing": "Importando…",
+        "importRefreshToken": "Importar do site",
+        "importSessionHelp": "A importação compartilha sua sessão do navegador. Usá-la em vários lugares pode interromper a renovação.",
+        "independentSession": "Sessão independente",
+        "independentSessionDescription": "Renova em segundo plano sem depender do site. Aceita várias contas.",
+        "loggingIn": "Entrando…",
+        "loginForSession": "Obter sessão",
+        "loginFullPageHelp": "O login continua em uma página inteira.",
+        "loginNeedsSetup": "Configure o login da conta para que a extensão possa entrar separadamente do site.",
+        "loginNeedsUserId": "Informe o ID de usuário para obter uma sessão independente.",
+        "loginNeedsUserIdAndSetup": "Informe o ID de usuário e configure o login da conta para entrar separadamente.",
+        "loginSessionHelp": "Use o login da conta para criar uma sessão renovável.",
+        "loginSetupAction": "Configurar login",
+        "loginSidePanelHelp": "O login continua no painel lateral.",
+        "manualEdit": "Ver ou editar o Refresh Token",
+        "manualImport": "Importar ou colar o Refresh Token manualmente",
+        "noSession": "Sessão pendente",
+        "reacquire": "Entrar novamente",
+        "refreshToken": "Token de atualização",
+        "refreshTokenPlaceholder": "Cole o valor de refresh_token",
+        "sessionConfigured": "Sessão renovável configurada",
+        "sessionMode": "Modo de sessão",
+        "sessionStorage": "A credencial de renovação é salva com a conta e incluída nos backups e nas exportações.",
+        "showRefreshToken": "Mostrar token de atualização",
+        "tokenExpiresAt": "O token de acesso expira em",
+        "validationAcquire": "Selecione “Obter sessão” ou abra as opções manuais abaixo.",
+        "validationManual": "Abra as opções manuais abaixo para inserir um Refresh Token.",
+        "validationPaste": "Insira um Refresh Token ou use o login acima.",
+        "validationSetup": "Configure o login e obtenha uma sessão ou abra as opções manuais abaixo.",
+        "validationUserId": "Informe primeiro o ID de usuário e depois faça login para obter uma sessão."
+      }
+    },
+    "tags": {
+      "description": "Use tags para categorizar contas para filtragem rápida",
+      "label": "Tags"
+    }
   },
   "infoPanel": {
     "aimlapiBootstrapInfo": "Use sua sessão conectada da AI/ML API para reutilizar ou criar chaves dedicadas de gerenciamento e API, verificá-las e preencher seu nome de usuário e ID. Se a conexão automática não for concluída, siga o guia manual.",
@@ -377,6 +512,10 @@
     "sessionCheckInExplanation": "A extensão entra nesta conta e depois recebe a recompensa do check-in. Talvez você precise resolver um CAPTCHA.",
     "sessionCheckInTitle": "Entre antes de fazer check-in",
     "showPassword": "Mostrar senha",
+    "sub2apiAutomaticRecovery": "Recuperar login automaticamente",
+    "sub2apiDescription": "Configure o login da conta para obter uma sessão independente. Ative “Recuperar login automaticamente” para entrar de novo em segundo plano se a sessão expirar.",
+    "sub2apiSessionPrompt": "O login está pronto. Obtenha uma sessão independente agora.",
+    "sub2apiSessionReady": "Sessão independente pronta.",
     "title": "Login da conta",
     "username": "Usuário de login",
     "usernameOrEmail": "Nome de usuário ou e-mail de login"
@@ -418,14 +557,25 @@
     "importCookiesLoading": "Importando cookies...",
     "importCookiesPermissionDenied": "A extensão não conseguiu ler os cookies deste site. Verifique as permissões de cookies/site do navegador para este site e tente novamente.",
     "importCookiesSuccess": "Cookies importados",
+    "importSub2apiSessionBound": "Esta sessão do site mantém o token de renovação no navegador. Configure o login da conta e selecione “Obter sessão” para criar uma sessão independente.",
     "importSub2apiSessionMissing": "Nenhum refresh_token encontrado. Entre no painel do Sub2API e tente novamente.",
     "importSub2apiSessionSuccess": "Sessão do Sub2API importada",
     "loadFailed": "Falha ao carregar os dados da conta",
     "managedSiteSettingsOpened": "A configuração do {{managedSite}} foi aberta em uma nova aba. Preencha os dados de conexão e volte para clicar neste botão.",
     "newApiConfigFailed": "A configuração automática para New API falhou: {{error}}",
-    "operationFailed": "Falha na operação: {{error}}",
     "saveAccountFailed": "Falha ao salvar conta",
     "saveFailed": "Falha ao salvar",
+    "sub2apiLoginDraftAbandoned": "A sessão independente não salva foi descartada após a alteração dos dados da conta.",
+    "sub2apiLoginDraftChanged": "O formulário da conta mudou durante o salvamento. Revise as credenciais atuais e salve de novo.",
+    "sub2apiLoginFailed": "Falha ao entrar no Sub2API. Confira as configurações de login da conta e tente novamente.",
+    "sub2apiLoginIdentityMismatch": "O login pertence a outra conta do Sub2API. Confira o ID do usuário e as configurações de login.",
+    "sub2apiLoginInteractionRequired": "Conclua a verificação no site e tente novamente.",
+    "sub2apiLoginSessionBusy": "Já há outro login em andamento neste site. Aguarde a conclusão e tente novamente.",
+    "sub2apiLoginSessionNotIssued": "O login foi concluído, mas não forneceu uma sessão renovável. Tente novamente ou confira o método de login do site.",
+    "sub2apiLoginSetupRequired": "Informe o ID do usuário e configure o login da conta antes de obter uma sessão.",
+    "sub2apiLoginSuccess": "Sessão independente do Sub2API obtida. Salve a conta para mantê-la.",
+    "sub2apiLoginUncertain": "A extensão não conseguiu verificar o resultado do login. Confira a sessão no site antes de tentar novamente.",
+    "sub2apiLoginUnsupported": "Este site ou método de login não permite obter uma sessão independente.",
     "updateSuccess": "Conta {{name}} atualizada com sucesso!",
     "urlRequired": "Insira uma URL primeiro"
   },
@@ -500,13 +650,25 @@
       "cookieAuth": "Autenticação por cookie"
     },
     "browserCookieSession": "Usa a sessão do navegador deste site. A importação de cookies é opcional. Se a sessão expirar ou outra conta for usada no navegador, entre novamente na conta salva e atualize.",
+    "browserCookieSessionOnly": "Usa a sessão atual do site neste navegador. Entre no site com a conta salva e tente novamente. Cookies importados não são compatíveis.",
     "cookieWarning": "Prefira tokens de acesso. A autenticação de cookie requer a importação de um cookie de sessão, e ele pode expirar/renovar e parar de funcionar, exigindo reimportação; para várias contas no mesmo site, importe um cookie de sessão por conta. Use somente quando necessário.",
     "currentLoginAlreadyAdded": "Login atual já adicionado",
     "editNow": "Editar agora",
     "recentTabSites": "Escolher entre as abas ativas recentemente",
     "siteUrl": "URL do site",
-    "sub2apiHint": "O Sub2API usa JWTs de curta duração. Quando eles expirarem, a extensão tentará obter automaticamente um novo JWT em uma janela temporária (é preciso estar conectado ao site). Com a \"Sessão hospedada pela extensão\" ativada, cada conta pode atualizar e renovar sua autenticação de forma independente em segundo plano, permitindo várias contas no mesmo site.",
     "useCurrent": "Usar site atual"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Permite gerenciar a conta e chamar modelos. Tem preferência nas solicitações da conta. Se a autenticação falhar, a leitura de dados pode continuar com uma credencial válida do console da mesma conta. Atualize a API Key rejeitada.",
+    "console": "Token do console",
+    "consoleScope": "Gerencia a conta usando sua sessão no site. Essa sessão expira; obtê-la novamente preserva sua API Key.",
+    "consoleVerified": "Token do console verificado para {{account}}.",
+    "credentialFieldMismatch": "Insira uma chave que comece com sk-teamo- no campo API Key e o token de login do site no campo Token do console.",
+    "detectSession": "Obter credencial do console",
+    "hideConsoleToken": "Ocultar token do console",
+    "openKeys": "Abrir API Keys do TeamoRouter",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Mostrar token do console"
   },
   "title": {
     "add": "Adicionar conta",

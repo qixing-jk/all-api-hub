@@ -14,6 +14,7 @@ import {
   ACCOUNT_CREDENTIAL_IDENTITY_STATUSES,
   resolveAccountCredentialIdentity,
 } from "~/services/accounts/keys/accountCredentialIdentity"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
 import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
@@ -128,7 +129,7 @@ function AccountKeyResourceDeleteSession({
   const nativeDeleteIsUncertain =
     nativeKeys.deleteState.failure?.code ===
     ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain
-  // Deleting the account's own credential cuts the extension off from every
+  // Deleting or revoking the account's own credential cuts it off from every
   // management endpoint; losing other manage keys only affects their users.
   const linkedDeleteProfile = nativeDeleteFacts
     ? getProfileForLocator({
@@ -138,14 +139,15 @@ function AccountKeyResourceDeleteSession({
     : undefined
   const deleteCredentialIdentity = resolveAccountCredentialIdentity({
     provider: nativeDeleteFacts?.accountCredentialIdentity,
-    accountCredential: deleteAccount?.token,
-    siteType: deleteAccount?.siteType,
+    accountCredential: getAccountKeyAuthenticationSecret(
+      deleteAccount?.token,
+      deleteAccount?.siteType,
+    ),
     linkedSecret: linkedDeleteProfile?.apiKey,
   })
   const deletesAccountCredential =
-    !isRevoke &&
     deleteCredentialIdentity.status ===
-      ACCOUNT_CREDENTIAL_IDENTITY_STATUSES.Confirmed
+    ACCOUNT_CREDENTIAL_IDENTITY_STATUSES.Confirmed
   const deletesManageKey =
     !isRevoke && hasAccountKeyManagementPermission(nativeDeleteFacts)
   const confirmBlockedByCredentialWarning =
@@ -186,20 +188,20 @@ function AccountKeyResourceDeleteSession({
       title={
         isRevoke
           ? t("keyManagement:native.revoke.title")
-          : labels?.deleteTitle(t) ?? t("keyManagement:native.delete.title")
+          : (labels?.deleteTitle(t) ?? t("keyManagement:native.delete.title"))
       }
       description={
         isRevoke
           ? t("keyManagement:native.revoke.description", {
               name: nativeDeleteFacts?.displayName ?? "",
             })
-          : labels?.deleteDescription(
+          : (labels?.deleteDescription(
               t,
               nativeDeleteFacts?.displayName ?? "",
             ) ??
             t("keyManagement:native.delete.description", {
               name: nativeDeleteFacts?.displayName ?? "",
-            })
+            }))
       }
       cancelLabel={t("common:actions.cancel")}
       confirmLabel={
@@ -207,7 +209,8 @@ function AccountKeyResourceDeleteSession({
           ? t("keyManagement:native.delete.refresh")
           : isRevoke
             ? t("keyManagement:native.actions.revoke")
-            : labels?.deleteLabel(t) ?? t("keyManagement:native.delete.confirm")
+            : (labels?.deleteLabel(t) ??
+              t("keyManagement:native.delete.confirm"))
       }
       workingLabel={
         nativeDeleteIsUncertain
@@ -227,10 +230,14 @@ function AccountKeyResourceDeleteSession({
               variant="destructive"
               role="alert"
               title={t(
-                "keyManagement:native.delete.accountCredentialWarningTitle",
+                isRevoke
+                  ? "keyManagement:native.revoke.accountCredentialWarningTitle"
+                  : "keyManagement:native.delete.accountCredentialWarningTitle",
               )}
               description={t(
-                "keyManagement:native.delete.accountCredentialWarningDescription",
+                isRevoke
+                  ? "keyManagement:native.revoke.accountCredentialWarningDescription"
+                  : "keyManagement:native.delete.accountCredentialWarningDescription",
               )}
               data-testid={
                 KEY_MANAGEMENT_TEST_IDS.nativeDeleteCredentialWarning
@@ -247,7 +254,7 @@ function AccountKeyResourceDeleteSession({
             />
           ) : null}
           {deletesAccountCredential ? (
-            <div className="gap-y-density-2 flex items-start gap-x-2">
+            <div className="flex items-start gap-x-2 gap-y-density-2">
               <Checkbox
                 id={accountCredentialAcknowledgeId}
                 checked={accountCredentialWarningAcknowledged}

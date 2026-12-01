@@ -50,10 +50,10 @@ describe("copy key credential recovery guidance", () => {
       const onClose = vi.fn()
       render(<CopyKeyDialog isOpen account={account} onClose={onClose} />)
       expect(
-        await screen.findByText("ui:dialog.copyKey.getFailed"),
+        await screen.findByText("keyManagement:copyKeyDialog.getFailed"),
       ).toBeVisible()
       expect(
-        screen.getByRole("button", { name: "ui:dialog.copyKey.retry" }),
+        screen.getByRole("button", { name: "common:actions.retry" }),
       ).toBeVisible()
       await user.click(
         screen.getByRole("button", {
@@ -92,7 +92,7 @@ describe("copy key credential recovery guidance", () => {
     async (error) => {
       fetchAccountTokensMock.mockRejectedValueOnce(error)
       render(<CopyKeyDialog isOpen account={account} onClose={vi.fn()} />)
-      await screen.findByText("ui:dialog.copyKey.getFailed")
+      await screen.findByText("keyManagement:copyKeyDialog.getFailed")
       expect(
         screen.queryByRole("button", {
           name: "accountDialog:login.configureRecovery",
@@ -112,7 +112,7 @@ describe("copy key credential recovery guidance", () => {
       name: "accountDialog:login.configureRecovery",
     })
     await user.click(
-      screen.getByRole("button", { name: "ui:dialog.copyKey.retry" }),
+      screen.getByRole("button", { name: "common:actions.retry" }),
     )
     await screen.findByText("default")
     expect(

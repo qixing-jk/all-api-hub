@@ -1,9 +1,7 @@
 {
   "actions": {
     "applySettings": "Áp dụng Cài đặt",
-    "export": "Xuất",
     "openAccountUsageSettings": "Cài đặt Sử dụng",
-    "refresh": "Làm mới",
     "syncNow": "Đồng bộ Ngay"
   },
   "charts": {

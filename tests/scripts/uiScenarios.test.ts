@@ -1,6 +1,38 @@
 import { expect, it, vi } from "vitest"
 
-import { runUiScenarios } from "~~/scripts/cdp/ui-scenarios.mjs"
+import {
+  runUiScenarios,
+  summarizeUiSuite,
+} from "~~/scripts/cdp/ui-scenarios.mjs"
+
+it.each([false, true])(
+  "keeps blocked coverage separate from assertion failure: %s",
+  async (failed) => {
+    const result = await runUiScenarios({
+      selected: ["missing", "assertion"],
+      scenarios: [
+        {
+          id: "missing",
+          covers: [],
+          prerequisite: () => "No write authorization",
+          run: async () => {},
+        },
+        {
+          id: "assertion",
+          covers: [],
+          run: async () => {
+            if (failed) throw new Error("assertion failed")
+          },
+        },
+      ],
+    })
+    expect(summarizeUiSuite(result)).toEqual(
+      failed
+        ? { ok: false }
+        : { skipped: true, reason: "missing: No write authorization" },
+    )
+  },
+)
 
 it("does not hide a real assertion failure behind other skipped checks", async () => {
   const report = await runUiScenarios({
@@ -184,4 +216,45 @@ it("does not treat an existing flow's fulfilled { ok: false } as a pass", async 
     ok: false,
     scenarios: [{ id: "account", status: "failed" }],
   })
+})
+
+it("preserves aggregate scenario and cleanup causes while excluding arbitrary error fields", async () => {
+  const nested = Object.assign(
+    new Error("readback failed", { cause: new Error("profile unavailable") }),
+    { token: "do-not-persist" },
+  )
+  const aggregate = new AggregateError(
+    [nested, new Error("cleanup failed")],
+    "scenario failed",
+  )
+  ;(aggregate as any).cause = aggregate
+  const report = await runUiScenarios({
+    selected: ["ui"],
+    scenarios: [
+      {
+        id: "ui",
+        covers: ["ui"],
+        run: async () => {
+          throw aggregate
+        },
+      },
+    ],
+  })
+  expect(report.scenarios[0]).toMatchObject({
+    status: "failed",
+    error: {
+      message: "scenario failed",
+      cause: { message: "[Circular error]" },
+      errors: [
+        {
+          message: "readback failed",
+          cause: { message: "profile unavailable" },
+        },
+        { message: "cleanup failed" },
+      ],
+    },
+  })
+  expect(report.scenarios[0]?.reason).toContain("cleanup failed")
+  expect(JSON.stringify(report)).not.toContain("do-not-persist")
+  expect(JSON.stringify(report)).not.toContain('"stack"')
 })

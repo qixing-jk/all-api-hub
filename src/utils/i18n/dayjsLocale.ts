@@ -4,6 +4,7 @@ import {
   GERMAN_LANG,
   JAPANESE_LANG,
   PORTUGUESE_BRAZIL_LANG,
+  RUSSIAN_LANG,
   SPANISH_LATIN_AMERICA_LANG,
   TRADITIONAL_CHINESE_LANG,
   VIETNAMESE_LANG,
@@ -16,6 +17,7 @@ import { normalizeAppLanguage } from "./language"
 const ENGLISH_DAYJS_LOCALE = "en" as const
 const localeImporters = {
   de: () => import("dayjs/locale/de"),
+  ru: () => import("dayjs/locale/ru"),
   es: () => import("dayjs/locale/es"),
   ja: () => import("dayjs/locale/ja"),
   "pt-br": () => import("dayjs/locale/pt-br"),
@@ -31,6 +33,7 @@ const resolvedEnglishLocale = Promise.resolve(ENGLISH_DAYJS_LOCALE)
 const DAYJS_LOCALE_BY_APP_LANGUAGE = {
   [ENGLISH_LANG]: ENGLISH_DAYJS_LOCALE,
   [GERMAN_LANG]: "de",
+  [RUSSIAN_LANG]: "ru",
   [SPANISH_LATIN_AMERICA_LANG]: "es",
   [PORTUGUESE_BRAZIL_LANG]: "pt-br",
   [JAPANESE_LANG]: "ja",

@@ -83,9 +83,11 @@ console.log(
 function collectFileDurations(report) {
   const result = []
   const walk = (suite, inheritedFile) => {
-    const file = suite?.file ?? inheritedFile
+    // The outer file suite owns scheduling; nested/spec locations can point to
+    // shared scenario helpers that the shard planner never collects directly.
+    const file = inheritedFile ?? suite?.file
     for (const spec of suite?.specs ?? []) {
-      const specFile = spec?.file ?? file
+      const specFile = file ?? spec?.file
       if (typeof specFile !== "string") continue
       let milliseconds = 0
       for (const test of spec.tests ?? []) {

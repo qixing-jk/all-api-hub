@@ -1,9 +1,7 @@
 {
   "actions": {
     "applySettings": "Apply settings",
-    "export": "Export",
     "openAccountUsageSettings": "Usage settings",
-    "refresh": "Refresh",
     "syncNow": "Sync now"
   },
   "charts": {

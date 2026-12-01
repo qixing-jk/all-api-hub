@@ -449,7 +449,7 @@ describe("SiteInfo", () => {
   })
 
   it("renders a formatted created-time row", () => {
-    const createdAt = new Date(2026, 0, 2, 3, 4, 5).getTime()
+    const createdAt = Date.now() - 300_000
     const expected = formatLocaleDateTime(
       createdAt,
       "common:labels.notAvailable",
@@ -459,9 +459,7 @@ describe("SiteInfo", () => {
       <SiteInfo site={buildSite({ created_at: createdAt })} showCreatedAt />,
     )
 
-    expect(
-      screen.getByText(`account:list.header.createdAt: ${expected}`),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("time")).toHaveTextContent("5 minutes ago")
     expect(
       screen.getByTitle(`account:list.header.createdAt: ${expected}`),
     ).toBeInTheDocument()
@@ -471,10 +469,12 @@ describe("SiteInfo", () => {
     render(<SiteInfo site={buildSite({ created_at: 0 })} showCreatedAt />)
 
     expect(
-      screen.getByText(
+      screen.getByTitle(
         "account:list.header.createdAt: common:labels.notAvailable",
       ),
-    ).toBeInTheDocument()
+    ).toHaveTextContent(
+      "account:list.header.createdAt: common:labels.notAvailable",
+    )
   })
 
   it("hides created time when created-time sorting is not active", () => {

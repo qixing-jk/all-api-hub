@@ -75,7 +75,7 @@ it.each([
     const { rerender } = render(<OverviewUsageSnapshot {...props} />)
     expect(await screen.findAllByText(expected)).toHaveLength(1)
     expect(
-      screen.queryByText("optionsOverview:todayMetricAvailability.partial"),
+      screen.queryByText("account:todayMetricAvailability.partial"),
     ).not.toBeInTheDocument()
     siteDayDisplay.mode = CURRENCY_DISPLAY_MODES.Original
     rerender(<OverviewUsageSnapshot {...props} />)
@@ -354,7 +354,8 @@ it("shows the original site-day observation time when no reporting day or window
     "datetime",
     new Date(observedAt).toISOString(),
   )
-  expect(siteDay.querySelector("time")).toHaveTextContent(
+  expect(siteDay.querySelector("time")).toHaveAttribute(
+    "title",
     new Date(observedAt).toLocaleString("en"),
   )
 })
@@ -428,10 +429,10 @@ it("discloses partial account coverage beside a reference cost", async () => {
   )
   expect(await screen.findByText(/USD\s*2.5/)).toBeVisible()
   expect(
-    screen.getByLabelText(/optionsOverview:todayMetricAvailability.partial/),
+    screen.getByLabelText(/account:todayMetricAvailability.partial/),
   ).toBeVisible()
   expect(
-    screen.getAllByText("optionsOverview:todayMetricAvailability.partial")[0],
+    screen.getAllByText("account:todayMetricAvailability.partial")[0],
   ).toBeVisible()
 })
 
@@ -500,7 +501,7 @@ it.each([false, true])(
     expect(screen.getByText(/USD\s*2/)).toBeVisible()
     expect(screen.getAllByText(/UTC/)).toHaveLength(2)
     expect(
-      screen.getByLabelText(/optionsOverview:todayMetricAvailability.partial/),
+      screen.getByLabelText(/account:todayMetricAvailability.partial/),
     ).toBeVisible()
     expect(screen.queryByText("obsolete raw quota")).not.toBeInTheDocument()
     for (const label of ["sevenDayRequests", "sevenDayTokens"]) {
@@ -511,14 +512,14 @@ it.each([false, true])(
         expect(within(metric).getByText("0")).toBeVisible()
         expect(
           within(metric).queryByText(
-            "optionsOverview:todayMetricAvailability.unavailable",
+            "account:todayMetricAvailability.unavailable",
           ),
         ).not.toBeInTheDocument()
       } else {
         expect(within(metric).queryByText("0")).not.toBeInTheDocument()
         expect(
           within(metric).getByText(
-            "optionsOverview:todayMetricAvailability.unavailable",
+            "account:todayMetricAvailability.unavailable",
           ),
         ).toBeVisible()
       }

@@ -50,11 +50,16 @@ export const SITE_TYPES = {
   KIMI_GLOBAL: "kimi-global",
   DAYA: "daya",
   PMAPI: "pmapi",
+  PMPLAN: "pmplan",
   AIMLAPI: "aimlapi",
   GRSAI: "grsai",
   VERCEL_AI_GATEWAY: "vercel-ai-gateway",
   NOVITA: "novita",
   NANOGPT: "nanogpt",
+  TEAMO_ROUTER: "teamorouter",
+  REFABLE: "refable",
+  MIDCODE: "midcode",
+  ROUTERPARK: "routerpark",
   UNKNOWN: "unknown",
 } as const
 
@@ -72,6 +77,11 @@ export const LAOZHANG_HOSTNAMES = [
 ] as const
 
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
+
+export const HUBWAY_ORIGIN = "https://hubway.cc"
+export const LOXO_ORIGIN = "https://loxo.cc"
+export const VC_ORIGIN = "https://sub.vcnovb.cn"
+export const VC_CHECK_IN_PAGE_PATH = "/dashboard"
 
 export const MODELFLARE_HOSTNAME = "modelflare.dev"
 
@@ -156,6 +166,20 @@ export const REQUESTY_MANAGE_API_ORIGIN = "https://api-v2.requesty.ai"
 export const REQUESTY_API_BASE_URL = "https://router.requesty.ai/v1"
 
 export const OPENROUTER_HOSTNAMES = ["openrouter.ai"] as const
+
+/**
+ * Router Park's apex is the only console and gateway origin. `www` redirects
+ * to the apex, while `i.routerpark.com` is an image CDN only. NextAuth owns
+ * the HttpOnly console session cookie. Verified 2026-10-28.
+ */
+export const ROUTERPARK_HOSTNAMES = ["routerpark.com"] as const
+export const ROUTERPARK_DISPLAY_NAME = "Router Park"
+export const ROUTERPARK_WEB_ORIGIN = "https://routerpark.com"
+export const ROUTERPARK_LOGIN_PATH = "/login"
+export const ROUTERPARK_ANNOUNCEMENTS_PATH = "/bbs?type=announcement"
+export const ROUTERPARK_SESSION_COOKIE_NAME = "__Secure-authjs.session-token"
+/** OpenAI-compatible inference mount and public model-list base URL. */
+export const ROUTERPARK_OPENAI_BASE_URL = `${ROUTERPARK_WEB_ORIGIN}/v1`
 
 /**
  * Novita AI serves its console and session on `novita.ai` (`www` redirects to
@@ -340,6 +364,41 @@ export function isRecognizedAimlApiUrl(value: string): boolean {
     return false
   }
 }
+/**
+ * TeamoRouter is a provider-owned hosted gateway (Next.js console plus its own
+ * JSON gateway), not a New API/One API derivative.
+ *
+ * `teamorouter.com` and `teamorouter.cn` serve the same Next.js build and the
+ * same account service: a key minted on `.com` reads the same organisation
+ * balance on `.cn`. They are hostname aliases of one account service, not
+ * regional account stores. `api.teamorouter.com` is the same gateway origin
+ * (its `/` redirects to the `.cn` console) and is the documented
+ * OpenAI-compatible inference base. Verified 2026-10-28.
+ */
+export const TEAMO_ROUTER_HOSTNAMES = [
+  "teamorouter.com",
+  "teamorouter.cn",
+] as const
+export const TEAMO_ROUTER_DISPLAY_NAME = "TeamoRouter"
+/** Documented OpenAI-compatible inference mount. */
+export const TEAMO_ROUTER_INFERENCE_BASE_URL = "https://api.teamorouter.com/v1"
+/** Console page that issues `sk-teamo-*` API keys. */
+export const TEAMO_ROUTER_API_KEYS_PATH = "/dashboard?tab=api-keys"
+/** Login page used by the sign-in guidance. */
+export const TEAMO_ROUTER_LOGIN_PATH = "/login"
+
+/** Returns whether the supplied URL belongs to a TeamoRouter console host. */
+export function isCanonicalTeamorouterUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim())
+    if (parsed.protocol !== "https:") return false
+    return TEAMO_ROUTER_HOSTNAMES.some(
+      (hostname) => hostname === parsed.hostname.toLowerCase(),
+    )
+  } catch {
+    return false
+  }
+}
 /** Matches the browser origin authorized for AI/ML API console onboarding. */
 export function isCanonicalAimlApiUrl(value: string): boolean {
   try {
@@ -386,3 +445,58 @@ export const NANOGPT_WEB_ORIGIN = "https://nano-gpt.com"
 export const NANOGPT_API_ORIGIN = "https://api.nano-gpt.com"
 /** OpenAI-compatible export base URL recommended by the official API host guide. */
 export const NANOGPT_INFERENCE_BASE_URL = `${NANOGPT_API_ORIGIN}/api/v1`
+export const PMPLAN_HOSTNAMES = ["plan.pmcat.top"] as const
+export const PMPLAN_DISPLAY_NAME = "PM-Plan"
+export const PMPLAN_WEB_ORIGIN = `https://${PMPLAN_HOSTNAMES[0]}`
+
+/**
+ * Refable (https://refable.ai) is a hosted closed-source gateway with its own
+ * Fastify/JWT console: `/api/auth/refresh` rotates a single-use refresh token
+ * that lives only in the HttpOnly `tg_refable_refresh` cookie, so the console
+ * origin owns every `/api/*` account route and the browser cookie jar must
+ * store each rotation. `api.refable.ai/v1` is inference-only (`sk-` keys fail
+ * console auth) and stays out of console detection. docs.refable.ai was not
+ * resolvable during investigation; no alternate console alias was observed in
+ * the console, its integrations page or `/api/public/config`.
+ * Verified 2026-10-28/29 on https://refable.ai.
+ */
+export const REFABLE_HOSTNAMES = ["refable.ai"] as const
+export const REFABLE_DISPLAY_NAME = "Refable AI"
+/** Console origin owning the refresh Cookie session and every `/api/*` account route. */
+export const REFABLE_WEB_ORIGIN = "https://refable.ai"
+/** OpenAI-compatible inference export target served from a separate origin. */
+export const REFABLE_API_BASE_URL = "https://api.refable.ai/v1"
+
+/**
+ * MidCode (FanAPI backend) is one hosted deployment reachable through three
+ * equivalent console origins. Live check 2026-10-28: `midcode.cc`,
+ * `www.midcode.cc` and `ai.midcode.cc` serve identical `/api/public/settings`
+ * and accept the same console JWT and the same inference API key for the same
+ * numeric account id, so they are aliases of one account service. The in-site
+ * notice also lists `ai.midaccs.com` / `www.midaccs.com` as backups; both were
+ * unreachable from the test network and stay unregistered until verified.
+ * `midaccs.com` is the external card shop, not a console origin.
+ */
+export const MIDCODE_HOSTNAMES = [
+  "midcode.cc",
+  "www.midcode.cc",
+  "ai.midcode.cc",
+] as const
+export const MIDCODE_DISPLAY_NAME = "MidCode"
+/** Saved console origin used by account requests and the invite link. */
+export const MIDCODE_WEB_ORIGIN = `https://${MIDCODE_HOSTNAMES[0]}`
+
+/** Returns whether the supplied URL belongs to a verified MidCode console host. */
+export function isCanonicalMidcodeUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim())
+    return (
+      parsed.protocol === "https:" &&
+      (MIDCODE_HOSTNAMES as readonly string[]).includes(
+        parsed.hostname.toLowerCase(),
+      )
+    )
+  } catch {
+    return false
+  }
+}

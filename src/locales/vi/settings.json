@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "Tiếng Bồ Đào Nha (Brazil)"
         },
+        "ru": {
+          "label": "RU",
+          "name": "Tiếng Nga"
+        },
         "vi": {
           "label": "VI",
           "name": "Tiếng Việt"
@@ -153,7 +157,6 @@
     "description": "Cấu hình tích hợp để kết nối với bảng quản trị AxonHub.",
     "fields": {
       "baseUrlDesc": "Đặt URL cơ sở của trang AxonHub",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "Email quản trị viên AxonHub dùng để đăng nhập /admin/auth/signin",
       "emailLabel": "Email quản trị viên",
@@ -186,7 +189,6 @@
       "adminTokenLabel": "Token quản trị viên",
       "adminTokenPlaceholder": "Nhập token quản trị viên",
       "baseUrlDesc": "Đặt URL cơ sở của trang Claude Code Hub",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Ẩn token quản trị viên",
       "showAdminToken": "Hiển thị token quản trị viên"
@@ -206,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API Key",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "URL cơ sở",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Cấu hình thông tin kết nối API quản trị Claude Code Router",
     "keyDesc": "APIKEY tùy chọn dùng cho /api/config (có thể để trống nếu chưa bật)",
@@ -266,7 +267,6 @@
     "description": "Cấu hình tích hợp để kết nối với dịch vụ tương thích Done Hub.",
     "fields": {
       "adminTokenLabel": "Token truy cập hệ thống của quản trị viên",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ẩn token truy cập hệ thống",
       "showToken": "Hiển thị token truy cập hệ thống",
@@ -409,6 +409,9 @@
     "checking": "Đang kiểm tra…",
     "conflict": "Cấu hình đã thay đổi trên trang khác. Nội dung nhập được giữ lại. Hãy xem cấu hình mới nhất hoặc tải lại cấu hình đã lưu để thay thế nội dung nhập.",
     "failed": "Đã lưu cấu hình nhưng kiểm tra kết nối thất bại: {{reason}}",
+    "fields": {
+      "baseUrl": "URL cơ sở"
+    },
     "invalidField": "Kiểm tra {{field}} trước khi lưu",
     "reload": "Tải lại cấu hình đã lưu",
     "saveError": "Không thể lưu cấu hình. Nội dung nhập được giữ lại. Vui lòng thử lại.",
@@ -442,7 +445,6 @@
     "description": "Cấu hình tích hợp để kết nối với dịch vụ tương thích New API.",
     "fields": {
       "adminTokenLabel": "Token truy cập hệ thống của quản trị viên",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Ẩn mật khẩu đăng nhập",
       "hideToken": "Ẩn token truy cập hệ thống",
@@ -475,7 +477,6 @@
     "description": "Cấu hình tích hợp để kết nối với trang Octopus tự triển khai. Hệ thống sẽ tự động dùng thông tin xác thực của bạn để đăng nhập và quản lý JWT Token.",
     "fields": {
       "baseUrlDesc": "Đặt URL cơ sở của trang Octopus",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Ẩn mật khẩu",
       "passwordDesc": "Mật khẩu quản trị viên Octopus, dùng để tự động đăng nhập",
@@ -669,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "trình duyệt vẫn ở phía trước",
     "shieldDevFocusTransitionRemainedUnfocused": "trình duyệt vẫn ở nền",
     "shieldDevFocusTransitionUnknown": "không thể xác định",
-    "shieldDevTriggerCancel": "Hủy",
     "shieldDevTriggerCountdown_other": "Sẽ kích hoạt sau {{count}} giây",
     "shieldDevTriggerDelayLabel": "Độ trễ (giây)",
     "shieldDevTriggerDescription": "Sau một khoảng trễ, mô phỏng một hành vi tự động hiện có và gửi yêu cầu đến URL đã chỉ định thông qua hỗ trợ xác minh trang web. Chỉ khả dụng ở chế độ phát triển.",
@@ -1008,7 +1008,6 @@
     "description": "Cấu hình tích hợp để kết nối với dịch vụ tương thích Veloera.",
     "fields": {
       "adminTokenLabel": "Token truy cập hệ thống của quản trị viên",
-      "baseUrlLabel": "URL cơ sở",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ẩn token truy cập hệ thống",
       "showToken": "Hiển thị token truy cập hệ thống",

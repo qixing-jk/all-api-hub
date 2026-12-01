@@ -37,7 +37,7 @@ export function TempWindowFallbackReminderDialog({
   onClose,
   onNeverRemind,
 }: TempWindowFallbackReminderDialogProps) {
-  const { t } = useTranslation(["ui", "common", "shieldBypass"])
+  const { t } = useTranslation(["shieldBypass", "common"])
 
   const protectionBypassUiVariant = getProtectionBypassUiVariant()
   const isCookieInterceptorVariant =
@@ -45,20 +45,20 @@ export function TempWindowFallbackReminderDialog({
     ProtectionBypassUiVariants.TempWindowWithCookieInterceptor
 
   const title = isCookieInterceptorVariant
-    ? t("ui:dialog.tempWindowFallbackReminder.titleWithCookieInterceptor")
-    : t("ui:dialog.tempWindowFallbackReminder.titleTempWindowOnly")
+    ? t("shieldBypass:tempWindowFallbackReminder.titleWithCookieInterceptor")
+    : t("shieldBypass:tempWindowFallbackReminder.titleTempWindowOnly")
 
   const description = useMemo(() => {
     if (issue.code === TEMP_WINDOW_HEALTH_STATUS_CODES.PERMISSION_REQUIRED) {
       return isCookieInterceptorVariant
         ? t(
-            "ui:dialog.tempWindowFallbackReminder.descriptionPermissionWithCookieInterceptor",
+            "shieldBypass:tempWindowFallbackReminder.descriptionPermissionWithCookieInterceptor",
             {
               accountName: issue.accountName,
             },
           )
         : t(
-            "ui:dialog.tempWindowFallbackReminder.descriptionPermissionTempWindowOnly",
+            "shieldBypass:tempWindowFallbackReminder.descriptionPermissionTempWindowOnly",
             {
               accountName: issue.accountName,
             },
@@ -67,13 +67,13 @@ export function TempWindowFallbackReminderDialog({
 
     return isCookieInterceptorVariant
       ? t(
-          "ui:dialog.tempWindowFallbackReminder.descriptionDisabledWithCookieInterceptor",
+          "shieldBypass:tempWindowFallbackReminder.descriptionDisabledWithCookieInterceptor",
           {
             accountName: issue.accountName,
           },
         )
       : t(
-          "ui:dialog.tempWindowFallbackReminder.descriptionDisabledTempWindowOnly",
+          "shieldBypass:tempWindowFallbackReminder.descriptionDisabledTempWindowOnly",
           {
             accountName: issue.accountName,
           },
@@ -109,15 +109,15 @@ export function TempWindowFallbackReminderDialog({
       title={title}
       header={<Heading4>{title}</Heading4>}
       footer={
-        <div className="gap-y-density-3 flex flex-col gap-x-3 sm:flex-row sm:items-center sm:justify-end">
+        <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row sm:items-center sm:justify-end">
           <Button variant="outline" onClick={handleNeverRemind}>
-            {t("ui:dialog.tempWindowFallbackReminder.actions.neverRemind")}
+            {t("shieldBypass:tempWindowFallbackReminder.actions.neverRemind")}
           </Button>
           <Button variant="outline" onClick={handleNotNow}>
-            {t("ui:dialog.tempWindowFallbackReminder.actions.notNow")}
+            {t("shieldBypass:tempWindowFallbackReminder.actions.notNow")}
           </Button>
           <WorkflowTransitionButton onClick={handleOpenSettings}>
-            {t("ui:dialog.tempWindowFallbackReminder.actions.openSettings")}
+            {t("shieldBypass:tempWindowFallbackReminder.actions.openSettings")}
           </WorkflowTransitionButton>
         </div>
       }
@@ -125,7 +125,7 @@ export function TempWindowFallbackReminderDialog({
       <div className="space-y-density-3">
         <p className="text-sm leading-relaxed">{description}</p>
         <div className="space-y-density-1">
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             {t("shieldBypass:history.entryDescription")}
           </p>
           <ProtectionBypassHistoryLink onOpen={handleOpenHistory} />

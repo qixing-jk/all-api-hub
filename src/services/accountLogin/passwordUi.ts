@@ -15,6 +15,7 @@ import {
   hasPageVerification,
   waitForPageVerification,
 } from "~/services/checkin/pageVerification"
+import { PAGE_VERIFICATION_STATUSES } from "~/types/turnstile"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import {
@@ -151,6 +152,7 @@ export function handlePasswordUi(
         return { kind: PASSWORD_UI_KINDS.Manual }
       fields = findPasswordLoginForm()
       if (!fields) return { kind: PASSWORD_UI_KINDS.Manual }
+      const { form } = fields
       fillPasswordInput(fields.identity, credentials.username)
       fillPasswordInput(fields.password, credentials.password)
       const markSubmitted = () =>
@@ -166,6 +168,7 @@ export function handlePasswordUi(
       try {
         verification = await waitForPageVerification({
           requestId,
+          resolveScope: () => form,
           requestAssist: async () => {
             const response = await sendRuntimeMessage({
               action: RuntimeActionIds.TurnstileRequestUserAssist,
@@ -180,7 +183,7 @@ export function handlePasswordUi(
       if (JSON.parse(sessionStorage.getItem(FLOW_KEY) || "null")?.submitted)
         return { kind: PASSWORD_UI_KINDS.Submitted }
       if (
-        verification.status === "required" ||
+        verification.status === PAGE_VERIFICATION_STATUSES.Required ||
         !fields.form.isConnected ||
         fields.identity.disabled ||
         fields.password.disabled ||

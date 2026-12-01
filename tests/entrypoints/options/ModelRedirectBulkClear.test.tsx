@@ -325,7 +325,7 @@ describe("Model redirect bulk clear flow", () => {
     await screen.findByText(t("bulkClear.confirm.title"))
 
     fireEvent.click(
-      screen.getByRole("button", { name: t("bulkClear.actions.cancel") }),
+      screen.getByRole("button", { name: "common:actions.cancel" }),
     )
 
     expect(

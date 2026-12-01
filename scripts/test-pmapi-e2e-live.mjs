@@ -15,6 +15,7 @@ import { expect } from "@playwright/test"
 
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { configureExtensionPage, dismissModals } from "./cdp/ui-driver.mjs"
 import {
@@ -25,10 +26,7 @@ import { readAllPmApiTokens } from "./suites/pmapi/tokens.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 
 await loadLocalEnv()
-const out = path.resolve(
-  `.scratch/pmapi-integration/evidence/cdp-extension-${Date.now()}`,
-)
-await fs.mkdir(out, { recursive: true })
+const out = await createCdpRunDirectory("pmapi-integration", "cdp-checkin")
 const report = {
   commit: execFileSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",

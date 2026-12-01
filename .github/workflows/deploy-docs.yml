@@ -30,6 +30,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
+          # VuePress uses Git history for page dates and contributors.
           fetch-depth: 0
           # 如果你的文档需要 Git 子模块，取消注释下一行
           # submodules: true

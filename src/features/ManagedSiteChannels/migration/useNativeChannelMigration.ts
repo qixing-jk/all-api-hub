@@ -48,8 +48,8 @@ const createMigrationLabels = (
   blocked: t("managedSiteChannels:migration.preview.status.blocked"),
   fieldLabel: t("managedSiteChannels:migration.preview.compare.fieldLabel"),
   resultsTitle: t("managedSiteChannels:migration.results.title"),
-  close: t("managedSiteChannels:migration.actions.close"),
-  cancel: t("managedSiteChannels:migration.actions.cancel"),
+  close: t("common:actions.close"),
+  cancel: t("common:actions.cancel"),
   start: t("managedSiteChannels:migration.actions.start"),
   running: t("managedSiteChannels:migration.actions.running"),
   footerSummary: t("managedSiteChannels:migration.preview.summary", {

@@ -31,6 +31,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
+          # Match the deployed build's Git history for page dates and contributors.
           fetch-depth: 0
 
       - name: Setup pnpm

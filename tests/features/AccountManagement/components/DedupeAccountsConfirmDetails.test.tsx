@@ -6,6 +6,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { DedupeAccountsConfirmDetails } from "~/features/AccountManagement/components/DedupeAccountsDialog/DedupeAccountsConfirmDetails"
 import { DedupeAccountsGroupsList } from "~/features/AccountManagement/components/DedupeAccountsDialog/DedupeAccountsGroupsList"
 import type { DedupeAccountsDialogGroup } from "~/features/AccountManagement/components/DedupeAccountsDialog/types"
+import { ACCOUNT_DEDUPE_REASONS } from "~/services/accounts/identity/accountDedupe"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const t = ((key: string) => key) as TFunction
@@ -32,7 +33,7 @@ describe("DedupeAccountsConfirmDetails", () => {
       key: {
         id: '["detected","historical"]',
         origin: "https://api.example.invalid",
-        reason: "same_origin_user",
+        reason: ACCOUNT_DEDUPE_REASONS.SameOriginUser,
         userId: "same-user",
       },
       keepAccountId: detected.id,
@@ -46,12 +47,7 @@ describe("DedupeAccountsConfirmDetails", () => {
     renderComponent(
       <DedupeAccountsConfirmDetails
         groups={[group]}
-        accountLabelById={
-          new Map([
-            [historical.id, "Historical account"],
-            [detected.id, "Detected account"],
-          ])
-        }
+        accountLabelById={new Map([[historical.id, "Historical account"]])}
         pinnedToDeleteCount={0}
         orderedToDeleteCount={0}
         t={t}
@@ -59,10 +55,11 @@ describe("DedupeAccountsConfirmDetails", () => {
     )
 
     expect(
-      screen.getByText(
-        "https://api.example.invalid · ui:dialog.dedupeAccounts.userId",
-      ),
+      screen.getByText("https://api.example.invalid · account:dedupe.userId"),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText("account:dedupe.keep:").parentElement,
+    ).toHaveTextContent("account:dedupe.keep: detected")
     expect(screen.queryByText(/unknown|new-api/)).not.toBeInTheDocument()
   })
 
@@ -88,7 +85,7 @@ describe("DedupeAccountsConfirmDetails", () => {
         id: '["local-openrouter-delete","local-openrouter-keep"]',
         origin: "https://openrouter.ai",
         siteType: SITE_TYPES.OPENROUTER,
-        reason: "same_credential",
+        reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
       },
       keepAccountId: keep.id,
       deleteAccountIds: [duplicate.id],
@@ -114,13 +111,11 @@ describe("DedupeAccountsConfirmDetails", () => {
     )
 
     expect(
-      screen.getByText(/ui:dialog\.dedupeAccounts\.sameCredential/),
+      screen.getByText(/account:dedupe\.sameCredential/),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/account:dedupe\.userId/)).not.toBeInTheDocument()
     expect(
-      screen.queryByText(/ui:dialog\.dedupeAccounts\.userId/),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByText(/ui:dialog\.dedupeAccounts\.confirm\./),
+      screen.queryByText(/account:dedupe\.confirm\./),
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/upstream-openrouter/)).not.toBeInTheDocument()
   })
@@ -139,7 +134,7 @@ describe("DedupeAccountsConfirmDetails", () => {
         id: '["local-openrouter-id"]',
         origin: "https://openrouter.ai",
         siteType: SITE_TYPES.OPENROUTER,
-        reason: "same_credential",
+        reason: ACCOUNT_DEDUPE_REASONS.SameCredential,
       },
       keepAccountId: account.id,
       deleteAccountIds: [],
@@ -163,9 +158,9 @@ describe("DedupeAccountsConfirmDetails", () => {
       />,
     )
 
-    expect(
-      screen.getAllByText(/ui:dialog\.dedupeAccounts\.sameCredential/),
-    ).toHaveLength(2)
+    expect(screen.getAllByText(/account:dedupe\.sameCredential/)).toHaveLength(
+      2,
+    )
     expect(screen.queryByText(/upstream-openrouter/)).not.toBeInTheDocument()
   })
 })

@@ -13,6 +13,7 @@ import { MODEL_LIST_TEST_IDS as models } from "../src/features/ModelList/testIds
 import { DAYA_WEB_ORIGIN as origin } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -39,11 +40,11 @@ const mutate = process.argv.includes("--mutate")
 const previewEditor = process.argv.includes("--preview-editor")
 const verifyGroupLoading = process.argv.includes("--verify-group-loading")
 const methodId = "daya:daily-checkin"
-const evidenceDir = path.resolve(
-  process.env.DAYA_EVIDENCE_DIR ||
-    `.scratch/dayaai-integration/evidence/cdp-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "dayaai-integration",
+  "cdp-ui",
+  { directory: process.env.DAYA_EVIDENCE_DIR },
 )
-await fs.mkdir(evidenceDir, { recursive: true })
 
 /** Kept in sync with `src/constants/money.ts`; the runner is plain JS. */
 const QUOTA_PER_USD = 500_000

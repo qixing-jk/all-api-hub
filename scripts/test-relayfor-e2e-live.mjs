@@ -5,6 +5,7 @@ import path from "node:path"
 import { getAccountManagementListItemTestId } from "../src/features/AccountManagement/testIds.ts"
 import { connectDevExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { preflightSession } from "./cdp/session-preflight.mjs"
 import { dismissModals, openExtensionPage } from "./cdp/ui-driver.mjs"
@@ -13,8 +14,10 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 
 await loadLocalEnv()
 applyIsolateFlag(process.argv)
-const evidenceDir = path.resolve(".scratch/relayfor-parity-audit/live")
-await fs.mkdir(evidenceDir, { recursive: true })
+const evidenceDir = await createCdpRunDirectory(
+  "relayfor-parity-audit",
+  "cdp-ui",
+)
 const dev = await connectDevExtension()
 const ownedPages = []
 try {

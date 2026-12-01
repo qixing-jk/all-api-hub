@@ -107,6 +107,7 @@ export const RuntimeActionIds = {
   GetInternalTabIds: "getInternalTabIds",
   GetSenderPageContext: "getSenderPageContext",
   CancelCheckinFeedbackScan: "cancelCheckinFeedbackScan",
+  CancelCheckinPageDiscovery: "cancelCheckinPageDiscovery",
   ContentCheckinFeedbackScan: "contentCheckinFeedbackScan",
   ContentCancelCheckinFeedbackScan: "contentCancelCheckinFeedbackScan",
   TempWindowCancelOpenRouterManagementKeyAction:
@@ -170,6 +171,10 @@ export const RuntimeActionIds = {
     "started",
   ),
 
+  RedemptionAssistGetStatus: composeRuntimeAction(
+    RuntimeActionPrefixes.RedemptionAssist,
+    "getStatus",
+  ),
   RedemptionAssistContextMenuTrigger: composeRuntimeAction(
     RuntimeActionPrefixes.RedemptionAssist,
     "contextMenuTrigger",
@@ -202,6 +207,7 @@ export const RuntimeActionIds = {
   ContentGetUserFromLocalStorage: "getUserFromLocalStorage",
   // Content-side protection guard checks used by temp-window fallback readiness gating.
   ContentCheckCapGuard: "checkCapGuard",
+  ContentGetDocumentState: "getDocumentState",
   ContentCheckCloudflareGuard: "checkCloudflareGuard",
   ContentCheckAliyunGuard: "checkAliyunGuard",
   ContentWaitForTurnstileToken: "waitForTurnstileToken",
@@ -211,6 +217,7 @@ export const RuntimeActionIds = {
   TurnstileAssistOpen: "turnstileAssistOpen",
   ContentVerificationAssistOpened: "verificationAssistOpened",
   ContentTriggerCheckinPageAction: "triggerCheckinPageAction",
+  ContentInspectCheckinPage: "inspectCheckinPage",
   ContentOpenRouterManagementKeyAction: "openRouterManagementKeyAction",
   ContentRequestyManagementKeyAction: "requestyManagementKeyAction",
   ContentWaitAndGetUserInfo: "waitAndGetUserInfo",

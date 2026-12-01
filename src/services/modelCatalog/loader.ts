@@ -12,6 +12,7 @@ import {
   fetchApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
+import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
   loadAccountRuntimeKeyFallbackPricingResponse,
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
@@ -144,6 +145,7 @@ function getPersonalizedCatalogFailureCategory(
   const code = (error as { code?: string } | null | undefined)?.code
   switch (code) {
     case API_ERROR_CODES.HTTP_401:
+    case API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH:
       return MODEL_CATALOG_FAILURE_CATEGORIES.AUTH
     case API_ERROR_CODES.HTTP_403:
       return MODEL_CATALOG_FAILURE_CATEGORIES.PERMISSION
@@ -275,6 +277,7 @@ async function loadPersonalizedProviderModelCatalogPricing(params: {
   try {
     const pricing = await params.personalized.fetchPricing({
       accountId: params.account.id,
+      userId: params.account.userId,
       credential: params.account.token,
       abortSignal: params.abortSignal,
     })
@@ -512,7 +515,10 @@ export async function loadProfileModelCatalog(
   const catalog = buildApiCredentialProfilePricingResponse(
     await fetchApiCredentialModelIds(params),
   )
-  return { ...catalog, groupAccess: { kind: "not-applicable" } }
+  return {
+    ...catalog,
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+  }
 }
 
 type ModelListAccountSourceReadiness = ReturnType<

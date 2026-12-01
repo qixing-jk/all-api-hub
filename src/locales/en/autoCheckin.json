@@ -17,10 +17,16 @@
       "entitlement": "Entitlement award",
       "exchangedFrom": "Exchanged from {{event}}",
       "fulfillmentUnknown": "Fulfillment unknown",
+      "giftCredit": "Gift credit",
       "noExpiry": "No expiry",
       "observedAt": "Observed {{date}}",
       "pendingRedemption": "Pending redemption",
       "redeemed": "Redeemed",
+      "restrictions": {
+        "eligibleGroupsOnly": "Eligible groups only",
+        "nonTransferable": "Cannot be transferred",
+        "nonWithdrawable": "Cannot be withdrawn"
+      },
       "targetUnknown": "Award destination unknown",
       "title": "Confirmed awards",
       "unknownAsset": "Unknown asset",
@@ -93,7 +99,6 @@
       "rowsPerPage": "Rows per page",
       "summary": "Showing {{start}}–{{end}} of {{total}}"
     },
-    "refresh": "Refresh",
     "retryStatusLoad": "Retry loading results",
     "runNow": "Run now",
     "statistics": {
@@ -167,6 +172,10 @@
       "settingsSaved": "Auto check-in settings have been saved.",
       "statusVerified": "The selected check-in status was verified.",
       "uiOpenPretriggerEligible": "UI-open pre-trigger is eligible."
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "Some check-ins are pending confirmation. See the results for details.",
+      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details."
     }
   },
   "methods": {
@@ -177,6 +186,10 @@
     "daily": {
       "description": "This method uses the third-party {{source}} check-in protocol and only works on deployments that support it.",
       "name": "{{source}} daily check-in"
+    },
+    "freeGgAllowance": {
+      "description": "Claims the daily allowance, resetting at midnight UTC+8. Visiting the site or refreshing the account can also claim it. The ledger is checked first to avoid claiming again.",
+      "name": "Daily allowance from {{source}}"
     },
     "generic": {
       "name": "Daily check-in"
@@ -191,18 +204,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "Bai API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "Clawhud",
       "daigua": "DaiGua",
       "denxio": "Denxio",
       "freeApi": "Luna",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "Genius Programmer Relay",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
+      "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
     }
   },
   "providerFallback": {
@@ -217,6 +242,7 @@
     "nativePageTargetNotFound": "No check-in button was found on this site's check-in page (the page may still be loading, or the site has changed). Open that page and check in manually: {{checkInUrl}}",
     "nativePageTriggerFailed": "The extension could not click the check-in button on this site's check-in page (the page may be slow, or the action was temporarily limited). Open that page and check in manually: {{checkInUrl}}",
     "nativePageVerificationRequired": "Human verification blocked check-in and was not detected as completed before the wait ended. Open the check-in page, finish the captcha, and confirm today’s check-in. If the extension still shows the old status, retry: {{checkInUrl}}",
+    "oauthPreparationFailed": "Check-in stopped before third-party sign-in could start. Try again later, or open the site and check in manually.",
     "relayForBenefits": "Benefits received: {{details}}",
     "relayForMakeup": "Today has no claim available. Choose makeup dates on the official calendar: {{url}}",
     "relayForPartial": "Claimed {{completed}} of {{total}} campaigns. Remaining result: {{error}}",
@@ -356,7 +382,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Close",
     "completedToast": "Auto check-in: {{success}} checked in · {{alreadyChecked}} already checked in · {{skipped}} skipped.",
     "dialogDescription": "Today's scheduled daily run was triggered early when the UI opened.",
     "dialogTitle": "Auto check-in finished",

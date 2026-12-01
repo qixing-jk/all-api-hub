@@ -109,7 +109,7 @@ describe("Requesty automatic onboarding", () => {
     expect(pageAction).not.toHaveBeenCalled()
     expect(result).toMatchObject({
       success: true,
-      message: "accountDialog:form.requestyReusedManageKey",
+      message: "accountDialog:form.credentials.requesty.reusedManageKey",
       data: { accessToken: "rqsty-stored-key", siteType: "requesty" },
     })
     expect(onCredentialCreated).toHaveBeenCalledExactlyOnceWith(
@@ -159,7 +159,7 @@ describe("Requesty automatic onboarding", () => {
     })
     expect(result).toMatchObject({
       success: false,
-      message: "accountDialog:form.requestySignInRequired",
+      message: "accountDialog:form.credentials.requesty.signInRequired",
       recoveryData: { siteType: "requesty", authType: "access_token" },
     })
     expect(pageAction).toHaveBeenCalledOnce()
@@ -175,7 +175,8 @@ describe("Requesty automatic onboarding", () => {
     })
     expect(result).toMatchObject({
       success: false,
-      message: "accountDialog:form.requestyManageKeyValidationFailed",
+      message:
+        "accountDialog:form.credentials.requesty.managementKey.validationFailed",
       recoveryData: { accessToken: "rqsty-test-key", siteType: "requesty" },
     })
     expect(onCredentialCreated).toHaveBeenCalledExactlyOnceWith(
@@ -192,7 +193,7 @@ describe("Requesty automatic onboarding", () => {
     })
     expect(result).toMatchObject({
       success: false,
-      message: "accountDialog:form.autoCreateAccessTokenUnconfirmed",
+      message: "accountDialog:form.credentials.creation.unconfirmed",
     })
     expect(pageAction).toHaveBeenCalledOnce()
   })
@@ -235,7 +236,7 @@ describe("Requesty automatic onboarding", () => {
 
     expect(result).toMatchObject({
       success: false,
-      message: "accountDialog:form.autoCreateAccessTokenFailed",
+      message: "accountDialog:form.credentials.creation.failed",
     })
   })
 

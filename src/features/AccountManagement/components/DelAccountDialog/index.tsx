@@ -34,7 +34,7 @@ export default function DelAccountDialog({
   account,
   onDeleted,
 }: DelAccountDialogProps) {
-  const { t } = useTranslation(["ui", "messages", "common"])
+  const { t } = useTranslation(["account", "messages", "common"])
   const [isDeleting, setIsDeleting] = useState(false)
 
   const handleDelete = async () => {
@@ -52,17 +52,17 @@ export default function DelAccountDialog({
     const deletePromise = accountMutations.deleteAccount(account.id)
     try {
       await toast.promise(deletePromise, {
-        loading: t("ui:dialog.delete.deleting", { name: account.name }),
+        loading: t("account:delete.deleting", { name: account.name }),
         success: (isSuccess) => {
           if (!isSuccess) {
-            throw new Error(t("ui:dialog.delete.noResponse"))
+            throw new Error(t("account:delete.noResponse"))
           }
           onDeleted()
           onClose()
-          return t("ui:dialog.delete.deleteSuccess", { name: account.name })
+          return t("account:delete.deleteSuccess", { name: account.name })
         },
         error: (err: Error) =>
-          t("ui:dialog.delete.deleteFailed", {
+          t("account:delete.deleteFailed", {
             error: err.message || t("messages:errors.unknown"),
           }),
       })
@@ -95,14 +95,14 @@ export default function DelAccountDialog({
       intent="destructive"
       isOpen={isOpen}
       onClose={handleClose}
-      title={t("ui:dialog.delete.title")}
-      warningTitle={t("ui:dialog.delete.confirmDeletion")}
-      description={t("ui:dialog.delete.warning", {
+      title={t("account:delete.title")}
+      warningTitle={t("account:delete.confirmDeletion")}
+      description={t("account:delete.warning", {
         accountName: account?.name ?? "",
       })}
       cancelLabel={t("common:actions.cancel")}
-      confirmLabel={t("ui:dialog.delete.confirmDelete")}
-      workingLabel={t("ui:dialog.delete.deleting", {
+      confirmLabel={t("account:delete.confirmDelete")}
+      workingLabel={t("account:delete.deleting", {
         name: account?.name ?? "",
       })}
       onConfirm={() => {

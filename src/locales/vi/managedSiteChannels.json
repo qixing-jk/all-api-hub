@@ -44,8 +44,6 @@
     "proxyUrl": "URL proxy"
   },
   "dialog": {
-    "cancel": "Hủy",
-    "confirm": "Xóa",
     "deleteDescription": "Hành động này không thể hoàn tác, cấu hình đã chọn sẽ bị xóa vĩnh viễn.",
     "deleteRefreshAction": "Làm mới danh sách kênh",
     "deleteRefreshRequired": "Làm mới danh sách kênh để xác nhận trạng thái mới nhất trước khi tiếp tục xóa.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Hủy tải",
         "clear": "Xóa khóa API đã lưu",
         "restore": "Giữ khóa API đã lưu",
-        "retry": "Thử lại",
         "view": "Xem khóa API đã lưu"
       },
       "createHint": "Nhập khóa API của nhà cung cấp cho kênh mới.",
@@ -426,90 +423,6 @@
       "unsupportedOption": "Tùy chọn này không được hỗ trợ."
     }
   },
-  "filter": {
-    "statusLabel": "Lọc theo trạng thái"
-  },
-  "filters": {
-    "actionOptions": {
-      "exclude": "Loại trừ các mô hình khớp",
-      "include": "Bao gồm các mô hình khớp"
-    },
-    "actions": {
-      "cancel": "Hủy",
-      "moveDown": "Di chuyển quy tắc xuống",
-      "moveUp": "Di chuyển quy tắc lên",
-      "save": "Lưu quy tắc"
-    },
-    "addPatternRule": "Thêm quy tắc mẫu",
-    "addProbeRule": "Thêm quy tắc thăm dò",
-    "empty": {
-      "description": "Thêm quy tắc bao gồm hoặc loại trừ (regex tùy chọn) để kiểm soát các mô hình được đồng bộ với kênh này.",
-      "title": "Chưa thêm quy tắc nào"
-    },
-    "hints": {
-      "probesAllPass": "Mô hình sẽ chỉ khớp với quy tắc này khi tất cả các thăm dò đã chọn đều vượt qua. Thăm dò sẽ sử dụng URL cơ sở của kênh và key của kênh đã được phân tích.",
-      "regex": "Mẫu regex sử dụng cú pháp JavaScript để đối khớp linh hoạt hơn.",
-      "substring": "Mẫu thông thường sẽ thực hiện đối khớp chuỗi con phân biệt chữ hoa chữ thường.",
-      "unsupportedChannelType": "Loại kênh này không thể ánh xạ tới API xác thực được hỗ trợ, hiện chưa thể sử dụng quy tắc thăm dò."
-    },
-    "jsonEditor": {
-      "hint": "JSON phải là một mảng các đối tượng quy tắc mẫu hoặc quy tắc thăm dò. Quy tắc mẫu sử dụng kind: 'pattern', name và pattern; quy tắc thăm dò sử dụng kind: 'probe', name và probeIds. Các trường thông tin xác thực như apiKey, key, baseUrl sẽ bị bỏ qua.",
-      "label": "Trình chỉnh sửa JSON nâng cao",
-      "placeholder": "Dán hoặc chỉnh sửa mảng đối tượng quy tắc lọc tại đây để nhanh chóng sử dụng lại cùng một bộ cấu hình trên nhiều kênh."
-    },
-    "labels": {
-      "action": "Thực hiện hành động",
-      "delete": "Xóa quy tắc",
-      "description": "Mô tả",
-      "enabled": "Bật",
-      "name": "Tên quy tắc",
-      "pattern": "Mẫu đối khớp",
-      "probes": "Thăm dò xác thực",
-      "regex": "Sử dụng regex",
-      "ruleType": "Loại quy tắc"
-    },
-    "loading": "Đang tải các quy tắc lọc của kênh…",
-    "messages": {
-      "jsonArrayRequired": "JSON phải là một mảng các quy tắc lọc.",
-      "jsonInvalid": "JSON quy tắc lọc không hợp lệ: {{error}}",
-      "jsonItemNotObject": "Quy tắc lọc tại chỉ mục {{index}} phải là một đối tượng.",
-      "loadFailed": "Tải quy tắc lọc thất bại: {{error}}",
-      "saved": "Đã lưu các quy tắc lọc",
-      "saveFailed": "Lưu quy tắc lọc thất bại: {{error}}",
-      "validationName": "Vui lòng điền tên cho từng quy tắc.",
-      "validationPattern": "Mẫu đối khớp không được để trống.",
-      "validationProbeIds": "Vui lòng chọn ít nhất một thăm dò xác thực cho mỗi quy tắc thăm dò.",
-      "validationRegex": "Biểu thức chính quy không hợp lệ: {{error}}"
-    },
-    "modelSyncExclusionHelp": "Sau khi lưu, đồng bộ tự động và Chạy tất cả sẽ bỏ qua kênh này. Chạy mục đã chọn và Đồng bộ hóa kênh này trong hàng vẫn có thể đồng bộ một lần. Hủy sẽ bỏ các thay đổi trong hộp thoại này.",
-    "placeholders": {
-      "description": "Ghi chú tùy chọn",
-      "name": "Ví dụ: Chỉ cho phép GPT-4",
-      "pattern": "Chuỗi chính xác hoặc biểu thức chính quy",
-      "probes": "Chọn thăm dò",
-      "probeSearch": "Tìm kiếm thăm dò"
-    },
-    "probes": {
-      "empty": "Không tìm thấy thăm dò",
-      "options": {
-        "structured-output": "Đầu ra có cấu trúc",
-        "text-generation": "Tạo văn bản",
-        "tool-calling": "Gọi công cụ",
-        "web-search": "Tìm kiếm trên web"
-      }
-    },
-    "ruleTypeOptions": {
-      "pattern": "Mẫu",
-      "probe": "Thăm dò"
-    },
-    "subtitle": "Cấu hình quy tắc bao gồm/loại trừ cho {{channel}}",
-    "title": "Quy tắc lọc kênh",
-    "viewMode": {
-      "json": "Chỉnh sửa JSON",
-      "label": "Chế độ chỉnh sửa",
-      "visual": "Chỉnh sửa trực quan"
-    }
-  },
   "gatewayGuidance": {
     "empty": {
       "description": "AI gateway tự triển khai này chưa có kênh. Sau khi nhập key tài khoản hoặc API key, gateway có thể được client bên ngoài sử dụng như một AI API.",
@@ -520,6 +433,9 @@
     "headerDescription": "Quản lý kênh trên cổng AI tự triển khai để kết nối nhiều nguồn API qua một điểm truy cập.",
     "openChannelConsole": "Mở trang quản lý kênh gateway",
     "unconfiguredValueDescription": "Sau khi cấu hình, bạn có thể nhập các key tài khoản và API key rời rạc làm kênh gateway, rồi xem và quản lý trực tiếp trong All API Hub."
+  },
+  "listFilters": {
+    "statusLabel": "Lọc theo trạng thái"
   },
   "magpieKeys": {
     "anyProtocol": "Mọi giao thức",
@@ -549,8 +465,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Hủy",
-      "close": "Đóng",
       "refreshChannels": "Làm mới danh sách kênh",
       "refreshPreview": "Làm mới bản xem trước",
       "running": "Đang di chuyển…",
@@ -643,6 +557,86 @@
     },
     "title": "Di chuyển kênh"
   },
+  "modelRules": {
+    "actionOptions": {
+      "exclude": "Loại trừ các mô hình khớp",
+      "include": "Bao gồm các mô hình khớp"
+    },
+    "actions": {
+      "moveDown": "Di chuyển quy tắc xuống",
+      "moveUp": "Di chuyển quy tắc lên",
+      "save": "Lưu quy tắc"
+    },
+    "addPatternRule": "Thêm quy tắc mẫu",
+    "addProbeRule": "Thêm quy tắc thăm dò",
+    "empty": {
+      "description": "Thêm quy tắc bao gồm hoặc loại trừ (regex tùy chọn) để kiểm soát các mô hình được đồng bộ với kênh này.",
+      "title": "Chưa thêm quy tắc nào"
+    },
+    "hints": {
+      "probesAllPass": "Mô hình sẽ chỉ khớp với quy tắc này khi tất cả các thăm dò đã chọn đều vượt qua. Thăm dò sẽ sử dụng URL cơ sở của kênh và key của kênh đã được phân tích.",
+      "regex": "Mẫu regex sử dụng cú pháp JavaScript để đối khớp linh hoạt hơn.",
+      "substring": "Mẫu thông thường sẽ thực hiện đối khớp chuỗi con phân biệt chữ hoa chữ thường.",
+      "unsupportedChannelType": "Loại kênh này không thể ánh xạ tới API xác thực được hỗ trợ, hiện chưa thể sử dụng quy tắc thăm dò."
+    },
+    "jsonEditor": {
+      "hint": "JSON phải là một mảng các đối tượng quy tắc mẫu hoặc quy tắc thăm dò. Quy tắc mẫu sử dụng kind: 'pattern', name và pattern; quy tắc thăm dò sử dụng kind: 'probe', name và probeIds. Các trường thông tin xác thực như apiKey, key, baseUrl sẽ bị bỏ qua.",
+      "label": "Trình chỉnh sửa JSON nâng cao",
+      "placeholder": "Dán hoặc chỉnh sửa mảng đối tượng quy tắc lọc tại đây để nhanh chóng sử dụng lại cùng một bộ cấu hình trên nhiều kênh."
+    },
+    "labels": {
+      "action": "Thực hiện hành động",
+      "delete": "Xóa quy tắc",
+      "description": "Mô tả",
+      "enabled": "Bật",
+      "name": "Tên quy tắc",
+      "pattern": "Mẫu đối khớp",
+      "probes": "Thăm dò xác thực",
+      "regex": "Sử dụng regex",
+      "ruleType": "Loại quy tắc"
+    },
+    "loading": "Đang tải các quy tắc lọc của kênh…",
+    "messages": {
+      "jsonArrayRequired": "JSON phải là một mảng các quy tắc lọc.",
+      "jsonInvalid": "JSON quy tắc lọc không hợp lệ: {{error}}",
+      "jsonItemNotObject": "Quy tắc lọc tại chỉ mục {{index}} phải là một đối tượng.",
+      "loadFailed": "Tải quy tắc lọc thất bại: {{error}}",
+      "saved": "Đã lưu các quy tắc lọc",
+      "saveFailed": "Lưu quy tắc lọc thất bại: {{error}}",
+      "validationName": "Vui lòng điền tên cho từng quy tắc.",
+      "validationPattern": "Mẫu đối khớp không được để trống.",
+      "validationProbeIds": "Vui lòng chọn ít nhất một thăm dò xác thực cho mỗi quy tắc thăm dò.",
+      "validationRegex": "Biểu thức chính quy không hợp lệ: {{error}}"
+    },
+    "modelSyncExclusionHelp": "Sau khi lưu, đồng bộ tự động và Chạy tất cả sẽ bỏ qua kênh này. Chạy mục đã chọn và Đồng bộ hóa kênh này trong hàng vẫn có thể đồng bộ một lần. Hủy sẽ bỏ các thay đổi trong hộp thoại này.",
+    "placeholders": {
+      "description": "Ghi chú tùy chọn",
+      "name": "Ví dụ: Chỉ cho phép GPT-4",
+      "pattern": "Chuỗi chính xác hoặc biểu thức chính quy",
+      "probes": "Chọn thăm dò",
+      "probeSearch": "Tìm kiếm thăm dò"
+    },
+    "probes": {
+      "empty": "Không tìm thấy thăm dò",
+      "options": {
+        "structured-output": "Đầu ra có cấu trúc",
+        "text-generation": "Tạo văn bản",
+        "tool-calling": "Gọi công cụ",
+        "web-search": "Tìm kiếm trên web"
+      }
+    },
+    "ruleTypeOptions": {
+      "pattern": "Mẫu",
+      "probe": "Thăm dò"
+    },
+    "subtitle": "Cấu hình quy tắc bao gồm/loại trừ cho {{channel}}",
+    "title": "Quy tắc lọc kênh",
+    "viewMode": {
+      "json": "Chỉnh sửa JSON",
+      "label": "Chế độ chỉnh sửa",
+      "visual": "Chỉnh sửa trực quan"
+    }
+  },
   "statusLabels": {
     "autoDisabled": "Tự động tắt",
     "enabled": "Bật",
@@ -669,8 +663,6 @@
     "paginationPrev": "Trang trước",
     "paginationSummary": "{{start}} - {{end}} / Tổng {{total}}",
     "rowActions": {
-      "delete": "Xóa",
-      "edit": "Chỉnh sửa",
       "filters": "Chỉnh sửa quy tắc lọc kênh",
       "migrate": "Di chuyển đến trang web khác",
       "openSync": "Mở giao diện đồng bộ mô hình",
@@ -703,7 +695,6 @@
     "exitMigrationMode": "Thoát chế độ di chuyển",
     "migrateFiltered": "Di chuyển tất cả các kênh được lọc hiện tại",
     "migrateSelected": "Di chuyển mục đã chọn",
-    "refresh": "Làm mới",
     "searchPlaceholder": "Tìm kiếm theo tên, URL hoặc nhóm",
     "status": "Trạng thái",
     "syncSelected": "Đồng bộ mô hình kênh đã chọn",

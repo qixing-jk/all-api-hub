@@ -20,6 +20,7 @@ import {
   type SiteAnnouncementRecord,
   type SiteAnnouncementSiteState,
 } from "~/types/siteAnnouncements"
+import { WEBDAV_SYNC_STATUSES } from "~/types/webdav"
 
 const basePreferences: UserPreferences = {
   ...DEFAULT_PREFERENCES,
@@ -120,10 +121,10 @@ describe("overview automation model", () => {
   )
 
   it.each([
-    ["idle", false, "not_run"],
-    ["success", false, "success"],
-    ["error", false, "failed"],
-    ["error", true, "running"],
+    [WEBDAV_SYNC_STATUSES.Idle, false, "not_run"],
+    [WEBDAV_SYNC_STATUSES.Success, false, "success"],
+    [WEBDAV_SYNC_STATUSES.Error, false, "failed"],
+    [WEBDAV_SYNC_STATUSES.Error, true, "running"],
   ] as const)(
     "uses WebDAV result %s and running=%s",
     (lastSyncStatus, isSyncing, expected) => {
@@ -179,7 +180,7 @@ describe("overview automation model", () => {
         isInitialized: true,
         isSyncing: false,
         lastSyncTime: 1,
-        lastSyncStatus: "error",
+        lastSyncStatus: WEBDAV_SYNC_STATUSES.Error,
         lastSyncError: "offline",
       },
     })
@@ -253,7 +254,7 @@ describe("overview automation model", () => {
         isInitialized: true,
         isSyncing: false,
         lastSyncTime: 1780450200000,
-        lastSyncStatus: "error",
+        lastSyncStatus: WEBDAV_SYNC_STATUSES.Error,
         lastSyncError: "Connection failed",
       },
     })

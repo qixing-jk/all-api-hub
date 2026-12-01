@@ -49,7 +49,7 @@ describe("OverviewStatusSummary", () => {
     await user.tab()
     expect(statusButton).toHaveFocus()
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.coverage",
+      "account:todayMetricAvailability.coverage",
     )
 
     await user.keyboard("{Enter}")
@@ -91,7 +91,7 @@ describe("OverviewStatusSummary", () => {
     })
     expect(statusButton).not.toHaveAccessibleName(/todayMetricAvailability/)
     expect(statusButton).not.toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.includesPendingRefresh",
+      "account:todayMetricAvailability.includesPendingRefresh",
     )
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
   })
@@ -139,7 +139,7 @@ describe("OverviewStatusSummary", () => {
         name: new RegExp(`todayMetricAvailability\\.${expectedHelpKey}`),
       })
       expect(statusButton).toHaveTextContent(
-        `optionsOverview:todayMetricAvailability.${expectedVisibleKey}`,
+        `account:todayMetricAvailability.${expectedVisibleKey}`,
       )
       if (status === ACCOUNT_TODAY_METRIC_STATUSES.Unavailable) {
         expect(statusButton).not.toHaveTextContent("—")
@@ -172,7 +172,7 @@ describe("OverviewStatusSummary", () => {
     )
 
     const statusButton = screen.getByRole("button", {
-      name: /optionsOverview:todayMetricAvailability\.unavailable/,
+      name: /account:todayMetricAvailability\.unavailable/,
     })
     expect(statusButton).toHaveTextContent("—")
     expect(statusButton).not.toHaveAccessibleName(/—/)
@@ -202,11 +202,11 @@ describe("OverviewStatusSummary", () => {
     )
 
     const statusValue = screen.getByLabelText(
-      /5.*optionsOverview:todayMetricAvailability\.includesPendingRefresh.*optionsOverview:todayMetricAvailability\.coverageWithRefresh/,
+      /5.*account:todayMetricAvailability\.includesPendingRefresh.*account:todayMetricAvailability\.coverageWithRefresh/,
     )
     expect(statusValue).toHaveTextContent("5")
     expect(statusValue).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.includesPendingRefresh",
+      "account:todayMetricAvailability.includesPendingRefresh",
     )
   })
 
@@ -235,15 +235,15 @@ describe("OverviewStatusSummary", () => {
     )
 
     const statusValue = screen.getByLabelText(
-      "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+      "account:todayMetricAvailability.pendingRefreshHelp",
     )
     expect(statusValue).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefresh",
+      "account:todayMetricAvailability.pendingRefresh",
     )
     await user.tab()
     expect(statusValue).toHaveFocus()
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "optionsOverview:todayMetricAvailability.pendingRefreshHelp",
+      "account:todayMetricAvailability.pendingRefreshHelp",
     )
   })
 })

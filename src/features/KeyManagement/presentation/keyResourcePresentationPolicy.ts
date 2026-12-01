@@ -14,6 +14,7 @@ import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions/regi
 import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { REQUESTY_KEY_FIELDS } from "~/services/apiAdapters/requesty/keys/keyResourceFields"
+import { TEAMO_ROUTER_KEY_FIELDS } from "~/services/apiAdapters/teamorouter/keyEditor"
 
 import { nanoGptKeyFieldLabels } from "./nanoGptKeyResourceFieldPolicy"
 
@@ -28,9 +29,11 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   Krill: "krill",
   Daya: "daya",
   Pmapi: "pmapi",
+  Pmplan: "pmplan",
   Dahl: "dahl",
   FoxCode: "foxcode",
   Emrank: "emrank",
+  RouterPark: "routerpark",
   VercelAiGateway: "vercel-ai-gateway",
   OpenRouter: "openrouter",
   RelayFor: "relayfor",
@@ -38,6 +41,8 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   Novita: "novita",
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
+  Refable: "refable",
+  Midcode: "midcode",
   NameOnly: "name-only",
   Empty: "empty",
 } as const
@@ -113,6 +118,10 @@ const policies = {
   [families.Pmapi]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Pmapi },
   [families.FoxCode]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.FoxCode },
   [families.Emrank]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Emrank },
+  [families.RouterPark]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.RouterPark,
+  },
   // Native budget and attribution edits retain the existing key identity.
   [families.VercelAiGateway]: {
     ...native,
@@ -130,6 +139,7 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.NanoGpt,
     factLabels: nanoGptKeyFieldLabels,
   },
+  [families.Pmplan]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Pmplan },
   [families.OpenRouter]: {
     ...generic,
     editor: KEY_RESOURCE_EDITOR_KINDS.OpenRouter,
@@ -178,15 +188,42 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
   },
   [families.SharedChat]: generic,
+  [families.TeamRouter]: {
+    // Name-only creation, and the console's own "revoke" wording because the
+    // record survives the action instead of being deleted.
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
+    factLabels: {
+      [TEAMO_ROUTER_KEY_FIELDS.OwnerEmail]: (t) =>
+        t("keyManagement:keyDetails.owner"),
+      [TEAMO_ROUTER_KEY_FIELDS.RequestCount]: (t) =>
+        t("keyManagement:keyDetails.requestCount"),
+    },
+  },
   [families.Novita]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.Novita,
     createUnavailableReason: (t) =>
       t("keyManagement:dialog.novitaConsoleRequired"),
   },
+  [families.Midcode]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.Midcode,
+    // The adapter preserves the verified CNY denomination of native credits.
+    factLabels: {
+      todayConsumed: (t) =>
+        t("keyManagement:native.editor.midcode.todayConsumed"),
+      totalConsumed: (t) =>
+        t("keyManagement:native.editor.midcode.totalConsumed"),
+    },
+  },
   [families.RelayFor]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.RelayFor,
+  },
+  [families.Refable]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.Refable,
   },
   [families.Requesty]: {
     ...native,

@@ -44,7 +44,7 @@ describe("AutoCheckin ActionBar", () => {
       screen.getByRole("button", { name: "autoCheckin:execution.runNow" }),
     )
     fireEvent.click(
-      screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+      screen.getByRole("button", { name: "common:actions.refresh" }),
     )
     fireEvent.click(
       screen.getByRole("button", {
@@ -101,7 +101,7 @@ describe("AutoCheckin ActionBar", () => {
       }),
     ).toHaveAttribute("aria-busy", "true")
     expect(
-      screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+      screen.getByRole("button", { name: "common:actions.refresh" }),
     ).not.toHaveAttribute("aria-busy")
   })
 
@@ -129,7 +129,7 @@ describe("AutoCheckin ActionBar", () => {
     // Debug work must not claim the run-now spinner, only its availability.
     expect(runNowButton).not.toHaveAttribute("aria-busy")
     expect(
-      screen.getByRole("button", { name: "autoCheckin:execution.refresh" }),
+      screen.getByRole("button", { name: "common:actions.refresh" }),
     ).toBeDisabled()
     expect(
       screen.getByRole("button", {

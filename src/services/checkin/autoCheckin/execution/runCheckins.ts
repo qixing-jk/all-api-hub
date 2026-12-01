@@ -2,7 +2,10 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
-import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import {
+  getAccountCheckInAttribution,
+  resolveSelectedCheckInMethod,
+} from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
@@ -13,16 +16,17 @@ import {
   trackBackgroundAutoCheckinRunAnalytics,
 } from "~/services/checkin/autoCheckin/execution/runPresentation"
 import {
+  allowSnapshotStatusRecheck,
   attachResultsToSnapshots,
   buildAccountSnapshot,
   buildAnalyticsSnapshots,
+  buildSkippedSnapshotResult,
   isFailedCheckinStatus,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -67,6 +71,10 @@ export type AutoCheckinRunOutcome = {
    * cycle — the storage failure itself is reported separately.
    */
   persisted: boolean
+  /** The executor failed before returning a normal run outcome. */
+  executionFailed?: true
+  /** Account results for this run, before merging with stored history. */
+  summary?: AutoCheckinRunSummary
 }
 
 /**
@@ -168,7 +176,7 @@ export async function runCheckins(options: {
 
   const mergeSummaryIfNeeded = (
     base: AutoCheckinStatus | null,
-    summary: AutoCheckinRunSummary,
+    currentRunSummary: AutoCheckinRunSummary,
     perAccount: Record<string, CheckinAccountResult>,
     runResults: Record<string, CheckinAccountResult>,
     accountSnapshots: AutoCheckinAccountSnapshot[],
@@ -179,7 +187,7 @@ export async function runCheckins(options: {
         ([id, result]) => result === runResults[id],
       )
     )
-      return summary
+      return currentRunSummary
     const eligibleIds = new Set(
       accountSnapshots.map(({ accountId }) => accountId),
     )
@@ -191,7 +199,7 @@ export async function runCheckins(options: {
               eligibleIds.has(accountId),
             ),
           ),
-      mergeHistory ? (base?.summary ?? summary) : summary,
+      mergeHistory ? (base?.summary ?? currentRunSummary) : currentRunSummary,
     )
   }
 
@@ -260,6 +268,8 @@ export async function runCheckins(options: {
 
     const accountSnapshots: AutoCheckinAccountSnapshot[] = []
     const runnableAccounts: SiteAccount[] = []
+    const results: Record<string, CheckinAccountResult> = {}
+    const timestamp = Date.now()
 
     // Build snapshots and determine runnable accounts
     for (const account of enabledAccounts) {
@@ -285,23 +295,22 @@ export async function runCheckins(options: {
       } else if (preparationFailedIds.has(account.id)) {
         snapshot.skipReason = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
       } else if (
-        (!isDailyRun || selectedConfirmations.has(account.id)) &&
-        canConfirmSelectedCheckInMethod(snapshot.skipReason)
+        snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+        ((!isDailyRun || selectedConfirmations.has(account.id)) &&
+          canConfirmSelectedCheckInMethod(snapshot.skipReason))
       ) {
-        const methodId = account.checkIn.selection.methodId
-        const provider =
-          methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-        if (provider?.forExecution && provider.getReadiness(account).ready)
-          delete snapshot.skipReason
+        allowSnapshotStatusRecheck(account, snapshot)
       }
       accountSnapshots.push(snapshot)
-      if (!snapshot.skipReason) {
+      if (snapshot.skipReason) {
+        results[account.id] = {
+          ...buildSkippedSnapshotResult(snapshot, timestamp),
+          ...getAccountCheckInAttribution(account, timestamp),
+        }
+      } else {
         runnableAccounts.push(account)
       }
     }
-
-    const results: Record<string, CheckinAccountResult> = {}
-    const timestamp = Date.now()
 
     for (const account of disabledAccounts) {
       results[account.id] = {
@@ -313,22 +322,7 @@ export async function runCheckins(options: {
         ),
         reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
         timestamp,
-      }
-    }
-
-    // Record skipped accounts to results
-    for (const snapshot of accountSnapshots) {
-      if (snapshot.skipReason) {
-        results[snapshot.accountId] = {
-          accountId: snapshot.accountId,
-          accountName: snapshot.accountName,
-          status: CHECKIN_RESULT_STATUS.SKIPPED,
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            snapshot.skipReason,
-          ),
-          reasonCode: snapshot.skipReason,
-          timestamp,
-        }
+        ...getAccountCheckInAttribution(account, timestamp),
       }
     }
 
@@ -341,7 +335,7 @@ export async function runCheckins(options: {
 
     // If no accounts to run, save status and exit
     if (runnableAccounts.length === 0) {
-      const summary: AutoCheckinRunSummary = {
+      const currentRunSummary: AutoCheckinRunSummary = {
         totalEligible: accountSnapshots.length,
         executed: 0,
         successCount: 0,
@@ -356,7 +350,7 @@ export async function runCheckins(options: {
         loginProviderOwners,
       )
 
-      const { ok: persisted, result: runSummary } =
+      const { ok: persisted, result: storedSummary } =
         await autoCheckinStorage.updateStatus((current) => {
           const currentResults = selectCurrentRunResults(
             current?.perAccount,
@@ -370,7 +364,7 @@ export async function runCheckins(options: {
           )
           const mergedSummary = mergeSummaryIfNeeded(
             current,
-            summary,
+            currentRunSummary,
             perAccount,
             results,
             accountSnapshots,
@@ -396,7 +390,7 @@ export async function runCheckins(options: {
             },
           }
         })
-      const mergedSummary = runSummary ?? summary
+      const mergedSummary = storedSummary ?? currentRunSummary
 
       if (notifyUiOnCompletion) {
         await notifyUiRunCompleted({
@@ -425,7 +419,7 @@ export async function runCheckins(options: {
           retryExhausted: 0,
         })
       }
-      return { persisted }
+      return { persisted, summary: currentRunSummary }
     }
 
     // API/page resources are limited by their owning lower layers.
@@ -468,7 +462,7 @@ export async function runCheckins(options: {
       isRetryableCheckinResult(outcome.result),
     )
 
-    const summary: AutoCheckinRunSummary = {
+    const currentRunSummary: AutoCheckinRunSummary = {
       totalEligible: accountSnapshots.length,
       executed: successCount + failedCount + uncertainCount,
       successCount,
@@ -536,7 +530,7 @@ export async function runCheckins(options: {
         )
         const mergedSummary = mergeSummaryIfNeeded(
           current,
-          summary,
+          currentRunSummary,
           perAccount,
           results,
           accountSnapshots,
@@ -579,7 +573,7 @@ export async function runCheckins(options: {
           },
         }
       })
-    const mergedSummary = runOutcome?.mergedSummary ?? summary
+    const mergedSummary = runOutcome?.mergedSummary ?? currentRunSummary
     const retryPendingAfter = runOutcome?.retryPendingAfter ?? 0
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
@@ -632,7 +626,7 @@ export async function runCheckins(options: {
       successCount,
       failedCount,
     })
-    return { persisted }
+    return { persisted, summary: currentRunSummary }
   } catch (error) {
     logger.error("Execution failed", error)
     const { ok: persisted } = await autoCheckinStorage.updateStatus(
@@ -684,6 +678,6 @@ export async function runCheckins(options: {
 
     // What matters for admission is whether this failure patch recorded the
     // day, not that the run itself threw.
-    return { persisted }
+    return { persisted, executionFailed: true }
   }
 }

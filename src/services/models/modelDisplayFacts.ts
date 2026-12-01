@@ -1,3 +1,5 @@
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+
 /** Supported provider-neutral fact renderers. */
 export const MODEL_DISPLAY_FACT_TYPES = {
   Text: "text",
@@ -9,6 +11,7 @@ export const MODEL_DISPLAY_FACT_TYPES = {
   Link: "link",
   CurrencyPrice: "currency-price",
   PriceOverrides: "price-overrides",
+  PriceTable: "price-table",
   BenchmarkList: "benchmark-list",
 } as const
 
@@ -76,6 +79,11 @@ export const MODEL_DISPLAY_FACT_LABELS = {
     "displayFacts.outputModalities",
     "Output modalities",
   ),
+  /** Flat price charged once per call, published beside token rates. */
+  RequestPrice: createModelDisplayLabel(
+    "displayFacts.requestPrice",
+    "Request price",
+  ),
 } as const
 
 /** Canonical section labels shared by provider presentation facts. */
@@ -93,13 +101,19 @@ export interface ModelDisplayPrice {
   unit: ModelDisplayPriceUnit
 }
 
+/** Discriminants shared by display facts, admission and formatting. */
+export const MODEL_DISPLAY_PRICE_CONDITION_TYPES = {
+  MinimumPromptTokens: "minimum-prompt-tokens",
+  UtcWindow: "utc-window",
+} as const
+
 export type ModelDisplayPriceCondition =
   | {
-      type: "minimum-prompt-tokens"
+      type: typeof MODEL_DISPLAY_PRICE_CONDITION_TYPES.MinimumPromptTokens
       value: number
     }
   | {
-      type: "utc-window"
+      type: typeof MODEL_DISPLAY_PRICE_CONDITION_TYPES.UtcWindow
       start: number
       end: number
     }
@@ -120,6 +134,15 @@ export interface ModelDisplayBenchmarkEntry {
 /** A typed, provider-neutral fact rendered in a model detail view. */
 export type ModelDisplayFact =
   | {
+      type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable
+      label: ModelDisplayLabel
+      entries: {
+        label: ModelDisplayLabel
+        rates: PricingPlan["rates"]
+        rulesUnavailable?: boolean
+      }[]
+    }
+  | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text
       label: ModelDisplayLabel
       value: string | ModelDisplayLabel
@@ -133,6 +156,8 @@ export type ModelDisplayFact =
       type: typeof MODEL_DISPLAY_FACT_TYPES.StringList
       label: ModelDisplayLabel
       values: string[]
+      /** Highlight a selected/current value without changing list order or membership. */
+      currentValue?: string
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Boolean
@@ -177,8 +202,12 @@ export interface ModelDisplaySection {
   facts: ModelDisplayFact[]
 }
 
+export const MODEL_PRESENTATION_SUMMARY_LAYOUTS = { Inline: "inline" } as const
+
 /** Provider-neutral model presentation data exposed to shared React code. */
 export interface ModelPresentation {
+  /** Compact labelled facts spanning the model row, instead of a specification grid. */
+  summaryLayout?: (typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS)[keyof typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS]
   summaryFacts?: ModelDisplayFact[]
   sections?: ModelDisplaySection[]
 }

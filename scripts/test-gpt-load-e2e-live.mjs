@@ -130,6 +130,7 @@ export async function main(args = process.argv.slice(2)) {
 
   const environment = { cdpUrl, targetUrl: baseUrl }
   return runLiveSuites({
+    feature: "gpt-load-adaptation",
     suite,
     environment,
     suites: [

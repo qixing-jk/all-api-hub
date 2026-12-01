@@ -20,6 +20,7 @@ import {
   resolveSelectedCheckInMethod,
   shouldAutomaticallyDiscoverAccountCheckIn,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
 import {
   CheckInExecutionError,
   getCheckInMethodUnknownReason,
@@ -100,6 +101,10 @@ type ExecuteSelectedCheckInResult =
   | {
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped
       reason: CheckInExecutionSkipReason
+      methodId?: CheckInMethodId
+      siteDay?: string
+      resetTimeZone?: string
+      rawMessage?: string
     }
   | {
       /** Execution or local state recovery failed; persisted as an existing failed result. */
@@ -258,11 +263,11 @@ const createRecoveredMutationGuard = (input: {
   registration: AutoCheckinMethodRegistration
   revalidateAccount?: RevalidateCheckInAccount
   isAutomaticExecutionEnabled?: () => Promise<boolean>
-}): (() => Promise<boolean>) | undefined => {
+}): AutoCheckinProviderContext["beforeRecoveredMutation"] => {
   const revalidateAccount = input.revalidateAccount
   if (!revalidateAccount) return undefined
 
-  return async () => {
+  return async (onAdmitted) => {
     let latestAccount: SiteAccount | null
     try {
       latestAccount = await revalidateAccount(input.refreshedConfig)
@@ -276,7 +281,9 @@ const createRecoveredMutationGuard = (input: {
       globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
       isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
     })
-    return admission.eligible
+    if (!admission.eligible) return false
+    onAdmitted?.(admission.account)
+    return true
   }
 }
 
@@ -294,6 +301,8 @@ const reconcileProviderResult = async (input: {
   methodId: AutoCheckinMethodRegistration["id"]
   providerResult: AutoCheckinProviderOutcome
   startedAt: number
+  mutationStartedAt?: number
+  resetTimeZone?: string
   getStatus?: NonNullable<AutoCheckinProvider["getStatus"]>
 }): Promise<{
   result: DecidedCheckInResult
@@ -301,9 +310,10 @@ const reconcileProviderResult = async (input: {
 }> => {
   const execution = await confirmCheckInAttempt({
     account: input.account,
-    timeZone: getCheckInResetTimeZone(input.methodId),
+    timeZone: getCheckInResetTimeZone(input.methodId, input.resetTimeZone),
     result: input.providerResult,
     startedAt: input.startedAt,
+    mutationStartedAt: input.mutationStartedAt,
     readStatus: input.getStatus
       ? async () => {
           const status = await input.getStatus!({
@@ -690,9 +700,17 @@ async function continueAfterAccountExecution(
           admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
       )
     ) {
+      const status =
+        latestAccount.checkIn.methodKnowledge.methods[registration.id]?.status
       return {
         kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
         reason: admission.reason,
+        ...(admission.reason ===
+          CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
+        status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+        status.availabilityMessage
+          ? { rawMessage: status.availabilityMessage }
+          : {}),
       }
     }
   }
@@ -857,18 +875,6 @@ async function executeSelectedCheckInOnce(
             account,
             observedAt: Date.now(),
             dayBoundaryGuardOwner: CHECK_IN_STATUS_DAY_GUARD_OWNERS.Caller,
-            // Standalone providers (including Chatflows) use this context
-            // directly. Sub2API execution attempts handle renewal themselves.
-            ...(!attempt
-              ? {
-                  authenticationRecovery: {
-                    tempWindowRequestSource:
-                      input.context.tempWindowRequestSource,
-                    protectionBypassExecution:
-                      input.context.protectionBypassExecution,
-                  },
-                }
-              : {}),
           }),
         getCheckInResetTimeZone(registration.id),
       )
@@ -947,9 +953,24 @@ async function executeSelectedCheckInOnce(
     isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
   })
   if (!admission.eligible) {
+    const attribution =
+      statusProof && "observedAt" in statusProof.evidence
+        ? getCheckInSiteAttribution(
+            registration.id,
+            Date.now(),
+            statusProof.resetTimeZone,
+          )
+        : {}
     return {
       kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
       reason: admission.reason,
+      ...(attribution.siteDay
+        ? { methodId: registration.id, ...attribution }
+        : {}),
+      ...(admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
+      statusProof?.availabilityMessage
+        ? { rawMessage: statusProof.availabilityMessage }
+        : {}),
     }
   }
   currentAccount = admission.account
@@ -989,6 +1010,10 @@ async function executeSelectedCheckInOnce(
     methodId: registration.id,
     providerResult,
     startedAt,
+    resetTimeZone:
+      mutationLifecycle.admittedMutation?.resetTimeZone ??
+      statusProof?.resetTimeZone,
+    mutationStartedAt: mutationLifecycle.admittedMutation?.startedAt,
     getStatus: operations.getStatus,
   })
   return {

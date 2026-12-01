@@ -12,6 +12,7 @@ import {
 } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { configureExtensionPage, dismissModals } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -21,10 +22,7 @@ import { loadLocalEnv } from "./utils/local-env.mjs"
 await loadLocalEnv()
 applyIsolateFlag(process.argv)
 const execute = process.argv.includes("--execute")
-const out = path.resolve(
-  `.scratch/dayaai-integration/evidence/redemption-20261021/extension-${Date.now()}`,
-)
-await fs.mkdir(out, { recursive: true })
+const out = await createCdpRunDirectory("dayaai-integration", "cdp-redemption")
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

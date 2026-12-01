@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "Testinformationen",
     "actions": {
-      "close": "Schließen",
       "manageModelKey": "Modellschlüssel-Setup öffnen",
-      "retry": "Wiederholen",
       "runAll": "Standardtests ausführen",
       "runAllHint": "Führt nur Routinetests aus. Starten Sie Tests auf Abruf separat.",
       "running": "Läuft...",

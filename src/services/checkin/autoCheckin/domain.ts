@@ -18,6 +18,7 @@ import {
   getCheckInMethodStatusPeriodKey,
   getCheckInResetTimeZone,
   getUnknownCheckInDiscoveryPriority,
+  isCheckInMethodId,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type {
@@ -36,6 +37,22 @@ import type {
 } from "~/types/checkIn"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
+/** Keep the verified calendar beside its day so upgraded results use the same comparison. */
+export function getCheckInSiteAttribution(
+  methodId: string | undefined,
+  timestamp: number,
+  observedTimeZone?: string,
+): { siteDay?: string; resetTimeZone?: string } {
+  if (!isCheckInMethodId(methodId) || !Number.isFinite(timestamp)) return {}
+  const timeZone = getCheckInResetTimeZone(methodId, observedTimeZone)
+  return timeZone
+    ? {
+        siteDay: getDayKeyFromUnixSeconds(timestamp / 1000, timeZone),
+        resetTimeZone: timeZone,
+      }
+    : {}
+}
+
 /** Projects known daily status using the method's reset day, including migrated evidence. */
 export function isCheckInMethodStatusCurrent(
   methodId: CheckInMethodId,
@@ -44,7 +61,8 @@ export function isCheckInMethodStatusCurrent(
   fallbackTimeZone?: string,
 ) {
   if (status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known) return false
-  const timeZone = getCheckInResetTimeZone(methodId) ?? fallbackTimeZone
+  const timeZone =
+    getCheckInResetTimeZone(methodId, status.resetTimeZone) ?? fallbackTimeZone
   const evidence = status.evidence
   const observedAt =
     evidence.source === CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration

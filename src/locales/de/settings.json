@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "Portugiesisch (Brasilien)"
         },
+        "ru": {
+          "label": "RU",
+          "name": "Russisch"
+        },
         "vi": {
           "label": "VI",
           "name": "Vietnamesisch"
@@ -153,7 +157,6 @@
     "description": "Konfigurieren Sie Integrationseinstellungen für die Verbindung mit einer AxonHub-Administratorseite.",
     "fields": {
       "baseUrlDesc": "Legen Sie die Basis-URL der Website AxonHub fest",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "AxonHub Administrator-E-Mail für /admin/auth/signin",
       "emailLabel": "Admin-E-Mail",
@@ -186,7 +189,6 @@
       "adminTokenLabel": "Admin-Token",
       "adminTokenPlaceholder": "Admin-Token eingeben",
       "baseUrlDesc": "Legen Sie die Basis-URL der Website Claude Code Hub fest",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Admin-Token ausblenden",
       "showAdminToken": "Admin-Token anzeigen"
@@ -206,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API-Schlüssel",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "Basis-URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Verbindung zur Claude Code Router Admin API konfigurieren",
     "keyDesc": "Optionaler API-Schlüssel für /api/config (APIKEY)",
@@ -266,7 +267,6 @@
     "description": "Konfigurieren Sie Integrationseinstellungen für die Verbindung mit Done Hub-kompatiblen Diensten.",
     "fields": {
       "adminTokenLabel": "Systemzugriffstoken des Administrators",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Systemzugriffstoken ausblenden",
       "showToken": "Systemzugriffstoken anzeigen",
@@ -409,6 +409,9 @@
     "checking": "Prüfen…",
     "conflict": "Die Konfiguration wurde auf einer anderen Seite geändert. Ihre Eingabe wurde beibehalten. Prüfen Sie die aktuellen Einstellungen oder laden Sie die gespeicherte Konfiguration, um Ihre Eingabe zu ersetzen.",
     "failed": "Konfiguration gespeichert, aber Verbindungsprüfung fehlgeschlagen: {{reason}}",
+    "fields": {
+      "baseUrl": "Basis-URL"
+    },
     "invalidField": "Prüfen Sie {{field}} vor dem Speichern",
     "reload": "Gespeicherte Konfiguration neu laden",
     "saveError": "Konfiguration konnte nicht gespeichert werden. Ihre Eingabe wurde beibehalten. Bitte erneut versuchen.",
@@ -442,7 +445,6 @@
     "description": "Konfigurieren Sie Integrationseinstellungen für die Verbindung mit New API-kompatiblen Diensten.",
     "fields": {
       "adminTokenLabel": "Systemzugriffstoken des Administrators",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Login-Passwort ausblenden",
       "hideToken": "Systemzugriffstoken ausblenden",
@@ -475,7 +477,6 @@
     "description": "Konfigurieren Sie Integrationseinstellungen für die Verbindung mit selbstgehosteten Octopus-Websites. Das System meldet sich automatisch mit Ihren Anmeldeinformationen an und verwaltet das JWT-Token.",
     "fields": {
       "baseUrlDesc": "Legen Sie die Basis-URL der Octopus-Integration fest",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Passwort verbergen",
       "passwordDesc": "Octopus Admin-Passwort für automatische Anmeldung",
@@ -669,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "Browser blieb im Vordergrund",
     "shieldDevFocusTransitionRemainedUnfocused": "Browser blieb im Hintergrund",
     "shieldDevFocusTransitionUnknown": "nicht bestimmbar",
-    "shieldDevTriggerCancel": "Abbrechen",
     "shieldDevTriggerCountdown_one": "Löst in {{count}} Sekunde aus",
     "shieldDevTriggerCountdown_other": "Löst in {{count}} Sekunden aus",
     "shieldDevTriggerDelayLabel": "Verzögerung (Sekunden)",
@@ -1009,7 +1009,6 @@
     "description": "Konfigurieren Sie Integrationseinstellungen für die Verbindung mit Veloera-kompatiblen Diensten.",
     "fields": {
       "adminTokenLabel": "Systemzugriffstoken des Administrators",
-      "baseUrlLabel": "Basis-URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Systemzugriffstoken ausblenden",
       "showToken": "Systemzugriffstoken anzeigen",

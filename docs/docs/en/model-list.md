@@ -48,6 +48,7 @@ Catalogue prices may cover only some billing conditions. Use the official link t
 - **Search**: Matches model ID, display name, and description; it does not search site names.
 - **Vendor tabs**: Group models by the parsed vendor, including Uncategorized.
 - **Billing method**: All / Token-based / Per-call.
+- **Free models only**: Turn on the switch next to Billing Mode to keep confirmed zero-price offers in the current accounts and groups. The filter excludes offers with incomplete pricing or additional charges.
 - **Model capabilities**: Image, audio, video, PDF, reasoning, tool calling, structured output, and more, when the source supplies capability information.
 - **Group filter**: Filter by account group. In All Accounts, select participating groups separately for each account.
 - **Test result**: Success / Failed / Untested.

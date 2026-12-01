@@ -40,6 +40,10 @@
   "dialogErrorBoundary": {
     "description": "Không thể hiển thị hộp thoại này. Bạn có thể đóng hộp thoại và tiếp tục sử dụng trang. Hãy lưu các nội dung đang làm khác trước khi tải lại trang để thử lại."
   },
+  "feedback": {
+    "copyFailed": "Sao chép thất bại",
+    "operationFailed": "Thao tác thất bại: {{error}}"
+  },
   "labels": {
     "apiKey": "API Key",
     "notAvailable": "N/A",

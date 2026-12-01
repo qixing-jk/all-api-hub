@@ -1,0 +1,275 @@
+{
+  "app": {
+    "name": "All API Hub"
+  },
+  "billing": {
+    "notProvided": "Не предусмотрено",
+    "perCall": "Тарификация по звонку",
+    "tokenBased": "Биллинг на основе токенов"
+  },
+  "dialog": {
+    "collapse": "Свернуть",
+    "expand": "Развернуть",
+    "firefox": {
+      "confirm": "Подтвердить",
+      "howOpenOptions": "Продолжить на полной странице",
+      "howOpenSidebar": "Как открыть боковую панель",
+      "limitation": "Firefox Ограничение функций браузера",
+      "openFailed": "Невозможно открыть боковую панель или всю страницу. Пожалуйста, попробуйте еще раз.",
+      "openOptions": "Продолжить на полной странице",
+      "openSidebar": "Открыть боковую панель",
+      "optionsInstruction": "Используйте кнопку ниже, чтобы открыть полную страницу управления учётной записью расширения.",
+      "popupLimitation": "Всплывающее окно Firefox может закрыться при открытии другой страницы. Добавляйте аккаунты на боковой панели или на полной странице.",
+      "sidebarInstruction": "Используйте кнопку ниже, чтобы продолжить работу на боковой панели. Если он не может открыться, вместо этого откроется полная страница.",
+      "warningTitle": "Напоминание об ограничении функций"
+    }
+  },
+  "feedback": {
+    "bugReport": "Сообщить об ошибке",
+    "clickAnywhereToClose": "Нажмите в любом месте, чтобы закрыть",
+    "community": "Группы сообщества",
+    "communityUnavailable": "Не удалось загрузить ссылки сообщества. Откройте страницу сообщества, чтобы просмотреть текущие приглашения.",
+    "discussion": "Начать обсуждение",
+    "featureRequest": "Запросить функцию",
+    "languageRequest": "Запросить новый язык",
+    "openCommunityPage": "Открыть страницу сообщества",
+    "siteSupportRequest": "Запросить поддержку сайта",
+    "sponsor": "Спонсор",
+    "sponsorTitle": "Посмотреть спонсоров и поддержку",
+    "starOnGithub": "Поставить звезду на GitHub",
+    "trigger": "Обратная связь",
+    "triggerTooltip": "Открыть ярлыки отзывов",
+    "wechat": "Группа WeChat",
+    "wechatHelp": "Срок действия приглашения в группу истек или группа заполнена? Отсканируйте личный QR-код на изображении, чтобы добавить контакт и запросить приглашение, или посетите страницу сообщества.",
+    "wechatUnavailable": "QR-код не удалось загрузить."
+  },
+  "modelListInput": {
+    "actions": {
+      "add": "Добавить модель",
+      "remove": "Удалить модель",
+      "reorder": "Изменить порядок модели"
+    },
+    "description": "Пример: gpt-4o-mini или moonshotai/kimi-k2:free, kimi-k2.",
+    "placeholders": {
+      "alias": "Псевдоним модели (необязательно)",
+      "name": "Имя модели, например claude"
+    },
+    "title": "Список моделей (имя[, псевдоним] по одной в строке):"
+  },
+  "multiSelect": {
+    "cancelSelected": "Отменить выбор",
+    "chipCopied": "Скопировано: {{value}}",
+    "clearInput": "Очистить ввод",
+    "clearSelected": "Очистить все выбранные значения",
+    "copyChipValue": "Копировать {{value}}",
+    "copyError": "Не удалось скопировать, попробуйте еще раз",
+    "copySelectedValues": "Копировать выбранные значения",
+    "copySuccess": "Выбранные значения скопированы.",
+    "deselect": "Отменить выбор",
+    "deselectMatches": "Отменить выбор совпадений",
+    "emptyWithQueryAllowCustom": "Нажмите Enter, чтобы добавить «{{value}}»",
+    "filteredMatchCount_one": "{{count}} совпадение",
+    "filteredMatchCount_few": "{{count}} совпадения",
+    "filteredMatchCount_many": "{{count}} совпадений",
+    "filteredMatchCount_other": "{{count}} совпадения",
+    "filteredResultsScope": "Эти действия влияют только на текущие результаты фильтра.",
+    "filteredSelectedCount_one": "Элементов выбрано: {{count}}",
+    "filteredSelectedCount_few": "Элементов выбрано: {{count}}",
+    "filteredSelectedCount_many": "Элементов выбрано: {{count}}",
+    "filteredSelectedCount_other": "Элементов выбрано: {{count}}",
+    "invert": "Инвертировать",
+    "invertMatches": "Инвертировать совпадения",
+    "noOptions": "Нет доступных вариантов",
+    "noOptionsAllowCustom": "Нет доступных вариантов. Введите, чтобы создать",
+    "placeholder": "Выберите...",
+    "removeValue": "Удалить {{value}}",
+    "selectAll": "Выбрать все",
+    "selectAllMatches": "Выбрать все совпадения",
+    "selected": "Выбрано"
+  },
+  "navigation": {
+    "about": "О расширении",
+    "account": "Учётные записи",
+    "apiCredentialProfiles": "Учётные данные API",
+    "autoCheckin": "Автоматическая отметка",
+    "autoCheckinRunNow": "Быстрая отметка",
+    "balanceHistory": "История баланса",
+    "basic": "Настройки",
+    "batchCheckin": "Пакетная отметка",
+    "bookmark": "Управление закладками",
+    "browserApiLab": "Браузер API Лаборатория (Разработка)",
+    "categories": {
+      "api": "API",
+      "automation": "Автоматизация",
+      "general": "Основное",
+      "insights": "Статистика",
+      "siteManagement": "Управление сайтом",
+      "system": "Системная"
+    },
+    "collapseSidebar": "Свернуть боковую панель",
+    "expandSidebar": "Развернуть боковую панель",
+    "externalCheckinAll": "Открыть все внешние отметки",
+    "externalCheckinAllHint": "Открыть незавершённые внешние отметки. Ctrl/Cmd: открыть все. Shift: в новом окне. Ctrl/Cmd+Shift: открыть все в новом окне.",
+    "importExport": "Импорт/Экспорт",
+    "keys": "Управление ключами",
+    "managedSiteChannels": "Управление каналами",
+    "managedSiteModelSync": "Синхронизация моделей",
+    "meshGradientLab": "Mesh Gradient Lab (Разработка)",
+    "models": "Список моделей",
+    "overview": "Обзор",
+    "settings": "Настройки",
+    "settingsOptions": "Параметры настроек",
+    "sidebarCollapsedHint": "Боковая панель свернута, отображаются только значки",
+    "siteAnnouncements": "Объявления на сайте",
+    "starPromotionPreview": "Предварительный просмотр акции Star (для разработчиков)",
+    "toggleMenu": "Переключить меню",
+    "unifiedApiGuidancePreview": "Предварительный просмотр унифицированного руководства API (для разработчиков)",
+    "usageAnalytics": "Аналитика использования"
+  },
+  "optionsSearch": {
+    "dialogDescription": "Поиск страниц, вкладок и параметров настроек",
+    "dialogTitle": "Поиск настроек",
+    "emptyDescription": "Попробуйте другое название, ключевое слово или технический псевдоним.",
+    "emptyTitle": "Нет соответствующих настроек",
+    "groups": {
+      "control": "Элементы настроек",
+      "page": "Страницы",
+      "recent": "Недавние",
+      "section": "Разделы",
+      "tab": "Вкладки настроек"
+    },
+    "idleDescription": "Введите имя параметра, ключевое слово или технический псевдоним, чтобы начать поиск.",
+    "idleTitle": "Поиск по настройкам",
+    "open": "Открыть поиск настроек",
+    "placeholder": "Найти настройку…"
+  },
+  "pageTitle": {
+    "app": "All API Hub",
+    "options": "Настройки",
+    "popup": "Всплывающее окно",
+    "sidepanel": "Боковая панель",
+    "template": "{{page}} | {{app}}"
+  },
+  "popupInterruption": {
+    "actions": {
+      "keepPopup": "Сохранить всплывающее окно",
+      "useOptions": "Продолжить на полной странице",
+      "useSidepanel": "Продолжить на боковой панели"
+    },
+    "description": "Всплывающее окно закрылось во время автоматического определения учётной записи. Продолжайте добавлять учётную запись на боковой панели с резервным вариантом на всю страницу, если ее невозможно открыть.",
+    "openFailed": "Невозможно открыть боковую панель или всю страницу. Пожалуйста, попробуйте еще раз.",
+    "optionsDescription": "Всплывающее окно закрылось во время автоматического определения учётной записи. Продолжайте добавлять учётную запись на полной странице.",
+    "title": "Возможно, автоматическое обнаружение было прервано"
+  },
+  "repeatableInput": {
+    "actions": {
+      "remove": "Удалить",
+      "reorder": "Перетащите, чтобы изменить порядок"
+    }
+  },
+  "requestHistory": {
+    "callerError": "Ошибка клиента",
+    "empty": "Нет недавних запросов",
+    "success": "Успешный запрос",
+    "summary": "Последние запросы (от старых к новым). Всего: {{total}}. Успешно: {{success}}. Ошибка клиента: {{caller}}. Сбой у поставщика: {{failed}}. Неизвестно: {{unknown}}.",
+    "unknown": "Неизвестный результат",
+    "upstreamError": "Сбой провайдера"
+  },
+  "resourceEditor": {
+    "configured": "Настроен",
+    "items_one": "{{count}} элемент",
+    "items_few": "{{count}} элемента",
+    "items_many": "{{count}} элементов",
+    "items_other": "{{count}} элемента",
+    "optional": "Необязательно"
+  },
+  "resourceSelection": {
+    "fallback": "Резерв {{position}}",
+    "hideDescription": "Скрыть описание",
+    "other": "Другие",
+    "primary": "Основная",
+    "search": "Поиск групп",
+    "showDescription": "Показать описание"
+  },
+  "searchableSelect": {
+    "empty": "Результаты не найдены",
+    "fetchDetails": "Подробности ошибки",
+    "fetchEmpty": "Запрос выполнен успешно, но модели не возвращены.",
+    "fetchEmptyLabel": "Пустой список",
+    "fetchFailed": "Не удалось получить список.",
+    "fetchSuccess_one": "Моделей получено: {{count}}.",
+    "fetchSuccess_few": "Моделей получено: {{count}}.",
+    "fetchSuccess_many": "Моделей получено: {{count}}.",
+    "fetchSuccess_other": "Моделей получено: {{count}}.",
+    "manualInputHint": "Вы можете ввести идентификатор модели напрямую.",
+    "noOptions": "Нет доступных вариантов",
+    "noOptionsAllowCustom": "Нет доступных вариантов. Введите, чтобы создать",
+    "searchPlaceholder": "Искать...",
+    "useValue": "Используйте «{{value}}»"
+  },
+  "secretList": {
+    "add": "Добавить ключ",
+    "clearedState": "Сохраненный ключ будет удален.",
+    "collapse": "Свернуть API-ключ {{number}}",
+    "configured": "Настроен",
+    "enableKey": "Включить этот ключ",
+    "expand": "Развернуть API-ключ {{number}}",
+    "hide": "Скрыть ключ",
+    "keepPlaceholder": "Оставьте поле пустым, чтобы сохранить текущий ключ.",
+    "loadFailed": "Не удалось загрузить этот ключ. Попробуйте еще раз.",
+    "maskedOnly": "Для этого сохраненного ключа доступно только замаскированное значение.",
+    "newPlaceholder": "Введите API-ключ",
+    "newState": "Новый, не сохраненный",
+    "previousDisableReason": "Предыдущая причина отключения: {{reason}}",
+    "remove": "Удалить ключ",
+    "replacementState": "Ключ будет заменен",
+    "restore": "Оставить текущий ключ",
+    "retainedState": "Текущий ключ сохранится",
+    "row": "API-ключ {{number}}",
+    "shortRow": "Ключ {{number}}",
+    "show": "Показать ключ",
+    "title": "API-ключи"
+  },
+  "sidebarFooter": {
+    "community": "Сообщество",
+    "docs": "Справка",
+    "github": "GitHub",
+    "sponsor": "Спонсор"
+  },
+  "starPromotion": {
+    "actions": {
+      "alreadyStarred": "Звезда уже поставлена",
+      "defer": "Закрыть",
+      "later": "Позже",
+      "star": "Поставить звезду на GitHub"
+    },
+    "cardDescription": "Проект полностью открыт. Мы добавляем поддержку новых сайтов и улучшаем интерфейс. Звезда на GitHub поддержит развитие и поможет другим пользователям найти проект.",
+    "cardTitle": "Поддержите развитие проекта"
+  },
+  "tagPicker": {
+    "create": "Создать \"{{name}}\"",
+    "deleteDescription": "Удалить «{{name}}» глобально. Это удалит его из всех учётных записей.",
+    "deleteTitle": "Удалить тег",
+    "noResults": "Теги не найдены",
+    "placeholder": "Добавьте или выберите теги",
+    "remove": "Удалить {{name}}",
+    "rename": "Переименовать",
+    "searchPlaceholder": "Поиск по тегам...",
+    "selectedCount_one": "Тегов выбрано: {{count}}",
+    "selectedCount_few": "Тегов выбрано: {{count}}",
+    "selectedCount_many": "Тегов выбрано: {{count}}",
+    "selectedCount_other": "Тегов выбрано: {{count}}"
+  },
+  "textEntries": {
+    "add": "Добавить строку",
+    "editRows": "Редактировать строки",
+    "editText": "Редактировать как текст",
+    "headerName": "Название заголовка",
+    "headerValue": "Значение",
+    "modelAlias": "Псевдоним (необязательно)",
+    "modelAliasPlaceholder": "Используйте оригинальное название модели",
+    "modelHelp": "Оставьте псевдоним пустым, чтобы сохранить исходное название модели. Массовый текст: одна модель = псевдоним на строку.",
+    "modelName": "Оригинальная модель",
+    "remove": "Удалить строку {{number}}"
+  }
+}

@@ -155,7 +155,9 @@ describe("Kelivo integration", () => {
     expect(writeTextMock).toHaveBeenCalledWith(
       expect.stringMatching(/^ai-provider:v1:/),
     )
-    expect(toast.success).toHaveBeenCalledWith("messages:kelivo.copied")
+    expect(toast.success).toHaveBeenCalledWith(
+      "exportTools:kelivo.messages.copied",
+    )
   })
 
   it("reports clipboard failures without exposing the share code", async () => {
@@ -172,7 +174,9 @@ describe("Kelivo integration", () => {
       }),
     ).resolves.toBe(false)
 
-    expect(toast.error).toHaveBeenCalledWith("messages:kelivo.copyFailed")
+    expect(toast.error).toHaveBeenCalledWith(
+      "exportTools:kelivo.messages.copyFailed",
+    )
     expect(JSON.stringify(vi.mocked(toast.error).mock.calls)).not.toContain(
       "sk-sensitive-example",
     )
@@ -186,7 +190,7 @@ describe("Kelivo integration", () => {
         baseUrl: "https://google-proxy.example.invalid",
         apiKey: "google-example-key",
       },
-      message: "messages:kelivo.customGoogleEndpointUnsupported",
+      message: "exportTools:kelivo.messages.customGoogleEndpointUnsupported",
     },
     {
       input: {
@@ -195,7 +199,7 @@ describe("Kelivo integration", () => {
         baseUrl: "not-a-url",
         apiKey: "sk-example",
       },
-      message: "messages:kelivo.invalidBaseUrl",
+      message: "exportTools:kelivo.messages.invalidBaseUrl",
     },
     {
       input: {
@@ -204,7 +208,7 @@ describe("Kelivo integration", () => {
         baseUrl: "https://api.example.invalid",
         apiKey: "",
       },
-      message: "messages:kelivo.missingCredentials",
+      message: "exportTools:kelivo.messages.missingCredentials",
     },
     {
       input: {
@@ -213,7 +217,7 @@ describe("Kelivo integration", () => {
         baseUrl: "https://api.example.invalid",
         apiKey: "sk-example",
       },
-      message: "messages:kelivo.unsupportedApiType",
+      message: "exportTools:kelivo.messages.unsupportedApiType",
     },
   ])(
     "reports the safe localized error $message",
@@ -237,7 +241,9 @@ describe("Kelivo integration", () => {
         apiKey: "sk-example",
       }),
     ).resolves.toBe(false)
-    expect(toast.error).toHaveBeenCalledWith("messages:kelivo.copyFailed")
+    expect(toast.error).toHaveBeenCalledWith(
+      "exportTools:kelivo.messages.copyFailed",
+    )
 
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,

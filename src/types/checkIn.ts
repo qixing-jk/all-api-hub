@@ -85,6 +85,8 @@ export type CheckInMethodStatus =
   | {
       outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known
       availability?: (typeof CHECK_IN_METHOD_AVAILABILITIES)[keyof typeof CHECK_IN_METHOD_AVAILABILITIES]
+      /** Plain upstream explanation for an unavailable method, including account eligibility. */
+      availabilityMessage?: string
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human
@@ -94,6 +96,8 @@ export type CheckInMethodStatus =
        * keep their meaning.
        */
       requiresManualVerification?: boolean
+      /** Reset timezone confirmed by this deployment's status protocol. */
+      resetTimeZone?: string
       evidence:
         | {
             source: typeof CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe
@@ -152,6 +156,15 @@ export interface CheckInRouteOverride {
 }
 
 export interface CheckInConfig {
+  /** Execution-owned verified destination, kept separate from the user's page path. */
+  nativePageHint?: {
+    path: string
+    configuredPath?: string
+    origin: string
+    siteType: import("~/constants/siteType").AccountSiteType
+    userId: string
+    observedAt: number
+  }
   /** @deprecated Legacy read/migration only. New configuration belongs to SiteAccount.login. */
   loginCheckIn?: {
     provider: AccountLoginProvider | typeof ACCOUNT_LOGIN_METHODS.Password
@@ -173,6 +186,8 @@ export interface CheckInConfig {
   }
   selection: CheckInMethodSelection
   customCheckIn?: CustomCheckInConfig
+  /** Same-origin native check-in page, optionally including query/hash routing. */
+  nativePagePath?: string
   /** Per-method route paths for deployments whose own console renamed them. */
   routeOverrides?: Partial<Record<CheckInMethodId, CheckInRouteOverride>>
 }

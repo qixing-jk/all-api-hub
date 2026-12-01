@@ -7,7 +7,8 @@ import type { ContentSessionExtractor } from "../contracts"
 export const compatibleUserContentSessionExtractor: ContentSessionExtractor = {
   id: "compatible-user",
   isUnverifiedFallback: true,
-  canExtract: () => compatibleStoredUserHint.isPresent(),
+  canExtract: ({ siteTypeHint }) =>
+    siteTypeHint !== SITE_TYPES.MIDCODE && compatibleStoredUserHint.isPresent(),
   async extract(context) {
     const user = compatibleStoredUserHint.read()
     if (!user) return null

@@ -3,14 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountLoginConfiguration } from "~/services/accountLogin/configuration"
+import { createLoginProviderClaimGuard } from "~/services/accountLogin/providerClaims"
+import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import {
   createDefaultAccountStorageConfig,
   normalizeSiteAccount,
 } from "~/services/accounts/editing/accountDefaults"
-import type { SiteAccount } from "~/types"
+import { LOGIN_PROVIDER_EVIDENCE_STORAGE_KEYS } from "~/services/core/storageKeys"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
 
 const storage = vi.hoisted(() => ({
   value: undefined as unknown,
+  evidence: undefined as unknown,
   failRead: false,
 }))
 vi.mock("@plasmohq/storage", () => ({
@@ -19,10 +24,14 @@ vi.mock("@plasmohq/storage", () => ({
       if (storage.failRead) throw new Error("read failed")
       return key === "site_accounts"
         ? structuredClone(storage.value)
-        : undefined
+        : key === LOGIN_PROVIDER_EVIDENCE_STORAGE_KEYS.EVIDENCE
+          ? structuredClone(storage.evidence)
+          : undefined
     }
     async set(key: string, value: unknown) {
       if (key === "site_accounts") storage.value = structuredClone(value)
+      else if (key === LOGIN_PROVIDER_EVIDENCE_STORAGE_KEYS.EVIDENCE)
+        storage.evidence = structuredClone(value)
     }
   },
 }))
@@ -35,6 +44,87 @@ const account = normalizeSiteAccount({
 } as SiteAccount)
 
 describe("per-account login configuration", () => {
+  it.each(["17", "18"])(
+    "ranks an identity update to %s using evidence for the candidate",
+    async (identity) => {
+      const first = {
+        ...account,
+        site_type: SITE_TYPES.SUB2API,
+        authType: AuthTypeEnum.AccessToken,
+        login: { methodId: "google", automaticRecovery: true },
+      }
+      const proven = { ...first, id: "b" }
+      storage.value = {
+        ...createDefaultAccountStorageConfig(),
+        accounts: [first, proven],
+      }
+      await loginProviderEvidence.record({
+        accountId: proven.id,
+        provider: "google",
+        scope: proven.site_url,
+        identity: "17",
+        outcome: "success",
+      })
+      const before = await accountConfigStore.read()
+      const guard = await createLoginProviderClaimGuard({
+        siteUrl: proven.site_url,
+      })
+      const update = accountConfigStore.mutateAccount(
+        proven.id,
+        (stored) => ({
+          nextAccount: {
+            ...stored,
+            account_info: { ...stored.account_info, id: identity },
+          },
+          result: undefined,
+          changed: true,
+        }),
+        { guard },
+      )
+      if (identity === "17") {
+        await expect(update).resolves.toBeUndefined()
+        expect((await accountConfigStore.read()).accounts).toEqual(
+          before.accounts,
+        )
+      } else {
+        await expect(update).rejects.toMatchObject({
+          name: "LoginProviderClaimConflictError",
+        })
+        expect(await accountConfigStore.read()).toEqual(before)
+      }
+    },
+  )
+
+  it("permits the same OAuth method across origins and rejects conflicting automatic recovery atomically", async () => {
+    const first = {
+      ...account,
+      id: "b",
+      site_type: SITE_TYPES.SUB2API,
+      authType: AuthTypeEnum.AccessToken,
+    }
+    const sameOrigin = { ...first, id: "a" }
+    const otherOrigin = { ...first, id: "c", site_url: "https://other.example" }
+    storage.value = {
+      ...createDefaultAccountStorageConfig(),
+      accounts: [first, sameOrigin, otherOrigin],
+    }
+    const login = { methodId: "google", automaticRecovery: true }
+    await accountLoginConfiguration.configure(first, login)
+    await accountLoginConfiguration.configure(otherOrigin, login)
+    await expect(
+      accountLoginConfiguration.configure(sameOrigin, login),
+    ).rejects.toMatchObject({ name: "LoginProviderClaimConflictError" })
+    expect(await accountLoginConfiguration.read(sameOrigin)).toBeNull()
+    expect(await accountLoginConfiguration.read(otherOrigin)).toEqual(login)
+    await accountLoginConfiguration.configure(sameOrigin, {
+      ...login,
+      automaticRecovery: false,
+    })
+    expect(await accountLoginConfiguration.read(sameOrigin)).toEqual({
+      ...login,
+      automaticRecovery: false,
+    })
+  })
   it("persists explicit automatic recovery permission with the account login", async () => {
     await accountLoginConfiguration.configure(account, {
       methodId: "github",
@@ -58,6 +148,7 @@ describe("per-account login configuration", () => {
       accounts: [account, { ...account, id: "b" }],
     }
     storage.failRead = false
+    storage.evidence = undefined
   })
 
   it("saves and reads account-owned password credentials, and explicitly clears login", async () => {

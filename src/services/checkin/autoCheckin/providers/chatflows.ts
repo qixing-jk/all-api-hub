@@ -17,6 +17,7 @@ import {
   getChatflowsCheckInPeriodBounds,
   getChatflowsCheckInPeriodStartAt,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
@@ -27,16 +28,14 @@ import {
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import { detectWithStatusReadback } from "~/services/checkin/autoCheckin/providers/detection"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import { withSub2ApiCheckInExecution } from "~/services/checkin/autoCheckin/providers/sub2apiExecution"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
 
-import type {
-  AutoCheckinProvider,
-  AutoCheckinProviderReadContext,
-} from "./contracts"
+import type { AutoCheckinProviderReadContext } from "./contracts"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
@@ -46,10 +45,17 @@ import {
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
 
-const fetchStatus = async (context: AutoCheckinProviderReadContext) => {
+const fetchStatus = async (
+  context: AutoCheckinProviderReadContext,
+  authentication?: Sub2ApiCheckInStatusAuth,
+) => {
   const status = await fetchChatflowsCheckInStatus(
     createSub2ApiCheckInReadRequest(context),
-    { allowAuthenticationRecovery: !!context.authenticationRecovery },
+    {
+      allowAuthenticationRecovery:
+        authentication?.allowAuthenticationRecovery ??
+        !!context.authenticationRecovery,
+    },
   )
   // The period check is made against the response's server-period key. Stamp
   // that proof when the read completes so a response crossing noon is not
@@ -57,11 +63,12 @@ const fetchStatus = async (context: AutoCheckinProviderReadContext) => {
   return toSub2ApiCheckInStatus(status, Date.now())
 }
 
-const readStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async (
-  context,
+const readStatus = async (
+  context: AutoCheckinProviderReadContext,
+  authentication?: Sub2ApiCheckInStatusAuth,
 ) => {
   try {
-    return await fetchStatus(context)
+    return await fetchStatus(context, authentication)
   } catch (error) {
     return {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
@@ -71,17 +78,20 @@ const readStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async (
   }
 }
 
-export const chatflowsProvider: AutoCheckinProvider = {
+export const chatflowsProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
   getReadiness: getSub2ApiCheckInReadiness,
-  detect: (context) =>
+  detect: (
+    context: AutoCheckinProviderReadContext,
+    authentication?: Sub2ApiCheckInStatusAuth,
+  ) =>
     detectWithStatusReadback(
       { ...context, authenticationRecovery: undefined },
-      fetchStatus,
+      (context) => fetchStatus(context, authentication),
     ),
   getStatus: readStatus,
 
-  async checkIn(account, context) {
+  async checkIn(account, context, attempt) {
     const siteAccount = account as SiteAccount
     const proof = context.statusProof
     const periodKey =
@@ -106,8 +116,12 @@ export const chatflowsProvider: AutoCheckinProvider = {
 
     try {
       const result = await performChatflowsCheckIn(
-        createSub2ApiCheckInMutationRequest(siteAccount, context),
-        { beforeRecoveredMutation: context.beforeRecoveredMutation },
+        attempt?.request ??
+          createSub2ApiCheckInMutationRequest(siteAccount, context),
+        {
+          ...attempt?.recovery,
+          beforeRecoveredMutation: context.beforeRecoveredMutation,
+        },
       )
       if (result.kind === "already_checked") {
         // The native page re-reads after 409. Never assume a conflict proves
@@ -190,4 +204,4 @@ export const chatflowsProvider: AutoCheckinProvider = {
       return mapSub2ApiCheckInMutationError(error, context, siteAccount)
     }
   },
-}
+})

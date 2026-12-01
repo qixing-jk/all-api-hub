@@ -1,6 +1,7 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
+import { TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS } from "~/constants/turnstile"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import type { AutoCheckinStatus } from "~/types/autoCheckin"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
@@ -20,6 +21,11 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+// Each scenario owns its context; reused browser profiles must stay sequential.
+test.describe.configure({
+  mode: process.env.AAH_E2E_USER_DATA_DIR ? "default" : "parallel",
+})
 
 for (const mode of [
   "turnstile",
@@ -185,6 +191,7 @@ for (const mode of [
         return send('/api/user/login',{method:'POST',headers:{'Content-Type':'application/json','X-Fixture-Native-Submit':'1'},body:JSON.stringify(body)}).then(r=>r.json());
       }
       function showForm(){document.querySelector('main').innerHTML='<form><label>用户名<input name="username" autocomplete="username"></label><label>密码<input type="password" autocomplete="current-password"></label>'+(['turnstile','password-choice','legacy-agreement','modern-agreement'].includes(mode)?'<div class="cf-turnstile"><iframe title="Verification" srcdoc="Complete verification"></iframe><button type="button" id="verify">完成人机验证</button></div>':'')+(mode==='legacy-agreement'?'<label><input id="terms" type="checkbox">我已阅读并同意<a href="/user-agreement">用户协议</a></label>':mode==='modern-agreement'?'<button id="legal-consent" type="button" role="checkbox" aria-checked="false">同意用户协议</button>':'')+(mode.endsWith('-agreement')?'<label><input id="marketing" type="checkbox">接收促销邮件</label>':'')+'<button type="submit">登录</button></form>';
+        if(mode==='turnstile')document.querySelector('main').insertAdjacentHTML('afterend','<form aria-label="Independent support form"><div class="h-captcha"><textarea name="h-captcha-response"></textarea></div></form>');
         const consent=document.querySelector('#terms, #legal-consent');
         if(consent){
           const submit=document.querySelector('[type=submit]');if(mode==='legacy-agreement')submit.disabled=true;
@@ -321,7 +328,11 @@ for (const mode of [
           name: "打开登录窗口",
           exact: true,
         })
-        await expect(reminder).toBeVisible()
+        // This fixture emits no widget interaction messages, so the reminder
+        // follows the unknown-state grace period before the usual UI wait.
+        await expect(reminder).toBeVisible({
+          timeout: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS + 10_000,
+        })
         await captureVisualViews({
           page,
           ready: reminder,

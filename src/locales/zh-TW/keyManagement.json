@@ -175,6 +175,30 @@
     "helpLabel": "批次選取說明",
     "unavailableReason": "此金鑰不支援批次操作。"
   },
+  "copyKeyDialog": {
+    "copied": "已複製",
+    "copy": "複製",
+    "copyFailedManual": "複製失敗，請手動複製",
+    "createCustomKey": "自定義建立金鑰",
+    "createFailed": "建立金鑰失敗：{{error}}",
+    "createKey": "快速建立預設金鑰",
+    "createNotSupported": "該帳號暫不支援在此處建立金鑰。",
+    "createSuccess": "金鑰已建立",
+    "creatingKey": "正在快速建立預設金鑰...",
+    "defaultGroup": "預設組",
+    "disabled": "禁用",
+    "enabled": "啟用",
+    "getFailed": "獲取失敗",
+    "keyCopied": "金鑰已複製到剪貼簿",
+    "loadFailed": "載入金鑰列表失敗: {{error}}",
+    "loading": "正在獲取金鑰列表...",
+    "managementConfigurationRequired": "載入及管理站點金鑰清單需要管理權杖。已儲存的 API 金鑰仍可單獨使用。",
+    "noKeyFoundAfterCreate": "建立成功但未獲取到金鑰，請重試。",
+    "noKeys": "暫無金鑰資料",
+    "noKeysDescription": "該帳號暫無可用金鑰，可快速建立預設金鑰或自定義建立後再複製。",
+    "title": "金鑰列表",
+    "totalKeys_other": "共 {{count}} 個金鑰"
+  },
   "createdKey": {
     "subtitle": "{{name}} 已建立。現在可以複製金鑰，之後仍可再次顯示。",
     "title": "金鑰已建立"
@@ -278,6 +302,8 @@
     "models": "模型限制：",
     "neverExpires": "永不過期",
     "note": "備註：",
+    "owner": "所屬使用者",
+    "requestCount": "已用請求數",
     "tools": "允許的工具",
     "ungrouped": "未分組",
     "websiteVerificationSecret": "管理介面不提供完整金鑰。你可以前往 NanoGPT 的 API 頁面，依站點要求完成登入驗證後再次查看或複製現有金鑰。"
@@ -368,7 +394,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "已儲存所選金鑰，請在 API 憑據庫中檢查標記的關聯。",
     "batchSaveToApiProfilesFailed": "儲存所選金鑰到 API 憑據庫失敗",
     "batchSaveToApiProfilesPartialFailed": "已儲存 {{savedCount}}/{{totalCount}} 個所選金鑰，{{failedCount}} 個未能儲存。",
-    "copyFailed": "複製失敗",
     "keyCopied": "金鑰 {{name}} 已複製到剪貼簿",
     "keyDeleted": "金鑰 {{name}} 已刪除",
     "keyDeletedSimple": "金鑰已刪除",
@@ -425,7 +450,6 @@
     "detailsLoadFailed": "無法載入金鑰詳細資料。",
     "editor": {
       "actions": {
-        "cancel": "取消",
         "save": "儲存金鑰"
       },
       "aimlapi": {
@@ -594,6 +618,18 @@
         "retryOn": "開啟",
         "validDuration": "啟用後有效天數"
       },
+      "midcode": {
+        "groupOrderHelp": "同一廠商內依序呼叫：優先使用前面的分組，其餘作為故障備援。",
+        "inactiveGroup": "此分組已停用，無法新增；已有綁定可取消。",
+        "inconsistentDiscount": "折扣不一致",
+        "modelCount_other": "{{count}} 個模型",
+        "noOfficialPrice": "暫無官方價格",
+        "officialPriceRatio": "官方價格的 {{percent}}%",
+        "todayConsumed": "今日消耗",
+        "totalConsumed": "累計消耗",
+        "unassignedProvider": "未設定廠商",
+        "unavailableGroup": "此分組無法修改，已有綁定將保留。"
+      },
       "modelAllowlist": "模型允許清單",
       "nanogpt": {
         "anonymized": "匿名化路由",
@@ -639,15 +675,37 @@
         "rpm": "每分鐘請求上限",
         "rpmHelp": "權杖每分鐘最多允許的請求數，0 表示不限制。"
       },
+      "pmplan": {
+        "customExpiryHelp": "請選擇未來的到期日期和時間，按裝置本地時區輸入。",
+        "modelsHelp": "留空表示允許帳戶目前及未來可用的全部模型。金鑰共用帳戶的滾動額度。"
+      },
       "quotaCredits": "剩餘積分",
       "quotaCreditsHelp": "額度用完後該金鑰將無法繼續使用。",
       "quotaUsd": "額度（美元）",
+      "refable": {
+        "allowedModels": "允許模型",
+        "allowedModelsHelp": "留空表示允許所選分組可用的全部模型。",
+        "concurrency": "並行請求數",
+        "expiry": {
+          "days30": "30 天後",
+          "days7": "7 天後",
+          "days90": "90 天後",
+          "keep": "保持現有有效期",
+          "never": "永不過期"
+        },
+        "ipWhitelist": "IP 白名單",
+        "rpm": "每分鐘請求數"
+      },
       "remainingCount": "剩餘次數",
       "remainingCountPlaceholder": "此金鑰還能呼叫多少次",
       "requestyManagePermission": "管理權限",
       "requestyManagePermissionHelp": "該金鑰可呼叫管理介面並管理其他金鑰。",
       "requestyMonthlyLimit": "每月限額（USD）",
       "requestyMonthlyLimitPlaceholder": "0 或留空表示不限",
+      "routerpark": {
+        "quotaHelp": "單一金鑰最多 $100；不接受 0，保持開啟無限額度則不受限制。",
+        "quotaUsd": "額度（美元）"
+      },
       "storageLocation": "儲存地域",
       "storageLocationGlobal": "全球節點",
       "storageLocationHelp": "此金鑰生成的圖片、影片等內容的存放節點。",
@@ -703,6 +761,8 @@
       "manageNotGranted": "僅呼叫推理介面"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "撤銷後，使用此金鑰的帳號功能可能失效。請先更新帳號憑證；此金鑰無法在此還原。",
+      "accountCredentialWarningTitle": "撤銷目前帳號的憑證",
       "description": "確定撤銷「{{name}}」嗎？金鑰將永久停用，記錄會保留，直到你將其刪除。",
       "feedback": {
         "error": "無法撤銷此金鑰，請重新整理後再試。"
@@ -739,7 +799,6 @@
   "noKeys": "暫無金鑰資料",
   "noMatchingKeys": "沒有找到匹配的金鑰",
   "oneTimeKey": {
-    "close": "關閉",
     "closeConfirm": {
       "cancel": "返回查看金鑰",
       "confirm": "仍然關閉",

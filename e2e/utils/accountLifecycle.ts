@@ -36,12 +36,10 @@ type AccountTokenIdentity = {
 }
 
 type TokenCreationOutcome =
-  | { status: "created" }
-  | { status: "failed"; message: string }
+  { status: "created" } | { status: "failed"; message: string }
 
 type TokenDeletionOutcome =
-  | { status: "deleted" }
-  | { status: "failed"; message: string }
+  { status: "deleted" } | { status: "failed"; message: string }
 
 export type SavedApiCredentialProfileExpectation = Partial<
   Pick<ApiCredentialProfile, "name" | "baseUrl" | "apiKey" | "tagIds">
@@ -355,12 +353,9 @@ async function closeOneTimeKeyDialogIfPresent(page: Page) {
   const closeButton = page.getByTestId(
     TOKEN_PROVISIONING_TEST_IDS.oneTimeKeyCloseButton,
   )
-  const isVisible = await closeButton
-    .waitFor({ state: "visible", timeout: 5_000 })
-    .then(() => true)
-    .catch(() => false)
-
-  if (!isVisible) {
+  // Creation already waits for the editor to close or this dialog to appear.
+  // Reload and cleanup callers can have no secret dialog at all.
+  if (!(await closeButton.isVisible())) {
     return false
   }
 

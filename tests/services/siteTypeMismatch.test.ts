@@ -19,6 +19,14 @@ vi.mock("~/utils/browser/tempWindowFetch", async (importOriginal) => {
 describe("checkSiteTypeMismatch", () => {
   const addDefaultUnsupportedProtectedProbeHandlers = () => {
     server.use(
+      http.get(
+        "https://example.com/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
+        "https://freegg.app/api/health",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(/\/api\/user\/info$/, () =>
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),
@@ -85,6 +93,51 @@ describe("checkSiteTypeMismatch", () => {
       }),
     ).resolves.toEqual({ outcome: "agrees" })
   })
+
+  it.each([
+    {
+      systemName: "FreeGG",
+      authMessage: "Missing New-API-User header",
+      expected: { outcome: "agrees" },
+    },
+    {
+      systemName: "Veloera",
+      authMessage: "Authentication required",
+      expected: {
+        outcome: "mismatch",
+        mismatch: {
+          storedSiteType: SITE_TYPES.NEW_API,
+          suggestedSiteType: SITE_TYPES.VELOERA,
+        },
+      },
+    },
+    {
+      systemName: "FreeGG",
+      authMessage: "Authentication required",
+      expected: { outcome: "undetermined" },
+    },
+  ])(
+    "uses current site signals at an allowance origin: $systemName / $authMessage",
+    async ({ systemName, authMessage, expected }) => {
+      server.use(
+        serveShellTitle("https://freegg.app", "FreeGG"),
+        serveStatusName("https://freegg.app", systemName),
+        http.get("https://freegg.app/api/user/self", () =>
+          HttpResponse.json(
+            { success: false, message: authMessage },
+            { status: 401 },
+          ),
+        ),
+      )
+
+      await expect(
+        checkSiteTypeMismatch({
+          siteUrl: "https://freegg.app",
+          storedSiteType: SITE_TYPES.NEW_API,
+        }),
+      ).resolves.toEqual(expected)
+    },
+  )
 
   it("reports no reading when the site resolves to no registered type at all", async () => {
     server.use(

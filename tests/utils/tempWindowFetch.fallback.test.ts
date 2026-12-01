@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { protectionBypassCoordinator } from "~/entrypoints/background/protectionBypassCoordinator"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_OPERATION_SEMANTICS } from "~/services/apiTransport/type"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -18,6 +20,7 @@ import {
   canUseTempWindowFetch,
   executeWithTempWindowFallback,
   getTempWindowFallbackBlockStatus,
+  registerBackgroundProtectionBypassExecutor,
   tempWindowFetch,
   tempWindowGetRenderedTitle,
   tempWindowTriggerCheckinPageAction,
@@ -99,7 +102,10 @@ vi.mock("~/utils/browser/runtimeMessages", async (importOriginal) => ({
 
 vi.mock("~/entrypoints/background/protectionBypassCoordinator", () => ({
   protectionBypassCoordinator: {
-    execute: async ({ task }: { task: { kind: string; params: unknown } }) => {
+    execute: async (
+      { task }: { task: { kind: string; params: unknown } },
+      localHooks?: TempContextTaskLocalHooks,
+    ) => {
       let response: unknown
       let responded = false
       const sendResponse = (value?: unknown) => {
@@ -123,7 +129,13 @@ vi.mock("~/entrypoints/background/protectionBypassCoordinator", () => ({
           sendResponse,
         )
       } else {
-        result = mocks.handleTempWindowFetchMock(task.params, sendResponse)
+        result = localHooks
+          ? mocks.handleTempWindowFetchMock(
+              task.params,
+              sendResponse,
+              localHooks,
+            )
+          : mocks.handleTempWindowFetchMock(task.params, sendResponse)
       }
       await result
       if (!responded) throw new Error("handler completed without response")
@@ -263,6 +275,52 @@ describe("tempWindowFetch runtime helpers and fallback gating", () => {
     expect(observer.onDispatch).toHaveBeenCalledOnce()
     expect(observer.onResponse).not.toHaveBeenCalled()
   })
+
+  it.each(["failure response", "rejected task"])(
+    "preserves a denied local admission over a coordinator %s",
+    async (failure) => {
+      mocks.isExtensionBackgroundMock.mockReturnValue(true)
+      const denial = new Error("Check-in disabled before dispatch")
+      const beforeDispatch = vi.fn().mockRejectedValue(denial)
+      const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
+      const primary = vi.fn()
+      mocks.handleTempWindowFetchMock.mockImplementationOnce(
+        async (_params, reply, hooks: TempContextTaskLocalHooks) => {
+          try {
+            await hooks.beforeFetchDispatch!()
+          } catch {
+            const error = "Coordinator request failed"
+            if (failure === "rejected task") throw new Error(error)
+            reply({ success: false, error })
+          }
+        },
+      )
+
+      const unregisterExecutor = registerBackgroundProtectionBypassExecutor(
+        protectionBypassCoordinator,
+      )
+      try {
+        await expect(
+          executeWithTempWindowFallback(
+            buildContext({
+              operationSemantics: API_OPERATION_SEMANTICS.Mutation,
+              forceTempWindow: true,
+              beforeDispatch,
+              transportLifecycleObserver: observer,
+            }),
+            primary,
+          ),
+        ).rejects.toBe(denial)
+      } finally {
+        unregisterExecutor()
+      }
+      expect(beforeDispatch).toHaveBeenCalledOnce()
+      expect(primary).not.toHaveBeenCalled()
+      expect(mocks.sendRuntimeMessageMock).not.toHaveBeenCalled()
+      expect(observer.onDispatch).not.toHaveBeenCalled()
+      expect(observer.onResponse).not.toHaveBeenCalled()
+    },
+  )
 
   it("forwards the original fallback status and code without its error message", async () => {
     mocks.sendRuntimeMessageMock.mockResolvedValue({ success: true, data: {} })

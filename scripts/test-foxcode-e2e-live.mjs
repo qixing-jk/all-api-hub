@@ -10,6 +10,7 @@ import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/t
 import { FOXCODE_WEB_ORIGIN } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts } from "./cdp/sandbox.mjs"
 import { preflightSession, probePageSession } from "./cdp/session-preflight.mjs"
 import {
@@ -35,16 +36,16 @@ const mutate = process.argv.includes("--mutate")
 const suffix = randomUUID().slice(0, 8)
 const accountName = `AAH FoxCode ${suffix}`
 const keyName = `AAH FoxCode key ${suffix}`
-const evidenceDir = path.resolve(
-  process.env.FOXCODE_EVIDENCE_DIR ||
-    `.scratch/foxcode-adaptation/evidence/ui-${Date.now()}`,
+const evidenceDir = await createCdpRunDirectory(
+  "foxcode-adaptation",
+  "cdp-ui",
+  { directory: process.env.FOXCODE_EVIDENCE_DIR },
 )
 execFileSync("git", [
   "check-ignore",
   "-q",
   path.join(evidenceDir, "index.json"),
 ])
-await fs.mkdir(evidenceDir, { recursive: true })
 const dev = await connectWorktreeExtension({
   extensionPath: path.resolve(".output/chrome-mv3"),
 })

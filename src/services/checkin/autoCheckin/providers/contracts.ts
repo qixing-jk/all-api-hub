@@ -57,6 +57,8 @@ export interface AnyrouterCheckInParams {
 export interface AutoCheckinMutationLifecycle extends ApiTransportRequestObserver {
   dispatched: boolean
   responseReceived: boolean
+  /** Earliest possible submission and its verified site calendar. */
+  admittedMutation?: { startedAt: number; resetTimeZone: string }
 }
 
 export type KnownCheckInMethodStatus = Extract<
@@ -71,8 +73,10 @@ export interface AutoCheckinProviderContext {
   mutationLifecycle?: AutoCheckinMutationLifecycle
   /** Fresh status read by the Module in this execution cycle. */
   statusProof?: KnownCheckInMethodStatus
-  /** Rechecks current selection and automatic intent before a recovered POST. */
-  beforeRecoveredMutation?: () => Promise<boolean>
+  /** Rechecks mutation intent and can pass the admitted account to the caller. */
+  beforeRecoveredMutation?: (
+    onAdmitted?: (currentAccount: SiteAccount) => void,
+  ) => Promise<boolean>
 }
 
 export type AutoCheckinProviderReadiness =
@@ -100,6 +104,8 @@ export interface AutoCheckinProvider {
    * with `getStatus` can honour it; a method without readback submits directly.
    */
   readonly requiresAuthoritativeStatusBeforeMutation?: boolean
+  /** The account can regain eligibility outside the extension and needs fresh status on a run. */
+  readonly revalidateDisabledStatusOnRun?: boolean
   /** Only pre-mutation admission is owned by this account's login workflow. */
   ownsStatusAdmission?: (account: SiteAccount) => boolean
   /**

@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues and specs for this repo live as local Markdown files under `.scratch/<feature>/`. When creating scratch material or handing off a task that used it, follow the [retention and cleanup rules](docs/agents/issue-tracker.md#retention-and-cleanup).
+Issues and specs for this repo live as local Markdown files under `.scratch/<feature>/`. For scratch output, local retention and worktree removal, follow the [scratch retention rules](docs/agents/issue-tracker.md#retention-and-cleanup).
 
 ### Triage labels
 
@@ -19,13 +19,17 @@ Single-context layout: read root `CONTEXT.md` and root `docs/adr/` when present.
 Read only the guidance relevant to the current task; reuse unchanged material already read. These links are task routes, not a startup reading list.
 
 - Adding or extending account/managed site support, improving a native editor or comparing its UX, adding site-specific check-in, or deciding site-type boundaries: use the project [`add-site-integration` skill](.agents/skills/add-site-integration/SKILL.md) and only its relevant workflow references. The [integration guide](docs/agents/site-integrations.md) explains type relationships, links upstream material and locates code/documentation owners; for an isolated bug fix, start with the owning adapter and tests.
-- Dependencies, UI primitives, settings navigation, analytics, or user-facing errors: [product guidance](docs/agents/product.md).
-- Persistent stores, storage keys, or writes that cross extension contexts: [storage guidance](docs/agents/storage.md).
+- Integration defaults and frontend validation, UI design, dependencies, settings navigation, analytics, or user-facing errors: [product guidance](docs/agents/product.md).
+- Persistent stores, data migrations or compatibility, storage keys, or writes that cross extension contexts: [storage guidance](docs/agents/storage.md).
 - Translation keys, resources, or language behavior: [i18n guidance](docs/agents/i18n.md). Use `add-app-language` only when adding a supported application language.
 - Sponsor catalog changes or audits use the project `sponsor-catalog` skill, not ordinary documentation edits.
 - Live extension UI automation, real accounts, desktop CDP, or Android Firefox/Edge/Lemur diagnostics and hot updates: use the [`live-extension-ui-automation` skill](.agents/skills/live-extension-ui-automation/SKILL.md).
 - Development setup or shared `.env.local` configuration: [local development](docs/development/setup.md). Use the [shared environment loader](docs/development/setup.md#local-tooling-environment-configuration) for local E2E, live E2E, and CDP. Keep shared credentials in the primary checkout.
 - Test harnesses: [unit and component tests](docs/development/testing.md) or [browser and extension tests](e2e/README.md).
+
+### Review and delivery
+
+- Diff reviews: [review guide](REVIEW.md) for severity, tooling exclusions and invariants.
 
 ## Project boundaries
 
@@ -45,6 +49,7 @@ Read only the guidance relevant to the current task; reuse unchanged material al
 
 ## Documentation
 
-- Under `docs/docs/`, Chinese is the source; synchronize via `docs_assistant/translate.py`, `.github/workflows/translate-docs.yml`, or scoped manual updates. Finalize source edits first. If affected translated counterparts exist (including root READMEs) and synchronization is undecided, ask once; follow existing decisions directly and report deferred translations separately from source completion.
+- Under `docs/docs/`, Chinese is the source; finalize source edits first. Pushes to `main` affecting `docs/docs/**/*.md` outside `en/` and `ja/` trigger [automatic translation PRs](.github/workflows/translate-docs.yml). Scoped manual sync remains available; report pending translations separately from source completion.
+- Root `README*.md` and public catalogs still require explicit synchronization under the catalog rule below. Catalog Markdown is included in the translation trigger, but that does not synchronize root compatibility lists. If affected translations require an undecided synchronization choice, ask once; reuse existing decisions.
 - When a public catalog's supported entries, names, links, introductions, ordering, or support boundaries change, synchronize `docs/docs/supported-sites.md` and/or `docs/docs/supported-export-tools.md`, their `en/` and `ja/` counterparts, and the root compatibility lists in `README.md`, `README_CN.md`, and `README_JA.md`. Follow [public catalog conventions](docs/agents/site-integrations.md#public-catalog-conventions), including popularity order and evidence; capability-only changes do not require catalog edits when those contents remain accurate.
 - Adding or removing documentation pages requires updating locale navigation in `docs/docs/.vuepress/config.js`.

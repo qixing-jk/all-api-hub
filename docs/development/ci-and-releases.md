@@ -13,13 +13,13 @@ Regular E2E is path-triggered and includes desktop Firefox smoke tests. The [bro
 
 ### Browser test sharding and build variants
 
-Scheduled browser compatibility runs cover every supported Chrome version and all three shards. A manual run can select comma-separated `chrome_versions` and `shards`. Both default to `all`. For example, run the second shard on Chrome 114 and Chrome stable with:
+Scheduled browser compatibility runs cover every supported Chrome version and both shards. Two shards keep the eight-version matrix at sixteen jobs, below the 20-job concurrency limit; a third shard queued four jobs for roughly 20 minutes on every scheduled run. A manual run can select comma-separated `chrome_versions` and `shards`. Both default to `all`. For example, run the second shard on Chrome 114 and Chrome stable with:
 
 ```bash
 gh workflow run e2e-browser-compat.yml -f chrome_versions=114,stable -f shards=2
 ```
 
-Shard numbers still refer to the original three-way split. The isolated performance suite runs for each selected browser when shard 2 is included.
+Shard numbers select one of two groups balanced by measured spec duration. The build freezes one duration profile for all selected browsers and failed-job reruns; without usable timings, each job falls back to Playwright's test-count split. The isolated performance suite runs for each selected browser when shard 2 is included.
 
 The default E2E suite uses six runners and balances specs by measured duration. Each shard records a JSON report, and a follow-up job caches `.e2e-durations/spec-durations.json` built from those reports. Pull requests restore the base branch's copy. Without a duration manifest, the jobs fall back to Playwright's `--shard`. Use `node scripts/write-e2e-spec-durations.mjs` and `node scripts/e2e-shard-plan.mjs --index 1 --total 6` to reproduce the pipeline locally.
 
@@ -27,9 +27,11 @@ The DNR and bookmarks E2E variants are derived from the default build with `node
 
 ### Unit test sharding and reports
 
-CI splits the unit suite across six runners in [the test workflow](../../.github/workflows/test.yml). [The shard sequencer](../../vitest.shardSequencer.ts) balances files using measured durations from previous runs.
+CI splits the unit suite across six runners in [the test workflow](../../.github/workflows/test.yml). [The shard sequencer](../../vitest.shardSequencer.ts) balances files using measured durations from previous runs. A preparation job restores the timing cache once and publishes one profile artifact for all shards and failed-job reruns. A cache miss produces an empty profile, so every shard uses the same file-count fallback. Manual runs can pin an existing cache with `durations_cache_key`.
 
-Failed assertions do not prevent coverage analysis: when all shard reports contain test and coverage data, the merge job uploads the generated LCOV to Codecov even if the merge command exits with test failures. Tests keep their failing status. Missing reports, missing coverage, unhandled worker errors, or mixed Vitest versions block coverage publication; available merged coverage and JUnit reports remain in workflow artifacts for diagnosis. The job summary records report completeness. Run `node --test tests/scripts/check-unit-test-reports.test.mjs` to check these guards and reproduce a real failed two-shard merge locally without uploading anything.
+The merge job independently collects the expected file/project inventory with `vitest list --filesOnly` and requires every entry to appear exactly once across the shard reports. Duplicate, missing, or unexpected entries fail the job and block both Codecov coverage and test-result uploads. This catches incomplete runs even when every shard reports success.
+
+Failed assertions do not prevent coverage analysis: when all shard reports contain the complete test inventory and coverage data, the merge job uploads the generated LCOV to Codecov even if the merge command exits with test failures. Tests keep their failing status. Missing reports, missing coverage, unhandled worker errors, or mixed Vitest versions also block publication; available merged coverage and JUnit reports remain in workflow artifacts for diagnosis. The job summary records report completeness. Run `node --test tests/scripts/check-unit-test-reports.test.mjs tests/scripts/ciPerformanceTools.test.mjs` to check these guards, verify fixed-profile sharding through the real CLI, and reproduce a failed two-shard merge locally without uploading anything.
 
 The merge job generates `.vitest-durations/shard-durations.json` from blob reports and caches it for later runs. No manual weight maintenance is needed. If no usable manifest exists, the sequencer falls back to Vitest's default file-count slices. See [the duration-report generator](../../scripts/write-unit-test-durations.mjs) for load correction and incomplete-report handling.
 

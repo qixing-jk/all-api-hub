@@ -65,6 +65,8 @@ export async function resolveDevCheckInDiscoveryRegistry(account: SiteAccount) {
       .getCandidates(account.site_type, account.site_url)
       .map((registration) => ({
         ...registration,
+        // Synthetic protocol ties do not need remote deployment metadata.
+        discoveryOrigins: [],
         provider: {
           ...registration.provider,
           detect: async ({ observedAt }): Promise<CheckInMethodDetection> => {

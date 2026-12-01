@@ -1,15 +1,17 @@
 {
-  "accountGroupFilterAllIncluded": "保留此帳號的全部分組",
-  "accountGroupFilterClearAll": "清空",
-  "accountGroupFilterDescription": "可按帳號分別排除不參與比價的分組；預設會保留每個帳號自己的全部可用分組。",
-  "accountGroupFilterNoGroups": "目前沒有可篩選的帳號分組。",
-  "accountGroupFilterNoGroupsIncluded": "此帳號目前未保留任何分組",
-  "accountGroupFilterResetAll": "恢復全部",
-  "accountGroupFilterSelectAll": "全選",
-  "accountGroupFilterSelectedSummary": "已選 {{selected}} / {{total}}",
-  "accountGroupFilterTitle": "帳號分組篩選",
-  "accountGroupFilterTrigger": "篩選帳號分組",
-  "accountGroupFilterTriggerCount_other": "已篩選 {{count}} 個帳號",
+  "accountGroupFilter": {
+    "allIncluded": "保留此帳號的全部分組",
+    "clearAll": "清空",
+    "description": "可按帳號分別排除不參與比價的分組；預設會保留每個帳號自己的全部可用分組。",
+    "noGroups": "目前沒有可篩選的帳號分組。",
+    "noGroupsIncluded": "此帳號目前未保留任何分組",
+    "resetAll": "恢復全部",
+    "selectAll": "全選",
+    "selectedSummary": "已選 {{selected}} / {{total}}",
+    "title": "帳號分組篩選",
+    "trigger": "篩選帳號分組",
+    "triggerCount_other": "已篩選 {{count}} 個帳號"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "模型列表返回格式不受支援。",
@@ -185,14 +187,27 @@
     "compactionCharge": "遠端壓縮費用",
     "consoleSettings": "前往官網設定",
     "contextLimit": "上下文上限",
+    "currentValue": "{{value}} · 目前",
     "defaultDimensions": "預設維度",
     "inputModalities": "輸入模態",
     "maximumOutputTokens": "最大輸出 Token 數",
+    "midcodeGroupPrice": "分組價格",
+    "midcodeNoPublishedPrice": "該渠道未公布價格",
+    "midcodePublishedPrice": "公布價格（站點原文）",
     "modelKind": "模型用途",
     "modelKinds": {
       "decision": "決策",
       "embedding": "嵌入",
       "reranker": "重排"
+    },
+    "officialPrices": {
+      "cacheRead": "官方快取讀取價格",
+      "cacheWrite": "官方快取寫入價格",
+      "cacheWrite1h": "官方一小時快取寫入價格",
+      "image": "官方圖片參考價",
+      "imageInput": "官方圖片輸入參考價",
+      "input": "官方輸入價格",
+      "output": "官方輸出價格"
     },
     "openRouter": {
       "architecture": {
@@ -300,12 +315,15 @@
     "providerAvailable": "站點可用",
     "providerReferenceCatalog": "站點公共目錄",
     "releaseDate": "發布日期",
+    "requestPrice": "每次請求價格",
+    "routingSuppliers": "上游供應商",
     "sections": {
       "specifications": "規格"
     },
     "subscriptionMultiplier": "套餐倍率",
     "subscriptionPlan": "適用套餐",
     "supportedDimensions": "支援維度",
+    "supportedPlans": "開放方案",
     "supportsImages": "圖片支援",
     "tokenCount_other": "{{formattedCount}} Token",
     "trainingChannels": "含資料訓練管道",
@@ -326,6 +344,8 @@
     "description": "目前模型目錄是透過帳號金鑰回退載入，僅支援模型發現與驗證。點擊重新整理資料會重新嘗試帳號介面。",
     "title": "帳號金鑰回退目錄"
   },
+  "freeModelsOnly": "只顯示免費模型",
+  "freeModelsOnlyHint": "只顯示目前帳號和群組中，報價明確為零的模型。",
   "groupRatioTooltip": "{{group}} 分組倍率: {{ratio}}x",
   "groupRatioUnavailable": "分組倍率不可用",
   "groupSelectionHint": "留空表示所有分組；價格排序會在已選分組範圍內自動取最優價",
@@ -336,7 +356,6 @@
   "input": "輸入:",
   "input1MTokens": "輸入(1M tokens)",
   "keyDialog": {
-    "copyFailed": "複製失敗",
     "createAnotherKey": "再建立一個金鑰",
     "createCustomKey": "自定義建立",
     "createDisabledTitle": "無法建立金鑰",
@@ -374,11 +393,11 @@
   "lowestPriceWithinAccountFilters": "在目前帳號篩選範圍的可比較報價中，此列是相同模型、相同計費模式下的最低預估價格。",
   "lowestPriceWithinBillingMode": "此列是目前可比較報價中，相同模型、相同計費模式下的最低預估價格。",
   "messages": {
-    "copyFailed": "複製失敗",
     "modelNameCopied": "模型名稱已複製",
     "modelNamesCopied": "模型名稱已複製",
     "siteUrlCopied": "站點 URL 已複製"
   },
+  "minimumReferencePrice": "管道最低價",
   "modelCapabilityFilter": {
     "coverageHint_one": "目前列表中有 {{count}} 個模型暫無能力說明，選擇能力篩選時會先略過。",
     "coverageHint_other": "目前列表中有 {{count}} 個模型暫無能力說明，選擇能力篩選時會先略過。",
@@ -485,9 +504,11 @@
   "pricingDescription": "價格來自站點。不同計費單位（如百萬 Token、張、秒、次）分別比較，請留意每筆報價的單位。實際扣費以站點為準。",
   "pricingNote": "模型定價說明",
   "pricingNotes": {
+    "accountChannelMinimum": "目前方案可用管道的輸入、輸出最低價分別計算，可能來自不同管道；實際費用取決於請求所用管道。",
     "allChannels": "全部管道",
     "ambiguousCharges": "多項費用對應同一種用量，但目前無法區分各自的數量或計費階段，已保留其餘已知費率。",
     "ambiguousVariantCharges": "官方同時公布了不同單位的費用和參數檔位，尚未明確兩者是疊加費用還是替代費率，暫不能合計報價。",
+    "catalogChannelMinimum": "全站管道的輸入、輸出最低價分別計算，可能包含目前方案無法使用的管道；僅供參考。",
     "dedicatedPrices": "專屬價格，已含倍率",
     "defaultRoute": "預設線路",
     "endpointSourceConflict": "同一模型在官方不同介面記錄中的計費規則不一致，暫不能確定適用價格。",
@@ -537,8 +558,8 @@
     "sortDesc": "額度消耗：由高到低",
     "source": "計費規則"
   },
-  "realAmount": "真實充值金額",
-  "realAmountHint": "依各帳號設定的轉換比率換算價格。",
+  "realAmount": "人民幣價格",
+  "realAmountHint": "優先使用服務商目錄匯率，其次使用帳號設定的有效匯率。兩者皆無法使用時採用預設匯率。",
   "refreshData": "重新整理資料",
   "runtimeKeyFallbackSourceNotice": {
     "description": "目前模型目錄是透過此帳號既有的金鑰載入，僅支援模型發現與驗證。此帳號不支援在此建立新的 API 金鑰；點擊重新整理資料會重新嘗試帳號介面。",

@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+
+import { bashPath, workflowCommand } from "./workflowCommand.mjs"
 
 function workflow(name: string) {
   return readFileSync(`.github/workflows/${name}.yml`, "utf8")
@@ -22,6 +26,185 @@ function compatibilityMatrix(...inputs: string[]) {
   )
 }
 
+function realSiteEnvironment(values: Record<string, string>) {
+  const directory = mkdtempSync(join(tmpdir(), "real-site-environment-"))
+  const files = Object.fromEntries(
+    ["GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"].map((key) => [
+      key,
+      join(directory, key).replaceAll("\\", "/"),
+    ]),
+  )
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(REAL_SITE_|MANAGED_SITE_|WEBDAV_|GITHUB_GIST_)/.test(key),
+    ),
+  )
+  try {
+    const result = spawnSync(
+      bashPath(),
+      [
+        "--noprofile",
+        "--norc",
+        "-e",
+        "-o",
+        "pipefail",
+        "-c",
+        workflowCommand(
+          "e2e-real-site.yml",
+          "Export selected real-site environment",
+        ),
+      ],
+      { encoding: "utf8", env: { ...env, ...files, ...values } },
+    )
+    const read = (key: string) => {
+      const path = files[key]!
+      return existsSync(path) ? readFileSync(path, "utf8") : ""
+    }
+    return {
+      ...result,
+      exported: read("GITHUB_ENV"),
+      decision: read("GITHUB_OUTPUT"),
+      summary: read("GITHUB_STEP_SUMMARY"),
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+describe("real-site prerequisites", () => {
+  it("reports an unconfigured account as skipped before browser setup", () => {
+    const result = realSiteEnvironment({
+      REAL_SITE_KIND: "account",
+      REAL_SITE_CATEGORY: "account",
+      REAL_SITE_ENV_PREFIX: "ONE_HUB",
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.decision).toBe("runnable=false\n")
+    expect(result.summary).toContain("Skipped")
+    expect(result.summary).toContain("account/ONE_HUB")
+    expect(result.summary).toContain("AAH_E2E_ONE_HUB_BASE_URL")
+    expect(result.summary).toContain("AAH_E2E_ONE_HUB_USERNAME")
+    expect(result.summary).toContain("AAH_E2E_ONE_HUB_PASSWORD")
+  })
+
+  const configured = {
+    REAL_SITE_BASE_URL: "https://example.test",
+    REAL_SITE_USERNAME: "synthetic-user",
+    REAL_SITE_PASSWORD: "synthetic-password $() ' !",
+    WEBDAV_URL: "https://example.test/dav",
+    WEBDAV_USERNAME: "synthetic-dav-user",
+    WEBDAV_PASSWORD: "synthetic-dav-password",
+    GITHUB_GIST_TOKEN: "synthetic-gist-token",
+  }
+
+  it.each([
+    ["account", "REAL_SITE_BASE_URL"],
+    ["account", "REAL_SITE_USERNAME"],
+    ["account", "REAL_SITE_PASSWORD"],
+    ["webdav", "WEBDAV_URL"],
+    ["webdav", "WEBDAV_USERNAME"],
+    ["webdav", "WEBDAV_PASSWORD"],
+    ["gist", "GITHUB_GIST_TOKEN"],
+  ])(
+    "skips %s when only %s is missing without logging secrets",
+    (kind, key) => {
+      const result = realSiteEnvironment({
+        ...configured,
+        REAL_SITE_KIND: kind,
+        REAL_SITE_CATEGORY: kind,
+        REAL_SITE_ENV_PREFIX: "EXAMPLE",
+        [key]: "",
+      })
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.decision).toBe("runnable=false\n")
+      expect(result.summary).toContain("No browser tests ran")
+      expect(result.stdout).toContain("::warning::")
+      for (const value of Object.values(configured)) {
+        expect(result.stdout + result.stderr + result.summary).not.toContain(
+          value,
+        )
+      }
+    },
+  )
+
+  it.each([
+    ["account", "NEW_API", "USERNAME", "synthetic-user"],
+    ["account", "ONE_HUB", "PASSWORD", configured.REAL_SITE_PASSWORD],
+    ["account", "DONE_HUB", "BASE_URL", "https://example.test"],
+    ["account", "VELOERA", "USERNAME", "synthetic-user"],
+    ["account", "SUB2API", "USERNAME", "synthetic-user"],
+    ["webdav", "CTFILE_WEBDAV", "URL", "https://example.test/dav"],
+    ["webdav", "NUTSTORE_WEBDAV", "USERNAME", "synthetic-dav-user"],
+    ["webdav", "OPENCLOUD_WEBDAV", "PASSWORD", "synthetic-dav-password"],
+    ["gist", "GITHUB_GIST", "TOKEN", "synthetic-gist-token"],
+  ])(
+    "runs configured %s/%s and preserves its exported credentials",
+    (kind, prefix, key, value) => {
+      const result = realSiteEnvironment({
+        ...configured,
+        REAL_SITE_KIND: kind,
+        REAL_SITE_CATEGORY: kind,
+        REAL_SITE_ENV_PREFIX: prefix,
+      })
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.decision).toBe("runnable=true\n")
+      expect(result.summary).toBe("")
+      expect(result.exported).toContain(`AAH_E2E_${prefix}_${key}=${value}\n`)
+      expect(result.stdout + result.stderr).not.toContain(value)
+    },
+  )
+
+  it("lets managed suites select partial flows when account credentials are absent", () => {
+    const result = realSiteEnvironment({
+      REAL_SITE_KIND: "managed-site",
+      REAL_SITE_CATEGORY: "managed-site",
+      REAL_SITE_ENV_PREFIX: "NEW_API",
+      REAL_SITE_BASE_URL: "https://example.test",
+      MANAGED_SITE_ADMIN_USERNAME: "synthetic-admin",
+      MANAGED_SITE_ADMIN_PASSWORD: "synthetic-admin-password",
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.decision).toBe("runnable=true\n")
+    expect(result.summary).toBe("")
+    expect(result.exported).toContain(
+      "AAH_E2E_NEW_API_ADMIN_USERNAME=synthetic-admin\n",
+    )
+    expect(result.stdout).toContain("AAH_E2E_NEW_API_ADMIN_TOKEN")
+  })
+
+  it("does not preempt a new target kind with different prerequisites", () => {
+    const result = realSiteEnvironment({
+      REAL_SITE_KIND: "future-kind",
+      REAL_SITE_CATEGORY: "future-kind",
+      REAL_SITE_ENV_PREFIX: "EXAMPLE",
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.decision).toBe("runnable=true\n")
+  })
+
+  it("gates setup and execution after the prerequisite decision", () => {
+    const source = job(workflow("e2e-real-site"), "real-site-e2e")
+    const check = source.indexOf(
+      "- name: Export selected real-site environment",
+    )
+    expect(check).toBeGreaterThan(-1)
+    for (const name of [
+      "Checkout code",
+      "Download E2E extension",
+      "Setup pnpm",
+      "Setup Node.js",
+      "Install dependencies",
+      "Prepare Chromium",
+      "Run real-site E2E",
+    ]) {
+      const step = source.split(`- name: ${name}`)[1]?.split("- name:")[0]
+      expect(step).toContain("if: steps.environment.outputs.runnable == 'true'")
+      expect(source.indexOf(`- name: ${name}`)).toBeGreaterThan(check)
+    }
+    expect(source).not.toContain("continue-on-error:")
+  })
+})
+
 describe("browser compatibility matrix selection", () => {
   it("keeps all versions and shards when scheduled or explicitly requested", () => {
     for (const inputs of [[], ["all", "all"]]) {
@@ -38,7 +221,7 @@ describe("browser compatibility matrix selection", () => {
           "148",
           "stable",
         ],
-        shard: [1, 2, 3],
+        shard: [1, 2],
       })
     }
   })
@@ -47,11 +230,11 @@ describe("browser compatibility matrix selection", () => {
     ["114, stable", "2", ["114", "stable"], [2]],
     [
       "all",
-      "1, 3",
+      "1, 2",
       ["114", "116", "120", "122", "144", "147", "148", "stable"],
-      [1, 3],
+      [1, 2],
     ],
-    ["stable,114,114", "all", ["114", "stable"], [1, 2, 3]],
+    ["stable,114,114", "all", ["114", "stable"], [1, 2]],
   ])(
     "selects Chrome %s and shards %s",
     (versions, shards, chrome_version, shard) => {
@@ -64,6 +247,7 @@ describe("browser compatibility matrix selection", () => {
   it.each([
     ["114,invalid", "2", "Chrome versions"],
     ["stable", "2,4", "shards"],
+    ["stable", "3", "shards"],
     ["stable", "all,2", "shards"],
     ["114,", "2", "Chrome versions"],
   ])(
@@ -78,8 +262,38 @@ describe("browser compatibility matrix selection", () => {
 })
 
 describe("scheduled E2E build reuse", () => {
-  it("installs the video recorder before compatibility tests use ordinary page fixtures", () => {
+  it("keeps PR module-cache reads and only saves shared updates or a cold prefix", () => {
+    const source = job(workflow("test"), "unit-tests")
+    const restore = source
+      .split("- name: Restore compiled test modules")[1]
+      ?.split("- name:")[0]
+    const save = source
+      .split("- name: Save compiled test modules")[1]
+      ?.split("- name:")[0]
+    expect(restore).toContain("uses: actions/cache/restore@v5")
+    expect(restore).toContain("restore-keys:")
+    expect(restore).not.toContain("if:")
+    expect(save).toContain(
+      "(github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || steps.modules.outputs.cache-matched-key == '')",
+    )
+    expect(save).toContain("!cancelled()")
+    expect(save).toContain("steps.modules.outputs.cache-hit != 'true'")
+    expect(save).toContain(
+      "key: ${{ steps.modules.outputs.cache-primary-key }}",
+    )
+    expect(source).toContain('VITEST_FS_MODULE_CACHE: "1"')
+  })
+
+  it("caches only the recorder and installs it before compatibility tests use ordinary page fixtures", () => {
     const source = job(workflow("e2e-browser-compat"), "chrome-compat")
+    const cache = source
+      .split("- name: Cache Playwright video recorder")[1]
+      ?.split("- name:")[0]
+    expect(cache).toBeDefined()
+    expect(cache).toContain("path: ~/.cache/ms-playwright/ffmpeg-*")
+    expect(cache).toContain("-playwright-ffmpeg-")
+    expect(cache).not.toContain("restore-keys:")
+    expect(source).not.toMatch(/path: ~\/\.cache\/ms-playwright\s*$/m)
     const install = source.indexOf("run: pnpm exec playwright install ffmpeg")
     expect(install).toBeGreaterThan(source.indexOf("run: pnpm install"))
     expect(install).toBeLessThan(
@@ -170,10 +384,38 @@ describe("scheduled E2E build reuse", () => {
     expect(tests).toContain(
       "matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}",
     )
-    expect(tests).toContain("--shard=${{ matrix.shard }}/3")
+    expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
+    expect(tests).toContain('AAH_E2E_SHARD_TOTAL: "2"')
+    expect(tests).toContain(
+      "--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}",
+    )
     expect(readFileSync("playwright.config.ts", "utf8")).not.toMatch(
       /fullyParallel:\s*true/,
     )
+  })
+
+  it("balances compatibility shards using one frozen duration profile", () => {
+    const source = workflow("e2e-browser-compat")
+    const build = job(source, "e2e-build")
+    expect(build).toContain("include_duration_profile: true")
+    const tests = job(source, "chrome-compat")
+    const restore = tests.indexOf("name: e2e-shard-duration-profile")
+    const run = tests.indexOf("- name: Run browser compatibility E2E")
+    expect(restore).toBeGreaterThan(-1)
+    expect(restore).toBeLessThan(run)
+    expect(tests).toContain("node scripts/e2e-shard-plan.mjs")
+    expect(tests).not.toContain("actions/cache/restore@")
+    const producer = workflow("e2e-build")
+    for (const name of [
+      "Restore E2E shard duration profile",
+      "Preserve an empty profile on a cache miss",
+      "Upload E2E shard duration profile",
+    ]) {
+      const step = producer.split(`- name: ${name}`)[1]?.split("- name:")[0]
+      expect(step).toContain(
+        "if: inputs.derive_variants || inputs.include_duration_profile",
+      )
+    }
   })
 
   it.each([
@@ -311,7 +553,7 @@ describe("duration-balanced smoke shards", () => {
     expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
     expect(tests).toContain("AAH_E2E_JSON_REPORT:")
     // The plan must cover exactly the shards the matrix runs.
-    expect(source).toMatch(/AAH_E2E_SHARD_TOTAL: "6"/)
+    expect(source).toMatch(/AAH_E2E_SHARD_TOTAL: "8"/)
     const runStep = tests
       .split("      - name: Run E2E smoke")[1]
       ?.split("      - name:")[0]

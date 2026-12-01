@@ -24,14 +24,6 @@
     "managementKeyRequired": "AI/ML API 需要管理金鑰。請在「Management keys」中建立後貼到此處。",
     "networkFallback": "無法連線至 AI/ML API，請檢查網路後重試。"
   },
-  "aiToolbox": {
-    "attemptingRedirect": "正在嘗試跳轉到 AI Toolbox",
-    "invalidApp": "不支援的 AI Toolbox 目標應用",
-    "invalidBaseUrl": "介面地址無效或未填寫",
-    "invalidHomepage": "主頁地址無效或未填寫",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟 AI Toolbox，請確認已安裝"
-  },
   "autodetect": {
     "currentTabNeedsReload": "擴充套件暫時無法連接目前頁面的識別腳本。請重新整理頁面後重試自動識別；若仍失敗，請檢查擴充套件是否獲准存取此網站。",
     "failed": "自動識別失敗：{{error}}",
@@ -46,8 +38,7 @@
     "unexpectedData": "自動識別失敗，站點返回的資料不符合預期。請手動輸入資訊，或確保已登入目標站點。"
   },
   "axonhub": {
-    "configMissing": "請先在設定中配置 AxonHub 地址、管理員信箱和密碼",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 AxonHub 地址、管理員信箱和密碼"
   },
   "background": {
     "cannotCreateWindowOrTab": "無法建立視窗或獲取標籤頁",
@@ -58,29 +49,9 @@
     "windowCreationUnavailable": "目前這個流程需要瀏覽器開啟一個臨時視窗，但視窗建立不可用。請允許擴充套件建立視窗，或改用支援此能力的瀏覽器後再試一次。",
     "windowNotFound": "未找到對應視窗或標籤頁"
   },
-  "ccswitch": {
-    "attemptingRedirect": "正在嘗試跳轉到 CC Switch",
-    "invalidApp": "不支援的 CC Switch 目標應用",
-    "invalidEndpoint": "介面地址無效或未填寫",
-    "invalidHomepage": "主頁地址無效或未填寫",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟 CC Switch，請確認已安裝"
-  },
-  "cherryStudio": {
-    "attemptingRedirect": "正在嘗試跳轉到 Cherry Studio",
-    "missingCredentials": "缺少必要的帳戶或金鑰資訊",
-    "unableToOpen": "無法開啟，請確保已安裝 Cherry Studio。"
-  },
   "claudecodehub": {
     "configMissing": "請先在設定中設定 Claude Code Hub 地址和管理員權杖",
     "noChannelsToSync": "沒有可同步的提供商"
-  },
-  "claudeCodeRouter": {
-    "configMissing": "請先在設定中配置 Claude Code Router 基礎 URL",
-    "importFailed": "匯入到 Claude Code Router 失敗",
-    "importSuccess": "已成功將提供商 {{name}} 匯入到 Claude Code Router",
-    "modelsMissing": "請至少填寫一個模型",
-    "updateSuccess": "已成功更新 Claude Code Router 提供商 {{name}}"
   },
   "cliProxyApi": {
     "managementApiForbidden": "CLIProxyAPI 拒絕了目前請求。請檢查管理金鑰是否多次填寫錯誤，或目前存取是否被服務端限制。",
@@ -100,11 +71,15 @@
     "sessionUnavailable": "登入狀態不可用。請重新登入同一帳號；若使用已匯入的 Cookie，請重新匯入。"
   },
   "donehub": {
-    "configMissing": "請先在設定中配置 Done Hub 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Done Hub 地址、管理員令牌和使用者 ID"
   },
   "errors": {
     "api": {
+      "browserBackgroundVerificationFailed": "無法在背景完成站點驗證。請重試，仍失敗時可回報此站點的相容性問題。",
+      "browserLoginCleanupUnconfirmed": "無法確認新登入工作階段已清理。重試前請在站點檢查活動工作階段。",
+      "browserProofLoginRequired": "此憑證屬於網站登入工作階段。請在網站登入同一帳號後重試，也可設定帳號登入以取得獨立工作階段。",
+      "browserProofRejected": "網站拒絕了請求簽章。請重試；若仍失敗，可回報該網站的相容性問題。",
+      "browserProofSecondFactorRequired": "此帳號需要二次驗證，擴充功能暫未適配此站點的二次驗證登入。",
       "invalidResponseFormat": "響應資料格式錯誤",
       "missingRecoveryPolicy": "擴充功能無法準備此請求，請更新擴充功能或回報此問題。",
       "nonJsonContent": "回傳了 {{contentType}} 而不是 JSON（HTTP {{status}}）",
@@ -125,38 +100,28 @@
       "bookmarkNameRequired": "書籤名稱不能為空",
       "bookmarkUrlRequired": "書籤連結不能為空",
       "incompleteAccountInfo": "請填寫完整的帳號資訊",
-      "loginProviderInUse": "{{provider}} 登入方式已被啟用自動簽到的 AgentRouter 帳號「{{account}}」佔用。請改用另一種登入方式，或先停用該帳號的自動簽到，或清空本帳號的選擇。",
+      "loginProviderInUse": "本站或已確認的鏡像站中，帳號「{{account}}」已使用 {{provider}} 自動登入。請更換登入方式，關閉該帳號的自動簽到和登入恢復，或清空本帳號的選擇。",
       "updateAccountFailed": "更新帳號失敗 {{error}}",
       "urlRequired": "站點地址不能為空",
       "userIdNumeric": "使用者 ID 必須是數字"
     }
   },
   "gptLoad": {
-    "configMissing": "請先在設定中設定 gpt-load 部署位址與管理金鑰",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中設定 gpt-load 部署位址與管理金鑰"
   },
   "grsai": {
     "openApiTokenRejected": "這是 Grsai 使用者資訊頁顯示的 Token，它是給平台開放介面用的，主控台並不會接受它。請用「自動識別」讀取已登入的主控台工作階段，或改為貼上主控台工作階段 token。",
     "sessionExpired": "儲存的 Grsai 主控台工作階段已過期（一次工作階段約 30 天）。請先在 Grsai 主控台重新登入，再用「自動識別」重新新增帳號。"
   },
-  "kelivo": {
-    "copied": "已複製 Kelivo 行動版匯入碼，請在 Kelivo 行動版的供應商匯入中貼上。",
-    "copyFailed": "無法複製 Kelivo 匯入碼，請檢查剪貼簿權限後重試。",
-    "customGoogleEndpointUnsupported": "Kelivo 匯入碼無法保留自訂 Google API 位址。",
-    "invalidBaseUrl": "Base URL 必須是有效的 HTTP 或 HTTPS 位址。",
-    "missingCredentials": "需要提供者名稱和完整 API 金鑰。",
-    "unsupportedApiType": "此 API 協議暫時無法匯出到 Kelivo。"
-  },
   "magpie": {
-    "configMissing": "請先在設定中配置 Magpie Web 位址和 Web 管理金鑰。",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Magpie Web 位址和 Web 管理金鑰。"
   },
   "managedSite": {
+    "noChannelsToSync": "沒有可同步的渠道",
     "unsupportedModelSync": "目前版本不支援 {{siteName}} 管理站點模型同步"
   },
   "newapi": {
-    "configMissing": "請先在設定中配置 New API 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 New API 地址、管理員令牌和使用者 ID"
   },
   "novita": {
     "apiKeyRequired": "請填寫完整的 Novita API Key，或登入同一帳號後取得控制台憑證。兩種憑證可以同時儲存。",
@@ -169,12 +134,10 @@
   },
   "octopus": {
     "configMissing": "請先在設定中配置 Octopus 地址、使用者名稱和密碼",
-    "corsError": "這可能是 CORS 配置問題。請在 Octopus 設定中檢查 CORS 白名單配置。",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "corsError": "這可能是 CORS 配置問題。請在 Octopus 設定中檢查 CORS 白名單配置。"
   },
   "omniroute": {
-    "configMissing": "請先在設定中設定 OmniRoute 部署位址和存取權杖",
-    "noChannelsToSync": "沒有可同步的通道"
+    "configMissing": "請先在設定中設定 OmniRoute 部署位址和存取權杖"
   },
   "openrouter": {
     "bootstrap": {
@@ -214,12 +177,12 @@
   "sub2api": {
     "authPersistenceFailed": "無法將重新整理的 Sub2API 登入資訊安全地儲存到此帳號。請重新整理或重新匯入該帳號，然後再試一次。",
     "configMissing": "請先在基礎設定中配置 Sub2API 基礎 URL 和管理員 API Key。",
-    "loginRequired": "請先登入 Sub2API 控制台（外掛會讀取 auth_token/auth_user 用於匯入會話）後再重試。",
-    "refreshTokenInvalid": "Sub2API refresh_token 已失效/已輪轉。請從控制台重新匯入會話（推薦無痕/隱私視窗），或貼上新的 refresh_token 後重試。"
+    "independentSessionRequired": "此獨立 Sub2API 工作階段的簽署金鑰無法使用。請在帳號編輯器選擇「重新登入」或「登入取得」來替換工作階段。",
+    "loginRequired": "請登入 Sub2API 網站後重試，或設定帳號登入以取得獨立工作階段。",
+    "refreshTokenInvalid": "此 Sub2API 更新權杖已無法續期。請設定帳號登入並使用「重新登入」或「登入取得」，或在網站允許時重新匯入或貼上有效的更新權杖。"
   },
   "toast": {
     "error": {
-      "copyFailed": "複製失敗",
       "duplicateCleanupFailed": "刪除重複帳號失敗：{{error}}",
       "externalCheckInNonePending": "沒有今日未開啟過的外部簽到站。",
       "externalCheckInPartialFailed_one": "{{totalCount}} 個外部簽到中有 {{failedCount}} 個開啟失敗。",
@@ -269,8 +232,7 @@
     "selectGroupTitle": "選擇金鑰分組"
   },
   "veloera": {
-    "configMissing": "請先在設定中配置 Veloera 地址、管理員令牌和使用者 ID",
-    "noChannelsToSync": "沒有可同步的渠道"
+    "configMissing": "請先在設定中配置 Veloera 地址、管理員令牌和使用者 ID"
   },
   "vercelAiGateway": {
     "accessTokenRequired": "Vercel AI Gateway 需要使用擁有該閘道的團隊的 Vercel 存取權杖。"

@@ -1,4 +1,3 @@
-import dayjs from "dayjs"
 import {
   CircleAlert,
   CircleCheck,
@@ -9,6 +8,7 @@ import {
 import { useEffect, useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Badge, Button, Card } from "~/components/ui"
 import { Switch } from "~/components/ui/Switch"
 import type { useModelSyncExclusions } from "~/features/ManagedSiteModelSync/exclusions/useModelSyncExclusions"
@@ -20,6 +20,7 @@ import ManagedSiteChannelLinkButton from "~/features/ManagedSiteWidgets/ManagedS
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
   getModelSyncItemStatus,
+  MODEL_SYNC_ITEM_STATUSES,
   type ExecutionHistoryItemResult,
 } from "~/types/managedSiteModelSync"
 
@@ -99,9 +100,9 @@ export default function ResultsTable({
     <Card padding="none">
       <div className="overflow-x-auto rounded-[var(--corner-inner-radius)]">
         <table className="w-full">
-          <thead className="border-border bg-surface-subtle dark:bg-card border-b">
+          <thead className="border-b border-border bg-surface-subtle dark:bg-card">
             <tr>
-              <th className="py-density-3 px-4 text-left">
+              <th className="px-4 py-density-3 text-left">
                 <label className="inline-flex size-(--density-control-xs) cursor-pointer items-center justify-center rounded-xs has-[:disabled]:cursor-not-allowed">
                   <input
                     ref={selectAllRef}
@@ -110,53 +111,53 @@ export default function ResultsTable({
                     checked={allSelected}
                     disabled={selectableItems.length === 0}
                     onChange={(e) => onSelectAll(e.target.checked)}
-                    className="border-border-strong text-theme-600 focus:ring-ring h-4 w-4 rounded"
+                    className="h-4 w-4 rounded border-border-strong text-theme-600 focus:ring-ring"
                   />
                 </label>
               </th>
               {columns.status && (
-                <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+                <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                   {t("execution.table.status")}
                 </th>
               )}
-              <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+              <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                 {t("execution.table.channelId")}
               </th>
-              <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+              <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                 {t("execution.table.channelName")}
               </th>
               {columns.message && (
-                <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+                <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                   {t("execution.table.message")}
                 </th>
               )}
               {columns.attempts && (
-                <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+                <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                   {t("execution.table.attempts")}
                 </th>
               )}
               {columns.finishedAt && (
-                <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+                <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                   {t("execution.table.finishedAt")}
                 </th>
               )}
               {exclusions && (
-                <th className="text-secondary-foreground py-density-3 px-4 text-left text-sm font-medium">
+                <th className="px-4 py-density-3 text-left text-sm font-medium text-secondary-foreground">
                   {t("execution.exclusions.title")}
                   <p
                     id={autoSaveHintId}
-                    className="text-muted-foreground mt-density-1 text-xs font-normal"
+                    className="mt-density-1 text-xs font-normal text-muted-foreground"
                   >
                     {t("execution.exclusions.autoSave")}
                   </p>
                 </th>
               )}
-              <th className="border-border bg-surface-subtle text-secondary-foreground dark:bg-card py-density-3 sticky right-0 z-20 border-l px-4 text-right text-sm font-medium shadow-[-8px_0_12px_-12px_var(--table-edge-shadow)]">
+              <th className="sticky right-0 z-20 border-l border-border bg-surface-subtle px-4 py-density-3 text-right text-sm font-medium text-secondary-foreground shadow-[-8px_0_12px_-12px_var(--table-edge-shadow)] dark:bg-card">
                 {t("execution.table.actions")}
               </th>
             </tr>
           </thead>
-          <tbody className="divide-border divide-y">
+          <tbody className="divide-y divide-border">
             {items.map((item) => {
               const resourceKey = getModelSyncHistoryItemKey(item)
               const available = Boolean(
@@ -169,16 +170,16 @@ export default function ResultsTable({
               const status = getModelSyncItemStatus(item)
               const currentlyExcluded = Boolean(
                 available &&
-                  item.resourceRef &&
-                  exclusions?.isExcluded(item.resourceRef),
+                item.resourceRef &&
+                exclusions?.isExcluded(item.resourceRef),
               )
 
               return (
                 <tr
                   key={resourceKey}
-                  className="hover:bg-surface-subtle dark:hover:bg-card group"
+                  className="group hover:bg-surface-subtle dark:hover:bg-card"
                 >
-                  <td className="py-density-3 px-4">
+                  <td className="px-4 py-density-3">
                     <label className="inline-flex size-(--density-control-xs) cursor-pointer items-center justify-center rounded-xs has-[:disabled]:cursor-not-allowed">
                       <input
                         type="checkbox"
@@ -190,28 +191,28 @@ export default function ResultsTable({
                         onChange={(e) =>
                           onSelectItem(resourceKey, e.target.checked)
                         }
-                        className="border-border-strong text-theme-600 focus:ring-ring h-4 w-4 rounded"
+                        className="h-4 w-4 rounded border-border-strong text-theme-600 focus:ring-ring"
                       />
                     </label>
                   </td>
                   {columns.status && (
-                    <td className="py-density-3 px-4">
-                      {status === "skipped" ? (
-                        <CircleMinus className="text-muted-foreground h-5 w-5" />
-                      ) : status === "success" ? (
-                        <CircleCheck className="text-success-indicator h-5 w-5" />
+                    <td className="px-4 py-density-3">
+                      {status === MODEL_SYNC_ITEM_STATUSES.Skipped ? (
+                        <CircleMinus className="h-5 w-5 text-muted-foreground" />
+                      ) : status === MODEL_SYNC_ITEM_STATUSES.Success ? (
+                        <CircleCheck className="h-5 w-5 text-success-indicator" />
                       ) : (
-                        <CircleAlert className="text-destructive-indicator h-5 w-5" />
+                        <CircleAlert className="h-5 w-5 text-destructive-indicator" />
                       )}
                     </td>
                   )}
-                  <td className="text-foreground py-density-3 px-4 text-sm">
+                  <td className="px-4 py-density-3 text-sm text-foreground">
                     {getModelSyncHistoryResourceId(item)}
                   </td>
-                  <td className="text-foreground py-density-3 px-4 text-sm">
+                  <td className="px-4 py-density-3 text-sm text-foreground">
                     <ManagedSiteChannelLinkButton
                       resourceRef={
-                        available ? item.resourceRef ?? undefined : undefined
+                        available ? (item.resourceRef ?? undefined) : undefined
                       }
                       channelName={item.channelName}
                       className="h-auto min-h-0 justify-start p-0 text-sm"
@@ -224,23 +225,23 @@ export default function ResultsTable({
                       </p>
                     )}
                     {!available && (
-                      <p className="text-muted-foreground mt-density-1 text-xs">
+                      <p className="mt-density-1 text-xs text-muted-foreground">
                         {t("execution.table.resourceUnavailable")}
                       </p>
                     )}
                   </td>
                   {columns.message && (
-                    <td className="py-density-3 px-4">
-                      {status === "skipped" ? (
+                    <td className="px-4 py-density-3">
+                      {status === MODEL_SYNC_ITEM_STATUSES.Skipped ? (
                         <div>
                           <Badge variant="secondary">
                             {t("execution.status.skipped")}
                           </Badge>
-                          <p className="text-muted-foreground mt-density-1 text-xs">
+                          <p className="mt-density-1 text-xs text-muted-foreground">
                             {t("execution.exclusions.skippedReason")}
                           </p>
                         </div>
-                      ) : status === "success" ? (
+                      ) : status === MODEL_SYNC_ITEM_STATUSES.Success ? (
                         <Badge variant="success">
                           {t("execution.status.success")}
                         </Badge>
@@ -250,12 +251,12 @@ export default function ResultsTable({
                             {t("execution.status.failed")}
                           </Badge>
                           {item.message && (
-                            <p className="text-muted-foreground mt-density-1 text-xs">
+                            <p className="mt-density-1 text-xs text-muted-foreground">
                               {item.message}
                             </p>
                           )}
                           {item.httpStatus && (
-                            <p className="text-muted-foreground mt-density-1 text-xs">
+                            <p className="mt-density-1 text-xs text-muted-foreground">
                               HTTP: {item.httpStatus}
                             </p>
                           )}
@@ -264,24 +265,28 @@ export default function ResultsTable({
                     </td>
                   )}
                   {columns.attempts && (
-                    <td className="text-muted-foreground py-density-3 px-4 text-sm">
+                    <td className="px-4 py-density-3 text-sm text-muted-foreground">
                       {item.attempts}
                     </td>
                   )}
                   {columns.finishedAt && (
-                    <td className="text-muted-foreground py-density-3 px-4 text-sm">
-                      {item.finishedAt
-                        ? dayjs(item.finishedAt).format("HH:mm:ss")
-                        : "—"}
+                    <td className="px-4 py-density-3 text-sm text-muted-foreground">
+                      <DateTime
+                        value={
+                          item.finishedAt
+                            ? new Date(item.finishedAt)
+                            : undefined
+                        }
+                      />
                     </td>
                   )}
                   {exclusions && (
-                    <td className="py-density-3 px-4">
+                    <td className="px-4 py-density-3">
                       <Switch
                         size="sm"
                         checked={Boolean(
                           item.resourceRef &&
-                            exclusions.isExcluded(item.resourceRef),
+                          exclusions.isExcluded(item.resourceRef),
                         )}
                         onChange={(excluded) => {
                           if (item.resourceRef)
@@ -306,7 +311,7 @@ export default function ResultsTable({
                       {isSavingExclusion && (
                         <span
                           role="status"
-                          className="text-muted-foreground mt-density-1 flex items-center gap-x-1 text-xs whitespace-nowrap"
+                          className="mt-density-1 flex items-center gap-x-1 text-xs whitespace-nowrap text-muted-foreground"
                         >
                           <Loader2
                             className="h-3 w-3 animate-spin"
@@ -317,7 +322,7 @@ export default function ResultsTable({
                       )}
                     </td>
                   )}
-                  <td className="border-border-subtle bg-card group-hover:bg-surface-subtle dark:border-border dark:bg-background dark:group-hover:bg-card py-density-3 sticky right-0 z-10 border-l px-4 text-right shadow-[-8px_0_12px_-12px_var(--table-edge-shadow)]">
+                  <td className="sticky right-0 z-10 border-l border-border-subtle bg-card px-4 py-density-3 text-right shadow-[-8px_0_12px_-12px_var(--table-edge-shadow)] group-hover:bg-surface-subtle dark:border-border dark:bg-background dark:group-hover:bg-card">
                     <Button
                       size="sm"
                       variant="ghost"

@@ -19,6 +19,7 @@
       "add_account": "Thêm tài khoản",
       "checkin_feedback": "Thu thập thông tin phản hồi điểm danh",
       "detect_account": "Nhận diện tài khoản",
+      "find_checkin_page": "Tìm trang điểm danh",
       "manage_api_keys": "Quản lý khóa API",
       "manage_site_channels": "Quản lý kênh trang web",
       "manual_checkin": "Điểm danh thủ công",
@@ -138,6 +139,19 @@
     "turnstileAssistTitle": "All API Hub · Nhắc xác minh",
     "turnstilePageBody": "Trang đang chờ xác minh con người. Mở cửa sổ xác minh để hoàn thành captcha. Tiện ích sẽ kiểm tra kết quả sau đó.",
     "verificationEnded": "Lần xác minh này đã kết thúc. Không cần thao tác thêm."
+  },
+  "tempWindowFallbackReminder": {
+    "actions": {
+      "neverRemind": "Không nhắc lại",
+      "notNow": "Để sau",
+      "openSettings": "Mở cài đặt"
+    },
+    "descriptionDisabledTempWindowOnly": "Tính năng làm mới tự động cho {{accountName}} gặp bước xác minh trang web, nhưng tác vụ tự động hiện không được phép mở trang tạm. Hãy bật tùy chọn này trong Cài đặt > Làm mới dữ liệu.",
+    "descriptionDisabledWithCookieInterceptor": "Tính năng làm mới tự động cho {{accountName}} gặp bước xác minh trang web, nhưng tác vụ tự động hiện không được phép mở trang tạm. Hãy bật tùy chọn này trong Cài đặt > Làm mới dữ liệu.",
+    "descriptionPermissionTempWindowOnly": "Tính năng làm mới tự động cho {{accountName}} cần mở trang tạm để xác minh trang web. Hãy cấp quyền cần thiết trong Cài đặt > Quyền.",
+    "descriptionPermissionWithCookieInterceptor": "Tính năng làm mới tự động cho {{accountName}} cần các quyền Cookies, Web Request và Web Request Blocking để xác minh trang web. Hãy cấp trong Cài đặt > Quyền.",
+    "titleTempWindowOnly": "Làm mới tự động cần xác minh trang web",
+    "titleWithCookieInterceptor": "Làm mới tự động cần xác minh trang web"
   },
   "titlePrefix": "All API Hub · Trợ lý Vượt Rào",
   "toast": {

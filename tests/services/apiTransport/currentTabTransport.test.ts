@@ -97,6 +97,39 @@ it("cancels a pending POST retry before a reloaded tab can receive it", async ()
   }
 })
 
+it("rechecks mutation admission before retrying a current-tab send", async () => {
+  const messaging = await vi.importActual<
+    typeof import("~/utils/browser/runtimeMessages")
+  >("~/utils/browser/runtimeMessages")
+  mocks.send.mockImplementationOnce(messaging.sendTabMessageWithRetry)
+  const sendMessage = vi
+    .spyOn(browser.tabs, "sendMessage")
+    .mockRejectedValueOnce(new Error("Receiving end does not exist"))
+    .mockResolvedValue({ success: true, data: "submitted" })
+  vi.useFakeTimers()
+  try {
+    let eligible = true
+    const rejected = new Error("Account removed")
+    const result = execute({
+      options: { method: "POST" },
+      beforeDispatch: async () => {
+        if (!eligible) throw rejected
+      },
+    }).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sendMessage).toHaveBeenCalledOnce()
+    eligible = false
+    await vi.runAllTimersAsync()
+    expect(sendMessage).toHaveBeenCalledOnce()
+    expect(await result).toBe(rejected)
+    expect(mocks.onDispatch).not.toHaveBeenCalled()
+    expect(mocks.fallback).not.toHaveBeenCalled()
+  } finally {
+    sendMessage.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
 it("retains possible dispatch when a retried POST is already in flight at cancellation", async () => {
   const messaging = await vi.importActual<
     typeof import("~/utils/browser/runtimeMessages")
@@ -125,6 +158,28 @@ it("retains possible dispatch when a retried POST is already in flight at cancel
     vi.useRealTimers()
   }
 })
+
+it.each(["PANEL_PROOF_BROWSER_KEY_MISSING", "PANEL_PROOF_KEY_MISMATCH"])(
+  "keeps a local %s failure in the current browser context",
+  async (upstreamCode) => {
+    mocks.send.mockResolvedValueOnce({
+      success: false,
+      error: "Browser signing unavailable",
+      localError: { statusCode: 401, upstreamCode },
+      transportLifecycle: {
+        upstreamRequestDispatched: false,
+        upstreamResponseReceived: false,
+      },
+    })
+    await expect(
+      execute({ operationSemantics: API_OPERATION_SEMANTICS.Read }),
+    ).rejects.toMatchObject({
+      statusCode: 401,
+      upstreamCode,
+    })
+    expect(mocks.fallback).not.toHaveBeenCalled()
+  },
+)
 
 it.each(["receiver unavailable", "explicit rejection"])(
   "allows the first GET mutation dispatch after %s proves the page did not dispatch",

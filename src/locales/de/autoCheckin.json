@@ -17,10 +17,16 @@
       "entitlement": "Nutzungsrecht als Prämie",
       "exchangedFrom": "Eingetauscht aus {{event}}",
       "fulfillmentUnknown": "Einlösungsstatus unbekannt",
+      "giftCredit": "Bonusguthaben",
       "noExpiry": "Kein Ablaufdatum",
       "observedAt": "Erfasst am {{date}}",
       "pendingRedemption": "Einlösung ausstehend",
       "redeemed": "Eingelöst",
+      "restrictions": {
+        "eligibleGroupsOnly": "Nur für berechtigte Gruppen",
+        "nonTransferable": "Keine Übertragung möglich",
+        "nonWithdrawable": "Keine Auszahlung möglich"
+      },
       "targetUnknown": "Prämienziel unbekannt",
       "title": "Bestätigte Prämien",
       "unknownAsset": "Unbekannter Vermögenswert",
@@ -93,7 +99,6 @@
       "rowsPerPage": "Zeilen pro Seite",
       "summary": "{{start}}–{{end}} von {{total}}"
     },
-    "refresh": "Aktualisieren",
     "retryStatusLoad": "Ergebnisse erneut laden",
     "runNow": "Jetzt ausführen",
     "statistics": {
@@ -167,6 +172,10 @@
       "settingsSaved": "Die Einstellungen für den automatischen Check-in wurden gespeichert.",
       "statusVerified": "Der ausgewählte Check-in-Status wurde geprüft.",
       "uiOpenPretriggerEligible": "UI-Open-Pre-Trigger ist berechtigt."
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "Einige Check-ins warten auf Bestätigung. Details finden Sie in den Ergebnissen.",
+      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen."
     }
   },
   "methods": {
@@ -177,6 +186,10 @@
     "daily": {
       "description": "Diese Methode verwendet das Check-in-Protokoll des Drittanbieters {{source}} und funktioniert nur bei Installationen, die es unterstützen.",
       "name": "Täglicher Check-in über {{source}}"
+    },
+    "freeGgAllowance": {
+      "description": "Holt das tägliche Guthaben ab; Zurücksetzung um Mitternacht UTC+8. Auch ein Websitebesuch oder eine Kontoaktualisierung kann es auslösen. Das Protokoll wird zuerst geprüft, um eine erneute Abholung zu vermeiden.",
+      "name": "Tägliches Guthaben von {{source}}"
     },
     "generic": {
       "name": "Täglicher Check-in"
@@ -191,18 +204,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "Bai API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "Clawhud",
       "daigua": "DaiGua",
       "denxio": "Denxio",
       "freeApi": "Luna",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "Genius Programmer Relay",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
+      "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
     }
   },
   "providerFallback": {
@@ -217,6 +242,7 @@
     "nativePageTargetNotFound": "Auf der Check-in-Seite dieser Website wurde kein Check-in-Button gefunden (die Seite lädt vielleicht noch, oder die Website hat sich geändert). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageTriggerFailed": "Die Erweiterung konnte den Check-in-Button auf der Seite dieser Website nicht anklicken (die Seite ist vielleicht langsam, oder die Aktion wurde vorübergehend begrenzt). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageVerificationRequired": "Eine menschliche Verifizierung blockiert den Check-in. Ihr Abschluss wurde innerhalb der Wartezeit nicht erkannt. Öffnen Sie die Seite, lösen Sie das Captcha und prüfen Sie den heutigen Check-in. Wiederholen Sie den Vorgang, falls der Erweiterungsstatus nicht aktualisiert wird: {{checkInUrl}}",
+    "oauthPreparationFailed": "Der Check-in wurde vor der Anmeldung über den Drittanbieter abgebrochen. Versuchen Sie es später erneut oder öffnen Sie die Website und checken Sie manuell ein.",
     "relayForBenefits": "Erhaltene Vorteile: {{details}}",
     "relayForMakeup": "Heute nichts verfügbar. Nachholtage im offiziellen Kalender wählen: {{url}}",
     "relayForPartial": "{{completed}} von {{total}} Aktionen erhalten. Rest: {{error}}",
@@ -356,7 +382,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Schließen",
     "completedToast": "Automatischer Check-in: {{success}} eingecheckt · {{alreadyChecked}} bereits eingecheckt · {{skipped}} übersprungen.",
     "dialogDescription": "Der heute geplante tägliche Lauf wurde früh ausgelöst, als die Benutzeroberfläche geöffnet wurde.",
     "dialogTitle": "Automatischer Check-in abgeschlossen",

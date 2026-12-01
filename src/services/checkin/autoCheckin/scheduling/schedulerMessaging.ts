@@ -29,6 +29,9 @@ import { isDevelopmentMode, isTestMode } from "~/utils/core/environment"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
+const INVALID_TARGET_ACCOUNT_IDS_ERROR =
+  "Invalid payload: accountIds must be a non-empty string[]"
+
 /**
  * Normalizes an optional `accountIds` payload into a unique list of account IDs.
  * Returns an error when the payload is present but invalid.
@@ -49,7 +52,7 @@ function parseTargetAccountIds(accountIds: unknown):
   if (!Array.isArray(accountIds)) {
     return {
       success: false,
-      error: "Invalid payload: accountIds must be a non-empty string[]",
+      error: INVALID_TARGET_ACCOUNT_IDS_ERROR,
     }
   }
 
@@ -60,7 +63,7 @@ function parseTargetAccountIds(accountIds: unknown):
   if (normalized.length === 0 || normalized.length !== accountIds.length) {
     return {
       success: false,
-      error: "Invalid payload: accountIds must be a non-empty string[]",
+      error: INVALID_TARGET_ACCOUNT_IDS_ERROR,
     }
   }
 
@@ -95,13 +98,21 @@ export async function runAutoCheckinNow(
   }
 
   try {
-    await autoCheckinScheduler.runCheckins({
-      runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
-      targetAccountIds: targetIdsResult.targetAccountIds,
-      tempWindowRequestSource,
-      protectionBypassExecution: data.protectionBypassExecution,
-    })
-    return { success: true as const }
+    const { executionFailed, summary } = await autoCheckinScheduler.runCheckins(
+      {
+        runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
+        targetAccountIds: targetIdsResult.targetAccountIds,
+        tempWindowRequestSource,
+        protectionBypassExecution: data.protectionBypassExecution,
+      },
+    )
+    if (executionFailed) {
+      return {
+        success: false as const,
+        error: t("autoCheckin:providerFallback.unknownError"),
+      }
+    }
+    return { success: true as const, ...(summary && { summary }) }
   } catch (e) {
     logger.error("Manual run failed", e)
     return { success: false as const, error: getErrorMessage(e) }

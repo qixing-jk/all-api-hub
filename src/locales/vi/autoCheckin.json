@@ -17,10 +17,16 @@
       "entitlement": "Phần thưởng quyền sử dụng",
       "exchangedFrom": "Quy đổi từ {{event}}",
       "fulfillmentUnknown": "Chưa rõ trạng thái nhận",
+      "giftCredit": "Số dư quà tặng",
       "noExpiry": "Không hết hạn",
       "observedAt": "Ghi nhận lúc {{date}}",
       "pendingRedemption": "Chờ quy đổi",
       "redeemed": "Đã quy đổi",
+      "restrictions": {
+        "eligibleGroupsOnly": "Chỉ dùng cho các nhóm đủ điều kiện",
+        "nonTransferable": "Không thể chuyển nhượng",
+        "nonWithdrawable": "Không thể rút"
+      },
       "targetUnknown": "Chưa rõ nơi nhận phần thưởng",
       "title": "Phần thưởng đã xác nhận",
       "unknownAsset": "Tài sản chưa rõ",
@@ -91,7 +97,6 @@
       "rowsPerPage": "Số hàng mỗi trang",
       "summary": "Hiển thị {{start}}–{{end}} / {{total}}"
     },
-    "refresh": "Làm mới",
     "retryStatusLoad": "Tải lại kết quả",
     "runNow": "Thực hiện ngay",
     "statistics": {
@@ -163,6 +168,10 @@
       "settingsSaved": "Đã lưu cài đặt điểm danh tự động.",
       "statusVerified": "Đã xác minh trạng thái điểm danh đã chọn.",
       "uiOpenPretriggerEligible": "Điều kiện kích hoạt trước khi mở giao diện đã được đáp ứng."
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "Một số lượt điểm danh đang chờ xác nhận. Hãy xem kết quả để biết chi tiết.",
+      "runCompletedWithFailures": "Điểm danh tự động đã kết thúc và có tài khoản thất bại. Hãy xem kết quả để biết chi tiết."
     }
   },
   "methods": {
@@ -173,6 +182,10 @@
     "daily": {
       "description": "Phương thức này dùng giao thức điểm danh của bên thứ ba {{source}} và chỉ hoạt động trên các bản triển khai có hỗ trợ giao thức đó.",
       "name": "Điểm danh hằng ngày qua {{source}}"
+    },
+    "freeGgAllowance": {
+      "description": "Nhận hạn mức hằng ngày, đặt lại lúc nửa đêm UTC+8. Truy cập trang hoặc làm mới tài khoản cũng có thể kích hoạt việc nhận. Nhật ký được kiểm tra trước để tránh nhận lại.",
+      "name": "Hạn mức hằng ngày từ {{source}}"
     },
     "generic": {
       "name": "Điểm danh hằng ngày"
@@ -187,18 +200,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "Bai API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "Clawhud",
       "daigua": "DaiGua",
       "denxio": "Denxio",
       "freeApi": "Luna",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "Trạm chuyển tiếp Lập trình viên Thiên tài",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "Huihui Cloud",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
+      "xingchi": "Xingchi",
       "xingya": "Xingya"
+    },
+    "vcGift": {
+      "description": "Phần thưởng được cộng vào ví quà tặng, chỉ dùng cho các nhóm được phép và không thể rút hoặc chuyển. Nếu cần xác minh bảo mật, hãy điểm danh trên bảng điều khiển của trang web."
     }
   },
   "providerFallback": {
@@ -213,6 +238,7 @@
     "nativePageTargetNotFound": "Không tìm thấy nút điểm danh trên trang điểm danh của site này (trang có thể đang tải hoặc site đã thay đổi). Hãy mở trang đó và điểm danh thủ công: {{checkInUrl}}",
     "nativePageTriggerFailed": "Tiện ích không bấm được nút điểm danh trên trang của site này (trang có thể chậm hoặc thao tác bị giới hạn tạm thời). Hãy mở trang đó và điểm danh thủ công: {{checkInUrl}}",
     "nativePageVerificationRequired": "Xác minh con người đã chặn điểm danh và chưa được ghi nhận hoàn tất trong thời gian chờ. Mở trang, hoàn thành captcha và xác nhận điểm danh hôm nay. Nếu trạng thái tiện ích chưa cập nhật, hãy thử lại: {{checkInUrl}}",
+    "oauthPreparationFailed": "Điểm danh đã dừng trước khi bắt đầu xác thực qua bên thứ ba. Hãy thử lại sau hoặc mở trang web để điểm danh thủ công.",
     "relayForBenefits": "Quyền lợi đã nhận: {{details}}",
     "relayForMakeup": "Hôm nay không có phần thưởng. Chọn ngày nhận bù trên lịch chính thức: {{url}}",
     "relayForPartial": "Đã nhận {{completed}} / {{total}} chương trình. Kết quả còn lại: {{error}}",
@@ -352,7 +378,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "Đóng",
     "completedToast": "Điểm danh tự động: {{success}} vừa điểm danh · {{alreadyChecked}} đã điểm danh trước đó · {{skipped}} bỏ qua.",
     "dialogDescription": "Đã kích hoạt điểm danh tự động được lên lịch hôm nay khi mở giao diện tiện ích mở rộng.",
     "dialogTitle": "Điểm danh tự động đã hoàn tất",

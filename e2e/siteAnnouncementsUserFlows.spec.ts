@@ -29,6 +29,7 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const SITE_ANNOUNCEMENTS_URL = (extensionId: string) =>
   `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.SITE_ANNOUNCEMENTS}`
@@ -250,6 +251,48 @@ test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+})
+
+test("presents recent and older announcement timestamps", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  const now = new Date("2026-11-28T06:30:00Z").getTime()
+  await page.clock.setFixedTime(now)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const sites = createAnnouncementStore()
+  const records = Object.values(sites).flatMap((site) => site.records)
+  records[0]!.createdAt = now - 300_000
+  records[1]!.createdAt = now - 14 * 86_400_000
+  await seedSiteAnnouncementsStore(await getServiceWorker(context), sites)
+  await page.goto(SITE_ANNOUNCEMENTS_URL(extensionId))
+  await waitForExtensionRoot(page)
+  const ready = page.getByText("Model quota restored", { exact: true })
+  await expect(ready).toBeVisible()
+  await expect(
+    page.getByText("Scheduled maintenance window", { exact: true }),
+  ).toBeVisible()
+  const recent = page.getByRole("time").filter({ hasText: "5 minutes ago" })
+  await expect(recent).toBeVisible()
+  await expect(
+    page.getByRole("time").filter({ hasText: /^11\/14 \d{2}:30$/ }),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: page.getByRole("heading", { name: "Site Announcements" }),
+    captureTarget: page.locator("[data-options-page-content]"),
+    id: "announcement-times",
+    extensionDir,
+  })
+  await recent.click()
+  await expect(page.getByRole("tooltip")).toContainText("2026")
+  await expect(
+    page.getByRole("button", { name: /Scheduled maintenance window/ }).first(),
+  ).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
 })
 
 test("filters cached site announcements and marks unread items as read", async ({

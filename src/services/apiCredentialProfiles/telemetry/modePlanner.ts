@@ -1,3 +1,8 @@
+import {
+  PMPLAN_WEB_ORIGIN,
+  TEAMO_ROUTER_HOSTNAMES,
+  TEAMO_ROUTER_INFERENCE_BASE_URL,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { parseDecimal } from "~/services/amounts/decimal"
 import type { TelemetryPatch } from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { TELEMETRY_PROVIDER_PROTOCOL } from "~/services/apiCredentialProfiles/telemetry/contracts"
@@ -54,8 +59,15 @@ export function resolveTelemetryModes(
 ): ApiCredentialTelemetryCapabilityMode[] {
   if (config.mode === API_CREDENTIAL_TELEMETRY_MODES.Disabled) return []
   if (config.mode === API_CREDENTIAL_TELEMETRY_MODES.Auto) {
+    if (isPmplanModelOnlyTelemetry(profile.baseUrl, config.mode)) return []
     try {
       const hostname = new URL(profile.baseUrl).hostname
+      if (
+        TEAMO_ROUTER_HOSTNAMES.some((host) => host === hostname) ||
+        hostname === new URL(TEAMO_ROUTER_INFERENCE_BASE_URL).hostname
+      ) {
+        return [API_CREDENTIAL_TELEMETRY_MODES.TeamorouterUsage]
+      }
       if (hostname === AUTO_TELEMETRY_HOSTS.deepSeek) {
         return [
           API_CREDENTIAL_TELEMETRY_MODES.DeepSeekBalance,
@@ -102,6 +114,19 @@ export function resolveTelemetryModes(
     return [...AUTO_TELEMETRY_FALLBACK_MODES]
   }
   return [config.mode]
+}
+
+/** PM-Plan's account usage requires console Cookies, independently of API keys. */
+export function isPmplanModelOnlyTelemetry(
+  baseUrl: string,
+  mode: ApiCredentialTelemetryCapabilityMode = API_CREDENTIAL_TELEMETRY_MODES.Auto,
+): boolean {
+  if (mode !== API_CREDENTIAL_TELEMETRY_MODES.Auto) return false
+  try {
+    return new URL(baseUrl).origin === PMPLAN_WEB_ORIGIN
+  } catch {
+    return false
+  }
 }
 
 /** Checks whether an adapter returned user-facing usage data. */

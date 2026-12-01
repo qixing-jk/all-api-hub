@@ -118,9 +118,9 @@ export default function ResultsTableRowActions({
   )
   const showVerifyAction = Boolean(
     onVerifyAccountStatus &&
-      isUncertainResult &&
-      (result.methodId === undefined ||
-        supportsCheckInStatusReadback(result.methodId)),
+    isUncertainResult &&
+    (result.methodId === undefined ||
+      supportsCheckInStatusReadback(result.methodId)),
   )
   const showManualAction = Boolean(
     onOpenManualSignIn && (forceShowActions || isFailedResult),
@@ -130,7 +130,7 @@ export default function ResultsTableRowActions({
   )
   const hasSecondaryActions = Boolean(
     onOpenAccountSite ||
-      (isFailedResult && (onDisableAccount || onDeleteAccount)),
+    (isFailedResult && (onDisableAccount || onDeleteAccount)),
   )
   const showDirectFeedback =
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED ||
@@ -151,9 +151,9 @@ export default function ResultsTableRowActions({
   const handleFeedback = () => openFeedback({ accountId, execution: result })
   const isPrimaryActionPending = Boolean(
     retryingAccountId === accountId ||
-      verifyingAccountId === accountId ||
-      openingManualAccountId === accountId ||
-      openingExternalCheckInAccountId === accountId,
+    verifyingAccountId === accountId ||
+    openingManualAccountId === accountId ||
+    openingExternalCheckInAccountId === accountId,
   )
   const isSecondaryActionPending =
     isOpeningSite ||
@@ -169,7 +169,7 @@ export default function ResultsTableRowActions({
     >
       {feedbackDialog}
       {selectionDialog}
-      <div className="gap-y-density-1-5 flex items-center justify-end gap-x-1.5 whitespace-nowrap">
+      <div className="flex items-center justify-end gap-x-1.5 gap-y-density-1-5 whitespace-nowrap">
         {showDirectFeedback && (
           <DirectResultActionButton
             type="button"
@@ -292,7 +292,7 @@ export default function ResultsTableRowActions({
               disabled={isRedetecting}
             >
               <ScanSearch className="h-4 w-4" />
-              {t("accountDialog:form.redetectCheckInMethods")}
+              {t("accountDialog:form.checkIn.method.redetect")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={handleFeedback}>
               <MessageSquarePlus className="h-4 w-4" />
@@ -338,7 +338,7 @@ export default function ResultsTableRowActions({
                   <Trash2 className="h-4 w-4" />
                   {deletingAccountId === accountId
                     ? t("common:status.deleting")
-                    : t("account:actions.delete")}
+                    : t("common:actions.delete")}
                 </DropdownMenuItem>
               ) : null}
             </ProductAnalyticsScope>

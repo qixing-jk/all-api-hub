@@ -110,6 +110,10 @@
           "label": "PT-BR",
           "name": "Portugués (Brasil)"
         },
+        "ru": {
+          "label": "RU",
+          "name": "Ruso"
+        },
         "vi": {
           "label": "VI",
           "name": "Vietnamita"
@@ -153,7 +157,6 @@
     "description": "Configura ajustes de integración para conectarte a un sitio administrador de AxonHub.",
     "fields": {
       "baseUrlDesc": "Define la Base URL del sitio AxonHub",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://axonhub.example.com",
       "emailDesc": "Correo de administrador de AxonHub usado para /admin/auth/signin",
       "emailLabel": "Correo de administrador",
@@ -186,7 +189,6 @@
       "adminTokenLabel": "Token de administrador",
       "adminTokenPlaceholder": "Ingresa el token de administrador",
       "baseUrlDesc": "Define la Base URL del sitio Claude Code Hub",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://claude-code-hub.example.com",
       "hideAdminToken": "Ocultar token de administrador",
       "showAdminToken": "Mostrar token de administrador"
@@ -206,7 +208,6 @@
   "claudeCodeRouter": {
     "apiKeyLabel": "API key",
     "apiKeyPlaceholder": "sk-123456",
-    "baseUrlLabel": "Base URL",
     "baseUrlPlaceholder": "http://localhost:3000",
     "description": "Configura la conexión a la API de administración de Claude Code Router",
     "keyDesc": "API key opcional para /api/config (APIKEY)",
@@ -266,7 +267,6 @@
     "description": "Configura ajustes de integración para conectarte a servicios compatibles con Done Hub.",
     "fields": {
       "adminTokenLabel": "Token de acceso del sistema del administrador",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ocultar token de acceso del sistema",
       "showToken": "Mostrar token de acceso del sistema",
@@ -409,6 +409,9 @@
     "checking": "Comprobando…",
     "conflict": "La configuración cambió en otra página. Se conservó tu entrada. Revisa la configuración actual o vuelve a cargar la configuración guardada para reemplazar tu entrada.",
     "failed": "Configuración guardada, pero falló la comprobación de conexión: {{reason}}",
+    "fields": {
+      "baseUrl": "Base URL"
+    },
     "invalidField": "Revisa {{field}} antes de guardar",
     "reload": "Volver a cargar la configuración guardada",
     "saveError": "No se pudo guardar la configuración. Se conservó tu entrada. Inténtalo de nuevo.",
@@ -442,7 +445,6 @@
     "description": "Configura ajustes de integración para conectarte a servicios compatibles con New API.",
     "fields": {
       "adminTokenLabel": "Token de acceso del sistema del administrador",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hidePassword": "Ocultar contraseña de inicio de sesión",
       "hideToken": "Ocultar token de acceso del sistema",
@@ -475,7 +477,6 @@
     "description": "Configura ajustes de integración para conectarte a sitios Octopus autohospedados. El sistema iniciará sesión automáticamente con tus credenciales y administrará el JWT Token.",
     "fields": {
       "baseUrlDesc": "Define la Base URL del sitio Octopus",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://octopus.example.com",
       "hidePassword": "Ocultar contraseña",
       "passwordDesc": "Contraseña de administrador de Octopus para inicio de sesión automático",
@@ -669,7 +670,6 @@
     "shieldDevFocusTransitionRemainedFocused": "el navegador permaneció en primer plano",
     "shieldDevFocusTransitionRemainedUnfocused": "el navegador permaneció en segundo plano",
     "shieldDevFocusTransitionUnknown": "no se pudo determinar",
-    "shieldDevTriggerCancel": "Cancelar",
     "shieldDevTriggerCountdown_one": "Se activará en {{count}} segundo",
     "shieldDevTriggerCountdown_many": "Se activará en {{count}} segundos",
     "shieldDevTriggerCountdown_other": "Se activará en {{count}} segundos",
@@ -1010,7 +1010,6 @@
     "description": "Configura ajustes de integración para conectarte a servicios compatibles con Veloera.",
     "fields": {
       "adminTokenLabel": "Token de acceso del sistema del administrador",
-      "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://api.example.com",
       "hideToken": "Ocultar token de acceso del sistema",
       "showToken": "Mostrar token de acceso del sistema",

@@ -95,7 +95,7 @@ export default function ActionBar({
           >
             {isRefreshing
               ? t("common:status.refreshing")
-              : t("execution.refresh")}
+              : t("common:actions.refresh")}
           </Button>
           <Button
             onClick={onOpenFailedManualSignIns}
@@ -129,10 +129,10 @@ export default function ActionBar({
           ) : null}
         </ActionGroup>
         {canOpenFailedManualSignIns && onOpenFailedManualSignIns ? (
-          <p className="text-muted-foreground text-xs">{bulkManualHint}</p>
+          <p className="text-xs text-muted-foreground">{bulkManualHint}</p>
         ) : null}
         {canOpenExternalCheckIns && onOpenExternalCheckIns ? (
-          <p className="text-muted-foreground text-xs">{externalCheckInHint}</p>
+          <p className="text-xs text-muted-foreground">{externalCheckInHint}</p>
         ) : null}
       </div>
     </ProductAnalyticsScope>

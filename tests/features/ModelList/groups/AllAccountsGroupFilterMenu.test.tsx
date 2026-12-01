@@ -59,7 +59,7 @@ async function openAccountGroupFilterMenu(
 ) {
   await user.click(
     await screen.findByRole("button", {
-      name: "modelList:accountGroupFilterTrigger",
+      name: "modelList:accountGroupFilter.trigger",
     }),
   )
 }
@@ -76,11 +76,11 @@ describe("AllAccountsGroupFilterMenu", () => {
     await openAccountGroupFilterMenu(user)
 
     expect(
-      screen.getByText("modelList:accountGroupFilterNoGroups"),
+      screen.getByText("modelList:accountGroupFilter.noGroups"),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", {
-        name: "modelList:accountGroupFilterResetAll",
+        name: "modelList:accountGroupFilter.resetAll",
       }),
     ).toBeDisabled()
     expect(onExcludedGroupsChange).not.toHaveBeenCalled()
@@ -171,14 +171,14 @@ describe("AllAccountsGroupFilterMenu", () => {
     await openAccountGroupFilterMenu(user)
     await user.click(
       getAccountSection("Secondary Account").getByRole("button", {
-        name: "modelList:accountGroupFilterSelectAll",
+        name: "modelList:accountGroupFilter.selectAll",
       }),
     )
     expect(onExcludedGroupsChange).not.toHaveBeenCalled()
 
     await user.click(
       getAccountSection("Primary Account").getByRole("button", {
-        name: "modelList:accountGroupFilterSelectAll",
+        name: "modelList:accountGroupFilter.selectAll",
       }),
     )
     expect(onExcludedGroupsChange).toHaveBeenCalledWith({})
@@ -195,7 +195,7 @@ describe("AllAccountsGroupFilterMenu", () => {
     await openAccountGroupFilterMenu(user)
     await user.click(
       screen.getByRole("button", {
-        name: "modelList:accountGroupFilterClearAll",
+        name: "modelList:accountGroupFilter.clearAll",
       }),
     )
 
@@ -215,7 +215,7 @@ describe("AllAccountsGroupFilterMenu", () => {
     await openAccountGroupFilterMenu(user)
     await user.click(
       screen.getByRole("button", {
-        name: "modelList:accountGroupFilterResetAll",
+        name: "modelList:accountGroupFilter.resetAll",
       }),
     )
 
@@ -234,9 +234,9 @@ describe("AllAccountsGroupFilterMenu", () => {
 
     expect(
       getAccountSection("Primary Account").getByRole("combobox"),
-    ).toHaveTextContent("modelList:accountGroupFilterNoGroupsIncluded")
+    ).toHaveTextContent("modelList:accountGroupFilter.noGroupsIncluded")
     expect(
-      screen.getByText("modelList:accountGroupFilterSelectedSummary"),
+      screen.getByText("modelList:accountGroupFilter.selectedSummary"),
     ).toBeInTheDocument()
   })
 })

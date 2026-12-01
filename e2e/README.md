@@ -19,13 +19,64 @@ pnpm e2e:ui
 
 Use the [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration) for credentials and browser paths.
 
+The default synthetic Chromium configuration records traces on the first retry;
+a passing retry trace does not show what happened in the original failure. For
+a focused reproduction, request first-attempt tracing with `--trace=on` and verify
+that attempt's own attachment; scoped fixture overrides can still determine the
+effective mode. Before retaining a scoped trace-policy change, measure the
+affected cases together with ordinary specs: `trace` is a
+worker-scoped option, so overrides can split worker pools as well as add recording
+work. Failure-retention modes still record successful first attempts before
+discarding their traces; an empty artifact directory does not imply zero runtime
+cost.
+
+The shared extension fixture serves product announcements from the bundled feed
+and supplies an empty LDOH site directory, keeping incidental refreshes independent
+of those live services. Scenarios can register their own routes afterwards to
+test feed contents and failures; these take precedence over the defaults.
+
+Install scenario metadata routes before seeding preferences or other awaited
+setup. Background initialization can request catalogs during those operations;
+installing a route before the first page navigation can already be too late.
+For deterministic scenarios, `stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })`
+also aborts unmatched requests to the metadata origin and fails the test. This
+scoped guard does not establish browser-process-wide network isolation.
+
+The density suites (`densitySettings.spec.ts` and `densityCoverage.spec.ts`) run their behavior and geometry assertions on every test run. Review screenshots use the existing opt-in `captureVisualViews` checkpoints. Capture one viewport case per command so checkpoint IDs remain unique:
+
+```bash
+pnpm visual:capture --spec e2e/densitySettings.spec.ts --grep "global density preserves text and fits 320px views$" --fixture density-settings-v1
+pnpm visual:capture --spec e2e/densityCoverage.spec.ts --grep "secondary surfaces and calendar follow density at 320px$" --fixture density-coverage-v1
+```
+
+See [local screenshot comparison](../docs/development/visual-evidence.md#local-screenshot-comparison) for filtering, metadata and baseline comparison.
+
+Use `captureVisualViews` for new review-only screenshots and keep behavior and
+geometry assertions active in ordinary runs. The text-size suites also expose
+opt-in checkpoints, with viewport and host-root size in their IDs:
+
+```bash
+pnpm visual:capture --spec e2e/textSizeSettings.spec.ts --grep "independent text sizes fit compact layouts and sync across 320px views$" --fixture text-size-settings-v1 --expect-checkpoint compact-extra-large-options-320 --expect-checkpoint compact-extra-large-popup-320 --expect-checkpoint compact-extra-large-sidepanel-320
+```
+
+`contentWebAiApiCheck.spec.ts`, `verificationTools.spec.ts`,
+`checkInFeedbackExecution.spec.ts` and `xingyaCheckin.spec.ts` retain additional
+review screenshots at their original Playwright output paths when
+`AAH_VISUAL_CAPTURE_DIR` is set. `visual:capture` sets that flag and retains these
+images in its `playwright/` directory alongside registered checkpoints. Use a
+narrow test title with registered checkpoints for that command; for another case,
+set the flag when running the ordinary Playwright CLI. Automatic failure
+screenshots and screenshot comparison assertions keep their normal behavior.
+
 ## Firefox extension smoke tests
 
 Run `pnpm e2e:firefox` for desktop Firefox extension UI and browser API checks. The Playwright suite builds `.output/firefox-mv2-test` and installs it in a temporary Firefox profile. Selenium and geckodriver control native browser UI, and the shared Firefox RDP adapter inspects extension documents. Pass a spec path or `--grep` to focus on one workflow.
 
 Install Firefox first. Selenium Manager resolves geckodriver automatically and may download it on the first run. Set `AAH_E2E_FIREFOX_EXECUTABLE_PATH` or `AAH_E2E_GECKODRIVER_PATH` to use specific local binaries. The runner loads these through the shared [local environment configuration](../docs/development/setup.md#local-tooling-environment-configuration). `AAH_SKIP_E2E_BUILD=1` explicitly reuses the existing Firefox test artifact; leave it unset for a fresh build.
 
-The smoke profile runs headlessly, fixes desktop pointer capabilities independently of host touch hardware, prevents popup auto-hide during inspection, and disables external networking. It uses bundled resources and synthetic data, without real accounts or credentials. Screenshots of the actual extension browsing contexts are saved under `test-results/firefox/` and retained by the E2E workflow on success and failure. Geometry and behavior assertions are automated; these screenshots are review evidence, not pixel comparison baselines.
+The smoke profile runs headlessly, starts Firefox with `-offline`, fixes desktop pointer capabilities independently of host touch hardware, and prevents popup auto-hide during inspection. Its isolated browser process uses `MOZ_DISABLE_NONLOCAL_CONNECTIONS=1` with the dummy Remote Settings server `data:,#remote-settings-dummy/v1`. The isolation test checks that Remote Settings activity is disabled while native security test bypasses remain disabled. Before installing the extension, the fixture checks the initial offline state and installs an HTTP request guard allowing only `127.0.0.1`, `localhost`, and `[::1]`. The guard remains active when tests enable real local HTTP servers and until the browser quits. Browser/tool setup downloads, DNS, and other protocols are outside the HTTP guard's scope.
+
+The suite uses bundled resources and synthetic data, without real accounts or credentials. Screenshots of the actual extension browsing contexts are saved under `test-results/firefox/` and retained by the E2E workflow on success and failure. Geometry and behavior assertions are automated; these screenshots are review evidence, not pixel comparison baselines.
 
 The suite covers popup bounds, tabs, dialogs, dropdowns and scrolling; native sidebar opening and form survival after popup closure; missing/rejected sidebar API fallback to account creation in Options; and retry after both navigation destinations fail. Installing a temporary sidebar extension can open its sidebar, so the fixture closes it before testing user-initiated handoff. Gesture-sensitive actions use native WebDriver pointer input rather than scripted DOM clicks.
 
@@ -51,13 +102,13 @@ pnpm e2e:cdp -- --isolate --scenario=key-editor --account-id=<saved-account-id> 
 
 The default build is `.output/chrome-mv3-dev`; add `--prod` when the browser mounts `.output/chrome-mv3`. Use the same `--isolate` choice as the launcher. `--scenario` is repeatable (`options`, `account`, `models`, `key-editor`); the default is `options`. `--scenario=all` selects every registered read-only check and requires the account and native-field prerequisites; missing prerequisites remain incomplete. Account IDs belong to the selected extension's saved accounts. Expected field labels must match the current UI language. The key-editor scenario opens the native create form and checks the requested fields, then closes its own page without saving; it does not validate create/edit writes. The models scenario checks catalog rendering, not pricing correctness. A selected subset is a focused check rather than full site acceptance.
 
-The command prints the path to a unique local temporary directory containing screenshots and `report.json`. The report includes the worktree/revision, dirty state, exact build path/extension ID, per-scenario coverage and duration, and passed/failed/blocked/not-selected/not-run outcomes. Exit codes are `0` when selected scenarios pass, `1` on failure, and `2` when prerequisites block completion. Raw local evidence stays outside Git.
+The command prints the report path under `.scratch/e2e-cdp/artifacts/<UTC timestamp>-cdp-ui/`, which holds both screenshots and `report.json`. The report includes the worktree/revision, dirty state, exact build path/extension ID, per-scenario coverage and duration, and passed/failed/blocked/not-selected/not-run outcomes. Exit codes are `0` when selected scenarios pass, `1` on failure, and `2` when prerequisites block completion. Raw local evidence stays outside Git.
 
 For maintained provider suites, reuse `scripts/cdp/ui-scenarios.mjs` for selection/results, `connectWorktreeExtension` for exact-build attachment, and `scripts/flows/native-key-editor.mjs` for opening/readiness and single-dispatch submission. Select an actual native field by label or locator; a field intentionally absent in create mode cannot be its readiness condition. `waitForClose: false` only dispatches the save so a suite can record the upstream resource ID or sample in-flight failure feedback; the caller must still assert completion/readback. Keep native values, permissions, field preservation and owned-resource cleanup in the site suite. The OpenRouter lifecycle E2E and live runners share these UI helpers.
 
 Multi-suite live commands use `runLiveSuites` from `scripts/cdp/live-suites.mjs` over the same scenario executor. Register independent suites with `id`, `covers`, optional `prerequisite`, and `run`; `all` derives its selection from that registration. Throw or return `{ ok: false }` on failure; return `{ skipped: true, reason }` when required checks remain unexecuted. A failed assertion takes precedence over skipped checks. Each callback must finish its owned-resource cleanup before returning or throwing; use `runScenarioWithCleanup` from `e2e/utils/scenarioErrors.ts` to preserve both execution and cleanup failures. Shared prerequisites belong in `prerequisite`; dependent steps remain together inside one suite. Independent suites continue after failure, while the generic UI executor retains its default stop-on-failure behavior.
 
-The aggregator prints and saves a unique temporary `report.json` on every valid run, including incomplete runs. It records timestamps, selected/unselected suite IDs, coverage labels, durations, failure/block reasons and the runner-supplied target/CDP/extension metadata; incomplete selected coverage throws and the CLI exits nonzero. `allSelected` means all registered suites were selected, not that every product behavior was tested. Partial runs retain omitted suites and cannot establish complete acceptance. Do not pass credentials or raw API payloads as evidence: the aggregator intentionally does not persist callback return data. Keep exact build/revision evidence, native readback, screenshots and detailed scenario evidence in the owning runner. Read-only modes and explicit write flags still define operation scope; expected business rejection asserted by a test is distinct from a test skipped for missing access.
+The aggregator prints and saves `report.json` in each run directory, including incomplete runs. If it cannot allocate the run directory or the runner rejects that location as unsafe, it stores the blocked report in a private temporary directory and prints the path. It records timestamps, selected/unselected suite IDs, coverage labels, durations, failure/block reasons and the runner-supplied target/CDP/extension metadata; incomplete selected coverage throws and the CLI exits nonzero. `allSelected` means all registered suites were selected, not that every product behavior was tested. Partial runs retain omitted suites and cannot establish complete acceptance. Do not pass credentials or raw API payloads as evidence: the aggregator intentionally does not persist callback return data. Keep exact build/revision evidence, native readback, screenshots and detailed scenario evidence in the owning runner. Read-only modes and explicit write flags still define operation scope; expected business rejection asserted by a test is distinct from a test skipped for missing access.
 
 Use `createUiCapture` from `scripts/cdp/ui-driver.mjs` for ordinary screenshots; pass the actual page/locator, existing masks, and any deliberate page fallback. It records the filename actually written and uses a locator's owning page for fallback. Keep protocol-specific capture, fault-injection checkpoints and CDP-only screenshot requirements explicit. `testAccountCardFlow` requires the saved account ID and uses the existing account search route so same-name accounts cannot satisfy its assertion. Managed-site suites share `deleteManagedSiteChannelRow` in `scripts/suites/managed-site/ui.mjs`; pass exactly one run-owned row from a workspace without an existing selection and verify deletion against the gateway afterward. Extend the closest existing flow rather than copying controls or inventing a generic provider protocol. Use deterministic extension E2E for unavailable roles and failure variants, and keep the live-coverage gap explicit.
 
@@ -125,7 +176,7 @@ pnpm e2e:cdp:checkin-ui -- --isolate --check-in --site=all
 
 This runner starts fresh Add Account dialogs for Xingya and Runanytime, uses the default authentication and automatic site/account detection, follows native token/security UI when required, detects the check-in method, and saves, refreshes and reopens the account. It then follows the offered account login guidance, saves and reopens that configuration, invokes the account's row check-in action and repeats it. Expected site types and check-in methods are assertions; they are never assigned to the draft. The runner does not seed accounts, edit storage/Cookies, send runtime commands or call provider APIs. Native website requests are observed passively. Existing authenticated browser sessions are reused; use English or Chinese UI. Shared `.env.local` inputs `XINGYA_USERNAME`/`XINGYA_PASSWORD` fill the normal account login controls and website verification. Optional `XINGYA_USER_ID` and `RUNANYTIME_USERNAME`/`RUNANYTIME_USER_ID` assert detected identity; they do not populate it. Identity correctness is compared with env expectations and/or a passively observed normal `/api/user/self` response; lacking an independent identity leaves the stage blocked. Runanytime configures the offered Linux DO login and uses its existing browser session, with no password input required.
 
-`--site=xingya` or `--site=runanytime` narrows the site coverage; `--runanytime` remains an alias. `--prod` selects the installed production output. `--check-in` authorizes real account setup and a possible daily grant. Each run uses a unique display label and removes only its own account and newly created scoped token through UI; `--keep-account` intentionally retains them for follow-up. Pre-existing accounts, credentials and tabs are preserved. Reports and screenshots go into a unique `extension-ui-*` directory below `.scratch/xingya-checkin/evidence/` (override the parent with `--evidence-dir`). Errors and blocked/unselected coverage are retained. Exit codes are `0` for required passing checks, `1` for assertion/setup/cleanup failure, and `2` for incomplete coverage such as an already-checked account blocking the first-grant/PoW case. Cold login, expired-session recovery and real CAPTCHA remain explicit unverified variants unless separately exercised. Automatic token acquisition does not count as exercising the native token-guidance branch; that branch is reported unverified when not reached.
+`--site=xingya` or `--site=runanytime` narrows the site coverage; `--runanytime` remains an alias. `--prod` selects the installed production output. `--check-in` authorizes real account setup and a possible daily grant. Each run uses a unique display label and removes only its own account and newly created scoped token through UI; `--keep-account` intentionally retains them for follow-up. Pre-existing accounts, credentials and tabs are preserved. Reports and screenshots go into a unique `<UTC timestamp>-cdp-session-checkin` directory below `.scratch/xingya-checkin/artifacts/` (override the parent with `--evidence-dir`). Errors and blocked/unselected coverage are retained. Exit codes are `0` for required passing checks, `1` for assertion/setup/cleanup failure, and `2` for incomplete coverage such as an already-checked account blocking the first-grant/PoW case. Cold login, expired-session recovery and real CAPTCHA remain explicit unverified variants unless separately exercised. Automatic token acquisition does not count as exercising the native token-guidance branch; that branch is reported unverified when not reached.
 
 The New API E2E and CDP runner share `scripts/flows/new-api-token-ui.mjs` for native credential controls. E2E-only direct-API cleanup stays in the E2E caller. `e2e:cdp:xingya-session` is a compatibility alias for the UI runner; `scripts/test-checkin-login-guidance-cdp.mjs` still uses synthetic saved accounts and is only a configuration-layout check.
 
@@ -137,7 +188,7 @@ The server uses [Cloudflare's official test component and dummy keys](https://de
 
 The two independent reminder channels are **In-page reminders** (on by default) and **Browser notifications** (off by default). Either, both, or neither can be enabled. In-page reminders use the focused extension page or current web page. Browser notifications require permission: enabling the channel without permission opens an explanation dialog with an explicit authorization button. Refusing or cancelling leaves the channel off. A blocked browser shows settings guidance. Delivery failures never enable a disabled channel or bring verification forward; click **Open verification window** or a browser notification to focus verification. For the three-site scenario, open and complete each request using its reminder. The server listens only on loopback ports 8787–8789. Set `AAH_TURNSTILE_PORT` to change the first port and update the trigger URL accordingly. Stop it with Ctrl+C. These local reminders do not use remote push providers. Closing or finishing a request clears its reminder. OS quiet mode can still hide an accepted system notification.
 
-To automate official automatic success, reminders on extension/web pages, and the three-site interactive queue, stop the standalone test server, launch `pnpm browser:cdp:isolate`, then run `pnpm e2e:cdp:turnstile -- --isolate`. This runner starts its own local servers, restores preferences after the run, and saves screenshots under `.scratch/turnstile-channels/live-<timestamp>/`.
+To automate official automatic success, reminders on extension/web pages, and the three-site interactive queue, stop the standalone test server, launch `pnpm browser:cdp:isolate`, then run `pnpm e2e:cdp:turnstile -- --isolate`. This runner starts its own local servers, restores preferences after the run, and saves screenshots under `.scratch/turnstile-channels/artifacts/<UTC timestamp>-cdp-assist/`.
 
 ## Permission warning validation
 

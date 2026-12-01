@@ -49,6 +49,193 @@ test.afterAll(async () => {
   await server?.close()
 })
 
+test("notice actions center beside copy while icons follow its first line", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(baseUrl)
+  const examples = page.getByRole("region", { name: "Notice alignment" })
+  await expect(examples).toBeVisible()
+  for (const width of [1000, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const textSize of ["default", "extra-large"]) {
+      for (const density of ["default", "compact", "comfortable"]) {
+        await page.locator("html").evaluate(
+          (html, settings) => {
+            html.setAttribute("data-theme-text-size", settings.textSize)
+            html.setAttribute("data-theme-density", settings.density)
+          },
+          { textSize, density },
+        )
+        if (textSize === "default" && density === "default") {
+          await examples.screenshot({
+            path: testInfo.outputPath(`notices-${width}.png`),
+            animations: "disabled",
+          })
+        }
+        for (const notice of await examples.getByRole("status").all()) {
+          const metrics = await notice.evaluate((element) => {
+            const titleId = element.getAttribute("aria-labelledby")
+            const firstLine = titleId
+              ? document.getElementById(titleId)!
+              : element.querySelector("p")!
+            const copy = firstLine.parentElement!
+            const copyLines = Array.from(copy.children).map((child) =>
+              child.getBoundingClientRect(),
+            )
+            const copyBox = {
+              right: Math.max(...copyLines.map((box) => box.right)),
+              top: Math.min(...copyLines.map((box) => box.top)),
+              bottom: Math.max(...copyLines.map((box) => box.bottom)),
+            }
+            const firstBox = firstLine.getBoundingClientRect()
+            const icon = element
+              .querySelector("[aria-hidden=true] svg")
+              ?.getBoundingClientRect()
+            const buttons = Array.from(element.querySelectorAll("button")).map(
+              (button) => {
+                const box = button.getBoundingClientRect()
+                return {
+                  x: box.x,
+                  y: box.y,
+                  right: box.right,
+                  bottom: box.bottom,
+                  center: box.y + box.height / 2,
+                  clipped: button.scrollHeight > button.clientHeight,
+                }
+              },
+            )
+            return {
+              name: element.getAttribute("aria-label"),
+              iconError: icon
+                ? Math.abs(
+                    icon.y +
+                      icon.height / 2 -
+                      (firstBox.y +
+                        parseFloat(getComputedStyle(firstLine).lineHeight) / 2),
+                  )
+                : 0,
+              copyRight: copyBox.right,
+              copyBottom: copyBox.bottom,
+              copyCenter: (copyBox.top + copyBox.bottom) / 2,
+              right: element.getBoundingClientRect().right,
+              overflow: element.scrollWidth - element.clientWidth,
+              buttons,
+            }
+          })
+          const label = `${metrics.name} ${width} ${textSize} ${density}`
+          expect
+            .soft(metrics.iconError, `${label} first-line icon`)
+            .toBeLessThanOrEqual(1)
+          expect
+            .soft(metrics.overflow, `${label} overflow`)
+            .toBeLessThanOrEqual(1)
+          for (const button of metrics.buttons) {
+            if (width === 1000 && metrics.name !== "Stacked notice") {
+              expect
+                .soft(button.x, `${label} inline action`)
+                .toBeGreaterThan(metrics.copyRight)
+              expect
+                .soft(
+                  Math.abs(button.center - metrics.copyCenter),
+                  `${label} action center`,
+                )
+                .toBeLessThanOrEqual(1)
+            } else {
+              expect
+                .soft(button.y, `${label} stacked action`)
+                .toBeGreaterThan(metrics.copyBottom)
+            }
+            expect
+              .soft(button.right, `${label} action fits`)
+              .toBeLessThanOrEqual(metrics.right)
+            expect.soft(button.clipped, `${label} action label`).toBe(false)
+          }
+        }
+      }
+    }
+  }
+})
+
+test("alert actions align with short and multiline copy without narrow overflow", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(baseUrl)
+  const examples = page.getByRole("region", { name: "Alert alignment" })
+  await expect(examples).toBeVisible()
+  for (const width of [1000, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const textSize of ["default", "extra-large"]) {
+      for (const density of ["default", "compact", "comfortable"]) {
+        await page.locator("html").evaluate(
+          (html, settings) => {
+            html.setAttribute("data-theme-text-size", settings.textSize)
+            html.setAttribute("data-theme-density", settings.density)
+          },
+          { textSize, density },
+        )
+        if (textSize === "default" && density === "default") {
+          await examples.screenshot({
+            path: testInfo.outputPath(`alerts-${width}.png`),
+            animations: "disabled",
+          })
+        }
+        for (const alert of await examples.getByRole("alert").all()) {
+          const metrics = await alert.evaluate((element) => {
+            const copy = element.querySelector('[data-slot="alert-content"]')!
+            const box = copy.getBoundingClientRect()
+            const firstLine = copy.firstElementChild!
+            const icon = element.querySelector("svg")?.getBoundingClientRect()
+            const button = element.querySelector("button")!
+            const action = button.getBoundingClientRect()
+            return {
+              name: element.getAttribute("aria-label"),
+              iconError: icon
+                ? Math.abs(
+                    icon.y +
+                      icon.height / 2 -
+                      (firstLine.getBoundingClientRect().y +
+                        parseFloat(getComputedStyle(firstLine).lineHeight) / 2),
+                  )
+                : 0,
+              centerError: Math.abs(
+                box.y + box.height / 2 - (action.y + action.height / 2),
+              ),
+              copyBottom: box.bottom,
+              copyRight: box.right,
+              actionTop: action.top,
+              actionLeft: action.left,
+              overflow: element.scrollWidth - element.clientWidth,
+              clipped: button.scrollHeight > button.clientHeight,
+            }
+          })
+          const label = `${metrics.name} ${width} ${textSize} ${density}`
+          expect
+            .soft(metrics.iconError, `${label} first-line icon`)
+            .toBeLessThanOrEqual(1)
+          if (width >= 768) {
+            expect
+              .soft(metrics.centerError, `${label} action center`)
+              .toBeLessThanOrEqual(1)
+            expect
+              .soft(metrics.actionLeft, `${label} beside copy`)
+              .toBeGreaterThan(metrics.copyRight)
+          } else {
+            expect
+              .soft(metrics.actionTop, `${label} stacked action`)
+              .toBeGreaterThan(metrics.copyBottom)
+          }
+          expect
+            .soft(metrics.overflow, `${label} overflow`)
+            .toBeLessThanOrEqual(1)
+          expect.soft(metrics.clipped, `${label} action label`).toBe(false)
+        }
+      }
+    }
+  }
+})
+
 test("parallel form fields keep their label and control aligned when help wraps", async ({
   page,
 }) => {

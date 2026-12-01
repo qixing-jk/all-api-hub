@@ -60,11 +60,15 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `kimi-global` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `daya` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `pmapi` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `pmplan` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `aimlapi` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `grsai` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `vercel-ai-gateway` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `nanogpt` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `refable` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `midcode` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `novita` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `routerpark` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `unknown` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 
 The unknown-quota fallback is 30/min, burst 4 and concurrency 2. This replaces the previous 18/min client budget: after spending the burst, one request is replenished every 2 seconds instead of roughly 3.33 seconds. It is a conservative client latency/load choice rather than a discovered server quota or a universal best-practice rate. Sharing an adapter never establishes a server budget. All policies keep concurrency 2; ordinary and native HTTP consumers use the same policy owner.

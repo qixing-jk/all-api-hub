@@ -48,8 +48,7 @@ export default function CopyKeyDialog({
   onClose,
   account,
 }: CopyKeyDialogProps) {
-  const keyManagementT = useTranslation("keyManagement").t
-  const { t } = useTranslation("ui")
+  const { t } = useTranslation("keyManagement")
   const { profiles, isLoading: profilesLoading } = useApiCredentialProfiles()
   const {
     links,
@@ -101,7 +100,7 @@ export default function CopyKeyDialog({
     account && oneTimeSecret
       ? buildOneTimeApiKeyProfileSaveAction({
           result: oneTimeSecret,
-          t: keyManagementT,
+          t,
           logger,
           source: "CopyKeyDialog",
         })
@@ -235,7 +234,9 @@ export default function CopyKeyDialog({
             <Alert
               compact
               variant="info"
-              description={t("dialog.copyKey.managementConfigurationRequired")}
+              description={t(
+                "keyManagement:copyKeyDialog.managementConfigurationRequired",
+              )}
             />
           ) : null}
           {error && (runtimeKeys.length > 0 || nativeKeyRows.length > 0) ? (
@@ -251,9 +252,7 @@ export default function CopyKeyDialog({
             <Alert
               compact
               variant="warning"
-              description={keyManagementT(
-                "keyDetails.createResponseOnlySecret",
-              )}
+              description={t("keyDetails.createResponseOnlySecret")}
             />
           ) : null}
           {renderContent()}

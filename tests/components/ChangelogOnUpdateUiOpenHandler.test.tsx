@@ -7,6 +7,7 @@ import {
   UpdateLogDialogContainer,
   UpdateLogDialogProvider,
 } from "~/features/UpdateLog"
+import enAbout from "~/locales/en/about.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { changelogOnUpdateState } from "~/services/updates/changelogOnUpdateState"
 import * as browserEnvironment from "~/utils/browser"
@@ -49,23 +50,10 @@ describe("ChangelogOnUpdateUiOpenHandler", () => {
     await userPreferences.savePreferencesWithResult({
       openChangelogOnUpdate: true,
     })
-    testI18n.addResourceBundle(
-      "en",
-      "ui",
-      {
-        dialog: {
-          updateLog: {
-            title: "Update log",
-            updatedTo: "Updated to v{{version}}",
-          },
-        },
-      },
-      true,
-      true,
-    )
+    testI18n.addResourceBundle("en", "about", enAbout)
   })
   afterEach(() => {
-    testI18n.removeResourceBundle("en", "ui")
+    testI18n.removeResourceBundle("en", "about")
     vi.restoreAllMocks()
   })
 
@@ -235,13 +223,23 @@ describe("ChangelogOnUpdateUiOpenHandler", () => {
         return HttpResponse.json({ schemaVersion: 1, versions: ["4.10.1"] })
       }),
     )
-    const compact = openOptions()
+    const read = vi.spyOn(changelogOnUpdateState, "getPendingVersion")
+    const consume = vi.spyOn(changelogOnUpdateState, "consumePendingVersion")
+    // Mount the handler immediately instead of unmounting a provider's loader.
+    const compact = render(view(), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(read).not.toHaveBeenCalled()
+    expect(consume).not.toHaveBeenCalled()
+    expect(screen.queryByRole("dialog")).toBeNull()
     expect(await changelogOnUpdateState.getPendingVersion()).toBe("4.10.1")
     expect(requests).toBe(0)
     compact.unmount()
     vi.mocked(browserEnvironment.isExtensionOptions).mockReturnValue(true)
     openOptions()
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
+    expect(await changelogOnUpdateState.getPendingVersion()).toBeNull()
   })
 
   it("discards disabled reminders without fetching and does not replay them when enabled", async () => {

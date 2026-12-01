@@ -46,7 +46,7 @@ export const exportShareSnapshotWithToast = async ({
                   t("messages:toast.success.shareSnapshotCaptionCopied"),
                 )
               } catch {
-                toast.error(t("messages:toast.error.copyFailed"))
+                toast.error(t("common:feedback.copyFailed"))
               }
             }}
             onClose={() => toast.dismiss(toastInstance.id)}

@@ -5,6 +5,7 @@ import {
   type AddAccountPrefill,
 } from "~/features/AccountManagement/sponsors/types"
 import type { AutoDetectError } from "~/services/accounts/utils/autoDetectUtils"
+import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import type { NovitaCredentialMode } from "~/services/apiService/novita/constants"
 import {
   createCompatibilityCheckInConfig,
@@ -26,6 +27,22 @@ export const AUTO_CREATE_ACCESS_TOKEN_STATUSES = {
   Working: "working",
   Failed: "failed",
 } as const
+
+export const ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES = {
+  Success: "success",
+  Error: "error",
+} as const
+
+export const ACCOUNT_CREDENTIAL_OPERATIONS = {
+  ...CONSOLE_API_KEY_CREDENTIAL_MODES,
+  Account: "account",
+} as const
+
+export type AccountCredentialOperation =
+  (typeof ACCOUNT_CREDENTIAL_OPERATIONS)[keyof typeof ACCOUNT_CREDENTIAL_OPERATIONS]
+
+export type AccountCredentialVerificationStatus =
+  (typeof ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES)[keyof typeof ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES]
 
 export const ACCOUNT_DIALOG_PHASES = {
   SITE_INPUT: "site-input",
@@ -78,8 +95,10 @@ export interface AccountDialogDraft {
 
 export const ACCOUNT_DIALOG_RECOVERY_ACTIONS = {
   Cookie: "cookie",
+  Sub2ApiLogin: "sub2api-login",
   NewApiTokenCreate: "new-api-token-create",
   NewApiTokenSite: "new-api-token-site",
+  AccessTokenSite: "access-token-site",
 } as const
 
 export type AccountDialogRecoveryAction =
@@ -103,6 +122,7 @@ export type AccountCheckInRedetectionFeedback =
       kind: "completed"
       decisionOutcome: CheckInDiscoveryDecision["outcome"]
       selectedMethodDisabled: boolean
+      selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]
       /** Present when the site itself resolves to a type other than the stored one. */

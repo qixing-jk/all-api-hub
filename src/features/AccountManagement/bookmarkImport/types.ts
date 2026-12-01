@@ -43,14 +43,10 @@ export type NativeBookmarkTreeNode = Pick<
 >
 
 export type BookmarkAccountImportFailureCategory =
-  | "detection"
-  | "login"
-  | "verification"
-  | "save"
-  | "unknown"
+  "detection" | "login" | "verification" | "save" | "unknown"
 
 export type BookmarkAccountImportFailureMessageKey =
-  `ui:dialog.bookmarkAccountImport.failures.${BookmarkAccountImportFailureCategory}`
+  `account:bookmarkImport.failures.${BookmarkAccountImportFailureCategory}`
 
 export interface BookmarkAccountImportProgress {
   completedCount: number

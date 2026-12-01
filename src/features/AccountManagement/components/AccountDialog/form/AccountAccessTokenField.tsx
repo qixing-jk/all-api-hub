@@ -5,21 +5,19 @@ import { useTranslation } from "react-i18next"
 import Tooltip from "~/components/Tooltip"
 import { FormField, IconButton, Input } from "~/components/ui"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { ACCOUNT_CREDENTIAL_OPERATIONS } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import {
   encodeNanoGptCredentials,
   parseNanoGptCredentials,
 } from "~/services/apiService/nanogpt/credentials"
 import { NEW_API_TOKEN_VALIDATION_STATUSES as VALIDATION_STATUSES } from "~/services/apiService/newApiFamily/accessTokens/protocol"
-import {
-  encodeNovitaCredentials,
-  parseNovitaCredentials,
-} from "~/services/apiService/novita/constants"
 
 import {
   TOKEN_VERIFICATION_CHECKING,
   type NewApiAccessTokenVerificationStatus,
 } from "../newApiToken/useNewApiAccessTokenVerification"
+import { CONSOLE_API_KEY_CREDENTIAL_CODECS } from "./consoleApiKeyCredentialCodecs"
 import type { NovitaCredentialActions } from "./NovitaCredentialGuide"
 import type { AccountDialogSitePolicy } from "./sitePolicy"
 import type { AccountFormFieldAttributes } from "./useAccountFormFeedback"
@@ -35,13 +33,14 @@ export function getAccountAccessTokenInput(
   siteType: AccountSiteType,
   accessToken: string,
 ) {
-  if (siteType === SITE_TYPES.NOVITA) {
-    const credentials = parseNovitaCredentials(accessToken)
+  if (siteType === SITE_TYPES.TEAMO_ROUTER || siteType === SITE_TYPES.NOVITA) {
+    const codec = CONSOLE_API_KEY_CREDENTIAL_CODECS[siteType]
+    const credentials = codec.parse(accessToken)
     return {
       value: credentials.apiKey,
       required: !credentials.consoleToken,
       replaceValue: (apiKey: string) =>
-        encodeNovitaCredentials({ ...credentials, apiKey }),
+        codec.encode({ ...credentials, apiKey }),
     }
   }
   if (siteType === SITE_TYPES.NANOGPT) {
@@ -108,7 +107,7 @@ export function AccountAccessTokenField({
   const accessTokenLabel =
     siteType === SITE_TYPES.NOVITA
       ? t("novitaCredentials.apiKey")
-      : t(labelKey ?? "form.accessToken")
+      : t(labelKey ?? "accountDialog:form.credentials.accessToken.label")
   const accessTokenFieldHintId = useId()
   const accessTokenInputId = useId()
   const accessTokenFeedbackId = useId()
@@ -116,8 +115,10 @@ export function AccountAccessTokenField({
   const credentialFeedbackId = useId()
   const showApiKeyVerification =
     siteType === SITE_TYPES.NOVITA && Boolean(novitaCredentialActions)
-  const isConsoleOperation = novitaCredentialActions?.operation === "console"
-  const isAccountOperation = novitaCredentialActions?.operation === "account"
+  const isConsoleOperation =
+    novitaCredentialActions?.operation === ACCOUNT_CREDENTIAL_OPERATIONS.Console
+  const isAccountOperation =
+    novitaCredentialActions?.operation === ACCOUNT_CREDENTIAL_OPERATIONS.Account
   const verificationStatus =
     showApiKeyVerification &&
     Boolean(value) &&
@@ -173,11 +174,11 @@ export function AccountAccessTokenField({
           show:
             siteType === SITE_TYPES.NOVITA
               ? t("novitaCredentials.showApiKey")
-              : t("form.showAccessToken"),
+              : t("accountDialog:form.credentials.accessToken.show"),
           hide:
             siteType === SITE_TYPES.NOVITA
               ? t("novitaCredentials.hideApiKey")
-              : t("form.hideAccessToken"),
+              : t("accountDialog:form.credentials.accessToken.hide"),
         }}
         value={value}
         variant={

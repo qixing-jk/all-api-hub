@@ -27,7 +27,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:new-api-base-url",
     "managedSite",
     "new-api-base-url",
-    "settings:newApi.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     641,
     {
       descriptionKey: "settings:newApi.urlDesc",

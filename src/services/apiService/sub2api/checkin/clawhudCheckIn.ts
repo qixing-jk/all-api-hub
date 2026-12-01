@@ -1,7 +1,6 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
 import {
   executeSub2ApiCheckInWithRecovery,
@@ -18,10 +17,7 @@ import type {
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
 
-import {
-  classifySiblingStatusDto,
-  SIBLING_DTO_VERDICTS,
-} from "./siblingStatusContracts"
+import { assertCompatibleSiblingStatusDto } from "./siblingStatusContracts"
 import {
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
@@ -58,21 +54,11 @@ export function parseClawhudDailyCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
   const data = parseEnvelopeData(response, USER_CHECK_IN_STATUS_ENDPOINT)
-  if (
-    Object.hasOwn(data, "checked_in_today") &&
-    Object.hasOwn(data, "today_checked_in")
-  ) {
-    throw invalidResponse(USER_CHECK_IN_STATUS_ENDPOINT)
-  }
-  if (
-    !Object.hasOwn(data, "checked_in_today") &&
-    classifySiblingStatusDto(
-      AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
-      data,
-    ) === SIBLING_DTO_VERDICTS.Foreign
-  ) {
-    throw new ForeignCheckInContractError(USER_CHECK_IN_STATUS_ENDPOINT, data)
-  }
+  assertCompatibleSiblingStatusDto(
+    AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
+    data,
+    invalidResponse,
+  )
   if (
     typeof data.enabled !== "boolean" ||
     typeof data.checked_in_today !== "boolean"

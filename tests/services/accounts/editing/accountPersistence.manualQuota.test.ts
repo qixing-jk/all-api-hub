@@ -106,6 +106,9 @@ describe("accountPersistence manual quota", () => {
 
   it("persists user-provided balance when quota fetch fails (add + edit)", async () => {
     server.use(
+      http.get("https://api.example.com/api/log/self/stat", () =>
+        HttpResponse.error(),
+      ),
       http.get("https://api.example.com/api/log/self", () => {
         return HttpResponse.json({
           success: true,

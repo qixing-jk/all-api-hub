@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { CURRENCIES } from "~/constants/money"
 import {
   ALLOWANCE_COUNTDOWN_LABELS,
+  API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   buildAllowanceSignals,
   getAllowanceCountdown,
 } from "~/features/ApiCredentialProfiles/allowance/apiCredentialAllowance"
@@ -285,7 +286,7 @@ describe("credential telemetry presentation", () => {
   it("names a quota window when its percentage is unavailable", () => {
     expect(
       formatAllowanceSignalLabel(t, {
-        kind: "quota-window",
+        kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow,
         id: "quota",
         level: "unknown",
         urgency: Infinity,

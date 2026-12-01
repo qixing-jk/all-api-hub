@@ -7,7 +7,9 @@ import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 
 // Exercise provider outcomes through the same dispatch seam as the account form.
-const onboardAimlApiAccount = (request: AccountOnboardingRequest) =>
+const onboardAimlApiAccount = (
+  request: Omit<AccountOnboardingRequest, "url">,
+) =>
   autoDetectAccount(
     "https://aimlapi.com",
     AuthTypeEnum.AccessToken,
@@ -54,9 +56,8 @@ it("verifies a pasted management-only key without borrowing browser identity or 
       }),
     ),
   )
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   const result = await onboardAimlApiAccount({
     existingAccount: {
       url: "https://aimlapi.com",
@@ -74,9 +75,8 @@ it("verifies a pasted management-only key without borrowing browser identity or 
 })
 
 it("rejects a browser result classified as another site without credential issuance", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   vi.mocked(autoDetectSmart).mockResolvedValueOnce({
     success: true,
     data: {
@@ -98,9 +98,8 @@ it("rejects a browser result classified as another site without credential issua
 })
 
 it("reuses saved credentials after verifying the current console identity", async () => {
-  const { accountQueries } = await import(
-    "~/services/accounts/accountStorage/accountQueries"
-  )
+  const { accountQueries } =
+    await import("~/services/accounts/accountStorage/accountQueries")
   vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValueOnce([
     {
       site_type: "aimlapi",
@@ -148,9 +147,8 @@ it("reuses saved credentials after verifying the current console identity", asyn
 })
 
 it("rejects saved credentials that resolve to a different console identity", async () => {
-  const { accountQueries } = await import(
-    "~/services/accounts/accountStorage/accountQueries"
-  )
+  const { accountQueries } =
+    await import("~/services/accounts/accountStorage/accountQueries")
   vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValueOnce([
     {
       site_type: "aimlapi",
@@ -192,9 +190,8 @@ it("rejects saved credentials that resolve to a different console identity", asy
 })
 
 it("falls back safely when browser session discovery rejects", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   vi.mocked(autoDetectSmart).mockRejectedValueOnce(
     new Error("browser unavailable"),
   )
@@ -275,9 +272,8 @@ it("automatically acquires durable credentials and fills the verified identity",
 
 it("preserves identity and does not retry uncertain key issuance", async () => {
   const { Storage } = await import("@plasmohq/storage")
-  const { AIMLAPI_ONBOARDING_STORAGE_KEY } = await import(
-    "~/services/core/storageKeys"
-  )
+  const { AIMLAPI_ONBOARDING_STORAGE_KEY } =
+    await import("~/services/core/storageKeys")
   await new Storage({ area: "local" }).remove(AIMLAPI_ONBOARDING_STORAGE_KEY)
   let creates = 0
   server.use(
@@ -300,9 +296,8 @@ it("preserves identity and does not retry uncertain key issuance", async () => {
 })
 
 it("falls back without issuance when the browser session is unavailable", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   vi.mocked(autoDetectSmart).mockResolvedValueOnce({ success: false } as never)
   let creates = 0
   server.use(
@@ -319,9 +314,8 @@ it("falls back without issuance when the browser session is unavailable", async 
 
 it("retains a confirmed management key when regular-key issuance is uncertain and never reissues either key", async () => {
   const { Storage } = await import("@plasmohq/storage")
-  const { AIMLAPI_ONBOARDING_STORAGE_KEY } = await import(
-    "~/services/core/storageKeys"
-  )
+  const { AIMLAPI_ONBOARDING_STORAGE_KEY } =
+    await import("~/services/core/storageKeys")
   await new Storage({ area: "local" }).remove(AIMLAPI_ONBOARDING_STORAGE_KEY)
   const creates: boolean[] = []
   let verifications = 0
@@ -363,9 +357,8 @@ it("retains a confirmed management key when regular-key issuance is uncertain an
 })
 
 it("verifies pasted credentials and returns their actual account identity", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   server.use(
     http.get("https://api.aimlapi.com/v1/key", () =>
       HttpResponse.json({
@@ -409,9 +402,8 @@ it("verifies pasted credentials and returns their actual account identity", asyn
 })
 
 it("rejects invalid pasted credentials without consulting the browser or issuing replacements", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   let creates = 0
   server.use(
     http.get("https://api.aimlapi.com/v1/key", () =>
@@ -499,9 +491,8 @@ it("requests manual credentials when cross-context issuance coordination is unav
 })
 
 it("rejects credentials scoped to another provider before session or API access", async () => {
-  const { autoDetectSmart } = await import(
-    "~/services/siteDetection/autoDetectService"
-  )
+  const { autoDetectSmart } =
+    await import("~/services/siteDetection/autoDetectService")
   const before = vi.mocked(autoDetectSmart).mock.calls.length
   const result = await onboardAimlApiAccount({
     existingAccount: {
@@ -556,9 +547,8 @@ it.each([
   "retains uncertain issuance without replay for invalid console response %#",
   async (body) => {
     const { Storage } = await import("@plasmohq/storage")
-    const { AIMLAPI_ONBOARDING_STORAGE_KEY } = await import(
-      "~/services/core/storageKeys"
-    )
+    const { AIMLAPI_ONBOARDING_STORAGE_KEY } =
+      await import("~/services/core/storageKeys")
     await new Storage({ area: "local" }).remove(AIMLAPI_ONBOARDING_STORAGE_KEY)
     let creates = 0
     server.use(

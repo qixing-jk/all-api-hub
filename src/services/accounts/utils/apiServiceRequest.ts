@@ -5,6 +5,7 @@ import {
   shouldDecorateAccountApiRequestWithAuthSession,
   withAccountAuthSession,
 } from "~/services/accounts/accountSiteProfile/authSession"
+import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import {
   ACCOUNT_RUNTIME_KEY_STATUSES,
   buildAccountKeyResourceRuntimeKeyFromFacts,
@@ -604,15 +605,13 @@ export async function resolveDisplayAccountRuntimeKeySecret<
       return projectResolvedRuntimeKey(runtimeKey.secret)
     }
 
-    // The account's own credential is the stored token, so its plaintext needs
-    // no provider read or profile association. Export eligibility still decides
-    // whether it may leave the extension.
-    if (
-      source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto &&
-      runtimeKey.accountCredential &&
-      account.token.trim()
-    ) {
-      return projectResolvedRuntimeKey(account.token.trim())
+    // Stored credentials may contain a console session and an API key. Only the
+    // provider-selected key may be disclosed, never the storage envelope.
+    const accountSecret = runtimeKey.accountCredential
+      ? getAccountKeyAuthenticationSecret(account.token, account.siteType)
+      : undefined
+    if (source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto && accountSecret) {
+      return projectResolvedRuntimeKey(accountSecret)
     }
 
     if (

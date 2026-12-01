@@ -4,24 +4,21 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { DAYA_ENDPOINTS } from "~/services/apiService/daya/constants"
 import { parseDayaIdentity } from "~/services/apiService/daya/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 export const dayaContentSessionExtractor: ContentSessionExtractor = {
   id: SITE_TYPES.DAYA,
-  canExtract({ siteTypeHint, url }) {
-    if (siteTypeHint !== SITE_TYPES.DAYA || !url) return false
-    try {
-      return new URL(url).origin === DAYA_WEB_ORIGIN
-    } catch {
-      return false
-    }
-  },
+  canExtract: ({ siteTypeHint, url }) =>
+    siteTypeHint === SITE_TYPES.DAYA &&
+    matchesContentSessionOrigin(url, DAYA_WEB_ORIGIN),
   async extract() {
     try {
-      const response = await fetch(
-        `${DAYA_WEB_ORIGIN}${DAYA_ENDPOINTS.Identity}`,
-        { credentials: "include", cache: "no-store" },
+      const response = await fetchSameOriginSession(
+        DAYA_WEB_ORIGIN,
+        DAYA_ENDPOINTS.Identity,
       )
       if (!response.ok) return null
       const user = parseDayaIdentity(await response.json())

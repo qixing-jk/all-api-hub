@@ -44,8 +44,6 @@
     "proxyUrl": "プロキシ URL"
   },
   "dialog": {
-    "cancel": "キャンセル",
-    "confirm": "削除",
     "deleteDescription": "この操作は元に戻せません。選択したチャネルは完全に削除されます。",
     "deleteRefreshAction": "チャネル一覧を更新",
     "deleteRefreshRequired": "再度削除する前に、チャネル一覧を更新して最新の状態を確認してください。",
@@ -384,7 +382,6 @@
         "cancelLoad": "読み込みをキャンセル",
         "clear": "保存済み API キーを削除",
         "restore": "保存済み API キーを保持",
-        "retry": "再試行",
         "view": "保存済み API キーを表示"
       },
       "createHint": "新しいチャネルで使用するアップストリーム API キーを入力してください。",
@@ -426,90 +423,6 @@
       "unsupportedOption": "この選択肢はサポートされていません。"
     }
   },
-  "filter": {
-    "statusLabel": "状態で絞り込む"
-  },
-  "filters": {
-    "actionOptions": {
-      "exclude": "一致したモデルを除外",
-      "include": "一致したモデルを含める"
-    },
-    "actions": {
-      "cancel": "キャンセル",
-      "moveDown": "フィルターを下へ移動",
-      "moveUp": "フィルターを上へ移動",
-      "save": "フィルターを保存"
-    },
-    "addPatternRule": "パターンルールを追加",
-    "addProbeRule": "プローブルールを追加",
-    "empty": {
-      "description": "必要に応じて正規表現を使った include / exclude ルールを追加し、同期モデルを制御します。",
-      "title": "まだフィルターがありません"
-    },
-    "hints": {
-      "probesAllPass": "選択したすべてのプローブに合格した場合だけ、このルールに一致します。プローブはチャネルのベース URL と解決済みチャネルキーを使用します。",
-      "regex": "正規表現ルールでは JavaScript 構文による高度な一致指定が可能です。",
-      "substring": "通常ルールではモデル名内の大文字小文字を区別する部分文字列に一致します。",
-      "unsupportedChannelType": "このチャネル種別は対応する検証 API にマッピングできないため、プローブルールを使用できません。"
-    },
-    "jsonEditor": {
-      "hint": "JSON はパターンルールまたはプローブルールのオブジェクト配列である必要があります。パターンルールは kind: 'pattern'、name、pattern を使います。プローブルールは kind: 'probe'、name、probeIds を使います。apiKey、key、baseUrl などの認証情報フィールドは無視されます。",
-      "label": "高度な JSON エディター",
-      "placeholder": "ここにフィルタールールオブジェクト配列を貼り付けるか編集して、同じ設定を複数チャネルで素早く再利用できます。"
-    },
-    "labels": {
-      "action": "動作",
-      "delete": "フィルターを削除",
-      "description": "説明",
-      "enabled": "有効",
-      "name": "フィルター名",
-      "pattern": "一致パターン",
-      "probes": "検証プローブ",
-      "regex": "正規表現モード",
-      "ruleType": "ルール種別"
-    },
-    "loading": "チャネルフィルターを読み込み中...",
-    "messages": {
-      "jsonArrayRequired": "JSON はフィルタールールの配列である必要があります。",
-      "jsonInvalid": "無効なフィルター JSON です: {{error}}",
-      "jsonItemNotObject": "インデックス {{index}} のフィルターはオブジェクトである必要があります。",
-      "loadFailed": "フィルターの読み込みに失敗しました: {{error}}",
-      "saved": "フィルターを保存しました",
-      "saveFailed": "フィルターの保存に失敗しました: {{error}}",
-      "validationName": "各フィルターに名前を入力してください。",
-      "validationPattern": "フィルターパターンは空にできません。",
-      "validationProbeIds": "各プローブルールで少なくとも 1 つの検証プローブを選択してください。",
-      "validationRegex": "無効な正規表現パターンです: {{error}}"
-    },
-    "modelSyncExclusionHelp": "保存後は、自動同期でも手動で「すべて実行」をクリックした場合でも、このチャネルをスキップします。「選択分を実行」や行内の「同期」では一度だけ同期できます。「キャンセル」はこのダイアログでの変更を破棄します。",
-    "placeholders": {
-      "description": "このルールに関する任意メモ",
-      "name": "例: GPT-4 を許可",
-      "pattern": "完全一致文字列または正規表現パターン",
-      "probes": "プローブを選択",
-      "probeSearch": "プローブを検索"
-    },
-    "probes": {
-      "empty": "プローブが見つかりません",
-      "options": {
-        "structured-output": "構造化出力",
-        "text-generation": "テキスト生成",
-        "tool-calling": "ツール呼び出し",
-        "web-search": "Web 検索"
-      }
-    },
-    "ruleTypeOptions": {
-      "pattern": "パターン",
-      "probe": "プローブ"
-    },
-    "subtitle": "{{channel}} のフィルタールールをカスタマイズ",
-    "title": "チャネルフィルター",
-    "viewMode": {
-      "json": "JSON 編集",
-      "label": "編集モード",
-      "visual": "ビジュアル編集"
-    }
-  },
   "gatewayGuidance": {
     "empty": {
       "description": "このセルフホスト AI ゲートウェイにはまだチャネルがありません。アカウントキーまたは API キーを取り込むと、ゲートウェイを 1 つの AI API として外部クライアントから利用できます。",
@@ -520,6 +433,9 @@
     "headerDescription": "自前の AI ゲートウェイのチャネルを管理し、複数の API 接続先を一つの窓口にまとめます。",
     "openChannelConsole": "ゲートウェイのチャネル管理を開く",
     "unconfiguredValueDescription": "設定後は、分散しているアカウントキーや API キーをゲートウェイチャネルとして取り込み、All API Hub で直接確認・管理できます。"
+  },
+  "listFilters": {
+    "statusLabel": "状態で絞り込む"
   },
   "magpieKeys": {
     "anyProtocol": "すべてのプロトコル",
@@ -549,8 +465,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "キャンセル",
-      "close": "閉じる",
       "refreshChannels": "チャネル一覧を更新",
       "refreshPreview": "プレビューを再読み込み",
       "running": "移行中...",
@@ -643,6 +557,86 @@
     },
     "title": "チャネル移行"
   },
+  "modelRules": {
+    "actionOptions": {
+      "exclude": "一致したモデルを除外",
+      "include": "一致したモデルを含める"
+    },
+    "actions": {
+      "moveDown": "フィルターを下へ移動",
+      "moveUp": "フィルターを上へ移動",
+      "save": "フィルターを保存"
+    },
+    "addPatternRule": "パターンルールを追加",
+    "addProbeRule": "プローブルールを追加",
+    "empty": {
+      "description": "必要に応じて正規表現を使った include / exclude ルールを追加し、同期モデルを制御します。",
+      "title": "まだフィルターがありません"
+    },
+    "hints": {
+      "probesAllPass": "選択したすべてのプローブに合格した場合だけ、このルールに一致します。プローブはチャネルのベース URL と解決済みチャネルキーを使用します。",
+      "regex": "正規表現ルールでは JavaScript 構文による高度な一致指定が可能です。",
+      "substring": "通常ルールではモデル名内の大文字小文字を区別する部分文字列に一致します。",
+      "unsupportedChannelType": "このチャネル種別は対応する検証 API にマッピングできないため、プローブルールを使用できません。"
+    },
+    "jsonEditor": {
+      "hint": "JSON はパターンルールまたはプローブルールのオブジェクト配列である必要があります。パターンルールは kind: 'pattern'、name、pattern を使います。プローブルールは kind: 'probe'、name、probeIds を使います。apiKey、key、baseUrl などの認証情報フィールドは無視されます。",
+      "label": "高度な JSON エディター",
+      "placeholder": "ここにフィルタールールオブジェクト配列を貼り付けるか編集して、同じ設定を複数チャネルで素早く再利用できます。"
+    },
+    "labels": {
+      "action": "動作",
+      "delete": "フィルターを削除",
+      "description": "説明",
+      "enabled": "有効",
+      "name": "フィルター名",
+      "pattern": "一致パターン",
+      "probes": "検証プローブ",
+      "regex": "正規表現モード",
+      "ruleType": "ルール種別"
+    },
+    "loading": "チャネルフィルターを読み込み中...",
+    "messages": {
+      "jsonArrayRequired": "JSON はフィルタールールの配列である必要があります。",
+      "jsonInvalid": "無効なフィルター JSON です: {{error}}",
+      "jsonItemNotObject": "インデックス {{index}} のフィルターはオブジェクトである必要があります。",
+      "loadFailed": "フィルターの読み込みに失敗しました: {{error}}",
+      "saved": "フィルターを保存しました",
+      "saveFailed": "フィルターの保存に失敗しました: {{error}}",
+      "validationName": "各フィルターに名前を入力してください。",
+      "validationPattern": "フィルターパターンは空にできません。",
+      "validationProbeIds": "各プローブルールで少なくとも 1 つの検証プローブを選択してください。",
+      "validationRegex": "無効な正規表現パターンです: {{error}}"
+    },
+    "modelSyncExclusionHelp": "保存後は、自動同期でも手動で「すべて実行」をクリックした場合でも、このチャネルをスキップします。「選択分を実行」や行内の「同期」では一度だけ同期できます。「キャンセル」はこのダイアログでの変更を破棄します。",
+    "placeholders": {
+      "description": "このルールに関する任意メモ",
+      "name": "例: GPT-4 を許可",
+      "pattern": "完全一致文字列または正規表現パターン",
+      "probes": "プローブを選択",
+      "probeSearch": "プローブを検索"
+    },
+    "probes": {
+      "empty": "プローブが見つかりません",
+      "options": {
+        "structured-output": "構造化出力",
+        "text-generation": "テキスト生成",
+        "tool-calling": "ツール呼び出し",
+        "web-search": "Web 検索"
+      }
+    },
+    "ruleTypeOptions": {
+      "pattern": "パターン",
+      "probe": "プローブ"
+    },
+    "subtitle": "{{channel}} のフィルタールールをカスタマイズ",
+    "title": "チャネルフィルター",
+    "viewMode": {
+      "json": "JSON 編集",
+      "label": "編集モード",
+      "visual": "ビジュアル編集"
+    }
+  },
   "statusLabels": {
     "autoDisabled": "自動無効",
     "enabled": "有効",
@@ -669,8 +663,6 @@
     "paginationPrev": "前のページ",
     "paginationSummary": "{{total}} 件中 {{start}} - {{end}}",
     "rowActions": {
-      "delete": "削除",
-      "edit": "編集",
       "filters": "チャネルのフィルタールールを編集",
       "migrate": "別サイトへ移行",
       "openSync": "モデル同期画面を開く",
@@ -703,7 +695,6 @@
     "exitMigrationMode": "移行モードを終了",
     "migrateFiltered": "絞り込み中のチャネルをすべて移行",
     "migrateSelected": "選択項目を移行",
-    "refresh": "更新",
     "searchPlaceholder": "名前、URL、またはグループで検索",
     "status": "状態",
     "syncSelected": "選択チャネルのモデルを同期",

@@ -241,7 +241,9 @@ describe("ChannelFiltersEditor", () => {
       })
 
       await user.click(
-        screen.getByRole("button", { name: "filters.addProbeRule" }),
+        screen.getByRole("button", {
+          name: "managedSiteChannels:modelRules.addProbeRule",
+        }),
       )
 
       expect(props.onAddFilter).toHaveBeenCalledWith("probe")
@@ -260,12 +262,16 @@ describe("ChannelFiltersEditor", () => {
   it("renders a loading state instead of editor controls", () => {
     renderEditor({ isLoading: true })
 
-    expect(screen.getByText("filters.loading")).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: "filters.addPatternRule" }),
+      screen.getByText("managedSiteChannels:modelRules.loading"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", {
+        name: "managedSiteChannels:modelRules.addPatternRule",
+      }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText("filters.viewMode.visual"),
+      screen.queryByText("managedSiteChannels:modelRules.viewMode.visual"),
     ).not.toBeInTheDocument()
   })
 
@@ -273,18 +279,30 @@ describe("ChannelFiltersEditor", () => {
     const user = userEvent.setup()
     const { props } = renderEditor()
 
-    expect(screen.getByText("filters.empty.title")).toBeInTheDocument()
-    expect(screen.getByText("filters.empty.description")).toBeInTheDocument()
-    expect(screen.getByText("filters.viewMode.label")).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: "filters.viewMode.visual" }),
+      screen.getByText("managedSiteChannels:modelRules.empty.title"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.empty.description"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.viewMode.label"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.visual",
+      }),
     ).toHaveAttribute("data-variant", "secondary")
     expect(
-      screen.getByRole("button", { name: "filters.viewMode.json" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.json",
+      }),
     ).toHaveAttribute("data-variant", "ghost")
 
     await user.click(
-      screen.getByRole("button", { name: "filters.addPatternRule" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.addPatternRule",
+      }),
     )
 
     expect(props.onAddFilter).toHaveBeenCalledWith("pattern")
@@ -300,7 +318,9 @@ describe("ChannelFiltersEditor", () => {
       screen.getByText("Probe rules are unsupported here."),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: "filters.addProbeRule" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.addProbeRule",
+      }),
     ).toBeDisabled()
   })
 
@@ -311,22 +331,33 @@ describe("ChannelFiltersEditor", () => {
     })
 
     expect(screen.getByText("common:status.enabled")).toBeInTheDocument()
-    expect(screen.getByText("filters.hints.substring")).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.hints.substring"),
+    ).toBeInTheDocument()
     expect(screen.getByDisplayValue("")).toBeInTheDocument()
 
     await user.click(screen.getByLabelText("filter-enabled-rule-1"))
     expect(props.onFieldChange).toHaveBeenCalledWith("rule-1", "enabled", false)
 
     expect(
-      screen.getByRole("button", { name: "filters.actions.moveUp" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.actions.moveUp",
+      }),
     ).toBeDisabled()
     expect(
-      screen.getByRole("button", { name: "filters.actions.moveDown" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.actions.moveDown",
+      }),
     ).toBeDisabled()
 
-    fireEvent.change(screen.getByPlaceholderText("filters.placeholders.name"), {
-      target: { value: "Block Anthropic" },
-    })
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        "managedSiteChannels:modelRules.placeholders.name",
+      ),
+      {
+        target: { value: "Block Anthropic" },
+      },
+    )
     expect(props.onFieldChange).toHaveBeenCalledWith(
       "rule-1",
       "name",
@@ -334,7 +365,9 @@ describe("ChannelFiltersEditor", () => {
     )
 
     fireEvent.change(
-      screen.getByPlaceholderText("filters.placeholders.pattern"),
+      screen.getByPlaceholderText(
+        "managedSiteChannels:modelRules.placeholders.pattern",
+      ),
       {
         target: { value: "anthropic" },
       },
@@ -358,7 +391,9 @@ describe("ChannelFiltersEditor", () => {
     )
 
     fireEvent.change(
-      screen.getByPlaceholderText("filters.placeholders.description"),
+      screen.getByPlaceholderText(
+        "managedSiteChannels:modelRules.placeholders.description",
+      ),
       {
         target: { value: "Block provider-specific models" },
       },
@@ -382,7 +417,9 @@ describe("ChannelFiltersEditor", () => {
     expect(props.onFieldChange).toHaveBeenCalledWith("rule-1", "pattern", "")
 
     await user.click(
-      screen.getByRole("button", { name: "filters.labels.delete" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.labels.delete",
+      }),
     )
     expect(props.onRemoveFilter).toHaveBeenCalledWith("rule-1")
   })
@@ -401,10 +438,10 @@ describe("ChannelFiltersEditor", () => {
     })
 
     const moveUpButtons = screen.getAllByRole("button", {
-      name: "filters.actions.moveUp",
+      name: "managedSiteChannels:modelRules.actions.moveUp",
     })
     const moveDownButtons = screen.getAllByRole("button", {
-      name: "filters.actions.moveDown",
+      name: "managedSiteChannels:modelRules.actions.moveDown",
     })
 
     expect(moveUpButtons[0]).toBeDisabled()
@@ -433,13 +470,17 @@ describe("ChannelFiltersEditor", () => {
     })
 
     expect(screen.getByText("common:status.disabled")).toBeInTheDocument()
-    expect(screen.getByText("filters.hints.regex")).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.hints.regex"),
+    ).toBeInTheDocument()
     expect(
       screen.getByDisplayValue("Use a stricter regex exclusion"),
     ).toBeInTheDocument()
 
     await user.click(
-      screen.getByRole("button", { name: "filters.addPatternRule" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.addPatternRule",
+      }),
     )
 
     expect(props.onAddFilter).toHaveBeenCalledWith("pattern")
@@ -457,12 +498,18 @@ describe("ChannelFiltersEditor", () => {
       ],
     })
 
-    expect(screen.getByText("filters.hints.probesAllPass")).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.hints.probesAllPass"),
+    ).toBeInTheDocument()
     expect(
       screen.queryByText("apiKey", { exact: false }),
     ).not.toBeInTheDocument()
 
-    await user.click(screen.getByLabelText("filters.placeholders.probes"))
+    await user.click(
+      screen.getByLabelText(
+        "managedSiteChannels:modelRules.placeholders.probes",
+      ),
+    )
 
     expect(props.onFieldChange).toHaveBeenCalledWith("rule-1", "probeIds", [
       "text-generation",
@@ -487,7 +534,9 @@ describe("ChannelFiltersEditor", () => {
       screen.getAllByText("Probe rules are unsupported here.").length,
     ).toBeGreaterThan(0)
     expect(
-      screen.getByRole("button", { name: "filters.placeholders.probes" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.placeholders.probes",
+      }),
     ).toBeDisabled()
   })
 
@@ -521,29 +570,43 @@ describe("ChannelFiltersEditor", () => {
     })
 
     expect(
-      screen.getByRole("button", { name: "filters.viewMode.visual" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.visual",
+      }),
     ).toHaveAttribute("data-variant", "ghost")
     expect(
-      screen.getByRole("button", { name: "filters.viewMode.json" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.json",
+      }),
     ).toHaveAttribute("data-variant", "secondary")
-    expect(screen.getByText("filters.jsonEditor.label")).toBeInTheDocument()
-    expect(screen.getByText("filters.jsonEditor.hint")).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.jsonEditor.label"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("managedSiteChannels:modelRules.jsonEditor.hint"),
+    ).toBeInTheDocument()
     expect(
       screen.getByDisplayValue('[{"name":"Allow GPT"}]'),
     ).toBeInTheDocument()
 
     await user.click(
-      screen.getByRole("button", { name: "filters.viewMode.visual" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.visual",
+      }),
     )
     expect(props.onClickViewVisual).toHaveBeenCalledTimes(1)
 
     await user.click(
-      screen.getByRole("button", { name: "filters.viewMode.json" }),
+      screen.getByRole("button", {
+        name: "managedSiteChannels:modelRules.viewMode.json",
+      }),
     )
     expect(props.onClickViewJson).toHaveBeenCalledTimes(1)
 
     fireEvent.change(
-      screen.getByPlaceholderText("filters.jsonEditor.placeholder"),
+      screen.getByPlaceholderText(
+        "managedSiteChannels:modelRules.jsonEditor.placeholder",
+      ),
       {
         target: { value: "[]" },
       },

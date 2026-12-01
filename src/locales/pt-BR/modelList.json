@@ -1,17 +1,19 @@
 {
-  "accountGroupFilterAllIncluded": "Incluir todos os grupos desta conta",
-  "accountGroupFilterClearAll": "Limpar tudo",
-  "accountGroupFilterDescription": "Exclua grupos específicos de contas da comparação de preços. Por padrão, cada conta mantém todos os seus grupos disponíveis.",
-  "accountGroupFilterNoGroups": "Não há grupos de contas disponíveis para filtrar no momento.",
-  "accountGroupFilterNoGroupsIncluded": "Nenhum grupo está incluído para esta conta",
-  "accountGroupFilterResetAll": "Redefinir tudo",
-  "accountGroupFilterSelectAll": "Selecionar tudo",
-  "accountGroupFilterSelectedSummary": "Grupos selecionados: {{selected}}/{{total}}",
-  "accountGroupFilterTitle": "Filtro de grupos das contas",
-  "accountGroupFilterTrigger": "Filtrar grupos das contas",
-  "accountGroupFilterTriggerCount_one": "{{count}} conta filtrada",
-  "accountGroupFilterTriggerCount_many": "{{count}} contas filtradas",
-  "accountGroupFilterTriggerCount_other": "{{count}} contas filtradas",
+  "accountGroupFilter": {
+    "allIncluded": "Incluir todos os grupos desta conta",
+    "clearAll": "Limpar tudo",
+    "description": "Exclua grupos específicos de contas da comparação de preços. Por padrão, cada conta mantém todos os seus grupos disponíveis.",
+    "noGroups": "Não há grupos de contas disponíveis para filtrar no momento.",
+    "noGroupsIncluded": "Nenhum grupo está incluído para esta conta",
+    "resetAll": "Redefinir tudo",
+    "selectAll": "Selecionar tudo",
+    "selectedSummary": "Grupos selecionados: {{selected}}/{{total}}",
+    "title": "Filtro de grupos das contas",
+    "trigger": "Filtrar grupos das contas",
+    "triggerCount_one": "{{count}} conta filtrada",
+    "triggerCount_many": "{{count}} contas filtradas",
+    "triggerCount_other": "{{count}} contas filtradas"
+  },
   "accountSummary": {
     "failureReasons": {
       "invalidFormat": "A lista de modelos retornou um formato não compatível.",
@@ -199,14 +201,27 @@
     "compactionCharge": "Compactação remota",
     "consoleSettings": "Configurações oficiais",
     "contextLimit": "Limite de contexto",
+    "currentValue": "{{value}} · Atual",
     "defaultDimensions": "Dimensões padrão",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de saída",
+    "midcodeGroupPrice": "Preço do grupo",
+    "midcodeNoPublishedPrice": "Este canal não publica preço",
+    "midcodePublishedPrice": "Preço publicado (texto do site)",
     "modelKind": "Tipo de modelo",
     "modelKinds": {
       "decision": "Decisão",
       "embedding": "Embedding",
       "reranker": "Reclassificação"
+    },
+    "officialPrices": {
+      "cacheRead": "Preço oficial de leitura do cache",
+      "cacheWrite": "Preço oficial de gravação no cache",
+      "cacheWrite1h": "Preço oficial de gravação no cache por uma hora",
+      "image": "Preço oficial por imagem",
+      "imageInput": "Preço oficial de entrada de imagem",
+      "input": "Preço oficial de entrada",
+      "output": "Preço oficial de saída"
     },
     "openRouter": {
       "architecture": {
@@ -316,12 +331,15 @@
     "providerAvailable": "Disponível no site",
     "providerReferenceCatalog": "Catálogo completo do site",
     "releaseDate": "Data de lançamento",
+    "requestPrice": "Preço por solicitação",
+    "routingSuppliers": "Upstreams roteados",
     "sections": {
       "specifications": "Especificações"
     },
     "subscriptionMultiplier": "Multiplicador da assinatura",
     "subscriptionPlan": "Assinatura",
     "supportedDimensions": "Dimensões compatíveis",
+    "supportedPlans": "Planos disponíveis",
     "supportsImages": "Suporte a imagens",
     "tokenCount_one": "{{formattedCount}} token",
     "tokenCount_many": "{{formattedCount}} tokens",
@@ -344,6 +362,8 @@
     "description": "Este catálogo foi carregado por uma alternativa baseada na chave da conta e, portanto, permite apenas descobrir e verificar modelos. A opção Atualizar dados tentará novamente o acesso direto pela conta.",
     "title": "Catálogo alternativo pela chave da conta"
   },
+  "freeModelsOnly": "Apenas modelos gratuitos",
+  "freeModelsOnlyHint": "Mostra os modelos com preço zero confirmado nas contas e nos grupos atuais.",
   "groupRatioTooltip": "Multiplicador do grupo {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Multiplicador do grupo indisponível",
   "groupSelectionHint": "Deixe em branco para comparar todos os grupos; a ordenação por preço usa o melhor preço entre os grupos selecionados",
@@ -354,7 +374,6 @@
   "input": "Entrada:",
   "input1MTokens": "Entrada (1 milhão de tokens)",
   "keyDialog": {
-    "copyFailed": "Falha ao copiar",
     "createAnotherKey": "Criar outra chave",
     "createCustomKey": "Criar chave personalizada",
     "createDisabledTitle": "Criação de chaves indisponível",
@@ -392,11 +411,11 @@
   "lowestPriceWithinAccountFilters": "Dentro dos filtros de contas atuais, este é o menor preço estimado entre as ofertas comparáveis para o mesmo modelo e modo de cobrança.",
   "lowestPriceWithinBillingMode": "Este é o menor preço estimado entre as ofertas comparáveis para o mesmo modelo e modo de cobrança.",
   "messages": {
-    "copyFailed": "Falha ao copiar",
     "modelNameCopied": "Nome do modelo copiado",
     "modelNamesCopied": "Nomes dos modelos copiados",
     "siteUrlCopied": "URL do site copiada"
   },
+  "minimumReferencePrice": "Menor preço de canal",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} modelo desta lista ainda não tem detalhes de recursos e, por isso, é ignorado pelos filtros de recursos.",
     "coverageHint_many": "{{count}} modelos desta lista ainda não têm detalhes de recursos e, por isso, são ignorados pelos filtros de recursos.",
@@ -504,9 +523,11 @@
   "pricingDescription": "Os preços vêm do site. Unidades de cobrança diferentes, como milhões de tokens, imagens, segundos e requisições, são comparadas separadamente. Confira a unidade de cada cotação; o site determina os valores cobrados.",
   "pricingNote": "Observação sobre os preços dos modelos",
   "pricingNotes": {
+    "accountChannelMinimum": "Os mínimos de entrada e saída são calculados separadamente entre os canais disponíveis no seu plano e podem vir de canais diferentes. O custo real depende do canal selecionado.",
     "allChannels": "Todos os canais",
     "ambiguousCharges": "Várias cobranças compartilham a mesma medida de uso, mas suas quantidades ou fases não podem ser separadas. As demais tarifas conhecidas são mantidas.",
     "ambiguousVariantCharges": "A fonte publica cobranças por unidade e por variante, mas não esclarece se são somadas ou substituídas.",
+    "catalogChannelMinimum": "Os mínimos de entrada e saída são calculados separadamente entre todos os canais, incluindo os indisponíveis no seu plano. Apenas como referência.",
     "dedicatedPrices": "Preços dedicados com multiplicadores incluídos",
     "defaultRoute": "Rota padrão",
     "endpointSourceConflict": "Os registros oficiais de endpoints deste modelo apresentam regras de cobrança conflitantes; não é possível determinar o preço aplicável.",
@@ -556,8 +577,8 @@
     "sortDesc": "Consumo de cota: decrescente",
     "source": "Regras de cobrança"
   },
-  "realAmount": "Valor real da recarga",
-  "realAmountHint": "Converte os preços com a taxa de conversão configurada em cada conta.",
+  "realAmount": "Preços em CNY",
+  "realAmountHint": "Usa a taxa de câmbio do catálogo do provedor quando disponível. Caso contrário, usa a taxa da conta ou a taxa padrão se a conta não tiver uma taxa válida.",
   "refreshData": "Atualizar dados",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Este catálogo foi carregado por uma chave existente desta conta e, portanto, permite apenas descobrir e verificar modelos. Esta conta não pode criar novas chaves de API aqui; a opção Atualizar dados tentará novamente o acesso direto pela conta.",

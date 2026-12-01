@@ -132,7 +132,9 @@ export function useCheckInRedetection(
     } catch (error) {
       if (!controller.signal.aborted)
         toast.error(
-          t("messages.operationFailed", { error: getErrorMessage(error) }),
+          t("common:feedback.operationFailed", {
+            error: getErrorMessage(error),
+          }),
         )
     } finally {
       if (controllerRef.current === controller) {
@@ -165,7 +167,9 @@ export function useCheckInRedetection(
     } catch (error) {
       if (!controller.signal.aborted)
         setChoiceError(
-          t("messages.operationFailed", { error: getErrorMessage(error) }),
+          t("common:feedback.operationFailed", {
+            error: getErrorMessage(error),
+          }),
         )
     } finally {
       if (controllerRef.current === controller) {
@@ -211,7 +215,7 @@ export function useCheckInRedetection(
           )
             openerRef.current?.focus()
         }}
-        title={t("form.checkInMethod")}
+        title={t("accountDialog:form.checkIn.method.label")}
         size="sm"
         footer={
           <Button

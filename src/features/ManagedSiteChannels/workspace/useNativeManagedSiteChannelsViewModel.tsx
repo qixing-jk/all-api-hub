@@ -265,14 +265,14 @@ export function useNativeManagedSiteChannelsViewModel({
         },
         rowActions: {
           trigger: t("managedSiteChannels:table.columns.actions"),
-          edit: t("managedSiteChannels:table.rowActions.edit"),
+          edit: t("common:actions.edit"),
           view: t("managedSiteChannels:table.rowActions.view"),
           migrate: t("managedSiteChannels:table.rowActions.migrate"),
           sync: t("managedSiteChannels:table.rowActions.sync"),
           syncing: t("managedSiteChannels:table.rowActions.syncing"),
           openSync: t("managedSiteChannels:table.rowActions.openSync"),
           filters: t("managedSiteChannels:table.rowActions.filters"),
-          delete: t("managedSiteChannels:table.rowActions.delete"),
+          delete: t("common:actions.delete"),
         },
       }),
     [t],
@@ -305,9 +305,9 @@ export function useNativeManagedSiteChannelsViewModel({
               channelActions !== undefined &&
               Boolean(
                 resolveRef(row.rowKey) &&
-                  syncingResourceKeys.has(
-                    getManagedResourceRefKey(resolveRef(row.rowKey)!),
-                  ),
+                syncingResourceKeys.has(
+                  getManagedResourceRefKey(resolveRef(row.rowKey)!),
+                ),
               ),
           }
         }),

@@ -44,8 +44,6 @@
     "proxyUrl": "URL del proxy"
   },
   "dialog": {
-    "cancel": "Cancelar",
-    "confirm": "Eliminar",
     "deleteDescription": "Esta acción no se puede deshacer. Los canales seleccionados se eliminarán permanentemente.",
     "deleteRefreshAction": "Actualizar canales",
     "deleteRefreshRequired": "Actualiza la lista de canales para confirmar su estado actual antes de volver a eliminar.",
@@ -384,7 +382,6 @@
         "cancelLoad": "Cancelar carga",
         "clear": "Quitar la clave de API guardada",
         "restore": "Conservar la clave de API guardada",
-        "retry": "Reintentar",
         "view": "Ver clave de API guardada"
       },
       "createHint": "Ingresa la clave de API del proveedor para el nuevo canal.",
@@ -426,90 +423,6 @@
       "unsupportedOption": "Esta opción no es compatible."
     }
   },
-  "filter": {
-    "statusLabel": "Filtrar por estado"
-  },
-  "filters": {
-    "actionOptions": {
-      "exclude": "Excluir modelos coincidentes",
-      "include": "Incluir modelos coincidentes"
-    },
-    "actions": {
-      "cancel": "Cancelar",
-      "moveDown": "Mover filtro hacia abajo",
-      "moveUp": "Mover filtro hacia arriba",
-      "save": "Guardar filtros"
-    },
-    "addPatternRule": "Agregar regla de patrón",
-    "addProbeRule": "Agregar regla de prueba",
-    "empty": {
-      "description": "Agrega reglas de inclusión/exclusión con regex opcional para controlar los modelos sincronizados.",
-      "title": "Aún no hay filtros"
-    },
-    "hints": {
-      "probesAllPass": "Un modelo coincide con esta regla solo cuando todas las pruebas seleccionadas pasan. Las pruebas usan la URL base del canal y la clave de canal resuelta.",
-      "regex": "Las reglas regex admiten coincidencias avanzadas con sintaxis de JavaScript.",
-      "substring": "Las reglas simples coinciden con subcadenas sensibles a mayúsculas dentro de los nombres de modelos.",
-      "unsupportedChannelType": "Las reglas de prueba no están disponibles para este tipo de canal porque no se puede asignar a una API de verificación compatible."
-    },
-    "jsonEditor": {
-      "hint": "El JSON debe ser un arreglo de objetos de reglas de patrón o prueba. Las reglas de patrón usan kind: 'pattern', name y pattern. Las reglas de prueba usan kind: 'probe', name y probeIds. Los campos de credenciales como apiKey, key y baseUrl se ignoran.",
-      "label": "Editor JSON avanzado",
-      "placeholder": "Pega o edita aquí un arreglo de objetos de reglas de filtro para reutilizar rápidamente la misma configuración entre canales."
-    },
-    "labels": {
-      "action": "Acción",
-      "delete": "Eliminar filtro",
-      "description": "Descripción",
-      "enabled": "Habilitado",
-      "name": "Nombre del filtro",
-      "pattern": "Patrón de coincidencia",
-      "probes": "Pruebas de verificación",
-      "regex": "Modo regex",
-      "ruleType": "Tipo de regla"
-    },
-    "loading": "Cargando filtros de canal...",
-    "messages": {
-      "jsonArrayRequired": "El JSON debe ser un arreglo de reglas de filtro.",
-      "jsonInvalid": "JSON de filtro inválido: {{error}}",
-      "jsonItemNotObject": "El filtro en el índice {{index}} debe ser un objeto.",
-      "loadFailed": "No se pudieron cargar los filtros: {{error}}",
-      "saved": "Filtros guardados",
-      "saveFailed": "No se pudieron guardar los filtros: {{error}}",
-      "validationName": "Proporciona un nombre para cada filtro.",
-      "validationPattern": "El patrón del filtro no puede estar vacío.",
-      "validationProbeIds": "Selecciona al menos una prueba de verificación para cada regla de prueba.",
-      "validationRegex": "Patrón regex inválido: {{error}}"
-    },
-    "modelSyncExclusionHelp": "Al guardar, la sincronización automática y Ejecutar todo omitirán este canal. Ejecutar seleccionados y Sincronizar en la fila permiten sincronizarlo una vez. Cancelar descarta los cambios de este diálogo.",
-    "placeholders": {
-      "description": "Notas opcionales sobre esta regla",
-      "name": "p. ej., Permitir GPT-4",
-      "pattern": "Cadena exacta o patrón regex",
-      "probes": "Selecciona pruebas",
-      "probeSearch": "Buscar pruebas"
-    },
-    "probes": {
-      "empty": "No se encontraron pruebas",
-      "options": {
-        "structured-output": "Salida estructurada",
-        "text-generation": "Generación de texto",
-        "tool-calling": "Tool calling",
-        "web-search": "Búsqueda web"
-      }
-    },
-    "ruleTypeOptions": {
-      "pattern": "Patrón",
-      "probe": "Prueba"
-    },
-    "subtitle": "Personaliza las reglas de filtrado para {{channel}}",
-    "title": "Filtros de canal",
-    "viewMode": {
-      "json": "Edición JSON",
-      "label": "Modo de edición",
-      "visual": "Edición visual"
-    }
-  },
   "gatewayGuidance": {
     "empty": {
       "description": "Este AI gateway autohospedado aún no tiene canales. Después de importar claves de cuenta o API keys, el gateway podrá usarse desde clientes externos como una AI API.",
@@ -520,6 +433,9 @@
     "headerDescription": "Administra canales de tu puerta de enlace de IA para reunir distintas fuentes API en un punto de acceso.",
     "openChannelConsole": "Abrir la administración de canales del gateway",
     "unconfiguredValueDescription": "Después de configurarlo, podrás importar claves de cuenta y API keys dispersas como canales del gateway, y verlas y administrarlas directamente en All API Hub."
+  },
+  "listFilters": {
+    "statusLabel": "Filtrar por estado"
   },
   "magpieKeys": {
     "anyProtocol": "Cualquier protocolo",
@@ -549,8 +465,6 @@
   },
   "migration": {
     "actions": {
-      "cancel": "Cancelar",
-      "close": "Cerrar",
       "refreshChannels": "Actualizar lista de canales",
       "refreshPreview": "Actualizar vista previa",
       "running": "Migrando...",
@@ -648,6 +562,86 @@
     },
     "title": "Migrar canales"
   },
+  "modelRules": {
+    "actionOptions": {
+      "exclude": "Excluir modelos coincidentes",
+      "include": "Incluir modelos coincidentes"
+    },
+    "actions": {
+      "moveDown": "Mover filtro hacia abajo",
+      "moveUp": "Mover filtro hacia arriba",
+      "save": "Guardar filtros"
+    },
+    "addPatternRule": "Agregar regla de patrón",
+    "addProbeRule": "Agregar regla de prueba",
+    "empty": {
+      "description": "Agrega reglas de inclusión/exclusión con regex opcional para controlar los modelos sincronizados.",
+      "title": "Aún no hay filtros"
+    },
+    "hints": {
+      "probesAllPass": "Un modelo coincide con esta regla solo cuando todas las pruebas seleccionadas pasan. Las pruebas usan la URL base del canal y la clave de canal resuelta.",
+      "regex": "Las reglas regex admiten coincidencias avanzadas con sintaxis de JavaScript.",
+      "substring": "Las reglas simples coinciden con subcadenas sensibles a mayúsculas dentro de los nombres de modelos.",
+      "unsupportedChannelType": "Las reglas de prueba no están disponibles para este tipo de canal porque no se puede asignar a una API de verificación compatible."
+    },
+    "jsonEditor": {
+      "hint": "El JSON debe ser un arreglo de objetos de reglas de patrón o prueba. Las reglas de patrón usan kind: 'pattern', name y pattern. Las reglas de prueba usan kind: 'probe', name y probeIds. Los campos de credenciales como apiKey, key y baseUrl se ignoran.",
+      "label": "Editor JSON avanzado",
+      "placeholder": "Pega o edita aquí un arreglo de objetos de reglas de filtro para reutilizar rápidamente la misma configuración entre canales."
+    },
+    "labels": {
+      "action": "Acción",
+      "delete": "Eliminar filtro",
+      "description": "Descripción",
+      "enabled": "Habilitado",
+      "name": "Nombre del filtro",
+      "pattern": "Patrón de coincidencia",
+      "probes": "Pruebas de verificación",
+      "regex": "Modo regex",
+      "ruleType": "Tipo de regla"
+    },
+    "loading": "Cargando filtros de canal...",
+    "messages": {
+      "jsonArrayRequired": "El JSON debe ser un arreglo de reglas de filtro.",
+      "jsonInvalid": "JSON de filtro inválido: {{error}}",
+      "jsonItemNotObject": "El filtro en el índice {{index}} debe ser un objeto.",
+      "loadFailed": "No se pudieron cargar los filtros: {{error}}",
+      "saved": "Filtros guardados",
+      "saveFailed": "No se pudieron guardar los filtros: {{error}}",
+      "validationName": "Proporciona un nombre para cada filtro.",
+      "validationPattern": "El patrón del filtro no puede estar vacío.",
+      "validationProbeIds": "Selecciona al menos una prueba de verificación para cada regla de prueba.",
+      "validationRegex": "Patrón regex inválido: {{error}}"
+    },
+    "modelSyncExclusionHelp": "Al guardar, la sincronización automática y Ejecutar todo omitirán este canal. Ejecutar seleccionados y Sincronizar en la fila permiten sincronizarlo una vez. Cancelar descarta los cambios de este diálogo.",
+    "placeholders": {
+      "description": "Notas opcionales sobre esta regla",
+      "name": "p. ej., Permitir GPT-4",
+      "pattern": "Cadena exacta o patrón regex",
+      "probes": "Selecciona pruebas",
+      "probeSearch": "Buscar pruebas"
+    },
+    "probes": {
+      "empty": "No se encontraron pruebas",
+      "options": {
+        "structured-output": "Salida estructurada",
+        "text-generation": "Generación de texto",
+        "tool-calling": "Tool calling",
+        "web-search": "Búsqueda web"
+      }
+    },
+    "ruleTypeOptions": {
+      "pattern": "Patrón",
+      "probe": "Prueba"
+    },
+    "subtitle": "Personaliza las reglas de filtrado para {{channel}}",
+    "title": "Filtros de canal",
+    "viewMode": {
+      "json": "Edición JSON",
+      "label": "Modo de edición",
+      "visual": "Edición visual"
+    }
+  },
   "statusLabels": {
     "autoDisabled": "Deshabilitado automáticamente",
     "enabled": "Habilitado",
@@ -674,8 +668,6 @@
     "paginationPrev": "Página anterior",
     "paginationSummary": "{{start}} - {{end}} de {{total}} canales",
     "rowActions": {
-      "delete": "Eliminar",
-      "edit": "Editar",
       "filters": "Editar reglas de filtrado del canal",
       "migrate": "Migrar a otro sitio",
       "openSync": "Abrir interfaz de sincronización de modelos",
@@ -710,7 +702,6 @@
     "exitMigrationMode": "Salir del modo de migración",
     "migrateFiltered": "Migrar todos los canales filtrados",
     "migrateSelected": "Migrar seleccionados",
-    "refresh": "Actualizar",
     "searchPlaceholder": "Buscar por nombre, URL o grupo",
     "status": "Estado",
     "syncSelected": "Sincronizar modelos de los canales seleccionados",

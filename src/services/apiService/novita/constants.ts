@@ -1,3 +1,8 @@
+import {
+  createConsoleApiKeyCredentialCodec,
+  type ConsoleApiKeyCredentialMode,
+} from "../consoleApiKeyCredentials.ts"
+
 /**
  * Novita AI protocol constants.
  *
@@ -14,61 +19,15 @@ export const NOVITA_CONSOLE_IDENTITY_URL =
 /** Local credential discriminator: console tokens themselves are opaque. */
 export const NOVITA_CONSOLE_CREDENTIAL_PREFIX = "novita-console:"
 
-const PAIRED_CREDENTIAL_PREFIX = "novita-credentials:"
-export type NovitaCredentials = { apiKey: string; consoleToken: string }
+const credentialCodec = createConsoleApiKeyCredentialCodec({
+  consolePrefix: NOVITA_CONSOLE_CREDENTIAL_PREFIX,
+  pairedPrefix: "novita-credentials:",
+})
 
-/** Decodes the provider-owned credential envelope; legacy single credentials stay valid. */
-export function parseNovitaCredentials(
-  value: string | undefined,
-): NovitaCredentials {
-  const credential = value?.trim() ?? ""
-  if (credential.startsWith(PAIRED_CREDENTIAL_PREFIX)) {
-    try {
-      const parsed: unknown = JSON.parse(
-        credential.slice(PAIRED_CREDENTIAL_PREFIX.length),
-      )
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        "apiKey" in parsed &&
-        "consoleToken" in parsed &&
-        typeof parsed.apiKey === "string" &&
-        typeof parsed.consoleToken === "string"
-      ) {
-        return {
-          apiKey: parsed.apiKey.trim(),
-          consoleToken: parsed.consoleToken.trim(),
-        }
-      }
-    } catch {
-      /* Invalid envelopes are not sent as bearer tokens. */
-    }
-    return { apiKey: "", consoleToken: "" }
-  }
-  return credential.startsWith(NOVITA_CONSOLE_CREDENTIAL_PREFIX)
-    ? {
-        apiKey: "",
-        consoleToken: credential
-          .slice(NOVITA_CONSOLE_CREDENTIAL_PREFIX.length)
-          .trim(),
-      }
-    : { apiKey: credential, consoleToken: "" }
-}
+export const parseNovitaCredentials = credentialCodec.parse
+export const encodeNovitaCredentials = credentialCodec.encode
 
-/** Uses the existing atomic account credential store, backup and sync paths. */
-export function encodeNovitaCredentials({
-  apiKey,
-  consoleToken,
-}: NovitaCredentials): string {
-  apiKey = apiKey.trim()
-  consoleToken = consoleToken.trim()
-  if (!apiKey)
-    return consoleToken ? encodeNovitaConsoleCredential(consoleToken) : ""
-  if (!consoleToken) return apiKey
-  return PAIRED_CREDENTIAL_PREFIX + JSON.stringify({ apiKey, consoleToken })
-}
-
-export type NovitaCredentialMode = "console" | "api-key"
+export type NovitaCredentialMode = ConsoleApiKeyCredentialMode
 
 export const encodeNovitaConsoleCredential = (token: string) =>
   `${NOVITA_CONSOLE_CREDENTIAL_PREFIX}${token}`

@@ -46,7 +46,7 @@ it("does not build account section labels while the group filter menu is closed"
   const { rerender } = render(view(false))
   expect(
     translate.mock.calls.filter(
-      ([key]) => key === "accountGroupFilterSelectedSummary",
+      ([key]) => key === "modelList:accountGroupFilter.selectedSummary",
     ),
   ).toHaveLength(0)
   rerender(view(true))
@@ -80,6 +80,8 @@ it("only updates the account summary that received new catalog data", async () =
     setSortMode: vi.fn(),
     selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
     setSelectedBillingMode: vi.fn(),
+    showFreeModelsOnly: false,
+    setShowFreeModelsOnly: vi.fn(),
     selectedGroups: [],
     showRealPrice: false,
     setShowRealPrice: vi.fn(),

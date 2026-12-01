@@ -19,9 +19,13 @@ import { decodeOpenAICompatibleResponseError } from "./responseError"
  */
 const logger = createLogger("AiApi.OpenAICompatible")
 
-interface OpenAICompatibleModelDiscovery {
-  models: UpstreamModelList
+interface OpenAICompatibleModelDiscovery<T> {
+  models: T
   resolvedBaseUrl: string
+}
+
+type OpenAICompatibleModelDiscoveryParams = Omit<OpenAIAuthParams, "apiKey"> & {
+  apiKey?: string
 }
 
 const isModelList = (value: unknown): value is UpstreamModelList =>
@@ -48,9 +52,10 @@ const resolveCandidateModelBaseUrls = (mount: string): string[] => {
  * `/models`; the protocol root stays as a compatibility fallback for providers
  * that publish the list without a version segment or under a legacy path.
  */
-export const discoverOpenAICompatibleModels = async (
-  params: OpenAIAuthParams,
-): Promise<OpenAICompatibleModelDiscovery> => {
+const discoverOpenAICompatibleModelPayload = async <T>(
+  params: OpenAICompatibleModelDiscoveryParams,
+  parseModels: (value: unknown) => T,
+): Promise<OpenAICompatibleModelDiscovery<T>> => {
   const baseUrl = toVersionedProtocolMount("openai-compatible", params.baseUrl)
   if (!baseUrl) throw new Error("Invalid OpenAI-compatible API base URL")
   const candidateBaseUrls = resolveCandidateModelBaseUrls(baseUrl)
@@ -68,7 +73,7 @@ export const discoverOpenAICompatibleModels = async (
   let lastError: unknown
   for (const [index, candidateBaseUrl] of candidateBaseUrls.entries()) {
     try {
-      const models = await fetchApiData<unknown>(
+      const payload = await fetchApiData<unknown>(
         bindApiTransportRequest(
           { ...request, baseUrl: candidateBaseUrl },
           API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -81,9 +86,7 @@ export const discoverOpenAICompatibleModels = async (
             : {}),
         },
       )
-      if (!isModelList(models)) {
-        throw new TypeError("Upstream returned an invalid model list")
-      }
+      const models = parseModels(payload)
 
       return {
         models,
@@ -116,6 +119,22 @@ export const discoverOpenAICompatibleModels = async (
   )
   throw lastError
 }
+
+export const discoverOpenAICompatibleModels = async (
+  params: OpenAIAuthParams,
+): Promise<OpenAICompatibleModelDiscovery<UpstreamModelList>> =>
+  discoverOpenAICompatibleModelPayload(params, (value) => {
+    if (!isModelList(value)) {
+      throw new TypeError("Upstream returned an invalid model list")
+    }
+    return value
+  })
+
+/** Fetches the provider payload before applying an OpenAI model-list schema. */
+export const fetchOpenAICompatibleModelPayload = async (
+  params: OpenAICompatibleModelDiscoveryParams,
+): Promise<unknown> =>
+  (await discoverOpenAICompatibleModelPayload(params, (value) => value)).models
 
 export const fetchOpenAICompatibleModels = async (params: OpenAIAuthParams) =>
   (await discoverOpenAICompatibleModels(params)).models

@@ -500,7 +500,7 @@ describe("AccountDialog SiteInfoInput", () => {
     expect(notice).toHaveRole("note")
     expect(notice).toHaveAttribute("data-tone", "neutral")
     expect(notice).toHaveAccessibleDescription(
-      "accountDialog:form.cookiePermissionRecommendationDesc",
+      "accountDialog:form.cookie.permissions.recommendationDesc",
     )
 
     const grantButton = screen.getByTestId(
@@ -508,20 +508,20 @@ describe("AccountDialog SiteInfoInput", () => {
     )
     expect(notice).toContainElement(grantButton)
     expect(grantButton).toHaveAccessibleName(
-      "accountDialog:form.cookiePermissionEnableCookieAuth",
+      "accountDialog:form.cookie.permissions.enableCookieAuth",
     )
     expect(grantButton).toHaveTextContent(
-      "accountDialog:form.cookiePermissionEnableShort",
+      "accountDialog:form.cookie.permissions.enableShort",
     )
     expect(grantButton).toHaveTextContent(
-      "accountDialog:form.cookiePermissionEnableCookieAuth",
+      "accountDialog:form.cookie.permissions.enableCookieAuth",
     )
     await user.click(grantButton)
 
     expect(props.onRequestCookieAuthPermissions).toHaveBeenCalledTimes(1)
   })
 
-  it("hides the cookie permission action for Sub2API even when stale cookie auth is selected", async () => {
+  it("hides the cookie permission action and session hint for Sub2API with stale cookie auth", async () => {
     const props = createAddModeProps()
     props.testSiteType = SITE_TYPES.SUB2API
     props.authType = AuthTypeEnum.Cookie
@@ -529,12 +529,13 @@ describe("AccountDialog SiteInfoInput", () => {
 
     render(<SiteInfoInput {...withSitePolicy(props)} />)
 
+    await screen.findByLabelText("accountDialog:siteInfo.siteUrl")
     expect(
-      await screen.findByText("accountDialog:siteInfo.sub2apiHint"),
-    ).toBeInTheDocument()
+      screen.queryByText("accountDialog:siteInfo.sub2apiHint"),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByText(
-        "accountDialog:form.cookiePermissionRecommendationDesc",
+        "accountDialog:form.cookie.permissions.recommendationDesc",
       ),
     ).not.toBeInTheDocument()
   })
@@ -721,11 +722,11 @@ describe("AccountDialog SiteInfoInput", () => {
     render(<SiteInfoInput {...withSitePolicy(props)} />)
 
     expect(
-      await screen.findByText("accountDialog:siteInfo.sub2apiHint"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByLabelText("accountDialog:siteInfo.siteUrl"),
+      await screen.findByLabelText("accountDialog:siteInfo.siteUrl"),
     ).toBeDisabled()
+    expect(
+      screen.queryByText("accountDialog:siteInfo.sub2apiHint"),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "common:actions.clear" }),
     ).toBeNull()
@@ -769,11 +770,9 @@ describe("AccountDialog SiteInfoInput", () => {
             ),
           }),
         ).toBeInTheDocument()
-        if (siteType === SITE_TYPES.SUB2API) {
-          expect(
-            screen.getByText("accountDialog:siteInfo.sub2apiHint"),
-          ).toBeInTheDocument()
-        }
+        expect(
+          screen.queryByText("accountDialog:siteInfo.sub2apiHint"),
+        ).not.toBeInTheDocument()
       } finally {
         testI18n.removeResourceBundle("en", "accountDialog")
       }

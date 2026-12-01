@@ -26,7 +26,7 @@ const controls: OptionsSearchItemDefinition[] = [
     "control:veloera-base-url",
     "managedSite",
     "veloera-base-url",
-    "settings:veloera.fields.baseUrlLabel",
+    "settings:managedSiteConnection.fields.baseUrl",
     659,
     {
       descriptionKey: "settings:veloera.urlDesc",

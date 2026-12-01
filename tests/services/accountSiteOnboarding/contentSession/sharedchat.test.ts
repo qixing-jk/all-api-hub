@@ -6,6 +6,7 @@ import { sharedChatContentSessionExtractor } from "~/services/accountSiteOnboard
 describe("sharedChatContentSessionExtractor", () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
+    vi.stubGlobal("location", new URL("https://new.sharedchat.cc/list/"))
   })
 
   it("extracts the logged-in SharedChat user through frontend getme", async () => {
@@ -37,10 +38,13 @@ describe("sharedChatContentSessionExtractor", () => {
       accessToken: "shared-user-token",
       siteTypeHint: SITE_TYPES.SHAREDCHAT,
     })
-    expect(fetchMock).toHaveBeenCalledWith("/frontend-api/getme", {
-      cache: "no-store",
-      credentials: "include",
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://new.sharedchat.cc/frontend-api/getme",
+      {
+        cache: "no-store",
+        credentials: "include",
+      },
+    )
   })
 
   it("only extracts explicit SharedChat sessions", () => {
@@ -77,6 +81,17 @@ describe("sharedChatContentSessionExtractor", () => {
         json: vi.fn().mockRejectedValue(new SyntaxError("invalid json")),
       }),
     )
+
+    await expect(
+      sharedChatContentSessionExtractor.extract({
+        url: "https://new.sharedchat.cc",
+        siteTypeHint: SITE_TYPES.SHAREDCHAT,
+      }),
+    ).resolves.toBeNull()
+  })
+
+  it("returns null when getme has no JSON object for the session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(null)))
 
     await expect(
       sharedChatContentSessionExtractor.extract({

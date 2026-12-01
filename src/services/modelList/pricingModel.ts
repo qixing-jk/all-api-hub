@@ -130,6 +130,8 @@ export type ModelUnavailablePriceReason =
   (typeof MODEL_UNAVAILABLE_PRICE_REASONS)[keyof typeof MODEL_UNAVAILABLE_PRICE_REASONS]
 
 export interface ModelPriceMetadata {
+  /** Provider-published catalog display conversion; independent of saved recharge rates. */
+  usd_to_cny_rate?: number
   source: ModelPriceSourceKind
   precision: ModelPricePrecisionKind
   /** False when quota_type is only a legacy placeholder, not billing evidence. */

@@ -1665,7 +1665,7 @@ describe("ShieldSettings", () => {
       ).not.toBeInTheDocument()
       fireEvent.click(
         screen.getByRole("button", {
-          name: "settings:refresh.shieldDevTriggerCancel",
+          name: "common:actions.cancel",
         }),
       )
 

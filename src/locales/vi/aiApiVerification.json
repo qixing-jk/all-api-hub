@@ -2,9 +2,7 @@
   "verifyDialog": {
     "about": "Thông tin kiểm tra",
     "actions": {
-      "close": "Đóng",
       "manageModelKey": "Mở thiết lập khóa cho mô hình",
-      "retry": "Thử lại",
       "runAll": "Chạy kiểm tra thông thường",
       "runAllHint": "Chỉ chạy các kiểm tra thông thường. Khởi chạy riêng các kiểm tra theo yêu cầu.",
       "running": "Đang chạy...",

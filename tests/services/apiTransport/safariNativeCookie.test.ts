@@ -120,6 +120,43 @@ describe("Safari native Cookie transport boundaries", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it("stops before dispatch when the deadline expires during the final URL grant check", async () => {
+    vi.useFakeTimers()
+    const dispatchDeadlineAt = Date.now() + 100
+    api.removeCookie
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(dispatchDeadlineAt)
+        return null
+      })
+    const beforeDispatch = vi.fn().mockResolvedValue(undefined)
+    const onDispatch = vi.fn()
+    await expect(
+      fetchApiResponse(
+        {
+          directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+          baseUrl: session.origin,
+          auth: { authType: AuthTypeEnum.Cookie, cookie: session.cookieHeader },
+          observer: { onDispatch, onResponse: vi.fn() },
+        },
+        {
+          endpoint: new URL(url).pathname,
+          options: { method: "POST", dispatchDeadlineAt },
+          beforeDispatch,
+        },
+      ),
+    ).rejects.toMatchObject({ name: "TimeoutError" })
+
+    expect(beforeDispatch).toHaveBeenCalledOnce()
+    expect(onDispatch).not.toHaveBeenCalled()
+    expect(api.send.mock.calls.map((call) => call[1].command)).toEqual([
+      "capabilities",
+    ])
+    expect(api.remove).toHaveBeenCalledWith(api.add.mock.calls[0]![0])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it("bounds a lost URL permission reply without sending credentials", async () => {
     vi.useFakeTimers()
     api.removeCookie.mockReturnValue(new Promise(() => {}))

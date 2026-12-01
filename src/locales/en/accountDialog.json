@@ -33,6 +33,13 @@
       "openProfile": "Open LaoZhang profile",
       "openProfileFailed": "Could not open the page. Open LaoZhang Profile → System token manually, complete security verification, then copy the token and return here to enter it."
     },
+    "midcode": {
+      "generateStep": "Open the site’s API keys page, select “New key”, enter a name and select at least one model group. Selection order sets priority within each provider. Copy the full key immediately, or use an existing key.",
+      "openPage": "Open API keys page",
+      "openPageFailed": "Could not open the API keys page. Please open it in the site console.",
+      "pasteStep": "Paste the full key. Saving also requires your User ID. Sign in to the site console and run Auto Detect to fill the ID, or enter it yourself if you already know it. Signing in again refreshes the console session without affecting the saved key.",
+      "title": "Credential method"
+    },
     "nanogpt": {
       "description": "Your NanoGPT account has been identified. The detected fields are retained; add an inference API key or a management token to finish.",
       "openPage": "Open NanoGPT API keys",
@@ -57,6 +64,13 @@
       "generateStep": "Use an existing System token, or open Profile → System token on the site, complete verification, and return here to paste it.",
       "openProfile": "Open account profile",
       "openProfileFailed": "Could not open the page. Open Profile → System token on the site, complete verification, then return here to paste it."
+    },
+    "teamorouter": {
+      "generateStep": "Sign in to TeamoRouter, open Dashboard → API Keys, select Create key, and name it.",
+      "openPage": "Open API Keys",
+      "openPageFailed": "Could not open the API Keys page. Please open the TeamoRouter dashboard manually.",
+      "pasteStep": "Copy the key shown once in the creation dialog (it starts with sk-teamo-) and paste it here.",
+      "title": "Credential method"
     },
     "title": "Enter an Access Token manually",
     "vercel": {
@@ -185,147 +199,269 @@
     "verificationGuide": "To check the Cookie in this field, click Verify."
   },
   "form": {
-    "accessToken": "Access Token",
-    "aimlApiKey": "Regular API key (optional)",
-    "aimlApiKeyHelp": "AI/ML API shows balance, billing and usage only to a regular API key, while key management requires the management key above. Add a regular key to read the account balance; without one the account still manages keys but reports balance as unavailable.",
-    "aimlApiKeyPlaceholder": "Paste a regular API key",
-    "aimlApiManagementKey": "AI/ML API Management Key",
-    "aimlApiManagementKeyGuidance": "Open AI/ML API \"API keys\" and switch to the \"Management keys\" tab, then create a management key and copy it immediately - it is shown once. Inference keys cannot manage keys and cannot be used here.",
-    "aimlApiManagementKeyGuidanceTitle": "Use an AI/ML API management key",
-    "autoCheckInEnabled": "Enable daily automatic check-in",
-    "autoCheckInEnabledDesc": "Whether this account participates in daily check-in when global auto check-in is enabled",
-    "autoCheckInPausedBySiteDesc": "This setting is preserved, and automatic check-in will resume when the site enables check-in.",
-    "autoCheckInPendingDesc": "Automatic check-in is enabled for this account, but it will not run until an available method is detected.",
-    "autoCreateAccessToken": "Create a manage key for me",
-    "autoCreateAccessTokenFailed": "Couldn't create a key automatically. Create one on the API Keys page and paste it here.",
-    "autoCreateAccessTokenUnconfirmed": "The key may have been created but couldn't be read back. Check the API Keys page before creating another.",
-    "automaticCheckInSelection": "Automatic selection",
-    "automaticCheckInSelectionWithDetail": "Automatic selection: {{detail}}",
-    "checkInMethod": "Check-in method",
-    "checkInMethodNeedsChoice": "Multiple methods detected; choose one",
-    "checkInMethodNeedsConfirmation": "{{method}} (unconfirmed)",
-    "checkInMethodNotSelected": "No method selected",
-    "checkInMethodPendingConfirmation": "Waiting to confirm an available method",
-    "checkInMethodUnavailable": "No available method",
-    "checkInRoutePath": "Check-in API path (optional)",
-    "checkInRoutePathDesc": "Set this when the site changed its built-in check-in endpoint. Leave it empty to use the default path; Detect method tries to read it automatically first.",
-    "checkInRoutePathForMethod": "{{method}} API path (optional)",
-    "checkInRoutePathInvalid": "Enter a same-site path starting with /, without a host, query, or fragment.",
-    "checkInSelectionAutomatic": "When auto check-in is on, unsupported methods trigger re-detection.",
-    "checkInSelectionAutomaticNeedsChoice": "Multiple methods are available. Choose one manually.",
-    "checkInSelectionAutomaticPending": "No available method confirmed. When enabled, automatic check-in re-detects as needed and waits for a confirmed method before checking in.",
-    "checkInSelectionAutomaticUnavailable": "No available method found. When enabled, automatic check-in re-detects as needed; you can also re-detect manually.",
-    "checkInSelectionManual": "This method is fixed and will not switch automatically.",
-    "checkInSelectionScope": "Scope: {{description}}",
-    "checkInSelectionStale": "Select “{{action}}” to check whether this method is still available.",
-    "checkInSelectionUnconfirmed": "Site support for the selected method is unconfirmed. Select “{{action}}” to verify.",
-    "checkInStatus": "No confirmed built-in check-in method",
-    "checkInStatusDesc": "Refreshing the account only checks today's check-in status. It does not perform check-in.",
-    "checkInStatusDisabled": "This site has not enabled check-in, so automatic check-in is paused.",
-    "checkInStatusPending": "A candidate check-in method is available. Re-detect to confirm whether this deployment supports it.",
-    "checkInStatusUnavailable": "Today's check-in status is temporarily unavailable. The selected method and automatic check-in setting are preserved; retry or sign in again if needed.",
-    "checkInStatusUnknown": "The check-in method could not be confirmed yet. Re-detect it, or enter the Check-in API path below if the site changed that endpoint.",
-    "checkInStatusUnsupported": "You can still use an external check-in URL below.",
-    "continueWhenVerificationRequired": "After verification blocks check-in",
-    "continueWhenVerificationRequiredDesc": "Opening the page only tries clicking check-in. You will usually still need to complete a CAPTCHA yourself; success is not guaranteed. Enable reminders under “Website verification assistance → When verification needs you”, then use a reminder to open the verification window. Ending the attempt does not open the page.",
-    "continueWhenVerificationRequiredInheritOff": "Use global (end attempt)",
-    "continueWhenVerificationRequiredInheritOn": "Use global (try on page)",
-    "continueWhenVerificationRequiredOff": "End this check-in attempt",
-    "continueWhenVerificationRequiredOn": "Try check-in on the page",
-    "continueWhenVerificationRequiredOpenSettings": "Change global default",
-    "cookieAuthSessionCookie": "Session Cookie",
-    "cookieAuthSessionCookieDesc": "Import this account's session cookie from a logged-in browser tab (import separately for multi-account)",
-    "cookieAuthSessionCookieHelp": "About the session Cookie",
-    "cookieAuthSessionCookieHelpDesc": "A session Cookie is created when you sign in to the website. Paste it here or import it from your browser. Accounts on the same site need separate Cookies.",
-    "cookieAuthSessionCookiePlaceholder": "Paste Cookie header value",
-    "cookiePermissionEnableCookieAuth": "Grant permissions for Cookie multi-account auth",
-    "cookiePermissionEnableShort": "Grant access",
-    "cookiePermissionHelpAction": "Open permissions settings",
-    "cookiePermissionNeeded": "Permission needed to read Cookies",
-    "cookiePermissionRecommendationDesc": "Used to read cookies from the current login page and attach the right Cookie per account to refresh, check-in, and related requests for stable same-site multi-account use.",
-    "customCheckInDesc": "External check-in/welfare site URL where you can get account balance or redeem codes",
-    "customCheckInUrl": "External check-in site URL (optional)",
-    "customRedeemUrl": "Custom recharge/redeem page URL (optional)",
-    "customRedeemUrlDesc": "URL for recharge/exchange page",
-    "detectCheckInMethod": "Detect method",
-    "exchangeRate": "Recharge Amount Ratio (CNY/USD)",
-    "exchangeRateDesc": "Indicates how much RMB is needed to recharge 1 USD. The system will try to get it automatically, please fill in manually if not obtained",
-    "exchangeRatePlaceholder": "Please enter exchange rate",
-    "excludeFromTodayIncome": "Exclude from Today's Income",
-    "excludeFromTodayIncomeDesc": "Skips this account in Today's Income totals without disabling refresh, check-in, or account display",
-    "excludeFromTotalBalance": "Exclude from Total Balance",
-    "excludeFromTotalBalanceDesc": "Skips this account in the Total Balance aggregate without disabling refresh or check-in",
-    "hideAccessToken": "Hide Access Token",
-    "hideRefreshToken": "Hide Refresh Token",
-    "importCookieAuthSessionCookie": "Import from current login",
-    "importCookieAuthSessionCookieHint": "Read the Cookie for the account currently signed in to this site in your browser.",
-    "manualBalanceUsd": "Manual Balance (USD)",
-    "manualBalanceUsdDesc": "Use this when the site cannot fetch balance/quota automatically",
-    "manualBalanceUsdError": "Please enter a valid amount (>= 0)",
-    "manualBalanceUsdPlaceholder": "Leave blank to auto-fetch",
-    "manualVerificationRequiredDesc": "This site requires a CAPTCHA before check-in. Complete verification on the check-in page yourself, then make sure today’s check-in is complete.",
-    "manualVerificationRequiredSwitchOffDesc": "Automatic check-in is off by default for this account. Enable it to choose whether to open the check-in page automatically when verification needs your help.",
-    "manualVerificationRequiredTitle": "Check-in needs your verification",
-    "nanoGptApiKey": "NanoGPT API Key",
-    "nanoGptApiKeyGuidance": "Use an existing inference API key or create one on the API page. For subscription monitoring or key management, create a scoped management token in Settings → Security.",
-    "nanoGptApiKeyGuidanceTitle": "Complete NanoGPT credentials",
-    "notes": "Notes",
-    "notesPlaceholder": "Optional, enter notes",
-    "novitaApiKey": "Novita account credential",
-    "novitaApiKeyGuidance": "Acquire a console credential from your signed-in Novita account to refresh balance, create, rename and delete keys, and edit model/IP policies. When it expires, sign in to the same account and detect again. Use a separate sk_ API key for balance, key inventory and model/IP policy editing without keeping the website signed in. It cannot create, rename or delete keys. Its lifetime is set at creation.",
-    "novitaApiKeyGuidanceTitle": "Credential method",
-    "openRedeemWithCheckIn": "Also open redeem page when using external check-in",
-    "openrouterManagementKey": "OpenRouter Management Key",
-    "openrouterManagementKeyGuidance": "Create a new Management Key on OpenRouter's Management Keys page and copy it immediately, then paste it here. Existing Management Keys cannot be revealed again.",
-    "openrouterManagementKeyGuidanceTitle": "Use an OpenRouter management key",
-    "redetectCheckInMethods": "Detect check-in method",
-    "redetectingCheckInMethods": "Detecting check-in method...",
-    "requestyManageKey": "Requesty manage key",
-    "requestyManageKeyGuidance": "Create a new manage key with Admin Permissions enabled on Requesty's API Keys page, copy it immediately, then paste it here. Existing keys cannot be revealed again.",
-    "requestyManageKeyGuidanceTitle": "Use a Requesty manage key",
-    "requestyManageKeyValidationFailed": "The manage key has been kept in the form, but could not be verified. Check its Admin Permissions and retry. Retrying uses this key without creating another.",
-    "requestyReusedManageKey": "This site already has an account with a saved manage key, so it was reused and no new key was created. To add a different Requesty organization, sign in to that console, create a key with Admin Permissions, and paste it below.",
-    "requestySignInRequired": "Sign in to Requesty in this browser, then retry creating the manage key. You can also create a key with Admin Permissions on the API Keys page and paste it here.",
-    "restoreAutomaticCheckInSelection": "Restore automatic selection",
-    "showAccessToken": "Show Access Token",
-    "showRefreshToken": "Show Refresh Token",
-    "siteName": "Site Name",
-    "siteType": "Site Type",
-    "sub2apiImportRefreshToken": "Import from current logged-in account",
-    "sub2apiRefreshToken": "Refresh Token",
-    "sub2apiRefreshTokenMode": "Plugin Hosted Session (multi-account)",
-    "sub2apiRefreshTokenModeDesc": "Optional. Store the refresh_token of the current dashboard session in the extension so each Sub2API account can refresh and renew authentication independently in the background (supports multiple accounts on one site).",
-    "sub2apiRefreshTokenPlaceholder": "Paste refresh_token value",
-    "sub2apiRefreshTokenWarningDesc": "Refresh tokens are long-lived credentials used for Plugin Hosted Sessions. They are saved with the account (e.g. backups/exports). To avoid rotation conflicts, import from an incognito/private window and close it; avoid using the same dashboard session in parallel.",
-    "sub2apiRefreshTokenWarningTitle": "Note",
-    "sub2apiTokenExpiresAt": "Access token expires at",
-    "tags": "Tags",
-    "tagsCreate": "Create \"{{name}}\"",
-    "tagsDelete": "Delete",
-    "tagsDeleteCancel": "Cancel",
-    "tagsDeleteConfirm": "Delete",
-    "tagsDeleteDescription": "Delete \"{{name}}\" globally. This will remove it from all accounts.",
-    "tagsDeleteTitle": "Delete tag",
-    "tagsDescription": "Use tags to categorize accounts for quick filtering",
-    "tagsNoResults": "No tags found",
-    "tagsPlaceholder": "Add or select tags",
-    "tagsRemove": "Remove {{name}}",
-    "tagsRename": "Rename",
-    "tagsRenameCancel": "Cancel",
-    "tagsRenameSave": "Save",
-    "tagsSearchPlaceholder": "Search tags...",
-    "tagsSelectedCount_one": "{{count}} tag selected",
-    "tagsSelectedCount_other": "{{count}} tags selected",
-    "userId": "User ID",
-    "username": "Username",
-    "validRateError": "Please enter a valid exchange rate, greater than 0",
-    "vercelAccessToken": "Vercel Access Token",
-    "vercelAccessTokenGuidance": "Open your Vercel account Tokens page, create a token for the team that owns AI Gateway, and paste it here. Vercel may ask for a code sent to your email first, and the token is shown only once.",
-    "vercelAccessTokenGuidanceTitle": "Use a Vercel access token",
-    "vercelTeam": "Vercel team",
-    "vercelTeamHelp": "Choose the team that owns the AI Gateway balance and keys. Each team is saved as a separate account.",
-    "vercelTeamLoadFailed": "Could not load teams. Check the access token and retry.",
-    "vercelTeamPlaceholder": "Select a team"
+    "checkIn": {
+      "automatic": {
+        "enabled": "Enable daily automatic check-in",
+        "enabledDesc": "Whether this account participates in daily check-in when global auto check-in is enabled",
+        "pausedBySiteDesc": "This setting is preserved, and automatic check-in will resume when the site enables check-in.",
+        "pendingDesc": "Automatic check-in is enabled for this account, but it will not run until an available method is detected."
+      },
+      "discovery": {
+        "cancel": "Cancel search",
+        "cancelled": "Search cancelled. Your path has been kept.",
+        "candidates": "Check-in page candidates",
+        "empty": "No check-in page found. You can open the site and enter its path manually.",
+        "failed": "Could not inspect the page. Open the site to check its login or verification, then retry. Your path has been kept.",
+        "label": "Find check-in page",
+        "partial": "The search was incomplete. Review the candidates manually.",
+        "review": "Review a candidate, then use its path. Save the account to keep the change.",
+        "running": "Reading page links and scripts; no check-in will be submitted."
+      },
+      "external": {
+        "description": "External check-in/welfare site URL where you can get account balance or redeem codes",
+        "openRedeem": "Also open redeem page when using external check-in",
+        "redeemUrl": "Custom recharge/redeem page URL (optional)",
+        "redeemUrlDescription": "URL for recharge/exchange page",
+        "url": "External check-in site URL (optional)"
+      },
+      "manualVerification": {
+        "desc": "This site requires a CAPTCHA before check-in. Complete verification on the check-in page yourself, then make sure today’s check-in is complete.",
+        "switchOffDesc": "Automatic check-in is off by default for this account. Enable it to choose whether to open the check-in page automatically when verification needs your help.",
+        "title": "Check-in needs your verification"
+      },
+      "method": {
+        "detect": "Detect method",
+        "label": "Check-in method",
+        "needsChoice": "Multiple methods detected; choose one",
+        "needsConfirmation": "{{method}} (unconfirmed)",
+        "notSelected": "No method selected",
+        "pendingConfirmation": "Waiting to confirm an available method",
+        "redetect": "Detect check-in method",
+        "redetecting": "Detecting check-in method...",
+        "unavailable": "No available method"
+      },
+      "page": {
+        "actionable": "Check-in button found",
+        "area": "Check-in area found; no executable button",
+        "areaEvidence": "Check-in area",
+        "navigationEvidence": "Navigation link",
+        "open": "Open to review",
+        "openFailed": "Could not open the page.",
+        "path": "Check-in page path (optional)",
+        "pathDeploymentDefault": "Leave empty to use {{path}}, the extension's preset check-in page for this site.",
+        "pathDesc": "Same-site webpage path, independent of API routes. Leave empty to choose the page automatically. If its target is missing, execution explores alternatives. Automatic login is optional.",
+        "pathHelp": "About check-in page paths",
+        "pathInvalid": "Enter a same-site path starting with /, without a host or spaces. Query parameters and # routes are allowed.",
+        "pathPlaceholder": "Leave empty for automatic selection",
+        "scriptEvidence": "Script route",
+        "unverified": "Page clue only; needs confirmation",
+        "use": "Use this path"
+      },
+      "route": {
+        "desc": "Set this when the site changed its built-in check-in endpoint. Leave it empty to use the default path; Detect method tries to read it automatically first.",
+        "forMethod": "{{method}} API path (optional)",
+        "invalid": "Enter a same-site path starting with /, without a host, query, or fragment.",
+        "label": "Check-in API path (optional)"
+      },
+      "selection": {
+        "automatic": "When auto check-in is on, unsupported methods trigger re-detection.",
+        "automaticLabel": "Automatic selection",
+        "automaticLabelWithDetail": "Automatic selection: {{detail}}",
+        "automaticNeedsChoice": "Multiple methods are available. Choose one manually.",
+        "automaticPending": "No available method confirmed. When enabled, automatic check-in re-detects as needed and waits for a confirmed method before checking in.",
+        "automaticUnavailable": "No available method found. When enabled, automatic check-in re-detects as needed; you can also re-detect manually.",
+        "manual": "This method is fixed and will not switch automatically.",
+        "restoreAutomatic": "Restore automatic selection",
+        "scope": "Scope: {{description}}",
+        "stale": "Select “{{action}}” to check whether this method is still available.",
+        "unconfirmed": "Site support for the selected method is unconfirmed. Select “{{action}}” to verify."
+      },
+      "status": {
+        "desc": "Refreshing the account only checks today's check-in status. It does not perform check-in.",
+        "disabled": "This site has not enabled check-in, so automatic check-in is paused.",
+        "label": "No confirmed built-in check-in method",
+        "pending": "A candidate check-in method is available. Re-detect to confirm whether this deployment supports it.",
+        "unavailable": "Today's check-in status is temporarily unavailable. The selected method and automatic check-in setting are preserved; retry or sign in again if needed.",
+        "unknown": "The check-in method could not be confirmed yet. Re-detect it, or enter the Check-in API path below if the site changed that endpoint.",
+        "unsupported": "You can still use an external check-in URL below."
+      },
+      "verificationContinuation": {
+        "desc": "Opening the page only tries clicking check-in. You will usually still need to complete a CAPTCHA yourself; success is not guaranteed. Enable reminders under “Website verification assistance → When verification needs you”, then use a reminder to open the verification window. Ending the attempt does not open the page.",
+        "inheritOff": "Use global (end attempt)",
+        "inheritOn": "Use global (try on page)",
+        "label": "After verification blocks check-in",
+        "off": "End this check-in attempt",
+        "on": "Try check-in on the page",
+        "openSettings": "Change global default"
+      }
+    },
+    "cookie": {
+      "import": {
+        "hint": "Read the Cookie for the account currently signed in to this site in your browser.",
+        "label": "Import from current login"
+      },
+      "permissions": {
+        "enableCookieAuth": "Grant permissions for Cookie multi-account auth",
+        "enableShort": "Grant access",
+        "helpAction": "Open permissions settings",
+        "needed": "Permission needed to read Cookies",
+        "recommendationDesc": "Used to read cookies from the current login page and attach the right Cookie per account to refresh, check-in, and related requests for stable same-site multi-account use."
+      },
+      "session": {
+        "desc": "Import this account's session cookie from a logged-in browser tab (import separately for multi-account)",
+        "help": "About the session Cookie",
+        "helpDesc": "A session Cookie is created when you sign in to the website. Paste it here or import it from your browser. Accounts on the same site need separate Cookies.",
+        "label": "Session Cookie",
+        "placeholder": "Paste Cookie header value"
+      }
+    },
+    "credentials": {
+      "accessToken": {
+        "hide": "Hide Access Token",
+        "label": "Access Token",
+        "show": "Show Access Token"
+      },
+      "aimlApi": {
+        "managementKey": {
+          "guidance": "Open AI/ML API \"API keys\" and switch to the \"Management keys\" tab, then create a management key and copy it immediately - it is shown once. Inference keys cannot manage keys and cannot be used here.",
+          "guidanceTitle": "Use an AI/ML API management key",
+          "label": "AI/ML API Management Key"
+        },
+        "runtimeKey": {
+          "help": "AI/ML API shows balance, billing and usage only to a regular API key, while key management requires the management key above. Add a regular key to read the account balance; without one the account still manages keys but reports balance as unavailable.",
+          "label": "Regular API key (optional)",
+          "placeholder": "Paste a regular API key"
+        }
+      },
+      "creation": {
+        "failed": "Couldn't create a key automatically. Create one on the API Keys page and paste it here.",
+        "label": "Create a manage key for me",
+        "unconfirmed": "The key may have been created but couldn't be read back. Check the API Keys page before creating another."
+      },
+      "midcode": {
+        "guidance": "An API key reads balance, usage statistics, keys and invite details, and can create keys, reorder their groups and delete them; it stays valid long-term. The site console login credential is saved alongside it for session-scoped account reads; it expires when the session ends, so sign in again and detect again to refresh it while the saved key keeps working.",
+        "guidanceTitle": "Credential method",
+        "label": "MidCode account credential"
+      },
+      "nanoGpt": {
+        "guidance": "Use an existing inference API key or create one on the API page. For subscription monitoring or key management, create a scoped management token in Settings → Security.",
+        "guidanceTitle": "Complete NanoGPT credentials",
+        "label": "NanoGPT API Key"
+      },
+      "novita": {
+        "guidance": "Acquire a console credential from your signed-in Novita account to refresh balance, create, rename and delete keys, and edit model/IP policies. When it expires, sign in to the same account and detect again. Use a separate sk_ API key for balance, key inventory and model/IP policy editing without keeping the website signed in. It cannot create, rename or delete keys. Its lifetime is set at creation.",
+        "guidanceTitle": "Credential method",
+        "label": "Novita account credential"
+      },
+      "openrouter": {
+        "guidance": "Create a new Management Key on OpenRouter's Management Keys page and copy it immediately, then paste it here. Existing Management Keys cannot be revealed again.",
+        "guidanceTitle": "Use an OpenRouter management key",
+        "label": "OpenRouter Management Key"
+      },
+      "requesty": {
+        "managementKey": {
+          "guidance": "Create a new manage key with Admin Permissions enabled on Requesty's API Keys page, copy it immediately, then paste it here. Existing keys cannot be revealed again.",
+          "guidanceTitle": "Use a Requesty manage key",
+          "label": "Requesty manage key",
+          "validationFailed": "The manage key has been kept in the form, but could not be verified. Check its Admin Permissions and retry. Retrying uses this key without creating another."
+        },
+        "reusedManageKey": "This site already has an account with a saved manage key, so it was reused and no new key was created. To add a different Requesty organization, sign in to that console, create a key with Admin Permissions, and paste it below.",
+        "signInRequired": "Sign in to Requesty in this browser, then retry creating the manage key. You can also create a key with Admin Permissions on the API Keys page and paste it here."
+      },
+      "teamoRouter": {
+        "guidance": "Create a key on TeamoRouter’s API Keys page and paste the one-time secret here. You can use an API Key or a console token, or keep both separately. Console sessions expire.",
+        "guidanceTitle": "Use a TeamoRouter API key",
+        "label": "TeamoRouter API key"
+      },
+      "vercel": {
+        "accessToken": {
+          "guidance": "Open your Vercel account Tokens page, create a token for the team that owns AI Gateway, and paste it here. Vercel may ask for a code sent to your email first, and the token is shown only once.",
+          "guidanceTitle": "Use a Vercel access token",
+          "label": "Vercel Access Token"
+        },
+        "team": {
+          "help": "Choose the team that owns the AI Gateway balance and keys. Each team is saved as a separate account.",
+          "label": "Vercel team",
+          "loadFailed": "Could not load teams. Check the access token and retry.",
+          "placeholder": "Select a team"
+        }
+      }
+    },
+    "financial": {
+      "exchangeRate": {
+        "desc": "Indicates how much RMB is needed to recharge 1 USD. The system will try to get it automatically, please fill in manually if not obtained",
+        "invalid": "Please enter a valid exchange rate, greater than 0",
+        "label": "Recharge Amount Ratio (CNY/USD)",
+        "placeholder": "Please enter exchange rate"
+      },
+      "excludeFromTodayIncome": {
+        "desc": "Skips this account in Today's Income totals without disabling refresh, check-in, or account display",
+        "label": "Exclude from Today's Income"
+      },
+      "excludeFromTotalBalance": {
+        "desc": "Skips this account in the Total Balance aggregate without disabling refresh or check-in",
+        "label": "Exclude from Total Balance"
+      },
+      "manualBalance": {
+        "desc": "Use this when the site cannot fetch balance/quota automatically",
+        "error": "Please enter a valid amount (>= 0)",
+        "label": "Manual Balance (USD)",
+        "placeholder": "Leave blank to auto-fetch"
+      }
+    },
+    "identity": {
+      "siteName": "Site Name",
+      "siteType": "Site Type",
+      "userId": "User ID",
+      "username": "Username"
+    },
+    "notes": {
+      "label": "Notes",
+      "placeholder": "Optional, enter notes"
+    },
+    "session": {
+      "sub2api": {
+        "browserSession": "Browser session",
+        "browserSessionDescription": "Uses your current website sign-in. No password needed.",
+        "hideRefreshToken": "Hide Refresh Token",
+        "importBoundHelp": "This website keeps its refresh token in the browser. Use “{{action}}” above instead.",
+        "importBoundUnavailable": "This website keeps its refresh token in the browser.",
+        "importing": "Importing…",
+        "importRefreshToken": "Import from site",
+        "importSessionHelp": "Importing shares your browser session. Using it in multiple places can interrupt renewal.",
+        "independentSession": "Independent session",
+        "independentSessionDescription": "Renews in the background without the website. Multi-account.",
+        "loggingIn": "Signing in…",
+        "loginForSession": "Get session",
+        "loginFullPageHelp": "Continues on a full page.",
+        "loginNeedsSetup": "Set up Account Login so the extension can sign in separately from the website.",
+        "loginNeedsUserId": "Enter the User ID to obtain an independent session.",
+        "loginNeedsUserIdAndSetup": "Enter the User ID and set up Account Login to sign in separately.",
+        "loginSessionHelp": "Use Account Login to create a renewable session.",
+        "loginSetupAction": "Set up login",
+        "loginSidePanelHelp": "Continues in the side panel.",
+        "manualEdit": "View or edit Refresh Token",
+        "manualImport": "Manual import or paste Refresh Token",
+        "noSession": "No session yet",
+        "reacquire": "Re-sign in",
+        "refreshToken": "Refresh Token",
+        "refreshTokenPlaceholder": "Paste refresh_token value",
+        "sessionConfigured": "Renewal session configured",
+        "sessionMode": "Session mode",
+        "sessionStorage": "The renewal credential is stored with this account and included in backups and exports.",
+        "showRefreshToken": "Show Refresh Token",
+        "tokenExpiresAt": "Access token expires at",
+        "validationAcquire": "Click “Get session”, or expand manual options below.",
+        "validationManual": "Open the manual options below to enter a Refresh Token.",
+        "validationPaste": "Enter a Refresh Token or use the login options above.",
+        "validationSetup": "Set up Account Login and obtain a session, or open the manual options below.",
+        "validationUserId": "Enter the User ID first, then sign in to get a session."
+      }
+    },
+    "tags": {
+      "description": "Use tags to categorize accounts for quick filtering",
+      "label": "Tags"
+    }
   },
   "infoPanel": {
     "aimlapiBootstrapInfo": "Use your signed-in AI/ML API session to reuse or create dedicated management and regular API keys, verify them, and fill in your account name and ID. If automatic connection cannot finish, continue with the manual guide.",
@@ -376,6 +512,10 @@
     "sessionCheckInExplanation": "The extension signs in to this account, then claims the check-in reward. You may need to complete a CAPTCHA.",
     "sessionCheckInTitle": "Sign in before checking in",
     "showPassword": "Show login password",
+    "sub2apiAutomaticRecovery": "Automatic login recovery",
+    "sub2apiDescription": "Set up Account Login to get an independent session. Turn on “Automatic login recovery” to sign in again in the background if the session expires.",
+    "sub2apiSessionPrompt": "Login is ready. Get an independent session now.",
+    "sub2apiSessionReady": "Independent session ready.",
     "title": "Account login",
     "username": "Login username",
     "usernameOrEmail": "Login username or email"
@@ -417,14 +557,25 @@
     "importCookiesLoading": "Importing cookies...",
     "importCookiesPermissionDenied": "The extension could not read this site's cookies. Check the browser's cookie/site permissions for this site, then try again.",
     "importCookiesSuccess": "Cookies imported",
+    "importSub2apiSessionBound": "This website session keeps its refresh token in the browser. Configure Account Login and choose “Get session” to create an independent session.",
     "importSub2apiSessionMissing": "No refresh_token found. Please log in to the Sub2API dashboard and try again.",
     "importSub2apiSessionSuccess": "Sub2API session imported",
     "loadFailed": "Failed to load account data",
     "managedSiteSettingsOpened": "Opened {{managedSite}} settings in a new tab. Fill in the connection details, then come back and press this button.",
     "newApiConfigFailed": "Auto-configuration to New API failed: {{error}}",
-    "operationFailed": "Operation failed: {{error}}",
     "saveAccountFailed": "Failed to save account",
     "saveFailed": "Save failed",
+    "sub2apiLoginDraftAbandoned": "The unsaved independent session was cleared after the account details changed.",
+    "sub2apiLoginDraftChanged": "The account form changed while saving. Review the current credentials and save again.",
+    "sub2apiLoginFailed": "Sub2API login failed. Check your Account Login settings and try again.",
+    "sub2apiLoginIdentityMismatch": "The login belongs to a different Sub2API account. Check the User ID and login settings.",
+    "sub2apiLoginInteractionRequired": "Complete the verification on the website, then try again.",
+    "sub2apiLoginSessionBusy": "Another login is in progress for this site. Wait for it to finish and try again.",
+    "sub2apiLoginSessionNotIssued": "Login succeeded but did not provide a renewable session. Try again or check the site’s login method.",
+    "sub2apiLoginSetupRequired": "Enter the User ID and configure Account Login before obtaining a session.",
+    "sub2apiLoginSuccess": "Independent Sub2API session acquired. Save the account to keep it.",
+    "sub2apiLoginUncertain": "The extension could not verify the login outcome. Check the website session before trying again.",
+    "sub2apiLoginUnsupported": "This site or login method does not support acquiring an independent session.",
     "updateSuccess": "Account {{name}} updated successfully!",
     "urlRequired": "Please enter a URL first"
   },
@@ -499,13 +650,25 @@
       "cookieAuth": "Cookie Authentication"
     },
     "browserCookieSession": "Uses the browser session for this site. Cookie import is optional. If the session expires or the browser signs into another account, sign into the saved account again and refresh.",
+    "browserCookieSessionOnly": "Uses this browser’s current site login. Sign into the saved account on the site, then retry. Imported Cookies are not supported.",
     "cookieWarning": "Prefer access tokens. Cookie auth requires importing a session cookie, and it may expire/renew and stop working, requiring re-import; for multiple accounts on the same site, import a session cookie per account. Use only when necessary.",
     "currentLoginAlreadyAdded": "Current login already added",
     "editNow": "Edit Now",
     "recentTabSites": "Choose from recently active tabs",
     "siteUrl": "Site URL",
-    "sub2apiHint": "Sub2API uses short-term JWTs. When they expire, the extension will automatically try to obtain a new JWT using a temporary window (requires being logged in on the site). With \"Plugin Hosted Session\" enabled, each account can automatically refresh and renew authentication independently in the background, supporting multiple accounts on the same site.",
     "useCurrent": "Use Current Site"
+  },
+  "teamoRouterCredentials": {
+    "apiKeyScope": "Supports account management and model calls. Preferred for account requests; if authentication fails, reads can continue with a valid console credential for the same account. Update a rejected API Key.",
+    "console": "Console token",
+    "consoleScope": "Supports account management using your website login. This session expires; fetching it again preserves your API Key.",
+    "consoleVerified": "Console token verified for {{account}}.",
+    "credentialFieldMismatch": "Enter an sk-teamo- key in the API Key field, and a website login token in the Console token field.",
+    "detectSession": "Get console credential",
+    "hideConsoleToken": "Hide console token",
+    "openKeys": "Open TeamoRouter API Keys",
+    "openKeysShort": "API Keys",
+    "showConsoleToken": "Show console token"
   },
   "title": {
     "add": "Add Account",

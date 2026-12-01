@@ -54,6 +54,7 @@ import {
   ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES,
 } from "~/services/accounts/accountSiteProfile/contracts"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { REDEMPTION_CODE_KINDS } from "~/services/redemption/utils/redemptionCode"
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
@@ -110,6 +111,7 @@ import {
   GRSAI_API_BASE_URL,
   GRSAI_DISPLAY_NAME,
   GRSAI_HOSTNAMES,
+  HUBWAY_ORIGIN,
   KIMI_API_BASE_URL,
   KIMI_CONSOLE_ORIGIN,
   KIMI_DISPLAY_NAME,
@@ -121,6 +123,10 @@ import {
   KRILL_HOSTNAMES,
   KRILL_WEB_ORIGIN,
   LAOZHANG_HOSTNAMES,
+  LOXO_ORIGIN,
+  MIDCODE_DISPLAY_NAME,
+  MIDCODE_HOSTNAMES,
+  MIDCODE_WEB_ORIGIN,
   MODELFLARE_HOSTNAME,
   MODELFLARE_USER_ID_HEADER_NAME,
   NANOGPT_DISPLAY_NAME,
@@ -136,6 +142,12 @@ import {
   OPENROUTER_WEB_ORIGIN,
   PMAPI_DISPLAY_NAME,
   PMAPI_HOSTNAMES,
+  PMPLAN_DISPLAY_NAME,
+  PMPLAN_HOSTNAMES,
+  REFABLE_API_BASE_URL,
+  REFABLE_DISPLAY_NAME,
+  REFABLE_HOSTNAMES,
+  REFABLE_WEB_ORIGIN,
   RELAYFOR_DISPLAY_NAME,
   RELAYFOR_HOSTNAMES,
   RELAYFOR_LOGIN_PATH,
@@ -146,9 +158,22 @@ import {
   RIGHTCODE_DISPLAY_NAME,
   RIGHTCODE_HOSTNAMES,
   RIGHTCODE_LOGIN_PATH,
+  ROUTERPARK_ANNOUNCEMENTS_PATH,
+  ROUTERPARK_DISPLAY_NAME,
+  ROUTERPARK_HOSTNAMES,
+  ROUTERPARK_LOGIN_PATH,
+  ROUTERPARK_OPENAI_BASE_URL,
+  ROUTERPARK_WEB_ORIGIN,
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
+  TEAMO_ROUTER_API_KEYS_PATH,
+  TEAMO_ROUTER_DISPLAY_NAME,
+  TEAMO_ROUTER_HOSTNAMES,
+  TEAMO_ROUTER_INFERENCE_BASE_URL,
+  TEAMO_ROUTER_LOGIN_PATH,
+  VC_CHECK_IN_PAGE_PATH,
+  VC_ORIGIN,
   VERCEL_ACCESS_TOKENS_PATH,
   VERCEL_AI_GATEWAY_API_BASE_URL,
   VERCEL_AI_GATEWAY_DISPLAY_NAME,
@@ -252,6 +277,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.KRILL,
   SITE_TYPES.DAYA,
   SITE_TYPES.PMAPI,
+  SITE_TYPES.PMPLAN,
   SITE_TYPES.CUBENCE,
   SITE_TYPES.RIGHT_CODE,
   SITE_TYPES.RELAYFOR,
@@ -264,6 +290,10 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.NOVITA,
   SITE_TYPES.AIMLAPI,
   SITE_TYPES.NANOGPT,
+  SITE_TYPES.TEAMO_ROUTER,
+  SITE_TYPES.REFABLE,
+  SITE_TYPES.MIDCODE,
+  SITE_TYPES.ROUTERPARK,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -292,6 +322,52 @@ export const MANAGED_SITE_TYPE_ORDER = [
 export type ManagedSiteDefinitionType = (typeof MANAGED_SITE_TYPE_ORDER)[number]
 
 const ACCOUNT_SITE_DEFINITIONS = [
+  {
+    siteType: SITE_TYPES.PMPLAN,
+    redemptionCodeKinds: [REDEMPTION_CODE_KINDS.PmplanResetCard],
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan,
+    onboarding: {
+      displayName: PMPLAN_DISPLAY_NAME,
+      detection: { hostnames: PMPLAN_HOSTNAMES },
+      routes: {
+        loginPath: "/v1/oauth/login",
+        usagePath: "/#/usage",
+        adminCredentialsPath: "/#/keys",
+        pricingPath: "/#/models",
+        checkInPath: "/#/",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: "/#/",
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: PMPLAN_HOSTNAMES,
+        inferFromHostname: true,
+      },
+    },
+  },
   {
     siteType: SITE_TYPES.XIAOEN,
     scopes: ACCOUNT_SCOPE,
@@ -809,6 +885,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
         siteAnnouncementsPath: "/",
       },
     },
+    checkInPathsByOrigin: {
+      // The custom console serves its native check-in on /dashboard (#1785).
+      "https://ai.facai.cloudns.org": "/dashboard",
+    },
   },
   {
     siteType: SITE_TYPES.APIYI,
@@ -978,6 +1058,13 @@ const ACCOUNT_SITE_DEFINITIONS = [
   },
   {
     siteType: SITE_TYPES.SUB2API,
+    checkInPathsByOrigin: {
+      [HUBWAY_ORIGIN]: "/daily-benefits",
+      "https://api.huihuiyun.top": "/affiliate",
+      [LOXO_ORIGIN]: "/check-in",
+      [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://tokenfuture.si": "/custom/public-benefits",
+    },
     scopes: ACCOUNT_AND_MANAGED_SCOPES,
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Sub2Api,
     legacyAccountTokenScope: "account",
@@ -1290,9 +1377,11 @@ const ACCOUNT_SITE_DEFINITIONS = [
       // not API-accessible, so the form guides manual key creation.
       accountForm: {
         defaultSiteName: REQUESTY_DISPLAY_NAME,
-        accessTokenLabelKey: "form.requestyManageKey",
-        accessTokenGuidanceTitleKey: "form.requestyManageKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.requestyManageKeyGuidance",
+        accessTokenLabelKey: "form.credentials.requesty.managementKey.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.requesty.managementKey.guidanceTitle",
+        accessTokenGuidanceKey:
+          "form.credentials.requesty.managementKey.guidance",
         // The console's Clerk session can mint a manage key from a temp
         // window; failures fall back to the guidance above.
         autoCreateAccessToken: true,
@@ -1391,10 +1480,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: OPENROUTER_WEB_ORIGIN,
         defaultSiteName: OPENROUTER_DISPLAY_NAME,
-        accessTokenLabelKey: "form.openrouterManagementKey",
+        accessTokenLabelKey: "form.credentials.openrouter.label",
         accessTokenGuidanceTitleKey:
-          "form.openrouterManagementKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.openrouterManagementKeyGuidance",
+          "form.credentials.openrouter.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.openrouter.guidance",
       },
       manualAddGuideAnchor: ACCOUNT_SITE_MANUAL_ADD_GUIDE_ANCHORS.OpenRouter,
       detection: { hostnames: OPENROUTER_HOSTNAMES },
@@ -1632,9 +1721,11 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: AIMLAPI_WEB_ORIGIN,
         defaultSiteName: AIMLAPI_DISPLAY_NAME,
-        accessTokenLabelKey: "form.aimlApiManagementKey",
-        accessTokenGuidanceTitleKey: "form.aimlApiManagementKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.aimlApiManagementKeyGuidance",
+        accessTokenLabelKey: "form.credentials.aimlApi.managementKey.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.aimlApi.managementKey.guidanceTitle",
+        accessTokenGuidanceKey:
+          "form.credentials.aimlApi.managementKey.guidance",
       },
       detection: { hostnames: AIMLAPI_HOSTNAMES },
       // Console routes verified 2026-10-24 against the Nuxt router table: the
@@ -1746,9 +1837,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: VERCEL_WEB_ORIGIN,
         defaultSiteName: VERCEL_AI_GATEWAY_DISPLAY_NAME,
-        accessTokenLabelKey: "form.vercelAccessToken",
-        accessTokenGuidanceTitleKey: "form.vercelAccessTokenGuidanceTitle",
-        accessTokenGuidanceKey: "form.vercelAccessTokenGuidance",
+        accessTokenLabelKey: "form.credentials.vercel.accessToken.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.vercel.accessToken.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.vercel.accessToken.guidance",
       },
       // `vercel.com` serves every Vercel product; only the AI Gateway account
       // surface is adapted, so detection stays hostname-scoped and the account
@@ -2055,9 +2147,9 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         fixedSiteUrl: NOVITA_WEB_ORIGIN,
         defaultSiteName: NOVITA_DISPLAY_NAME,
         preserveUserExchangeRateOnDetection: true,
-        accessTokenLabelKey: "form.novitaApiKey",
-        accessTokenGuidanceTitleKey: "form.novitaApiKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.novitaApiKeyGuidance",
+        accessTokenLabelKey: "form.credentials.novita.label",
+        accessTokenGuidanceTitleKey: "form.credentials.novita.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.novita.guidance",
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Novita,
@@ -2111,6 +2203,192 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
           openAiCompatible: "https://api.novita.ai/openai/v1",
           anthropic: "https://api.novita.ai/anthropic",
         },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.TEAMO_ROUTER,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter,
+    onboarding: {
+      displayName: TEAMO_ROUTER_DISPLAY_NAME,
+      accountForm: {
+        defaultSiteName: TEAMO_ROUTER_DISPLAY_NAME,
+        clearAccessTokenOnSiteChange: true,
+        // The deployment publishes no provider exchange rate; detection only
+        // supplies the shared default and never overwrites a user choice.
+        preserveUserExchangeRateOnDetection: true,
+        accessTokenLabelKey: "form.credentials.teamoRouter.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.teamoRouter.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.teamoRouter.guidance",
+      },
+      accessTokenVerificationGuide: {
+        copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.TeamRouter,
+        // The user creates the API key; the extension never rotates it.
+        showRotationWarning: false,
+      },
+      detection: { hostnames: TEAMO_ROUTER_HOSTNAMES },
+      // Console routes verified 2026-10-28: `/login` renders the sign-in modal,
+      // the account tabs live behind `/dashboard?tab=…`, and `/pricing`
+      // redirects to the home page pricing anchor. Beyond the API-key tab there
+      // is no check-in, access-token or redemption page.
+      routes: {
+        loginPath: TEAMO_ROUTER_LOGIN_PATH,
+        usagePath: "/dashboard?tab=usage",
+        adminCredentialsPath: TEAMO_ROUTER_API_KEYS_PATH,
+        accessTokenPath: TEAMO_ROUTER_API_KEYS_PATH,
+        pricingPath: "/#pricing",
+        siteAnnouncementsPath: "/dashboard",
+        checkInPath: null,
+        redeemPath: null,
+      },
+    },
+    productProfile: {
+      auth: {
+        // One Bearer field carries either the console session token or an
+        // `sk-teamo-*` API key; the gateway accepts both on that header.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        // The console signs in by email and never asks for a separate id, so a
+        // manual add must not demand one.
+        usernameRequired: false,
+        userIdRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      tokenForm: {
+        // The native key editor currently adapts only the name field.
+        networkLimitPolicy:
+          ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES.IpList,
+      },
+      // `.com` and `.cn` are aliases of one account service, so a saved account
+      // keeps the host it was detected on instead of being rewritten.
+      urls: {
+        recognizedHostnames: TEAMO_ROUTER_HOSTNAMES,
+        inferFromHostname: true,
+        inferenceApiBaseUrls: {
+          openAiCompatible: TEAMO_ROUTER_INFERENCE_BASE_URL,
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.ROUTERPARK,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark,
+    onboarding: {
+      displayName: ROUTERPARK_DISPLAY_NAME,
+      // Google/GitHub OAuth only: the console has no password or email form,
+      // so the browser session is the whole authentication story.
+      detection: { hostnames: ROUTERPARK_HOSTNAMES },
+      routes: {
+        loginPath: ROUTERPARK_LOGIN_PATH,
+        // `/user/<uuid>/console` is one page holding the balance, the key
+        // manager and the check-in calendar; the adapter resolves the uuid.
+        usagePath: null,
+        adminCredentialsPath: null,
+        checkInPath: null,
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: ROUTERPARK_ANNOUNCEMENTS_PATH,
+      },
+    },
+    productProfile: {
+      metrics: {
+        // The console's `daily_*` counters have no verified reset timezone;
+        // they are not relabelled as the extension's "today".
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        // Console-issued `sk-…` keys authenticate `/api/user/balance` only;
+        // every other account route answers 401, so Cookie is the sole
+        // credential that serves the promised operations.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: ROUTERPARK_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: ROUTERPARK_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: ROUTERPARK_WEB_ORIGIN,
+        duplicateOrigin: ROUTERPARK_WEB_ORIGIN,
+        inferenceApiBaseUrls: {
+          openAiCompatible: ROUTERPARK_OPENAI_BASE_URL,
+          anthropic: ROUTERPARK_WEB_ORIGIN,
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.REFABLE,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Refable,
+    onboarding: {
+      displayName: REFABLE_DISPLAY_NAME,
+      detection: { hostnames: REFABLE_HOSTNAMES },
+      routes: {
+        pricingPath: "/models",
+        loginPath: "/signin",
+        usagePath: "/user",
+        checkInPath: null,
+        adminCredentialsPath: "/user/keys",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: "/user/announcements",
+      },
+    },
+    productProfile: {
+      auth: {
+        // The single-use refresh token lives in the HttpOnly
+        // `tg_refable_refresh` cookie, so the console verifies the browser
+        // session. Refresh must update the ambient browser jar; a stored
+        // Cookie override would consume the token without retaining rotation.
+        usesBrowserCookieSession: true,
+        supportsStoredCookie: false,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: REFABLE_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        // The key model group changes billing (token vs per-request pricing),
+        // not the account model list.
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: REFABLE_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: REFABLE_WEB_ORIGIN,
+        duplicateOrigin: REFABLE_WEB_ORIGIN,
+        inferenceApiBaseUrls: { openAiCompatible: REFABLE_API_BASE_URL },
       },
     },
   },
@@ -2319,10 +2597,10 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
       accountForm: {
         fixedSiteUrl: NANOGPT_WEB_ORIGIN,
         defaultSiteName: NANOGPT_DISPLAY_NAME,
-        accessTokenLabelKey: "form.nanoGptApiKey",
+        accessTokenLabelKey: "form.credentials.nanoGpt.label",
         clearAccessTokenOnSiteChange: true,
-        accessTokenGuidanceTitleKey: "form.nanoGptApiKeyGuidanceTitle",
-        accessTokenGuidanceKey: "form.nanoGptApiKeyGuidance",
+        accessTokenGuidanceTitleKey: "form.credentials.nanoGpt.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.nanoGpt.guidance",
       },
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.NanoGpt,
@@ -2388,6 +2666,68 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
     },
   },
 
+  {
+    siteType: SITE_TYPES.MIDCODE,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode,
+    onboarding: {
+      displayName: MIDCODE_DISPLAY_NAME,
+      accountForm: {
+        defaultSiteName: MIDCODE_DISPLAY_NAME,
+        preserveUserExchangeRateOnDetection: true,
+        accessTokenLabelKey: "form.credentials.midcode.label",
+        accessTokenGuidanceTitleKey: "form.credentials.midcode.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.midcode.guidance",
+        clearAccessTokenOnSiteChange: true,
+      },
+      accessTokenVerificationGuide: {
+        copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Midcode,
+        showRotationWarning: false,
+      },
+      detection: { hostnames: MIDCODE_HOSTNAMES },
+      routes: {
+        // FanAPI console routes (`web/app/src/pages/user/*`): the SPA renders
+        // `/login`, the dashboard, key management and billing on the saved
+        // origin. No check-in page exists on this deployment.
+        loginPath: "/login",
+        usagePath: "/dashboard",
+        adminCredentialsPath: "/keys",
+        pricingPath: "/models",
+        checkInPath: null,
+        accessTokenPath: "/keys",
+        redeemPath: "/billing",
+        siteAnnouncementsPath: "/dashboard",
+      },
+    },
+    productProfile: {
+      auth: {
+        // Onboarding saves a credential bundle: the inference API key (durable,
+        // and verified to authenticate the whole `/api/user/*` surface) plus the
+        // short-lived console JWT captured from the logged-in tab when present.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        // A key's ordered model groups decide routing and therefore price.
+        groupSemantics:
+          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+      },
+      urls: {
+        recognizedHostnames: MIDCODE_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: MIDCODE_WEB_ORIGIN,
+        duplicateOrigin: MIDCODE_WEB_ORIGIN,
+      },
+    },
+  },
   {
     siteType: SITE_TYPES.UNKNOWN,
     scopes: ACCOUNT_SCOPE,

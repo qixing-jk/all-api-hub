@@ -8,7 +8,7 @@ on:
         default: all
         type: string
       shards:
-        description: Shard numbers (all or comma-separated from 1,2,3)
+        description: Shard numbers (all or comma-separated from 1,2)
         default: all
         type: string
       workers:
@@ -47,14 +47,16 @@ jobs:
   e2e-build:
     needs: browser-compat-matrix
     uses: ./.github/workflows/e2e-build.yml
+    with:
+      include_duration_profile: true
 
   chrome-compat:
-    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/3)
+    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2)
     needs: [browser-compat-matrix, e2e-build]
     runs-on: ubuntu-latest
-    # Covers the 35-minute test budget plus setup, the failure report, and
+    # Covers the 50-minute test budget plus setup, the failure report, and
     # artifact upload, so a timeout never truncates the evidence.
-    timeout-minutes: 50
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}
@@ -89,13 +91,12 @@ jobs:
         run: |
           node -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); console.log('version=' + (pkg.devDependencies?.['@playwright/test'] ?? 'unknown'))" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Playwright browsers
+      - name: Cache Playwright video recorder
+        # Chrome comes from setup-chrome; only the recorder uses Playwright's cache.
         uses: actions/cache@v5
         with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright_version.outputs.version }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
+          path: ~/.cache/ms-playwright/ffmpeg-*
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-ffmpeg-${{ steps.playwright_version.outputs.version }}
 
       - name: Install Playwright video recorder
         run: pnpm exec playwright install ffmpeg
@@ -107,8 +108,15 @@ jobs:
           chrome-version: ${{ matrix.chrome_version }}
           install-dependencies: true
 
+      - name: Restore E2E spec durations
+        # Every version and retry uses the same profile frozen by this run's build.
+        uses: actions/download-artifact@v7
+        with:
+          path: .e2e-durations
+          name: e2e-shard-duration-profile
+
       - name: Run browser compatibility E2E
-        timeout-minutes: 40
+        timeout-minutes: 55
         env:
           AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
           AAH_SKIP_E2E_BUILD: "1"
@@ -117,12 +125,24 @@ jobs:
           # Scheduled runs use two contexts; manual trials can compare four
           # without changing the scheduled default or shard assignments.
           AAH_E2E_WORKERS: ${{ inputs.workers || '2' }}
+          AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}
+          AAH_E2E_SHARD_TOTAL: "2"
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
+        # Two shards keep the eight-version matrix at sixteen jobs, below the
+        # 20-job concurrency limit; each shard carries about 1.5x the previous
+        # three-shard work. The 50-minute budget leaves headroom for a retry.
         # Playwright finishes its report before the step or job is cancelled.
         # The list reporter preserves per-test progress even during a timeout.
-        # Retain the budget for slow versions and retries until the new
-        # concurrency has been measured across every version in CI.
-        run: pnpm run e2e:default --shard=${{ matrix.shard }}/3 --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=2100000 --fail-on-flaky-tests --reporter=list,github,html
+        run: |
+          set -euo pipefail
+          planned_list="$(node scripts/e2e-shard-plan.mjs --index "${AAH_E2E_SHARD_INDEX}" --total "${AAH_E2E_SHARD_TOTAL}")"
+          if [ -n "${planned_list}" ]; then
+            mapfile -t spec_args <<< "${planned_list}"
+            echo "Duration-balanced shard ${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}: ${#spec_args[@]} specs"
+          else
+            spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
+          fi
+          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=3000000 --fail-on-flaky-tests --reporter=list,github,html
 
       # Performance measurements need a single browser context on the runner.
       # Execute the complete file once per Chrome version, outside the sharded

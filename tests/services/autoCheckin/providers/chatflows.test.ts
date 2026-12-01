@@ -227,7 +227,10 @@ describe("ChatflowsAI check-in integration", () => {
     expect(performChatflowsCheckIn).toHaveBeenCalledOnce()
     expect(fetchChatflowsCheckInStatus).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ ...context(), directRequestReason: undefined }),
+      expect.objectContaining({
+        accountId: "chatflows-account",
+        baseUrl: "https://relay.example",
+      }),
       { allowAuthenticationRecovery: true },
     )
     expect(fetchChatflowsCheckInStatus).toHaveBeenNthCalledWith(

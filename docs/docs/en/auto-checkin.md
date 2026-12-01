@@ -27,7 +27,8 @@
   - **Check-in Method**: Automatic Selection re-detects as needed when no method is selected or the current method is confirmed unavailable. It selects or switches only when a suitable method can be uniquely determined. A manual choice stays fixed. If it still belongs to the current site but has no detection record, execution confirms only that method and keeps that choice whether the result matches, is unsupported, or is uncertain.
   - **Enable Daily Auto Check-in**: Enabled by default. When disabled, the account does not participate even if the global schedule is enabled.
   - **Check-in API Path** (optional): Enter it when the site changed its built-in check-in endpoint (some New API forks do). Leave it empty to use the default path; **Detect method** tries to read it automatically first, and a successful read lets that same detection finish on the new path. Detection preserves manually entered paths and can relearn an automatically discovered path after it stops working. Clear the field and save to restore the default path.
-  - **External Check-in Site URL** (optional): Enter it when the page is not at the standard path. Every account can configure an external entry point.
+  - **Check-in page path** (optional). Leave it blank to use the recommended path. If the site uses a different page, enter a path such as `/invite`, or use **Find check-in page** where available and save the page you confirm.
+  - **External Check-in Site URL** (optional): An external welfare or redemption-code page, separate from the native check-in page path. Available for any account.
   - **Custom Recharge/Redemption Page URL** (optional) and "Open the recharge page when using external check-in".
 - The account form has no "check-in detection" switch. Status is read automatically during account refresh or detection.
 - Automatic re-detection requires both the global and account-level automatic check-in switches. It runs with the daily task, including a daily task triggered early by opening the interface, with at least 24 hours between automatic discovery attempts for an account. Network errors, timeouts, and expired logins do not mean the method is unsupported.
@@ -89,58 +90,17 @@ The account's check-in configuration retains your manual method choice and custo
 
 ## Supported Sites and Authentication
 
-The following sites have supported check-in methods. Availability still depends on account detection:
+Available methods depend on the account and site configuration. In **Account Management → Edit Account → Check-in settings**, select **Detect method** to check. If no method is available, check in manually, set an external check-in URL, or request support from the account menu.
 
-| Site type | Built-in automatic check-in | Authentication |
-|----------|------------------|----------|
-| `new-api` | Yes | Access Token (Cookie accounts can use the Cookie session) and account ID; account login can prepare the native-page fallback, while Xingya claims require a dashboard session. See below. |
-| `ModelFlare` | Yes | Cookie session and account ID |
-| `Veloera` | Yes | Access Token or Cookie, plus account ID |
-| `anyrouter` | Yes | Cookie session or browser sign-in context, plus account ID |
-| `wong-gongyi` | Yes | Access Token or Cookie, plus account ID |
-| `voapi-v2` | Yes | Saved dashboard JWT (Access Token) |
-| `sub2api` | Yes | Valid login credentials required by the detected check-in method |
-| `relayfor` | Yes | Access Token |
-| AgentRouter | Yes | After selecting login check-in, configure GitHub, Linux DO or a username and password under Account login below. Saving does not sign in; check-in uses this configuration when executed. Confirm the execution result. |
+### Account login
 
-### New API native-page fallback and Xingya claims
+If the selected method requires website login, open its configuration from the check-in settings or the result. Choose a method the site supports, such as GitHub, Linux DO, or a username and password. Third-party login uses the corresponding identity in your browser. The extension uses these settings when check-in runs. After saving, retry from the results page. Saved website passwords may be included in account backups and sync.
 
-Standard New API check-in tries the API first. When login, proof of work (PoW), or page verification is required, it can use the site's native check-in page. Edit the account, confirm the method under Check-in settings, and use its configuration link to fill in Account login below. The extension signs in to the configured account, verifies its identity and today's status, clicks the check-in button once, and reads the status to confirm the result. Without configured login, it still tries the existing page session. You may need to complete a CAPTCHA in the window.
+### Website verification and rewards
 
-Xingya provides a third-party check-in extension to New API. After detecting its method, configure login for the target account. An ordinary API access token may read status but cannot make a claim that requires a dashboard session. The extension claims within an identity-verified login session and displays that claim's reward; changes in the regular balance cannot establish the reward. Saving login settings does not sign in or claim immediately. An uncertain result is checked through status reads without automatically repeating the claim. If it remains unconfirmed, check the site first. The current Xingya integration does not cover claims with Turnstile enabled; complete those on the original site.
+When prompted for manual verification, follow the instructions on the website. For methods that can resume after website verification, **After verification blocks check-in** controls whether the extension waits and continues the same attempt. After a timeout, open the site from the results page to check in manually.
 
-When a login method or credentials are missing, or authentication fails, use the login configuration action in the check-in result to open the affected account, save its settings, and retry.
-
-### Check-in differences between Sub2API sites
-
-Sub2API operators may add their own check-in features. Keep the account type as `sub2api`; availability depends on the detected method. Use the setup steps above to re-detect, save and enable automatic check-in.
-
-| Situation | What it means for you |
-|-----------|-----------------------|
-| Rewards are separate from the account balance (such as ToolCode) | Points and expiring bonus credit are not shown as a balance reward amount. View their details on the site. |
-| A free daily gift and paid draws coexist (such as BizDecipher) | The extension claims the free daily gift only. Draws that spend points or balance are available on the site. If a claim is uncertain, the extension checks the original claim without automatically submitting another. |
-| Daily and extra rewards coexist (such as Hiyo Free) | The extension handles daily check-in only and does not collect consumption-based extra rewards. Uncertain claims are not retried automatically; confirm the result on the site first. |
-| Ordinary and lucky check-in coexist (such as DaiGua) | The extension performs ordinary check-in only, avoiding lucky bets that can reduce your balance. It attempts to obtain Turnstile verification; if that fails, complete check-in manually on the site. |
-| Check-in is gated behind an image captcha (such as NexaVlinks) | The extension opens the site's check-in page and clicks its button, stopping at the captcha it cannot answer. Once you solve it in that page, the extension reads back the status to confirm; if you do not finish inside the wait, it points you at the site to check in manually. |
-| The site requires human verification | Complete check-in on the original site. |
-| Daily check-in pays a cash amount or a blind box (such as 柏API) | The site also distinguishes streak bonuses, attendance rewards, blind-box opening, leaderboard rewards and makeup cards. The extension performs only that day's check-in; claim and open blind boxes on the site, and collect other rewards there. |
-
-### AgentRouter login check-in and account login
-
-AgentRouter checks in by signing in again. In the account editor, select login check-in under Check-in settings to reveal the separate Account login section below. The check-in section shows the configured method and links to it. Turning automatic check-in off does not hide it, because manual check-in also needs login. Account login also supports Xingya claims and the New API native-page fallback. Selecting a method that does not use account login hides the section without clearing saved login settings.
-
-- **Username and password**: choose this method and enter the website login username and password for the account. Passwords are hidden by default, stored per account, and may be included in account backups and sync. They are not API keys and do not replace API access tokens. Saving updates configuration without signing in.
-- **Login flow and sessions**: password login opens the website’s password entry first, then fills and submits its native form. Recognized login agreement checkboxes are selected automatically; checked items stay checked, and optional items such as marketing subscriptions remain unchanged. CAPTCHA, two-factor authentication and pages requiring manual interaction use the extension’s existing assistance reminders in the same login window. API fallback is limited to cases with no identifiable native login controls before submission and no additional verification requirement. Unrecognized login screens remain open for you to operate, and uncertain submissions are not repeated. Login-based check-in requires a fresh login rather than reuse of an existing session. Allowing the extension in private windows helps separate regular-window sessions, although private windows can still share a session. An existing session is signed out automatically only in a private context with no other same-site tabs; otherwise, the extension asks you to confirm and sign out manually before continuing with the target account.
-- **GitHub / Linux DO**: these use the corresponding identity in your browser. Adding an account preselects a method only when the site reports a single bound identity. Multiple or missing bindings require an explicit choice. The extension does not guess or switch methods after a failure.
-- **Third-party identity conflicts**: each GitHub / Linux DO method can belong to only one account with automatic check-in enabled. Owned options are disabled for other accounts; background execution skips non-owners. This restriction does not apply to per-account passwords, but browser logins still execute sequentially.
-- **Change or clear**: change the method under Account login, or choose Not configured to clear it. Saving a switch to third-party login removes the password. Changing the site URL, site type or account ID also clears login configuration to avoid sending credentials to the wrong account.
-- **Verification and results**: login runs only when check-in is executed, and verifies the signed-in account. Complete CAPTCHA or two-factor verification on the website when required. A successful login counts as a successful check-in only with confirmation from the site. Uncertain login mutations are not replayed automatically. This configuration does not enable automatic reauthentication or credential renewal.
-
-::: warning Deployment differences
-Even when the site type matches, a deployment can be customized: the expected endpoint may be missing and return 404/405, authentication may differ, or human verification may be required. Do not assume that every site "compatible with New API" has built-in automatic check-in.
-:::
-
-If no available method is detected for another site, use an external check-in URL, check in manually, or request check-in support.
+If the site requires you to unlock check-in, check its eligibility requirements. Use the site for missed days, paid draws, or additional rewards.
 
 ## Best Practices
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import { Card, CardContent, CardFooter } from "~/components/ui"
 import {
   AUTO_CHECKIN_RUN_RESULT,
@@ -11,6 +12,7 @@ import {
   type AutoCheckinStatus,
 } from "~/types/autoCheckin"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 interface StatusCardProps {
   status: AutoCheckinStatus
@@ -147,18 +149,22 @@ export default function StatusCard({
   return (
     <Card>
       <CardContent className="space-y-density-4" padding="md">
-        <div className="gap-y-density-4 grid grid-cols-1 gap-x-6 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-density-4 sm:grid-cols-2 xl:grid-cols-4">
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("status.lastRun")}
             </div>
             <div className="mt-density-1 text-base font-semibold">
-              {formatLocaleDateTime(status.lastRunAt, t("status.notScheduled"))}
+              <DateTime
+                value={status.lastRunAt}
+                mode={TIME_DISPLAY_MODES.Relative}
+                fallback={t("status.notScheduled")}
+              />
             </div>
           </div>
 
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("status.nextDaily")}
             </div>
             <div className="mt-density-1 text-base font-semibold">
@@ -167,13 +173,13 @@ export default function StatusCard({
           </div>
 
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("status.nextRetry")}
             </div>
             <div className="mt-density-1 text-base font-semibold">
               {getNextRetryText()}
               {hasPendingRetry && isRetryEnabled && (
-                <span className="bg-warning-soft text-warning-soft-foreground ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold">
+                <span className="ml-2 inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-soft-foreground">
                   {t("status.pendingRetry")}
                 </span>
               )}
@@ -181,36 +187,36 @@ export default function StatusCard({
           </div>
 
           <div>
-            <div className="text-muted-foreground text-sm font-medium">
+            <div className="text-sm font-medium text-muted-foreground">
               {t("execution.statistics.result")}
             </div>
             <div className="mt-density-1">
               {status.lastRunResult && (
                 <span
-                  className={`py-density-1 inline-block rounded px-2 text-sm font-medium ${getResultBadgeColor(status.lastRunResult)}`}
+                  className={`inline-block rounded px-2 py-density-1 text-sm font-medium ${getResultBadgeColor(status.lastRunResult)}`}
                 >
                   {getAutoCheckinRunResultLabel(t, status.lastRunResult)}
                 </span>
               )}
               {!status.lastRunResult && (
-                <span className="text-faint-foreground text-lg font-semibold">
+                <span className="text-lg font-semibold text-faint-foreground">
                   -
                 </span>
               )}
             </div>
           </div>
         </div>
-        <div className="border-border pt-density-4 border-t">
-          <div className="text-muted-foreground text-sm font-medium">
+        <div className="border-t border-border pt-density-4">
+          <div className="text-sm font-medium text-muted-foreground">
             {t("status.summary.title")}
           </div>
-          <div className="text-muted-foreground dark:text-secondary-foreground mt-density-2 gap-y-density-3 grid grid-cols-2 gap-x-6 text-sm sm:grid-cols-3 lg:grid-cols-7">
+          <div className="mt-density-2 grid grid-cols-2 gap-x-6 gap-y-density-3 text-sm text-muted-foreground sm:grid-cols-3 lg:grid-cols-7 dark:text-secondary-foreground">
             {summaryItems.map((item) => (
               <div key={item.label} className="flex flex-col">
-                <span className="text-muted-foreground text-xs">
+                <span className="text-xs text-muted-foreground">
                   {item.label}
                 </span>
-                <span className="text-foreground text-base font-semibold">
+                <span className="text-base font-semibold text-foreground">
                   {item.value ?? "-"}
                 </span>
               </div>
@@ -219,7 +225,7 @@ export default function StatusCard({
         </div>
       </CardContent>
       {actions ? (
-        <CardFooter className="py-density-3 block px-4 sm:px-6" padding="none">
+        <CardFooter className="block px-4 py-density-3 sm:px-6" padding="none">
           {actions}
         </CardFooter>
       ) : null}

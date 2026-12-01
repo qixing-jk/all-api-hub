@@ -14,17 +14,22 @@ import type { BalancePosition } from "~/services/amounts/balance"
 import { BALANCE_LABEL_KEYS } from "~/services/amounts/financialConstants"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 
-const { addAccountMock, deleteAccountsMock, getAllAccountsMock } = vi.hoisted(
-  () => ({
-    addAccountMock: vi.fn(),
-    deleteAccountsMock: vi.fn(),
-    getAllAccountsMock: vi.fn(),
-  }),
-)
+const {
+  addAccountMock,
+  addAccountsMock,
+  deleteAccountsMock,
+  getAllAccountsMock,
+} = vi.hoisted(() => ({
+  addAccountMock: vi.fn(),
+  addAccountsMock: vi.fn(),
+  deleteAccountsMock: vi.fn(),
+  getAllAccountsMock: vi.fn(),
+}))
 
 vi.mock("~/services/accounts/accountStorage/accountMutations", () => ({
   accountMutations: {
     addAccount: addAccountMock,
+    addAccounts: addAccountsMock,
     deleteAccounts: deleteAccountsMock,
   },
 }))
@@ -82,7 +87,9 @@ describe("dev fixture accounts", () => {
     await expect(addDevFinancialFixtureAccounts("site-states")).resolves.toBe(
       ACCOUNT_SITE_TYPE_VALUES.length * 3 + 1,
     )
-    const accounts = addAccountMock.mock.calls.map(([account]) => account)
+    const accounts = addAccountsMock.mock.calls.flatMap(
+      ([accounts]) => accounts,
+    )
     expect(
       accounts.filter((a) => a.site_name.endsWith(" · zero")),
     ).toHaveLength(ACCOUNT_SITE_TYPE_VALUES.length)
@@ -95,7 +102,9 @@ describe("dev fixture accounts", () => {
   })
   it("mocks native site types with their default units and independent funds", async () => {
     await addDevFinancialFixtureAccounts(DEV_FINANCIAL_FIXTURE_KINDS.SiteTypes)
-    const accounts = addAccountMock.mock.calls.map(([account]) => account)
+    const accounts = addAccountsMock.mock.calls.flatMap(
+      ([accounts]) => accounts,
+    )
     const find = (type: string) =>
       accounts.find((account) => account.site_type === type)
     expect(find("new-api")?.account_info.balance.positions[0]).toMatchObject({
@@ -145,14 +154,15 @@ describe("dev fixture accounts", () => {
     storageGetShouldThrow = false
     storageSetShouldThrow = false
     addAccountMock.mockImplementation(async () => `fixture-${Date.now()}`)
+    addAccountsMock.mockImplementation(async (accounts: unknown[]) =>
+      accounts.map((_, index) => `new-fixture-${index + 1}`),
+    )
     deleteAccountsMock.mockResolvedValue({ deletedCount: 0, deletedIds: [] })
     getAllAccountsMock.mockResolvedValue([realAccount])
   })
 
   it("removes only the just-created accounts when registry persistence fails", async () => {
     seedRegistry(["existing-fixture"])
-    let serial = 0
-    addAccountMock.mockImplementation(async () => `new-fixture-${++serial}`)
     storageSetShouldThrow = true
     await expect(addDevFinancialFixtureAccounts()).rejects.toThrow(
       "registry write failed",
@@ -178,13 +188,14 @@ describe("dev fixture accounts", () => {
   })
 
   it("generates distinguishable balance and plan scenarios without legacy cashflow or automatic check-in", async () => {
-    let serial = 0
-    addAccountMock.mockImplementation(async () => `financial-${++serial}`)
-
     await expect(addDevFinancialFixtureAccounts()).resolves.toBe(9)
 
     expect(readRegistry()).toHaveLength(9)
-    const accounts = addAccountMock.mock.calls.map(([account]) => account)
+    expect(addAccountsMock).toHaveBeenCalledTimes(1)
+    expect(addAccountMock).not.toHaveBeenCalled()
+    const accounts = addAccountsMock.mock.calls.flatMap(
+      ([accounts]) => accounts,
+    )
     for (const account of accounts) {
       expect(new URL(account.site_url).hostname).toMatch(/\.invalid$/)
       expect(account.checkIn.automaticExecutionEnabled).toBe(false)
@@ -282,16 +293,15 @@ describe("dev fixture accounts", () => {
     expect(new Set(syncTimes).size).toBe(3)
   })
 
-  it("keeps partially saved financial scenarios registered for cleanup after a save fails", async () => {
+  it("leaves the cleanup registry unchanged when the financial batch fails", async () => {
     seedRegistry(["existing-fixture"])
-    addAccountMock
-      .mockResolvedValueOnce("financial-a")
-      .mockRejectedValueOnce(new Error("storage full"))
+    addAccountsMock.mockRejectedValueOnce(new Error("storage full"))
 
     await expect(addDevFinancialFixtureAccounts()).rejects.toThrow(
       "storage full",
     )
-    expect(readRegistry()).toEqual(["existing-fixture", "financial-a"])
+    expect(readRegistry()).toEqual(["existing-fixture"])
+    expect(deleteAccountsMock).not.toHaveBeenCalled()
   })
 
   it("continues numbering after previously registered fixtures", async () => {
@@ -403,5 +413,6 @@ describe("dev fixture accounts", () => {
       "storage unavailable",
     )
     expect(addAccountMock).not.toHaveBeenCalled()
+    expect(addAccountsMock).not.toHaveBeenCalled()
   })
 })

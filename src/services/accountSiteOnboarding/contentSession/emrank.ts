@@ -2,6 +2,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { EMRANK_HOSTNAMES } from "~/services/accountSiteDefinitions/identifiers"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import { parseEmRankIdentity } from "~/services/apiService/emrank/identity"
+import { fetchSameOriginSession } from "~/services/apiTransport/browserSessionRequest"
 
 import type { ContentSessionExtractor } from "../contracts"
 
@@ -28,10 +29,10 @@ export const emRankContentSessionExtractor: ContentSessionExtractor = {
   },
   async extract() {
     try {
-      const response = await fetch(EMRANK_ENDPOINTS.Identity, {
-        credentials: "include",
-        cache: "no-store",
-      })
+      const response = await fetchSameOriginSession(
+        location.origin,
+        EMRANK_ENDPOINTS.Identity,
+      )
       if (!response.ok) return null
       const user = parseEmRankIdentity(await response.json())
       return user

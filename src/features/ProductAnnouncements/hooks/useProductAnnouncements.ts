@@ -5,10 +5,13 @@ import {
   PRODUCT_ANNOUNCEMENT_RELOAD_EVENT,
   requestProductAnnouncementsReload,
 } from "~/features/ProductAnnouncements/events"
+import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { ProductAnnouncementView } from "~/services/productAnnouncements/catalog"
 import { sendProductAnnouncementsMessage } from "~/services/productAnnouncements/messaging"
 import type { ProductAnnouncementRuntimeState } from "~/services/productAnnouncements/service"
+import type { ProductAnnouncementReference } from "~/services/productAnnouncements/types"
 import { ProductAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
+import { onStorageChanged } from "~/utils/browser/storage"
 
 const EMPTY_VIEW: ProductAnnouncementView = {
   notices: [],
@@ -65,27 +68,30 @@ export function useProductAnnouncements() {
     }
   }, [i18n.language])
 
-  const markSeen = useCallback(async (ids: string[]) => {
-    if (ids.length === 0) {
-      return true
-    }
-
-    try {
-      const response = await sendProductAnnouncementsMessage(
-        ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids },
-      )
-
-      if (response.success && isMountedRef.current) {
-        requestProductAnnouncementsReload()
+  const markSeen = useCallback(
+    async (announcements: ProductAnnouncementReference[]) => {
+      if (announcements.length === 0) {
+        return true
       }
 
-      return response.success
-    } catch {
-      // Ignore best-effort read-state updates when the background service is unavailable.
-      return false
-    }
-  }, [])
+      try {
+        const response = await sendProductAnnouncementsMessage(
+          ProductAnnouncementsMessageTypes.MarkSeen,
+          { announcements },
+        )
+
+        if (response.success && isMountedRef.current) {
+          requestProductAnnouncementsReload()
+        }
+
+        return response.success
+      } catch {
+        // Ignore best-effort read-state updates when the background service is unavailable.
+        return false
+      }
+    },
+    [],
+  )
 
   const dismiss = useCallback(async (id: string, revision: number) => {
     try {
@@ -122,11 +128,20 @@ export function useProductAnnouncements() {
 
   useEffect(() => {
     isMountedRef.current = true
+    const unsubscribe = onStorageChanged((changes, area) => {
+      if (
+        area === "local" &&
+        STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE in changes
+      ) {
+        void reload()
+      }
+    })
     void reload()
 
     return () => {
       isMountedRef.current = false
       reloadSequenceRef.current += 1
+      unsubscribe()
     }
   }, [reload])
 

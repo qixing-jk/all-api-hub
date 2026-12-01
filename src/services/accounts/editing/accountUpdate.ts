@@ -123,7 +123,7 @@ export async function validateAndUpdateAccount(
     }
   }
 
-  // Two enabled AgentRouter accounts cannot share one browser login context. The
+  // Automatic browser logins claim an identity within their account service. The
   // guard runs inside the account storage transaction below, so two concurrent
   // saves cannot both pass it.
   const loginProviderGuard = await createLoginProviderClaimGuard({
@@ -163,9 +163,12 @@ export async function validateAndUpdateAccount(
       }
     }
   }
-  let accountIdentity: string
+  let preparedIdentity: Awaited<
+    ReturnType<typeof prepareAccountPersistenceIdentity>
+  >
   try {
-    accountIdentity = await prepareAccountPersistenceIdentity({
+    preparedIdentity = await prepareAccountPersistenceIdentity({
+      baseUrl: url.trim(),
       siteType: normalizedSiteType,
       accessToken,
       userId,
@@ -185,7 +188,7 @@ export async function validateAndUpdateAccount(
   const persistenceContext = buildAccountPersistenceContext({
     url,
     siteName,
-    username,
+    username: preparedIdentity.username ?? username,
     accessToken,
     userId,
     exchangeRate,
@@ -203,7 +206,7 @@ export async function validateAndUpdateAccount(
     sub2apiAuth,
     aimlApiAuth,
     kimiOpenPlatformAuth: options.kimiOpenPlatformAuth,
-    accountIdentity,
+    accountIdentity: preparedIdentity.id,
   })
   const { fields, requestAccountIdentity, requestBaseUrl } = persistenceContext
 

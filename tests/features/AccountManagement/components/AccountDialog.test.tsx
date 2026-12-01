@@ -1,8 +1,10 @@
 import { fireEvent, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw"
 import { createRef, useState, type ComponentProps, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { AUTO_DETECT_RECOVERY_ACTIONS } from "~/constants/autoDetect"
 import { DIALOG_MODES } from "~/constants/dialogModes"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountDialog, {
@@ -33,6 +35,7 @@ import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { AuthTypeEnum } from "~/types"
 import * as browserUtils from "~/utils/browser"
 import * as browserTabs from "~/utils/browser/tabs"
+import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -68,14 +71,15 @@ const verifyEnteredToken = vi.mocked(validateNewApiAccessToken)
 vi.mock("~/services/checkin/autoCheckin/storage", () => ({
   autoCheckinStorage: { getStatus: vi.fn().mockResolvedValue(null) },
 }))
-vi.mock("~/services/checkin/feedback/scan", async (original) => ({
-  ...(await original<typeof import("~/services/checkin/feedback/scan")>()),
-  collectCheckInFeedbackClues: vi
-    .fn()
-    .mockRejectedValue(new Error("unavailable")),
+vi.mock("~/services/checkin/discovery/evidence/scan", async (original) => ({
+  ...(await original<
+    typeof import("~/services/checkin/discovery/evidence/scan")
+  >()),
+  collectCheckInEvidence: vi.fn().mockRejectedValue(new Error("unavailable")),
 }))
 
 const {
+  mockTrackEvent,
   mockState,
   mockSetters,
   mockHandlers,
@@ -92,6 +96,7 @@ const {
   mockCaptureApiCredentialProfile,
   mockLoggerError,
 } = vi.hoisted(() => ({
+  mockTrackEvent: vi.fn(),
   mockSponsorRecommendationItems: [
     {
       id: "anyrouter",
@@ -468,7 +473,155 @@ vi.mock("~/utils/navigation/feedbackPages", () => ({
   openSiteSupportRequestPage: mockOpenSiteSupportRequestPage,
 }))
 
+vi.mock("~/services/productAnalytics/runtime/dispatch", () => ({
+  trackProductAnalyticsEvent: (...args: unknown[]) => mockTrackEvent(...args),
+}))
+
 describe("AccountDialog", () => {
+  it.each([
+    {
+      label: "expected verification in popup",
+      errorType: AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
+      popup: true,
+      sidepanel: true,
+      url: "https://api.example.com",
+      expectedEntrypoint: "popup",
+      expectedVerification: true,
+      expectedBlocked: false,
+    },
+    {
+      label: "other access-token recovery in sidepanel",
+      errorType: AutoDetectErrorType.UNAUTHORIZED,
+      popup: false,
+      sidepanel: true,
+      url: "https://api.example.com",
+      expectedEntrypoint: "sidepanel",
+      expectedVerification: false,
+      expectedBlocked: false,
+    },
+    {
+      label: "unverified AIMLAPI credentials in options",
+      errorType: AutoDetectErrorType.UNAUTHORIZED,
+      popup: false,
+      sidepanel: false,
+      url: "https://aimlapi.com",
+      expectedEntrypoint: "options",
+      expectedVerification: true,
+      expectedBlocked: true,
+    },
+  ])("records the current close state for $label", async (scenario) => {
+    const previousAccessToken = mockState.accessToken
+    onTestFinished(() => {
+      mockState.accessToken = previousAccessToken
+    })
+    const popup = vi
+      .spyOn(browserUtils, "isExtensionPopup")
+      .mockReturnValue(scenario.popup)
+    const sidepanel = vi
+      .spyOn(browserUtils, "isExtensionSidePanel")
+      .mockReturnValue(scenario.sidepanel)
+    onTestFinished(() => {
+      popup.mockRestore()
+      sidepanel.mockRestore()
+    })
+    const ref = createRef<AccountDialogHandle>()
+    const props = {
+      ref,
+      isOpen: true,
+      mode: DIALOG_MODES.ADD,
+      onClose: vi.fn(),
+      onSuccess: vi.fn(),
+      onError: vi.fn(),
+    }
+    const { rerender } = render(<AccountDialog {...props} />)
+    Object.assign(mockState, {
+      url: scenario.url,
+      accessToken: "",
+      phase: ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM,
+      isFormValid: false,
+      validationIssues: [{ field: "siteName", kind: "missing" }],
+      isDetecting: true,
+      isAutoConfiguring: true,
+      detectionError: {
+        type: scenario.errorType,
+        message: "private detail",
+        recoveryAction: AUTO_DETECT_RECOVERY_ACTIONS.AccessToken,
+      },
+    })
+    rerender(<AccountDialog {...props} />)
+    mockTrackEvent.mockClear()
+    await act(async () => {
+      await ref.current!.close()
+    })
+    expect(mockTrackEvent).toHaveBeenCalledExactlyOnceWith(
+      "account_dialog_closed",
+      {
+        entrypoint: scenario.expectedEntrypoint,
+        dialog_phase: "account_form",
+        form_valid: false,
+        submission_blocked: scenario.expectedBlocked,
+        verification_required: scenario.expectedVerification,
+        validation_issue_count: 1,
+        detection_pending: true,
+        save_pending: true,
+      },
+    )
+  })
+
+  it("records one safe close-state observation per add-dialog opening", async () => {
+    const ref = createRef<AccountDialogHandle>()
+    const props = {
+      ref,
+      mode: DIALOG_MODES.ADD,
+      onClose: vi.fn(),
+      onSuccess: vi.fn(),
+      onError: vi.fn(),
+    }
+    const { rerender } = render(<AccountDialog {...props} isOpen />)
+    mockTrackEvent.mockClear()
+    await act(async () => {
+      await ref.current!.close()
+      await ref.current!.close()
+    })
+    expect(mockTrackEvent).toHaveBeenCalledTimes(1)
+    expect(mockTrackEvent).toHaveBeenCalledWith("account_dialog_closed", {
+      entrypoint: "options",
+      dialog_phase: "site_input",
+      form_valid: true,
+      submission_blocked: true,
+      verification_required: false,
+      validation_issue_count: 0,
+      detection_pending: false,
+      save_pending: false,
+    })
+    rerender(<AccountDialog {...props} isOpen={false} />)
+    rerender(<AccountDialog {...props} isOpen />)
+    await act(async () => {
+      await ref.current!.close()
+    })
+    expect(mockTrackEvent).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not infer a close when an add dialog unmounts or an editor closes", async () => {
+    const ref = createRef<AccountDialogHandle>()
+    const props = {
+      ref,
+      onClose: vi.fn(),
+      onSuccess: vi.fn(),
+      onError: vi.fn(),
+    }
+    const { rerender, unmount } = render(
+      <AccountDialog {...props} mode={DIALOG_MODES.ADD} isOpen />,
+    )
+    mockTrackEvent.mockClear()
+    rerender(<AccountDialog {...props} mode={DIALOG_MODES.EDIT} isOpen />)
+    await act(async () => {
+      await ref.current!.close()
+    })
+    unmount()
+    expect(mockTrackEvent).not.toHaveBeenCalled()
+  })
+
   it("hands the popup Cookie recovery draft to a persistent editor before starting login", async () => {
     const continueRecovery = vi.fn()
     const popup = vi
@@ -638,6 +791,7 @@ describe("AccountDialog", () => {
     ).toHaveBeenCalledTimes(1)
   })
   beforeEach(() => {
+    server.use(http.get("https://api.example.com/", () => HttpResponse.error()))
     vi.resetAllMocks()
     verifyEnteredToken.mockImplementation(() => new Promise(() => {}))
     Object.defineProperty(navigator, "clipboard", {
@@ -976,7 +1130,7 @@ describe("AccountDialog", () => {
     )
     await userEvent.setup().click(
       await screen.findByRole("button", {
-        name: "accountDialog:form.autoCreateAccessToken",
+        name: "accountDialog:form.credentials.creation.label",
       }),
     )
     expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
@@ -1297,7 +1451,9 @@ describe("AccountDialog", () => {
         ),
       ).toBeVisible()
       expect(
-        screen.queryByText("accountDialog:form.vercelAccessTokenGuidance"),
+        screen.queryByText(
+          "accountDialog:form.credentials.vercel.accessToken.guidance",
+        ),
       ).not.toBeInTheDocument()
     },
   )
@@ -1321,7 +1477,9 @@ describe("AccountDialog", () => {
       />,
     )
     expect(
-      screen.getByText("accountDialog:form.requestyManageKeyGuidance"),
+      screen.getByText(
+        "accountDialog:form.credentials.requesty.managementKey.guidance",
+      ),
     ).toBeInTheDocument()
   })
 
@@ -1410,7 +1568,7 @@ describe("AccountDialog", () => {
       "accountDialog:validation.tokenFieldHint",
     )
     const actions = screen.getByRole("group", {
-      name: "accountDialog:form.accessToken",
+      name: "accountDialog:form.credentials.accessToken.label",
     })
     expect(actions.closest("form")).toBeNull()
     expect(
@@ -1449,18 +1607,22 @@ describe("AccountDialog", () => {
       ).toHaveFocus(),
     )
     expect(
-      screen.getByRole("group", { name: "accountDialog:form.accessToken" }),
+      screen.getByRole("group", {
+        name: "accountDialog:form.credentials.accessToken.label",
+      }),
     ).toBeInTheDocument()
     expect(
       screen
-        .getByRole("group", { name: "accountDialog:form.accessToken" })
+        .getByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        })
         .closest("form"),
     ).not.toBeNull()
     const authentication = screen.getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionAuth,
     )
     const fullActions = within(authentication).getByRole("group", {
-      name: "accountDialog:form.accessToken",
+      name: "accountDialog:form.credentials.accessToken.label",
     })
     const authTrigger = within(authentication).getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.authTypeTrigger,
@@ -1630,14 +1792,16 @@ describe("AccountDialog", () => {
     const rate = screen.getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.exchangeRateInput,
     )
-    const balance = screen.getByLabelText("accountDialog:form.manualBalanceUsd")
+    const balance = screen.getByLabelText(
+      "accountDialog:form.financial.manualBalance.label",
+    )
     expect(rate).toHaveAttribute("aria-invalid", "true")
     expect(rate).toHaveAccessibleDescription(
-      /accountDialog:form.validRateError/,
+      /accountDialog:form.financial.exchangeRate.invalid/,
     )
     expect(balance).toHaveAttribute("aria-invalid", "true")
     expect(balance).toHaveAccessibleDescription(
-      /accountDialog:form.manualBalanceUsdError/,
+      /accountDialog:form.financial.manualBalance.error/,
     )
     expect(mockHandlers.handleSaveAccount).not.toHaveBeenCalled()
   })
@@ -1772,7 +1936,9 @@ describe("AccountDialog", () => {
       expect(input).not.toHaveClass("border-warning-text/65")
       expect(input).not.toHaveClass("border-success-border")
       expect(
-        screen.queryByRole("group", { name: "accountDialog:form.accessToken" }),
+        screen.queryByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        }),
       ).not.toBeInTheDocument()
       expect(saveAccount()).toBeEnabled()
       const autoConfig = screen.getByTestId(
@@ -1807,7 +1973,7 @@ describe("AccountDialog", () => {
       expect(button).toBeEnabled()
       expect(message?.querySelector("button")).toBeNull()
       const acquisition = screen.queryByRole("group", {
-        name: "accountDialog:form.accessToken",
+        name: "accountDialog:form.credentials.accessToken.label",
       })
       if (status === "invalid" || status === "identity_mismatch") {
         const bar = acquisition?.closest<HTMLElement>(".col-span-full") ?? null
@@ -1895,7 +2061,9 @@ describe("AccountDialog", () => {
       expect(accessTokenField()).toHaveFocus()
       expect(screen.queryByText(warning)).not.toBeInTheDocument()
       expect(
-        screen.queryByRole("group", { name: "accountDialog:form.accessToken" }),
+        screen.queryByRole("group", {
+          name: "accountDialog:form.credentials.accessToken.label",
+        }),
       ).not.toBeInTheDocument()
       expect(
         screen.getByText("accountDialog:tokenCreation.complete"),
@@ -2009,6 +2177,38 @@ describe("AccountDialog", () => {
       screen.queryByText("accountDialog:accessTokenValidation.valid"),
     ).not.toBeInTheDocument()
     expect(verifyEnteredToken).toHaveBeenCalledOnce()
+  })
+
+  it("blocks Save and configure while the native page path is invalid", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = SITE_TYPES.NEW_API
+    mockState.draft.siteType = SITE_TYPES.NEW_API
+    mockState.userId = mockState.draft.userId
+    mockState.accessToken = mockState.draft.accessToken
+    const user = userEvent.setup()
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    const path = await screen.findByLabelText(
+      "accountDialog:form.checkIn.page.path",
+    )
+    await user.type(path, "https://other.example/welfare")
+    expect(path).toBeInvalid()
+    await user.click(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoConfigButton),
+    )
+    expect(mockHandlers.handleAutoConfig).not.toHaveBeenCalled()
+    await user.clear(path)
+    await user.click(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoConfigButton),
+    )
+    expect(mockHandlers.handleAutoConfig).toHaveBeenCalledOnce()
   })
 
   it("aborts verification when Save and configure starts", async () => {
@@ -2143,7 +2343,7 @@ describe("AccountDialog", () => {
       expect(input).toBeVisible()
 
       const acquisitionActions = screen.getByRole("group", {
-        name: "accountDialog:form.accessToken",
+        name: "accountDialog:form.credentials.accessToken.label",
       })
       expect(
         within(acquisitionActions).getByRole("button", {
@@ -2876,6 +3076,70 @@ describe("AccountDialog", () => {
     })
   })
 
+  it("hands off a successfully detected TeamoRouter draft before opening API Keys from popup", async () => {
+    const user = userEvent.setup()
+    const continueAction = vi.fn()
+    const popup = vi
+      .spyOn(browserUtils, "isExtensionPopup")
+      .mockReturnValue(true)
+    const createTabSpy = vi
+      .spyOn(browserTabs, "createTab")
+      .mockResolvedValue({ id: 99 } as browser.tabs.Tab)
+    const handoff = vi
+      .spyOn(recoveryHandoff, "useAccountDialogRecoveryHandoff")
+      .mockImplementation(({ enabled, state }) =>
+        enabled && state
+          ? {
+              sidePanelSupported: true,
+              isPending: false,
+              disabled: false,
+              errorMessage: null,
+              onContinue: continueAction,
+            }
+          : undefined,
+      )
+    onTestFinished(() => {
+      popup.mockRestore()
+      createTabSpy.mockRestore()
+      handoff.mockRestore()
+    })
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
+    mockState.accessToken = mockState.draft.accessToken =
+      "teamorouter-console:session"
+    mockState.userId = mockState.draft.userId = "u-owner"
+    mockState.detectionError = null
+    mockState.tokenRecoveryState = {
+      url: mockState.url,
+      draft: mockState.draft,
+      checkInSelectionChanged: false,
+      checkInDiscoveryBaseSelection: null,
+    }
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.openKeys",
+      }),
+    )
+    expect(handoff).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        enabled: true,
+        state: mockState.tokenRecoveryState,
+      }),
+    )
+    expect(continueAction).toHaveBeenCalledWith("access-token-site")
+    expect(createTabSpy).not.toHaveBeenCalled()
+  })
+
   it("keeps the focused New API token UI in popup and hands off create/site actions to a persistent view", async () => {
     const user = userEvent.setup()
     const continueAction = vi.fn()
@@ -3095,10 +3359,68 @@ describe("AccountDialog", () => {
     ).toBeVisible()
   })
 
-  it("opens the site token page automatically in a persistent view after an open-site handoff", async () => {
+  it.each([
+    [SITE_TYPES.NEW_API, "new-api-token-site"],
+    [SITE_TYPES.TEAMO_ROUTER, "access-token-site"],
+  ] as const)(
+    "opens the %s credential page after a persistent handoff",
+    async (siteType, recoveryAction) => {
+      const resolveRoute = vi
+        .spyOn(siteRoutes, "resolveAccountSiteRouteUrl")
+        .mockResolvedValue("https://example.com/security")
+      const createTabSpy = vi
+        .spyOn(browserTabs, "createTab")
+        .mockResolvedValue({
+          id: 101,
+        } as browser.tabs.Tab)
+      onTestFinished(() => {
+        resolveRoute.mockRestore()
+        createTabSpy.mockRestore()
+      })
+
+      mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+      mockState.siteType = siteType
+      mockState.draft.siteType = siteType
+      mockState.userId = mockState.draft.userId
+      mockState.accessToken = "expired-token"
+      mockState.draft.accessToken = "expired-token"
+      mockState.detectionError = null
+
+      render(
+        <AccountDialog
+          isOpen
+          onClose={vi.fn()}
+          mode={DIALOG_MODES.EDIT}
+          recoveryState={{
+            recoveryAction,
+            url: mockState.url,
+            draft: mockState.draft,
+            accountId: "existing-account",
+            checkInSelectionChanged: false,
+            checkInDiscoveryBaseSelection: null,
+          }}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+
+      await waitFor(() =>
+        expect(createTabSpy).toHaveBeenCalledExactlyOnceWith(
+          "https://example.com/security",
+          true,
+        ),
+      )
+      expect(
+        screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
+      ).toHaveFocus()
+    },
+  )
+
+  it("clears a failed TeamoRouter handoff navigation when API Keys is retried", async () => {
+    const user = userEvent.setup()
     const resolveRoute = vi
       .spyOn(siteRoutes, "resolveAccountSiteRouteUrl")
-      .mockResolvedValue("https://example.com/security")
+      .mockResolvedValueOnce(null)
     const createTabSpy = vi.spyOn(browserTabs, "createTab").mockResolvedValue({
       id: 101,
     } as browser.tabs.Tab)
@@ -3106,25 +3428,22 @@ describe("AccountDialog", () => {
       resolveRoute.mockRestore()
       createTabSpy.mockRestore()
     })
-
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
-    mockState.siteType = SITE_TYPES.NEW_API
-    mockState.draft.siteType = SITE_TYPES.NEW_API
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
     mockState.userId = mockState.draft.userId
-    mockState.accessToken = "expired-token"
-    mockState.draft.accessToken = "expired-token"
+    mockState.accessToken = mockState.draft.accessToken =
+      "teamorouter-console:session"
     mockState.detectionError = null
-
     render(
       <AccountDialog
         isOpen
         onClose={vi.fn()}
         mode={DIALOG_MODES.EDIT}
         recoveryState={{
-          recoveryAction: "new-api-token-site",
+          recoveryAction: "access-token-site",
           url: mockState.url,
           draft: mockState.draft,
-          accountId: "existing-account",
           checkInSelectionChanged: false,
           checkInDiscoveryBaseSelection: null,
         }}
@@ -3132,16 +3451,43 @@ describe("AccountDialog", () => {
         onError={vi.fn()}
       />,
     )
-
+    const failure = "accountDialog:accessTokenVerification.openSecurityFailed"
+    expect(await screen.findByText(failure)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.openKeys",
+      }),
+    )
     await waitFor(() =>
-      expect(createTabSpy).toHaveBeenCalledExactlyOnceWith(
-        "https://example.com/security",
+      expect(createTabSpy).toHaveBeenCalledWith(
+        "https://teamorouter.com/dashboard?tab=api-keys",
         true,
       ),
     )
-    expect(
-      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
-    ).toHaveFocus()
+    expect(screen.queryByText(failure)).not.toBeInTheDocument()
+  })
+
+  it("starts TeamoRouter account detection from the console credential field", async () => {
+    const user = userEvent.setup()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = mockState.draft.siteType = SITE_TYPES.TEAMO_ROUTER
+    mockState.url = "https://teamorouter.com"
+    mockState.detectionError = null
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.EDIT}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:teamoRouterCredentials.detectSession",
+      }),
+    )
+    expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
   })
 
   it("reports a handoff navigation failure after the restored form is edited", async () => {

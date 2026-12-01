@@ -187,6 +187,32 @@
     "helpLabel": "Acerca de la selección por lotes",
     "unavailableReason": "Esta clave no admite acciones por lotes."
   },
+  "copyKeyDialog": {
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "copyFailedManual": "Error al copiar, copia manualmente",
+    "createCustomKey": "Crear clave personalizada",
+    "createFailed": "No se pudo crear la clave: {{error}}",
+    "createKey": "Crear clave predeterminada",
+    "createNotSupported": "Esta cuenta no admite crear claves desde este diálogo.",
+    "createSuccess": "Clave creada",
+    "creatingKey": "Creando clave predeterminada...",
+    "defaultGroup": "Grupo predeterminado",
+    "disabled": "Deshabilitado",
+    "enabled": "Habilitado",
+    "getFailed": "No se pudo obtener",
+    "keyCopied": "Clave copiada al portapapeles",
+    "loadFailed": "No se pudo cargar la lista de claves: {{error}}",
+    "loading": "Cargando lista de claves...",
+    "managementConfigurationRequired": "Se requiere un token de administración para cargar y administrar la lista de claves del sitio. Las claves API guardadas se pueden seguir usando de forma independiente.",
+    "noKeyFoundAfterCreate": "No se encontró ninguna clave después de crear una. Inténtalo de nuevo.",
+    "noKeys": "Aún no hay datos de claves",
+    "noKeysDescription": "Crea rápidamente una clave predeterminada o crea una clave personalizada con ajustes avanzados.",
+    "title": "Lista de claves",
+    "totalKeys_one": "Total {{count}} clave",
+    "totalKeys_many": "Total {{count}} claves",
+    "totalKeys_other": "Total {{count}} claves"
+  },
   "createdKey": {
     "subtitle": "{{name}} se creó. Puedes copiarla ahora o volver a mostrarla más tarde.",
     "title": "Clave creada"
@@ -292,6 +318,8 @@
     "models": "Restricciones de modelos:",
     "neverExpires": "Nunca expira",
     "note": "Nota:",
+    "owner": "Propietario",
+    "requestCount": "Solicitudes utilizadas",
     "tools": "Herramientas permitidas",
     "ungrouped": "Sin grupo",
     "websiteVerificationSecret": "La API de administración no proporciona claves completas. Visita la página API de NanoGPT y completa la verificación de inicio de sesión requerida para volver a ver o copiar una clave existente."
@@ -388,7 +416,6 @@
     "batchSavedToApiProfilesNeedsConfirmation": "Se guardaron las claves seleccionadas. Revisa las asociaciones marcadas en la biblioteca de credenciales API.",
     "batchSaveToApiProfilesFailed": "No se pudieron guardar las claves seleccionadas en la biblioteca de credenciales API",
     "batchSaveToApiProfilesPartialFailed": "Se guardaron {{savedCount}} de {{totalCount}} claves seleccionadas. {{failedCount}} no se pudieron guardar.",
-    "copyFailed": "No se pudo copiar",
     "keyCopied": "La clave {{name}} se copió al portapapeles",
     "keyDeleted": "Clave {{name}} eliminada",
     "keyDeletedSimple": "Clave eliminada",
@@ -445,7 +472,6 @@
     "detailsLoadFailed": "No se pudieron cargar los detalles de la clave.",
     "editor": {
       "actions": {
-        "cancel": "Cancelar",
         "save": "Guardar clave"
       },
       "aimlapi": {
@@ -614,6 +640,20 @@
         "retryOn": "Activado",
         "validDuration": "Validez tras la activación (días)"
       },
+      "midcode": {
+        "groupOrderHelp": "Dentro de cada proveedor, los grupos se prueban en orden: primero el principal y después las alternativas.",
+        "inactiveGroup": "Este grupo está inactivo. Puedes quitar las asignaciones existentes, pero no agregarlo.",
+        "inconsistentDiscount": "Descuento variable",
+        "modelCount_one": "{{count}} modelo",
+        "modelCount_many": "{{count}} modelos",
+        "modelCount_other": "{{count}} modelos",
+        "noOfficialPrice": "Sin precio oficial",
+        "officialPriceRatio": "{{percent}}% del precio oficial",
+        "todayConsumed": "Consumo de hoy",
+        "totalConsumed": "Consumo acumulado",
+        "unassignedProvider": "Proveedor sin asignar",
+        "unavailableGroup": "Este grupo no se puede modificar. Se conservan las asignaciones existentes."
+      },
       "modelAllowlist": "Lista de modelos permitidos",
       "nanogpt": {
         "anonymized": "Enrutamiento anonimizado",
@@ -659,15 +699,37 @@
         "rpm": "Solicitudes por minuto",
         "rpmHelp": "Máximo de solicitudes por minuto para este token; 0 significa ilimitado."
       },
+      "pmplan": {
+        "customExpiryHelp": "Ingresa una fecha y hora de vencimiento futura en tu zona horaria local.",
+        "modelsHelp": "Deja vacío para permitir todos los modelos disponibles para la cuenta ahora y en el futuro. Las claves comparten los límites de uso móviles de la cuenta."
+      },
       "quotaCredits": "Créditos restantes",
       "quotaCreditsHelp": "La clave deja de funcionar cuando se agotan estos créditos.",
       "quotaUsd": "Cuota (USD)",
+      "refable": {
+        "allowedModels": "Modelos permitidos",
+        "allowedModelsHelp": "Déjalo vacío para permitir todos los modelos del grupo seleccionado.",
+        "concurrency": "Solicitudes simultáneas",
+        "expiry": {
+          "days30": "En 30 días",
+          "days7": "En 7 días",
+          "days90": "En 90 días",
+          "keep": "Mantener el vencimiento actual",
+          "never": "No vence"
+        },
+        "ipWhitelist": "Lista de IP permitidas",
+        "rpm": "Solicitudes por minuto"
+      },
       "remainingCount": "Llamadas restantes",
       "remainingCountPlaceholder": "Cuántas llamadas más permite esta clave",
       "requestyManagePermission": "Permiso de administración",
       "requestyManagePermissionHelp": "Esta clave puede llamar a endpoints de administración y gestionar otras claves.",
       "requestyMonthlyLimit": "Límite mensual (USD)",
       "requestyMonthlyLimitPlaceholder": "0 o vacío significa ilimitado",
+      "routerpark": {
+        "quotaHelp": "Como máximo $100 por clave. 0 se rechaza; deja la cuota ilimitada activada para no tener límite.",
+        "quotaUsd": "Cuota (USD)"
+      },
       "storageLocation": "Ubicación de almacenamiento",
       "storageLocationGlobal": "Nodo global",
       "storageLocationHelp": "Dónde se guardan los medios que genera esta clave.",
@@ -723,6 +785,8 @@
       "manageNotGranted": "Solo inferencia"
     },
     "revoke": {
+      "accountCredentialWarningDescription": "Revocar esta clave puede interrumpir las funciones de la cuenta que la utilizan. Actualiza primero la credencial de la cuenta; esta clave no se puede restaurar aquí.",
+      "accountCredentialWarningTitle": "Revocar la credencial de la cuenta",
       "description": "¿Revocar “{{name}}”? La clave se desactivará permanentemente. Su registro permanecerá hasta que lo elimines.",
       "feedback": {
         "error": "No se pudo revocar esta clave. Actualiza e inténtalo de nuevo."
@@ -759,7 +823,6 @@
   "noKeys": "Aún no hay datos de claves",
   "noMatchingKeys": "No se encontraron claves coincidentes",
   "oneTimeKey": {
-    "close": "Cerrar",
     "closeConfirm": {
       "cancel": "Volver a la clave",
       "confirm": "Cerrar de todos modos",

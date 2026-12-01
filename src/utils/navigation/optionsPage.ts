@@ -8,6 +8,7 @@ import {
   updateTab as updateTabApi,
 } from "~/utils/browser/tabs"
 import { createLogger } from "~/utils/core/logger"
+import { canLeaveOptionsWorkflow } from "~/utils/navigation/optionsNavigationProtection"
 
 const logger = createLogger("Navigation")
 
@@ -124,7 +125,10 @@ export const replaceWithinOptionsPage = (
 export const pushWithinOptionsPage = (
   hash: string,
   searchParams?: Record<string, string | undefined>,
-) => navigateWithinOptionsPage(hash, searchParams, { historyMode: "push" })
+) => {
+  if (!canLeaveOptionsWorkflow()) return
+  navigateWithinOptionsPage(hash, searchParams, { historyMode: "push" })
+}
 
 /**
  * Queries tabs with error handling and executes a callback with results.

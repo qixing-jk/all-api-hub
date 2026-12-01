@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 import { ChevronDown, Settings2, type LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 
+import { DateTime } from "~/components/DateTime"
 import { OPTIONS_CAPABILITY_ICONS } from "~/components/icons/optionsPageIcons"
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
 import { Badge, Button, Card, WorkflowTransitionButton } from "~/components/ui"
@@ -17,18 +18,23 @@ import {
   getAutomationItemLabel,
   getAutomationItemSummaryLine,
   getAutomationStatusLabel,
+  getAutomationSummaryFallback,
   getAutomationSummaryRowLabel,
+  getAutomationTimeDisplayMode,
 } from "~/features/OptionsOverview/automation/automationPanelText"
 import { OverviewAutoCheckinPanel } from "~/features/OptionsOverview/automation/OverviewAutoCheckinPanel"
 import {
   OPTIONS_OVERVIEW_AUTOMATION_STATUS_LABELS as AUTOMATION_STATUS_LABELS,
   OPTIONS_OVERVIEW_AUTOMATION_ITEM_IDS,
+  OPTIONS_OVERVIEW_SEVERITIES,
+  OPTIONS_OVERVIEW_AUTOMATION_SUMMARY_VALUE_TYPES as SUMMARY_VALUE_TYPES,
 } from "~/features/OptionsOverview/ids"
 import type {
   OptionsOverviewAutomationItem,
   OptionsOverviewAutomationOverview,
 } from "~/features/OptionsOverview/types"
 import { OVERVIEW_SEVERITY_BADGE_VARIANTS } from "~/features/OptionsOverview/workspace/overviewPresentation"
+import { useCurrentTime } from "~/hooks/useCurrentTime"
 import { cn } from "~/lib/utils"
 
 interface OverviewAutomationPanelProps {
@@ -56,8 +62,9 @@ export function OverviewAutomationPanel({
   t,
   onNavigate,
 }: OverviewAutomationPanelProps) {
+  useCurrentTime()
   return (
-    <Card className="border-border/80 bg-card/95 shadow-border/60 dark:border-foreground/10 dark:shadow-shadow/20 flex h-full max-h-none flex-col overflow-hidden shadow-sm xl:max-h-[28rem]">
+    <Card className="flex h-full max-h-none flex-col overflow-hidden border-border/80 bg-card/95 shadow-sm shadow-border/60 xl:max-h-[28rem] dark:border-foreground/10 dark:shadow-shadow/20">
       <ul className="m-0 flex min-h-0 flex-1 list-none flex-col overflow-y-auto p-0">
         {overview.items.map((item) => (
           <AutomationItemRow
@@ -101,11 +108,11 @@ function AutomationItemRow({
     .join(", ")
 
   return (
-    <li className="border-border-subtle dark:border-foreground/10 border-b last:border-b-0">
+    <li className="border-b border-border-subtle last:border-b-0 dark:border-foreground/10">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div
           className={cn(
-            "group/item hover:bg-muted/40 dark:hover:bg-foreground/[0.04] pe-density-1 flex min-w-0 items-center transition-colors",
+            "group/item flex min-w-0 items-center pe-density-1 transition-colors hover:bg-muted/40 dark:hover:bg-foreground/[0.04]",
             open && "bg-surface-subtle/60 dark:bg-foreground/[0.035]",
           )}
         >
@@ -113,7 +120,7 @@ function AutomationItemRow({
             <Button
               type="button"
               variant="ghost"
-              className="focus-visible:ring-ring py-density-2-5 gap-x-density-2 flex h-auto min-h-0 min-w-0 flex-1 shrink items-center justify-start rounded-none ps-3 pe-2 text-left whitespace-normal hover:bg-transparent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset dark:hover:bg-transparent"
+              className="flex h-auto min-h-0 min-w-0 flex-1 shrink items-center justify-start gap-x-density-2 rounded-none py-density-2-5 ps-3 pe-2 text-left whitespace-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset dark:hover:bg-transparent"
               aria-label={accessibleLabel}
               aria-expanded={open}
               aria-controls={contentId}
@@ -129,10 +136,10 @@ function AutomationItemRow({
                 <Icon className="h-4 w-4" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="gap-x-density-2 flex min-w-0 items-center">
+                <span className="flex min-w-0 items-center gap-x-density-2">
                   <span
                     className={cn(
-                      "text-foreground truncate text-sm font-medium",
+                      "truncate text-sm font-medium text-foreground",
                       disabled && "text-muted-foreground",
                     )}
                   >
@@ -140,7 +147,7 @@ function AutomationItemRow({
                   </span>
                   <Badge
                     variant={
-                      item.status === "info" &&
+                      item.status === OPTIONS_OVERVIEW_SEVERITIES.Info &&
                       item.statusLabel !== AUTOMATION_STATUS_LABELS.running
                         ? "secondary"
                         : OVERVIEW_SEVERITY_BADGE_VARIANTS[item.status]
@@ -152,14 +159,14 @@ function AutomationItemRow({
                   </Badge>
                 </span>
                 {summaryLine ? (
-                  <span className="text-muted-foreground mt-density-1 block truncate text-xs">
+                  <span className="mt-density-1 block truncate text-xs text-muted-foreground">
                     {summaryLine}
                   </span>
                 ) : null}
               </span>
               <ChevronDown
                 className={cn(
-                  "text-faint-foreground group-hover/item:text-secondary-foreground dark:group-hover/item:text-secondary-foreground h-4 w-4 shrink-0 transition-transform",
+                  "h-4 w-4 shrink-0 text-faint-foreground transition-transform group-hover/item:text-secondary-foreground dark:group-hover/item:text-secondary-foreground",
                   open ? "rotate-180" : "",
                 )}
               />
@@ -170,7 +177,7 @@ function AutomationItemRow({
             type="button"
             size="icon-sm"
             variant="ghost"
-            className="text-faint-foreground hover:text-foreground shrink-0 opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100 max-sm:hidden pointer-coarse:opacity-100"
+            className="shrink-0 text-faint-foreground opacity-0 transition-opacity group-hover/item:opacity-100 hover:text-foreground focus-visible:opacity-100 max-sm:hidden pointer-coarse:opacity-100"
             aria-label={t("optionsOverview:automation.openItem", {
               name: label,
             })}
@@ -181,9 +188,9 @@ function AutomationItemRow({
         </div>
 
         <CollapsibleContent id={contentId}>
-          <div className="pb-density-4 ps-3 pe-3">
+          <div className="ps-3 pe-3 pb-density-4">
             {item.enabled === true ? (
-              <p className="text-muted-foreground mb-density-2 text-xs">
+              <p className="mb-density-2 text-xs text-muted-foreground">
                 {t("optionsOverview:automation.automaticEnabled")}
               </p>
             ) : null}
@@ -226,25 +233,33 @@ function AutomationSummary({
   return (
     <div className="space-y-density-3">
       {disabled ? (
-        <p className="text-muted-foreground text-sm leading-6">
+        <p className="text-sm leading-6 text-muted-foreground">
           {getAutomationDisabledDescription(item.id, t)}
         </p>
       ) : item.statusLabel === AUTOMATION_STATUS_LABELS.unknown ? (
-        <p className="text-muted-foreground text-sm leading-6">
+        <p className="text-sm leading-6 text-muted-foreground">
           {t("optionsOverview:automation.statusUnavailable")}
         </p>
       ) : (
-        <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-2 gap-y-density-2 sm:grid-cols-2">
           {item.summaryRows.map((row) => (
             <div
               key={row.id}
-              className="border-border/70 bg-card/80 dark:border-foreground/10 dark:bg-foreground/[0.04] py-density-2-5 rounded-md border px-2.5"
+              className="rounded-md border border-border/70 bg-card/80 px-2.5 py-density-2-5 dark:border-foreground/10 dark:bg-foreground/[0.04]"
             >
-              <div className="text-muted-foreground text-xs">
+              <div className="text-xs text-muted-foreground">
                 {getAutomationSummaryRowLabel(item.id, row.id, t)}
               </div>
-              <div className="text-foreground mt-density-1 truncate text-sm font-semibold">
-                {formatSummaryValue(item.id, row, t)}
+              <div className="mt-density-1 truncate text-sm font-semibold text-foreground">
+                {row.valueType === SUMMARY_VALUE_TYPES.datetime ? (
+                  <DateTime
+                    value={row.value}
+                    mode={getAutomationTimeDisplayMode(row.id)}
+                    fallback={getAutomationSummaryFallback(item.id, row.id, t)}
+                  />
+                ) : (
+                  formatSummaryValue(item.id, row, t)
+                )}
               </div>
             </div>
           ))}
@@ -252,7 +267,7 @@ function AutomationSummary({
       )}
 
       {item.actions.length > 0 ? (
-        <div className="gap-y-density-2 flex flex-col gap-x-2 sm:flex-row">
+        <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row">
           {item.actions.map((action, index) => (
             <WorkflowTransitionButton
               key={action.id}

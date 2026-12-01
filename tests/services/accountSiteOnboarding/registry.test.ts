@@ -157,9 +157,11 @@ describe("account site onboarding registry", () => {
     expect(
       getContentSessionExtractors().map((extractor) => extractor.id),
     ).toEqual([
+      "pmplan",
       "krill",
       "daya",
       "pmapi",
+      "refable",
       "xiaoen",
       "foxcode",
       "cubence",
@@ -172,6 +174,7 @@ describe("account site onboarding registry", () => {
       "kimi-open-platform",
       "right-code",
       "relayfor",
+      "routerpark",
       "grsai",
       "vercel",
       "nanogpt",
@@ -180,6 +183,8 @@ describe("account site onboarding registry", () => {
       "new-api-auth-bundle",
       "novita",
       "aimlapi",
+      "teamorouter",
+      "midcode",
       "compatible-user",
     ])
   })

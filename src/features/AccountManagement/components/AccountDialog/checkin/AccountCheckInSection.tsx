@@ -28,6 +28,7 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
 } from "~/constants/accountLogin"
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_ACCOUNT_LOGIN_MODES,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_METHOD_AVAILABILITIES,
@@ -58,10 +59,15 @@ import {
 } from "~/features/CheckInFeedback/useCheckInFeedback"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInAccountLoginMode } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  getCheckInAccountLoginMode,
+  getCheckInMethodPresentationMetadata,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import type { CheckInConfig } from "~/types"
 
+import { AccountCheckInPageField } from "./AccountCheckInPageField"
 import { AccountVerificationContinuation } from "./AccountVerificationContinuation"
+import type { NativePageDiscoveryIdentity } from "./useNativeCheckInPageDiscovery"
 
 const AUTOMATIC_CHECK_IN_SELECTION_VALUE = "automatic"
 const CHECK_IN_METHOD_HELPER_ID = "check-in-method-helper"
@@ -84,6 +90,7 @@ const ACCOUNT_CHECK_IN_TARGET_IDS = {
 } as const
 
 interface AccountCheckInSectionProps {
+  nativePageDiscoveryIdentity?: NativePageDiscoveryIdentity
   continuous?: boolean
   loginMethodId?: string
   loginConfigured?: boolean
@@ -114,6 +121,7 @@ export function AccountCheckInSection({
   onRedetectCheckInMethods,
   isRedetectingCheckInMethods,
   checkInRedetectionFeedback,
+  nativePageDiscoveryIdentity,
 }: AccountCheckInSectionProps) {
   const { t } = useTranslation(["accountDialog", "messages", "autoCheckin"])
   const { openFeedback, feedbackDialog } = useCheckInFeedback()
@@ -177,16 +185,17 @@ export function AccountCheckInSection({
     inspection.decision.outcome ===
     CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
   const methodStatusMessage = isSelectedMethodDisabled
-    ? t("form.checkInStatusDisabled")
+    ? (selectedStatus.availabilityMessage ??
+      t("accountDialog:form.checkIn.status.disabled"))
     : isSelectedStatusUnavailable
-      ? t("form.checkInStatusUnavailable")
+      ? t("accountDialog:form.checkIn.status.unavailable")
       : !attentionMessage && hasUnknownDetection
-        ? t("form.checkInStatusUnknown")
+        ? t("accountDialog:form.checkIn.status.unknown")
         : !attentionMessage &&
             hasCandidates &&
             !hasSelectedMethod &&
             !requestSupport
-          ? t("form.checkInStatusPending")
+          ? t("accountDialog:form.checkIn.status.pending")
           : null
   const methodDescriptionIds = [
     redetectionHint && CHECK_IN_METHOD_REDETECTION_HINT_ID,
@@ -197,7 +206,14 @@ export function AccountCheckInSection({
     .filter(Boolean)
     .join(" ")
   const showRefreshHint =
-    hasSelectedMethod && !methodStatusMessage && !hasUnknownDetection
+    hasSelectedMethod &&
+    !methodStatusMessage &&
+    !hasUnknownDetection &&
+    !(
+      selectedMethodId &&
+      getCheckInMethodPresentationMetadata(selectedMethodId)
+        .accountRefreshMayGrant
+    )
   // The deployment's own gate: the site asks for human verification when the
   // grant is claimed, so unattended execution cannot complete on its own.
   const selectedRequiresManualVerification =
@@ -225,8 +241,8 @@ export function AccountCheckInSection({
       leftIcon={<ScanSearch className="size-4" />}
     >
       {isRedetectingCheckInMethods
-        ? t("form.redetectingCheckInMethods")
-        : t("form.detectCheckInMethod")}
+        ? t("accountDialog:form.checkIn.method.redetecting")
+        : t("accountDialog:form.checkIn.method.detect")}
     </Button>
   )
   const feedbackButton = (
@@ -270,10 +286,10 @@ export function AccountCheckInSection({
         <div className="grid items-center gap-x-density-3 gap-y-density-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div className="space-y-density-1">
             <p className="text-sm font-medium text-secondary-foreground">
-              {t("form.checkInStatus")}
+              {t("accountDialog:form.checkIn.status.label")}
             </p>
             <p className="text-xs text-muted-foreground">
-              {t("form.checkInStatusUnsupported")}
+              {t("accountDialog:form.checkIn.status.unsupported")}
             </p>
           </div>
           {requestSupport && (
@@ -283,7 +299,7 @@ export function AccountCheckInSection({
       )}
       {showRefreshHint && !requestSupport && (
         <InlineMessage role="note" size="sm">
-          {t("form.checkInStatusDesc")}
+          {t("accountDialog:form.checkIn.status.desc")}
         </InlineMessage>
       )}
 
@@ -296,7 +312,7 @@ export function AccountCheckInSection({
                   htmlFor={ACCOUNT_CHECK_IN_TARGET_IDS.method}
                   className="shrink-0"
                 >
-                  {t("form.checkInMethod")}
+                  {t("accountDialog:form.checkIn.method.label")}
                 </Label>
                 {checkIn.selection.mode === CHECK_IN_SELECTION_MODES.Manual && (
                   <Button
@@ -309,7 +325,7 @@ export function AccountCheckInSection({
                     }
                     onClick={setAutomaticSelection}
                   >
-                    {t("form.restoreAutomaticCheckInSelection")}
+                    {t("accountDialog:form.checkIn.selection.restoreAutomatic")}
                   </Button>
                 )}
               </div>
@@ -352,17 +368,21 @@ export function AccountCheckInSection({
                 <SelectTrigger
                   className="w-full"
                   id={ACCOUNT_CHECK_IN_TARGET_IDS.method}
-                  aria-label={t("form.checkInMethod")}
+                  aria-label={t("accountDialog:form.checkIn.method.label")}
                   aria-describedby={methodDescriptionIds || undefined}
                   title={triggerLabel}
                 >
-                  <SelectValue placeholder={t("form.checkInMethodNotSelected")}>
+                  <SelectValue
+                    placeholder={t(
+                      "accountDialog:form.checkIn.method.notSelected",
+                    )}
+                  >
                     {triggerLabel}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={AUTOMATIC_CHECK_IN_SELECTION_VALUE}>
-                    {t("form.automaticCheckInSelection")}
+                    {t("accountDialog:form.checkIn.selection.automaticLabel")}
                   </SelectItem>
                   {candidateMethodIds.map((methodId) => (
                     <SelectItem key={methodId} value={methodId}>
@@ -479,15 +499,17 @@ export function AccountCheckInSection({
         <Notice
           tone="info"
           size="sm"
-          title={t("form.manualVerificationRequiredTitle")}
+          title={t("accountDialog:form.checkIn.manualVerification.title")}
           description={
             checkIn.automaticExecutionEnabled ? (
-              t("form.manualVerificationRequiredDesc")
+              t("accountDialog:form.checkIn.manualVerification.desc")
             ) : (
               <>
-                {t("form.manualVerificationRequiredDesc")}
+                {t("accountDialog:form.checkIn.manualVerification.desc")}
                 <span className="block">
-                  {t("form.manualVerificationRequiredSwitchOffDesc")}
+                  {t(
+                    "accountDialog:form.checkIn.manualVerification.switchOffDesc",
+                  )}
                 </span>
               </>
             )
@@ -503,16 +525,16 @@ export function AccountCheckInSection({
                 htmlFor={ACCOUNT_CHECK_IN_TARGET_IDS.automaticExecution}
                 className="text-sm font-medium text-secondary-foreground"
               >
-                {t("form.autoCheckInEnabled")}
+                {t("accountDialog:form.checkIn.automatic.enabled")}
               </label>
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
               {isSelectedMethodDisabled
-                ? t("form.autoCheckInPausedBySiteDesc")
+                ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
                 : hasSelectedMethod
-                  ? t("form.autoCheckInEnabledDesc")
-                  : t("form.autoCheckInPendingDesc")}
+                  ? t("accountDialog:form.checkIn.automatic.enabledDesc")
+                  : t("accountDialog:form.checkIn.automatic.pendingDesc")}
             </p>
           </div>
           <Switch
@@ -543,9 +565,19 @@ export function AccountCheckInSection({
         candidateMethodIds={candidateMethodIds}
         onCheckInChange={onCheckInChange}
       />
+      <AccountCheckInPageField
+        checkIn={checkIn}
+        onCheckInChange={onCheckInChange}
+        siteUrl={siteUrl}
+        siteType={siteType}
+        discoveryEnabled={candidateMethodIds.includes(
+          AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        )}
+        discoveryIdentity={nativePageDiscoveryIdentity}
+      />
       <FormField
-        label={t("form.customCheckInUrl")}
-        description={t("form.customCheckInDesc")}
+        label={t("accountDialog:form.checkIn.external.url")}
+        description={t("accountDialog:form.checkIn.external.description")}
       >
         <Input
           type="url"
@@ -573,7 +605,7 @@ export function AccountCheckInSection({
             htmlFor={OPEN_REDEEM_WITH_CHECKIN_CONTROL_ID}
             className="text-sm font-medium text-secondary-foreground"
           >
-            {t("form.openRedeemWithCheckIn")}
+            {t("accountDialog:form.checkIn.external.openRedeem")}
           </label>
           <Switch
             checked={checkIn.customCheckIn?.openRedeemWithCheckIn ?? true}
@@ -592,8 +624,10 @@ export function AccountCheckInSection({
       )}
 
       <FormField
-        label={t("form.customRedeemUrl")}
-        description={t("form.customRedeemUrlDesc")}
+        label={t("accountDialog:form.checkIn.external.redeemUrl")}
+        description={t(
+          "accountDialog:form.checkIn.external.redeemUrlDescription",
+        )}
       >
         <Input
           type="text"

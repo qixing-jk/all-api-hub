@@ -4,8 +4,17 @@ import { useTranslation } from "react-i18next"
 import { Card, CardContent, SearchableSelect } from "~/components/ui"
 import { cn } from "~/lib/utils"
 
-import type { UnreadFilter } from "../types"
+import {
+  ALL_ANNOUNCEMENT_SITES,
+  ANNOUNCEMENT_READ_FILTERS,
+  type UnreadFilter,
+} from "../types"
 import type { SiteAnnouncementSiteOption } from "../utils"
+
+const ANNOUNCEMENT_STAT_TONES = {
+  Primary: "primary",
+  Info: "info",
+} as const
 
 interface SiteAnnouncementsOverviewCardProps {
   siteKey: string
@@ -43,33 +52,33 @@ export function SiteAnnouncementsOverviewCard({
     label: string
     value: number
     icon: typeof Megaphone
-    tone: "primary" | "info"
+    tone: (typeof ANNOUNCEMENT_STAT_TONES)[keyof typeof ANNOUNCEMENT_STAT_TONES]
   }> = [
     {
-      key: "all",
+      key: ANNOUNCEMENT_READ_FILTERS.All,
       label: t("summary.total"),
       value: totalCount,
       icon: Megaphone,
-      tone: "primary",
+      tone: ANNOUNCEMENT_STAT_TONES.Primary,
     },
     {
-      key: "unread",
+      key: ANNOUNCEMENT_READ_FILTERS.Unread,
       label: t("summary.unread"),
       value: unreadCount,
       icon: Inbox,
-      tone: "info",
+      tone: ANNOUNCEMENT_STAT_TONES.Info,
     },
   ]
 
   return (
     <Card className="mb-density-4" padding="none">
-      <CardContent className="py-density-4 px-4 sm:px-5">
-        <div className="gap-y-density-3 flex flex-wrap items-start justify-between gap-x-3">
+      <CardContent className="px-4 py-density-4 sm:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
           <div className="min-w-0">
-            <h2 className="text-foreground text-base leading-6 font-semibold">
+            <h2 className="text-base leading-6 font-semibold text-foreground">
               {t("overview.title")}
             </h2>
-            <p className="text-muted-foreground mt-density-1 text-xs leading-5">
+            <p className="mt-density-1 text-xs leading-5 text-muted-foreground">
               {t("overview.description")}
             </p>
           </div>
@@ -81,12 +90,12 @@ export function SiteAnnouncementsOverviewCard({
             onChange={onSiteKeyChange}
             options={[
               {
-                value: "all",
+                value: ALL_ANNOUNCEMENT_SITES,
                 label: t("filters.allSites"),
                 suffix: (
                   <span
                     aria-hidden="true"
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-xs text-muted-foreground tabular-nums"
                   >
                     {allSitesCount}
                   </span>
@@ -98,7 +107,7 @@ export function SiteAnnouncementsOverviewCard({
                 suffix: (
                   <span
                     aria-hidden="true"
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-xs text-muted-foreground tabular-nums"
                   >
                     {option.announcementCount}
                   </span>
@@ -112,7 +121,7 @@ export function SiteAnnouncementsOverviewCard({
           />
         </div>
 
-        <div className="mt-density-4 gap-y-density-3 grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+        <div className="mt-density-4 grid grid-cols-1 gap-x-3 gap-y-density-3 sm:grid-cols-2">
           {stats.map((stat) => {
             const isActive = unreadFilter === stat.key
             const Icon = stat.icon
@@ -124,7 +133,7 @@ export function SiteAnnouncementsOverviewCard({
                 aria-pressed={isActive}
                 onClick={() => onUnreadFilterChange(stat.key)}
                 className={cn(
-                  "corners-concentric gap-y-density-3 py-density-3 focus-visible:ring-ring flex items-center gap-x-3 rounded-lg border px-4 text-left transition-colors outline-none focus-visible:ring-2",
+                  "flex items-center gap-x-3 gap-y-density-3 rounded-lg border px-4 py-density-3 text-left transition-colors outline-none corners-concentric focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
                     ? "border-primary-soft-border bg-primary-soft"
                     : "border-border bg-surface-subtle hover:border-border-strong dark:bg-card/50",
@@ -134,7 +143,7 @@ export function SiteAnnouncementsOverviewCard({
                   aria-hidden="true"
                   className={cn(
                     "flex h-10 w-10 shrink-0 items-center justify-center rounded-md ring-1",
-                    stat.tone === "primary"
+                    stat.tone === ANNOUNCEMENT_STAT_TONES.Primary
                       ? "bg-primary-soft text-primary-soft-foreground ring-primary-soft-border"
                       : "bg-info-soft text-info-soft-foreground ring-info-border",
                   )}
@@ -142,7 +151,7 @@ export function SiteAnnouncementsOverviewCard({
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0">
-                  <span className="text-muted-foreground block truncate text-xs font-medium">
+                  <span className="block truncate text-xs font-medium text-muted-foreground">
                     {stat.label}
                   </span>
                   <span

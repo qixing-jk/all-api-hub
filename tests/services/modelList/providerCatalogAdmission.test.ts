@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
   MODEL_LIST_SOURCE_KINDS,
   MODEL_PRICE_PRECISION_KINDS,
@@ -13,6 +14,7 @@ import {
   PRICING_GROUP_MULTIPLIERS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
+import { MODEL_DISPLAY_PRICE_CONDITION_TYPES } from "~/services/models/modelDisplayFacts"
 
 const completeActionPolicy = {
   supportsGroupFiltering: false,
@@ -44,7 +46,7 @@ function createProviderResponse(modelOverrides: Record<string, unknown> = {}) {
     ],
     groupRatios: {},
     success: true,
-    groupAccess: { kind: "not-applicable" as const },
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
     model_list_source: {
       kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
       provider: SITE_TYPES.OPENROUTER,
@@ -178,7 +180,10 @@ describe("provider model-catalog admission", () => {
                     overrides: [
                       {
                         conditions: [
-                          { type: "minimum-prompt-tokens", value: 200_000 },
+                          {
+                            type: MODEL_DISPLAY_PRICE_CONDITION_TYPES.MinimumPromptTokens,
+                            value: 200_000,
+                          },
                         ],
                         prices: [price],
                       },
@@ -232,7 +237,13 @@ describe("provider model-catalog admission", () => {
         label: { fallback: "Conditional prices" },
         overrides: [
           {
-            conditions: [{ type: "utc-window", start: 1260, end: 30 }],
+            conditions: [
+              {
+                type: MODEL_DISPLAY_PRICE_CONDITION_TYPES.UtcWindow,
+                start: 1260,
+                end: 30,
+              },
+            ],
             prices: [
               {
                 label: { fallback: "Input price" },

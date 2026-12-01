@@ -17,10 +17,16 @@
       "entitlement": "利用権の報酬",
       "exchangedFrom": "交換元：{{event}}",
       "fulfillmentUnknown": "受取状況不明",
+      "giftCredit": "ボーナス残高",
       "noExpiry": "有効期限なし",
       "observedAt": "確認日時：{{date}}",
       "pendingRedemption": "交換待ち",
       "redeemed": "交換済み",
+      "restrictions": {
+        "eligibleGroupsOnly": "対象グループでのみ利用可能",
+        "nonTransferable": "譲渡不可",
+        "nonWithdrawable": "出金不可"
+      },
       "targetUnknown": "報酬の受取先不明",
       "title": "確認済みの報酬",
       "unknownAsset": "不明な資産",
@@ -91,7 +97,6 @@
       "rowsPerPage": "1 ページの表示件数",
       "summary": "{{total}} 件中 {{start}}–{{end}} 件を表示"
     },
-    "refresh": "更新",
     "retryStatusLoad": "結果の読み込みを再試行",
     "runNow": "今すぐ実行",
     "statistics": {
@@ -163,6 +168,10 @@
       "settingsSaved": "自動チェックイン設定を保存しました。",
       "statusVerified": "選択したチェックイン状態を確認しました。",
       "uiOpenPretriggerEligible": "UI 起動時の事前起動条件を満たしています。"
+    },
+    "warning": {
+      "runCompletedPendingConfirmation": "確認待ちのチェックインがあります。実行結果を確認してください。",
+      "runCompletedWithFailures": "自動チェックインに失敗したアカウントがあります。実行結果を確認してください。"
     }
   },
   "methods": {
@@ -173,6 +182,10 @@
     "daily": {
       "description": "この方式はサードパーティーの {{source}} チェックインプロトコルを使用し、対応する環境でのみ利用できます。",
       "name": "{{source}} のデイリーチェックイン"
+    },
+    "freeGgAllowance": {
+      "description": "毎日の付与枠を受け取ります。UTC+8 の午前0時にリセットされます。サイトへのアクセスやアカウントの更新でも付与される場合があります。実行前に履歴を確認し、受取済みならスキップします。",
+      "name": "{{source}} の毎日付与枠"
     },
     "generic": {
       "name": "デイリーチェックイン"
@@ -187,18 +200,30 @@
       "apiKeyCasa": "ApiKey Casa",
       "baiApi": "Bai API",
       "bizDecipher": "BizDecipher",
+      "chatflows": "ChatflowsAI",
       "clawhud": "Clawhud",
       "daigua": "DaiGua",
       "denxio": "Denxio",
       "freeApi": "Luna",
+      "freeGg": "FreeGG",
       "geniusProgrammer": "天才プログラマー中継サイト",
       "hiyo": "Hiyo Free",
+      "hubway": "HUBWAY",
+      "huihui": "慧慧雲",
+      "linxi": "100xLabs",
+      "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
       "sidrune": "Sidrune",
       "sub2apiPro": "Sub2API Pro",
+      "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
+      "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
+      "xingchi": "Xingchi",
       "xingya": "星芽"
+    },
+    "vcGift": {
+      "description": "報酬はギフト残高に入り、対象グループでのみ利用できます。出金や譲渡はできません。セキュリティ認証が必要な場合はサイトのダッシュボードでチェックインしてください。"
     }
   },
   "providerFallback": {
@@ -213,6 +238,7 @@
     "nativePageTargetNotFound": "このサイトのチェックインページにチェックインボタンが見つかりませんでした（読み込み中か、サイトの作りが変わった可能性があります）。このページを開いて手動でチェックインしてください: {{checkInUrl}}",
     "nativePageTriggerFailed": "このサイトのチェックインページのボタンをクリックできませんでした（ページの応答が遅いか、操作が一時的に制限された可能性があります）。このページを開いて手動でチェックインしてください: {{checkInUrl}}",
     "nativePageVerificationRequired": "人間による認証でチェックインが止まり、待機中に認証の完了を確認できませんでした。ページを開いて認証を完了し、本日のチェックインを確認してください。拡張機能の状態が更新されない場合は再試行してください：{{checkInUrl}}",
+    "oauthPreparationFailed": "外部サービスの認証を開始できず、チェックインが中断されました。しばらくしてから再試行するか、サイトを開いて手動でチェックインしてください。",
     "relayForBenefits": "受け取った特典：{{details}}",
     "relayForMakeup": "本日の受取はありません。補填日は公式カレンダーで選択：{{url}}",
     "relayForPartial": "{{completed}} / {{total}} 件受取済み。残りの結果：{{error}}",
@@ -352,7 +378,6 @@
     }
   },
   "uiOpenPretrigger": {
-    "close": "閉じる",
     "completedToast": "自動チェックイン完了：今回 {{success}} · チェックイン済み {{alreadyChecked}} · 未実行 {{skipped}}。",
     "dialogDescription": "本日予定されていたデイリー実行が、UI を開いた際に前倒しで起動されました。",
     "dialogTitle": "自動チェックインが完了しました",

@@ -24,42 +24,68 @@ const smokeWorkflow = readFileSync(
   ".github/workflows/e2e-smoke.yml",
   "utf8",
 ).replace(/\r/g, "")
-it("propagates planner failures and preserves successful empty-plan fallback", () => {
-  const step = smokeWorkflow
-    .split("      - name: Run E2E smoke")[1]
-    ?.split("      - name:")[0]
-  if (!step) throw new Error("Missing smoke step")
-  const script = step
-    .split("        run: |\n")[1]
-    ?.split("\n")
-    .map((line) => line.slice(10))
-    .join("\n")
-  expect(script).toBeDefined()
-  function run(mode: string) {
-    return execFileSync(
-      process.platform === "win32"
-        ? "C:/Program Files/Git/bin/bash.exe"
-        : "bash",
-      [
-        "-c",
-        `node() { if [ "$PLAN_MODE" = fail ]; then return 9; fi; if [ "$PLAN_MODE" = specs ]; then printf 'e2e/a.spec.ts\\ne2e/b.spec.ts\\n'; fi; }; pnpm() { printf '%s\\n' "$@"; };\n${script}`,
-      ],
-      {
-        env: {
-          ...process.env,
-          PLAN_MODE: mode,
-          AAH_E2E_SHARD_INDEX: "2",
-          AAH_E2E_SHARD_TOTAL: "6",
-          AAH_E2E_TYPE: "default",
+it.each([
+  ["e2e-smoke", "Run E2E smoke", "8"],
+  ["e2e-browser-compat", "Run browser compatibility E2E", "2"],
+])(
+  "%s propagates planner failures and preserves empty-plan fallback",
+  (name, stepName, total) => {
+    const workflow = readFileSync(
+      `.github/workflows/${name}.yml`,
+      "utf8",
+    ).replace(/\r/g, "")
+    const step = workflow
+      .split(`      - name: ${stepName}`)[1]
+      ?.split("      - name:")[0]
+    if (!step) throw new Error(`Missing ${stepName} step`)
+    const script = step
+      .split("        run: |\n")[1]
+      ?.split("\n")
+      .filter((line) => line.startsWith("          "))
+      .map((line) => line.slice(10))
+      .join("\n")
+    expect(script).toBeDefined()
+    function run(mode: string) {
+      return execFileSync(
+        process.platform === "win32"
+          ? "C:/Program Files/Git/bin/bash.exe"
+          : "bash",
+        [
+          "-c",
+          `node() { if [ "$PLAN_MODE" = fail ]; then return 9; fi; if [ "$PLAN_MODE" = specs ]; then printf 'e2e/a.spec.ts\\ne2e/b.spec.ts\\n'; fi; }; pnpm() { printf '%s\\n' "$@"; };\n${script}`,
+        ],
+        {
+          env: {
+            ...process.env,
+            PLAN_MODE: mode,
+            AAH_E2E_SHARD_INDEX: "2",
+            AAH_E2E_SHARD_TOTAL: total,
+            AAH_E2E_TYPE: "default",
+          },
+          encoding: "utf8",
         },
-        encoding: "utf8",
-      },
-    )
-  }
-  expect(() => run("fail")).toThrow()
-  expect(run("empty")).toContain("--shard=2/6")
-  expect(run("specs")).toContain("e2e/a.spec.ts")
-  expect(run("specs")).toContain("e2e/b.spec.ts")
+      )
+    }
+    expect(() => run("fail")).toThrow()
+    expect(run("empty")).toContain(`--shard=2/${total}`)
+    expect(run("specs")).toContain("e2e/a.spec.ts")
+    expect(run("specs")).toContain("e2e/b.spec.ts")
+    expect(run("specs")).not.toContain("--shard=")
+  },
+)
+it("schedules every default shard in the configured eight-shard smoke plan", () => {
+  const job = smokeWorkflow
+    .split(/^ {2}e2e-smoke:$/m)[1]
+    ?.split(/^ {2}[\w-]+:$/m)[0]
+  expect(job).toBeDefined()
+  const total = Number(job?.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1])
+  const indices = [...(job ?? "").matchAll(/^ {12}shard: (\d+)$/gm)].map(
+    (match) => Number(match[1]),
+  )
+  expect(total).toBe(8)
+  expect(indices).toEqual(
+    Array.from({ length: total }, (_, index) => index + 1),
+  )
 })
 it("restores timings before planning and skips publishing absent reports", () => {
   expect(
@@ -436,9 +462,9 @@ describe("repository spec inventory", () => {
     }
   })
 
-  it("covers every collected spec across the default shards", async () => {
-    const specs = await listShardableSpecs(process.cwd())
+  async function plannedSpecs(total: number) {
     const cwd = temporaryDirectory()
+    const specs = await listShardableSpecs(process.cwd())
     const manifest = {
       version: 1,
       durations: Object.fromEntries(
@@ -448,22 +474,96 @@ describe("repository spec inventory", () => {
     const durationsPath = path.join(cwd, "durations.json")
     writeFileSync(durationsPath, JSON.stringify(manifest))
     const planned = []
-    for (let index = 1; index <= 6; index += 1) {
+    for (let index = 1; index <= total; index += 1) {
       const shard = await planSpecShard({
         cwd: process.cwd(),
         index,
-        total: 6,
+        total,
         durationsPath,
       })
       expect(shard).not.toBeNull()
       planned.push(...(shard ?? []))
     }
+    return { specs, planned }
+  }
+
+  it("covers every collected spec across the default shards", async () => {
+    const total = Number(
+      smokeWorkflow.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1],
+    )
+    const { specs, planned } = await plannedSpecs(total)
     // A spec missing from every shard would silently stop running in CI.
+    expect(planned.sort()).toEqual(specs)
+  })
+
+  it("covers every collected spec across the browser compatibility shards", async () => {
+    const workflow = readFileSync(
+      ".github/workflows/e2e-browser-compat.yml",
+      "utf8",
+    )
+    const total = Number(workflow.match(/AAH_E2E_SHARD_TOTAL: "(\d+)"/)?.[1])
+    expect(total).toBeGreaterThan(0)
+    const { specs, planned } = await plannedSpecs(total)
     expect(planned.sort()).toEqual(specs)
   })
 })
 
 describe("durations manifest writer", () => {
+  it("attributes shared scenario timings to each collecting spec", () => {
+    const reports = temporaryDirectory()
+    const output = path.join(reports, "spec-durations.json")
+    writeFileSync(
+      path.join(reports, "shard-1.json"),
+      JSON.stringify({
+        suites: [
+          {
+            file: "balanceDefaultDisplay.spec.ts",
+            suites: [
+              {
+                file: "scenarios/balanceDefaultDisplay.ts",
+                specs: [
+                  {
+                    file: "scenarios/balanceDefaultDisplay.ts",
+                    tests: [
+                      { results: [{ duration: 7481, status: "passed" }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            file: "other.spec.ts",
+            specs: [
+              {
+                file: "scenarios/balanceDefaultDisplay.ts",
+                tests: [{ results: [{ duration: 2000, status: "passed" }] }],
+              },
+            ],
+          },
+          {
+            file: "setup/build.setup.ts",
+            specs: [
+              {
+                file: "scenarios/build.ts",
+                tests: [{ results: [{ duration: 90000, status: "passed" }] }],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    execFileSync(
+      process.execPath,
+      ["scripts/write-e2e-spec-durations.mjs", reports, output],
+      { stdio: "pipe" },
+    )
+    expect(JSON.parse(readFileSync(output, "utf8")).durations).toEqual({
+      "e2e/balanceDefaultDisplay.spec.ts": 7481,
+      "e2e/other.spec.ts": 2000,
+    })
+  })
+
   it("sums the final attempt of each test per spec file", () => {
     const reports = temporaryDirectory()
     const output = path.join(reports, "spec-durations.json")
