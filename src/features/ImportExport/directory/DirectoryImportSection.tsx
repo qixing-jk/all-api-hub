@@ -15,6 +15,7 @@ import { DIRECTORY_TARGET_IDS } from "~/features/ImportExport/searchTargets"
 import { DIRECTORY_JSON_EXAMPLE } from "~/services/integrations/aiApiDirectory/constants"
 import { parseDirectoryJson } from "~/services/integrations/aiApiDirectory/importDirectory"
 
+import { DirectoryObservationSection } from "./DirectoryObservationSection"
 import { useDirectoryImport } from "./useDirectoryImport"
 
 /** Public directory browsing with an explicit opt-in and an advanced JSON fallback. */
@@ -350,6 +351,17 @@ export function DirectoryImportSection() {
           </div>
         </div>
       </details>
+      <DirectoryObservationSection
+        key={state.settings.baseUrl}
+        gate={state.observationGate}
+        acceptedAt={state.settings.observationConsentAcceptedAt}
+        loading={state.loading}
+        busy={state.busy}
+        onOptInChange={(observationOptIn) =>
+          state.configure({ observationOptIn })
+        }
+        onBlocked={state.refresh}
+      />
     </section>
   )
 }

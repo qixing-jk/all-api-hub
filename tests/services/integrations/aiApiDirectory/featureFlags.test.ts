@@ -17,6 +17,20 @@ const flags = {
 afterEach(() => vi.restoreAllMocks())
 
 describe("directory remote feature flags", () => {
+  it("gates observation contribution independently from directory import", async () => {
+    const client = createDirectoryFlagClient({
+      fetch: async () => new Response(JSON.stringify(flags)),
+      now: () => now,
+    })
+    expect(
+      await client.check({
+        baseUrl: "https://directory.ai",
+        extensionVersion: "4.12.0",
+        localOptIn: true,
+        feature: "observation",
+      }),
+    ).toMatchObject({ effectiveEnabled: false, reason: "remoteOff" })
+  })
   it("aborts a timed-out request and returns a closed gate", async () => {
     vi.useFakeTimers()
     try {

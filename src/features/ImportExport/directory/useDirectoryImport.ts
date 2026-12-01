@@ -17,6 +17,7 @@ import {
   type DirectorySettings,
 } from "~/services/integrations/aiApiDirectory/settings"
 import { onStorageChanged } from "~/utils/browser/storage"
+import { isRecord } from "~/utils/core/object"
 
 import { openDirectoryAccount } from "./navigation"
 
@@ -25,8 +26,10 @@ export function useDirectoryImport() {
   const [settings, setSettings] = useState<DirectorySettings>({
     baseUrl: "",
     localOptIn: false,
+    observationConsentAcceptedAt: null,
   })
   const [gate, setGate] = useState(closedDirectoryGate)
+  const [observationGate, setObservationGate] = useState(closedDirectoryGate)
   const [rows, setRows] = useState<
     Awaited<ReturnType<typeof previewDirectorySites>>
   >([])
@@ -46,13 +49,17 @@ export function useDirectoryImport() {
     setLoading(true)
     setRows([])
     setGate(closedDirectoryGate())
+    setObservationGate(closedDirectoryGate())
     setError(false)
     try {
       const nextSettings = await getDirectorySettings()
       const nextGate = await checkDirectoryGate(true)
       if (generation.current !== current) return
+      const nextObservationGate = await checkDirectoryGate(false, "observation")
+      if (generation.current !== current) return
       setSettings(nextSettings)
       setGate(nextGate)
+      setObservationGate(nextObservationGate)
       const query = new URLSearchParams(window.location.search)
       const requestId = query.get("directoryRequest")
       if (requestId && !bridgeLoaded.current) {
@@ -71,7 +78,7 @@ export function useDirectoryImport() {
       const sites =
         previewSites.current ??
         (nextGate.effectiveEnabled ? await fetchDirectorySites() : [])
-      const previews = await previewDirectorySites(sites)
+      const previews = sites.length ? await previewDirectorySites(sites) : []
       if (generation.current === current) setRows(previews)
     } catch {
       if (generation.current === current) setError(true)
@@ -83,8 +90,15 @@ export function useDirectoryImport() {
   useEffect(() => {
     void refresh()
     const unsubscribe = onStorageChanged((changes, area) => {
-      if (area === "local" && changes[AI_API_DIRECTORY_SETTINGS_KEY]) {
-        previewSites.current = null
+      const change = changes[AI_API_DIRECTORY_SETTINGS_KEY]
+      if (area === "local" && change) {
+        const before = isRecord(change.oldValue) ? change.oldValue : {}
+        const after = isRecord(change.newValue) ? change.newValue : {}
+        if (
+          before.baseUrl !== after.baseUrl ||
+          before.localOptIn !== after.localOptIn
+        )
+          previewSites.current = null
         void refresh()
       }
     })
@@ -95,15 +109,18 @@ export function useDirectoryImport() {
   }, [refresh, invalidate])
 
   useEffect(() => {
-    if (!gate.expiresAt) return
+    const expiries = [gate.expiresAt, observationGate.expiresAt].filter(Boolean)
+    if (!expiries.length) return
     const timeout = setTimeout(
       () => void refresh(),
-      Math.max(0, gate.expiresAt - Date.now()),
+      Math.max(0, Math.min(...expiries) - Date.now()),
     )
     return () => clearTimeout(timeout)
-  }, [gate.expiresAt, refresh])
+  }, [gate.expiresAt, observationGate.expiresAt, refresh])
 
-  const configure = async (patch: Partial<DirectorySettings>) => {
+  const configure = async (
+    patch: Parameters<typeof updateDirectorySettings>[0],
+  ) => {
     setBusy(true)
     try {
       await updateDirectorySettings(patch)
@@ -148,6 +165,7 @@ export function useDirectoryImport() {
   return {
     settings,
     gate,
+    observationGate,
     rows,
     busy,
     loading,

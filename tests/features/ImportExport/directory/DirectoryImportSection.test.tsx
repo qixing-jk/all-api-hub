@@ -2,8 +2,10 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DirectoryImportSection } from "~/features/ImportExport/directory/DirectoryImportSection"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { bookmarkRepository } from "~/services/accounts/accountStorage/bookmarkRepository"
 import { updateDirectorySettings } from "~/services/integrations/aiApiDirectory/settings"
+import type { SiteAccount } from "~/types"
 import {
   directoryFlags,
   directorySite,
@@ -41,6 +43,89 @@ beforeEach(async () => {
 })
 
 describe("directory import entry", () => {
+  it("requires a separate opt-in, previews the exact JSON and sends only on manual confirmation", async () => {
+    const user = userEvent.setup()
+    const read = vi
+      .spyOn(accountQueries, "getAllAccountsOrThrow")
+      .mockResolvedValue([
+        {
+          site_url: "https://public-provider.com/path",
+          site_type: "new-api",
+        } as SiteAccount,
+      ])
+    const post = vi.fn()
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (init?.method === "POST") {
+        post(init.body)
+        return new Response(null, {
+          status: post.mock.calls.length === 1 ? 503 : 201,
+        })
+      }
+      return new Response(
+        JSON.stringify({
+          ...directoryFlags(),
+          directoryImportEnabled: false,
+          observationContributionEnabled: true,
+        }),
+      )
+    })
+    render(<DirectoryImportSection />)
+    const optIn = await screen.findByRole("checkbox", {
+      name: "importExport:directory.observation.enable",
+    })
+    await waitFor(() => expect(optIn).toBeEnabled())
+    expect(optIn).not.toBeChecked()
+    expect(read).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole("button", {
+        name: "importExport:directory.observation.submit",
+      }),
+    ).not.toBeInTheDocument()
+    await user.click(optIn)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "importExport:directory.observation.preview",
+      }),
+    )
+    const json = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "importExport:directory.observation.json",
+    })
+    expect(json).toHaveAttribute("readonly")
+    expect(JSON.parse(json.value)).toMatchObject({
+      observations: [{ origin: "https://public-provider.com" }],
+    })
+    expect(post).not.toHaveBeenCalled()
+    const submit = screen.getByRole("button", {
+      name: "importExport:directory.observation.submit",
+    })
+    await user.click(submit)
+    expect(
+      await screen.findByText("importExport:directory.observation.unavailable"),
+    ).toBeVisible()
+    await user.click(submit)
+    expect(
+      await screen.findByText("importExport:directory.observation.accepted"),
+    ).toBeVisible()
+    expect(post.mock.calls).toEqual([[json.value], [json.value]])
+  })
+
+  it("shows a contribution pause without allowing an observation preview", async () => {
+    render(<DirectoryImportSection />)
+    expect(
+      await screen.findByText("importExport:directory.observation.remoteOff"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "importExport:directory.observation.enable",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", {
+        name: "importExport:directory.observation.preview",
+      }),
+    ).not.toBeInTheDocument()
+  })
+
   it("names the invalid directory field and offers a usable example", async () => {
     const user = userEvent.setup()
     render(<DirectoryImportSection />)

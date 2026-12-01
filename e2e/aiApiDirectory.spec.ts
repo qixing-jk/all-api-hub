@@ -1,3 +1,10 @@
+import { writeFile } from "node:fs/promises"
+
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+} from "~/constants/checkIn"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
@@ -5,8 +12,10 @@ import { DIRECTORY_TARGET_IDS } from "~/features/ImportExport/searchTargets"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
+  createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedStoredAccounts,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import {
@@ -18,6 +27,211 @@ import {
   directoryFlags,
   directorySite,
 } from "~~/tests/services/integrations/aiApiDirectory/fixtures"
+
+test("manual observation contribution uses opt-in and sends the reviewed body", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}, testInfo) => {
+  let enabled = false
+  let response: number | "offline" = 201
+  const destination = "https://directory.ai/api/observations"
+  const bodies: string[] = []
+  await context.route("https://directory.ai/api/directory/flags", (route) =>
+    route.fulfill({
+      json: {
+        ...directoryFlags(),
+        directoryImportEnabled: false,
+        observationContributionEnabled: enabled,
+      },
+    }),
+  )
+  await context.route(destination, async (route) => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().headers()["content-type"]).toBe("application/json")
+    expect(route.request().headers()).not.toHaveProperty("authorization")
+    expect(route.request().headers()).not.toHaveProperty("cookie")
+    bodies.push(route.request().postData() ?? "")
+    if (response === "offline") await route.abort()
+    else await route.fulfill({ status: response, json: {} })
+  })
+  installExtensionPageGuards(page, {
+    ignoreConsoleError: (message) =>
+      message.location().url === destination &&
+      (response === "offline"
+        ? message.text().includes("net::ERR_FAILED")
+        : response >= 400 && message.text().includes(String(response))),
+  })
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 960 })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.IMPORT_EXPORT}`,
+  )
+
+  const panel = page.locator(`#${DIRECTORY_TARGET_IDS.root}`)
+  const section = panel.getByRole("region", {
+    name: "Contribute sanitized site observations",
+  })
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      ready: section,
+      captureTarget: section,
+      id,
+      extensionDir,
+    })
+  const recheck = panel.getByRole("button", { name: "Recheck status" })
+  const optIn = section.getByRole("checkbox", {
+    name: "Allow manual observation contributions on this device",
+  })
+  const preview = section.getByRole("button", { name: "Generate JSON preview" })
+  const json = section.getByRole("textbox", { name: "Complete JSON to send" })
+  const submit = section.getByRole("button", {
+    name: "Send reviewed observations",
+  })
+  const paused = section.getByText(
+    "The directory has paused observation contributions.",
+  )
+
+  await panel
+    .getByLabel("Directory address (HTTPS)")
+    .fill("https://directory.ai")
+  await panel.getByRole("button", { name: "Save and check" }).click()
+  await expect(paused).toBeVisible()
+  await expect(optIn).toHaveCount(0)
+  await capture("observation-remote-off")
+
+  enabled = true
+  await recheck.click()
+  await expect(optIn).toBeEnabled()
+  await expect(optIn).not.toBeChecked()
+  await expect(preview).toHaveCount(0)
+  await capture("observation-local-off")
+
+  await optIn.click()
+  await expect(optIn).toBeChecked()
+  await preview.click()
+  await expect(
+    section.getByText(
+      "No eligible public sites were found in your enabled accounts.",
+    ),
+  ).toBeVisible()
+  await capture("observation-empty")
+  const worker = await getServiceWorker(context)
+  await seedStoredAccounts(worker, [
+    createStoredAccount({
+      site_url: "https://public-provider.com/console?userId=12345",
+      site_name: "private@example.com",
+      account_info: { access_token: "sk-synthetic-test-value" },
+      checkIn: {
+        methodKnowledge: {
+          methods: {
+            [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+              detection: {
+                outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                evidence: {
+                  source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                  observedAt: Date.parse("2026-05-26T00:00:00Z"),
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+  ])
+
+  await preview.click()
+  await expect(json).toBeVisible()
+  const body = await json.inputValue()
+  expect(JSON.parse(body)).toMatchObject({
+    source: "all_api_hub_extension",
+    consent: { state: "explicit" },
+    observations: [
+      {
+        kind: "site",
+        origin: "https://public-provider.com",
+        siteType: "relay",
+      },
+      { kind: "capability", capability: "check_in", status: "supported" },
+    ],
+  })
+  expect(body).not.toMatch(/sk-|12345|console|private@example/)
+  expect(bodies).toHaveLength(0)
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    const reviewedBody = testInfo.outputPath("reviewed-observation.json")
+    await writeFile(reviewedBody, body)
+    await testInfo.attach("reviewed-observation.json", {
+      path: reviewedBody,
+      contentType: "application/json",
+    })
+  }
+  await capture("observation-preview")
+  await json.evaluate((input) => {
+    input.scrollTop = input.scrollHeight
+  })
+  await capture("observation-preview-sites")
+  await json.evaluate((input) => {
+    input.scrollTop = 0
+  })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await capture("observation-preview-mobile")
+  await page.setViewportSize({ width: 1280, height: 960 })
+
+  response = "offline"
+  await submit.click()
+  await expect(
+    section.getByText("The directory could not be reached.", { exact: false }),
+  ).toBeVisible()
+  await capture("observation-network")
+  response = 503
+  await submit.click()
+  await expect(
+    section.getByText("The directory cannot accept observations right now.", {
+      exact: false,
+    }),
+  ).toBeVisible()
+  await capture("observation-unavailable")
+  response = 200
+  await submit.click()
+  await expect(
+    section.getByText("The directory already received this batch."),
+  ).toBeVisible()
+  expect(bodies).toEqual([body, body, body])
+  await capture("observation-duplicate")
+
+  for (const [status, message, id] of [
+    [400, "The batch failed validation.", "invalid"],
+    [403, "The directory denied this submission.", "forbidden"],
+    [201, "The directory accepted the observations for review.", "accepted"],
+  ] as const) {
+    response = status
+    await preview.click()
+    await submit.click()
+    await expect(section.getByText(message, { exact: false })).toBeVisible()
+    await expect(submit).toBeDisabled()
+    await capture(`observation-${id}`)
+  }
+
+  await preview.click()
+  await expect(submit).toBeEnabled()
+  enabled = false
+  const requestsBeforePause = bodies.length
+  await submit.click()
+  await expect(paused).toBeVisible()
+  await expect(json).toHaveCount(0)
+  expect(bodies).toHaveLength(requestsBeforePause)
+  await capture("observation-paused-before-send")
+  await optIn.click()
+  await expect(optIn).toHaveCount(0)
+  enabled = true
+  await recheck.click()
+  await expect(optIn).not.toBeChecked()
+  await expect(preview).toHaveCount(0)
+})
 
 test("directory browsing, explicit import, JSON recovery and remote suspension", async ({
   context,

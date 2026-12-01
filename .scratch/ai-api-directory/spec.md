@@ -7,7 +7,7 @@ This integration and its device-local configuration are new and unreleased; no m
 
 ## Scope and operator setup
 
-The import/export page now browses the configured directory directly. A user can save a public site as a bookmark or open an ordinary account draft after review. Advanced paste/upload JSON remains available for previews. No observation contribution, secret collection, automatic account creation, push or PR is included.
+The import/export page now browses the configured directory directly. A user can save a public site as a bookmark or open an ordinary account draft after review. Advanced paste/upload JSON remains available for previews. The panel also offers manual contribution of sanitized site observations after a separate opt-in and JSON review.
 
 Configure an HTTPS directory base in Import/Export, save/check its state, then explicitly enable directory import on this device. The base is intentionally empty by default because no production deployment address was supplied. Server defaults remain closed. Device settings use `aiApiDirectorySettings_v1` outside the personal preferences/backup format, with a shared write lock.
 
@@ -50,9 +50,15 @@ The content script validates the window/origin and strict DTO, forwards the requ
 
 ACK timing includes a fresh remote permission check and opening the confirmation page. The website's agreed 800 ms fallback may therefore appear on a slow connection before a later ACK; the extension never claims acceptance before confirmation navigation succeeds. No production website deployment or latency guarantee was tested.
 
+## Manual observation contribution
+
+- The current directory's `observationContributionEnabled` must be explicitly true and its minimum extension version satisfied. The directory folds the global kill switch into the capability. Both preview generation and submission fetch fresh flags. The local consent timestamp starts absent and is discarded on opt-out or when the directory address changes.
+- The batch uses `2026-05-26` and `all_api_hub_extension` with explicit consent. It includes one site entry per eligible HTTP(S) origin from enabled accounts, a coarse classification for mapped adapters, and a positive `check_in` capability when a probe matched a method. `observedAt` is the batch creation time. The origin omits every URL path, query and fragment. IPs, hosts outside recognized public DNS suffixes, userinfo and sensitive-looking hosts are excluded. Public DNS syntax alone cannot establish how a particular hostname is used, so the full outgoing body and destination appear in the manual preview.
+- `POST /api/observations` sends the exact reviewed JSON without credentials; transient errors preserve the same JSON and batch ID for a manual retry. Upload caps follow the directory contract of 500 observations and 256 KiB. Intake success means the batch was accepted for directory review.
+
 ## Acceptance and retained evidence
 
-See [the local acceptance report](artifacts/acceptance.md) for the behavior matrix, actual commands, screenshots, failures and remaining browser/deployment limits. Maintained regressions live in `tests/services/integrations/aiApiDirectory`, `tests/features/ImportExport/directory`, the existing account-prefill/search tests, and `e2e/aiApiDirectory.spec.ts`.
+See the [import and bridge acceptance report](artifacts/acceptance.md) and the [observation contribution acceptance report](artifacts/observation-acceptance.md) for the behavior matrices, commands, screenshots and remaining browser/deployment limits. Maintained regressions live in `tests/services/integrations/aiApiDirectory`, `tests/features/ImportExport/directory`, the existing account-prefill/search tests, and `e2e/aiApiDirectory.spec.ts`.
 
 New content/background wiring uses the existing runtime messaging and session-storage adapters and adds no permissions. Chrome is the exercised browser; Firefox/Safari execution remains unverified. All nine application locales and settings-search targets are synchronized. No additional product telemetry is added for this local prototype.
 

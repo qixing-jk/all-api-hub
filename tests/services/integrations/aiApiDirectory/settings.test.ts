@@ -19,6 +19,41 @@ beforeEach(async () => {
 })
 
 describe("device-local directory settings", () => {
+  it("requires separate consent for observation and resets it when the destination changes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ...directoryFlags(),
+              directoryImportEnabled: false,
+              observationContributionEnabled: true,
+            }),
+          ),
+      ),
+    )
+    await updateDirectorySettings({
+      baseUrl: "https://directory.ai",
+      localOptIn: true,
+    })
+    expect(await checkDirectoryGate(true, "observation")).toMatchObject({
+      remoteEnabled: true,
+      effectiveEnabled: false,
+      reason: "localOff",
+    })
+    await updateDirectorySettings({ observationOptIn: true })
+    expect(await checkDirectoryGate(true, "observation")).toMatchObject({
+      effectiveEnabled: true,
+      webBridgeEnabled: false,
+    })
+    expect((await checkDirectoryGate()).effectiveEnabled).toBe(false)
+    await updateDirectorySettings({ baseUrl: "https://other-directory.ai" })
+    expect(
+      (await checkDirectoryGate(true, "observation")).effectiveEnabled,
+    ).toBe(false)
+  })
+
   it("fails closed when the runtime cannot identify the extension version", async () => {
     await updateDirectorySettings({
       baseUrl: "https://directory.ai",
@@ -38,6 +73,7 @@ describe("device-local directory settings", () => {
     expect(await getDirectorySettings()).toEqual({
       baseUrl: "",
       localOptIn: false,
+      observationConsentAcceptedAt: null,
     })
     await Promise.all([
       updateDirectorySettings({ baseUrl: "https://directory.ai" }),
@@ -46,6 +82,7 @@ describe("device-local directory settings", () => {
     expect(await getDirectorySettings()).toEqual({
       baseUrl: "https://directory.ai",
       localOptIn: true,
+      observationConsentAcceptedAt: null,
     })
   })
 

@@ -31,6 +31,7 @@ export interface DirectoryFlagOptions {
   baseUrl: string
   extensionVersion: string
   localOptIn: boolean
+  feature?: "import" | "observation"
   force?: boolean
 }
 
@@ -110,11 +111,15 @@ export function createDirectoryFlagClient(
         !meetsVersion(options.extensionVersion, entry.flags.minExtensionVersion)
       )
         return closedDirectoryGate("version")
-      const remoteEnabled = entry.flags.directoryImportEnabled
+      const remoteEnabled =
+        options.feature === "observation"
+          ? entry.flags.observationContributionEnabled
+          : entry.flags.directoryImportEnabled
       return {
         remoteEnabled,
         effectiveEnabled: remoteEnabled && options.localOptIn,
         webBridgeEnabled:
+          options.feature !== "observation" &&
           remoteEnabled &&
           entry.flags.directoryWebBridgeEnabled &&
           options.localOptIn,
