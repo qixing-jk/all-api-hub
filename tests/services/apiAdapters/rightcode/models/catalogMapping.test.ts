@@ -320,6 +320,16 @@ describe("buildRightCodePricingResponse", () => {
     ])
   })
 
+  it("uses the upstream prefix as a route label when its name is blank", () => {
+    const snapshot = buildRightCodePricingResponse([upstream({ name: "" })])
+
+    expect(atIndex(snapshot.data, 0).publishedOffers?.[0]?.scope).toEqual({
+      kind: "route",
+      id: "1",
+      label: "/codex",
+    })
+  })
+
   it("qualifies base-tier prices while other context tiers are not modeled", () => {
     const snapshot = buildRightCodePricingResponse([
       upstream({

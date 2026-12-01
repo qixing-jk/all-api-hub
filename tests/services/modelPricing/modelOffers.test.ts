@@ -40,6 +40,26 @@ describe("model offer selection", () => {
     })
   })
 
+  it("falls back to the native group id when no display name is available", () => {
+    const offer = resolveModelOffer(
+      {
+        model: {
+          model_name: "model",
+          quota_type: 0,
+          model_ratio: 1,
+          model_price: 0,
+          completion_ratio: 1,
+          enable_groups: ["vip"],
+          supported_endpoint_types: [],
+        },
+        groupRatios: {},
+      },
+      "vip",
+    )
+
+    expect(offer.scope).toEqual({ kind: "group", id: "vip", label: "vip" })
+  })
+
   it("uses native browse priority and breaks ties in publication order", () => {
     const groups = ["fallback", "later", "second", "first", "excluded"]
     const publishedOffers: PublishedModelOffer[] = [
