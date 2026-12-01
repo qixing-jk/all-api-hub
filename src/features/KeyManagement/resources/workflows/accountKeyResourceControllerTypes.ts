@@ -163,6 +163,8 @@ export type AccountContextObservation = {
 export type InFlightBoundaryMutation = {
   controller: AbortController
   promise: Promise<unknown>
+  /** Identifies a command whose duplicate callers may share its result. */
+  commandIdentity?: string
 }
 
 export type AccountContextSnapshot = DisplayAccountApiSnapshot

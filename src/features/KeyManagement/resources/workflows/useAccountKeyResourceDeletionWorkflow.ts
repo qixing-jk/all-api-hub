@@ -160,8 +160,23 @@ export function useAccountKeyResourceDeletionWorkflow({
           : readNativeOwner().boundary!
       if (isFreshReadRequiredForBoundary(boundary)) return false
       const mutationIdentity = boundaryIdentity(boundary)
+      const commandIdentity = JSON.stringify([
+        deleteState.operation,
+        refIdentity(ref),
+        cleanup,
+      ])
       const existingMutation = requests.getMutation(mutationIdentity)
-      if (existingMutation) return Boolean(await existingMutation.promise)
+      if (existingMutation) {
+        if (existingMutation.commandIdentity === commandIdentity)
+          return Boolean(await existingMutation.promise)
+        // Another action owns this collection. Keep confirmation retryable;
+        // its result must never masquerade as a completed deletion.
+        setDeleteState((state) => ({
+          ...state,
+          failure: { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable },
+        }))
+        return false
+      }
       const account = accountsRef.current.find(
         (candidate) => candidate.id === boundary.accountId,
       )
@@ -280,6 +295,7 @@ export function useAccountKeyResourceDeletionWorkflow({
       requests.registerMutation(mutationIdentity, {
         controller,
         promise: run,
+        commandIdentity,
       })
       return run
     },

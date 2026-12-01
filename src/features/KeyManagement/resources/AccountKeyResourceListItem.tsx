@@ -325,7 +325,9 @@ export function AccountKeyResourceListItem({
                 actionPolicy={presentation.actions}
                 association={association}
                 copyKey={copyDisclosedKey}
-                handleEditKey={(_key, intent) => onEdit(row.facts.ref, intent)}
+                handleEditKey={(_key, intent) => {
+                  return onEdit(row.facts.ref, intent)
+                }}
                 handleDeleteKey={() => onDelete(row.facts.ref)}
                 onOpenDeeplinkExport={onOpenDeeplinkExport}
                 managedSiteStatus={managedSiteStatus}
