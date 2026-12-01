@@ -82,17 +82,23 @@ describe("product announcement feed normalization", () => {
   })
 
   it("selects the published Russian announcement copy and its CTA", () => {
+    const publishedAt = Date.parse("2026-10-01T12:00:00.000Z")
+    const publishedNotices = shippedFeed.announcements.filter(
+      ({ startsAt, expiresAt }) =>
+        Date.parse(startsAt) <= publishedAt &&
+        publishedAt < Date.parse(expiresAt),
+    )
     const result = normalizeProductAnnouncementFeed(shippedFeed, {
       currentVersion: "3.53.0",
       locale: "ru-RU",
-      now: Date.parse("2026-10-01T12:00:00.000Z"),
+      now: publishedAt,
       dismissed: {},
       seenAt: {},
     })
 
     expect(result.errors).toEqual([])
     expect(result.notices).toMatchObject(
-      shippedFeed.announcements.map(({ id, content }) => ({
+      publishedNotices.map(({ id, content }) => ({
         id,
         title: content.ru.title,
         message: content.ru.message,

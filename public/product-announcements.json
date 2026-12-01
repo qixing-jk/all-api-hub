@@ -159,6 +159,255 @@
           }
         }
       }
+    },
+    {
+      "id": "anyrouter-automatic-checkin-site-changes",
+      "revision": 1,
+      "severity": "warning",
+      "priority": 80,
+      "affectedVersions": "*",
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2027-01-01T00:00:00.000Z",
+      "content": {
+        "zh-CN": {
+          "title": "AnyRouter 自动签到暂时异常",
+          "message": "AnyRouter 近期改版后，扩展自动签到可能失败。我们正在跟进，会尽快恢复自动签到。由于站点的签到流程仍在调整，适配和验证还需要一些时间。恢复前，你可以先到 AnyRouter 官网手动签到。",
+          "cta": {
+            "label": "查看处理进展",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "zh-TW": {
+          "title": "AnyRouter 自動簽到暫時異常",
+          "message": "AnyRouter 近期改版後，擴充功能的自動簽到可能失敗。我們正在跟進，會盡快恢復自動簽到。由於網站的簽到流程仍在調整，適配和驗證還需要一些時間。恢復前，你可以先到 AnyRouter 官網手動簽到。",
+          "cta": {
+            "label": "查看處理進度",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "en": {
+          "title": "AnyRouter automatic check-in may fail",
+          "message": "Automatic check-in may fail after recent changes on AnyRouter. We’re working to restore it as soon as possible. The site’s check-in flow is still changing, so adapting and testing the fix will take some time. For now, you can check in manually on the AnyRouter website.",
+          "cta": {
+            "label": "See progress",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "ja": {
+          "title": "AnyRouter 自動チェックインの不具合について",
+          "message": "AnyRouter (anyrouter.top) の最近の仕様変更に伴い、拡張機能の自動チェックインが失敗する場合があります（4.11.0 および 4.12.0 で報告あり）。できるだけ早く復旧できるよう対応を進めていますが、サイト側の変更が続いているため、動作が安定した段階で検証を行う必要があり、具体的な復旧バージョンや時期は未定です。それまでは AnyRouter 公式サイトから手動でチェックインしてください。",
+          "cta": {
+            "label": "対応状況を見る",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "vi": {
+          "title": "Sự cố tự động điểm danh AnyRouter",
+          "message": "Sau đợt thay đổi gần đây của AnyRouter (anyrouter.top), tính năng tự động điểm danh có thể bị lỗi (đã ghi nhận trên 4.11.0 và 4.12.0). Chúng tôi đang theo dõi và sẽ khôi phục hỗ trợ sớm nhất có thể. Do trang web vẫn đang thay đổi nên cần chờ quy trình ổn định để xác minh, hiện chưa có phiên bản hay ngày khôi phục cụ thể. Tạm thời bạn có thể điểm danh thủ công trên trang chủ AnyRouter.",
+          "cta": {
+            "label": "Xem tiến độ",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "es-419": {
+          "title": "Problema con el check-in automático de AnyRouter",
+          "message": "Tras los cambios recientes en AnyRouter (anyrouter.top), el check-in automático puede fallar (reportado en 4.11.0 y 4.12.0). Estamos trabajando para restablecerlo lo antes posible. Como el sitio sigue cambiando, la adaptación debe validarse cuando su flujo sea más estable, por lo que aún no hay fecha ni versión confirmada. Mientras tanto, puedes hacer el check-in manualmente en el sitio oficial de AnyRouter.",
+          "cta": {
+            "label": "Ver el progreso",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "pt-BR": {
+          "title": "Instabilidade no check-in automático do AnyRouter",
+          "message": "Após mudanças recentes no AnyRouter (anyrouter.top), o check-in automático pode falhar (relatado nas versões 4.11.0 e 4.12.0). Estamos acompanhando e vamos restaurar o suporte o mais rápido possível. Como o site segue em alteração, a validação depende da estabilização do fluxo, sem data ou versão confirmada no momento. Enquanto isso, faça o check-in manualmente no site oficial do AnyRouter.",
+          "cta": {
+            "label": "Ver o progresso",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "ru": {
+          "title": "Проблема с авто-отметкой AnyRouter",
+          "message": "После недавнего обновления AnyRouter (anyrouter.top) автоматическая отметка может не срабатывать (есть отчёты для 4.11.0 и 4.12.0). Мы следим за ситуацией и постараемся восстановить работу как можно скорее. Так как сайт всё ещё меняется, для проверки нужно дождаться стабилизации его работы, поэтому точная дата или версия пока не определены. Пока что отмечайтесь вручную на сайте AnyRouter.",
+          "cta": {
+            "label": "Посмотреть статус",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        },
+        "de": {
+          "title": "Problem beim automatischen Check-in für AnyRouter",
+          "message": "Nach den jüngsten Änderungen bei AnyRouter kann der automatische Check-in fehlschlagen. Wir arbeiten daran, ihn so schnell wie möglich wiederherzustellen. Da sich der Ablauf auf der Website weiterhin ändert, brauchen Anpassung und Prüfung noch etwas Zeit. Bis dahin können Sie den Check-in manuell auf der AnyRouter-Website durchführen.",
+          "cta": {
+            "label": "Fortschritt ansehen",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        }
+      }
+    },
+    {
+      "id": "cross-site-oauth-login-option-unavailable",
+      "revision": 1,
+      "severity": "warning",
+      "priority": 60,
+      "affectedVersions": ">=4.10.0 <4.13.0",
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2027-01-01T00:00:00.000Z",
+      "content": {
+        "zh-CN": {
+          "title": "部分站点的 Linux DO 或 GitHub 登录选项变灰",
+          "message": "为 AgentRouter 配置 Linux DO 或 GitHub 自动登录后，其他支持同一登录方式的独立站点可能提示该选项「已被占用」，无法选择。修复计划随 4.13.0 发布。升级前，你可以直接到对应站点登录和签到。",
+          "cta": {
+            "label": "查看处理进展",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "zh-TW": {
+          "title": "部分站點的 Linux DO 或 GitHub 登入選項變灰",
+          "message": "為 AgentRouter 設定 Linux DO 或 GitHub 自動登入後，其他支援相同登入方式的獨立站點可能顯示該選項「已被佔用」，無法選取。修正預計隨 4.13.0 發布。更新前，你可以直接到對應網站登入與簽到。",
+          "cta": {
+            "label": "查看處理進度",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "en": {
+          "title": "Linux DO or GitHub login can be unavailable on other sites",
+          "message": "After enabling automatic login with Linux DO or GitHub for AgentRouter, the same option may show as in use and be unavailable on other sites that support it. A fix is planned for 4.13.0. Until you update, you can sign in and check in directly on the affected sites.",
+          "cta": {
+            "label": "See progress",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "ja": {
+          "title": "複数サイトでのログイン方式選択の不具合を 4.13.0 で修正予定",
+          "message": "AgentRouter で Linux DO または GitHub の自動ログインを設定すると、同じログイン方式に対応する他の独立サイトで選択肢がグレーアウトし、「使用中」と表示されて選べなくなる場合があります。4.13.0 で修正予定です。アップデートまでは各サイトの Web ページで直接ログイン・チェックインしてください。",
+          "cta": {
+            "label": "対応状況を見る",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "vi": {
+          "title": "Không chọn được Linux DO hoặc GitHub ở một số trang",
+          "message": "Sau khi cấu hình tự động đăng nhập Linux DO hoặc GitHub trên AgentRouter, các trang độc lập khác hỗ trợ cùng phương thức có thể bị làm mờ và báo \"đã được sử dụng\" nên không thể chọn. Sự cố dự kiến được khắc phục trong bản 4.13.0. Trước khi nâng cấp, bạn có thể đăng nhập và điểm danh trực tiếp trên trang web tương ứng.",
+          "cta": {
+            "label": "Xem tiến độ",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "es-419": {
+          "title": "Corrección de opciones de inicio de sesión compartidas en 4.13.0",
+          "message": "Tras configurar el inicio de sesión automático con Linux DO o GitHub en AgentRouter, la misma opción en otros sitios independientes puede mostrarse deshabilitada como \"en uso\" sin poder seleccionarse. Está previsto corregirlo en la versión 4.13.0. Antes de actualizar, inicia sesión y haz check-in directamente en la web de cada sitio.",
+          "cta": {
+            "label": "Ver el progreso",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "pt-BR": {
+          "title": "Correção na seleção de login compartilhado na 4.13.0",
+          "message": "Ao configurar o login automático com Linux DO ou GitHub no AgentRouter, a mesma opção em outros sites independentes pode ficar esmaecida como \"já em uso\" e indisponível para seleção. A correção está prevista para a versão 4.13.0. Antes de atualizar, faça login e check-in diretamente no site correspondente.",
+          "cta": {
+            "label": "Ver o progresso",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "ru": {
+          "title": "Проблема с выбором входа через Linux DO или GitHub",
+          "message": "После настройки автовхода через Linux DO или GitHub для AgentRouter этот же способ входа на других отдельных сайтах может становиться неактивным с пометкой «уже занято». Исправление запланировано на версию 4.13.0. До обновления входите и отмечайтесь напрямую на веб-странице соответствующего сайта.",
+          "cta": {
+            "label": "Посмотреть статус",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        },
+        "de": {
+          "title": "Linux DO- oder GitHub-Anmeldung auf anderen Websites nicht auswählbar",
+          "message": "Nach der Einrichtung der automatischen Anmeldung über Linux DO oder GitHub für AgentRouter kann dieselbe Anmeldeoption auf anderen unterstützten Websites ausgegraut und als „bereits belegt“ markiert sein. Die Korrektur ist für Version 4.13.0 geplant. Bis zum Update können Sie sich direkt auf der jeweiligen Website anmelden und einchecken.",
+          "cta": {
+            "label": "Fortschritt ansehen",
+            "url": "https://github.com/qixing-jk/all-api-hub/issues/1975"
+          }
+        }
+      }
+    },
+    {
+      "id": "firefox-checkin-issues-before-4-13",
+      "revision": 1,
+      "severity": "info",
+      "priority": 40,
+      "affectedVersions": ">=4.11.0 <4.13.0",
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2027-01-01T00:00:00.000Z",
+      "content": {
+        "zh-CN": {
+          "title": "Firefox 部分站点签到失败",
+          "message": "Firefox 版 4.12.0 在尝试打开部分站点的签到页时可能报错。AgentRouter 通过 Linux DO 签到时，也可能在授权前中断。两项修复计划随 4.13.0 发布。升级前，你可以直接到对应站点手动签到。",
+          "cta": {
+            "label": "查看处理进展",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "zh-TW": {
+          "title": "Firefox 部分站點簽到失敗",
+          "message": "Firefox 版 4.12.0 嘗試開啟部分網站的簽到頁面時可能出錯。AgentRouter 透過 Linux DO 簽到時，也可能在授權前中斷。這兩項修正預計隨 4.13.0 發布。更新前，你可以直接到對應網站手動簽到。",
+          "cta": {
+            "label": "查看處理進度",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "en": {
+          "title": "Check-in can fail on Firefox",
+          "message": "In Firefox version 4.12.0, the extension may show an error when opening some sites’ check-in pages. On Firefox, AgentRouter check-in via Linux DO can also stop before authorization. Both fixes are planned for 4.13.0. Until you update, you can check in manually on the affected sites.",
+          "cta": {
+            "label": "See progress",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "ja": {
+          "title": "Firefox 版のチェックイン不具合を 4.13.0 で修正予定",
+          "message": "4.12.0 では、Firefox 版拡張機能が一部サイトの公式チェックインページを開く際にエラーになる場合があります。また、Firefox 上で AgentRouter の Linux DO 経由チェックインが認可前に中断する問題も 4.11.0 から報告されています。どちらも 4.13.0 で修正予定です。アップデートまでは各サイトの Web ページから手動でチェックインしてください。",
+          "cta": {
+            "label": "対応状況を見る",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "vi": {
+          "title": "Sắp khắc phục lỗi điểm danh trên Firefox",
+          "message": "Ở bản 4.12.0, tiện ích Firefox có thể báo lỗi khi mở trang điểm danh gốc của một số trang web. Ngoài ra, việc điểm danh AgentRouter qua Linux DO trên Firefox cũng có thể bị ngắt trước khi ủy quyền (đã ghi nhận từ 4.11.0). Cả hai lỗi dự kiến được sửa trong bản 4.13.0. Trước khi nâng cấp, bạn vui lòng điểm danh thủ công trực tiếp trên trang web tương ứng.",
+          "cta": {
+            "label": "Xem tiến độ",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "es-419": {
+          "title": "Correcciones de check-in en Firefox para la versión 4.13.0",
+          "message": "En la versión 4.12.0, la extensión para Firefox puede dar error al abrir la página nativa de check-in de algunos sitios. Además, el check-in de AgentRouter mediante Linux DO en Firefox puede interrumpirse antes de la autorización (reportado en 4.11.0). Está previsto que ambas correcciones lleguen en la versión 4.13.0. Antes de actualizar, puedes hacer check-in manualmente en la web de cada sitio.",
+          "cta": {
+            "label": "Ver el progreso",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "pt-BR": {
+          "title": "Problemas de check-in no Firefox",
+          "message": "Na versão 4.12.0, a extensão no Firefox pode apresentar erro ao abrir a página nativa de check-in de alguns sites. Além disso, o check-in do AgentRouter via Linux DO no Firefox pode ser interrompido antes da autorização (relatado na 4.11.0). As duas correções estão previstas para a versão 4.13.0. Antes da atualização, faça o check-in manualmente no site correspondente.",
+          "cta": {
+            "label": "Ver o progresso",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "ru": {
+          "title": "Проблемы с отметкой в Firefox",
+          "message": "В версии 4.12.0 расширение для Firefox может выдавать ошибку при открытии встроенной страницы отметки на ряде сайтов. Отметка AgentRouter через Linux DO в Firefox может прерываться до авторизации (сообщалось с 4.11.0). Оба исправления запланированы на версию 4.13.0. До обновления отмечайтесь вручную на веб-странице нужного сайта.",
+          "cta": {
+            "label": "Посмотреть статус",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        },
+        "de": {
+          "title": "Check-in-Probleme in Firefox",
+          "message": "In Version 4.12.0 der Firefox-Erweiterung kann beim Öffnen der Check-in-Seite mancher Websites ein Fehler auftreten. Bei AgentRouter kann der Check-in über Linux DO vor der Autorisierung abbrechen. Beide Korrekturen sind für Version 4.13.0 geplant. Bis zum Update können Sie den Check-in manuell auf der jeweiligen Website durchführen.",
+          "cta": {
+            "label": "Fortschritt ansehen",
+            "url": "https://github.com/qixing-jk/all-api-hub/pull/1967"
+          }
+        }
+      }
     }
   ],
   "_examples": {
