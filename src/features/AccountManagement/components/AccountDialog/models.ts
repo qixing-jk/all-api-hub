@@ -57,6 +57,7 @@ export const ACCOUNT_DIALOG_FORM_SOURCES = {
   DETECTED: "detected",
   EXISTING_ACCOUNT: "existing-account",
   SPONSOR: "sponsor",
+  DIRECTORY: "ai-api-directory",
   BOOKMARK_IMPORT: BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE,
 } as const
 

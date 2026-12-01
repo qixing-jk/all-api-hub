@@ -11,6 +11,8 @@
 export const I18NEXT_LANGUAGE_STORAGE_KEY = "all-api-hub-i18nextLng"
 export const LINKED_CHANNEL_CLEANUP_STORAGE_KEY = "linkedChannelCleanupTasks"
 export const AIMLAPI_ONBOARDING_STORAGE_KEY = "aimlapiConnectionCredentials_v1"
+/** Device-local directory consent/configuration; deliberately outside personal backups. */
+export const AI_API_DIRECTORY_SETTINGS_KEY = "aiApiDirectorySettings_v1"
 /** Non-secret issuance markers prevent duplicate PAT creation after response loss. */
 export const NEW_API_TOKEN_ISSUANCE_KEY_PREFIX = "newApiTokenIssuance:"
 /** Extension-owned non-exportable Sub2API panel keys, scoped by target origin. */
@@ -29,6 +31,7 @@ export const INTERNAL_TAB_BROWSER_SESSION_STORAGE_KEY =
 export const INTERNAL_TAB_STORAGE_KEY_PREFIX = "internalBrowsingTab:"
 
 export const STORAGE_LOCKS = {
+  AI_API_DIRECTORY: "all-api-hub:ai-api-directory",
   /** Serializes explicit data cleanup operations in development builds. */
   DEV_DATA_CLEANUP: "all-api-hub:dev-data-cleanup",
   LOGIN_PROVIDER_EVIDENCE: "all-api-hub:login-provider-evidence",

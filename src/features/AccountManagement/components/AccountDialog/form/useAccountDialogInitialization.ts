@@ -159,6 +159,9 @@ export function useAccountDialogInitialization({
       const emptyDraft = createEmptyAccountDialogDraft(nextSiteType)
       const nextDraft = {
         ...emptyDraft,
+        ...(nextPrefill?.source === "ai-api-directory"
+          ? { siteName: nextPrefill.siteName, siteNameEdited: true }
+          : {}),
         siteType: nextSiteType,
         authType: nextPrefill?.authType ?? AuthTypeEnum.AccessToken,
       }
@@ -471,6 +474,8 @@ function resolvePrefillFormSource(
   fallback: AccountDialogFormSource,
 ): AccountDialogFormSource {
   if (!prefill) return fallback
+  if (prefill.source === "ai-api-directory")
+    return ACCOUNT_DIALOG_FORM_SOURCES.DIRECTORY
   if (prefill.source === BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE) {
     return ACCOUNT_DIALOG_FORM_SOURCES.BOOKMARK_IMPORT
   }

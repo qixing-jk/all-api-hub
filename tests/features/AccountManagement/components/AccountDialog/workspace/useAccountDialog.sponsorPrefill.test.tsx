@@ -74,6 +74,26 @@ vi.mock("~/utils/browser/runtimeMessages", async (importOriginal) => {
 })
 
 describe("useAccountDialog sponsor prefill", () => {
+  it("retains directory name, complete API path and distinct provenance with empty credentials", async () => {
+    const { result } = renderAccountDialogHook({
+      mode: DIALOG_MODES.ADD,
+      isOpen: true,
+      onClose: vi.fn(),
+      prefill: {
+        source: "ai-api-directory",
+        siteName: "Directory site",
+        siteUrl: "https://api.groq.com/openai/v1",
+        siteType: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.AccessToken,
+      },
+    })
+    await waitFor(() =>
+      expect(result.current.state.url).toBe("https://api.groq.com/openai/v1"),
+    )
+    expect(result.current.state.siteName).toBe("Directory site")
+    expect(result.current.state.formSource).toBe("ai-api-directory")
+    expect(result.current.state.accessToken).toBe("")
+  })
   it.each([DIALOG_MODES.ADD, DIALOG_MODES.EDIT])(
     "continues a carried Cookie recovery once and retains the unsaved %s draft",
     async (mode) => {

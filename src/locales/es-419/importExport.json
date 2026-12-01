@@ -1,5 +1,61 @@
 {
   "description": "Respalda, restaura y migra datos de la extensión mediante archivos locales o almacenamiento en la nube.",
+  "directory": {
+    "add": "+ Agregar favorito",
+    "advanced": "Avanzado / importar JSON sin conexión",
+    "baseUrl": "Dirección del directorio (HTTPS)",
+    "bookmark": "Guardar como favorito",
+    "bookmarkOnly": "Se recomienda guardar un favorito: esta entrada no permite completar una cuenta.",
+    "categories": {
+      "api_aggregator": "Agregador de APIs",
+      "api_gateway": "Puerta de enlace API",
+      "inference_platform": "Plataforma de inferencia",
+      "model_provider": "Proveedor de modelos"
+    },
+    "clear": "Borrar y reintentar",
+    "description": "Explora sitios públicos para guardar favoritos o completar una cuenta. No se importan ni envían claves.",
+    "details": "Ver direcciones públicas",
+    "duplicate": "Este sitio ya existe localmente. Las cuentas existentes no se modificarán.",
+    "empty": "Este directorio no tiene sitios públicos.",
+    "enable": "Activar importación del directorio en este dispositivo",
+    "example": "Usar JSON de ejemplo",
+    "failed": "No se pudo completar. Verifica la dirección y la conexión e inténtalo de nuevo.",
+    "file": "Cargar JSON del directorio",
+    "gate": {
+      "enabled": "Importación disponible. Revisa cada sitio antes de agregarlo.",
+      "localOff": "Desactivado de forma predeterminada. Actívalo para explorar y agregar sitios públicos.",
+      "remoteOff": "El servidor pausó esta función temporalmente. Tus datos locales no se ven afectados.",
+      "unavailable": "Estado remoto no disponible. La función queda desactivada hasta obtener un estado válido.",
+      "version": "Esta versión no es compatible. Actualiza All API Hub y vuelve a verificar."
+    },
+    "homepage": "Sitio oficial",
+    "invalidField": "Campo ausente o inválido: {{field}}. Revisa la exportación y usa direcciones HTTPS sin credenciales.",
+    "invalidJson": "Datos no reconocidos. Usa un JSON público del directorio o de un sitio con direcciones HTTPS válidas y sin credenciales (hasta 2 MB).",
+    "json": "Pegar JSON del directorio",
+    "loading": "Verificando disponibilidad…",
+    "prefill": "Completar y agregar cuenta",
+    "preview": "Revisar sitios",
+    "refresh": "Volver a verificar",
+    "results": {
+      "blocked": "No se importó: el permiso del directorio ya no está disponible.",
+      "duplicate": "Omitido: el sitio ya existe.",
+      "failed": "No se pudo guardar el sitio. Inténtalo de nuevo.",
+      "saved": "Favorito guardado.",
+      "updated": "Favorito actualizado."
+    },
+    "resultSummary": "Guardados: {{saved}} · Omitidos: {{skipped}} · Fallidos o bloqueados: {{failed}}",
+    "save": "Guardar y verificar",
+    "saveAll": "Guardar todos como favoritos",
+    "siteType": "Tipo de sitio de la cuenta",
+    "support": {
+      "bookmark_only": "Solo favorito",
+      "full_account": "Permite completar cuentas",
+      "managed_site": "Datos de sitio administrado",
+      "unknown": "Compatibilidad de cuentas desconocida"
+    },
+    "title": "Importar de AI API Directory",
+    "update": "Actualizar favorito"
+  },
   "export": {
     "accountData": "Datos de cuenta",
     "accountDataDescription": "Exporta solo cuentas, marcadores y etiquetas.",

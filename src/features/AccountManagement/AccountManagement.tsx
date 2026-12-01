@@ -30,6 +30,7 @@ import DelAccountDialog from "~/features/AccountManagement/components/DelAccount
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { useAccountEditRouteAction } from "~/features/AccountManagement/dialogs/useAccountEditRouteAction"
 import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
+import { useDirectoryAccountPrefill } from "~/features/AccountManagement/opening/useDirectoryAccountPrefill"
 import { getAccountRefreshFeedback } from "~/features/AccountManagement/refreshFeedback"
 import {
   ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
@@ -105,6 +106,7 @@ function AccountManagementContent({
 }: AccountManagementContentProps) {
   const { t } = useTranslation(["account", "common", "messages"])
   const { openAddAccount, openEditAccount } = useAccountDialogActions()
+  useDirectoryAccountPrefill()
   useAccountEditRouteAction({ routeAction, routeAccountId, routeFocusSection })
   const consumedAddRouteActionRef = useRef(false)
   const {
@@ -355,7 +357,7 @@ function AccountManagementContent({
 
   return (
     <div
-      className="py-density-4 sm:py-density-6 flex flex-col px-4 sm:px-6"
+      className="flex flex-col px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-page-motion-wait-for={
         displayData.length > 0 ? "[data-page-motion-ready-item]" : undefined
       }

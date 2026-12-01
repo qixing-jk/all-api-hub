@@ -6,12 +6,24 @@ import {
 import type { OptionsSearchItemDefinition } from "~/features/OptionsSearch/types"
 
 import {
+  DIRECTORY_TARGET_IDS,
   IMPORT_EXPORT_TARGET_IDS,
   WEBDAV_AUTO_SYNC_TARGET_IDS,
   WEBDAV_TARGET_IDS,
 } from "./searchTargets"
 
 export const importExportPageSearchSections: OptionsSearchItemDefinition[] = [
+  buildPageSectionDefinition(
+    "section:ai-api-directory",
+    MENU_ITEM_IDS.IMPORT_EXPORT,
+    DIRECTORY_TARGET_IDS.root,
+    "importExport:directory.title",
+    434,
+    {
+      descriptionKey: "importExport:directory.description",
+      keywords: ["directory", "import", "AI API Directory"],
+    },
+  ),
   buildPageSectionDefinition(
     "section:import-export-export",
     MENU_ITEM_IDS.IMPORT_EXPORT,
@@ -58,6 +70,22 @@ export const importExportPageSearchSections: OptionsSearchItemDefinition[] = [
 ]
 
 export const importExportPageSearchControls: OptionsSearchItemDefinition[] = [
+  buildPageControlDefinition(
+    "control:ai-api-directory-url",
+    MENU_ITEM_IDS.IMPORT_EXPORT,
+    DIRECTORY_TARGET_IDS.url,
+    "importExport:directory.baseUrl",
+    748,
+    { keywords: ["directory", "url"] },
+  ),
+  buildPageControlDefinition(
+    "control:ai-api-directory-enable",
+    MENU_ITEM_IDS.IMPORT_EXPORT,
+    DIRECTORY_TARGET_IDS.enable,
+    "importExport:directory.enable",
+    749,
+    { keywords: ["directory", "enable", "privacy"] },
+  ),
   buildPageControlDefinition(
     "control:import-export-webdav-provider",
     MENU_ITEM_IDS.IMPORT_EXPORT,

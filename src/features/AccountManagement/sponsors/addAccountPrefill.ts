@@ -2,10 +2,12 @@ import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import { normalizeOptionalAccountAuthType } from "~/features/AccountManagement/utils/accountAuthType"
 import { resolveAccountSiteDefaultAuthType } from "~/services/accounts/accountSiteProfile/auth"
 import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
+import { isDirectoryHttpsUrl } from "~/services/integrations/aiApiDirectory/publicUrl"
 import { isRecord } from "~/utils/core/object"
 import { isHttpUrl, tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 import {
+  AI_API_DIRECTORY_ADD_ACCOUNT_PREFILL_SOURCE,
   BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE,
   SPONSOR_ADD_ACCOUNT_PREFILL_SOURCE,
   type AddAccountPrefill,
@@ -75,6 +77,26 @@ function normalizeAddAccountPrefillPayload(
   value: unknown,
 ): AddAccountPrefill | null {
   if (!isRecord(value)) return null
+  if (value.source === AI_API_DIRECTORY_ADD_ACCOUNT_PREFILL_SOURCE) {
+    const authType = normalizeOptionalAccountAuthType(value.authType)
+    if (
+      !authType ||
+      !isAccountSiteType(value.siteType) ||
+      value.siteType === SITE_TYPES.UNKNOWN ||
+      typeof value.siteName !== "string" ||
+      !value.siteName.trim() ||
+      typeof value.siteUrl !== "string" ||
+      !isDirectoryHttpsUrl(value.siteUrl)
+    )
+      return null
+    return {
+      source: AI_API_DIRECTORY_ADD_ACCOUNT_PREFILL_SOURCE,
+      siteName: value.siteName.trim(),
+      siteUrl: value.siteUrl,
+      siteType: value.siteType,
+      authType,
+    }
+  }
   if (value.source === BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE) {
     return normalizeBookmarkImportAddAccountPrefillPayload(value)
   }

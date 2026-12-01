@@ -25,6 +25,7 @@ import {
 } from "~/services/checkin/feedback/githubTab"
 import { setupDailyBalanceHistoryMessagingListeners } from "~/services/history/dailyBalanceHistory/scheduler"
 import { setupUsageHistoryMessagingListeners } from "~/services/history/usageHistory/scheduler"
+import { setupDirectoryBridgeMessaging } from "~/services/integrations/aiApiDirectory/background"
 import { setupLdohSiteLookupMessagingListeners } from "~/services/integrations/ldohSiteLookup/background"
 import {
   appendLogHistory,
@@ -127,6 +128,7 @@ export function setupRuntimeMessageListeners() {
   setupAccountBrowserIdentityRateLimitMessaging()
   setupReleaseUpdateMessagingListeners()
   setupLdohSiteLookupMessagingListeners()
+  setupDirectoryBridgeMessaging()
   setupTaskNotificationMessagingListeners()
   setupChannelConfigMessagingListeners()
   setupExternalCheckInMessagingListeners()

@@ -1,5 +1,61 @@
 {
   "description": "Erweiterungsdaten über lokale Dateien oder die Cloud sichern, wiederherstellen und übertragen.",
+  "directory": {
+    "add": "+ Lesezeichen hinzufügen",
+    "advanced": "Erweitert / Offline-JSON-Import",
+    "baseUrl": "Verzeichnisadresse (HTTPS)",
+    "bookmark": "Als Lesezeichen speichern",
+    "bookmarkOnly": "Lesezeichen empfohlen: Dieser Eintrag unterstützt keine Kontovorlage.",
+    "categories": {
+      "api_aggregator": "API-Aggregator",
+      "api_gateway": "API-Gateway",
+      "inference_platform": "Inferenzplattform",
+      "model_provider": "Modellanbieter"
+    },
+    "clear": "Leeren und erneut versuchen",
+    "description": "Öffentliche Websites durchsuchen und Lesezeichen oder Kontovorlagen anlegen. Schlüssel werden weder importiert noch hochgeladen.",
+    "details": "Öffentliche Adressen anzeigen",
+    "duplicate": "Diese Website ist bereits lokal vorhanden. Bestehende Konten bleiben unverändert.",
+    "empty": "Dieses Verzeichnis enthält keine öffentlichen Websites.",
+    "enable": "Verzeichnisimport auf diesem Gerät aktivieren",
+    "example": "JSON-Beispiel verwenden",
+    "failed": "Der Vorgang konnte nicht abgeschlossen werden. Adresse und Verbindung prüfen und erneut versuchen.",
+    "file": "Verzeichnis-JSON hochladen",
+    "gate": {
+      "enabled": "Verzeichnisimport ist verfügbar. Website vor dem Hinzufügen prüfen.",
+      "localOff": "Standardmäßig aus. Import auf diesem Gerät aktivieren, um öffentliche Websites hinzuzufügen.",
+      "remoteOff": "Der Server hat diese Funktion vorübergehend pausiert. Lokale Daten sind nicht betroffen.",
+      "unavailable": "Remote-Status nicht verfügbar. Die Funktion bleibt bis zu einer gültigen Antwort deaktiviert.",
+      "version": "Diese Erweiterungsversion wird nicht unterstützt. All API Hub aktualisieren und erneut prüfen."
+    },
+    "homepage": "Offizielle Website",
+    "invalidField": "Fehlendes oder ungültiges Feld: {{field}}. Export prüfen und HTTPS-Adressen ohne Zugangsdaten verwenden.",
+    "invalidJson": "Unbekannte Verzeichnisdaten. Öffentliches Verzeichnis oder Einzelwebsite-JSON mit gültigen HTTPS-Adressen ohne Zugangsdaten verwenden (max. 2 MB).",
+    "json": "Verzeichnis-JSON einfügen",
+    "loading": "Verfügbarkeit wird geprüft…",
+    "prefill": "Konto vorausfüllen und hinzufügen",
+    "preview": "Websites prüfen",
+    "refresh": "Status erneut prüfen",
+    "results": {
+      "blocked": "Nicht importiert: Verzeichnisfreigabe nicht mehr verfügbar.",
+      "duplicate": "Übersprungen: Website bereits vorhanden.",
+      "failed": "Website konnte nicht gespeichert werden. Erneut versuchen.",
+      "saved": "Lesezeichen gespeichert.",
+      "updated": "Lesezeichen aktualisiert."
+    },
+    "resultSummary": "Gespeichert: {{saved}} · Übersprungen: {{skipped}} · Fehlgeschlagen oder blockiert: {{failed}}",
+    "save": "Speichern und prüfen",
+    "saveAll": "Alle als Lesezeichen speichern",
+    "siteType": "Kontowebsite-Typ",
+    "support": {
+      "bookmark_only": "Nur Lesezeichen",
+      "full_account": "Kontovorlage unterstützt",
+      "managed_site": "Informationen zur verwalteten Website",
+      "unknown": "Kontounterstützung unbekannt"
+    },
+    "title": "Aus AI API Directory importieren",
+    "update": "Lesezeichen aktualisieren"
+  },
   "export": {
     "accountData": "Kontodaten",
     "accountDataDescription": "Nur Konten, Lesezeichen und Tags exportieren.",

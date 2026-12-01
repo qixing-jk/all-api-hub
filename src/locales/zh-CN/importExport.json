@@ -1,5 +1,61 @@
 {
   "description": "通过本地文件或云端备份、恢复和迁移扩展数据。",
+  "directory": {
+    "add": "+ 添加书签",
+    "advanced": "高级 / 离线 JSON 导入",
+    "baseUrl": "目录地址（HTTPS）",
+    "bookmark": "仅保存为书签",
+    "bookmarkOnly": "建议保存为书签：此条目暂不支持账号预填。",
+    "categories": {
+      "api_aggregator": "API 聚合平台",
+      "api_gateway": "API 网关",
+      "inference_platform": "推理平台",
+      "model_provider": "模型提供商"
+    },
+    "clear": "清空重试",
+    "description": "浏览公开站点，添加书签或预填账号。不会导入或上传任何密钥。",
+    "details": "查看公开地址",
+    "duplicate": "本地已存在该站点记录。现有账号不会被修改。",
+    "empty": "此目录暂无公开站点。",
+    "enable": "在此设备上启用目录导入",
+    "example": "查看示例格式",
+    "failed": "操作未完成。请检查目录地址和网络连接后重试。",
+    "file": "上传目录 JSON",
+    "gate": {
+      "enabled": "目录导入已启用。添加前请核对站点信息。",
+      "localOff": "默认关闭。请主动开启后浏览并添加公开站点。",
+      "remoteOff": "该功能已由服务端临时暂停（安全维护），你的本地数据不受影响。",
+      "unavailable": "无法获取远程功能状态，为保障安全已默认关闭此功能。",
+      "version": "当前扩展版本暂不支持此功能，请更新 All API Hub 后重试。"
+    },
+    "homepage": "官方网站",
+    "invalidField": "字段缺失或无效：{{field}}。请核对目录导出内容，地址须为 HTTPS 且不能包含凭证。",
+    "invalidJson": "无法识别目录内容。请使用目录整包或单站 JSON，地址须为 HTTPS，不能包含凭证，文件不超过 2 MB。",
+    "json": "粘贴目录 JSON",
+    "loading": "正在检查目录可用状态…",
+    "prefill": "预填并添加账号",
+    "preview": "预览站点",
+    "refresh": "重新检查状态",
+    "results": {
+      "blocked": "未导入：目录功能已关闭或不可用。",
+      "duplicate": "已跳过：站点已存在。",
+      "failed": "此站点保存失败，可稍后重试。",
+      "saved": "书签已保存。",
+      "updated": "书签已更新。"
+    },
+    "resultSummary": "已保存：{{saved}} · 已跳过：{{skipped}} · 失败或被阻止：{{failed}}",
+    "save": "保存并检查",
+    "saveAll": "全部保存为书签",
+    "siteType": "账号站点类型",
+    "support": {
+      "bookmark_only": "仅书签",
+      "full_account": "支持账号预填",
+      "managed_site": "托管站点信息",
+      "unknown": "账号支持情况未知"
+    },
+    "title": "从 AI API Directory 导入",
+    "update": "更新书签信息"
+  },
   "export": {
     "accountData": "账号数据",
     "accountDataDescription": "仅导出账号、书签和标签。",

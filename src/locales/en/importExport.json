@@ -1,5 +1,61 @@
 {
   "description": "Back up, restore and migrate extension data using local files or cloud storage.",
+  "directory": {
+    "add": "+ Add bookmark",
+    "advanced": "Advanced / offline JSON import",
+    "baseUrl": "Directory address (HTTPS)",
+    "bookmark": "Save as bookmark",
+    "bookmarkOnly": "Bookmark recommended: this entry does not support account prefill.",
+    "categories": {
+      "api_aggregator": "API aggregator",
+      "api_gateway": "API gateway",
+      "inference_platform": "Inference platform",
+      "model_provider": "Model provider"
+    },
+    "clear": "Clear and retry",
+    "description": "Browse public sites and add a bookmark or prepare an account. No keys are imported or uploaded.",
+    "details": "View public addresses",
+    "duplicate": "This site already exists locally. Existing accounts will not be changed.",
+    "empty": "No public sites are available in this directory.",
+    "enable": "Enable directory import on this device",
+    "example": "Use example JSON",
+    "failed": "The operation could not finish. Check the directory address and connection, then retry.",
+    "file": "Upload directory JSON",
+    "gate": {
+      "enabled": "Directory import is available. Review each site before adding it.",
+      "localOff": "Off by default. Enable import on this device to browse and add public sites.",
+      "remoteOff": "The server has temporarily paused this feature. Your local data is unaffected.",
+      "unavailable": "Remote status is unavailable. This feature is disabled until a valid status can be retrieved.",
+      "version": "This extension version is not supported. Update All API Hub and check again."
+    },
+    "homepage": "Official website",
+    "invalidField": "Missing or invalid field: {{field}}. Check the directory export and use HTTPS addresses without credentials.",
+    "invalidJson": "Unrecognized directory data. Use a public directory export or a single-site JSON with valid HTTPS addresses and no credentials (up to 2 MB).",
+    "json": "Paste directory JSON",
+    "loading": "Checking directory availability…",
+    "prefill": "Prefill and add account",
+    "preview": "Review sites",
+    "refresh": "Recheck status",
+    "results": {
+      "blocked": "Not imported: directory permission is no longer available.",
+      "duplicate": "Skipped: site already exists.",
+      "failed": "Could not save this site. Retry when ready.",
+      "saved": "Bookmark saved.",
+      "updated": "Bookmark updated."
+    },
+    "resultSummary": "Saved: {{saved}} · Skipped: {{skipped}} · Failed or blocked: {{failed}}",
+    "save": "Save and check",
+    "saveAll": "Save all as bookmarks",
+    "siteType": "Account site type",
+    "support": {
+      "bookmark_only": "Bookmark only",
+      "full_account": "Account prefill supported",
+      "managed_site": "Managed site metadata",
+      "unknown": "Account support unknown"
+    },
+    "title": "Import from AI API Directory",
+    "update": "Update bookmark"
+  },
   "export": {
     "accountData": "Account Data",
     "accountDataDescription": "Export only accounts, bookmarks, and tags.",

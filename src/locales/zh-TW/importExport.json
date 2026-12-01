@@ -1,5 +1,61 @@
 {
   "description": "透過本機檔案或雲端備份、還原和遷移擴充功能資料。",
+  "directory": {
+    "add": "+ 新增書籤",
+    "advanced": "進階 / 離線 JSON 匯入",
+    "baseUrl": "目錄位址（HTTPS）",
+    "bookmark": "僅儲存為書籤",
+    "bookmarkOnly": "建議儲存為書籤：此條目暫不支援帳號預填。",
+    "categories": {
+      "api_aggregator": "API 聚合平台",
+      "api_gateway": "API 閘道",
+      "inference_platform": "推論平台",
+      "model_provider": "模型供應商"
+    },
+    "clear": "清空重試",
+    "description": "瀏覽公開站點，新增書籤或預填帳號。不會匯入或上傳任何金鑰。",
+    "details": "檢視公開位址",
+    "duplicate": "本機已存在該站點紀錄。現有帳號不會被修改。",
+    "empty": "此目錄暫無公開站點。",
+    "enable": "在此裝置上啟用目錄匯入",
+    "example": "檢視範例格式",
+    "failed": "操作未完成。請檢查目錄位址和網路連線後重試。",
+    "file": "上傳目錄 JSON",
+    "gate": {
+      "enabled": "目錄匯入已啟用。新增前請核對站點資訊。",
+      "localOff": "預設關閉。請主動開啟後瀏覽並新增公開站點。",
+      "remoteOff": "此功能已由伺服器暫時停止（安全維護），你的本機資料不受影響。",
+      "unavailable": "無法取得遠端功能狀態，為保障安全已預設關閉此功能。",
+      "version": "目前擴充功能版本暫不支援此功能，請更新 All API Hub 後重試。"
+    },
+    "homepage": "官方網站",
+    "invalidField": "欄位缺失或無效：{{field}}。請核對目錄匯出內容，位址須為 HTTPS 且不能包含憑證。",
+    "invalidJson": "無法識別目錄內容。請使用目錄整包或單站 JSON，位址須為 HTTPS，不能包含憑證，檔案不超過 2 MB。",
+    "json": "貼上目錄 JSON",
+    "loading": "正在檢查目錄可用狀態…",
+    "prefill": "預填並新增帳號",
+    "preview": "預覽站點",
+    "refresh": "重新檢查狀態",
+    "results": {
+      "blocked": "未匯入：目錄功能已關閉或無法使用。",
+      "duplicate": "已略過：站點已存在。",
+      "failed": "此站點儲存失敗，可稍後重試。",
+      "saved": "書籤已儲存。",
+      "updated": "書籤已更新。"
+    },
+    "resultSummary": "已儲存：{{saved}} · 已略過：{{skipped}} · 失敗或遭阻擋：{{failed}}",
+    "save": "儲存並檢查",
+    "saveAll": "全部儲存為書籤",
+    "siteType": "帳號站點類型",
+    "support": {
+      "bookmark_only": "僅書籤",
+      "full_account": "支援帳號預填",
+      "managed_site": "託管站點資訊",
+      "unknown": "帳號支援情況未知"
+    },
+    "title": "從 AI API Directory 匯入",
+    "update": "更新書籤資訊"
+  },
   "export": {
     "accountData": "帳號資料",
     "accountDataDescription": "僅匯出帳號、書籤和標籤。",

@@ -10,11 +10,25 @@ import {
   importExportPageSearchSections,
 } from "~/features/ImportExport/ImportExportPage.search"
 import {
+  DIRECTORY_TARGET_IDS,
   WEBDAV_AUTO_SYNC_TARGET_IDS,
   WEBDAV_TARGET_IDS,
 } from "~/features/ImportExport/searchTargets"
 
 describe("import/export search definitions", () => {
+  it("indexes the directory opt-in and configured source beside its entry", () => {
+    expect(
+      importExportPageSearchSections.map((section) => section.targetId),
+    ).toContain(DIRECTORY_TARGET_IDS.root)
+    expect(
+      importExportPageSearchControls.map((control) => control.targetId),
+    ).toEqual(
+      expect.arrayContaining([
+        DIRECTORY_TARGET_IDS.url,
+        DIRECTORY_TARGET_IDS.enable,
+      ]),
+    )
+  })
   it("registers WebDAV sections in both data backup and import/export surfaces", () => {
     expect(dataBackupSearchSections.map((section) => section.targetId)).toEqual(
       expect.arrayContaining([

@@ -32,6 +32,8 @@ export type SponsorVisibilityBrowserFamily =
 export const SPONSOR_ADD_ACCOUNT_PREFILL_SOURCE = "sponsor" as const
 export const BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE =
   "bookmark-import" as const
+export const AI_API_DIRECTORY_ADD_ACCOUNT_PREFILL_SOURCE =
+  "ai-api-directory" as const
 
 export interface SponsorBookmarkFallbackPrefill {
   name: string
@@ -152,3 +154,12 @@ export interface BookmarkImportAddAccountPrefill {
 export type AddAccountPrefill =
   | SponsorAddAccountPrefill
   | BookmarkImportAddAccountPrefill
+  | DirectoryAddAccountPrefill
+
+export interface DirectoryAddAccountPrefill {
+  source: typeof AI_API_DIRECTORY_ADD_ACCOUNT_PREFILL_SOURCE
+  siteName: string
+  siteUrl: string
+  siteType: AccountSiteType
+  authType: AuthTypeEnum
+}

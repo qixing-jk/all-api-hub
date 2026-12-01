@@ -1,4 +1,11 @@
+import { DIRECTORY_SECTION_ID } from "~/services/integrations/aiApiDirectory/constants"
 import { CLOUD_SYNC_PROVIDERS, type CloudSyncProvider } from "~/types/cloudSync"
+
+export const DIRECTORY_TARGET_IDS = {
+  root: DIRECTORY_SECTION_ID,
+  url: "ai-api-directory-url",
+  enable: "ai-api-directory-enable",
+} as const
 
 export const WEBDAV_TARGET_IDS = {
   root: "webdav",

@@ -1,5 +1,61 @@
 {
   "description": "Sao lưu, khôi phục và chuyển dữ liệu tiện ích bằng tệp cục bộ hoặc lưu trữ đám mây.",
+  "directory": {
+    "add": "+ Thêm dấu trang",
+    "advanced": "Nâng cao / nhập JSON ngoại tuyến",
+    "baseUrl": "Địa chỉ danh mục (HTTPS)",
+    "bookmark": "Lưu thành dấu trang",
+    "bookmarkOnly": "Nên lưu dấu trang: mục này không hỗ trợ điền sẵn tài khoản.",
+    "categories": {
+      "api_aggregator": "Nền tảng tổng hợp API",
+      "api_gateway": "Cổng API",
+      "inference_platform": "Nền tảng suy luận",
+      "model_provider": "Nhà cung cấp mô hình"
+    },
+    "clear": "Xóa và thử lại",
+    "description": "Duyệt trang công khai để lưu dấu trang hoặc điền sẵn tài khoản. Không nhập hay tải khóa lên.",
+    "details": "Xem địa chỉ công khai",
+    "duplicate": "Trang này đã có trên thiết bị. Tài khoản hiện có sẽ không thay đổi.",
+    "empty": "Danh mục chưa có trang công khai.",
+    "enable": "Bật nhập danh mục trên thiết bị này",
+    "example": "Dùng JSON mẫu",
+    "failed": "Không thể hoàn tất. Kiểm tra địa chỉ danh mục và kết nối rồi thử lại.",
+    "file": "Tải JSON danh mục lên",
+    "gate": {
+      "enabled": "Đã bật nhập danh mục. Kiểm tra từng trang trước khi thêm.",
+      "localOff": "Mặc định tắt. Bật nhập trên thiết bị để duyệt và thêm trang công khai.",
+      "remoteOff": "Máy chủ tạm dừng tính năng này. Dữ liệu trên thiết bị không bị ảnh hưởng.",
+      "unavailable": "Không lấy được trạng thái từ xa. Tính năng bị tắt cho đến khi nhận được trạng thái hợp lệ.",
+      "version": "Phiên bản tiện ích chưa được hỗ trợ. Cập nhật All API Hub rồi thử lại."
+    },
+    "homepage": "Trang web chính thức",
+    "invalidField": "Trường thiếu hoặc không hợp lệ: {{field}}. Kiểm tra bản xuất và dùng địa chỉ HTTPS không có thông tin xác thực.",
+    "invalidJson": "Không nhận dạng được dữ liệu. Dùng JSON danh mục hoặc một trang với địa chỉ HTTPS hợp lệ, không chứa thông tin xác thực (tối đa 2 MB).",
+    "json": "Dán JSON danh mục",
+    "loading": "Đang kiểm tra danh mục…",
+    "prefill": "Điền sẵn và thêm tài khoản",
+    "preview": "Xem trước trang",
+    "refresh": "Kiểm tra lại trạng thái",
+    "results": {
+      "blocked": "Chưa nhập: quyền danh mục không còn khả dụng.",
+      "duplicate": "Bỏ qua: trang đã tồn tại.",
+      "failed": "Không lưu được trang. Hãy thử lại.",
+      "saved": "Đã lưu dấu trang.",
+      "updated": "Đã cập nhật dấu trang."
+    },
+    "resultSummary": "Đã lưu: {{saved}} · Bỏ qua: {{skipped}} · Lỗi hoặc bị chặn: {{failed}}",
+    "save": "Lưu và kiểm tra",
+    "saveAll": "Lưu tất cả thành dấu trang",
+    "siteType": "Loại trang tài khoản",
+    "support": {
+      "bookmark_only": "Chỉ dấu trang",
+      "full_account": "Hỗ trợ điền sẵn tài khoản",
+      "managed_site": "Thông tin trang được quản lý",
+      "unknown": "Chưa rõ hỗ trợ tài khoản"
+    },
+    "title": "Nhập từ AI API Directory",
+    "update": "Cập nhật dấu trang"
+  },
   "export": {
     "accountData": "Dữ liệu tài khoản",
     "accountDataDescription": "Chỉ xuất tài khoản, dấu trang và thẻ.",

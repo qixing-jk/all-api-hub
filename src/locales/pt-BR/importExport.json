@@ -1,5 +1,61 @@
 {
   "description": "Faça backup, restaure e migre dados da extensão usando arquivos locais ou armazenamento em nuvem.",
+  "directory": {
+    "add": "+ Adicionar favorito",
+    "advanced": "Avançado / importar JSON offline",
+    "baseUrl": "Endereço do diretório (HTTPS)",
+    "bookmark": "Salvar como favorito",
+    "bookmarkOnly": "Favorito recomendado: esta entrada não permite preencher uma conta.",
+    "categories": {
+      "api_aggregator": "Agregador de APIs",
+      "api_gateway": "Gateway de API",
+      "inference_platform": "Plataforma de inferência",
+      "model_provider": "Provedor de modelos"
+    },
+    "clear": "Limpar e tentar novamente",
+    "description": "Explore sites públicos para salvar favoritos ou preencher uma conta. Nenhuma chave é importada ou enviada.",
+    "details": "Ver endereços públicos",
+    "duplicate": "Este site já existe localmente. As contas existentes não serão alteradas.",
+    "empty": "Este diretório não tem sites públicos.",
+    "enable": "Ativar importação do diretório neste dispositivo",
+    "example": "Usar JSON de exemplo",
+    "failed": "Não foi possível concluir. Verifique o endereço e a conexão e tente novamente.",
+    "file": "Enviar JSON do diretório",
+    "gate": {
+      "enabled": "Importação disponível. Revise cada site antes de adicionar.",
+      "localOff": "Desativado por padrão. Ative neste dispositivo para explorar e adicionar sites públicos.",
+      "remoteOff": "O servidor pausou este recurso temporariamente. Seus dados locais não foram afetados.",
+      "unavailable": "Status remoto indisponível. O recurso fica desativado até obter um status válido.",
+      "version": "Esta versão não é compatível. Atualize o All API Hub e verifique novamente."
+    },
+    "homepage": "Site oficial",
+    "invalidField": "Campo ausente ou inválido: {{field}}. Verifique a exportação e use endereços HTTPS sem credenciais.",
+    "invalidJson": "Dados não reconhecidos. Use um JSON público do diretório ou de um site com endereços HTTPS válidos, sem credenciais (até 2 MB).",
+    "json": "Colar JSON do diretório",
+    "loading": "Verificando disponibilidade…",
+    "prefill": "Preencher e adicionar conta",
+    "preview": "Revisar sites",
+    "refresh": "Verificar status novamente",
+    "results": {
+      "blocked": "Não importado: a permissão do diretório não está disponível.",
+      "duplicate": "Ignorado: o site já existe.",
+      "failed": "Não foi possível salvar o site. Tente novamente.",
+      "saved": "Favorito salvo.",
+      "updated": "Favorito atualizado."
+    },
+    "resultSummary": "Salvos: {{saved}} · Ignorados: {{skipped}} · Falhas ou bloqueios: {{failed}}",
+    "save": "Salvar e verificar",
+    "saveAll": "Salvar todos como favoritos",
+    "siteType": "Tipo de site da conta",
+    "support": {
+      "bookmark_only": "Somente favorito",
+      "full_account": "Preenchimento de conta disponível",
+      "managed_site": "Dados de site gerenciado",
+      "unknown": "Suporte a contas desconhecido"
+    },
+    "title": "Importar do AI API Directory",
+    "update": "Atualizar favorito"
+  },
   "export": {
     "accountData": "Dados das contas",
     "accountDataDescription": "Exporte apenas contas, favoritos e etiquetas.",

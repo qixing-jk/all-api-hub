@@ -5,6 +5,7 @@ import { Storage } from "@plasmohq/storage"
 import { setupRedemptionAssistContent } from "~/entrypoints/content/redemptionAssist"
 import { setupWebAiApiCheckContent } from "~/entrypoints/content/webAiApiCheck"
 import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
+import { setupDirectoryPageBridge } from "~/services/integrations/aiApiDirectory/content"
 import {
   DEFAULT_CONTENT_FEATURE_PREFERENCES,
   resolveContentFeaturePreferences,
@@ -116,11 +117,13 @@ function mainLogic() {
   globalThis.__aahCleanupContentMessageHandlers = cleanupMessageHandlers
   const cleanupFeatureControllers = setupContentFeatureControllers()
   const cleanupStarPromotion = setupStarPromotionContent()
+  const cleanupDirectoryBridge = setupDirectoryPageBridge()
 
   return () => {
     cleanupMessageHandlers()
     cleanupFeatureControllers()
     cleanupStarPromotion()
+    cleanupDirectoryBridge()
   }
 }
 
