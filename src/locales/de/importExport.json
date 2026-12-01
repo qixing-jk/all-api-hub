@@ -54,6 +54,7 @@
       "sending": "Beobachtungen werden gesendet…",
       "statusUnavailable": "Der Beitragsstatus konnte nicht geprüft werden. Prüfen Sie den Status erneut.",
       "submit": "Geprüfte Beobachtungen senden",
+      "summary": "Diese Vorschau enthält {{models}} Modelle, {{prices}} Preise und {{availability}} Verfügbarkeitssignale.",
       "title": "Bereinigte Website-Beobachtungen beitragen",
       "tooLarge": "Dieses Paket überschreitet die Größenbeschränkung des Verzeichnisses.",
       "unavailable": "Das Verzeichnis kann derzeit keine Beobachtungen annehmen. Senden Sie dieselbe Vorschau später erneut.",

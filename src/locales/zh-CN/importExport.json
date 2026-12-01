@@ -54,6 +54,7 @@
       "sending": "正在发送观测…",
       "statusUnavailable": "无法检查贡献状态，请重新检查。",
       "submit": "发送已核对的观测",
+      "summary": "本次预览将附带 {{models}} 个模型、{{prices}} 条价格和 {{availability}} 条可用性信号。",
       "title": "贡献脱敏站点观测",
       "tooLarge": "此批次超过目录的大小限制。",
       "unavailable": "目录暂时无法接收观测，稍后可重试发送同一预览。",

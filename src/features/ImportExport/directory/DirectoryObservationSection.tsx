@@ -159,6 +159,9 @@ export function DirectoryObservationSection({
       )}
       {preview && (
         <>
+          <p className="text-sm text-muted-foreground" role="note">
+            {t("directory.observation.summary", preview.summary)}
+          </p>
           <FormField label={t("directory.observation.json")}>
             {(control) => (
               <Textarea

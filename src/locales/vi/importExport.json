@@ -54,6 +54,7 @@
       "sending": "Đang gửi dữ liệu quan sát…",
       "statusUnavailable": "Không kiểm tra được trạng thái đóng góp. Hãy kiểm tra lại.",
       "submit": "Gửi dữ liệu quan sát đã xem lại",
+      "summary": "Bản xem trước này gồm {{models}} mô hình, {{prices}} mức giá và {{availability}} tín hiệu khả dụng.",
       "title": "Đóng góp quan sát về trang web đã lọc dữ liệu nhạy cảm",
       "tooLarge": "Lô này vượt quá giới hạn kích thước của danh mục.",
       "unavailable": "Hiện chưa thể gửi dữ liệu quan sát đến danh mục. Hãy thử gửi lại cùng bản xem trước sau.",

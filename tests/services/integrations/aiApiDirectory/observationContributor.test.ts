@@ -12,6 +12,8 @@ import {
   submitDirectoryObservations,
 } from "~/services/integrations/aiApiDirectory/observationContributor"
 import { updateDirectorySettings } from "~/services/integrations/aiApiDirectory/settings"
+import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
+import { modelPricingCache } from "~/services/models/modelPricingCache"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 
 import { directoryFlags } from "./fixtures"
@@ -234,6 +236,11 @@ describe("directory observation preview", () => {
     expect(result.status).toBe("ready")
     if (result.status !== "ready") throw new Error("expected a preview")
     expect(result.preview.endpoint).toBe(`${baseUrl}/api/observations`)
+    expect(result.preview.summary).toEqual({
+      models: 0,
+      prices: 0,
+      availability: 1,
+    })
     const batch = JSON.parse(result.preview.json)
     expect(batch).toMatchObject({
       schemaVersion: "2026-05-26",
@@ -272,6 +279,87 @@ describe("directory observation preview", () => {
     expect(
       vi.mocked(fetch).mock.calls.every(([, init]) => init?.method !== "POST"),
     ).toBe(true)
+  })
+
+  it("adds only provider-wide public models and direct USD token prices, capped per site", async () => {
+    await updateDirectorySettings({ observationOptIn: true })
+    vi.spyOn(accountQueries, "getAllAccountsOrThrow").mockResolvedValue([
+      { ...account, site_type: SITE_TYPES.OPENROUTER },
+    ])
+    const publicModel = (index: number) => ({
+      model_name: `public-model-${index}`,
+      display_name: `Public Model ${index}`,
+      token_price_usd_per_million: { input: 2, output: 8 },
+      price_metadata: { source: "provider-catalog", precision: "exact" },
+      model_ratio: 99,
+      enable_groups: ["private-group"],
+    })
+    vi.spyOn(modelPricingCache, "get").mockResolvedValue({
+      data: [
+        ...Array.from({ length: 101 }, (_, index) => publicModel(index)),
+        { ...publicModel(102), model_name: "sk-private-key" },
+        {
+          ...publicModel(101),
+          model_name: "group-priced-only",
+          token_price_usd_per_million: undefined,
+        },
+      ],
+      groupAccess: { kind: "authoritative", usableGroups: ["secret-group"] },
+      groupRatios: { "secret-group": 3 },
+      success: true,
+      model_list_source: {
+        kind: "provider-catalog",
+        provider: SITE_TYPES.OPENROUTER,
+        catalogScope: "provider",
+      },
+    } as unknown as ModelCatalogSnapshot)
+
+    const result = await previewDirectoryObservations()
+    expect(result.status).toBe("ready")
+    if (result.status !== "ready") throw new Error("expected a preview")
+    const batch = JSON.parse(result.preview.json)
+    const models = batch.observations.filter(
+      (item: { kind: string }) => item.kind === "model",
+    )
+    const prices = batch.observations.filter(
+      (item: { kind: string }) => item.kind === "price",
+    )
+    expect(models).toHaveLength(100)
+    expect(prices).toHaveLength(100)
+    expect(prices[0]).toMatchObject({
+      currency: "USD",
+      billingUnit: "per_1m_tokens",
+      inputPer1M: 2,
+      outputPer1M: 8,
+    })
+    expect(result.preview.summary).toEqual({
+      models: 100,
+      prices: 100,
+      availability: 1,
+    })
+    expect(result.preview.json).not.toMatch(
+      /private-group|secret-group|groupRatios/i,
+    )
+  })
+
+  it("ignores provider caches marked personalized", async () => {
+    await updateDirectorySettings({ observationOptIn: true })
+    vi.spyOn(accountQueries, "getAllAccountsOrThrow").mockResolvedValue([
+      { ...account, site_type: SITE_TYPES.OPENROUTER },
+    ])
+    vi.spyOn(modelPricingCache, "get").mockResolvedValue({
+      data: [{ model_name: "private-model" }],
+      success: true,
+      model_list_source: {
+        kind: "provider-catalog",
+        provider: SITE_TYPES.OPENROUTER,
+        catalogScope: "personalized",
+      },
+    } as unknown as ModelCatalogSnapshot)
+    const result = await previewDirectoryObservations()
+    expect(result.status).toBe("ready")
+    if (result.status !== "ready") throw new Error("expected a preview")
+    expect(result.preview.json).not.toContain("private-model")
   })
 
   it("discards the preview when consent is revoked during the account read", async () => {

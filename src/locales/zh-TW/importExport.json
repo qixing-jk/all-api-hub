@@ -54,6 +54,7 @@
       "sending": "正在傳送觀測…",
       "statusUnavailable": "無法檢查貢獻狀態，請重新檢查。",
       "submit": "傳送已核對的觀測",
+      "summary": "本次預覽將附帶 {{models}} 個模型、{{prices}} 條價格和 {{availability}} 條可用性訊號。",
       "title": "貢獻去識別化站點觀測",
       "tooLarge": "此批次超過目錄的大小限制。",
       "unavailable": "目錄目前無法接收觀測，稍後可重試傳送相同的預覽。",

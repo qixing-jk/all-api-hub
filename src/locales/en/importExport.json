@@ -54,6 +54,7 @@
       "sending": "Sending observations…",
       "statusUnavailable": "Contribution availability could not be checked. Recheck status to try again.",
       "submit": "Send reviewed observations",
+      "summary": "This preview includes {{models}} models, {{prices}} prices, and {{availability}} availability signals.",
       "title": "Contribute sanitized site observations",
       "tooLarge": "This batch exceeds the directory’s size limit.",
       "unavailable": "The directory cannot accept observations right now. Try sending the same preview again later.",

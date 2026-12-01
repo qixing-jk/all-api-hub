@@ -54,6 +54,7 @@
       "sending": "Enviando observaciones…",
       "statusUnavailable": "No se pudo comprobar el estado de los aportes. Vuelve a consultar el estado.",
       "submit": "Enviar observaciones revisadas",
+      "summary": "Esta vista previa incluye {{models}} modelos, {{prices}} precios y {{availability}} señales de disponibilidad.",
       "title": "Aportar observaciones de sitios sin datos sensibles",
       "tooLarge": "Este lote supera el límite de tamaño del directorio.",
       "unavailable": "El directorio no puede aceptar observaciones ahora. Intenta enviar la misma vista previa más tarde.",

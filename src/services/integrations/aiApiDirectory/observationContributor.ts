@@ -8,6 +8,10 @@ import {
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES } from "~/services/accountSiteDefinitions/contracts"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions/registry"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
+import { MODEL_CATALOG_SCOPES } from "~/services/modelList/pricingModel"
+import { modelPricingCache } from "~/services/models/modelPricingCache"
 import type { SiteAccount } from "~/types"
 import { getExtensionVersion } from "~/utils/browser/runtime"
 
@@ -15,6 +19,7 @@ import { checkDirectoryGate, getDirectorySettings } from "./settings"
 
 const contractVersion = "2026-05-26"
 const maxObservations = 500
+const maxCatalogModels = 100
 const maxBatchBytes = 256 * 1024
 const encoder = new TextEncoder()
 
@@ -64,6 +69,29 @@ const observationBatchSchema = z.strictObject({
           }),
         z.strictObject({
           ...observationFields,
+          kind: z.literal("model"),
+          canonicalModelKey: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+          displayName: z.string().min(1),
+          family: z.string().min(1),
+          creator: z.string().min(1),
+          routeModelId: z.string().optional(),
+          aliases: z.array(z.string()),
+          capabilities: z.array(z.string()),
+          source: z.string().min(1),
+        }),
+        z.strictObject({
+          ...observationFields,
+          kind: z.literal("price"),
+          siteKey: z.string().regex(/^site-[a-f0-9]{32}$/),
+          routeModelId: z.string().min(1),
+          currency: z.literal("USD"),
+          billingUnit: z.literal("per_1m_tokens"),
+          inputPer1M: z.number().nonnegative().optional(),
+          outputPer1M: z.number().nonnegative().optional(),
+          source: z.literal("provider_catalog"),
+        }),
+        z.strictObject({
+          ...observationFields,
           kind: z.literal("capability"),
           capability: z.literal("check_in"),
           status: z.literal("supported"),
@@ -80,6 +108,11 @@ type SiteType = z.infer<typeof siteTypes>
 export interface DirectoryObservationPreview {
   readonly endpoint: string
   readonly json: string
+  readonly summary: {
+    readonly models: number
+    readonly prices: number
+    readonly availability: number
+  }
 }
 
 const sensitiveMarker =
@@ -93,9 +126,10 @@ function hasSensitiveContent(value: unknown): boolean {
   }
   if (Array.isArray(value)) return value.some(hasSensitiveContent)
   if (typeof value !== "object" || value === null) return false
-  return Object.entries(value).some(
-    ([key, field]) => hasSensitiveContent(key) || hasSensitiveContent(field),
-  )
+  return Object.entries(value).some(([key, field]) => {
+    if (key === "billingUnit" && field === "per_1m_tokens") return false
+    return hasSensitiveContent(key) || hasSensitiveContent(field)
+  })
 }
 
 /** Accept ordinary public DNS names and discard userinfo, IPs and internal hosts. */
@@ -160,6 +194,47 @@ function collectPublicSites(accounts: readonly SiteAccount[]) {
   return sites
 }
 
+/** Read only cached, explicitly provider-wide catalogs exposed by registered adapters. */
+async function collectPublicCatalogs(accounts: readonly SiteAccount[]) {
+  const catalogs = new Map<string, ModelCatalogSnapshot["data"]>()
+  for (const account of accounts) {
+    if (account.disabled) continue
+    const url = getPublicSiteUrl(account.site_url)
+    if (!url) continue
+    const capability = getSiteTypeCapabilities(account.site_type).account
+      ?.providerModelCatalog
+    if (!capability) continue
+    const cacheKey = `provider-catalog:${capability.source.id}`
+    const pricing = await modelPricingCache.get(
+      cacheKey,
+      capability.source.cacheTtlMs,
+    )
+    if (
+      !pricing?.success ||
+      pricing.model_list_source?.kind !== "provider-catalog" ||
+      pricing.model_list_source.catalogScope !==
+        MODEL_CATALOG_SCOPES.PROVIDER ||
+      pricing.model_list_source.provider !== capability.source.provider
+    )
+      continue
+    catalogs.set(url.origin, pricing.data)
+  }
+  return catalogs
+}
+
+/** Normalize a provider model identifier into the directory's public key vocabulary. */
+function publicModelKey(modelName: string) {
+  const normalized = modelName
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 100)
+  return normalized && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)
+    ? normalized
+    : null
+}
+
 /** Use the origin as the stable identity without slug collisions between hosts and ports. */
 async function observationSiteKey(origin: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", encoder.encode(origin))
@@ -214,10 +289,16 @@ export async function previewDirectoryObservations(): Promise<
     const accounts = await accountQueries.getAllAccountsOrThrow()
     if (!(await isAdmissionCurrent(admission))) return { status: "blocked" }
     const sites = collectPublicSites(accounts)
+    const catalogs = await collectPublicCatalogs(accounts)
     if (!sites.size) return { status: "empty" }
+    const catalogCount = [...catalogs.values()].reduce(
+      (count, models) => count + Math.min(models.length, maxCatalogModels),
+      0,
+    )
     if (
       sites.size +
-        [...sites.values()].filter((site) => site.checkInSupported).length >
+        [...sites.values()].filter((site) => site.checkInSupported).length +
+        catalogCount * 2 >
       maxObservations
     )
       return { status: "tooLarge" }
@@ -249,6 +330,48 @@ export async function previewDirectoryObservations(): Promise<
               status: "supported",
               observedAt: generatedAt,
             })
+          const models = catalogs.get(origin)?.slice(0, maxCatalogModels) ?? []
+          for (const model of models) {
+            const key = publicModelKey(model.model_name)
+            if (!key || hasSensitiveContent(model.model_name)) continue
+            observations.push({
+              kind: "model",
+              canonicalModelKey: key,
+              displayName: model.display_name ?? model.model_name,
+              family: "unknown",
+              creator: "unknown",
+              routeModelId: model.model_name,
+              aliases: [],
+              capabilities: [],
+              source: "provider_catalog",
+              siteKey,
+              observedAt: generatedAt,
+            })
+            const rates = model.token_price_usd_per_million
+            if (
+              model.price_metadata?.source === "provider-catalog" &&
+              model.price_metadata.precision === "exact" &&
+              rates &&
+              Object.values(rates).some(
+                (rate) => typeof rate === "number" && Number.isFinite(rate),
+              )
+            )
+              observations.push({
+                kind: "price",
+                siteKey,
+                routeModelId: model.model_name,
+                currency: "USD",
+                billingUnit: "per_1m_tokens",
+                ...(rates.input !== undefined
+                  ? { inputPer1M: rates.input }
+                  : {}),
+                ...(rates.output !== undefined
+                  ? { outputPer1M: rates.output }
+                  : {}),
+                source: "provider_catalog",
+                observedAt: generatedAt,
+              })
+          }
           return observations
         },
       ),
@@ -271,16 +394,32 @@ export async function previewDirectoryObservations(): Promise<
       },
       observations: entries.flat(),
     }
-    if (
-      hasSensitiveContent(batch) ||
-      !observationBatchSchema.safeParse(batch).success
-    )
+    const validation = observationBatchSchema.safeParse(batch)
+    if (hasSensitiveContent(batch) || !validation.success) {
       return { status: "failed" }
+    }
     const json = JSON.stringify(batch, null, 2)
     if (encoder.encode(json).byteLength > maxBatchBytes)
       return { status: "tooLarge" }
     if (!(await isAdmissionCurrent(admission))) return { status: "blocked" }
-    return { status: "ready", preview: { endpoint: admission.endpoint, json } }
+    return {
+      status: "ready",
+      preview: {
+        endpoint: admission.endpoint,
+        json,
+        summary: {
+          models: batch.observations.filter(
+            (observation) => observation.kind === "model",
+          ).length,
+          prices: batch.observations.filter(
+            (observation) => observation.kind === "price",
+          ).length,
+          availability: batch.observations.filter(
+            (observation) => observation.kind === "capability",
+          ).length,
+        },
+      },
+    }
   } catch {
     return { status: "failed" }
   }
