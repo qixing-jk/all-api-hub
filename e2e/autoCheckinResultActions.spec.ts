@@ -64,8 +64,8 @@ for (const language of ["zh-CN", "en"] as const) {
           messageKey: "autoCheckin:skipReasons.upstream_error",
           reconciliation: "unavailable",
         },
-        primary: copy.execution.actions.verifyStatus,
-        expectedMessage: copy.skipReasons.upstream_error,
+        primary: copy.execution.actions.checkOnSite,
+        expectedMessage: copy.execution.uncertainUnavailable,
         expectedStatus: copy.execution.status.uncertain,
       },
       {
@@ -120,6 +120,30 @@ for (const language of ["zh-CN", "en"] as const) {
           retryable: false,
         },
         expectedMessage: copy.skipReasons.permission_denied,
+        expectedStatus: copy.execution.status.failed,
+      },
+      {
+        name: "Endpoint Failure Account",
+        result: {
+          status: "failed",
+          reasonCode: "endpoint_unavailable",
+          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+          retryable: false,
+        },
+        primary: copy.execution.actions.openSite,
+        expectedMessage: copy.providerFallback.endpointNotSupported,
+        expectedStatus: copy.execution.status.failed,
+      },
+      {
+        name: "Legacy Endpoint Failure Account",
+        result: {
+          status: "failed",
+          reasonCode: "no_provider",
+          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+          retryable: false,
+        },
+        primary: feedback.request,
+        expectedMessage: copy.providerFallback.endpointNotSupported,
         expectedStatus: copy.execution.status.failed,
       },
     ]
@@ -225,7 +249,9 @@ for (const language of ["zh-CN", "en"] as const) {
     for (const width of [1600, 1200, 640]) {
       await page.setViewportSize({ width, height: 1100 })
       for (const { name, primary, expectedMessage, expectedStatus } of cases) {
-        const row = page.getByRole("row").filter({ hasText: name })
+        const row = page
+          .getByRole("row")
+          .filter({ has: page.getByText(name, { exact: true }) })
         if (expectedMessage) {
           await expect(row).toContainText(expectedMessage)
           await expect(row).not.toContainText("Turnstile 校验失败")
@@ -234,6 +260,24 @@ for (const language of ["zh-CN", "en"] as const) {
           await expect(
             row.getByText(expectedStatus, { exact: true }),
           ).toBeVisible()
+        if (name.includes("Endpoint Failure")) {
+          await expect(row).not.toContainText(
+            copy.execution.hints.siteTypeCheckinUnsupported,
+          )
+          await expect(
+            row.getByRole("button", {
+              name: copy.execution.actions.retryAccount,
+              exact: true,
+            }),
+          ).toHaveCount(0)
+          if (process.env.AAH_VISUAL_CAPTURE_DIR)
+            await row.screenshot({
+              path: testInfo.outputPath(
+                `endpoint-${name.startsWith("Legacy") ? "legacy" : "new"}-${language}-${width}.png`,
+              ),
+              animations: "disabled",
+            })
+        }
         const actions = row.getByRole("cell").last()
         await actions
           .getByRole("button", { name: common.actions.more, exact: true })
@@ -258,6 +302,15 @@ for (const language of ["zh-CN", "en"] as const) {
             exact: true,
           }),
         ).toBeInViewport()
+      }
+      for (const header of await page.getByRole("columnheader").all()) {
+        if (await header.isVisible()) {
+          expect(
+            await header.evaluate(
+              (element) => element.scrollWidth <= element.clientWidth,
+            ),
+          ).toBe(true)
+        }
       }
       const uncertain = page
         .getByRole("row")
@@ -292,6 +345,21 @@ for (const language of ["zh-CN", "en"] as const) {
         .filter({ hasText: common.actions.close })
         .click()
       await expect(page.getByRole("dialog")).toBeHidden()
+      const unresolved = page
+        .getByRole("row")
+        .filter({ hasText: "Unresolved Replay Account" })
+        .getByRole("cell")
+        .last()
+      await unresolved
+        .getByRole("button", { name: common.actions.more, exact: true })
+        .click()
+      await expect(
+        page.getByRole("menuitem", {
+          name: copy.execution.actions.checkOnSite,
+          exact: true,
+        }),
+      ).toHaveCount(1)
+      await page.keyboard.press("Escape")
       await page.screenshot({
         path: testInfo.outputPath(`result-actions-${language}-${width}.png`),
         animations: "disabled",
