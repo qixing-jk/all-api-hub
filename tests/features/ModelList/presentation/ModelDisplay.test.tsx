@@ -362,6 +362,58 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ModelDisplay", () => {
+  it("maps selected all-account groups to the other groups excluded from each card", () => {
+    const model = createCalculatedModel({
+      model: { enable_groups: ["default", "vip"] },
+    })
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        handleGroupClick={vi.fn()}
+        selectedGroups={["vip"]}
+      />,
+    )
+
+    expect(modelItemSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ excludedAccountGroups: ["default"] }),
+    )
+  })
+
+  it("uses the native quota asset label for grouped price comparisons", () => {
+    const model = createCalculatedModel({
+      model: {
+        quotaPricing: {
+          unit: {
+            id: "native-credit",
+            label: "Native credits",
+            displayScale: 1,
+            displayLabel: "credits",
+          },
+          rates: { input: { amount: 1, per: 1_000_000 } },
+          adjustments: [],
+          comparisonScope: "source",
+          rounding: "floor",
+          sourceUrl: "https://example.com/pricing",
+        },
+      },
+    })
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        showPriceComparisonGroups
+        handleGroupClick={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText("Native credits")).toBeVisible()
+  })
+
   it.each([false, true])(
     "reveals a reordered offer after its old virtual row is unmounted (grouped: %s)",
     async (showPriceComparisonGroups) => {
