@@ -75,6 +75,7 @@ function buildPolicy(
       redemption_assist: true,
       ldoh_site_lookup: true,
       key_management: true,
+      model_list: true,
       managed_site_channels: true,
       managed_site_model_sync: true,
     },
@@ -211,6 +212,7 @@ describe("normalizeProtectionBypassPreferences", () => {
       redemption_assist: true,
       ldoh_site_lookup: true,
       key_management: true,
+      model_list: true,
       managed_site_channels: true,
       managed_site_model_sync: true,
     },
@@ -246,6 +248,38 @@ describe("normalizeProtectionBypassPreferences", () => {
 })
 
 describe("evaluateProtectionBypassPolicy", () => {
+  it.each([
+    ["GET", true, "allowed", undefined],
+    ["GET", false, "denied", "feature_disabled"],
+    ["POST", true, "denied", "task_not_permitted"],
+  ] as const)(
+    "evaluates Model List %s with automatic recovery %s",
+    (method, enabled, kind, reason) => {
+      const policy = buildPolicy()
+      const decision = evaluateProtectionBypassPolicy({
+        execution: automaticExecution(
+          PROTECTION_BYPASS_FEATURES.ModelList,
+          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
+          PROTECTION_BYPASS_SURFACES.Options,
+        ),
+        task: {
+          kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+          params: { ...fetchParams, fetchOptions: { method } },
+        },
+        policy: {
+          ...policy,
+          automaticFeatureBypass: {
+            ...policy.automaticFeatureBypass,
+            model_list: enabled,
+          },
+        },
+        capability: availableCapability,
+      })
+      expect(decision.kind).toBe(kind)
+      if (decision.kind === "denied") expect(decision.reason).toBe(reason)
+    },
+  )
+
   const newApiSessionReadTask: TempContextTask = {
     kind: TEMP_CONTEXT_TASK_KINDS.NewApiSessionRead,
     params: {
@@ -554,6 +588,7 @@ describe("evaluateProtectionBypassPolicy", () => {
         "new_api_session_read",
       ],
       managed_site_channels: ["new_api_session_read", "octopus_api_fetch"],
+      model_list: ["api_fallback_fetch"],
       managed_site_model_sync: ["new_api_session_read", "octopus_api_fetch"],
       account_onboarding: [
         "credential_page_inspect",

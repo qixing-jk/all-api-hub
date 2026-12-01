@@ -407,10 +407,94 @@ describe("apiTransport request helpers", () => {
     })
   })
 
+  it("retries a write once when a JSON API returns direct HTTP 200 HTML", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("<html>Verification</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    )
+    mockGetPreferences.mockResolvedValue({
+      tempWindowFallback: {
+        enabled: true,
+        automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
+      },
+    })
+    mockSendRuntimeMessage.mockResolvedValueOnce({
+      success: true,
+      status: 200,
+      data: { success: true, data: { saved: true } },
+    })
+
+    await expect(
+      fetchApiData(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+        },
+        { endpoint: ENDPOINT, options: { method: "POST", body: "{}" } },
+      ),
+    ).resolves.toEqual({ saved: true })
+
+    expect(fetchSpy).toHaveBeenCalledOnce()
+    expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    { status: 200, challenge: true, redirected: true },
+    { status: 403, challenge: true, redirected: false },
+  ])(
+    "does not retry an ambiguous write response ($status, challenge=$challenge, redirect=$redirected)",
+    async ({ status, challenge, redirected }) => {
+      const response = new Response("<html>Verification</html>", {
+        status,
+        headers: {
+          "content-type": "text/html",
+          ...(challenge ? { "cf-mitigated": "challenge" } : {}),
+        },
+      })
+      vi.spyOn(response, "redirected", "get").mockReturnValue(redirected)
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(response)
+      mockGetPreferences.mockResolvedValue({
+        tempWindowFallback: {
+          enabled: true,
+          automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
+        },
+      })
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          { endpoint: ENDPOINT, options: { method: "POST", body: "{}" } },
+        ),
+      ).rejects.toMatchObject({ statusCode: status })
+      expect(fetchSpy).toHaveBeenCalledOnce()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(["POST", "GET"] as const)(
-    "does not replay a %s mutation after a WAF response",
+    "replays a direct HTTP 200 WAF HTML response for a %s mutation",
     async (method) => {
       let count = 0
+      mockGetPreferences.mockResolvedValue({
+        tempWindowFallback: {
+          enabled: true,
+          automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
+        },
+      })
+      mockSendRuntimeMessage.mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: { success: true, data: { replayed: true }, message: "ok" },
+      })
       server.use(
         http.all(API_URL, () => {
           count += 1
@@ -432,9 +516,9 @@ describe("apiTransport request helpers", () => {
             operationSemantics: API_OPERATION_SEMANTICS.Mutation,
           },
         ),
-      ).rejects.toMatchObject({ code: ApiErrorCodes.ROBOT_CHALLENGE })
+      ).resolves.toEqual({ replayed: true })
       expect(count).toBe(1)
-      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
     },
   )
   it.each([200, 403])(

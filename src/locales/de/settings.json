@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "Website-Suche",
     "shieldAutomaticFeatureManagedSiteChannels": "Kanäle verwalteter Websites",
     "shieldAutomaticFeatureManagedSiteModelSync": "Modellsynchronisierung verwalteter Websites",
+    "shieldAutomaticFeatureModelList": "Modellliste",
     "shieldAutomaticFeatureRedemptionAssist": "Einlösehilfe",
     "shieldAutomaticFeaturesDesc": "Wählen Sie aus, welche automatischen Funktionen eine temporäre Bestätigungsseite öffnen können. Diese Auswahlmöglichkeiten aktivieren oder deaktivieren die Produktfunktion nicht und wirken sich nicht auf Aktionen aus, die Sie selbst starten.",
     "shieldAutomaticFeaturesTitle": "Automatische Funktionen",

@@ -11,9 +11,11 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { createMinIntervalLimiter } from "~/services/apiTransport/minIntervalLimiter"
 import { executePreparedRequest } from "~/services/apiTransport/requestExecution"
 import {
+  assertNotDirectProtectionResponse,
   assertNotProtectionResponse,
   extractDataFromApiResponseBody,
   isApiResponseBody,
+  recordReplaySafeDirectHtmlResponse,
 } from "~/services/apiTransport/response"
 import { withSafariNativeCookieSession } from "~/services/apiTransport/safariNativeCookie"
 import type {
@@ -279,24 +281,23 @@ const readApiResponse = async <T>(
   const contentType = response.headers.get("content-type") || ""
 
   if (responseType === "json") {
-    assertNotProtectionResponse(
-      undefined,
-      response.status,
-      endpoint,
-      response.headers,
-    )
+    assertNotDirectProtectionResponse(response, endpoint)
     if (response.ok && contentType && !/\bjson\b/i.test(contentType)) {
-      assertNotProtectionResponse(
-        await response.text(),
-        response.status,
-        endpoint,
-      )
-      throw new ApiError(
+      const body = await response.text()
+      try {
+        assertNotProtectionResponse(body, response.status, endpoint)
+      } catch (error) {
+        recordReplaySafeDirectHtmlResponse(error, response)
+        throw error
+      }
+      const error = new ApiError(
         `响应 content type mismatch: expected JSON but got ${contentType}`,
         response.status,
         endpoint,
         API_ERROR_CODES.CONTENT_TYPE_MISMATCH,
       )
+      recordReplaySafeDirectHtmlResponse(error, response)
+      throw error
     }
   }
 

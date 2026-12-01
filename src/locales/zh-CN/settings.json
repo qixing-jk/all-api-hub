@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "站点查找",
     "shieldAutomaticFeatureManagedSiteChannels": "托管站点渠道",
     "shieldAutomaticFeatureManagedSiteModelSync": "托管站点模型同步",
+    "shieldAutomaticFeatureModelList": "模型列表",
     "shieldAutomaticFeatureRedemptionAssist": "兑换辅助",
     "shieldAutomaticFeaturesDesc": "选择哪些自动功能可以打开临时验证页面。这些选择不会启用或停用产品功能，也不会影响你主动发起的操作。",
     "shieldAutomaticFeaturesTitle": "自动功能",

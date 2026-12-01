@@ -16,6 +16,7 @@ export const SHIELD_SETTINGS_TARGET_IDS = {
     redemption_assist: "shield-automatic-feature-redemption-assist",
     ldoh_site_lookup: "shield-automatic-feature-ldoh-site-lookup",
     key_management: "shield-automatic-feature-key-management",
+    model_list: "shield-automatic-feature-model-list",
     managed_site_channels: "shield-automatic-feature-managed-site-channels",
     managed_site_model_sync: "shield-automatic-feature-managed-site-model-sync",
   },

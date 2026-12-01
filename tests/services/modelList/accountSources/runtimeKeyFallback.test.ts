@@ -435,7 +435,9 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       SITE_TYPES.AIHUBMIX,
     )
     expect(fetchPricingMock).toHaveBeenCalledWith({
-      directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+      protectionBypassExecution: expect.objectContaining({
+        feature: "model_list",
+      }),
       baseUrl: "https://aihubmix.com",
       accountId: "account-1",
       auth: {

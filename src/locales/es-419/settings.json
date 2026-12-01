@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "Búsqueda de sitio",
     "shieldAutomaticFeatureManagedSiteChannels": "Canales del sitio administrado",
     "shieldAutomaticFeatureManagedSiteModelSync": "Sincronización de modelos del sitio administrado",
+    "shieldAutomaticFeatureModelList": "Lista de modelos",
     "shieldAutomaticFeatureRedemptionAssist": "Asistencia de canje",
     "shieldAutomaticFeaturesDesc": "Elige qué funciones automáticas pueden abrir una página de verificación temporal. Estas opciones no activan ni desactivan la función del producto y no afectan las acciones que inicies tú.",
     "shieldAutomaticFeaturesTitle": "Funciones automáticas",

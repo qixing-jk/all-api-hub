@@ -78,6 +78,7 @@ const mocks = vi.hoisted(() => ({
       redemption_assist: true,
       ldoh_site_lookup: true,
       key_management: true,
+      model_list: true,
       managed_site_channels: true,
       managed_site_model_sync: true,
     },

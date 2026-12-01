@@ -32,6 +32,7 @@ export function getProtectionBypassHistoryLabels(t: TFunction) {
         "settings:refresh.shieldAutomaticFeatureLdohSiteLookup",
       ),
       key_management: t("settings:refresh.shieldAutomaticFeatureKeyManagement"),
+      model_list: t("settings:refresh.shieldAutomaticFeatureModelList"),
       managed_site_channels: t(
         "settings:refresh.shieldAutomaticFeatureManagedSiteChannels",
       ),

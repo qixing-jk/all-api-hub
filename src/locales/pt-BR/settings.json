@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "Pesquisa de site",
     "shieldAutomaticFeatureManagedSiteChannels": "Canais de sites gerenciados",
     "shieldAutomaticFeatureManagedSiteModelSync": "Sincronização de modelo de site gerenciado",
+    "shieldAutomaticFeatureModelList": "Lista de modelos",
     "shieldAutomaticFeatureRedemptionAssist": "Assistente de resgate",
     "shieldAutomaticFeaturesDesc": "Escolha quais recursos automáticos podem abrir uma página de verificação temporária. Essas escolhas não ativam ou desativam o recurso do produto e não afetam as ações que você mesmo inicia.",
     "shieldAutomaticFeaturesTitle": "Recursos automáticos",

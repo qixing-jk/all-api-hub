@@ -11,7 +11,10 @@ import {
   observeRemoteFetchLifecycle,
   type RemoteFetchLifecycleAssessment,
 } from "~/services/apiTransport/remoteLifecycle"
-import { extractDataFromApiResponseBody } from "~/services/apiTransport/response"
+import {
+  extractDataFromApiResponseBody,
+  isReplaySafeDirectHtmlResponseError,
+} from "~/services/apiTransport/response"
 import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import {
   COOKIE_INTERCEPTOR_PERMISSIONS,
@@ -493,7 +496,11 @@ export async function executeWithTempWindowFallback<TResult>(
     return await primaryRequest()
   } catch (primaryError) {
     if (
-      !isReplaySafeRemoteFetch(context.fetchOptions, context.operationSemantics)
+      !isReplaySafeRemoteFetch(
+        context.fetchOptions,
+        context.operationSemantics,
+      ) &&
+      !isReplaySafeDirectHtmlResponseError(primaryError)
     ) {
       throw primaryError
     }
@@ -558,11 +565,16 @@ async function shouldUseTempWindowFallback(
     error,
     context.tempWindowFallback,
   )
+  const isReplaySafeDirectHtml = isReplaySafeDirectHtmlResponseError(error)
   const matchesDefaultCookieAuthFallback =
     typeof context.tempWindowFallback === "undefined" &&
     isCookieAuthUnauthorizedFallback(error, context)
 
-  if (!matchesAllowlist && !matchesDefaultCookieAuthFallback) {
+  if (
+    !matchesAllowlist &&
+    !matchesDefaultCookieAuthFallback &&
+    !isReplaySafeDirectHtml
+  ) {
     logSkipTempWindowFallback(
       "Error does not match any temp window fallback codes or statuses.",
       context,

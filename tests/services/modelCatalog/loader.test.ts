@@ -39,6 +39,30 @@ describe("account catalog loader", () => {
     vi.mocked(modelPricingCache.get).mockResolvedValue(null)
   })
 
+  it.each([SITE_TYPES.NEW_API, SITE_TYPES.AIHUBMIX])(
+    "allows %s account pricing reads to use the Model List policy",
+    async (siteType) => {
+      const fetchPricing = vi.fn().mockResolvedValue({
+        data: [],
+        success: true,
+        groupRatios: {},
+        groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+      })
+      await loadAccountModelCatalog({
+        account: buildDisplaySiteData({ siteType }),
+        capability: { fetchPricing },
+      })
+      expect(fetchPricing).toHaveBeenCalledWith(
+        expect.objectContaining({
+          directRequestReason: undefined,
+          protectionBypassExecution: expect.objectContaining({
+            feature: "model_list",
+          }),
+        }),
+      )
+    },
+  )
+
   it("rejects missing access evidence before caching a model array", async () => {
     const fetchPricing = vi
       .fn()
