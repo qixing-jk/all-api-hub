@@ -138,6 +138,17 @@ export function ModelGroupQuotes({
             </Button>
           </CollapsibleTrigger>
         )}
+        {groups.length === 1 && currentGroup !== undefined && onReset && (
+          <Button
+            type="button"
+            size="xs"
+            variant="link"
+            className="px-0"
+            onClick={onReset}
+          >
+            {t("groupQuotes.automatic")}
+          </Button>
+        )}
       </div>
       <CollapsibleContent className="space-y-density-3 border-t pt-density-2">
         {onReset && (

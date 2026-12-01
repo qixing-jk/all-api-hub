@@ -15,6 +15,7 @@ import {
 } from "~/features/ModelList/filtering/modelCapabilityFilters"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
+import { createDefaultPricingScenario } from "~/features/ModelList/pricing/pricingScenario"
 import {
   DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
@@ -756,6 +757,21 @@ describe("ControlPanel", () => {
     expect(
       within(filterRegion).getByRole("region", {
         name: "priceComparison.sectionTitle",
+      }),
+    ).toBeVisible()
+  })
+
+  it("uses an empty plan list for legacy rows without offer pricing plans", () => {
+    renderControlPanel({
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      pricingScenarioSettings: createDefaultPricingScenario(),
+      setPricingScenarioSettings: vi.fn(),
+      filteredModels: [{ model: { model_name: "legacy-row" } }],
+    })
+
+    expect(
+      screen.getByRole("region", {
+        name: "scenario.configure",
       }),
     ).toBeVisible()
   })

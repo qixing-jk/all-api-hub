@@ -360,7 +360,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
 
       const { activePriceableGroups } = resolveActiveModelGroupContext({
         context: item.groupContext,
-        candidateGroups: getPricingGroupCandidates(item, groups, billingMode),
+        candidateGroups: getOfferGroupCandidates(item, groups, billingMode),
       })
       return activePriceableGroups.filter((group) => {
         const { model, pricingFactor } = resolveModelOffer(item, group)
@@ -370,7 +370,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
         )
       })
     },
-    [getPricingGroupCandidates],
+    [getOfferGroupCandidates],
   )
   const filterPipeline = useMemo(
     () =>

@@ -290,6 +290,16 @@ export function createModelListFilterPipeline(params: {
       filtered = filtered.filter((item) => {
         if (!canFilterBillingMode(item)) return true
         if (
+          item.groupContext.accessState ===
+          MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
+        ) {
+          const type = getModelOfferBillingType(item)
+          return (
+            type === undefined ||
+            getModelBillingMode(type) === nextSelectedBillingMode
+          )
+        }
+        if (
           item.groupContext.usableGroups.length ||
           hasPublishedNativeOffers(item.model)
         ) {

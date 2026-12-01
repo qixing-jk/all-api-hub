@@ -92,6 +92,129 @@ describe("ModelGroupQuotes", () => {
     expect(onReset).toHaveBeenCalledOnce()
   })
 
+  it("keeps reset available for a pinned single route while collapsed", async () => {
+    const user = userEvent.setup()
+    const onReset = vi.fn()
+
+    render(
+      <ModelGroupQuotes
+        groups={["channel"]}
+        currentGroup="channel"
+        currentOffer={{
+          scope: { kind: "route", id: "channel", label: "Channel" },
+        }}
+        readOfferPrices={() => []}
+        onReset={onReset}
+        showRealPrice={false}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    const resetButton = screen.getByRole("button", {
+      name: "modelList:groupQuotes.automatic",
+    })
+    expect(resetButton).toBeVisible()
+    await user.click(resetButton)
+
+    expect(onReset).toHaveBeenCalledOnce()
+  })
+
+  it("converts simple published rates and preserves conditional source rates", async () => {
+    const user = userEvent.setup()
+    const simpleSchedule: PublishedPricing["schedule"] = [
+      {
+        id: "simple",
+        conditions: [],
+        rates: {
+          input: {
+            amount: 1,
+            currency: "USD",
+            unit: "token",
+            per: 1_000_000,
+          },
+        },
+      },
+    ]
+    render(
+      <>
+        <ModelGroupQuotes
+          groups={["simple", "conditional", "unpublished"]}
+          readOfferPrices={() => [
+            {
+              offer: {
+                scope: { kind: "route", id: "simple", label: "Simple" },
+              },
+              price: {
+                publishedPricing: {
+                  source: { kind: "catalog" },
+                  schedule: simpleSchedule,
+                },
+              },
+            },
+            {
+              offer: {
+                scope: {
+                  kind: "route",
+                  id: "conditional",
+                  label: "Conditional",
+                },
+              },
+              price: {
+                publishedPricing: {
+                  source: { kind: "catalog" },
+                  schedule: [
+                    ...simpleSchedule,
+                    {
+                      id: "tier",
+                      conditions: [
+                        {
+                          kind: "range",
+                          axis: "inputTokens",
+                          min: 100_000,
+                        },
+                      ],
+                      rates: {
+                        input: {
+                          amount: 2,
+                          currency: "USD",
+                          unit: "token",
+                          per: 1_000_000,
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              offer: {
+                scope: {
+                  kind: "route",
+                  id: "unpublished",
+                  label: "Unpublished",
+                },
+              },
+              publishedPriceText: "Contact sales",
+            },
+          ]}
+          showRealPrice={true}
+          exchangeRate={7}
+        />
+      </>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
+    )
+
+    expect(screen.getByText("¥7.00/M")).toBeVisible()
+    expect(screen.getByText("$1.00/M")).toBeVisible()
+    expect(screen.getByText("modelList:scenario.conditional")).toBeVisible()
+    expect(screen.getByText("Contact sales")).toBeVisible()
+  })
+
   it("shows conditional schedules and preserves the reference-only source link", async () => {
     const user = userEvent.setup()
     render(

@@ -284,6 +284,7 @@ describe("ModelItem", () => {
     const props = createDefaultProps()
     const groups = ["default", "vip"]
     const user = userEvent.setup()
+    const onModelGroupChange = vi.fn()
     render(
       <ModelItem
         {...props}
@@ -295,7 +296,7 @@ describe("ModelItem", () => {
         }}
         calculatedPrice={{ kind: "unavailable", billingMode: "token" }}
         selectedModelGroup="vip"
-        onModelGroupChange={vi.fn()}
+        onModelGroupChange={onModelGroupChange}
         readOfferPrices={(ids) =>
           ids.map((id) => ({
             offer: { scope: { kind: "group", id, label: id } },
@@ -309,6 +310,10 @@ describe("ModelItem", () => {
     await user.click(trigger)
     expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByText("groupQuotes.current:vip")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "groupQuotes.automatic" }),
+    )
+    expect(onModelGroupChange).toHaveBeenCalledWith(undefined)
     expect(
       screen.getByRole("button", {
         name: "groupQuotes.select:vip",
