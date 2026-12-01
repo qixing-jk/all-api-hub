@@ -5,6 +5,13 @@ import { defineConfig } from "vitest/config"
 import { DurationBalancedSequencer } from "./vitest.shardSequencer.ts"
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
+// Bundle dependency barrels once instead of loading their module graphs in each
+// isolated test file. Application modules and test mocks still run through Vitest.
+const optimizedTestDependencies = [
+  "lodash-es",
+  "@base-ui/react",
+  "react-day-picker",
+]
 const domOnlyTsTests = [
   "entrypoints/content/index.test.ts",
   "entrypoints/content/redemptionAssist/index.test.ts",
@@ -36,6 +43,13 @@ export default defineConfig({
 
     // Persist transforms for CI iterations; every test and coverage probe still runs.
     fsModuleCache: process.env.VITEST_FS_MODULE_CACHE !== "0",
+
+    deps: {
+      optimizer: {
+        client: { enabled: true, include: optimizedTestDependencies },
+        ssr: { enabled: true, include: optimizedTestDependencies },
+      },
+    },
 
     // Shard by measured file cost instead of by file count; see vitest.shardSequencer.ts.
     // Only consulted when `--shard` is passed, so unsharded runs are unaffected.

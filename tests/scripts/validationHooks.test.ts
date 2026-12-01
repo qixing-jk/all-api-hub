@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process"
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -129,10 +130,12 @@ function createRepository() {
   }
 
   git("init", "-q")
-  git("config", "user.name", "Validation Test")
-  git("config", "user.email", "validation@example.invalid")
-  git("config", "core.autocrlf", "false")
-  git("config", "core.hooksPath", path.join(root, "disabled-hooks"))
+  // Configure the fresh fixture in one write instead of spawning Git for each
+  // setting. Keep init's platform-specific repository settings intact.
+  appendFileSync(
+    path.join(cwd, ".git", "config"),
+    `\n[user]\n\tname = Validation Test\n\temail = validation@example.invalid\n[core]\n\tautocrlf = false\n\thooksPath = ${JSON.stringify(path.join(root, "disabled-hooks").replaceAll("\\", "/"))}\n`,
+  )
   const runWithOpenPipe = (script: string, args: string[] = []) => {
     const result = spawnSync(
       process.execPath,
