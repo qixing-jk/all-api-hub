@@ -129,6 +129,7 @@ describe("ChatflowsAI public check-in contract", () => {
       Date.parse("2026-11-23T04:00:00.000Z"),
     )
     expect(getChatflowsCheckInPeriodStartAt("2026-02-30")).toBeUndefined()
+    expect(getChatflowsCheckInPeriodStartAt("2026-2-03")).toBeUndefined()
   })
 
   it.each([

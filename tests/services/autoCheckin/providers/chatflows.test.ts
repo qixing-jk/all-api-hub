@@ -299,6 +299,24 @@ describe("ChatflowsAI check-in integration", () => {
     expect(fetchChatflowsCheckInStatus).toHaveBeenCalledOnce()
   })
 
+  it("keeps an applied mutation uncertain when authoritative readback fails", async () => {
+    vi.mocked(fetchChatflowsCheckInStatus).mockRejectedValueOnce(
+      new TypeError("status service unavailable"),
+    )
+
+    const result = await chatflowsProvider.checkIn(createAccount(), {
+      ...context(),
+      statusProof: proof(),
+    })
+
+    expect(result).toMatchObject({
+      status: "uncertain",
+      data: { amount: 50 },
+    })
+    expect(performChatflowsCheckIn).toHaveBeenCalledOnce()
+    expect(fetchChatflowsCheckInStatus).toHaveBeenCalledOnce()
+  })
+
   it("keeps discovery passive even when given execution recovery context", async () => {
     await chatflowsProvider.detect?.({
       account: createAccount(),

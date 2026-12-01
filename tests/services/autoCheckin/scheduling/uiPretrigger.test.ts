@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import * as checkInInspection from "~/services/checkin/autoCheckin/discovery/inspection"
 import * as chatflowsResetQueue from "~/services/checkin/autoCheckin/scheduling/chatflowsResetAlarm"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -264,6 +265,9 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
       }),
     })
     mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    vi.spyOn(checkInInspection, "resolveSelectedCheckInMethod").mockReturnValue(
+      AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    )
     vi.spyOn(
       chatflowsResetQueue,
       "takeDueChatflowsResetTargets",
@@ -287,6 +291,77 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
     await (autoCheckinScheduler as any).runChatflowsResetAlarm()
 
     expect(readStatus).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it("runs only the due Chatflows account after an eligible reset status read", async () => {
+    vi.useFakeTimers()
+    const now = Date.parse("2026-11-26T04:01:00.000Z")
+    vi.setSystemTime(now)
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      autoCheckin: { globalEnabled: true },
+    } as any)
+    const account = buildSiteAccount({
+      id: "chatflows-target",
+      site_url: "https://ai.chatflowsai.com",
+      site_type: SITE_TYPES.SUB2API,
+      checkIn: buildCheckInConfig({
+        automaticExecutionEnabled: true,
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+        },
+      }),
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    vi.spyOn(checkInInspection, "resolveSelectedCheckInMethod").mockReturnValue(
+      AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    )
+    vi.spyOn(
+      chatflowsResetQueue,
+      "takeDueChatflowsResetTargets",
+    ).mockResolvedValueOnce([
+      {
+        accountId: account.id,
+        methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+        periodKey: "2026-11-25",
+        nextResetAt: Date.parse("2026-11-26T04:00:00.000Z"),
+      },
+    ])
+    vi.spyOn(
+      chatflowsResetQueue,
+      "requeueChatflowsResetTargets",
+    ).mockResolvedValue()
+    vi.spyOn(
+      chatflowsResetQueue,
+      "readChatflowsResetAccountStatus",
+    ).mockResolvedValue({
+      outcome: "known",
+      availability: "enabled",
+      today: "not_checked",
+      evidence: { source: "execution", observedAt: now },
+    } as any)
+    const runSpy = vi
+      .spyOn(autoCheckinScheduler as any, "runCheckins")
+      .mockResolvedValue(undefined)
+
+    await (autoCheckinScheduler as any).runChatflowsResetAlarm()
+
+    expect(runSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
+        targetAccountIds: [account.id],
+        expectedMethodIdsByAccount: {
+          [account.id]: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+        },
+        scheduledAutomaticExecution: true,
+        notifyUiOnCompletion: false,
+      }),
+    )
+    expect(
+      chatflowsResetQueue.requeueChatflowsResetTargets,
+    ).toHaveBeenCalledWith([])
+
     vi.useRealTimers()
   })
 
