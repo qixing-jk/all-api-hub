@@ -1266,12 +1266,13 @@ it("omits conditions that no listed model uses", async () => {
 })
 
 it("lets people choose the time used by time-based price rules", async () => {
+  const user = userEvent.setup()
   const onChange = vi.fn()
   render(
     <PricingScenarioControls
       settings={{
         ...createDefaultPricingScenario(),
-        at: "2026-09-09T04:00:00.000Z",
+        at: new Date("2026-09-09T08:00").toISOString(),
       }}
       onChange={onChange}
       plans={[timePlan]}
@@ -1280,15 +1281,20 @@ it("lets people choose the time used by time-based price rules", async () => {
     </PricingScenarioControls>,
   )
 
-  await userEvent
-    .setup()
-    .click(await screen.findByText("modelList:scenario.groups.other"))
-  expect(
-    await screen.findByText("modelList:scenario.pricingTimeEffect"),
-  ).toBeVisible()
-  const input = screen.getByLabelText("modelList:scenario.pricingTime")
-  fireEvent.change(input, { target: { value: "2026-09-10T08:30" } })
-  fireEvent.blur(input)
+  await user.click(await screen.findByText("modelList:scenario.groups.other"))
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  expect(trigger).toHaveAccessibleDescription(
+    /modelList:scenario.pricingTimeEffect/,
+  )
+  await user.click(trigger)
+  await user.click(screen.getByRole("button", { name: /September 10th, 2026/ }))
+  fireEvent.change(screen.getByLabelText("common:datePicker.time"), {
+    target: { value: "08:30" },
+  })
+  expect(onChange).not.toHaveBeenCalled()
+  await user.click(screen.getByText("modelList:scenario.pricingTimeEffect"))
 
   expect(onChange).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -1300,7 +1306,7 @@ it("lets people choose the time used by time-based price rules", async () => {
   ).not.toBeInTheDocument()
 })
 
-it("commits pricing time with Enter and restores a cleared draft", async () => {
+it("does not reprice when the time picker closes without a change", async () => {
   const user = userEvent.setup()
   const onChange = vi.fn()
   render(
@@ -1316,20 +1322,12 @@ it("commits pricing time with Enter and restores a cleared draft", async () => {
     </PricingScenarioControls>,
   )
   await user.click(await screen.findByText("modelList:scenario.groups.other"))
-  const input = screen.getByLabelText("modelList:scenario.pricingTime")
-  const original = (input as HTMLInputElement).value
-  await user.click(input)
-  fireEvent.change(input, { target: { value: "2026-09-10T08:30" } })
-  await user.keyboard("{Enter}")
-  expect(onChange).toHaveBeenCalledWith(
-    expect.objectContaining({ at: new Date("2026-09-10T08:30").toISOString() }),
-  )
-  expect(input).not.toHaveFocus()
-  onChange.mockClear()
-  await user.click(input)
-  fireEvent.change(input, { target: { value: "" } })
-  await user.tab()
-  expect(input).toHaveValue(original)
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  await user.click(trigger)
+  await user.keyboard("{Escape}")
+  expect(trigger).toHaveFocus()
   expect(onChange).not.toHaveBeenCalled()
 })
 

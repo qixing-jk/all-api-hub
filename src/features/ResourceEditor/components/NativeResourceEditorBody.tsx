@@ -91,11 +91,16 @@ export function NativeResourceEditorBody<TSection extends string>({
   )
 
   return (
-    <div className="space-y-density-4">
+    <div className="space-y-density-6">
       {[...fieldsBySection.entries()].map(([section, sectionFields]) => {
         const sectionPolicy = policy.sections?.[section]
+        const standaloneFieldLabel =
+          !sectionPolicy && sectionFields.length === 1
+            ? sectionFields[0]?.presentation.resolveLabel(t)
+            : undefined
         const label =
-          sectionPolicy?.resolveLabel?.(t) ?? sectionLabelResolvers[section](t)
+          sectionPolicy?.resolveLabel?.(t) ??
+          sectionLabelResolvers[section](t, standaloneFieldLabel)
         const groups: (typeof sectionFields)[] = []
         for (const field of sectionFields) {
           const previousGroup = groups.at(-1)
@@ -115,7 +120,7 @@ export function NativeResourceEditorBody<TSection extends string>({
             return (
               <div
                 key={field.descriptor.fieldId}
-                className={`gap-y-density-2 flex min-w-0 flex-wrap gap-x-4 ${sectionPolicy?.columns === 2 ? "sm:col-span-2" : ""}`}
+                className={`flex min-w-0 flex-wrap gap-x-4 gap-y-density-2 ${sectionPolicy?.columns === 2 ? "sm:col-span-2" : ""}`}
               >
                 {group.map((item) => (
                   <div
@@ -151,7 +156,11 @@ export function NativeResourceEditorBody<TSection extends string>({
             key={section}
             label={label}
             summary={sectionPolicy.resolveSummary?.(t, values)}
-            defaultOpen={sectionPolicy.defaultOpen}
+            defaultOpen={
+              typeof sectionPolicy.defaultOpen === "function"
+                ? sectionPolicy.defaultOpen(values)
+                : sectionPolicy.defaultOpen
+            }
             columns={sectionPolicy.columns}
             hasErrors={sectionFields.some(({ descriptor }) =>
               issuesByFieldId.has(descriptor.fieldId),
@@ -159,9 +168,11 @@ export function NativeResourceEditorBody<TSection extends string>({
           >
             {content}
           </ResourceEditorSection>
+        ) : standaloneFieldLabel === label ? (
+          <Fragment key={section}>{content}</Fragment>
         ) : (
           <fieldset key={section} className="min-w-0">
-            <legend className="text-foreground mb-density-3 text-sm font-semibold">
+            <legend className="mb-density-4 w-full border-b border-border pb-density-2 text-sm font-semibold text-foreground">
               {label}
             </legend>
             <div className="space-y-density-4">{content}</div>

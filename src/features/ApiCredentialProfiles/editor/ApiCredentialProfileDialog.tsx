@@ -108,13 +108,13 @@ export function ApiCredentialProfileDialog({
         title={dialogTitle}
         panelTestId={API_CREDENTIAL_PROFILES_TEST_IDS.dialog}
         header={
-          <div className="gap-y-density-3 flex min-w-0 items-center gap-x-3">
+          <div className="flex min-w-0 items-center gap-x-3 gap-y-density-3">
             {isEditMode ? (
-              <Pencil className="text-theme-600 dark:text-theme-400 h-5 w-5" />
+              <Pencil className="h-5 w-5 text-theme-600 dark:text-theme-400" />
             ) : (
-              <Plus className="text-theme-600 dark:text-theme-400 h-5 w-5" />
+              <Plus className="h-5 w-5 text-theme-600 dark:text-theme-400" />
             )}
-            <h2 className="text-foreground truncate text-lg font-semibold">
+            <h2 className="truncate text-lg font-semibold text-foreground">
               {dialogTitle}
             </h2>
           </div>
@@ -233,8 +233,8 @@ export function ApiCredentialProfileDialog({
           </FormField>
 
           {!isEditMode && addPrefill?.apiKeyCreateUrl ? (
-            <div className="border-primary-soft-border bg-primary-soft py-density-3 rounded-md border px-3 text-sm">
-              <div className="gap-y-density-2 flex flex-col gap-x-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rounded-md border border-primary-soft-border bg-primary-soft px-3 py-density-3 text-sm">
+              <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-theme-800 dark:text-theme-200">
                   {addPrefill.apiKeyCreateHint ??
                     t("apiCredentialProfiles:dialog.hints.apiKeyCreateUrl")}
@@ -320,11 +320,13 @@ export function ApiCredentialProfileDialog({
               labels={{
                 trigger: t("apiCredentialProfiles:dialog.fields.expiresAt"),
                 placeholder: t("common:datePicker.placeholder"),
-                noExpiration: t("common:datePicker.noExpiration"),
-                in7Days: t("common:datePicker.in7Days"),
-                in30Days: t("common:datePicker.in30Days"),
-                in90Days: t("common:datePicker.in90Days"),
-                in1Year: t("common:datePicker.in1Year"),
+                expiryPresets: {
+                  noExpiration: t("common:datePicker.noExpiration"),
+                  in7Days: t("common:datePicker.in7Days"),
+                  in30Days: t("common:datePicker.in30Days"),
+                  in90Days: t("common:datePicker.in90Days"),
+                  in1Year: t("common:datePicker.in1Year"),
+                },
                 naturalInput: {
                   invalid: t("common:datePicker.naturalInput.invalid"),
                   label: t("common:datePicker.naturalInput.label"),
@@ -345,7 +347,7 @@ export function ApiCredentialProfileDialog({
 
           <ApiCredentialRequestHeaderFields editor={editor} />
 
-          <div className="text-muted-foreground text-xs">
+          <div className="text-xs text-muted-foreground">
             {t("apiCredentialProfiles:dialog.meta.apiTypeHint", {
               apiType: getApiVerificationApiTypeLabel(t, apiType),
             })}

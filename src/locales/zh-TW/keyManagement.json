@@ -239,6 +239,7 @@
     "groupLabel": "分組",
     "ipLimits": "IP 限制",
     "ipPlaceholder": "留空表示不限制，多個 IP 用逗號分隔",
+    "lifecycle": "有效期與狀態",
     "modelLimits": "模型限制",
     "novitaConsoleRequired": "建立金鑰需要控制台授權。請編輯此帳號，取得同一 Novita 帳號的控制台憑證，或直接前往 Novita 控制台建立。",
     "quotaPlaceholder": "請輸入額度金額（美元）",
@@ -542,7 +543,7 @@
       },
       "description": "描述（選填）",
       "emrank": {
-        "expiration": "有效期",
+        "expiration": "有效期設定",
         "expirationOptions": {
           "custom": "自訂時間",
           "day": "一天",
@@ -885,7 +886,6 @@
       "sections": {
         "advanced": "進階設定",
         "basic": "基本資訊",
-        "lifecycle": "有效期與狀態",
         "spending": "用量限制"
       },
       "summary": "API 金鑰設定",

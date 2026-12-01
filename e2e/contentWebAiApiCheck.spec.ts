@@ -1799,12 +1799,18 @@ test("keeps settings beside the conversation and preserves drafts when the respo
   })
   await expiration.fill("2030-06-15")
   await expiration.press("Enter")
-  await settings
-    .getByRole("button", {
-      name: "Expiration date: Open calendar",
-      exact: true,
+  const openCalendar = settings.getByRole("button", {
+    name: "Expiration date: Open calendar",
+    exact: true,
+  })
+  await expect(openCalendar).toHaveText("Open calendar")
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await settingsSheet.screenshot({
+      path: test.info().outputPath("web-save-options-expiry-narrow.png"),
+      animations: "disabled",
     })
-    .click()
+  }
+  await openCalendar.click()
   const calendar = page.locator('[data-slot="popover-content"]')
   await expect(calendar.getByRole("grid")).toBeVisible()
   const calendarBounds = (await calendar.boundingBox())!
@@ -1821,12 +1827,7 @@ test("keeps settings beside the conversation and preserves drafts when the respo
   await calendar.getByRole("grid").press("Escape")
   await expect(calendar).toBeHidden()
   await expect(settings).toBeVisible()
-  await settings
-    .getByRole("button", {
-      name: "Expiration date: Open calendar",
-      exact: true,
-    })
-    .click()
+  await openCalendar.click()
   await calendar
     .getByRole("button", { name: "No expiration", exact: true })
     .click()

@@ -114,11 +114,13 @@ export function ApiCheckProfileOptions({
                 labels={{
                   trigger: t("webAiApiCheck:modal.fields.expiresAt"),
                   placeholder: t("common:datePicker.placeholder"),
-                  noExpiration: t("common:datePicker.noExpiration"),
-                  in7Days: t("common:datePicker.in7Days"),
-                  in30Days: t("common:datePicker.in30Days"),
-                  in90Days: t("common:datePicker.in90Days"),
-                  in1Year: t("common:datePicker.in1Year"),
+                  expiryPresets: {
+                    noExpiration: t("common:datePicker.noExpiration"),
+                    in7Days: t("common:datePicker.in7Days"),
+                    in30Days: t("common:datePicker.in30Days"),
+                    in90Days: t("common:datePicker.in90Days"),
+                    in1Year: t("common:datePicker.in1Year"),
+                  },
                   naturalInput: {
                     invalid: t("common:datePicker.naturalInput.invalid"),
                     label: t("common:datePicker.naturalInput.label"),

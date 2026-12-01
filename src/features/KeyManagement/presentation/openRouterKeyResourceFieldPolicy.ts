@@ -19,10 +19,7 @@ import {
 import type { AccountKeyResourceEditorPresentation } from "./accountKeyResourceEditorPresentation"
 
 type OpenRouterKeyEditorSection =
-  | "basic"
-  | "spending"
-  | "lifecycle"
-  | "advanced"
+  "basic" | "spending" | "lifecycle" | "advanced"
 
 type OpenRouterKeyEditorMode = AccountKeyResourceEditorMode
 
@@ -42,7 +39,7 @@ const OPENROUTER_KEY_EDITOR_SECTION_LABEL_RESOLVERS: Readonly<
 > = {
   basic: (t) => t("keyManagement:openRouter.editor.sections.basic"),
   spending: (t) => t("keyManagement:openRouter.editor.sections.spending"),
-  lifecycle: (t) => t("keyManagement:openRouter.editor.sections.lifecycle"),
+  lifecycle: (t) => t("keyManagement:dialog.lifecycle"),
   advanced: (t) => t("keyManagement:openRouter.editor.sections.advanced"),
 }
 
@@ -211,6 +208,11 @@ const editFields = [
   commonFields[7],
 ] as const
 
+const advancedSection = {
+  defaultOpen: (values: EditableResourceProjection) =>
+    Boolean(values[field.IncludeByokInLimit]),
+}
+
 const policies: Readonly<
   Record<
     OpenRouterKeyEditorMode,
@@ -220,10 +222,12 @@ const policies: Readonly<
   [editorModes.Create]: defineResourceEditorFieldPolicy({
     fields: commonFields,
     hiddenFields: [],
+    sections: { advanced: advancedSection },
   }),
   [editorModes.Edit]: defineResourceEditorFieldPolicy({
     fields: editFields,
     hiddenFields: [],
+    sections: { advanced: advancedSection },
   }),
 }
 
@@ -313,10 +317,6 @@ export function getOpenRouterKeyResourceEditorPresentation(
     summary: {
       title: (t) => t("keyManagement:openRouter.editor.summary"),
       describe: semanticSummary,
-    },
-    collapsibleSection: {
-      id: "advanced",
-      initiallyOpen: (values) => Boolean(values[field.IncludeByokInLimit]),
     },
   }
 }

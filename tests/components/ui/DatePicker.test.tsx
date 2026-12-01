@@ -7,14 +7,18 @@ import { DatePicker } from "~/components/ui/DatePicker"
 import { parseDatePickerValue } from "~/components/ui/datePickerValue"
 import { render, screen, within } from "~~/tests/test-utils/render"
 
-const labels = {
-  trigger: "Expiration date",
-  placeholder: "Select expiration date",
+const expiryPresets = {
   noExpiration: "No expiration",
   in7Days: "+7 days",
   in30Days: "+30 days",
   in90Days: "+90 days",
   in1Year: "+1 year",
+}
+
+const labels = {
+  trigger: "Expiration date",
+  placeholder: "Select expiration date",
+  expiryPresets,
   naturalInput: {
     invalid: "Enter a recognizable date",
     label: "Natural date",
@@ -33,6 +37,46 @@ afterEach(() => {
 })
 
 describe("DatePicker", () => {
+  it("offers only report dates and rejects a typed date outside that range", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <DatePicker
+        value="2026-07-11"
+        onChange={onChange}
+        labels={{
+          trigger: "Report date",
+          placeholder: "Select date",
+          naturalInput: labels.naturalInput,
+        }}
+        range={{
+          min: "2026-07-10",
+          max: "2026-07-12",
+          invalidMessage: "Outside report range",
+        }}
+        naturalInput
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const input = screen.getByLabelText(labels.naturalInput.label)
+    await user.clear(input)
+    await user.type(input, "2026-07-09")
+    await user.keyboard("{Enter}")
+    expect(screen.getByText("Outside report range")).toBeVisible()
+    expect(onChange).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole("button", { name: "Report date: Open calendar" }),
+    )
+    expect(
+      screen.getByRole("button", { name: /July 9th, 2026/ }),
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole("button", { name: expiryPresets.noExpiration }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /July 12th, 2026/ }))
+    expect(onChange).toHaveBeenCalledWith("2026-07-12")
+  })
+
   it("applies quick expiry presets as canonical YYYY-MM-DD values", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
@@ -47,7 +91,9 @@ describe("DatePicker", () => {
         name: `${labels.trigger}: ${labels.placeholder}`,
       }),
     )
-    await user.click(screen.getByRole("button", { name: labels.in7Days }))
+    await user.click(
+      screen.getByRole("button", { name: expiryPresets.in7Days }),
+    )
 
     expect(onChange).toHaveBeenCalledWith(
       dayjs().add(7, "day").format("YYYY-MM-DD"),
@@ -68,19 +114,25 @@ describe("DatePicker", () => {
         name: `${labels.trigger}: ${labels.placeholder}`,
       }),
     )
-    await user.click(screen.getByRole("button", { name: labels.in30Days }))
+    await user.click(
+      screen.getByRole("button", { name: expiryPresets.in30Days }),
+    )
     await user.click(
       screen.getByRole("button", {
         name: `${labels.trigger}: ${labels.placeholder}`,
       }),
     )
-    await user.click(screen.getByRole("button", { name: labels.in90Days }))
+    await user.click(
+      screen.getByRole("button", { name: expiryPresets.in90Days }),
+    )
     await user.click(
       screen.getByRole("button", {
         name: `${labels.trigger}: ${labels.placeholder}`,
       }),
     )
-    await user.click(screen.getByRole("button", { name: labels.in1Year }))
+    await user.click(
+      screen.getByRole("button", { name: expiryPresets.in1Year }),
+    )
 
     expect(onChange).toHaveBeenNthCalledWith(
       1,
@@ -123,7 +175,7 @@ describe("DatePicker", () => {
     )
     expect(portalContainer).toContainElement(
       within(portalContainer).getByRole("button", {
-        name: labels.in7Days,
+        name: expiryPresets.in7Days,
       }),
     )
     expect(
@@ -133,7 +185,7 @@ describe("DatePicker", () => {
     ).not.toBeInTheDocument()
     await user.click(
       within(portalContainer).getByRole("button", {
-        name: labels.noExpiration,
+        name: expiryPresets.noExpiration,
       }),
     )
 
@@ -304,7 +356,10 @@ describe("DatePicker", () => {
 
     expect(
       screen.getByText(
-        labels.naturalInput.preview.replace("{{date}}", labels.noExpiration),
+        labels.naturalInput.preview.replace(
+          "{{date}}",
+          expiryPresets.noExpiration,
+        ),
       ),
     ).toBeVisible()
 
@@ -313,7 +368,7 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenCalledWith("")
   })
 
-  it("opens the calendar from the trailing icon button", async () => {
+  it("opens the calendar from a visible button alongside natural input", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
 
@@ -327,11 +382,11 @@ describe("DatePicker", () => {
 
     expect(screen.queryByRole("grid")).not.toBeInTheDocument()
 
-    await user.click(
-      screen.getByRole("button", {
-        name: `${labels.trigger}: ${labels.naturalInput.openCalendar}`,
-      }),
-    )
+    const openCalendar = screen.getByRole("button", {
+      name: `${labels.trigger}: ${labels.naturalInput.openCalendar}`,
+    })
+    expect(openCalendar).toHaveTextContent(labels.naturalInput.openCalendar)
+    await user.click(openCalendar)
 
     expect(screen.getByRole("grid")).toBeVisible()
   })
