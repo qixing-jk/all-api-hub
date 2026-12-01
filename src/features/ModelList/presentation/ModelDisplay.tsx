@@ -53,6 +53,9 @@ interface ModelDisplayProps {
   excludedGroupsByAccountId?: Record<string, string[]>
   onCatalogChanged?: () => Promise<void>
   models: CalculatedModelItem[]
+  selectedAccountId?: string
+  duplicateAccountNames?: ReadonlySet<string>
+  filteredAccountIds?: readonly string[]
   verificationSummariesByKey: Record<string, ApiVerificationHistorySummary>
   onVerifyModel?: (
     source: ModelManagementItemSource,
@@ -138,6 +141,9 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
 ) {
   const {
     models,
+    selectedAccountId,
+    duplicateAccountNames,
+    filteredAccountIds,
     modelGroupOverrides,
     excludedGroupsByAccountId,
     onModelGroupChange,
@@ -324,6 +330,18 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             groupSelectionScope={groupSelectionScope}
             isGroupSelectionInteractive={isGroupSelectionInteractive}
             source={sourceForModel}
+            showSourceHost={
+              accountForModel &&
+              duplicateAccountNames?.has(accountForModel.name)
+            }
+            isAccountFilterActive={
+              accountForModel &&
+              filteredAccountIds?.includes(accountForModel.id)
+            }
+            isSelectedAccountRow={
+              selectedAccountId !== undefined &&
+              accountForModel?.id === selectedAccountId
+            }
             sourceIdentity={item.sourceIdentity}
             isProviderCatalogFallback={item.isProviderCatalogFallback}
             displayCapabilities={displayCapabilities}
@@ -463,6 +481,9 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     }
   }, [
     models,
+    selectedAccountId,
+    duplicateAccountNames,
+    filteredAccountIds,
     modelGroupOverrides,
     excludedGroupsByAccountId,
     onModelGroupChange,

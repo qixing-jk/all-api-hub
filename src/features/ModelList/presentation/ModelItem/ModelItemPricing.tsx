@@ -423,9 +423,6 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
       ) : (
         calculatedPrice.kind === CALCULATED_PRICE_KINDS.PER_CALL && (
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2">
-            <span className="text-xs whitespace-nowrap text-muted-foreground sm:text-sm dark:text-secondary-foreground">
-              {t("perCall")}
-            </span>
             <ModelItemPerCallPricingView
               perCallPrice={calculatedPrice.usdPerCall}
               isAvailableForUser={isAvailableForUser}

@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -39,6 +40,145 @@ import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonical
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 import { render as appRender } from "~~/tests/test-utils/render"
+
+const priceText = (value: string) =>
+  screen.getByText((_text, element) => element?.textContent === value)
+
+it("shows one currency and one group badge for calculated per-call pricing", () => {
+  render(
+    <ModelItemPricing
+      model={createModel({
+        pricingPlansByGroup: {
+          standard: {
+            rates: {
+              request: { amount: 0.12, currency: "CNY", unit: "request" },
+            },
+            rules: [],
+            groupMultiplier: "included",
+            usageMode: "request",
+            source: { kind: "catalog" },
+            issues: [],
+          },
+        },
+        groupDisplayNames: { standard: "Default" },
+      })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.PER_CALL,
+        usdPerCall: 0.0167,
+      }}
+      exchangeRate={7.2}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      effectiveGroup="standard"
+      showsOptimalGroup
+      groupRatios={{}}
+    />,
+  )
+
+  expect(priceText("USD:0.0167 / scenario.requestUnit")).toBeVisible()
+  expect(screen.getByText("optimalGroup:Default")).toBeVisible()
+  expect(screen.queryByText("Default")).not.toBeInTheDocument()
+  expect(screen.queryByText(/^CNY:/)).not.toBeInTheDocument()
+})
+
+it.each([
+  { showRealPrice: false, amount: "USD:0.015", otherCurrency: /CNY:/ },
+  { showRealPrice: true, amount: "CNY:0.12", otherCurrency: /USD:/ },
+])(
+  "shows only $amount for published per-call pricing",
+  ({ showRealPrice, amount, otherCurrency }) => {
+    const request = {
+      amount: 0.12,
+      currency: "CNY",
+      unit: "request",
+      per: 1,
+    } as const
+    render(
+      <ModelItemPricing
+        model={createModel({
+          pricingPlansByGroup: {
+            standard: {
+              rates: { request },
+              rules: [],
+              groupMultiplier: "included",
+              usageMode: "request",
+              source: { kind: "catalog" },
+              issues: [],
+            },
+          },
+          groupDisplayNames: { standard: "Default" },
+        })}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "per-call",
+          isComparisonActive: false,
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: [{ id: "base", conditions: [], rates: { request } }],
+          },
+        }}
+        exchangeRate={8}
+        showRealPrice={showRealPrice}
+        showPricing
+        isAvailableForUser
+        effectiveGroup="standard"
+        showsOptimalGroup
+        groupRatios={{}}
+      />,
+    )
+
+    expect(priceText(`${amount} / scenario.requestUnit`)).toBeVisible()
+    expect(screen.getByText("scenario.rateItems.request")).toBeVisible()
+    expect(screen.getByText("optimalGroup:Default")).toBeVisible()
+    expect(screen.queryByText(/^Default · /)).not.toBeInTheDocument()
+    expect(screen.queryByText(otherCurrency)).not.toBeInTheDocument()
+  },
+)
+
+it("identifies image and reference-image charges with the same unit", () => {
+  const image = {
+    amount: 0.0347,
+    currency: "USD",
+    unit: "image",
+    per: 1,
+  } as const
+  render(
+    <ModelItemPricing
+      model={createModel({ quota_type: 1 })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        isComparisonActive: false,
+        publishedPricing: {
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              id: "base",
+              conditions: [],
+              rates: {
+                image,
+                referenceImage: { ...image, amount: 0.01 },
+              },
+            },
+          ],
+        },
+      }}
+      exchangeRate={7}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("scenario.rateItems.image")).toBeVisible()
+  expect(screen.getByText("scenario.rateItems.referenceImage")).toBeVisible()
+  expect(
+    priceText("USD:0.0347 / scenario.compactRateUnits.image"),
+  ).toBeVisible()
+  expect(priceText("USD:0.01 / scenario.compactRateUnits.image")).toBeVisible()
+})
 
 it("renders local pricing explanations through translation keys without labeling them as upstream prose", () => {
   render(
@@ -186,7 +326,7 @@ it.each([
   { videoQuality: "720p", precision: "estimated" as const },
 ])(
   "browses all published video prices and preserves $precision evidence without comparison settings",
-  ({ videoQuality, precision }) => {
+  async ({ videoQuality, precision }) => {
     const rate = (amount: number) => ({
       amount,
       currency: "USD" as const,
@@ -245,10 +385,21 @@ it.each([
         groupRatios={{}}
       />,
     )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "scenario.viewPriceTiers" }))
     expect(screen.getByText("scenario.videoQuality: 720p")).toBeVisible()
     expect(screen.getByText("scenario.videoQuality: 1080p")).toBeVisible()
-    expect(screen.getByText(/0.157/)).toBeVisible()
-    expect(screen.getByText(/0.2350/)).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("group", { name: "scenario.videoQuality: 720p" }),
+      ).getByText(/0.157/),
+    ).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("group", { name: "scenario.videoQuality: 1080p" }),
+      ).getByText(/0.2350/),
+    ).toBeVisible()
     if (precision === "estimated") {
       expect(screen.getByText("estimatedPrice")).toBeVisible()
       expect(screen.getByText("scenario.sourceConflict")).toBeVisible()
@@ -370,8 +521,12 @@ it.each(["card", "details"])(
       expect(
         screen.queryByText("ui:billing.notProvided"),
       ).not.toBeInTheDocument()
-      expect(screen.queryByText("output")).not.toBeInTheDocument()
-      expect(screen.queryByText("cacheWrite")).not.toBeInTheDocument()
+      expect(
+        screen.queryByText("scenario.meters.output"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText("scenario.meters.cacheWrite"),
+      ).not.toBeInTheDocument()
     } else {
       const missing = screen.getAllByText("ui:billing.notProvided")
       expect(missing).toHaveLength(2)
@@ -383,10 +538,12 @@ it.each(["card", "details"])(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText(view === "card" ? "USD:0.07/M" : "USD: $0.0700"),
+      view === "card"
+        ? priceText("USD:0.07/M")
+        : screen.getByText("USD: $0.0700"),
     ).toBeVisible()
     expect(
-      screen.getByText(view === "card" ? "USD:0/M" : "USD: $0"),
+      view === "card" ? priceText("USD:0/M") : screen.getByText("USD: $0"),
     ).toBeVisible()
   },
 )
@@ -411,8 +568,8 @@ it.each(["exact", "reference"])(
       />,
     )
     expect(screen.queryByText("referencePrice")).not.toBeInTheDocument()
-    expect(screen.getByText("USD:2/M")).toBeVisible()
-    expect(screen.getByText("USD:10/M")).toBeVisible()
+    expect(priceText("USD:2/M")).toBeVisible()
+    expect(priceText("USD:10/M")).toBeVisible()
     expect(screen.queryByText("estimatedPrice")).not.toBeInTheDocument()
   },
 )
@@ -484,9 +641,7 @@ it.each([true, false])(
         groupRatios={{}}
       />,
     )
-    expect(
-      screen.getByText(showRealPrice ? "CNY:20/M" : "USD:4/M"),
-    ).toBeVisible()
+    expect(priceText(showRealPrice ? "CNY:20/M" : "USD:4/M")).toBeVisible()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()
@@ -564,7 +719,7 @@ describe("published CNY catalog prices", () => {
       />,
     )
 
-    expect(screen.getByText("CNY:20/M")).toBeVisible()
+    expect(priceText("CNY:20/M")).toBeVisible()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()
@@ -744,7 +899,7 @@ it.each([
         groupRatios={{}}
       />,
     )
-    expect(screen.getAllByText(`${inputMultiplier} M Token/M`)[0]).toBeVisible()
+    expect(screen.getAllByText(`${inputMultiplier} M Token`)[0]).toBeVisible()
     expect(screen.getByText("output")).toBeVisible()
     expect(container.textContent).not.toMatch(/USD|CNY|[$¥￥]/)
     expect(
@@ -816,15 +971,15 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("input")).toBeInTheDocument()
-      expect(screen.getByText("output")).toBeInTheDocument()
-      expect(screen.getByText("USD:1.25/M")).toHaveClass("text-pricing-input")
-      expect(screen.getByText("USD:2.5/M")).toHaveClass("text-pricing-output")
+      expect(screen.getByText("scenario.meters.input")).toBeInTheDocument()
+      expect(screen.getByText("scenario.meters.output")).toBeInTheDocument()
+      expect(priceText("USD:1.25/M")).toHaveClass("text-pricing-input")
+      expect(priceText("USD:2.5/M")).toHaveClass("text-pricing-output")
       expect(formatPriceCompactMock).toHaveBeenCalledWith(1.25, "USD")
       expect(formatPriceCompactMock).toHaveBeenCalledWith(2.5, "USD")
     })
 
-    it("formats real prices in CNY without token suffixes and dims unavailable models", () => {
+    it("formats CNY per-call rates and dims unavailable models", () => {
       render(
         <PriceView
           prices={{ input: 1.25, output: 2.5 }}
@@ -836,8 +991,12 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("CNY:9")).toHaveClass("text-muted-foreground")
-      expect(screen.getByText("CNY:18")).toHaveClass("text-muted-foreground")
+      expect(priceText("CNY:9 / scenario.requestUnit")).toHaveClass(
+        "text-muted-foreground",
+      )
+      expect(priceText("CNY:18 / scenario.requestUnit")).toHaveClass(
+        "text-muted-foreground",
+      )
       expect(screen.queryByText("CNY:9/M")).toBeNull()
       expect(formatPriceCompactMock).toHaveBeenCalledWith(9, "CNY")
       expect(formatPriceCompactMock).toHaveBeenCalledWith(18, "CNY")
@@ -860,10 +1019,10 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("cacheRead")).toBeInTheDocument()
-      expect(screen.getByText("cacheWrite")).toBeInTheDocument()
-      expect(screen.getByText("CNY:0/M")).toBeInTheDocument()
-      expect(screen.getByText("CNY:10/M")).toBeInTheDocument()
+      expect(screen.getByText("scenario.meters.cacheRead")).toBeInTheDocument()
+      expect(screen.getByText("scenario.meters.cacheWrite")).toBeInTheDocument()
+      expect(priceText("CNY:0/M")).toBeInTheDocument()
+      expect(priceText("CNY:10/M")).toBeInTheDocument()
     })
 
     it("hides cache rates when no cache meters are supplied", () => {
@@ -878,8 +1037,12 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.queryByText("cacheRead")).not.toBeInTheDocument()
-      expect(screen.queryByText("cacheWrite")).not.toBeInTheDocument()
+      expect(
+        screen.queryByText("scenario.meters.cacheRead"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText("scenario.meters.cacheWrite"),
+      ).not.toBeInTheDocument()
       expect(
         screen.queryByText("ui:billing.notProvided"),
       ).not.toBeInTheDocument()
@@ -898,7 +1061,9 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("CNY:28")).toHaveClass("text-pricing-per-call")
+      expect(priceText("CNY:28 / scenario.requestUnit")).toHaveClass(
+        "text-pricing-per-call",
+      )
       expect(formatPriceCompactMock).toHaveBeenCalledWith(28, "CNY")
     })
 
@@ -913,8 +1078,12 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("USD:0.2")).toHaveClass("text-muted-foreground")
-      expect(screen.getByText("USD:0.5")).toHaveClass("text-muted-foreground")
+      expect(priceText("USD:0.2 / scenario.requestUnit")).toHaveClass(
+        "text-muted-foreground",
+      )
+      expect(priceText("USD:0.5 / scenario.requestUnit")).toHaveClass(
+        "text-muted-foreground",
+      )
       expect(formatPriceCompactMock).toHaveBeenCalledWith(0.2, "USD")
       expect(formatPriceCompactMock).toHaveBeenCalledWith(0.5, "USD")
     })
@@ -930,7 +1099,9 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("USD:0")).toHaveClass("text-muted-foreground")
+      expect(priceText("USD:0 / scenario.requestUnit")).toHaveClass(
+        "text-muted-foreground",
+      )
       expect(formatPriceCompactMock).toHaveBeenCalledWith(0, "USD")
     })
 
@@ -945,7 +1116,9 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("CNY:0")).toHaveClass("text-pricing-per-call")
+      expect(priceText("CNY:0 / scenario.requestUnit")).toHaveClass(
+        "text-pricing-per-call",
+      )
       expect(formatPriceCompactMock).toHaveBeenCalledWith(0, "CNY")
     })
   })
@@ -982,7 +1155,7 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("USD:1.25/M")).toBeInTheDocument()
+      expect(priceText("USD:1.25/M")).toBeInTheDocument()
       expect(screen.queryByText("modelRatio")).not.toBeInTheDocument()
       expect(screen.queryByText("3.5x")).not.toBeInTheDocument()
     })
@@ -1002,8 +1175,8 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("perCall")).toBeInTheDocument()
-      expect(screen.getByText("USD:6")).toBeInTheDocument()
+      expect(screen.queryByText("perCall")).not.toBeInTheDocument()
+      expect(priceText("USD:6 / scenario.requestUnit")).toBeInTheDocument()
       expect(screen.queryByText("modelRatio")).not.toBeInTheDocument()
     })
 
@@ -1022,8 +1195,8 @@ describe("Model item pricing and description", () => {
         />,
       )
 
-      expect(screen.getByText("perCall")).toBeInTheDocument()
-      expect(screen.getByText("USD:0")).toBeInTheDocument()
+      expect(screen.queryByText("perCall")).not.toBeInTheDocument()
+      expect(priceText("USD:0 / scenario.requestUnit")).toBeInTheDocument()
       expect(screen.queryByText("modelRatio")).not.toBeInTheDocument()
     })
 
@@ -1346,7 +1519,7 @@ describe("Model item pricing and description", () => {
         "estimatedPriceTitle",
       )
       expect(screen.getByText("estimatedPrice")).toHaveClass("shrink-0")
-      expect(screen.getByText("USD:0.25/M")).toBeInTheDocument()
+      expect(priceText("USD:0.25/M")).toBeInTheDocument()
       expect(screen.queryByText("official-rate-estimate")).toBeNull()
       expect(screen.queryByText("2026-06-14")).toBeNull()
     })

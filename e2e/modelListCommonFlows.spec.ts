@@ -116,9 +116,11 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
   await page.reload()
   await waitForExtensionRoot(page)
   await expect(page.getByText("$2.00 / 次", { exact: true })).toBeVisible()
+  await expect(page.getByText("请求", { exact: true })).toBeVisible()
   await expect(
     page.getByText("$2.00 / 次", { exact: true }).locator(".."),
-  ).toContainText("按次计费")
+  ).not.toContainText("按次计费")
+  await expect(page.getByText("按次计费", { exact: true })).toHaveCount(0)
   await expect(page.getByText(/每次调用:/)).toHaveCount(0)
   await captureVisualViews({
     page,
@@ -214,6 +216,23 @@ test("filters the catalog to free model offers and restores the full list", asyn
     )
   }
   if (originalViewport) await page.setViewportSize(originalViewport)
+  await billingSelect.click()
+  await page
+    .getByRole("option", { name: "Per-call billing", exact: true })
+    .click()
+  await expect(
+    page.getByText("No matching models found", { exact: true }),
+  ).toBeVisible()
+  await panel
+    .getByRole("combobox")
+    .filter({ hasText: "Per-call billing" })
+    .click()
+  await page
+    .getByRole("option", { name: "All Billing Modes", exact: true })
+    .click()
+  await expect(
+    page.getByRole("heading", { name: paidModel, exact: true }),
+  ).toBeVisible()
   await expect(freeFilter).not.toBeChecked()
   await freeFilter.click()
   await expect(freeFilter).toBeChecked()
@@ -361,6 +380,148 @@ async function seedPriceComparisonAccounts(
     },
   })
 }
+
+test("keeps all-account sources with their group controls", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.setViewportSize({ width: 660, height: 940 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await seedPriceComparisonAccounts(context, true)
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: PRICE_COMPARISON_ACCOUNT_A_ID },
+    expectations: { totalModels: 1 },
+  })
+  const results = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const singleAccountSource = results.getByRole("button", {
+    name: "Comparison Account A",
+    exact: true,
+  })
+  await singleAccountSource.focus()
+  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(singleAccountSource).toBeFocused()
+  await page.keyboard.press("Enter")
+  const toolbar = page.getByRole("dialog")
+  await expect(
+    toolbar.getByRole("button", { name: "Copy site URL" }),
+  ).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(singleAccountSource).toBeFocused()
+  await page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector).click()
+  await page.getByRole("option", { name: "All accounts", exact: true }).click()
+
+  const accountA = results
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Comparison Account A" })
+  const accountB = results
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Comparison Account B" })
+  await expect(accountB).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: accountA,
+    id: "all-account-sources",
+    beforeCapture: () =>
+      page
+        .getByText("Model data loaded successfully", { exact: true })
+        .waitFor({ state: "hidden" }),
+    views: [
+      { id: "desktop", width: 1536, height: 940, theme: "light" },
+      { id: "compact", width: 660, height: 940, theme: "light" },
+      { id: "narrow", width: 390, height: 940, theme: "light" },
+    ],
+  })
+  const source = accountA.getByRole("button", {
+    name: /Comparison Account A/,
+  })
+  const group = accountA.getByRole("combobox", { name: "Model group" })
+  await expect(source).toBeVisible()
+  await expect(group).toBeVisible()
+  await expect(accountA.getByRole("button", { name: "Open site" })).toHaveCount(
+    0,
+  )
+  const [sourceBounds, groupBounds] = await Promise.all([
+    source.boundingBox(),
+    group.boundingBox(),
+  ])
+  expect(sourceBounds!.y).toBeLessThan(groupBounds!.y + groupBounds!.height)
+  expect(groupBounds!.y).toBeLessThan(sourceBounds!.y + sourceBounds!.height)
+
+  await source.focus()
+  await page.keyboard.press("Enter")
+  await expect(toolbar).toContainText(PRICE_COMPARISON_BASE_URL_A)
+  await expect(accountB).toBeVisible()
+  const filter = toolbar.getByRole("button", {
+    name: "Comparison Account A",
+    exact: true,
+  })
+  await expect(filter).toBeFocused()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: toolbar,
+    id: "all-account-source-menu",
+    views: [{ id: "compact", width: 660, height: 940, theme: "light" }],
+  })
+  await page.keyboard.press("Tab")
+  await expect(
+    toolbar.getByRole("button", { name: "Copy site URL" }),
+  ).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(PRICE_COMPARISON_BASE_URL_A)
+  await expect(source).toBeFocused()
+
+  await page.keyboard.press("Space")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await expect(toolbar.getByRole("button", { name: "Open site" })).toBeFocused()
+  await context.route(`${PRICE_COMPARISON_BASE_URL_A}/`, (route) =>
+    route.fulfill({ body: "Model source site" }),
+  )
+  const [openedSite] = await Promise.all([
+    context.waitForEvent("page"),
+    page.keyboard.press("Enter"),
+  ])
+  await expect(openedSite).toHaveURL(`${PRICE_COMPARISON_BASE_URL_A}/`)
+  await openedSite.close()
+
+  await expect(source).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(accountB).toHaveCount(0)
+  await expect(source).toHaveAttribute("aria-pressed", "true")
+  await expect(source).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(filter).toHaveAttribute("aria-pressed", "true")
+  await expect(filter).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(accountB).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 940 })
+  await expect(source).toBeVisible()
+  await expect(group).toBeVisible()
+  expect(await accountA.evaluate((card) => card.scrollWidth)).toBe(
+    await accountA.evaluate((card) => card.clientWidth),
+  )
+
+  await page.setViewportSize({ width: 1536, height: 940 })
+  const [wideSource, details] = await Promise.all([
+    source.boundingBox(),
+    accountA.getByRole("button", { name: "Expand details" }).boundingBox(),
+  ])
+  expect(details!.x - (wideSource!.x + wideSource!.width)).toBeLessThan(24)
+})
 
 async function seedMixedOpenRouterModelList(context: BrowserContext) {
   const serviceWorker = await getServiceWorker(context)
@@ -608,6 +769,84 @@ test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
 })
 
+test("keeps the fee captions on adjacent mixed and single-rate cards", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await context.route(`${OPENROUTER_API_BASE_URL}/models**`, (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "fixture/mixed-rates",
+            name: "Mixed rates",
+            pricing: {
+              prompt: "0.00000005",
+              completion: "0.0000004",
+              request: "0",
+              input_cache_read: "0.000000005",
+            },
+          },
+          {
+            id: "fixture/image-rate",
+            name: "Image rate",
+            pricing: { image: "0.0347" },
+          },
+        ],
+        total_count: 2,
+        links: { next: null },
+      },
+    }),
+  )
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: OPENROUTER_ACCOUNT_A_ID,
+      site_name: "OpenRouter",
+      site_url: OPENROUTER_WEB_ORIGIN,
+      site_type: SITE_TYPES.OPENROUTER,
+      authType: AuthTypeEnum.AccessToken,
+      account_info: {
+        id: "openrouter-user-a",
+        username: "openrouter-user-a",
+        access_token: OPENROUTER_MANAGEMENT_KEYS[0],
+      },
+    }),
+  ])
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: OPENROUTER_ACCOUNT_A_ID },
+    expectations: { modelNames: ["Mixed rates", "Image rate"], totalModels: 2 },
+  })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const mixedCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "Mixed rates", exact: true }),
+  })
+  const imageCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "Image rate", exact: true }),
+  })
+  const panel = page.getByRole("tabpanel").filter({ has: mixedCard })
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.reload()
+  await waitForExtensionRoot(page)
+  await expect(mixedCard.getByText("请求", { exact: true })).toBeVisible()
+  await expect(mixedCard.getByText("$0 / 次", { exact: true })).toBeVisible()
+  await expect(mixedCard.getByText("缓存读取", { exact: true })).toBeVisible()
+  await expect(imageCard.getByText("图片", { exact: true })).toBeVisible()
+  await expect(
+    imageCard.getByText("$0.0347 / 张", { exact: true }),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: panel,
+    captureTarget: panel,
+    id: "adjacent-pricing-items-zh-CN",
+    extensionDir,
+  })
+})
+
 test("loads account-backed models from the options route", async ({
   context,
   extensionId,
@@ -762,6 +1001,7 @@ test("groups same-model offers when comparing prices at narrow options width", a
 
 test("keeps mixed pricing settings compact and opens the missing condition group", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }, testInfo) => {
@@ -799,6 +1039,33 @@ test("keeps mixed pricing settings compact and opens the missing condition group
       sourceLabel: "Model Catalog Account",
       totalModels: pricingModels.length,
     },
+  })
+  const tieredCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "gpt-image-2", exact: true }),
+  })
+  const referenceRate = tieredCard.getByText("Image · From", {
+    exact: true,
+  })
+  await expect(referenceRate).toBeVisible()
+  await expect(
+    tieredCard.getByText("$0.0137 / image", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    tieredCard.getByText("Conditional pricing", { exact: true }),
+  ).toBeHidden()
+  await expect(
+    tieredCard.getByRole("button", { name: /^View \d+ price tiers$/u }),
+  ).toHaveAttribute("aria-expanded", "false")
+  await captureVisualViews({
+    page,
+    ready: referenceRate,
+    captureTarget: tieredCard,
+    id: "model-conditional-rate-summary",
+    extensionDir,
+    beforeCapture: () =>
+      page
+        .getByText("Model data loaded successfully")
+        .waitFor({ state: "hidden" }),
   })
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
@@ -930,10 +1197,9 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
     name: "Reference input length (tokens, including cache) · Context: 200001–∞ tokens",
     exact: true,
   })
+  await page.getByRole("button", { name: /^View \d+ price tiers?$/u }).click()
   await expect(inputTier).toBeVisible()
-  await expect(
-    inputTier.getByText("USD: $3.0000", { exact: true }),
-  ).toBeVisible()
+  await expect(inputTier.getByText("$3.0000/M", { exact: true })).toBeVisible()
   await expect(
     page.getByRole("link", { name: "View pricing source", exact: true }),
   ).toHaveAttribute(
@@ -1473,6 +1739,7 @@ test("model group selection preserves other models and account group filters", a
     .getByRole("button", { name: "Filter Account Groups", exact: true })
     .click()
   const accountSection = page
+    .getByRole("dialog")
     .locator("section")
     .filter({ has: page.getByText("Comparison Account A", { exact: true }) })
   await expect(accountSection).toContainText("2 selected / 2")

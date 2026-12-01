@@ -1,5 +1,4 @@
 import { isEqual } from "lodash-es"
-import { Copy } from "lucide-react"
 import {
   memo,
   useEffect,
@@ -10,14 +9,15 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
-import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
-import { Badge, Card, CardContent, IconButton } from "~/components/ui"
+import { Badge, Card, CardContent } from "~/components/ui"
 import type {
   ModelManagementItemSource,
   ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
 import { formatModelListSourceLabel } from "~/features/ModelList/catalog/sourceLabels"
+import { getModelCapabilityBadges } from "~/features/ModelList/filtering/modelCapabilityFilters"
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
 import {
   MODEL_GROUP_ACCESS_STATES,
@@ -30,7 +30,7 @@ import {
   type ModelListGroupSelectionScope,
 } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelAvailabilityNotice } from "~/features/ModelList/presentation/ModelItem/ModelAvailabilityNotice"
-import { ModelCapabilityBadges } from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
+import { ModelCapabilityPopover } from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
 import { ModelItemDescription } from "~/features/ModelList/presentation/ModelItem/ModelItemDescription"
 import { ModelItemDetails } from "~/features/ModelList/presentation/ModelItem/ModelItemDetails"
 import { ModelItemExpandButton } from "~/features/ModelList/presentation/ModelItem/ModelItemExpandButton"
@@ -64,10 +64,8 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
-import { createTab } from "~/utils/browser/tabs"
 import { isProdBuild } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
-import { tryParseUrl } from "~/utils/core/urlParsing"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
 const logger = createLogger("ModelItem")
@@ -94,6 +92,9 @@ interface ModelItemProps {
   groupSelectionScope?: ModelListGroupSelectionScope
   isGroupSelectionInteractive?: boolean
   source: ModelManagementItemSource
+  isSelectedAccountRow?: boolean
+  showSourceHost?: boolean
+  isAccountFilterActive?: boolean
   sourceIdentity?: ModelListSourceIdentity
   isProviderCatalogFallback?: boolean
   displayCapabilities?: ModelManagementSourceCapabilities
@@ -211,6 +212,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     isGroupSelectionInteractive = true,
     source,
     sourceIdentity,
+    isSelectedAccountRow = false,
+    showSourceHost = false,
+    isAccountFilterActive = false,
     isProviderCatalogFallback = false,
     displayCapabilities = source.capabilities,
     isLowestPrice = false,
@@ -276,34 +280,8 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     }
   }
 
-  const sourceBaseUrl =
-    source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-      ? source.account.baseUrl?.trim()
-      : source.profile.baseUrl.trim()
   const isProviderCatalogSource =
     sourceIdentity?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG
-  const canUseSourceUrl = !isProviderCatalogSource && Boolean(sourceBaseUrl)
-  const parsedSourceUrl = tryParseUrl(sourceBaseUrl)
-  const canOpenSourceUrl =
-    parsedSourceUrl?.protocol === "http:" ||
-    parsedSourceUrl?.protocol === "https:"
-
-  const handleCopySourceUrl = async () => {
-    if (!sourceBaseUrl) return
-
-    try {
-      await navigator.clipboard.writeText(sourceBaseUrl)
-      toast.success(t("messages.siteUrlCopied"))
-    } catch {
-      toast.error(t("common:feedback.copyFailed"))
-    }
-  }
-
-  const handleOpenSourceUrl = () => {
-    if (!canOpenSourceUrl || !parsedSourceUrl) return
-
-    void createTab(parsedSourceUrl.toString(), true)
-  }
 
   const sourceLabel = formatModelListSourceLabel(
     source,
@@ -360,6 +338,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       (effectiveCapabilities.supportsPricing ||
         effectiveCapabilities.supportsGroupFiltering)) ||
     (showPricing && !model.quotaPricing)
+  const hasCapabilities = getModelCapabilityBadges(modelMetadata).length > 0
   const canExpand =
     source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
     (hasLegacyDetails || hasPresentationDetails)
@@ -389,7 +368,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const [primaryUsableGroupLabel] = usableGroupLabels
   const [switchableGroup] = groupContext.usableGroups
   const groupSummary =
-    showGroupDetails && primaryUsableGroupLabel
+    !isSelectedAccountRow && showGroupDetails && primaryUsableGroupLabel
       ? {
           label: primaryUsableGroupLabel,
           ...(usableGroupLabels.length > 1
@@ -406,71 +385,66 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       ? activeGroupContext.actionGroups
       : undefined
 
-  const sourceBadge = sourceLabel.label ? (
-    handleFilterAccount ? (
-      <Badge
-        asChild
-        variant="outline"
-        size="default"
-        className="max-w-full min-w-0"
-      >
-        <button
-          type="button"
-          onClick={handleFilterAccount}
-          title={sourceLabel.title ?? sourceLabel.label}
-          aria-label={sourceLabel.label}
-          className="max-w-full min-w-0 cursor-pointer hover:border-theme-300 hover:text-theme-700 dark:hover:border-theme-400 dark:hover:text-theme-300"
-        >
-          <span className="min-w-0 truncate">{sourceLabel.label}</span>
-        </button>
-      </Badge>
-    ) : (
-      <Badge
-        variant="outline"
-        size="default"
-        className="max-w-full min-w-0"
-        title={sourceLabel.title ?? sourceLabel.label}
-      >
-        <span className="min-w-0 truncate">{sourceLabel.label}</span>
-      </Badge>
-    )
+  const compactSourceLabel = showSourceHost
+    ? sourceLabel.label
+    : sourceLabel.accountLabel || sourceLabel.label
+
+  const sourceContent = !isProviderCatalogSource ? (
+    <ModelSourceUrlActions
+      source={source}
+      accountFilter={
+        handleFilterAccount
+          ? {
+              label: compactSourceLabel,
+              active: isAccountFilterActive,
+              onToggle: handleFilterAccount,
+            }
+          : undefined
+      }
+      sourceBadge={
+        !handleFilterAccount && compactSourceLabel
+          ? {
+              label: compactSourceLabel,
+              title: sourceLabel.title ?? sourceLabel.label,
+            }
+          : undefined
+      }
+    />
+  ) : compactSourceLabel ? (
+    <Badge
+      variant="outline"
+      size="default"
+      className="shrink-0 whitespace-nowrap"
+      title={sourceLabel.title ?? sourceLabel.label}
+    >
+      <span>{compactSourceLabel}</span>
+    </Badge>
   ) : null
-  const sourceUrlActions = canUseSourceUrl ? (
-    <>
-      <IconButton
-        variant="ghost"
-        size="sm"
-        onClick={handleCopySourceUrl}
-        title={t("actions.copySiteUrl")}
-        aria-label={t("actions.copySiteUrl")}
-        className="shrink-0"
-        analyticsAction={
-          source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-            ? PRODUCT_ANALYTICS_ACTION_IDS.CopyAccountSiteUrl
-            : PRODUCT_ANALYTICS_ACTION_IDS.CopyBaseUrl
-        }
-      >
-        <Copy className="h-3 w-3 text-muted-foreground sm:h-3.5 sm:w-3.5 dark:text-secondary-foreground" />
-      </IconButton>
-      {canOpenSourceUrl ? (
-        <IconButton
-          variant="ghost"
-          size="sm"
-          onClick={handleOpenSourceUrl}
-          title={t("actions.openSite")}
-          aria-label={t("actions.openSite")}
-          className="shrink-0"
-          analyticsAction={
-            source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-              ? PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountSite
-              : undefined
-          }
-        >
-          <WorkflowTransitionIcon className="h-3 w-3 text-muted-foreground sm:h-3.5 sm:w-3.5 dark:text-secondary-foreground" />
-        </IconButton>
-      ) : null}
-    </>
-  ) : null
+
+  const pricingContent = (
+    <ModelItemPricing
+      sourceLabel={sourceLabel.label}
+      onShowDetails={
+        canExpand && hasLegacyDetails
+          ? () => {
+              setCalculationRequested(true)
+              if (!isExpanded) handleToggleExpand()
+            }
+          : undefined
+      }
+      model={model}
+      calculatedPrice={calculatedPrice}
+      exchangeRate={exchangeRate}
+      showRealPrice={showRealPrice}
+      showPricing={showPricing}
+      isAvailableForUser={isAvailableForUser}
+      isLowestPrice={isLowestPrice}
+      effectiveGroup={effectiveGroup}
+      groupRatios={groupRatios}
+      showsOptimalGroup={showsOptimalGroup}
+      groupSelectionScope={groupSelectionScope}
+    />
+  )
 
   return (
     <Card
@@ -490,7 +464,6 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
             resolvedVendor={resolvedVendor}
             isAvailableForUser={isAvailableForUser}
             handleCopyModelName={handleCopyModelName}
-            showPricingMetadata={showPricing}
             groupSummary={groupSummary}
             groupControl={
               props.onModelGroupChange &&
@@ -555,12 +528,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                 : undefined
             }
             trailingContent={
-              sourceBadge ||
-              sourceUrlActions ||
-              canExpand ||
-              isProviderCatalogFallback ? (
+              sourceContent || canExpand || isProviderCatalogFallback ? (
                 <>
-                  {sourceBadge}
+                  {sourceContent}
                   {isProviderCatalogFallback && (
                     <Badge
                       variant="warning"
@@ -569,7 +539,6 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                       {t("providerCatalogFallbackNotice.badge")}
                     </Badge>
                   )}
-                  {sourceUrlActions}
                   {canExpand && (
                     <ModelItemExpandButton
                       isExpanded={isExpanded}
@@ -643,67 +612,45 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
             />
           )}
 
-        <div className="flex min-w-0 flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <ModelItemPricing
-              sourceLabel={sourceLabel.label}
-              onShowDetails={
-                canExpand && hasLegacyDetails
-                  ? () => {
-                      setCalculationRequested(true)
-                      if (!isExpanded) handleToggleExpand()
-                    }
-                  : undefined
-              }
-              model={model}
-              calculatedPrice={calculatedPrice}
-              exchangeRate={exchangeRate}
-              showRealPrice={showRealPrice}
-              showPricing={showPricing}
-              isAvailableForUser={isAvailableForUser}
-              isLowestPrice={isLowestPrice}
-              effectiveGroup={effectiveGroup}
-              groupRatios={groupRatios}
-              showsOptimalGroup={showsOptimalGroup}
-              groupSelectionScope={groupSelectionScope}
-            />
-          </div>
-          <ModelCapabilityBadges
-            modelMetadata={modelMetadata}
-            className="mt-density-1 sm:ml-auto sm:max-w-[48%]"
-          />
-        </div>
-
-        {canExpand &&
-          isExpanded &&
-          source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT && (
-            <div
-              ref={detailsRef}
-              tabIndex={-1}
-              className="border-t pt-density-4 dark:border-border"
-            >
-              <div className="space-y-density-4">
-                {hasLegacyDetails && (
-                  <ModelItemDetails
-                    sourceLabel={sourceLabel.label}
-                    model={model}
-                    calculatedPrice={calculatedPrice}
-                    exchangeRate={exchangeRate}
-                    showEndpointTypes={showEndpointTypes}
-                    groupRatios={groupRatios}
-                    groupContext={groupContext}
-                    effectiveGroup={effectiveGroup}
-                    showGroupDetails={showGroupDetails}
-                    showPricingDetails={showPricing && !model.quotaPricing}
-                    onGroupClick={
-                      isGroupSelectionInteractive ? onGroupClick : undefined
-                    }
-                  />
-                )}
-                <ModelPresentationDetails presentation={model.presentation} />
-              </div>
+        {hasCapabilities ? (
+          <div className="flow-root [&>*+*]:mt-0">
+            <div className="float-end ms-2">
+              <ModelCapabilityPopover modelMetadata={modelMetadata} />
             </div>
-          )}
+            {pricingContent}
+          </div>
+        ) : (
+          pricingContent
+        )}
+
+        {canExpand && isExpanded && (
+          <div
+            ref={detailsRef}
+            tabIndex={-1}
+            className="border-t pt-density-4 dark:border-border"
+          >
+            <div className="space-y-density-4">
+              {hasLegacyDetails && (
+                <ModelItemDetails
+                  sourceLabel={sourceLabel.label}
+                  model={model}
+                  calculatedPrice={calculatedPrice}
+                  exchangeRate={exchangeRate}
+                  showEndpointTypes={showEndpointTypes}
+                  groupRatios={groupRatios}
+                  groupContext={groupContext}
+                  effectiveGroup={effectiveGroup}
+                  showGroupDetails={showGroupDetails}
+                  showPricingDetails={showPricing && !model.quotaPricing}
+                  onGroupClick={
+                    isGroupSelectionInteractive ? onGroupClick : undefined
+                  }
+                />
+              )}
+              <ModelPresentationDetails presentation={model.presentation} />
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

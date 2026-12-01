@@ -1,4 +1,9 @@
-import { PriceView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
+import { useTranslation } from "react-i18next"
+
+import {
+  PriceRateView,
+  PriceView,
+} from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import type { PerCallPrice } from "~/services/modelList/pricingModel"
 import {
   formatPriceCompact,
@@ -20,20 +25,26 @@ export const ModelItemPerCallPricingView = ({
   showRealPrice,
   tokenBillingType,
 }: ModelItemPerCallPricingViewProps) => {
+  const { t } = useTranslation("modelList")
   if (typeof perCallPrice === "number") {
     return (
-      <span
-        className={`text-sm ${
-          isAvailableForUser ? "text-pricing-per-call" : "text-muted-foreground"
-        }`}
-      >
-        {showRealPrice
-          ? formatPriceCompact(
-              resolvePriceAmount(perCallPrice, "CNY", exchangeRate),
-              "CNY",
-            )
-          : formatPriceCompact(perCallPrice, "USD")}
-      </span>
+      <PriceRateView
+        isAvailableForUser={isAvailableForUser}
+        items={[
+          {
+            key: "request",
+            label: t("scenario.rateItems.request"),
+            value: showRealPrice
+              ? formatPriceCompact(
+                  resolvePriceAmount(perCallPrice, "CNY", exchangeRate),
+                  "CNY",
+                )
+              : formatPriceCompact(perCallPrice, "USD"),
+            suffix: ` / ${t("scenario.requestUnit")}`,
+            className: "text-pricing-per-call",
+          },
+        ]}
+      />
     )
   } else {
     return (

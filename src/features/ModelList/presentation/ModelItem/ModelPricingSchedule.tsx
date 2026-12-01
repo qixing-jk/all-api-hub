@@ -1,13 +1,19 @@
 import { useTranslation } from "react-i18next"
 
+import { Badge } from "~/components/ui"
+import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import {
-  pricingMeterLabels,
+  compactPricingRateUnitLabels,
+  getPriceRateTextClass,
   pricingRangeLabel,
+  pricingRateItemLabels,
   pricingRateUnitLabels,
   pricingScenarioOptions,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { PricingSourceNotes } from "~/features/ModelList/pricing/PricingSourceNotes"
+import { cn } from "~/lib/utils"
 import {
+  PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_SOURCE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
@@ -25,6 +31,8 @@ export function ModelPricingSchedule({
   sourceLabel,
   effectiveGroup,
   explainQuote = false,
+  compact = false,
+  isAvailableForUser = true,
 }: {
   schedule: PricingPlan["rules"]
   source: PricingPlan["source"]
@@ -32,14 +40,17 @@ export function ModelPricingSchedule({
   sourceLabel?: string
   effectiveGroup?: string
   explainQuote?: boolean
+  compact?: boolean
+  isAvailableForUser?: boolean
 }) {
   const { t, i18n } = useTranslation("modelList")
   const options = pricingScenarioOptions(t)
-  const meterLabels = pricingMeterLabels(t)
+  const itemLabels = pricingRateItemLabels(t)
   const unitLabels = pricingRateUnitLabels(t)
+  const compactUnitLabels = compactPricingRateUnitLabels(t)
   const pricingDescription = i18n.language.startsWith("zh")
-    ? source.pricingDescription?.zh ?? source.pricingDescription?.en
-    : source.pricingDescription?.en ?? source.pricingDescription?.zh
+    ? (source.pricingDescription?.zh ?? source.pricingDescription?.en)
+    : (source.pricingDescription?.en ?? source.pricingDescription?.zh)
   /** Formats each published predicate separately from the schedule's markup. */
   const formatCondition = (
     condition: PricingPlan["rules"][number]["conditions"][number],
@@ -55,16 +66,14 @@ export function ModelPricingSchedule({
     }
     if (condition.kind === PRICING_CONDITION_KINDS.MEASUREMENT)
       return `${options.labels[condition.axis]}: ${condition.eq === undefined ? `${condition.gt === undefined ? "≥ 0" : `> ${condition.gt}`}${condition.lte === undefined ? "" : `, ≤ ${condition.lte}`}` : `= ${condition.eq}`}`
-    if (condition.kind === PRICING_CONDITION_KINDS.RANGE) {
-      const basis = `${pricingRangeLabel(t, condition)} · `
-      return `${basis}${t("contextTokenRange", {
+    if (condition.kind === PRICING_CONDITION_KINDS.RANGE)
+      return t("contextTokenRange", {
         min: condition.min ?? 0,
         max:
           condition.maxExclusive === undefined
             ? "∞"
             : condition.maxExclusive - 1,
-      })}`
-    }
+      })
     if (condition.kind === PRICING_CONDITION_KINDS.DATE_WINDOW)
       return `${condition.start}–${condition.end ?? "∞"}`
     const timeZone =
@@ -85,50 +94,125 @@ export function ModelPricingSchedule({
     return `${timeZone} ${clock(condition.startMinute)}–${clock(condition.endMinute)} ${days}`
   }
 
+  const meters = Array.from(
+    new Set(schedule.flatMap(({ rates }) => Object.keys(rates))),
+  ) as PriceMeter[]
+  const showTierComparison =
+    compact &&
+    schedule.length > 1 &&
+    meters.length > 1 &&
+    meters.length <= 6 &&
+    schedule.every(({ rates }) =>
+      Object.values(rates).every(({ unit }) => unit === PRICE_RATE_UNITS.TOKEN),
+    )
+  const numberFormat = new Intl.NumberFormat(i18n.language)
+  const rows = schedule.map((rule) => {
+    const matched = matchedRuleIds.includes(rule.id)
+    const conditions = rule.conditions.map((condition) => {
+      const value = formatCondition(condition)
+      if (condition.kind !== PRICING_CONDITION_KINDS.RANGE)
+        return { value, display: value }
+
+      const min = numberFormat.format(condition.min ?? 0)
+      const display =
+        condition.maxExclusive === undefined
+          ? `≥ ${min}`
+          : `${min}–${numberFormat.format(condition.maxExclusive - 1)}`
+      return {
+        value,
+        display: compact ? display : value,
+        basis: pricingRangeLabel(t, condition),
+      }
+    })
+    const label = conditions.length
+      ? conditions
+          .map(({ basis, value }) => (basis ? `${basis} · ${value}` : value))
+          .join(" · ")
+      : t("scenario.baseRates")
+    return {
+      id: rule.id,
+      label,
+      matched,
+      rates: rule.rates,
+      conditions: (
+        <div className="min-w-0 space-y-density-1 wrap-anywhere">
+          {conditions.length === 0 && <p className="font-medium">{label}</p>}
+          {conditions.map(({ value, display, basis }) => (
+            <p key={basis ? `${basis}: ${value}` : value}>
+              <span className="font-medium tabular-nums">{display}</span>
+              {basis && (
+                <span className="block text-muted-foreground">{basis}</span>
+              )}
+            </p>
+          ))}
+          {matched && <Badge size="sm">{t("scenario.matched")}</Badge>}
+        </div>
+      ),
+    }
+  })
+
   return (
     <>
-      {schedule.length > 0 && (
-        <div className="gap-y-density-3 grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-3">
-          {schedule.map((rule) => (
-            <fieldset
-              key={rule.id}
-              className={
-                matchedRuleIds.includes(rule.id)
-                  ? "border-theme-500 py-density-2 min-w-0 rounded border px-2"
-                  : "py-density-2 min-w-0 rounded border px-2"
-              }
-            >
-              <legend>
-                {rule.conditions.length === 0
-                  ? t("scenario.baseRates")
-                  : rule.conditions.map(formatCondition).join(" · ")}
-              </legend>
-              {matchedRuleIds.includes(rule.id) && (
-                <p>{t("scenario.matched")}</p>
-              )}
-              <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 sm:grid-cols-2">
-                {Object.entries(rule.rates).map(([meter, rate]) => (
-                  <div key={meter}>
-                    <p>
-                      {meterLabels[meter as PriceMeter]} ·{" "}
-                      {unitLabels[rate.unit]}
-                    </p>
-                    <p>
-                      {rate.currency}: {formatPrice(rate.amount, rate.currency)}
-                    </p>
-                    {!!rate.freeQuantity && (
-                      <p className="text-muted-foreground">
-                        {t("scenario.freeQuantity", {
-                          value: rate.freeQuantity,
-                        })}
-                      </p>
-                    )}
-                  </div>
-                ))}
+      {showTierComparison ? (
+        <ModelPricingTierComparison
+          meters={meters}
+          rows={rows}
+          isAvailableForUser={isAvailableForUser}
+          baseRates={
+            schedule.find(({ conditions }) => conditions.length === 0)?.rates
+          }
+        />
+      ) : (
+        rows.length > 0 && (
+          <div className="@container divide-y divide-border border-y border-border">
+            {rows.map(({ id, label, matched, rates, conditions }) => (
+              <div
+                key={id}
+                role="group"
+                aria-label={label}
+                className={cn(
+                  "grid min-w-0 gap-x-4 gap-y-density-2 py-density-2 [@container(min-width:34rem)]:grid-cols-[11rem_minmax(0,1fr)]",
+                  matched && "bg-surface-subtle",
+                )}
+              >
+                {conditions}
+                <dl className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,6.5rem),1fr))] gap-x-3 gap-y-density-2">
+                  {Object.entries(rates).map(([meter, rate]) => (
+                    <div key={meter}>
+                      <dt className="text-muted-foreground">
+                        {itemLabels[meter as PriceMeter]}
+                      </dt>
+                      <dd
+                        className={cn(
+                          "tabular-nums",
+                          compact &&
+                            (isAvailableForUser
+                              ? getPriceRateTextClass(meter as PriceMeter)
+                              : "text-muted-foreground"),
+                        )}
+                      >
+                        {!compact && `${rate.currency}: `}
+                        {formatPrice(rate.amount, rate.currency)}
+                        <span className="text-muted-foreground">
+                          {compact && rate.unit === PRICE_RATE_UNITS.TOKEN
+                            ? "/M"
+                            : ` / ${compact ? compactUnitLabels[rate.unit] : unitLabels[rate.unit]}`}
+                        </span>
+                      </dd>
+                      {!!rate.freeQuantity && (
+                        <dd className="text-muted-foreground">
+                          {t("scenario.freeQuantity", {
+                            value: rate.freeQuantity,
+                          })}
+                        </dd>
+                      )}
+                    </div>
+                  ))}
+                </dl>
               </div>
-            </fieldset>
-          ))}
-        </div>
+            ))}
+          </div>
+        )
       )}
       {sourceLabel && (
         <p className="text-muted-foreground">
@@ -138,7 +222,7 @@ export function ModelPricingSchedule({
       )}
       <PricingSourceNotes notes={source.notes} />
       {pricingDescription && (
-        <p className="text-muted-foreground whitespace-pre-line">
+        <p className="whitespace-pre-line text-muted-foreground">
           {t("scenario.sitePricingDescription")}: {pricingDescription}
         </p>
       )}

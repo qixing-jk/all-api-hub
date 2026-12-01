@@ -189,6 +189,37 @@ export function pricingMeterLabels(
   }
 }
 
+/** Names what is billed without including the quantity or price denominator. */
+export function pricingRateItemLabels(t: TFunction<"modelList">) {
+  return {
+    ...pricingMeterLabels(t),
+    audio: t("scenario.rateItems.audio"),
+    characters: t("scenario.rateItems.characters"),
+    image: t("scenario.rateItems.image"),
+    outputImage: t("scenario.rateItems.outputImage"),
+    outputMegapixels: t("scenario.rateItems.outputMegapixels"),
+    pages: t("scenario.rateItems.pages"),
+    referenceImage: t("scenario.rateItems.referenceImage"),
+    request: t("scenario.rateItems.request"),
+    search: t("scenario.rateItems.search"),
+    searchUnits: t("scenario.rateItems.searchUnits"),
+  } satisfies Record<PriceMeter, string>
+}
+
+const priceRateTextClasses: Partial<Record<PriceMeter, string>> = {
+  input: "text-pricing-input",
+  output: "text-pricing-output",
+  cacheRead: "text-pricing-cache-read",
+  cacheWrite: "text-pricing-cache-write",
+  cacheWrite1h: "text-pricing-cache-write",
+  request: "text-pricing-per-call",
+}
+
+/** Shares price colors across the flat and tiered catalog views. */
+export function getPriceRateTextClass(meter: PriceMeter) {
+  return priceRateTextClasses[meter] ?? "text-secondary-foreground"
+}
+
 /** Labels rate units consistently in published schedules and quote calculations. */
 export function pricingRateUnitLabels(t: TFunction<"modelList">) {
   return {
@@ -196,10 +227,20 @@ export function pricingRateUnitLabels(t: TFunction<"modelList">) {
     megapixel: t("scenario.megapixel"),
     token: t("scenario.perMillionTokens"),
     request: t("scenario.requestUnit"),
-    image: t("scenario.image"),
+    image: t("scenario.imageUnit"),
     second: t("scenario.second"),
     character: t("scenario.character"),
-    search: t("scenario.search"),
+    search: t("scenario.searchRateUnit"),
     "search-unit": t("scenario.searchUnit"),
+  }
+}
+
+/** The item caption gives shorter denominators enough context on the card. */
+export function compactPricingRateUnitLabels(t: TFunction<"modelList">) {
+  return {
+    ...pricingRateUnitLabels(t),
+    image: t("scenario.compactRateUnits.image"),
+    second: t("scenario.compactRateUnits.second"),
+    "search-unit": t("scenario.compactRateUnits.searchUnit"),
   }
 }
