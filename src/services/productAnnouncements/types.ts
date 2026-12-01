@@ -61,5 +61,12 @@ export interface ProductAnnouncementState {
   cachedFeed?: RawProductAnnouncementFeed
   dismissed: Record<string, number>
   seenAt: Record<string, number>
+  /** Highest read revision; absent entries retain legacy read state until a feed supplies their version. */
+  seenRevision?: Record<string, number>
   lastShownAt: Record<string, number>
 }
+
+export type ProductAnnouncementReference = Pick<
+  ProductAnnouncement,
+  "id" | "revision"
+>

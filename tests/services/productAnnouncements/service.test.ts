@@ -129,12 +129,12 @@ describe("product announcement service", () => {
     })
     browserApiMocks.getExtensionVersion.mockReturnValue("3.44.0")
     browserApiMocks.onAlarm.mockReturnValue(() => {})
-    await productAnnouncementStorage.setState({
+    await productAnnouncementStorage.updateState(() => ({
       schemaVersion: 1,
       dismissed: {},
       seenAt: {},
       lastShownAt: {},
-    })
+    }))
   })
 
   it.each([
@@ -376,7 +376,10 @@ describe("product announcement service", () => {
   })
 
   it("marks visible notice ids as seen without dismissing them", async () => {
-    await productAnnouncementService.markSeen(["notice-a"], 123)
+    await productAnnouncementService.markSeen(
+      [{ id: "notice-a", revision: 1 }],
+      123,
+    )
 
     await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
       seenAt: { "notice-a": 123 },
@@ -384,8 +387,30 @@ describe("product announcement service", () => {
     })
   })
 
+  it("acknowledges only the displayed revision and never rolls back a newer read", async () => {
+    await productAnnouncementService.markSeen(
+      [{ id: "notice-a", revision: 2 }],
+      123,
+    )
+    await productAnnouncementService.markSeen(
+      [{ id: "notice-a", revision: 1 }],
+      456,
+    )
+    await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
+      seenRevision: { "notice-a": 2 },
+      seenAt: { "notice-a": 123 },
+      dismissed: {},
+    })
+  })
+
   it("trims notice ids before marking them as seen", async () => {
-    await productAnnouncementService.markSeen([" notice-a ", "   "], 123)
+    await productAnnouncementService.markSeen(
+      [
+        { id: " notice-a ", revision: 1 },
+        { id: "   ", revision: 1 },
+      ],
+      123,
+    )
 
     await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
       seenAt: { "notice-a": 123 },
@@ -394,8 +419,11 @@ describe("product announcement service", () => {
   })
 
   it("ignores empty seen id batches", async () => {
-    await productAnnouncementService.markSeen([" notice-a "], 123)
-    await productAnnouncementService.markSeen(["   "], 456)
+    await productAnnouncementService.markSeen(
+      [{ id: " notice-a ", revision: 1 }],
+      123,
+    )
+    await productAnnouncementService.markSeen([{ id: "   ", revision: 1 }], 456)
 
     await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
       seenAt: { "notice-a": 123 },

@@ -4,6 +4,7 @@ import { ProductAnnouncementsMessageTypes } from "~/services/runtimeMessaging/me
 import type { RuntimeMessageResponse } from "~/services/runtimeMessaging/result"
 
 import type { ProductAnnouncementRuntimeState } from "./service"
+import type { ProductAnnouncementReference } from "./types"
 
 export interface ProductAnnouncementsGetStateRequest {
   locale: string
@@ -12,7 +13,7 @@ export interface ProductAnnouncementsGetStateRequest {
 }
 
 export interface ProductAnnouncementsMarkSeenRequest {
-  ids: string[]
+  announcements: ProductAnnouncementReference[]
   now?: number
 }
 

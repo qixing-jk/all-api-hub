@@ -47,12 +47,12 @@ describe("product announcement runtime message resolvers", () => {
         announcements: [],
       }),
     })
-    await productAnnouncementStorage.setState({
+    await productAnnouncementStorage.updateState(() => ({
       schemaVersion: 1,
       dismissed: {},
       seenAt: {},
       lastShownAt: {},
-    })
+    }))
   })
 
   it("returns current state response", async () => {
@@ -118,7 +118,7 @@ describe("product announcement runtime message resolvers", () => {
     })
     await expect(
       resolveProductAnnouncementMarkSeenMessage({
-        ids: [" notice-a "],
+        announcements: [{ id: " notice-a ", revision: 1 }],
         now: 1,
       }),
     ).resolves.toEqual({ success: true, data: undefined })
@@ -181,7 +181,7 @@ describe("product announcement runtime message resolvers", () => {
     ).resolves.toEqual({ success: true, data: true })
     await expect(
       findHandler(ProductAnnouncementsMessageTypes.MarkSeen)({
-        data: { ids: ["notice-a"] },
+        data: { announcements: [{ id: "notice-a", revision: 1 }] },
       }),
     ).resolves.toEqual({ success: true, data: undefined })
     await expect(
@@ -225,14 +225,24 @@ describe("product announcement runtime message resolvers", () => {
       null,
       "notice-a",
       {},
-      { ids: "notice-a" },
-      { ids: [] },
-      { ids: [""] },
-      { ids: ["   "] },
-      { ids: ["notice-a", 1] },
-      { ids: ["notice-a"], now: Number.NaN },
-      { ids: ["notice-a"], now: Number.NEGATIVE_INFINITY },
-      { ids: ["notice-a"], now: "1" },
+      { announcements: "notice-a" },
+      { announcements: [] },
+      { announcements: [{ id: "notice-a" }] },
+      { announcements: [{ id: "notice-a", revision: 0 }] },
+      { announcements: [{ id: "notice-a", revision: -1 }] },
+      { announcements: [{ id: "notice-a", revision: 1.5 }] },
+      { announcements: [{ id: "notice-a", revision: "2" }] },
+      { announcements: [{ id: "notice-a", revision: Number.NaN }] },
+      { announcements: [null] },
+      { announcements: [{ id: "", revision: 1 }] },
+      { announcements: [{ id: "   ", revision: 1 }] },
+      { announcements: ["notice-a", 1] },
+      { announcements: [{ id: "notice-a", revision: 1 }], now: Number.NaN },
+      {
+        announcements: [{ id: "notice-a", revision: 1 }],
+        now: Number.NEGATIVE_INFINITY,
+      },
+      { announcements: [{ id: "notice-a", revision: 1 }], now: "1" },
     ]) {
       await expect(
         resolveProductAnnouncementMarkSeenMessage(request as any),
@@ -340,7 +350,9 @@ describe("product announcement runtime message resolvers", () => {
       .spyOn(productAnnouncementService, "markSeen")
       .mockRejectedValueOnce(new Error("seen failed"))
     await expect(
-      resolveProductAnnouncementMarkSeenMessage({ ids: ["notice-a"] }),
+      resolveProductAnnouncementMarkSeenMessage({
+        announcements: [{ id: "notice-a", revision: 1 }],
+      }),
     ).resolves.toEqual({
       success: false,
       error: "seen failed",

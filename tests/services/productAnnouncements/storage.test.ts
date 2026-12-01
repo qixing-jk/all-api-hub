@@ -13,6 +13,39 @@ describe("product announcement storage", () => {
     await storage.remove(STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE)
   })
 
+  it("pins legacy read state to cached revisions before a feed update", async () => {
+    await storage.set(STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE, {
+      schemaVersion: 1,
+      dismissed: { old: 3 },
+      lastShownAt: {},
+      seenAt: { old: 100, targeted: 200, absent: 300 },
+      cachedFeed: {
+        schemaVersion: 1,
+        announcements: [{ id: "old", revision: 3 }],
+        targetedAnnouncements: [{ id: "targeted", revision: 2 }],
+      },
+    })
+    await productAnnouncementStorage.updateState((state) => {
+      state.cachedFeed = {
+        schemaVersion: 1,
+        announcements: [
+          { id: "old", revision: 4 },
+          { id: "absent", revision: 5 },
+        ],
+      }
+    })
+    await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
+      seenAt: { old: 100, targeted: 200, absent: 300 },
+      seenRevision: { old: 3, targeted: 2, absent: 5 },
+      dismissed: { old: 3 },
+    })
+    await expect(
+      storage.get(STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE),
+    ).resolves.toMatchObject({
+      seenRevision: { old: 3, targeted: 2, absent: 5 },
+    })
+  })
+
   it("returns an empty sanitized state by default", async () => {
     await expect(productAnnouncementStorage.getState()).resolves.toEqual({
       schemaVersion: 1,
@@ -124,5 +157,23 @@ describe("product announcement storage", () => {
     })
 
     getSpy.mockRestore()
+  })
+
+  it("preserves stored read state when an update cannot read its base", async () => {
+    await productAnnouncementStorage.updateState((state) => {
+      state.seenAt.saved = 100
+    })
+    const getSpy = vi
+      .spyOn((productAnnouncementStorage as any).storage, "get")
+      .mockRejectedValueOnce(new Error("storage unavailable"))
+    await expect(
+      productAnnouncementStorage.updateState((state) => {
+        state.seenAt.new = 200
+      }),
+    ).rejects.toThrow("storage unavailable")
+    getSpy.mockRestore()
+    await expect(productAnnouncementStorage.getState()).resolves.toMatchObject({
+      seenAt: { saved: 100 },
+    })
   })
 })

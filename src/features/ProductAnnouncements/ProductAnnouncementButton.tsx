@@ -50,7 +50,7 @@ export function ProductAnnouncementButton({
   const activeRiskCount = state.view.activeRiskCount
   const hasUnreadAnnouncements = state.view.unseenActiveCount > 0
   const activeNotices = getVisibleActiveProductAnnouncements(state)
-  const markSeenIdsRef = useRef<Set<string>>(new Set())
+  const markSeenRevisionsRef = useRef<Set<string>>(new Set())
   const buttonLabel =
     activeRiskCount > 0
       ? t("actions.openWithRiskCount", { riskCount: activeRiskCount })
@@ -95,23 +95,29 @@ export function ProductAnnouncementButton({
       return
     }
 
-    const unseenActiveIds = activeNotices
+    const unseenActiveNotices = activeNotices
       .filter((notice) => !notice.seen)
-      .map((notice) => notice.id)
-      .filter((id) => !markSeenIdsRef.current.has(id))
+      .map(({ id, revision }) => ({ id, revision }))
+      .filter(
+        ({ id, revision }) =>
+          !markSeenRevisionsRef.current.has(`${id}:${revision}`),
+      )
 
-    if (unseenActiveIds.length === 0) {
+    if (unseenActiveNotices.length === 0) {
       return
     }
 
-    unseenActiveIds.forEach((id) => markSeenIdsRef.current.add(id))
+    const revisionKeys = unseenActiveNotices.map(
+      ({ id, revision }) => `${id}:${revision}`,
+    )
+    revisionKeys.forEach((key) => markSeenRevisionsRef.current.add(key))
 
-    void markSeen(unseenActiveIds).then((success) => {
+    void markSeen(unseenActiveNotices).then((success) => {
       if (success) {
         return
       }
 
-      unseenActiveIds.forEach((id) => markSeenIdsRef.current.delete(id))
+      revisionKeys.forEach((key) => markSeenRevisionsRef.current.delete(key))
     })
   }, [activeNotices, markSeen, open])
 

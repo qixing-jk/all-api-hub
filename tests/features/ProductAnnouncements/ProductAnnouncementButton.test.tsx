@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { requestProductAnnouncementPopoverOpen } from "~/features/ProductAnnouncements/events"
 import { useProductAnnouncements } from "~/features/ProductAnnouncements/hooks/useProductAnnouncements"
 import { ProductAnnouncementButton } from "~/features/ProductAnnouncements/ProductAnnouncementButton"
+import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { PRODUCT_ANALYTICS_EVENTS } from "~/services/productAnalytics/contracts"
 import { ProductAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { render, renderHook, screen, waitFor } from "~~/tests/test-utils/render"
@@ -182,6 +183,86 @@ describe("ProductAnnouncementButton", () => {
     sendMessageMock.mockReset()
     sendMessageMock.mockResolvedValue(createState({ unseenActiveCount: 1 }))
     trackProductAnalyticsEventMock.mockReset()
+  })
+
+  it("refreshes a mounted entry when another page changes announcement storage", async () => {
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    renderButton()
+    await screen.findByRole("button", {
+      name: "productAnnouncements:actions.openWithUnread",
+    })
+    sendMessageMock.mockResolvedValue(
+      createState({ notices: [{ ...infoNotice, seen: true }] }),
+    )
+    await act(async () => {
+      await browser.storage.local.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { seenAt: { info: 1 } },
+      })
+    })
+    expect(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.open",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId("product-announcement-unread-dot"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("marks a new revision arriving in an open list even after the older revision was read", async () => {
+    const user = userEvent.setup()
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    renderButton()
+    await user.click(
+      await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithUnread",
+      }),
+    )
+    await waitFor(() =>
+      expect(sendMessageMock).toHaveBeenCalledWith(
+        ProductAnnouncementsMessageTypes.MarkSeen,
+        {
+          announcements: [{ id: "info", revision: 1 }],
+        },
+      ),
+    )
+    sendMessageMock.mockResolvedValue(
+      createState({ notices: [{ ...infoNotice, revision: 2 }] }),
+    )
+    await act(async () => {
+      await browser.storage.local.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { revision: 2 },
+      })
+    })
+    await waitFor(() =>
+      expect(sendMessageMock).toHaveBeenCalledWith(
+        ProductAnnouncementsMessageTypes.MarkSeen,
+        {
+          announcements: [{ id: "info", revision: 2 }],
+        },
+      ),
+    )
+  })
+
+  it("ignores unrelated storage changes and removes the subscription on unmount", async () => {
+    sendMessageMock.mockResolvedValue(createState({ notices: [infoNotice] }))
+    const { unmount } = renderButton()
+    await screen.findByRole("button", {
+      name: "productAnnouncements:actions.openWithUnread",
+    })
+    sendMessageMock.mockClear()
+    await act(async () => {
+      await browser.storage.local.set({ unrelated: 1 })
+      await browser.storage.sync.set({
+        [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: {},
+      })
+    })
+    expect(sendMessageMock).not.toHaveBeenCalled()
+    unmount()
+    await browser.storage.local.set({
+      [STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE]: { changed: true },
+    })
+    expect(sendMessageMock).not.toHaveBeenCalled()
   })
 
   it("shows an accessible unread dot for info announcements in settings", async () => {
@@ -395,7 +476,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
   })
@@ -468,7 +549,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
     expect(screen.getByTestId("product-announcement-badge")).toHaveTextContent(
@@ -498,7 +579,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["warning"] },
+        { announcements: [{ id: "warning", revision: 2 }] },
       )
     })
   })
@@ -583,7 +664,7 @@ describe("ProductAnnouncementButton", () => {
     await waitFor(() => {
       expect(sendMessageMock).toHaveBeenCalledWith(
         ProductAnnouncementsMessageTypes.MarkSeen,
-        { ids: ["risk"] },
+        { announcements: [{ id: "risk", revision: 1 }] },
       )
     })
   })
