@@ -622,8 +622,12 @@ test("renders native CNY prices and creates a recoverable key with ordered group
     .filter({ hasText: "gpt-pro · VIP 1" })
   await expect(vipOffer).toContainText("¥3.4")
   await expect(vipOffer).toContainText("计费条件不完整")
+  const vipOfferDisclosureId =
+    await referenceOffers.getAttribute("aria-controls")
   await expect(
-    display.getByRole("link", { name: "查看定价来源" }),
+    page
+      .locator(`[id="${vipOfferDisclosureId}"]`)
+      .getByRole("link", { name: "查看定价来源" }),
   ).toHaveAttribute("href", "https://midcode.cc/models")
   await captureVisualViews({
     page,
@@ -684,8 +688,11 @@ test("renders native CNY prices and creates a recoverable key with ordered group
     .filter({ hasText: "image-pro" })
   await expect(imageOffer).toContainText("¥0.4")
   await expect(imageOffer).toContainText("4K")
+  const imageOfferDisclosureId = await imageOffers.getAttribute("aria-controls")
   await expect(
-    display.getByRole("link", { name: "查看定价来源" }),
+    page
+      .locator(`[id="${imageOfferDisclosureId}"]`)
+      .getByRole("link", { name: "查看定价来源" }),
   ).toHaveAttribute("href", "https://midcode.cc/models")
   await captureVisualViews({
     page,
