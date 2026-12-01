@@ -28,16 +28,16 @@ export type ProductAnnouncementButtonSurface = "options-header" | "popup-header"
 
 interface ProductAnnouncementButtonProps {
   surface: ProductAnnouncementButtonSurface
-  onlyWhenRisk?: boolean
+  onlyWhenUnreadOrRisk?: boolean
   className?: string
 }
 
 /**
- * Renders the persistent product announcement header trigger with active risk badge state.
+ * Renders the announcement trigger with a risk count or a subtle unread indicator.
  */
 export function ProductAnnouncementButton({
   surface,
-  onlyWhenRisk = false,
+  onlyWhenUnreadOrRisk = false,
   className,
 }: ProductAnnouncementButtonProps) {
   const { t } = useTranslation("productAnnouncements")
@@ -48,12 +48,15 @@ export function ProductAnnouncementButton({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const preserveTriggerFocusOnOpenRef = useRef(false)
   const activeRiskCount = state.view.activeRiskCount
+  const hasUnreadAnnouncements = state.view.unseenActiveCount > 0
   const activeNotices = getVisibleActiveProductAnnouncements(state)
   const markSeenIdsRef = useRef<Set<string>>(new Set())
   const buttonLabel =
     activeRiskCount > 0
       ? t("actions.openWithRiskCount", { riskCount: activeRiskCount })
-      : t("actions.open")
+      : hasUnreadAnnouncements
+        ? t("actions.openWithUnread")
+        : t("actions.open")
 
   const trackOpenList = useCallback(() => {
     trackProductAnnouncementAction({
@@ -180,8 +183,12 @@ export function ProductAnnouncementButton({
     [activeNotices.length, surface],
   )
 
+  // Keep the current list mounted when marking read clears the last indicator.
   const shouldShowButton =
-    !onlyWhenRisk || Boolean(state.view.primaryRiskNotice)
+    !onlyWhenUnreadOrRisk ||
+    activeRiskCount > 0 ||
+    hasUnreadAnnouncements ||
+    open
   const shouldUseSheet = surface === "popup-header" || isSmallScreen
 
   const triggerButton = (
@@ -205,6 +212,12 @@ export function ProductAnnouncementButton({
         >
           {activeRiskCount > 99 ? "99+" : activeRiskCount}
         </Badge>
+      ) : hasUnreadAnnouncements ? (
+        <span
+          aria-hidden="true"
+          data-testid={PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot}
+          className="pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-background"
+        />
       ) : null}
     </IconButton>
   )
@@ -216,7 +229,7 @@ export function ProductAnnouncementButton({
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="py-density-4 px-4"
+          className="px-4 py-density-4"
           data-testid={PRODUCT_ANNOUNCEMENT_TEST_IDS.sheet}
           onOpenAutoFocus={handleOpenAutoFocus}
         >

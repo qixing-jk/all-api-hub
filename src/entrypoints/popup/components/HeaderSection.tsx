@@ -240,7 +240,10 @@ export default function HeaderSection({
             </div>
           )}
           <div className="flex items-center gap-x-1 border-border sm:gap-x-2 sm:border-s sm:ps-2">
-            <ProductAnnouncementButton surface="popup-header" onlyWhenRisk />
+            <ProductAnnouncementButton
+              surface="popup-header"
+              onlyWhenUnreadOrRisk
+            />
             <FeedbackDropdownMenu language={i18n.language} />
           </div>
           <div className="flex items-center gap-x-1 border-border sm:gap-x-2 sm:border-s sm:ps-2">

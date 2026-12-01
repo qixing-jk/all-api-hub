@@ -85,22 +85,22 @@ vi.mock("~/features/ProductAnnouncements/ProductAnnouncementButton", () => ({
   ProductAnnouncementButton: vi.fn(
     ({
       surface,
-      onlyWhenRisk,
+      onlyWhenUnreadOrRisk,
     }: {
       surface: string
-      onlyWhenRisk?: boolean
+      onlyWhenUnreadOrRisk?: boolean
     }) => (
       <div
         data-testid="product-announcement-button"
         data-surface={surface}
-        data-only-when-risk={onlyWhenRisk ? "true" : "false"}
+        data-only-when-unread-or-risk={onlyWhenUnreadOrRisk ? "true" : "false"}
       />
     ),
   ),
 }))
 
 describe("popup HeaderSection product announcements", () => {
-  it("renders the risk-only product announcement button in the popup header", () => {
+  it("renders the unread-or-risk product announcement button in the popup header", () => {
     render(<HeaderSection />, { withReleaseUpdateStatusProvider: false })
 
     expect(screen.getByTestId("product-announcement-button")).toHaveAttribute(
@@ -108,13 +108,13 @@ describe("popup HeaderSection product announcements", () => {
       "popup-header",
     )
     expect(screen.getByTestId("product-announcement-button")).toHaveAttribute(
-      "data-only-when-risk",
+      "data-only-when-unread-or-risk",
       "true",
     )
     expect(ProductAnnouncementButton).toHaveBeenCalledWith(
       expect.objectContaining({
         surface: "popup-header",
-        onlyWhenRisk: true,
+        onlyWhenUnreadOrRisk: true,
       }),
       undefined,
     )

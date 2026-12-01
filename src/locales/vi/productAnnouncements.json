@@ -5,6 +5,7 @@
     "dismissFor": "Không hiển thị {{title}} nữa",
     "open": "Thông báo sản phẩm",
     "openWithRiskCount": "Thông báo sản phẩm, {{riskCount}} thông báo rủi ro cần xử lý",
+    "openWithUnread": "Thông báo sản phẩm, có thông báo chưa đọc",
     "restore": "Hiển thị lại",
     "restoreFor": "Hiển thị lại {{title}}",
     "viewAll": "Xem tất cả"
