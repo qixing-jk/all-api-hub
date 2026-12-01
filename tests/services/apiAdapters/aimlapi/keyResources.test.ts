@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import {
@@ -197,6 +197,7 @@ describe("AI/ML API key resources", () => {
     },
   )
   beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-01T00:00:00Z"))
     server.use(
       http.get(`${origin}/v1/keys`, () =>
         HttpResponse.json({ data: [nativeKey] }),
@@ -210,6 +211,7 @@ describe("AI/ML API key resources", () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     server.resetHandlers()
   })
 

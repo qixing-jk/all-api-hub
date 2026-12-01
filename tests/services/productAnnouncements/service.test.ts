@@ -6,6 +6,8 @@ import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { PRODUCT_ANNOUNCEMENT_REFRESH_ALARM } from "~/services/productAnnouncements/constants"
 import { productAnnouncementService } from "~/services/productAnnouncements/service"
 import { productAnnouncementStorage } from "~/services/productAnnouncements/storage"
+import type { RawProductAnnouncementFeed } from "~/services/productAnnouncements/types"
+import bundledFeed from "~~/public/product-announcements.json"
 
 import browserTargetingFeed from "./fixtures/browser-targeting-feed.json"
 
@@ -304,6 +306,29 @@ describe("product announcement service", () => {
       }
     },
   )
+
+  it("keeps general notices when browser metadata is unavailable", async () => {
+    vi.stubEnv("BROWSER", "chrome")
+    vi.stubGlobal("navigator", undefined)
+    try {
+      const now = Date.parse("2026-12-01T00:00:00Z")
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => browserTargetingFeed,
+      })
+      await productAnnouncementService.refreshRemoteFeed(now)
+
+      const { view } = await productAnnouncementService.getCurrentState({
+        locale: "en",
+        currentVersion: "4.13.0",
+        now,
+      })
+      expect(view.notices.map(({ id }) => id)).toEqual(["general"])
+      expect(view.activeRiskCount).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 
   it.each([
     { build: "safari", ids: ["bundled-notice", "bundled-safari"] },
@@ -657,6 +682,42 @@ describe("product announcement service", () => {
     expect(state.view.notices).toMatchObject([{ id: "bundled-notice" }])
     expect(state.lastFetchedAt).toBe(100)
   })
+
+  it.each([undefined, []])(
+    "keeps remote notices in development when the bundle is empty (targets: %j)",
+    async (targetedAnnouncements) => {
+      vi.stubEnv("MODE", "development")
+      vi.stubEnv("BROWSER", "firefox")
+      const fixture: RawProductAnnouncementFeed = bundledFeed
+      const original = { ...fixture }
+      Object.assign(fixture, {
+        announcements: [],
+        targetedAnnouncements,
+        _examples: { devAnnouncements: [] },
+      })
+      try {
+        const now = Date.parse("2026-12-01T00:00:00Z")
+        fetchMock.mockResolvedValue({
+          ok: true,
+          json: async () => browserTargetingFeed,
+        })
+        await productAnnouncementService.refreshRemoteFeed(now)
+
+        const { view } = await productAnnouncementService.getCurrentState({
+          locale: "en",
+          currentVersion: "4.13.0",
+          now,
+        })
+        expect(view.notices.map(({ id }) => id)).toEqual([
+          "firefox-only",
+          "general",
+        ])
+        expect(view.activeRiskCount).toBe(1)
+      } finally {
+        Object.assign(fixture, original)
+      }
+    },
+  )
 
   it("injects bundled development examples only in development mode", async () => {
     vi.stubEnv("MODE", "development")
