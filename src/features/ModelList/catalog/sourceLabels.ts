@@ -6,6 +6,7 @@ import { tryParseUrl } from "~/utils/core/urlParsing"
 
 type ModelListSourceLabel = {
   label: string
+  accountLabel?: string
   title?: string
 }
 
@@ -95,6 +96,7 @@ export function formatModelListSourceLabel(
 
   return {
     label: host ? `${accountLabel} · ${host}` : accountLabel,
+    accountLabel,
     title: baseUrl || undefined,
   }
 }

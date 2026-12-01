@@ -209,6 +209,20 @@ export function pricingRateItemLabels(t: TFunction<"modelList">) {
   } satisfies Record<PriceMeter, string>
 }
 
+const priceRateTextClasses: Partial<Record<PriceMeter, string>> = {
+  input: "text-pricing-input",
+  output: "text-pricing-output",
+  cacheRead: "text-pricing-cache-read",
+  cacheWrite: "text-pricing-cache-write",
+  cacheWrite1h: "text-pricing-cache-write",
+  request: "text-pricing-per-call",
+}
+
+/** Shares price colors across the flat and tiered catalog views. */
+export function getPriceRateTextClass(meter: PriceMeter) {
+  return priceRateTextClasses[meter] ?? "text-secondary-foreground"
+}
+
 /** Labels rate units consistently in published schedules and quote calculations. */
 export function pricingRateUnitLabels(t: TFunction<"modelList">) {
   return {
@@ -233,7 +247,6 @@ export function compactPricingRateUnitLabels(t: TFunction<"modelList">) {
     "search-unit": t("scenario.compactRateUnits.searchUnit"),
   }
 }
-
 /** Labels the denominator of a scenario quote. */
 export function pricingQuoteUnitLabel(
   t: TFunction<"modelList">,

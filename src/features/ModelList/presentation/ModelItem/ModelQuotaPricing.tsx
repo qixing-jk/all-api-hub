@@ -62,7 +62,7 @@ export function ModelQuotaPricing({
       ? [
           {
             ...meter,
-            value: `${quantity((rate.amount / rate.per) * TOKENS_PER_MILLION)}/M`,
+            value: quantity((rate.amount / rate.per) * TOKENS_PER_MILLION),
           },
         ]
       : []
@@ -80,7 +80,10 @@ export function ModelQuotaPricing({
     : t("quotaBilling.source")
   return (
     <div className="mt-density-2 space-y-density-2">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-density-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-density-2">
+        <span className="text-xs text-muted-foreground">
+          {t("quotaBilling.perMillionModeledTokens")}
+        </span>
         <PriceRateView items={items} isAvailableForUser={isAvailableForUser} />
         <Tooltip content={rules} anchorAsChild>
           <a

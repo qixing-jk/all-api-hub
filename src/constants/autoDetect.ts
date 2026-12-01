@@ -12,6 +12,7 @@ export type AutoDetectErrorCode =
 /** Recovery options are independent of the failure that made them useful. */
 export const AUTO_DETECT_RECOVERY_ACTIONS = {
   AccessToken: "access_token",
+  SiteLogin: "site_login",
 } as const
 
 export type AutoDetectRecoveryAction =

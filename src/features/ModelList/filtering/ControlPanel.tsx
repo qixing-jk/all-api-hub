@@ -1,4 +1,11 @@
-import { Copy, Cpu, FlaskConical, Search, TrendingDown } from "lucide-react"
+import {
+  ArrowDown,
+  Copy,
+  Cpu,
+  FlaskConical,
+  Search,
+  TrendingDown,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { HelpHintIcon } from "~/components/icons/productIcons"
@@ -124,6 +131,7 @@ export function ControlPanel({
   totalModels,
   filteredModels,
   getFilteredResultCount,
+  onJumpToResults,
   onBatchVerifyModels,
 }: ControlPanelProps) {
   const { t } = useTranslation(["modelList", "ui"])
@@ -176,6 +184,11 @@ export function ControlPanel({
     getFilteredResultCount,
   })
 
+  const resultCount = t(
+    expandGroups && isAllAccountsSource ? "showingGroupQuotes" : "showing",
+    { count: filteredModels.length },
+  )
+
   return (
     <Card
       className="mb-density-3 rounded-none border-x-0 border-t-0 bg-transparent shadow-none"
@@ -227,14 +240,27 @@ export function ControlPanel({
                   {t("totalModels", { count: totalModels })}
                 </span>
                 <span className="h-3 w-px bg-surface-strong dark:bg-secondary" />
-                <span className="font-medium text-theme-600 dark:text-theme-400">
-                  {t(
-                    expandGroups && isAllAccountsSource
-                      ? "showingGroupQuotes"
-                      : "showing",
-                    { count: filteredModels.length },
-                  )}
-                </span>
+                {onJumpToResults &&
+                searchTerm.trim() &&
+                filteredModels.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={onJumpToResults}
+                    aria-label={t("jumpToSearchResults")}
+                    rightIcon={
+                      <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
+                    }
+                    className="px-0 text-xs"
+                  >
+                    {resultCount}
+                  </Button>
+                ) : (
+                  <span className="font-medium text-theme-600 dark:text-theme-400">
+                    {resultCount}
+                  </span>
+                )}
               </div>
             </div>
           </section>

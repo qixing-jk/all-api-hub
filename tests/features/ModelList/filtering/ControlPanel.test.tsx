@@ -273,6 +273,17 @@ function renderControlPanel(
 }
 
 describe("ControlPanel", () => {
+  it("lets users jump from a search with matches to the results", async () => {
+    const onJumpToResults = vi.fn()
+    renderControlPanel({ searchTerm: "gpt", onJumpToResults })
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "jumpToSearchResults",
+      }),
+    )
+    expect(onJumpToResults).toHaveBeenCalledOnce()
+  })
+
   it("keeps the four options together as compact independent switches", async () => {
     const user = userEvent.setup()
     const props = renderControlPanel({

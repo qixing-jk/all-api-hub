@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -47,6 +48,18 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
   render(
     <ModelItemPricing
       model={createModel({
+        pricingPlansByGroup: {
+          standard: {
+            rates: {
+              request: { amount: 0.12, currency: "CNY", unit: "request" },
+            },
+            rules: [],
+            groupMultiplier: "included",
+            usageMode: "request",
+            source: { kind: "catalog" },
+            issues: [],
+          },
+        },
         groupDisplayNames: { standard: "Default" },
       })}
       calculatedPrice={{
@@ -67,6 +80,104 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
   expect(screen.getByText("optimalGroup:Default")).toBeVisible()
   expect(screen.queryByText("Default")).not.toBeInTheDocument()
   expect(screen.queryByText(/^CNY:/)).not.toBeInTheDocument()
+})
+
+it.each([
+  { showRealPrice: false, amount: "USD:0.015", otherCurrency: /CNY:/ },
+  { showRealPrice: true, amount: "CNY:0.12", otherCurrency: /USD:/ },
+])(
+  "shows only $amount for published per-call pricing",
+  ({ showRealPrice, amount, otherCurrency }) => {
+    const request = {
+      amount: 0.12,
+      currency: "CNY",
+      unit: "request",
+      per: 1,
+    } as const
+    render(
+      <ModelItemPricing
+        model={createModel({
+          pricingPlansByGroup: {
+            standard: {
+              rates: { request },
+              rules: [],
+              groupMultiplier: "included",
+              usageMode: "request",
+              source: { kind: "catalog" },
+              issues: [],
+            },
+          },
+          groupDisplayNames: { standard: "Default" },
+        })}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "per-call",
+          isComparisonActive: false,
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: [{ id: "base", conditions: [], rates: { request } }],
+          },
+        }}
+        exchangeRate={8}
+        showRealPrice={showRealPrice}
+        showPricing
+        isAvailableForUser
+        effectiveGroup="standard"
+        showsOptimalGroup
+        groupRatios={{}}
+      />,
+    )
+
+    expect(priceText(`${amount} / scenario.requestUnit`)).toBeVisible()
+    expect(screen.getByText("scenario.rateItems.request")).toBeVisible()
+    expect(screen.getByText("optimalGroup:Default")).toBeVisible()
+    expect(screen.queryByText(/^Default · /)).not.toBeInTheDocument()
+    expect(screen.queryByText(otherCurrency)).not.toBeInTheDocument()
+  },
+)
+
+it("identifies image and reference-image charges with the same unit", () => {
+  const image = {
+    amount: 0.0347,
+    currency: "USD",
+    unit: "image",
+    per: 1,
+  } as const
+  render(
+    <ModelItemPricing
+      model={createModel({ quota_type: 1 })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        isComparisonActive: false,
+        publishedPricing: {
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              id: "base",
+              conditions: [],
+              rates: {
+                image,
+                referenceImage: { ...image, amount: 0.01 },
+              },
+            },
+          ],
+        },
+      }}
+      exchangeRate={7}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("scenario.rateItems.image")).toBeVisible()
+  expect(screen.getByText("scenario.rateItems.referenceImage")).toBeVisible()
+  expect(
+    priceText("USD:0.0347 / scenario.compactRateUnits.image"),
+  ).toBeVisible()
+  expect(priceText("USD:0.01 / scenario.compactRateUnits.image")).toBeVisible()
 })
 
 it("renders local pricing explanations through translation keys without labeling them as upstream prose", () => {
@@ -241,7 +352,7 @@ it.each([
   { videoQuality: "720p", precision: "estimated" as const },
 ])(
   "browses all published video prices and preserves $precision evidence without comparison settings",
-  ({ videoQuality, precision }) => {
+  async ({ videoQuality, precision }) => {
     const rate = (amount: number) => ({
       amount,
       currency: "USD" as const,
@@ -300,10 +411,21 @@ it.each([
         groupRatios={{}}
       />,
     )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "scenario.viewPriceTiers" }))
     expect(screen.getByText("scenario.videoQuality: 720p")).toBeVisible()
     expect(screen.getByText("scenario.videoQuality: 1080p")).toBeVisible()
-    expect(screen.getByText(/0.157/)).toBeVisible()
-    expect(screen.getByText(/0.2350/)).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("group", { name: "scenario.videoQuality: 720p" }),
+      ).getByText(/0.157/),
+    ).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("group", { name: "scenario.videoQuality: 1080p" }),
+      ).getByText(/0.2350/),
+    ).toBeVisible()
     if (precision === "estimated") {
       expect(screen.getByText("estimatedPrice")).toBeVisible()
       expect(screen.getByText("scenario.sourceConflict")).toBeVisible()
@@ -803,7 +925,7 @@ it.each([
         groupRatios={{}}
       />,
     )
-    expect(screen.getAllByText(`${inputMultiplier} M Token/M`)[0]).toBeVisible()
+    expect(screen.getAllByText(`${inputMultiplier} M Token`)[0]).toBeVisible()
     expect(screen.getByText("output")).toBeVisible()
     expect(container.textContent).not.toMatch(/USD|CNY|[$¥￥]/)
     expect(

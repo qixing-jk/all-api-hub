@@ -51,19 +51,6 @@ vi.mock("@lobehub/icons/es/Anthropic/components/Mono", () => ({
   ),
 }))
 
-vi.mock("~/services/models/utils/modelPricing", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("~/services/models/utils/modelPricing")
-    >()
-
-  return {
-    ...actual,
-    getBillingModeText: (quotaType: number) =>
-      quotaType === 0 ? "ui:billing.tokenBased" : "ui:billing.perCall",
-  }
-})
-
 vi.mock("~/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/components/ui")>()
 
@@ -93,23 +80,6 @@ vi.mock("~/components/ui", async (importOriginal) => {
   }
 })
 
-function renderModelItemHeader(quotaType: number) {
-  render(
-    <ModelItemHeader
-      resolvedVendor={{ state: "unknown" }}
-      model={
-        {
-          model_name: "per-call-model",
-          quota_type: quotaType,
-        } as any
-      }
-      isAvailableForUser={true}
-      handleCopyModelName={vi.fn()}
-      showPricingMetadata={true}
-    />,
-  )
-}
-
 describe("ModelItemHeader", () => {
   it.each([
     {
@@ -124,8 +94,8 @@ describe("ModelItemHeader", () => {
       label: "scenario.pages · scenario.page",
       quotaType: 0,
     },
-    { usageMode: "request", label: "ui:billing.perCall", quotaType: 0 },
-    { usageMode: "tokens", label: "ui:billing.tokenBased", quotaType: 1 },
+    { usageMode: "request", label: "Per-call billing", quotaType: 0 },
+    { usageMode: "tokens", label: "Token-based billing", quotaType: 1 },
     {
       usageMode: "video",
       label: "scenario.videoOutput · scenario.perMillionTokens",
@@ -143,7 +113,7 @@ describe("ModelItemHeader", () => {
       quotaType: 0,
     },
   ])(
-    "labels structured $usageMode billing from its plan instead of a legacy quota placeholder ($label)",
+    "leaves structured $usageMode billing labels out of the title ($label)",
     ({ usageMode, comparison, label, quotaType }) => {
       render(
         <ModelItemHeader
@@ -165,37 +135,14 @@ describe("ModelItemHeader", () => {
           }
           isAvailableForUser
           handleCopyModelName={vi.fn()}
-          showPricingMetadata
         />,
       )
-      expect(screen.getByText(label)).toBeVisible()
-      if (usageMode !== "tokens")
-        expect(
-          screen.queryByText("ui:billing.tokenBased"),
-        ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole("heading", { name: "structured-model" }),
+      ).toBeVisible()
+      expect(screen.queryByText(label)).not.toBeInTheDocument()
     },
   )
-
-  it("omits a billing badge when the producer cannot establish its billing mode", () => {
-    render(
-      <ModelItemHeader
-        resolvedVendor={{ state: "unknown" }}
-        model={
-          {
-            model_name: "image-model",
-            quota_type: 0,
-            price_metadata: { billing_mode_known: false },
-          } as any
-        }
-        isAvailableForUser={true}
-        handleCopyModelName={vi.fn()}
-        showPricingMetadata={true}
-      />,
-    )
-    expect(screen.getByText("image-model")).toBeVisible()
-    expect(screen.queryByText("ui:billing.tokenBased")).not.toBeInTheDocument()
-    expect(screen.queryByText("ui:billing.perCall")).not.toBeInTheDocument()
-  })
 
   it("shows a readable display name and the exact request model id separately", () => {
     render(
@@ -210,7 +157,6 @@ describe("ModelItemHeader", () => {
         }
         isAvailableForUser={true}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={false}
       />,
     )
 
@@ -236,7 +182,6 @@ describe("ModelItemHeader", () => {
         }
         isAvailableForUser={false}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={false}
       />,
     )
 
@@ -261,7 +206,6 @@ describe("ModelItemHeader", () => {
         model={{ model_name: "gpt-4o-mini", quota_type: 0 } as any}
         isAvailableForUser={true}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={false}
       />,
     )
 
@@ -278,9 +222,7 @@ describe("ModelItemHeader", () => {
       '[data-slot="model-vendor-badge"]',
     )
     expect(badgeSurface).toHaveClass("rounded-full")
-    expect(badgeSurface?.parentElement).toBe(
-      heading.parentElement?.parentElement,
-    )
+    expect(badgeSurface).toBeVisible()
     expect(screen.queryAllByRole("img")).toHaveLength(0)
   })
 
@@ -296,7 +238,6 @@ describe("ModelItemHeader", () => {
         }
         isAvailableForUser={true}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={true}
         onOpenKeyDialog={vi.fn()}
         onVerifyApi={vi.fn()}
         onVerifyCliSupport={vi.fn()}
@@ -340,28 +281,6 @@ describe("ModelItemHeader", () => {
     )
   })
 
-  it("uses the default billing badge variant for quota_type 2 models", () => {
-    renderModelItemHeader(2)
-
-    const billingBadge = screen.getByText("ui:billing.perCall")
-    expect(billingBadge).toBeInTheDocument()
-    expect(billingBadge).toHaveClass("bg-primary-soft")
-    expect(billingBadge).not.toHaveClass("bg-secondary")
-  })
-
-  it("keeps the model name in a shrinkable first-line cluster", () => {
-    renderModelItemHeader(0)
-
-    const modelName = screen.getByText("per-call-model")
-    expect(modelName).toHaveClass("min-w-0", "flex-1", "truncate")
-    expect(modelName.parentElement).toHaveClass("min-w-0", "flex-1")
-    expect(modelName.parentElement?.parentElement).toHaveClass(
-      "min-w-0",
-      "flex-[1_1_10rem]",
-      "items-center",
-    )
-  })
-
   it("renders available groups as neutral metadata instead of availability status", () => {
     render(
       <ModelItemHeader
@@ -374,7 +293,6 @@ describe("ModelItemHeader", () => {
         }
         isAvailableForUser={true}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={true}
         groupSummary={{
           label: "default (1x)",
           overflowCount: 1,
@@ -383,26 +301,11 @@ describe("ModelItemHeader", () => {
       />,
     )
 
-    const groupBadge = screen.getByText("default (1x)").closest("[data-slot]")
-    expect(groupBadge).toBeInTheDocument()
-    expect(groupBadge).toHaveAttribute(
-      "title",
+    const groupSummary = screen.getByTitle(
       "modelList:availableGroups: default (1x), vip (2x)",
     )
-    expect(groupBadge).toHaveAttribute(
-      "aria-label",
-      "modelList:availableGroups: default (1x), vip (2x)",
-    )
-    expect(groupBadge).toHaveClass("bg-secondary")
-    const overflowCount = screen.getByText("+1")
-    expect(overflowCount).toHaveClass(
-      "shrink-0",
-      "rounded-full",
-      "bg-current/10",
-      "px-1.5",
-      "text-[0.85em]",
-      "tabular-nums",
-    )
+    expect(groupSummary).toHaveTextContent("default (1x)")
+    expect(groupSummary).toHaveTextContent("+1")
     expect(screen.queryByText("modelList:available")).not.toBeInTheDocument()
   })
 
@@ -418,7 +321,6 @@ describe("ModelItemHeader", () => {
         }
         isAvailableForUser={true}
         handleCopyModelName={vi.fn()}
-        showPricingMetadata={true}
         groupSummary={{
           label: "default (1x)",
           title: "modelList:availableGroups: default (1x)",

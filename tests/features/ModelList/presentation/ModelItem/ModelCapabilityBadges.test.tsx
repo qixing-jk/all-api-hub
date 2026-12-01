@@ -1,7 +1,11 @@
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ModelCapabilityBadges } from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
+import {
+  ModelCapabilityBadges,
+  ModelCapabilityPopover,
+} from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>()
@@ -133,5 +137,58 @@ describe("ModelCapabilityBadges", () => {
     expect(
       screen.getByText("modelCapabilityFilter.options.structuredOutput"),
     ).toBeInTheDocument()
+  })
+})
+
+describe("ModelCapabilityPopover", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("previews capabilities on hover after delay and pins on click", async () => {
+    vi.useFakeTimers()
+
+    render(
+      <ModelCapabilityPopover
+        modelMetadata={{
+          id: "openai/gpt-4o",
+          name: "GPT-4o",
+          provider_id: "openai",
+          capabilities: { reasoning: true },
+          modalities: { input: ["text", "image"], output: ["text"] },
+        }}
+      />,
+    )
+
+    const trigger = screen.getByRole("button", {
+      name: "modelCapabilityFilter.label",
+    })
+
+    expect(trigger).not.toHaveAttribute("data-base-ui-tooltip-trigger")
+    expect(trigger).not.toHaveAttribute("title")
+
+    fireEvent.pointerEnter(trigger)
+    expect(
+      screen.queryByText("modelCapabilityFilter.options.imageInput"),
+    ).not.toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(150)
+    })
+
+    expect(
+      screen.getByText("modelCapabilityFilter.options.imageInput"),
+    ).toBeVisible()
+
+    vi.useRealTimers()
+    const user = userEvent.setup()
+    await user.click(trigger)
+    expect(
+      screen.getByText("modelCapabilityFilter.options.reasoning"),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(
+      screen.queryByText("modelCapabilityFilter.options.imageInput"),
+    ).not.toBeInTheDocument()
   })
 })
