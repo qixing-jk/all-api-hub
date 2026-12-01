@@ -229,6 +229,8 @@ export default function ResultsTable({
           columnId === "accountName" &&
             "w-40 max-w-40 min-w-40 pl-4 [@container(min-width:48rem)]:w-56 [@container(min-width:48rem)]:max-w-56 [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:pl-6",
           columnId === "status" && "px-4 [@container(min-width:48rem)]:px-6",
+          columnId === "timestamp" &&
+            "hidden px-4 whitespace-nowrap [@container(min-width:48rem)]:table-cell [@container(min-width:48rem)]:px-6",
         )}
         onSort={trackColumnSort}
       />
@@ -261,7 +263,7 @@ export default function ResultsTable({
         />
       ) : (
         <div className="[container-type:inline-size]">
-          <Table className="min-w-[64rem]">
+          <Table className="w-full min-w-0 table-fixed">
             <TableHeader className="bg-surface-subtle dark:bg-card">
               <TableRow className="border-border hover:bg-transparent">
                 {sortableHeader("accountName")}
@@ -272,7 +274,7 @@ export default function ResultsTable({
                 {sortableHeader("timestamp")}
                 <TableHead
                   className={cn(
-                    "sticky right-0 h-auto w-12 min-w-12 border-l border-border bg-surface-subtle px-2 py-density-3 text-right text-xs font-medium tracking-wider text-muted-foreground uppercase dark:bg-card [@container(min-width:48rem)]:w-auto [@container(min-width:48rem)]:min-w-0 [@container(min-width:48rem)]:px-3",
+                    "sticky right-0 h-auto w-20 min-w-20 border-l border-border bg-surface-subtle px-3 py-density-3 text-right text-xs font-medium tracking-wider whitespace-nowrap text-muted-foreground uppercase dark:bg-card [@container(min-width:48rem)]:w-[18rem] [@container(min-width:48rem)]:min-w-[18rem] [@container(min-width:48rem)]:px-3",
                     Z_INDEX.tableStickyHeader,
                   )}
                 >

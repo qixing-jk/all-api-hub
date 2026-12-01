@@ -1111,6 +1111,7 @@ export const PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS = {
   AutoCheckinDisabled: "auto_checkin_disabled",
   AlreadyCheckedToday: "already_checked_today",
   NoProvider: "no_provider",
+  EndpointUnavailable: "endpoint_unavailable",
   NoSelectedMethod: "no_selected_method",
   NoAvailableMethod: "no_available_method",
   MethodUnavailable: "method_unavailable",

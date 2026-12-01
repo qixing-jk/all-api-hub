@@ -2,6 +2,7 @@
   "description": "Realiza el registro diario programado de cuentas elegibles, revisa ejecuciones completadas y reintenta tareas fallidas.",
   "execution": {
     "actions": {
+      "checkOnSite": "Check on site",
       "devModeHint": "Modo dev: los botones de acción siempre se muestran para pruebas.",
       "openExternal": "Check-in externo",
       "openFailedManual": "Abrir páginas de check-in de todas las cuentas con error",
@@ -92,7 +93,8 @@
       "openExternalCheckIn": "Abrir de forma predeterminada los check-ins externos pendientes. Ctrl/Cmd abre todos; Shift abre en una ventana nueva.",
       "openFailedManualNewWindow": "Abre la página de check-in del sitio para cada cuenta cuyo último check-in automático falló. Usa Mayús+clic para abrirlas en una ventana nueva.",
       "siteTypeCheckinUnsupported": "Solución: en 'Administración de cuentas → Editar cuenta', confirma que el tipo de sitio coincida con el sitio real. El título de la página puede ser una carcasa genérica (por ejemplo 'New API') mientras la instancia usa otro backend, así que la detección automática puede elegir el tipo equivocado. Si el tipo se detectó automáticamente, vuelve a iniciar sesión en el sitio de destino y detecta otra vez, o elige tú el tipo correcto y ejecuta de nuevo. Si el tipo es correcto y el check-in sigue fallando, probablemente el sitio aún no admita check-in automático: usa 'Abrir sitio' o 'Inicio de sesión manual'.",
-      "siteTypeMismatch": "Este sitio corresponde a {{suggestedType}}, que difiere del Tipo de sitio seleccionado {{storedType}}. Cambia el Tipo de sitio en 'Editar cuenta' a {{suggestedType}} y vuelve a ejecutar."
+      "siteTypeMismatch": "Este sitio corresponde a {{suggestedType}}, que difiere del Tipo de sitio seleccionado {{storedType}}. Cambia el Tipo de sitio en 'Editar cuenta' a {{suggestedType}} y vuelve a ejecutar.",
+      "uncertainReconciliationUnavailable": "The request was sent, confirmation is unavailable, and no retry was performed. Check the site before trying again."
     },
     "manualTitle": "Check-in por lotes",
     "pagination": {
@@ -121,7 +123,9 @@
       "status": "Estado",
       "time": "Hora"
     },
-    "title": "Check-in automático"
+    "title": "Check-in automático",
+    "uncertainUnavailable": "Request sent, but confirmation is unavailable. No retry was performed to avoid a duplicate.",
+    "uncertainUnknown": "Request sent, but the result is still uncertain. Verify the status or open the site before trying again."
   },
   "manualDescription": "Realiza manualmente el registro diario de cuentas elegibles en lote, revisa ejecuciones completadas y reintenta tareas fallidas.",
   "messages": {
@@ -237,7 +241,7 @@
     "alreadyCheckedToday": "Ya hizo check-in hoy",
     "checkinFailed": "El check-in falló y el sitio no indicó el motivo. Inténtalo de nuevo más tarde o haz el check-in manualmente.",
     "checkinSuccessful": "Check-in correcto",
-    "endpointNotSupported": "Este sitio no tiene un método de check-in que la extensión pueda usar; normalmente el \"Tipo de sitio\" de la cuenta no coincide con el sitio real.",
+    "endpointNotSupported": "Un endpoint solicitado durante el check-in no está disponible o no es compatible. Abre el sitio para revisar el inicio de sesión y el proceso de check-in; si el problema persiste, incluye un nuevo informe de ejecución.",
     "loginProviderRequired": "Inicio de sesión sin configurar. Edita la cuenta y configura el inicio de sesión.",
     "nativePageIdentityMismatch": "La página de check-in abierta para este sitio tenía la sesión de otra cuenta, no la que quieres registrar. Inicia sesión en este sitio con esa cuenta y vuelve a intentarlo: {{checkInUrl}}",
     "nativePageIdentityMissing": "La extensión abrió la página de check-in de este sitio, pero no pudo saber qué cuenta tenía la sesión. Inicia sesión en este sitio con la cuenta que quieres registrar y vuelve a intentarlo; si sigue pasando, vuelve a detectar la cuenta en \"Editar cuenta\": {{checkInUrl}}",
@@ -302,6 +306,7 @@
     "checkin_unconfirmed": "Check-in sin confirmar. Revisa el registro de hoy en el sitio.",
     "credentials_missing": "Faltan credenciales. Actualízalas o vuelve a detectar la cuenta en \"Editar cuenta\".",
     "detection_disabled": "La detección de check-in está desactivada para esta cuenta.",
+    "endpoint_unavailable": "Endpoint de la solicitud de check-in no disponible",
     "execution_context_invalid": "Esta ejecución no pudo obtener una sesión utilizable. Vuelve a iniciar el check-in.",
     "login_provider_in_use": "Ya hay otra cuenta de AgentRouter usando este método de inicio de sesión. Elige otro o ajústalo allí.",
     "login_provider_required": "Inicio de sesión sin configurar. Edita la cuenta y configura el inicio de sesión.",

@@ -1,5 +1,6 @@
 import {
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
+  CHECK_IN_SELECTION_MODES,
   CHECK_IN_SELECTION_STATUSES,
   FULL_CHECK_IN_DISCOVERY_TIMEOUT_MS,
 } from "~/constants/checkIn"
@@ -31,6 +32,12 @@ export interface CheckInDiscoveryContext {
   allowRouteDiscovery?: boolean
   /** A manual recovery confirms this method without discovering alternatives. */
   methodIds?: readonly CheckInMethodId[]
+}
+
+export interface CheckInSelectionChange {
+  previousMethodId: CheckInMethodId
+  replacementMethodIds: CheckInMethodId[]
+  automatic: boolean
 }
 
 /** Runs one read-only detection round against the configuration it was given. */
@@ -114,6 +121,7 @@ export async function discoverAccountCheckInMethods(
 
 /** Leaves a still-valid manual choice intact even when discovery finds alternatives. */
 function requiresCheckInMethodSelection(account: SiteAccount): boolean {
+  if (getCheckInSelectionChange(account)) return true
   const state = inspectAccountCheckIn({
     config: account.checkIn,
     siteType: account.site_type,
@@ -126,6 +134,53 @@ function requiresCheckInMethodSelection(account: SiteAccount): boolean {
       state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
     )
   )
+}
+
+/** Describes a stale saved choice and the probe-confirmed replacement options. */
+function getCheckInSelectionChange(
+  account: SiteAccount,
+): CheckInSelectionChange | null {
+  const state = inspectAccountCheckIn({
+    config: account.checkIn,
+    siteType: account.site_type,
+    siteUrl: account.site_url,
+  })
+  const hasStaleManualReplacement =
+    state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale &&
+    state.selectionState.mode === CHECK_IN_SELECTION_MODES.Manual &&
+    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
+    state.decision.methodId !== state.selectionState.methodId
+  if (hasStaleManualReplacement)
+    return {
+      previousMethodId: (state.selectionState.status ===
+      CHECK_IN_SELECTION_STATUSES.Stale
+        ? state.selectionState.methodId
+        : state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+          ? state.selectionState.methodId
+          : undefined) as CheckInMethodId,
+      replacementMethodIds:
+        state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
+          ? [state.decision.methodId]
+          : [],
+      automatic: false,
+    }
+
+  if (
+    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous &&
+    !(
+      !resolveCheckInSelectionPolicy(account.checkIn.selection).canReselect &&
+      state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+    )
+  ) {
+    return state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale
+      ? {
+          previousMethodId: state.selectionState.methodId as CheckInMethodId,
+          replacementMethodIds: state.decision.methodIds,
+          automatic: false,
+        }
+      : null
+  }
+  return null
 }
 
 /** Explicit user redetection bypasses scheduler cooldowns without enabling or executing check-in. */
@@ -144,34 +199,37 @@ export async function redetectSavedAccountCheckIn(
     ),
   )
   if (context.signal?.aborted) return null
-  let updated = await accountCheckInState.completeUserCheckInDiscovery(
+  const updated = await accountCheckInState.completeUserCheckInDiscovery(
     account,
     discovery.config,
   )
   if (!updated) return null
-  // An explicit redetection may replace an unusable manual choice with the sole
-  // confirmed method. The guarded mutation rejects changes made after probing.
-  const state = inspectAccountCheckIn({
-    config: updated.account.checkIn,
-    siteType: updated.account.site_type,
-    siteUrl: updated.account.site_url,
-  })
-  if (
-    updated.applied &&
-    state.selectionState.status !== CHECK_IN_SELECTION_STATUSES.Selected &&
-    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
-  ) {
-    if (context.signal?.aborted) return null
-    updated = await accountCheckInState.selectDetectedCheckInMethod(
-      updated.account,
-      state.decision.methodId,
-    )
-    if (!updated) return null
-  }
+  // Discovery only records evidence. A stale manual selection remains intact
+  // until the user chooses a verified replacement in the confirmation UI.
+  const selectionChange = updated.applied
+    ? (() => {
+        const change = getCheckInSelectionChange(updated.account)
+        if (change) return change
+        const previousMethodId = account.checkIn.selection.methodId
+        const currentMethodId = updated.account.checkIn.selection.methodId
+        return account.checkIn.selection.mode ===
+          CHECK_IN_SELECTION_MODES.Automatic &&
+          previousMethodId &&
+          currentMethodId &&
+          previousMethodId !== currentMethodId
+          ? {
+              previousMethodId: previousMethodId as CheckInMethodId,
+              replacementMethodIds: [currentMethodId as CheckInMethodId],
+              automatic: true,
+            }
+          : undefined
+      })()
+    : undefined
   return {
     ...updated,
     discovery,
     requiresSelection:
       updated.applied && requiresCheckInMethodSelection(updated.account),
+    ...(selectionChange ? { selectionChange } : {}),
   }
 }

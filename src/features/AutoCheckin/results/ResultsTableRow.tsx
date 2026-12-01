@@ -50,6 +50,7 @@ export default function ResultsTableRow({
     status: result.status,
     reasonCode: result.reasonCode,
     messageKey: result.messageKey,
+    reconciliation: result.reconciliation,
     message,
   })
 
@@ -73,6 +74,8 @@ export default function ResultsTableRow({
               suggestedType: siteTypeMismatch.suggestedSiteType,
             })
           : t("execution.hints.siteTypeCheckinUnsupported")
+      case AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.uncertainReconciliationUnavailable:
+        return t("execution.hints.uncertainReconciliationUnavailable")
     }
   }
 
@@ -88,7 +91,7 @@ export default function ResultsTableRow({
       <TableCell className="px-4 py-density-3 text-sm whitespace-nowrap [@container(min-width:48rem)]:px-6">
         <ResultStatusBadge status={result.status} />
       </TableCell>
-      <TableCell className="max-w-lg min-w-64 px-6 py-density-3 text-sm break-words text-muted-foreground">
+      <TableCell className="max-w-lg min-w-0 px-4 py-density-3 text-sm break-words text-muted-foreground [@container(min-width:48rem)]:min-w-64 [@container(min-width:48rem)]:px-6">
         <div className="space-y-density-1">
           <p>{message}</p>
           <CheckinAwards
@@ -134,12 +137,12 @@ export default function ResultsTableRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="px-6 py-density-3 text-sm whitespace-nowrap text-muted-foreground">
+      <TableCell className="hidden px-4 py-density-3 text-sm whitespace-nowrap text-muted-foreground [@container(min-width:48rem)]:table-cell [@container(min-width:48rem)]:px-6">
         <DateTime value={result.timestamp} fallback="-" />
       </TableCell>
       <TableCell
         className={cn(
-          "sticky right-0 w-12 min-w-12 border-l border-border bg-card px-2 py-density-3 text-sm text-muted-foreground group-hover:bg-surface-subtle dark:bg-background dark:group-hover:bg-card [@container(min-width:48rem)]:w-auto [@container(min-width:48rem)]:min-w-0 [@container(min-width:48rem)]:px-3",
+          "sticky right-0 w-20 min-w-20 border-l border-border bg-card px-3 py-density-3 text-sm text-muted-foreground group-hover:bg-surface-subtle dark:bg-background dark:group-hover:bg-card [@container(min-width:48rem)]:w-[18rem] [@container(min-width:48rem)]:min-w-[18rem] [@container(min-width:48rem)]:px-3",
           Z_INDEX.tableStickyCell,
         )}
       >

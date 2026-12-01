@@ -119,6 +119,99 @@ describe("anyrouterProvider", () => {
   })
 
   describe("checkIn", () => {
+    it.each([404, 405])(
+      "retains HTTP %s and the observed claim stage without retaining the error payload",
+      async (httpStatus) => {
+        const lifecycle = createAutoCheckinMutationLifecycle()
+        mockEnvelope.mockImplementationOnce(async (request) => {
+          request.observer?.onDispatch()
+          request.observer?.onResponse()
+          throw new ApiError(
+            "private payload",
+            httpStatus,
+            "/api/user/sign_in?secret=value",
+          )
+        })
+        const result = await checkInForTest(mockAccount, {
+          ...DEFAULT_PROVIDER_CONTEXT,
+          mutationLifecycle: lifecycle,
+        })
+        expect(result).toMatchObject({
+          reasonCode: "endpoint_unavailable",
+          requestFailure: { httpStatus, stage: "claim" },
+        })
+        expect(JSON.stringify(result)).not.toContain("private payload")
+        expect(JSON.stringify(result)).not.toContain("secret")
+        expect(lifecycle.dispatched).toBe(true)
+        expect(lifecycle.responseReceived).toBe(true)
+        expect(mockEnvelope).toHaveBeenCalledOnce()
+      },
+    )
+
+    it("retains the self preflight stage and does not dispatch a claim", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockImplementationOnce(
+        async (request) => {
+          request.observer?.onResponse()
+          throw new ApiError("private", 405, "/api/user/self")
+        },
+      )
+      const result = await checkInForTest({
+        ...mockAccount,
+        login: { methodId: "github", automaticRecovery: true },
+      })
+      expect(result).toMatchObject({
+        requestFailure: { httpStatus: 405, stage: "auth_preflight" },
+      })
+      expect(mockEnvelope).not.toHaveBeenCalled()
+    })
+
+    it("does not infer a request stage from an endpoint on an unobserved wrapper failure", async () => {
+      mockEnvelope.mockRejectedValueOnce(
+        new ApiError("private", 404, "/api/user/sign_in"),
+      )
+      expect(await checkInForTest(mockAccount)).toMatchObject({
+        requestFailure: { httpStatus: 404, stage: "unknown" },
+      })
+    })
+
+    it("does not attribute a recovery wrapper failure to an earlier self response", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockImplementationOnce(
+        async (request) => {
+          request.observer?.onResponse()
+          throw new ApiError("login required", 401, "/api/user/self")
+        },
+      )
+      vi.mocked(executeWithAccountCredentialRecovery).mockImplementationOnce(
+        async (request, runner) => {
+          try {
+            await runner(request)
+          } catch {
+            throw new ApiError("recovery failed", 404, "/api/user/self")
+          }
+          throw new Error("Expected preflight rejection")
+        },
+      )
+      const result = await checkInForTest({
+        ...mockAccount,
+        login: { methodId: "github", automaticRecovery: true },
+      })
+      expect(result).toMatchObject({
+        requestFailure: { httpStatus: 404, stage: "unknown" },
+      })
+      expect(mockEnvelope).not.toHaveBeenCalled()
+    })
+
+    it.each([400, 401, 403, 429, 500, undefined])(
+      "does not add endpoint diagnostics for status %s",
+      async (httpStatus) => {
+        mockEnvelope.mockRejectedValueOnce(
+          new ApiError("404 is only body text", httpStatus),
+        )
+        expect(await checkInForTest(mockAccount)).not.toHaveProperty(
+          "requestFailure",
+        )
+      },
+    )
     it("never recovers or replays a rejected POST with the real recovery wrapper", async () => {
       vi.mocked(executeWithAccountCredentialRecovery).mockImplementationOnce(
         actualCredentialRecovery.executeWithAccountCredentialRecovery,
@@ -461,7 +554,8 @@ describe("anyrouterProvider", () => {
       expect(result).toEqual({
         status: "failed",
         messageKey: "autoCheckin:providerFallback.endpointNotSupported",
-        reasonCode: "no_provider",
+        reasonCode: "endpoint_unavailable",
+        requestFailure: { httpStatus: 404, stage: "unknown" },
       })
     })
 

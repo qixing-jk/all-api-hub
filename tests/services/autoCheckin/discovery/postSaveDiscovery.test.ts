@@ -262,13 +262,13 @@ describe("post-save check-in discovery", () => {
     expect(storageSet).not.toHaveBeenCalled()
   })
 
-  it("adopts a sole matched replacement when the prior manual method is unsupported", async () => {
+  it("keeps a stale manual method until the user accepts its sole replacement", async () => {
     const account = createAccount()
     account.checkIn.selection = { mode: "manual", methodId: GENIUS }
     saveAccount(account)
     const result = await redetectSavedAccountCheckIn(account.id, context)
-    expect(result?.account.checkIn.selection.methodId).toBe(PRO)
-    expect(result?.requiresSelection).toBe(false)
+    expect(result?.account.checkIn.selection.methodId).toBe(GENIUS)
+    expect(result?.requiresSelection).toBe(true)
   })
 
   it("explicit redetection probes even after a completed discovery and keeps intent off", async () => {

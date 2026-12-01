@@ -2,6 +2,7 @@
   "description": "対象アカウントのチェックインを定期実行し、実行済みの記録の確認や失敗したタスクの再試行を行います。",
   "execution": {
     "actions": {
+      "checkOnSite": "Check on site",
       "devModeHint": "開発モード: テスト用にアクションボタンを常に表示します。",
       "openExternal": "外部チェックイン",
       "openFailedManual": "失敗した全アカウントのチェックインページを開く",
@@ -88,7 +89,8 @@
       "openExternalCheckIn": "既定では未完了の外部チェックインだけを開きます。Ctrl/Cmd で全件、Shift で新しいウィンドウに開きます。",
       "openFailedManualNewWindow": "直近の自動チェックインに失敗した全アカウントについて、各サイトのチェックインページを開きます。Shift キーを押しながらクリックすると、新しいウィンドウで開きます。",
       "siteTypeCheckinUnsupported": "対処方法: まず「アカウント管理 → アカウント編集」でサイト種別が実際のサイトと一致しているか確認してください。ページのタイトルは共通の外枠（たとえば New API）のままで、実際のバックエンドが別物ということがあるため、自動判定が誤った種別を選ぶ場合があります。自動判定の結果であれば、対象サイトに再ログインして再度判定するか、正しい種別を選んでからもう一度実行してください。種別が正しいのに失敗が続く場合、そのサイトはまだ自動チェックイン未対応の可能性があるため、「サイトを開く」または「手動チェックイン」を利用してください。",
-      "siteTypeMismatch": "このサイトは {{suggestedType}} に該当しますが、選択中の「サイト種別」{{storedType}} と一致しません。「アカウント編集」でサイト種別を {{suggestedType}} に変更してから再実行してください。"
+      "siteTypeMismatch": "このサイトは {{suggestedType}} に該当しますが、選択中の「サイト種別」{{storedType}} と一致しません。「アカウント編集」でサイト種別を {{suggestedType}} に変更してから再実行してください。",
+      "uncertainReconciliationUnavailable": "The request was sent, confirmation is unavailable, and no retry was performed. Check the site before trying again."
     },
     "manualTitle": "一括チェックイン",
     "pagination": {
@@ -117,7 +119,9 @@
       "status": "状態",
       "time": "時刻"
     },
-    "title": "自動チェックイン"
+    "title": "自動チェックイン",
+    "uncertainUnavailable": "Request sent, but confirmation is unavailable. No retry was performed to avoid a duplicate.",
+    "uncertainUnknown": "Request sent, but the result is still uncertain. Verify the status or open the site before trying again."
   },
   "manualDescription": "対象アカウントのチェックインを手動で一括実行し、実行済みの記録の確認や失敗したタスクの再試行を行います。",
   "messages": {
@@ -229,7 +233,7 @@
     "alreadyCheckedToday": "本日はすでにチェックイン済みです",
     "checkinFailed": "チェックインに失敗しました。サイトから理由は返っていません。しばらくして再試行するか、手動でチェックインしてください。",
     "checkinSuccessful": "チェックインに成功しました",
-    "endpointNotSupported": "このサイトには拡張機能が使えるチェックイン方法がありません。多くの場合、アカウントの「サイト種別」が実際のサイトと一致していません。",
+    "endpointNotSupported": "チェックイン中に要求したエンドポイントが利用できないか、対応していません。サイトを開いてログインとチェックインの手順を確認し、問題が続く場合は新しい実行レポートを提供してください。",
     "loginProviderRequired": "アカウントログインが未設定です。アカウントを編集してログインを設定してください。",
     "nativePageIdentityMismatch": "このサイトのチェックインページを開いたところ、ログインしていたのは別のアカウントで、チェックインしたいアカウントではありませんでした。このアカウントでサイトにログインしてから再試行してください: {{checkInUrl}}",
     "nativePageIdentityMissing": "このサイトのチェックインページを開きましたが、ログインしているアカウントを確認できませんでした。チェックインしたいアカウントでこのサイトにログインしてから再試行してください。繰り返す場合は「アカウントを編集」で再検出してください: {{checkInUrl}}",
@@ -294,6 +298,7 @@
     "checkin_unconfirmed": "チェックイン結果は未確認です。サイトで確認してください。",
     "credentials_missing": "ログイン情報が不足しています。「アカウントを編集」で更新または再検出してください。",
     "detection_disabled": "このアカウントのチェックイン検出はオフです。",
+    "endpoint_unavailable": "チェックイン要求のエンドポイントが利用できません",
     "execution_context_invalid": "使用できるログインセッションを取得できませんでした。チェックインをやり直してください。",
     "login_provider_in_use": "このログイン方法は別の AgentRouter アカウントが使用中です。変更してください。",
     "login_provider_required": "アカウントログインが未設定です。アカウントを編集してログインを設定してください。",

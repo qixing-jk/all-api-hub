@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   CalendarDays,
   MessageSquarePlus,
   RotateCcw,
@@ -219,8 +220,31 @@ export function AccountCheckInSection({
   const selectedRequiresManualVerification =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.requiresManualVerification === true
-  const redetectionFeedbackPresentation =
-    getCheckInRedetectionFeedbackPresentation(t, checkInRedetectionFeedback)
+  const selectionMigration =
+    checkInRedetectionFeedback?.kind === "completed"
+      ? checkInRedetectionFeedback.selectionMigration
+      : undefined
+  const switchedMigrationMethodId =
+    checkIn.selection.mode === CHECK_IN_SELECTION_MODES.Manual
+      ? selectionMigration?.replacementMethodIds.find(
+          (methodId) => methodId === checkIn.selection.methodId,
+        )
+      : undefined
+  const redetectionFeedbackPresentation = selectionMigration
+    ? null
+    : getCheckInRedetectionFeedbackPresentation(t, checkInRedetectionFeedback)
+  const switchToDetectedMethod = (
+    methodId: (typeof candidateMethodIds)[number],
+  ) =>
+    onCheckInSelectionChange(
+      setCheckInSelection({
+        config: checkIn,
+        siteType,
+        siteUrl,
+        mode: CHECK_IN_SELECTION_MODES.Manual,
+        methodId,
+      }),
+    )
   const setAutomaticSelection = () => {
     onCheckInSelectionChange(
       setCheckInSelection({
@@ -446,6 +470,65 @@ export function AccountCheckInSection({
             checkInRedetectionFeedback?.kind === "failed"
               ? "assertive"
               : "polite"
+          }
+        />
+      )}
+
+      {selectionMigration && (
+        <Notice
+          tone={switchedMigrationMethodId ? "success" : "warning"}
+          size="sm"
+          actionsLayout={NOTICE_ACTION_LAYOUTS.Inline}
+          title={
+            switchedMigrationMethodId
+              ? t("accountDialog:messages.checkInRedetectSwitched", {
+                  method: getCheckInMethodPresentation(
+                    t,
+                    switchedMigrationMethodId,
+                  ).label,
+                })
+              : t(
+                  selectionMigration.automatic
+                    ? "accountDialog:messages.checkInRedetectAutomaticMigration"
+                    : "accountDialog:messages.checkInRedetectManualReplacement",
+                  {
+                    previous: getCheckInMethodPresentation(
+                      t,
+                      selectionMigration.previousMethodId,
+                    ).label,
+                    replacement: selectionMigration.replacementMethodIds
+                      .map(
+                        (methodId) =>
+                          getCheckInMethodPresentation(t, methodId).label,
+                      )
+                      .join(", "),
+                  },
+                )
+          }
+          description={t("accountDialog:messages.checkInRedetectSaveRequired")}
+          actions={
+            selectionMigration.automatic ||
+            switchedMigrationMethodId ? undefined : (
+              <div className="flex flex-wrap gap-2">
+                {selectionMigration.replacementMethodIds.map((methodId) => {
+                  const method = getCheckInMethodPresentation(t, methodId)
+                  return (
+                    <Button
+                      key={methodId}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => switchToDetectedMethod(methodId)}
+                      leftIcon={<ArrowLeftRight className="size-4" />}
+                    >
+                      {t("accountDialog:messages.checkInRedetectSwitch", {
+                        method: method.label,
+                      })}
+                    </Button>
+                  )
+                })}
+              </div>
+            )
           }
         />
       )}

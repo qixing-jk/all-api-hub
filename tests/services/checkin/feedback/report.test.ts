@@ -154,6 +154,82 @@ describe("check-in feedback report", () => {
     expect(report).not.toContain("commandStartedAt:")
   })
 
+  it.each([404, 405] as const)(
+    "includes only safe endpoint facts for HTTP %s in provided and saved results",
+    (httpStatus) => {
+      for (const executionSource of [
+        FEEDBACK_EXECUTION_SOURCES.ProvidedResult,
+        FEEDBACK_EXECUTION_SOURCES.SavedHistory,
+      ]) {
+        const execution = {
+          status: "failed" as const,
+          reasonCode: "endpoint_unavailable" as const,
+          requestFailure: {
+            httpStatus,
+            stage: "auth_preflight" as const,
+            url: "https://secret.invalid/private",
+            headers: { Authorization: "secret" },
+            body: "private payload",
+          },
+        }
+        const report = buildCheckInFeedbackDetails(
+          {
+            siteType: SITE_TYPES.ANYROUTER,
+            baseUrl: "https://example.com",
+            checkIn,
+            executionSource,
+            execution,
+          },
+          { version: "1", platform: "chromium" },
+        )
+        expect(report).toContain(`executionHttpStatus: ${httpStatus}`)
+        expect(report).toContain("executionRequestStage: auth_preflight")
+        expect(report).toContain(`executionSource: ${executionSource}`)
+        expect(report).not.toMatch(/secret|private|Authorization/)
+      }
+    },
+  )
+
+  it("preserves legacy reports without deriving missing request facts from copy", () => {
+    const report = buildCheckInFeedbackDetails(
+      {
+        siteType: SITE_TYPES.ANYROUTER,
+        baseUrl: "https://example.com",
+        checkIn,
+        execution: {
+          status: "failed",
+          reasonCode: "no_provider",
+          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+        },
+      },
+      { version: "1", platform: "chromium" },
+    )
+    expect(report).not.toContain("executionHttpStatus:")
+    expect(report).not.toContain("executionRequestStage:")
+  })
+
+  it("rejects invalid persisted status and arbitrary stage text", () => {
+    const report = buildCheckInFeedbackDetails(
+      {
+        siteType: SITE_TYPES.ANYROUTER,
+        baseUrl: "https://example.com",
+        checkIn,
+        execution: {
+          status: "failed",
+          reasonCode: "endpoint_unavailable",
+          requestFailure: {
+            httpStatus: "404 secret",
+            stage: "https://secret.invalid/path",
+          } as never,
+        },
+      },
+      { version: "1", platform: "chromium" },
+    )
+    expect(report).toContain("executionHttpStatus: unknown")
+    expect(report).toContain("executionRequestStage: unknown")
+    expect(report).not.toContain("secret")
+  })
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.UNKNOWN])(
     "groups diagnosis before execution, refresh and environment for %s",
     (siteType) => {

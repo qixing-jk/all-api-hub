@@ -2,6 +2,7 @@
   "description": "按计划为符合条件的账号签到，查看已执行记录并重试失败任务。",
   "execution": {
     "actions": {
+      "checkOnSite": "前往站点核对",
       "devModeHint": "开发模式：为便于测试，操作按钮将始终显示。",
       "openExternal": "外部签到",
       "openFailedManual": "打开全部失败账号的签到页",
@@ -88,7 +89,8 @@
       "openExternalCheckIn": "默认仅打开今日未打开过的外部签到；Ctrl/Cmd 打开全部；Shift 在新窗口打开。",
       "openFailedManualNewWindow": "打开最近一次自动签到失败的全部账号对应的站点签到页。按住 Shift 点击可在新窗口中打开。",
       "siteTypeCheckinUnsupported": "解决方案：先在「账号管理 → 编辑账号」中确认「站点类型」与实际站点一致。站点页面的标题可能只是通用的外壳（例如都写着 New API），而站点自身声明的名称和协议并不相同，因此自动识别有可能选错类型。若此前是自动识别的结果，可在目标站点重新登录后重新识别，或直接选正确类型，再运行一次。若确认站点类型无误但仍失败，说明该站点当前可能未适配自动签到，请改用“打开网站”或“手动签到”处理。",
-      "siteTypeMismatch": "该站点本身对应「{{suggestedType}}」，而账号当前是「{{storedType}}」。请在「编辑账号」把站点类型改为「{{suggestedType}}」后重试。"
+      "siteTypeMismatch": "该站点本身对应「{{suggestedType}}」，而账号当前是「{{storedType}}」。请在「编辑账号」把站点类型改为「{{suggestedType}}」后重试。",
+      "uncertainReconciliationUnavailable": "请求已发出，但确认不可用，未再次重试。请先到站点核对。"
     },
     "manualTitle": "批量签到",
     "pagination": {
@@ -117,7 +119,9 @@
       "status": "状态",
       "time": "时间"
     },
-    "title": "自动签到"
+    "title": "自动签到",
+    "uncertainUnavailable": "签到请求已发出，但无法确认结果。为避免重复签到，没有再次提交。",
+    "uncertainUnknown": "签到请求已发出，但结果仍无法确认。请验证状态或打开站点核对后再决定是否操作。"
   },
   "manualDescription": "手动为符合条件的账号批量签到，查看已执行记录并重试失败任务。",
   "messages": {
@@ -229,7 +233,7 @@
     "alreadyCheckedToday": "今日已签到",
     "checkinFailed": "签到失败，站点没有返回具体原因。可稍后重试，或手动签到。",
     "checkinSuccessful": "签到成功",
-    "endpointNotSupported": "该站点没有扩展可用的签到方式，通常是账号的「站点类型」与实际站点不符。",
+    "endpointNotSupported": "签到过程中请求的接口不可用或不受支持。请打开网站确认登录和签到流程；如仍失败，请提供新的执行反馈。",
     "loginProviderRequired": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",
     "nativePageIdentityMismatch": "扩展打开该站点的签到页面时，页面上登录的是另一个账号，不是你要签到的这个账号。请先用这个账号登录该站点，再重试：{{checkInUrl}}",
     "nativePageIdentityMissing": "扩展打开该站点的签到页面后，没能确认页面上登录的是哪个账号。请先用这个账号登录该站点再重试；如果反复出现，请在「编辑账号」中重新识别该账号：{{checkInUrl}}",
@@ -294,6 +298,7 @@
     "checkin_unconfirmed": "签到结果尚未确认，请先到站点核对。",
     "credentials_missing": "登录凭据缺失，请在「编辑账号」中更新或重新识别。",
     "detection_disabled": "该账号的签到检测已关闭。",
+    "endpoint_unavailable": "签到请求接口不可用",
     "execution_context_invalid": "这次没能取得可用的登录会话，请重新发起签到。",
     "login_provider_in_use": "该登录方式已被另一个 AgentRouter 账号占用，请改选或调整。",
     "login_provider_required": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",

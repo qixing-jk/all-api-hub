@@ -213,7 +213,7 @@ describe("auto-checkin provider error normalization", () => {
       }),
     ).toMatchObject({
       status: "failed",
-      reasonCode: "no_provider",
+      reasonCode: "endpoint_unavailable",
       messageKey: "autoCheckin:providerFallback.endpointNotSupported",
     })
 
@@ -361,7 +361,7 @@ describe("auto-checkin provider error normalization", () => {
       }),
     ).toMatchObject({
       status: "failed",
-      reasonCode: "no_provider",
+      reasonCode: "endpoint_unavailable",
     })
   })
 

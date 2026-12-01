@@ -350,6 +350,44 @@ describe("voApiV2Provider", () => {
     expect(reads).toBe(2)
   })
 
+  it.each([404, 405])(
+    "treats a post-submit stats %s as unavailable confirmation rather than a claim failure",
+    async (statusCode) => {
+      server.use(
+        http.post("https://example.invalid/api/check_in", () =>
+          HttpResponse.json({
+            code: 0,
+            data: { amount: "0.1", bonusAmount: "0" },
+          }),
+        ),
+        http.get("https://example.invalid/api/check_in/stats", () =>
+          HttpResponse.json({ error: "unavailable" }, { status: statusCode }),
+        ),
+      )
+
+      const mutationLifecycle = createAutoCheckinMutationLifecycle()
+      const outcome = await checkInForTest(account, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        mutationLifecycle,
+      })
+
+      expect(outcome).toMatchObject({
+        status: "uncertain",
+        reasonCode: "checkin_unconfirmed",
+        reconciliation: "unavailable",
+        requestFailure: { httpStatus: statusCode, stage: "readback" },
+        confirmation: { kind: "unavailable" },
+      })
+      expect(
+        canAutomaticallyRetryCheckinResult(
+          outcome,
+          AUTO_CHECKIN_METHOD_IDS.VoApiV2DailyCheckIn,
+        ),
+      ).toBe(false)
+      expect(mockSubmitVoApiV2CheckIn).toHaveBeenCalledOnce()
+    },
+  )
+
   beforeEach(() => {
     vi.clearAllMocks()
     mockResyncVoApiV2AuthToken.mockResolvedValue(null)

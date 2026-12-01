@@ -53,6 +53,8 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ALREADY_CHECKED_TODAY: "already_checked_today",
   STATUS_UNAVAILABLE: "status_unavailable",
   NO_PROVIDER: "no_provider",
+  /** An execution request failed at its route; this does not disprove the provider match. */
+  ENDPOINT_UNAVAILABLE: "endpoint_unavailable",
   NO_SELECTED_METHOD: "no_selected_method",
   NO_AVAILABLE_METHOD: "no_available_method",
   METHOD_UNAVAILABLE: "method_unavailable",
@@ -98,7 +100,6 @@ export const AUTO_CHECKIN_SKIP_REASONS = Object.values(
 const SITE_TYPE_RELATED_SKIP_REASONS: readonly AutoCheckinSkipReason[] = [
   AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER,
   AUTO_CHECKIN_SKIP_REASON.NO_SELECTED_METHOD,
-  AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
   AUTO_CHECKIN_SKIP_REASON.METHOD_NOT_MATCHED,
   AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED,
   AUTO_CHECKIN_SKIP_REASON.METHOD_UNAVAILABLE,
@@ -159,6 +160,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
   [AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR]:
     "autoCheckin:skipReasons.network_error",
   [AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER]: "autoCheckin:skipReasons.no_provider",
+  [AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE]:
+    "autoCheckin:skipReasons.endpoint_unavailable",
   [AUTO_CHECKIN_SKIP_REASON.NO_SELECTED_METHOD]:
     "autoCheckin:skipReasons.no_selected_method",
   [AUTO_CHECKIN_SKIP_REASON.NO_AVAILABLE_METHOD]:
@@ -197,6 +200,13 @@ export function translateAutoCheckinSkipReason(
   return t(getAutoCheckinSkipReasonTranslationKey(reason))
 }
 
+/** Safe endpoint-failure evidence; never includes request or response payloads. */
+export interface CheckinRequestFailure {
+  httpStatus: 404 | 405
+  /** The request phase that produced the response. */
+  stage: "auth_preflight" | "claim" | "readback" | "unknown"
+}
+
 interface CheckinAccountResultBase {
   accountId: string
   accountName: string
@@ -209,6 +219,8 @@ interface CheckinAccountResultBase {
   messageKey?: string
   messageParams?: Record<string, any>
   rawMessage?: string
+  /** Optional additive evidence; legacy rows have no request facts. */
+  requestFailure?: CheckinRequestFailure
   reasonCode?: AutoCheckinSkipReason
   retryable?: boolean
   reconciliation?: CheckinReconciliationOutcome

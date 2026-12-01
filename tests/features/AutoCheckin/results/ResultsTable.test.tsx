@@ -1152,7 +1152,7 @@ describe("AutoCheckin ResultsTable", () => {
       await screen.findByText("autoCheckin:execution.status.uncertain"),
     ).toBeVisible()
     expect(
-      screen.getByText("autoCheckin:skipReasons.status_unavailable"),
+      screen.getByText("autoCheckin:execution.uncertainUnknown"),
     ).toBeVisible()
   })
 
@@ -1193,6 +1193,39 @@ describe("AutoCheckin ResultsTable", () => {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
     ).toBeVisible()
+  })
+
+  it("keeps one site action in More when a direct endpoint recovery action is shown", async () => {
+    const user = userEvent.setup()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "endpoint-account",
+            accountName: "Endpoint Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            retryable: false,
+            timestamp: 1,
+          },
+        ]}
+        onOpenAccountSite={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      screen.getAllByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openSite",
+      }),
+    ).toHaveLength(1)
   })
 
   it.each([
@@ -1275,16 +1308,48 @@ describe("AutoCheckin ResultsTable", () => {
       await screen.findByRole("button", { name: "common:actions.more" }),
     )
     expect(
-      screen.getByRole("menuitem", {
+      screen.queryByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
-    ).toBeVisible()
+    ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("menuitem", {
         name: "autoCheckin:execution.actions.verifyStatus",
       }),
     )
     expect(onVerifyAccountStatus).toHaveBeenCalledWith("uncertain-account")
+  })
+
+  it("does not offer read-only redetection for compatibility-only methods", async () => {
+    const user = userEvent.setup()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "anyrouter-account",
+            accountName: "AnyRouter Account",
+            methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            timestamp: 1,
+          },
+        ]}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      await screen.findByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      screen.queryByRole("menuitem", {
+        name: "accountDialog:form.checkIn.method.redetect",
+      }),
+    ).not.toBeInTheDocument()
   })
 
   it("exposes verification in the row menu and shows its pending state", async () => {

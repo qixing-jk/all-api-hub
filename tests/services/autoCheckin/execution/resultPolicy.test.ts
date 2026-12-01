@@ -134,6 +134,8 @@ describe("canAutomaticallyRetryCheckinResult", () => {
     AUTO_CHECKIN_SKIP_REASON.EXECUTION_CONTEXT_INVALID,
     AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING,
     AUTO_CHECKIN_SKIP_REASON.ACCOUNT_STATE_WRITE_FAILED,
+    AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+    AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER,
   ])("refuses to retry %s", (reasonCode) => {
     expect(
       canAutomaticallyRetryCheckinResult({

@@ -116,7 +116,10 @@ const runCheckIn = async (
       account,
       resolveProviderErrorResult({
         error,
-        mutationDispatched: mutationLifecycle?.dispatched,
+        // Reaching this readback means the submit request returned. The
+        // lifecycle is optional for direct provider callers and older tests.
+        mutationDispatched: mutationLifecycle?.dispatched ?? true,
+        failureStage: "readback",
       }),
       { kind: CHECK_IN_CONFIRMATION_KINDS.Unavailable },
     )

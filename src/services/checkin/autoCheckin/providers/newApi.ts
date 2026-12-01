@@ -17,6 +17,8 @@ import {
   ApiError,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
+import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
+import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { completeSessionCheckIn } from "~/services/checkin/autoCheckin/confirmation"
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import {
@@ -204,7 +206,7 @@ function resolveDirectFailureReason(params: {
   error?: unknown
 }): AutoCheckinSkipReason {
   if (isEndpointUnsupportedFailure(params)) {
-    return AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
+    return AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE
   }
   if (isPermissionFailureMessage(params.message)) {
     return AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED
@@ -574,6 +576,32 @@ export const newApiProvider: AutoCheckinProvider = {
   detect: (context) =>
     detectWithStatusReadback(context, getStatus, classifyStatusError),
   getStatus,
+  forExecution(context) {
+    const readStatus: typeof getStatus = (input) =>
+      (newApiProvider.getStatus ?? getStatus)({
+        ...input,
+        request: input.request
+          ? bindApiTransportRequest(
+              {
+                ...input.request,
+                tempWindowRequestSource: context.tempWindowRequestSource,
+                protectionBypassExecution: context.protectionBypassExecution,
+              },
+              API_DIRECT_REQUEST_REASONS.CallerManaged,
+            )
+          : input.account &&
+            createCheckInRequest(
+              input.account,
+              context.tempWindowRequestSource,
+              context.protectionBypassExecution,
+            ),
+      })
+    return {
+      getStatus: readStatus,
+      getAuthenticatedStatus: readStatus,
+      checkIn: newApiProvider.checkIn,
+    }
+  },
   async checkIn(account, context) {
     const siteAccount = account as SiteAccount
     const outcome = await checkinNewApi(siteAccount, context)

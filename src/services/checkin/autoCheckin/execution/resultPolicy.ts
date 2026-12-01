@@ -9,6 +9,7 @@ import {
 import {
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
+  type CheckinRequestFailure,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
 
@@ -31,6 +32,7 @@ export function canAutomaticallyRetryCheckinResult(
   result: {
     status: CheckinResultStatus
     reasonCode?: string
+    requestFailure?: CheckinRequestFailure
     /** Ignored on purpose: a provider's conservative opinion is not a veto. */
     retryable?: boolean
   },
@@ -39,6 +41,13 @@ export function canAutomaticallyRetryCheckinResult(
   if (
     result.status !== CHECKIN_RESULT_STATUS.FAILED &&
     result.status !== CHECKIN_RESULT_STATUS.UNCERTAIN
+  ) {
+    return false
+  }
+  if (
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    "requestFailure" in result &&
+    result.requestFailure?.stage === "readback"
   ) {
     return false
   }

@@ -63,7 +63,7 @@ describe("recordSiteTypeObservationForResult", () => {
   it("records the type the site resolves to for a failure the stored type explains", async () => {
     const checkMismatch = vi.fn().mockResolvedValue(MISMATCH_CHECK)
     const result = buildSkippedResult(
-      AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+      AUTO_CHECKIN_SKIP_REASON.METHOD_UNAVAILABLE,
     )
 
     await recordSiteTypeObservationForResult(ACCOUNT, result, { checkMismatch })
@@ -84,7 +84,7 @@ describe("recordSiteTypeObservationForResult", () => {
 
     await recordSiteTypeObservationForResult(
       ACCOUNT,
-      buildSkippedResult(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE),
+      buildSkippedResult(AUTO_CHECKIN_SKIP_REASON.METHOD_UNAVAILABLE),
       { checkMismatch, protectionBypassExecution: RUN_BYPASS },
     )
 

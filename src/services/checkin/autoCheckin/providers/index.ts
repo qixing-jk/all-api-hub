@@ -30,6 +30,7 @@ import { pmplanProvider } from "./pmplan"
 import {
   AUTO_CHECKIN_METHOD_DEFINITIONS,
   createAutoCheckinMethodRegistry,
+  isCheckInMethodId,
 } from "./registry"
 import { relayForProvider } from "./relayfor"
 import { routerParkProvider } from "./routerpark"
@@ -100,3 +101,15 @@ export const autoCheckinMethodRegistry = createAutoCheckinMethodRegistry(
     compatibilityRegistration: definition.newAccountCompatibility,
   })),
 )
+
+/** Returns whether a method exposes a provider-owned read-only detection probe. */
+export function supportsCheckInReadOnlyDetection(
+  methodId: string | undefined,
+): boolean {
+  const registration = isCheckInMethodId(methodId)
+    ? autoCheckinMethodRegistry.resolveById(methodId)
+    : null
+  return Boolean(
+    registration?.provider.detect || registration?.provider.getStatus,
+  )
+}

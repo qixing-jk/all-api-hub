@@ -1,8 +1,10 @@
 import {
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_DISCOVERY_METADATA_MAX_HOSTS,
+  CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
@@ -20,6 +22,7 @@ import type {
   AutoCheckinProviderReadContext,
 } from "~/services/checkin/autoCheckin/providers/contracts"
 import { readProviderDetectResult } from "~/services/checkin/autoCheckin/providers/detection"
+import { isCheckInMethodId } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   AutoCheckinMethodRegistration,
   AutoCheckinMethodRegistry,
@@ -348,14 +351,42 @@ export async function discoverCheckInMethods(
   }
 
   const candidateMethodIds = registrations.map(({ id }) => id)
-  const mergeResults = () =>
-    mergeCheckInDiscoveryResults({
+  const previousSelection = input.config.selection
+  const mergeResults = () => {
+    const merged = mergeCheckInDiscoveryResults({
       config: input.config,
       candidateMethodIds,
       detections,
       statuses,
       completedAt: observedAt,
     })
+    const priorMethod = previousSelection.methodId
+    if (
+      previousSelection.mode !== CHECK_IN_SELECTION_MODES.Automatic ||
+      !priorMethod ||
+      !isCheckInMethodId(priorMethod) ||
+      candidateMethodIds.includes(priorMethod) ||
+      merged.selection.methodId === priorMethod
+    )
+      return merged
+
+    const methodId = isCheckInMethodId(merged.selection.methodId)
+      ? merged.selection.methodId
+      : undefined
+    const status = methodId
+      ? (statuses[methodId] ?? merged.methodKnowledge.methods[methodId]?.status)
+      : undefined
+    const confirmedReplacement =
+      methodId !== undefined &&
+      detections[methodId]?.outcome ===
+        CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
+      status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+      status.availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
+      status.today !== undefined
+    return confirmedReplacement
+      ? merged
+      : { ...merged, selection: previousSelection }
+  }
   let config = mergeResults()
   let decision: CheckInDiscoveryDecision = inspectCheckInMethods({
     config,

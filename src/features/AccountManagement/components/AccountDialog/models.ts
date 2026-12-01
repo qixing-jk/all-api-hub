@@ -19,6 +19,7 @@ import {
 } from "~/types"
 import type {
   CheckInDiscoveryDecision,
+  CheckInMethodId,
   CheckInMethodUnknownReason,
 } from "~/types/checkIn"
 
@@ -125,6 +126,11 @@ export type AccountCheckInRedetectionFeedback =
       selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]
+      selectionMigration?: {
+        previousMethodId: CheckInMethodId
+        replacementMethodIds: CheckInMethodId[]
+        automatic: boolean
+      }
       /** Present when the site itself resolves to a type other than the stored one. */
       siteTypeSuggestion?: SiteTypeMismatch
     }

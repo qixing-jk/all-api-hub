@@ -781,6 +781,50 @@ describe("newApiProvider", () => {
     },
   )
 
+  it("uses the check-in command to read status before sending the claim", async () => {
+    vi.mocked(newApiFamilyRequests.data).mockImplementation(async (request) => {
+      if (
+        request.protectionBypassExecution !==
+        DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution
+      ) {
+        throw new ApiError(
+          "Expected JSON",
+          200,
+          undefined,
+          API_ERROR_CODES.CONTENT_TYPE_MISMATCH,
+        )
+      }
+      return { enabled: true, stats: { checked_in_today: false } }
+    })
+    vi.mocked(newApiFamilyRequests.envelope).mockResolvedValue({
+      success: true,
+      message: "",
+      data: { checkin_date: formatLocalDayKey(), quota_awarded: 500 },
+    })
+
+    const outcome = await executeSelectedCheckIn({
+      account: {
+        ...tokenAssistedAccount,
+        checkIn: createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.NEW_API,
+          supported: true,
+          automaticExecutionEnabled: true,
+          customCheckIn: {
+            turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+          },
+        }),
+      },
+      globalAutomaticExecutionEnabled: true,
+      context: DEFAULT_PROVIDER_CONTEXT,
+    })
+
+    expect(outcome).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+    expect(newApiFamilyRequests.envelope).toHaveBeenCalledOnce()
+  })
+
   it("attributes a delayed successful record to its confirmed date", async () => {
     const startedAt = new Date(2026, 0, 31, 23, 59, 59).getTime()
     vi.useFakeTimers()
@@ -2691,7 +2735,7 @@ describe("newApiProvider", () => {
     )
 
     it.each([
-      ["check-in endpoint unsupported", "no_provider"],
+      ["check-in endpoint unsupported", "endpoint_unavailable"],
       ["unauthorized check-in request", "authentication_required"],
       ["authentication required for check-in", "authentication_required"],
       ["authenticate before check-in", "authentication_required"],
@@ -2734,7 +2778,7 @@ describe("newApiProvider", () => {
 
       expect(result).toEqual({
         status: "failed",
-        reasonCode: "no_provider",
+        reasonCode: "endpoint_unavailable",
         messageKey: "autoCheckin:providerFallback.endpointNotSupported",
       })
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
@@ -4217,7 +4261,7 @@ describe("newApiProvider", () => {
       expect(result).toEqual({
         status: "failed",
         messageKey: "autoCheckin:providerFallback.endpointNotSupported",
-        reasonCode: "no_provider",
+        reasonCode: "endpoint_unavailable",
       })
     })
 
