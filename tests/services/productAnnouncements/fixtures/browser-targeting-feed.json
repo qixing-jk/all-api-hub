@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "defaultLocale": "en",
+  "announcements": [
+    {
+      "id": "general",
+      "revision": 1,
+      "severity": "info",
+      "affectedVersions": "*",
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2099-01-01T00:00:00.000Z",
+      "content": {
+        "en": { "title": "Cross-site sign-in", "message": "General notice." }
+      }
+    }
+  ],
+  "targetedAnnouncements": [
+    {
+      "id": "firefox-only",
+      "revision": 1,
+      "severity": "warning",
+      "affectedVersions": ">=4.13.0 <4.14.0",
+      "browsers": ["firefox"],
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2099-01-01T00:00:00.000Z",
+      "content": {
+        "en": { "title": "Firefox check-in", "message": "Firefox-only notice." }
+      }
+    },
+    {
+      "id": "chrome-and-edge",
+      "revision": 1,
+      "severity": "warning",
+      "affectedVersions": ">=4.13.0",
+      "browsers": ["chrome", "edge"],
+      "startsAt": "2026-12-01T00:00:00.000Z",
+      "expiresAt": "2099-01-01T00:00:00.000Z",
+      "content": {
+        "en": { "title": "Chrome and Edge", "message": "Two-browser notice." }
+      }
+    }
+  ]
+}

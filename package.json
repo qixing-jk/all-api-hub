@@ -44,6 +44,7 @@
     "validate:staged": "pnpm lint-staged --concurrent false && pnpm run i18n:check:staged && pnpm lint:colors --staged && pnpm lint:typography --staged && node scripts/run-permission-warning-check.mjs --staged",
     "validate:push": "pnpm compile && pnpm knip",
     "validate:push:changed": "node scripts/run-push-check-if-needed.mjs",
+    "check:product-announcements:legacy": "node scripts/check-product-announcement-legacy.mjs",
     "i18n:check:staged": "node scripts/run-i18n-check-if-staged.mjs",
     "i18n:status": "i18next-cli status",
     "i18n:extract": "i18next-cli extract",

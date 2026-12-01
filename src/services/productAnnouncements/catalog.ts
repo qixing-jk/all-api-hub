@@ -1,4 +1,9 @@
 import {
+  BROWSER_PRODUCTS,
+  type BrowserProduct,
+} from "~/utils/browser/userAgent"
+
+import {
   PRODUCT_ANNOUNCEMENT_LOCALE_FALLBACKS,
   PRODUCT_ANNOUNCEMENT_SCHEMA_VERSION,
   PRODUCT_ANNOUNCEMENT_SEVERITIES,
@@ -15,6 +20,7 @@ import { isVersionInRange } from "./versionRange"
 
 interface NormalizeOptions {
   currentVersion: string
+  currentBrowser?: BrowserProduct
   locale: string
   now: number
   dismissed: Record<string, number>
@@ -277,7 +283,28 @@ export function normalizeProductAnnouncementFeed(
   const rawAnnouncements = Array.isArray(feed.announcements)
     ? feed.announcements
     : []
-  const notices = rawAnnouncements
+  const targetedAnnouncements = Array.isArray(feed.targetedAnnouncements)
+    ? feed.targetedAnnouncements
+    : []
+  const currentBrowser = options.currentBrowser
+  const notices = [
+    ...rawAnnouncements.filter(
+      (announcement) => isRecord(announcement) && !("browsers" in announcement),
+    ),
+    ...targetedAnnouncements.filter((announcement) => {
+      if (!currentBrowser || !isRecord(announcement)) return false
+
+      const { browsers } = announcement
+      const matchesChromiumFamily =
+        currentBrowser === "chrome" || currentBrowser === "edge"
+      return (
+        Array.isArray(browsers) &&
+        browsers.every((browser) => BROWSER_PRODUCTS.includes(browser)) &&
+        (browsers.includes(currentBrowser) ||
+          (matchesChromiumFamily && browsers.includes("chromium")))
+      )
+    }),
+  ]
     .map((announcement) =>
       normalizeProductAnnouncement(announcement, options, defaultLocale),
     )

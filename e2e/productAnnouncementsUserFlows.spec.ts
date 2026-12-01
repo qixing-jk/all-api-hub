@@ -1,3 +1,5 @@
+import assert from "node:assert/strict"
+
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import {
@@ -5,7 +7,7 @@ import {
   getProductAnnouncementRestoreButtonTestId,
   PRODUCT_ANNOUNCEMENT_TEST_IDS,
 } from "~/features/ProductAnnouncements/testIds"
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
 import type {
   ProductAnnouncementState,
@@ -26,15 +28,27 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
+import browserTargetingFeed from "~~/tests/services/productAnnouncements/fixtures/browser-targeting-feed.json" with { type: "json" }
 
 const RISK_ANNOUNCEMENT_ID = "e2e-critical-product-risk"
 const INFO_ANNOUNCEMENT_ID = "e2e-info-product-update"
 const RISK_ANNOUNCEMENT_TITLE = "Critical extension compatibility notice"
 const INFO_ANNOUNCEMENT_TITLE = "New dashboard overview available"
+const firefoxOnlyAnnouncement = browserTargetingFeed.targetedAnnouncements[0]
+assert(firefoxOnlyAnnouncement)
 
 const PRODUCT_ANNOUNCEMENT_FEED: RawProductAnnouncementFeed = {
   schemaVersion: 1,
   defaultLocale: "en",
+  targetedAnnouncements: [
+    {
+      ...firefoxOnlyAnnouncement,
+      severity: "critical",
+      priority: 200,
+      affectedVersions: "*",
+      startsAt: "2026-01-01T00:00:00.000Z",
+    },
+  ],
   announcements: [
     {
       id: RISK_ANNOUNCEMENT_ID,
@@ -92,6 +106,7 @@ async function seedProductAnnouncementState(
     serviceWorker,
     STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE,
     createProductAnnouncementState(),
+    { lock: STORAGE_LOCKS.PRODUCT_ANNOUNCEMENTS },
   )
 }
 
@@ -175,6 +190,9 @@ test("persists product announcement seen, dismiss, and restore state across opti
   await expect(
     page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.activeList),
   ).toContainText(INFO_ANNOUNCEMENT_TITLE)
+  await expect(
+    page.getByText(firefoxOnlyAnnouncement.content.en.title),
+  ).toHaveCount(0)
 
   await page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.popover).screenshot({
     path: testInfo.outputPath("announcement-popover.png"),

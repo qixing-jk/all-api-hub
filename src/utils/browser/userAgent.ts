@@ -8,6 +8,15 @@ const BROWSER_FAMILIES = {
 
 type BrowserFamily = (typeof BROWSER_FAMILIES)[keyof typeof BROWSER_FAMILIES]
 
+export const BROWSER_PRODUCTS = [
+  "chrome",
+  "edge",
+  "chromium",
+  "firefox",
+  "safari",
+] as const
+export type BrowserProduct = (typeof BROWSER_PRODUCTS)[number]
+
 const BROWSER_NAMES = {
   Edge: "Microsoft Edge",
   Opera: "Opera",
@@ -16,10 +25,12 @@ const BROWSER_NAMES = {
   Chromium: "Chromium",
   Safari: "Safari",
   Brave: "Brave",
+  Vivaldi: "Vivaldi",
 } as const
 
 const BROWSER_VERSION_MAX_LENGTH = 40
 const BROWSER_VERSION_PATTERN = /^[0-9][a-z0-9.+_-]{0,39}$/i
+const OPERA_USER_AGENT_PATTERN = /\b(?:OPR|OPiOS)\/([0-9][a-z0-9.+_-]*)/i
 
 /** Runtime metadata and client hints use the same bounded version contract. */
 function isBrowserVersion(value: unknown): value is string {
@@ -38,7 +49,7 @@ function formatBrowserVersion(name: string, version: string) {
 function readUserAgentVersion(userAgent: string) {
   const candidates = [
     [BROWSER_NAMES.Edge, /\bEdg(?:A|iOS)?\/([0-9][a-z0-9.+_-]*)/i],
-    [BROWSER_NAMES.Opera, /\b(?:OPR|OPiOS)\/([0-9][a-z0-9.+_-]*)/i],
+    [BROWSER_NAMES.Opera, OPERA_USER_AGENT_PATTERN],
     [BROWSER_NAMES.Firefox, /\b(?:Firefox|FxiOS)\/([0-9][a-z0-9.+_-]*)/i],
     [BROWSER_NAMES.Chrome, /\b(?:Chrome|CriOS)\/([0-9][a-z0-9.+_-]*)/i],
     [BROWSER_NAMES.Chromium, /\bChromium\/([0-9][a-z0-9.+_-]*)/i],
@@ -155,4 +166,46 @@ export function detectBrowserFamily(userAgent?: string): BrowserFamily {
   }
   if (normalizedUserAgent.includes("safari/")) return BROWSER_FAMILIES.Safari
   return BROWSER_FAMILIES.Unknown
+}
+
+/**
+ * Identifies the extension's browser, falling back to the Chromium family
+ * when the runtime identifies the engine without a supported product brand.
+ */
+export function detectExtensionBrowserProduct(): BrowserProduct | undefined {
+  const buildTarget = import.meta.env.BROWSER
+  if (buildTarget === "firefox" || buildTarget === "safari") return buildTarget
+  if (typeof navigator === "undefined") return undefined
+
+  const runtimeNavigator = navigator as Navigator & {
+    userAgentData?: { brands?: readonly { brand: string }[] }
+  }
+  const brands = runtimeNavigator.userAgentData?.brands
+  const userAgent = runtimeNavigator.userAgent ?? ""
+  // Some derivatives also advertise Chrome or Edge for compatibility.
+  if (
+    brands?.some(
+      ({ brand }) =>
+        brand === BROWSER_NAMES.Brave ||
+        brand === BROWSER_NAMES.Opera ||
+        brand === BROWSER_NAMES.Vivaldi,
+    ) ||
+    OPERA_USER_AGENT_PATTERN.test(userAgent) ||
+    /\bVivaldi\/\d/i.test(userAgent)
+  ) {
+    return "chromium"
+  }
+  if (
+    brands?.some(({ brand }) => brand === BROWSER_NAMES.Edge) ||
+    isEdgeUserAgent(userAgent)
+  ) {
+    return "edge"
+  }
+  if (brands?.some(({ brand }) => brand === "Google Chrome")) return "chrome"
+  if (
+    brands?.some(({ brand }) => brand === BROWSER_NAMES.Chromium) ||
+    /\bChromium\/\d/i.test(userAgent)
+  ) {
+    return "chromium"
+  }
 }
