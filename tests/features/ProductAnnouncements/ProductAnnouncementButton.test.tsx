@@ -669,56 +669,65 @@ describe("ProductAnnouncementButton", () => {
     })
   })
 
-  it("retries marking the same notice seen after a failed seen update", async () => {
-    const user = userEvent.setup()
-    sendMessageMock.mockImplementation((type) => {
-      if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
-        const markSeenCalls = sendMessageMock.mock.calls.filter(
-          ([messageType]) =>
-            messageType === ProductAnnouncementsMessageTypes.MarkSeen,
-        )
+  it.each(["failed response", "rejected request"])(
+    "retries marking the same notice seen after a %s",
+    async (failure) => {
+      const user = userEvent.setup()
+      sendMessageMock.mockImplementation((type) => {
+        if (type === ProductAnnouncementsMessageTypes.MarkSeen) {
+          const markSeenCalls = sendMessageMock.mock.calls.filter(
+            ([messageType]) =>
+              messageType === ProductAnnouncementsMessageTypes.MarkSeen,
+          )
 
-        if (markSeenCalls.length === 1) {
-          return Promise.resolve({ success: false, error: "temporary failure" })
+          if (markSeenCalls.length === 1) {
+            if (failure === "rejected request") {
+              return Promise.reject(new Error("background unavailable"))
+            }
+            return Promise.resolve({
+              success: false,
+              error: "temporary failure",
+            })
+          }
+
+          return Promise.resolve({ success: true, data: undefined })
         }
 
-        return Promise.resolve({ success: true, data: undefined })
-      }
+        return Promise.resolve(
+          createState({
+            notices: [riskNotice],
+            activeNotices: [riskNotice],
+            unseenActiveCount: 1,
+          }),
+        )
+      })
 
-      return Promise.resolve(
-        createState({
-          notices: [riskNotice],
-          activeNotices: [riskNotice],
-          unseenActiveCount: 1,
-        }),
-      )
-    })
+      renderButton()
 
-    renderButton()
+      const trigger = await screen.findByRole("button", {
+        name: "productAnnouncements:actions.openWithRiskCount",
+      })
+      await user.click(trigger)
+      await waitFor(() => {
+        expect(
+          sendMessageMock.mock.calls.filter(
+            ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
+          ),
+        ).toHaveLength(1)
+      })
 
-    const trigger = await screen.findByRole("button", {
-      name: "productAnnouncements:actions.openWithRiskCount",
-    })
-    await user.click(trigger)
-    await waitFor(() => {
-      expect(
-        sendMessageMock.mock.calls.filter(
-          ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
-        ),
-      ).toHaveLength(1)
-    })
+      await user.click(trigger)
+      await user.click(trigger)
 
-    await user.click(trigger)
-    await user.click(trigger)
-
-    await waitFor(() => {
-      expect(
-        sendMessageMock.mock.calls.filter(
-          ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
-        ),
-      ).toHaveLength(2)
-    })
-  })
+      await waitFor(() => {
+        expect(
+          sendMessageMock.mock.calls.filter(
+            ([type]) => type === ProductAnnouncementsMessageTypes.MarkSeen,
+          ),
+        ).toHaveLength(2)
+      })
+    },
+  )
 
   it("dismisses a notice through a uniquely labelled dismiss button and reloads", async () => {
     const user = userEvent.setup()
@@ -1260,6 +1269,19 @@ describe("ProductAnnouncementButton", () => {
     expect(
       screen.queryByTestId("product-announcement-reserved-slot"),
     ).not.toBeInTheDocument()
+  })
+
+  it("accepts an empty read acknowledgement without sending a mutation", async () => {
+    const { result } = renderHook(() => useProductAnnouncements(), {
+      withReleaseUpdateStatusProvider: false,
+      withThemeProvider: false,
+      withUserPreferencesProvider: false,
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    sendMessageMock.mockClear()
+
+    await expect(result.current.markSeen([])).resolves.toBe(true)
+    expect(sendMessageMock).not.toHaveBeenCalled()
   })
 
   it("ignores stale announcement loads after a newer reload wins", async () => {

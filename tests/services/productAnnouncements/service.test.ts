@@ -387,6 +387,18 @@ describe("product announcement service", () => {
     })
   })
 
+  it.each(["constructor", "toString", "__proto__"])(
+    "persists acknowledgements for the announcement ID %s",
+    async (id) => {
+      await productAnnouncementService.markSeen([{ id, revision: 2 }], 123)
+      await productAnnouncementService.markSeen([{ id, revision: 1 }], 456)
+
+      const state = await productAnnouncementStorage.getState()
+      expect(state.seenRevision?.[id]).toBe(2)
+      expect(state.seenAt[id]).toBe(123)
+    },
+  )
+
   it("acknowledges only the displayed revision and never rolls back a newer read", async () => {
     await productAnnouncementService.markSeen(
       [{ id: "notice-a", revision: 2 }],

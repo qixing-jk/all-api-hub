@@ -303,9 +303,12 @@ class ProductAnnouncementService {
       state.seenRevision ??= {}
       for (const notice of validAnnouncements) {
         const id = notice.id.trim()
-        if ((state.seenRevision[id] ?? 0) < notice.revision) {
-          state.seenRevision[id] = notice.revision
-          state.seenAt[id] = now
+        const seenRevision = Object.hasOwn(state.seenRevision, id)
+          ? state.seenRevision[id]
+          : 0
+        if ((seenRevision ?? 0) < notice.revision) {
+          state.seenRevision = { ...state.seenRevision, [id]: notice.revision }
+          state.seenAt = { ...state.seenAt, [id]: now }
         }
       }
     })

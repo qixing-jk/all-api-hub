@@ -33,7 +33,7 @@ function sanitizeNumberRecord(value: unknown): Record<string, number> {
     return {}
   }
 
-  const sanitized: Record<string, number> = {}
+  const entries: [string, number][] = []
   for (const [key, recordValue] of Object.entries(value)) {
     const trimmedKey = key.trim()
     if (
@@ -41,11 +41,11 @@ function sanitizeNumberRecord(value: unknown): Record<string, number> {
       typeof recordValue === "number" &&
       Number.isFinite(recordValue)
     ) {
-      sanitized[trimmedKey] = recordValue
+      entries.push([trimmedKey, recordValue])
     }
   }
 
-  return sanitized
+  return Object.fromEntries(entries)
 }
 
 /**
@@ -77,7 +77,7 @@ function sanitizeState(value: unknown): ProductAnnouncementState {
     state.cachedFeed = value.cachedFeed as RawProductAnnouncementFeed
   }
 
-  const seenRevision = Object.fromEntries(
+  let seenRevision = Object.fromEntries(
     Object.entries(sanitizeNumberRecord(value.seenRevision)).filter(
       ([, revision]) => Number.isInteger(revision) && revision > 0,
     ),
@@ -95,12 +95,12 @@ function sanitizeState(value: unknown): ProductAnnouncementState {
       if (
         id &&
         typeof state.seenAt[id] === "number" &&
-        seenRevision[id] === undefined &&
+        !Object.hasOwn(seenRevision, id) &&
         typeof notice.revision === "number" &&
         Number.isInteger(notice.revision) &&
         notice.revision > 0
       ) {
-        seenRevision[id] = notice.revision
+        seenRevision = { ...seenRevision, [id]: notice.revision }
       }
     }
   }

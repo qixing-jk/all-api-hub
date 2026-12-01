@@ -46,6 +46,32 @@ describe("product announcement storage", () => {
     })
   })
 
+  it.each(["constructor", "toString", "__proto__"])(
+    "pins legacy read state for the announcement ID %s before replacing its feed",
+    async (id) => {
+      await productAnnouncementStorage.updateState(() => ({
+        schemaVersion: 1,
+        dismissed: {},
+        seenAt: { [id]: 100 },
+        lastShownAt: {},
+        cachedFeed: {
+          schemaVersion: 1,
+          announcements: [{ id, revision: 1 }],
+        },
+      }))
+      await productAnnouncementStorage.updateState((state) => {
+        state.cachedFeed = {
+          schemaVersion: 1,
+          announcements: [{ id, revision: 2 }],
+        }
+      })
+
+      const state = await productAnnouncementStorage.getState()
+      expect(state.seenRevision?.[id]).toBe(1)
+      expect(state.seenAt[id]).toBe(100)
+    },
+  )
+
   it("returns an empty sanitized state by default", async () => {
     await expect(productAnnouncementStorage.getState()).resolves.toEqual({
       schemaVersion: 1,
