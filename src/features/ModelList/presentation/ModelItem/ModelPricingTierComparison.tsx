@@ -115,6 +115,13 @@ export function ModelPricingTierComparison({
                       <span className="text-muted-foreground [@container(min-width:34rem)]:hidden">
                         /M
                       </span>
+                      {!!rate.freeQuantity && (
+                        <span className="block text-muted-foreground">
+                          {t("scenario.freeQuantity", {
+                            value: rate.freeQuantity,
+                          })}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>

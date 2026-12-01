@@ -1,5 +1,6 @@
+import { act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import {
@@ -34,6 +35,70 @@ const renderOptions = {
 }
 
 describe("ModelSourceUrlActions", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("keeps command focus after keyboard-opened menus lose pointer hover", async () => {
+    const user = userEvent.setup()
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <ModelSourceUrlActions
+        source={source}
+        accountFilter={{
+          label: "Example Account",
+          active: false,
+          onToggle: vi.fn(),
+        }}
+      />,
+      renderOptions,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Example Account" })
+    await user.tab()
+    await user.keyboard("{Enter}")
+    const command = within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Example Account",
+    })
+    expect(command).toHaveFocus()
+    vi.useFakeTimers()
+    fireEvent.mouseLeave(trigger)
+    act(() => vi.advanceTimersByTime(120))
+
+    expect(command).toBeVisible()
+    expect(command).toHaveFocus()
+  })
+
+  it("does not move search focus when a source capsule opens by hover", async () => {
+    const user = userEvent.setup()
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <>
+        <input aria-label="Search models" />
+        <ModelSourceUrlActions
+          source={source}
+          accountFilter={{
+            label: "Example Account",
+            active: false,
+            onToggle: vi.fn(),
+          }}
+        />
+      </>,
+      renderOptions,
+    )
+
+    const search = screen.getByRole("textbox", { name: "Search models" })
+    await user.click(search)
+    await user.hover(screen.getByRole("button", { name: "Example Account" }))
+
+    expect(search).toHaveFocus()
+    expect(screen.getByRole("dialog")).toBeVisible()
+  })
+
   it.each(["{Enter}", " "])(
     "opens desktop account commands with %j and lets the keyboard copy, open, and filter",
     async (key) => {

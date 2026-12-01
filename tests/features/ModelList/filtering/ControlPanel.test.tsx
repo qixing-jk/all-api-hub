@@ -276,11 +276,10 @@ describe("ControlPanel", () => {
   it("lets users jump from a search with matches to the results", async () => {
     const onJumpToResults = vi.fn()
     renderControlPanel({ searchTerm: "gpt", onJumpToResults })
-    await userEvent.setup().click(
-      screen.getByRole("button", {
-        name: "jumpToSearchResults",
-      }),
-    )
+    const jump = screen.getByRole("button", {
+      name: "showing 1 jumpToSearchResults",
+    })
+    await userEvent.setup().click(jump)
     expect(onJumpToResults).toHaveBeenCalledOnce()
   })
 

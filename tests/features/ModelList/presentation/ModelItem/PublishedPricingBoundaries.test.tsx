@@ -122,6 +122,44 @@ it("uses the compact image unit next to the item caption and the full unit in de
   expect(container).toHaveTextContent("$0.0347 / 张图片")
 })
 
+it("shows free token allowances in the compact tier table", () => {
+  const rate = {
+    amount: 0.1,
+    currency: "USD",
+    unit: "token",
+    per: 1_000_000,
+    freeQuantity: 1000,
+  } as const
+  render(
+    <ModelPricingSchedule
+      compact
+      source={{ kind: "catalog" }}
+      schedule={[
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: rate,
+            output: { ...rate, amount: 0.2 },
+          },
+        },
+        {
+          id: "long",
+          conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+          rates: {
+            input: { ...rate, amount: 0.15 },
+            output: { ...rate, amount: 0.3 },
+          },
+        },
+      ]}
+    />,
+  )
+
+  expect(
+    screen.getAllByText('scenario.freeQuantity {"value":1000}'),
+  ).toHaveLength(4)
+})
+
 it.each([
   ["USD", true, 7, "¥7"],
   ["CNY", false, 7, "$1"],

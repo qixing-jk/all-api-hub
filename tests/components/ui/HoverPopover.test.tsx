@@ -105,6 +105,34 @@ describe("HoverPopover", () => {
     await user.click(trigger)
     expect(screen.queryByText("Popover body")).not.toBeInTheDocument()
   })
+
+  it("stays open after the trigger loses pointer hover while it keeps focus", () => {
+    vi.useFakeTimers()
+
+    render(
+      <HoverPopover
+        closeDelayMs={120}
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            Info
+          </button>
+        )}
+      >
+        <div>Popover body</div>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    fireEvent.focus(trigger)
+    expect(screen.getByText("Popover body")).toBeVisible()
+
+    fireEvent.pointerEnter(trigger)
+    fireEvent.pointerLeave(trigger)
+    act(() => vi.advanceTimersByTime(120))
+
+    expect(screen.getByText("Popover body")).toBeVisible()
+  })
 })
 
 describe("FieldHelpPopover", () => {

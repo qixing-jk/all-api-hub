@@ -55,6 +55,7 @@ export function ModelSourceUrlActions({
   })
   const isCoarsePointer = useMediaQuery("(hover: none), (pointer: coarse)")
   const [isPopoverOpen, setIsPopoverOpen] = useState(false)
+  const openReasonRef = useRef<"hover" | "activation" | null>(null)
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -69,15 +70,28 @@ export function ModelSourceUrlActions({
       clearTimeout(closeTimeoutRef.current)
       closeTimeoutRef.current = null
     }
+    if (!isPopoverOpen) openReasonRef.current = "hover"
     setIsPopoverOpen(true)
   }
 
   const handleHoverLeave = () => {
-    if (isCoarsePointer) return
+    if (isCoarsePointer || openReasonRef.current !== "hover") return
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current)
     closeTimeoutRef.current = setTimeout(() => {
       setIsPopoverOpen(false)
     }, 120)
+  }
+  const handlePopoverOpenChange = (open: boolean) => {
+    setIsPopoverOpen(open)
+    if (open && openReasonRef.current === null) {
+      openReasonRef.current = "activation"
+    } else if (!open) {
+      openReasonRef.current = null
+      if (closeTimeoutRef.current) {
+        clearTimeout(closeTimeoutRef.current)
+        closeTimeoutRef.current = null
+      }
+    }
   }
   const copy = async () => {
     if (!url) return
@@ -153,7 +167,7 @@ export function ModelSourceUrlActions({
     )
 
     return (
-      <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
+      <Popover open={isPopoverOpen} onOpenChange={handlePopoverOpenChange}>
         <PopoverTrigger asChild>
           {accountFilter ? (
             <button
@@ -161,6 +175,13 @@ export function ModelSourceUrlActions({
               aria-pressed={accountFilter.active}
               className={capsuleClassName}
               title={title}
+              onFocusCapture={() => {
+                openReasonRef.current = "activation"
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key === "Enter" || event.key === " ")
+                  openReasonRef.current = "activation"
+              }}
               onMouseEnter={handleHoverEnter}
               onMouseLeave={handleHoverLeave}
               onClick={(event) => {
@@ -168,6 +189,8 @@ export function ModelSourceUrlActions({
                 if (!isCoarsePointer && event.detail > 0) {
                   event.preventDefault()
                   accountFilter.onToggle()
+                } else {
+                  openReasonRef.current = "activation"
                 }
               }}
             >
@@ -182,8 +205,18 @@ export function ModelSourceUrlActions({
                 "cursor-default focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
               )}
               title={title}
+              onFocusCapture={() => {
+                openReasonRef.current = "activation"
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key === "Enter" || event.key === " ")
+                  openReasonRef.current = "activation"
+              }}
               onMouseEnter={handleHoverEnter}
               onMouseLeave={handleHoverLeave}
+              onClick={() => {
+                openReasonRef.current = "activation"
+              }}
             >
               {triggerContent}
             </button>
@@ -194,6 +227,11 @@ export function ModelSourceUrlActions({
           className="w-auto max-w-64 min-w-40 overflow-hidden p-0"
           onMouseEnter={handleHoverEnter}
           onMouseLeave={handleHoverLeave}
+          onOpenAutoFocus={
+            openReasonRef.current === "hover"
+              ? (event) => event.preventDefault()
+              : undefined
+          }
         >
           {url && (
             <div className="truncate border-b border-border px-2.5 py-1.5 font-mono text-2xs text-muted-foreground">

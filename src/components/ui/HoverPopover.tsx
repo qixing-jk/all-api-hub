@@ -59,6 +59,8 @@ export function HoverPopover({
   const [open, setOpen] = useState(false)
   const pinnedRef = useRef(false)
   const pointerInsideRef = useRef(false)
+  const triggerFocusedRef = useRef(false)
+  const contentFocusedRef = useRef(false)
   const triggerElRef = useRef<HTMLElement | null>(null)
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -82,7 +84,12 @@ export function HoverPopover({
     clearCloseTimer()
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null
-      if (!pointerInsideRef.current && !pinnedRef.current) {
+      if (
+        !pointerInsideRef.current &&
+        !triggerFocusedRef.current &&
+        !contentFocusedRef.current &&
+        !pinnedRef.current
+      ) {
         setOpen(false)
       }
     }, closeDelayMs)
@@ -153,8 +160,12 @@ export function HoverPopover({
           onPointerDown: (event) => {
             triggerElRef.current = event.currentTarget
           },
-          onFocus: openImmediately,
+          onFocus: () => {
+            triggerFocusedRef.current = true
+            openImmediately()
+          },
           onBlur: (event) => {
+            triggerFocusedRef.current = false
             if (pinnedRef.current) return
             if (
               !(event.relatedTarget instanceof Node) ||
@@ -181,6 +192,19 @@ export function HoverPopover({
         className={contentClassName}
         onPointerEnter={handleContentPointerEnter}
         onPointerLeave={releasePointer}
+        onFocus={() => {
+          contentFocusedRef.current = true
+          openImmediately()
+        }}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            return
+          contentFocusedRef.current = false
+          if (!pinnedRef.current) scheduleClose()
+        }}
         onPointerDownOutside={(event) => {
           if (
             event.target instanceof Node &&
