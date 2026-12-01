@@ -5,6 +5,7 @@
     "dismissFor": "Descartar {{title}}",
     "open": "Anúncios de produtos",
     "openWithRiskCount": "Anúncios de produtos, {{riskCount}} avisos de risco ativos",
+    "openWithUnread": "Anúncios de produtos, anúncios não lidos",
     "restore": "Restaurar",
     "restoreFor": "Restaurar {{title}}",
     "viewAll": "Ver tudo"

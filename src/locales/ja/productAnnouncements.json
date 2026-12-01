@@ -5,6 +5,7 @@
     "dismissFor": "{{title}}を表示しない",
     "open": "製品のお知らせ",
     "openWithRiskCount": "製品のお知らせ、対応が必要なリスク通知{{riskCount}}件",
+    "openWithUnread": "製品のお知らせ、未読のお知らせあり",
     "restore": "再表示",
     "restoreFor": "{{title}}を再表示",
     "viewAll": "すべて表示"

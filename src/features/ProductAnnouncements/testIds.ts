@@ -1,6 +1,7 @@
 export const PRODUCT_ANNOUNCEMENT_TEST_IDS = {
   button: "product-announcement-button",
   badge: "product-announcement-badge",
+  unreadDot: "product-announcement-unread-dot",
   popover: "product-announcement-popover",
   sheet: "product-announcement-sheet",
   closeButton: "product-announcement-close-button",

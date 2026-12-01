@@ -9,6 +9,7 @@ import {
 } from "~/features/ProductAnnouncements/testIds"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
+import type { ProductAnnouncementRuntimeState } from "~/services/productAnnouncements/service"
 import type {
   ProductAnnouncementState,
   RawProductAnnouncementFeed,
@@ -28,6 +29,7 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import browserTargetingFeed from "~~/tests/services/productAnnouncements/fixtures/browser-targeting-feed.json" with { type: "json" }
 
 const RISK_ANNOUNCEMENT_ID = "e2e-critical-product-risk"
@@ -37,7 +39,7 @@ const INFO_ANNOUNCEMENT_TITLE = "New dashboard overview available"
 const firefoxOnlyAnnouncement = browserTargetingFeed.targetedAnnouncements[0]
 assert(firefoxOnlyAnnouncement)
 
-const PRODUCT_ANNOUNCEMENT_FEED: RawProductAnnouncementFeed = {
+const PRODUCT_ANNOUNCEMENT_FEED = {
   schemaVersion: 1,
   defaultLocale: "en",
   targetedAnnouncements: [
@@ -86,7 +88,7 @@ const PRODUCT_ANNOUNCEMENT_FEED: RawProductAnnouncementFeed = {
       },
     },
   ],
-}
+} satisfies RawProductAnnouncementFeed
 
 function createProductAnnouncementState(): ProductAnnouncementState {
   return {
@@ -101,11 +103,12 @@ function createProductAnnouncementState(): ProductAnnouncementState {
 
 async function seedProductAnnouncementState(
   serviceWorker: Awaited<ReturnType<typeof getServiceWorker>>,
+  state = createProductAnnouncementState(),
 ) {
   await setPlasmoStorageValue(
     serviceWorker,
     STORAGE_KEYS.PRODUCT_ANNOUNCEMENTS_STATE,
-    createProductAnnouncementState(),
+    state,
     { lock: STORAGE_LOCKS.PRODUCT_ANNOUNCEMENTS },
   )
 }
@@ -139,6 +142,7 @@ async function waitForBackgroundProductAnnouncementRefresh(
 }
 
 test.beforeEach(async ({ context, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
@@ -151,9 +155,317 @@ test.beforeEach(async ({ context, page }) => {
   )
 })
 
+for (const surface of ["options", "popup"] as const) {
+  test(`clears unread info in the ${surface} header after opening the list`, async ({
+    context,
+    extensionId,
+    extensionDir,
+    page,
+  }) => {
+    const popup = surface === "popup"
+    await page.setViewportSize({ width: popup ? 360 : 1280, height: 720 })
+    const url = `chrome-extension://${extensionId}/${popup ? POPUP_PAGE_PATH : OPTIONS_PAGE_PATH}`
+    await page.goto(url)
+    await waitForBackgroundProductAnnouncementRefresh(page)
+    const serviceWorker = await getServiceWorker(context)
+    const state = createProductAnnouncementState()
+    state.cachedFeed = {
+      ...PRODUCT_ANNOUNCEMENT_FEED,
+      announcements: PRODUCT_ANNOUNCEMENT_FEED.announcements?.filter(
+        (notice) => notice.id === INFO_ANNOUNCEMENT_ID,
+      ),
+    }
+    await seedProductAnnouncementState(serviceWorker, state)
+    await page.reload()
+    await waitForExtensionRoot(page)
+    await expectPermissionOnboardingHidden(page)
+
+    const button = page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.button)
+    const panel = page.getByTestId(
+      popup
+        ? PRODUCT_ANNOUNCEMENT_TEST_IDS.sheet
+        : PRODUCT_ANNOUNCEMENT_TEST_IDS.popover,
+    )
+    const header = page.locator("header").first()
+    await expect(button).toHaveAccessibleName(
+      "Product announcements, unread announcements",
+    )
+    const dot = page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot)
+    await expect(dot).toBeVisible()
+    await expect(
+      page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.badge),
+    ).toHaveCount(0)
+    await expect
+      .poll(() =>
+        header.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      )
+      .toBe(true)
+    await captureVisualViews({
+      page,
+      ready: header,
+      captureTarget: header,
+      id: `${surface}-info-unread-header`,
+      extensionDir,
+    })
+
+    await button.click()
+    await expect(panel).toContainText(INFO_ANNOUNCEMENT_TITLE)
+    await expect
+      .poll(
+        async () =>
+          typeof (await readProductAnnouncementState(serviceWorker))?.seenAt[
+            INFO_ANNOUNCEMENT_ID
+          ],
+      )
+      .toBe("number")
+    await expect(dot).toHaveCount(0)
+    await expect(panel).toBeVisible()
+    await page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.activeTab).focus()
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+    await captureVisualViews({
+      page,
+      ready: panel,
+      captureTarget: panel,
+      id: `${surface}-info-read-list`,
+      extensionDir,
+    })
+    await page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.closeButton).click()
+    await expect(panel).toHaveCount(0)
+    if (popup) {
+      await expect(button).toHaveCount(0)
+    } else {
+      await expect(button).toHaveAccessibleName("Product announcements")
+    }
+    await captureVisualViews({
+      page,
+      ready: header,
+      captureTarget: header,
+      id: `${surface}-info-read-header`,
+      extensionDir,
+    })
+
+    await page.reload()
+    await waitForExtensionRoot(page)
+    await expect(dot).toHaveCount(0)
+    if (popup) {
+      await expect(button).toHaveCount(0)
+      await page.goto(`chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`)
+      await waitForExtensionRoot(page)
+    }
+    await page
+      .getByRole("button", { name: "Product announcements", exact: true })
+      .click()
+    await expect(
+      page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.activeList),
+    ).toContainText(INFO_ANNOUNCEMENT_TITLE)
+  })
+}
+
+test("filtered info never triggers an unread indicator or popup entry", async ({
+  context,
+  extensionId,
+  page,
+  extensionDir,
+}) => {
+  await page.goto(`chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`)
+  await waitForBackgroundProductAnnouncementRefresh(page)
+  const serviceWorker = await getServiceWorker(context)
+  const info = PRODUCT_ANNOUNCEMENT_FEED.announcements?.find(
+    (notice) => notice.id === INFO_ANNOUNCEMENT_ID,
+  )
+  assert(info)
+  const state = createProductAnnouncementState()
+  state.cachedFeed = {
+    schemaVersion: 1,
+    defaultLocale: "en",
+    announcements: [
+      { ...info, id: "dismissed-info" },
+      { ...info, id: "expired-info", expiresAt: "2020-01-01T00:00:00.000Z" },
+      { ...info, id: "future-info", startsAt: "2098-01-01T00:00:00.000Z" },
+      { ...info, id: "version-mismatch-info", affectedVersions: ">=99.0.0" },
+    ],
+    targetedAnnouncements: [
+      { ...info, id: "firefox-info", browsers: ["firefox"] },
+    ],
+  }
+  state.dismissed = { "dismissed-info": 1 }
+  await seedProductAnnouncementState(serviceWorker, state)
+  await page.reload()
+  await waitForExtensionRoot(page)
+
+  const response = await sendTypedRuntimeMessageFromPage<{
+    success: boolean
+    data: ProductAnnouncementRuntimeState
+  }>(page, ProductAnnouncementsMessageTypes.GetState, { locale: "en" })
+  expect(response.success).toBe(true)
+  expect(response.data.view.activeNotices).toEqual([])
+  expect(response.data.view.unseenActiveCount).toBe(0)
+  await expect(
+    page.getByRole("button", { name: "Product announcements", exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot),
+  ).toHaveCount(0)
+  await expect(
+    page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.badge),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: page.locator("header").first(),
+    captureTarget: page.locator("header").first(),
+    id: "options-filtered-header",
+    extensionDir,
+  })
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
+  await waitForExtensionRoot(page)
+  await expect(
+    page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.button),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: page.locator("header").first(),
+    captureTarget: page.locator("header").first(),
+    id: "popup-filtered-header",
+    extensionDir,
+  })
+})
+
+test("syncs revised announcements and read state across already-open options and popup", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  const info = PRODUCT_ANNOUNCEMENT_FEED.announcements.find(
+    (notice) => notice.id === INFO_ANNOUNCEMENT_ID,
+  )
+  assert(info)
+  let feed = {
+    schemaVersion: 1,
+    defaultLocale: "en",
+    announcements: [{ ...info, revision: 1 }],
+  }
+  await context.route(PRODUCT_ANNOUNCEMENT_REMOTE_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(feed),
+    }),
+  )
+  await page.goto(`chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`)
+  await waitForBackgroundProductAnnouncementRefresh(page)
+  const serviceWorker = await getServiceWorker(context)
+  await seedProductAnnouncementState(serviceWorker, {
+    ...createProductAnnouncementState(),
+    cachedFeed: feed,
+    seenAt: { [INFO_ANNOUNCEMENT_ID]: Date.now() - 1000 },
+  })
+  await page.reload()
+  await waitForExtensionRoot(page)
+  const popup = await context.newPage()
+  installExtensionPageGuards(popup)
+  await forceExtensionLanguage(popup, "en")
+  await popup.emulateMedia({ reducedMotion: "reduce" })
+  await popup.setViewportSize({ width: 360, height: 720 })
+  await popup.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
+  await waitForExtensionRoot(popup)
+  const optionsButton = page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.button)
+  const popupButton = popup.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.button)
+  await expect(optionsButton).toHaveAccessibleName("Product announcements")
+  await expect(popupButton).toHaveCount(0)
+
+  // Updating the remote feed must preserve the old revision before replacing its cache.
+  feed = { ...feed, announcements: [{ ...info, revision: 2 }] }
+  await waitForBackgroundProductAnnouncementRefresh(page)
+  await expect(optionsButton).toHaveAccessibleName(
+    "Product announcements, unread announcements",
+  )
+  await expect(popupButton).toHaveAccessibleName(
+    "Product announcements, unread announcements",
+  )
+  for (const [surface, target] of [
+    ["options", page],
+    ["popup", popup],
+  ] as const) {
+    await expect(
+      target.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot),
+    ).toBeVisible()
+    await captureVisualViews({
+      page: target,
+      ready: target.locator("header").first(),
+      captureTarget: target.locator("header").first(),
+      id: `${surface}-revision-two-unread`,
+      extensionDir,
+    })
+  }
+  expect(
+    (await readProductAnnouncementState(serviceWorker))?.seenRevision?.[
+      INFO_ANNOUNCEMENT_ID
+    ],
+  ).toBe(1)
+  await popupButton.click()
+  await expect(
+    popup.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.sheet),
+  ).toContainText(INFO_ANNOUNCEMENT_TITLE)
+  await expect(optionsButton).toHaveAccessibleName("Product announcements")
+  await expect(
+    popup.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot),
+  ).toHaveCount(0)
+  await expect
+    .poll(
+      async () =>
+        (await readProductAnnouncementState(serviceWorker))?.seenRevision?.[
+          INFO_ANNOUNCEMENT_ID
+        ],
+    )
+    .toBe(2)
+  await popup.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.closeButton).click()
+  await expect(popupButton).toHaveCount(0)
+
+  // The opposite direction updates the existing popup without reopening either page.
+  feed = { ...feed, announcements: [{ ...info, revision: 3 }] }
+  await waitForBackgroundProductAnnouncementRefresh(page)
+  await expect(popupButton).toHaveAccessibleName(
+    "Product announcements, unread announcements",
+  )
+  await optionsButton.click()
+  await expect(
+    page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.activeList),
+  ).toContainText(INFO_ANNOUNCEMENT_TITLE)
+  await expect(popupButton).toHaveCount(0)
+  await expect
+    .poll(
+      async () =>
+        (await readProductAnnouncementState(serviceWorker))?.seenRevision?.[
+          INFO_ANNOUNCEMENT_ID
+        ],
+    )
+    .toBe(3)
+  await page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.closeButton).click()
+  await page.mouse.move(0, 0)
+  for (const [surface, target] of [
+    ["options", page],
+    ["popup", popup],
+  ] as const) {
+    await captureVisualViews({
+      page: target,
+      ready: target.locator("header").first(),
+      captureTarget: target.locator("header").first(),
+      id: `${surface}-revision-three-read`,
+      extensionDir,
+    })
+  }
+  await popup.close()
+})
+
 test("persists product announcement seen, dismiss, and restore state across options and popup headers", async ({
   context,
   extensionId,
+  extensionDir,
   page,
 }, testInfo) => {
   const serviceWorker = await getServiceWorker(context)
@@ -178,6 +490,16 @@ test("persists product announcement seen, dismiss, and restore state across opti
   await expect(
     page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.badge),
   ).toHaveText("1")
+  await expect(
+    page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: page.locator("header").first(),
+    captureTarget: page.locator("header").first(),
+    id: "options-risk-and-info-header",
+    extensionDir,
+  })
 
   await page.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.button).click()
 
@@ -281,4 +603,16 @@ test("persists product announcement seen, dismiss, and restore state across opti
   await expect(
     restoredPopupPage.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.badge),
   ).toHaveText("1")
+  await restoredPopupPage.setViewportSize({ width: 360, height: 720 })
+  await restoredPopupPage.emulateMedia({ reducedMotion: "reduce" })
+  await expect(
+    restoredPopupPage.getByTestId(PRODUCT_ANNOUNCEMENT_TEST_IDS.unreadDot),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page: restoredPopupPage,
+    ready: restoredPopupPage.locator("header"),
+    captureTarget: restoredPopupPage.locator("header"),
+    id: "popup-risk-header",
+    extensionDir,
+  })
 })

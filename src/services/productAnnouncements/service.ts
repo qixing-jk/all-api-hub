@@ -9,7 +9,10 @@ import {
   PRODUCT_ANNOUNCEMENT_REMOTE_URL,
 } from "~/services/productAnnouncements/constants"
 import { productAnnouncementStorage } from "~/services/productAnnouncements/storage"
-import type { RawProductAnnouncementFeed } from "~/services/productAnnouncements/types"
+import type {
+  ProductAnnouncementReference,
+  RawProductAnnouncementFeed,
+} from "~/services/productAnnouncements/types"
 import { ProductAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { createRuntimeMessageFailure } from "~/services/runtimeMessaging/result"
 import type { RuntimeMessageResponse } from "~/services/runtimeMessaging/result"
@@ -183,6 +186,7 @@ class ProductAnnouncementService {
       now,
       dismissed: state.dismissed,
       seenAt: state.seenAt,
+      seenRevision: state.seenRevision,
     }
     const bundledRuntimeFeed = getRuntimeProductAnnouncementFeed(bundledFeed)
     const cachedNormalized = state.cachedFeed
@@ -283,15 +287,29 @@ class ProductAnnouncementService {
     }
   }
 
-  async markSeen(ids: string[], now = Date.now()): Promise<void> {
-    const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))]
-    if (uniqueIds.length === 0) {
+  async markSeen(
+    announcements: ProductAnnouncementReference[],
+    now = Date.now(),
+  ): Promise<void> {
+    const validAnnouncements = announcements.filter(
+      ({ id, revision }) =>
+        id.trim() && Number.isInteger(revision) && revision > 0,
+    )
+    if (validAnnouncements.length === 0) {
       return
     }
 
     await productAnnouncementStorage.updateState((state) => {
-      for (const id of uniqueIds) {
-        state.seenAt[id] = now
+      state.seenRevision ??= {}
+      for (const notice of validAnnouncements) {
+        const id = notice.id.trim()
+        const seenRevision = Object.hasOwn(state.seenRevision, id)
+          ? state.seenRevision[id]
+          : 0
+        if ((seenRevision ?? 0) < notice.revision) {
+          state.seenRevision = { ...state.seenRevision, [id]: notice.revision }
+          state.seenAt = { ...state.seenAt, [id]: now }
+        }
       }
     })
   }
@@ -407,25 +425,30 @@ function normalizeProductAnnouncementGetStateRequest(
 function normalizeProductAnnouncementMarkSeenRequest(
   request: ProductAnnouncementsMarkSeenRequest,
 ): ProductAnnouncementsMarkSeenRequest | null {
-  if (!isPlainObject(request) || !Array.isArray(request.ids)) {
+  if (!isPlainObject(request) || !Array.isArray(request.announcements)) {
     return null
   }
 
-  const ids: string[] = []
-  for (const id of request.ids) {
-    if (typeof id !== "string") {
+  const announcements: ProductAnnouncementReference[] = []
+  for (const notice of request.announcements) {
+    if (
+      !isPlainObject(notice) ||
+      typeof notice.id !== "string" ||
+      !Number.isInteger(notice.revision) ||
+      notice.revision <= 0
+    ) {
       return null
     }
 
-    const trimmedId = id.trim()
+    const trimmedId = notice.id.trim()
     if (!trimmedId) {
       return null
     }
 
-    ids.push(trimmedId)
+    announcements.push({ id: trimmedId, revision: notice.revision })
   }
 
-  if (ids.length === 0) {
+  if (announcements.length === 0) {
     return null
   }
 
@@ -434,7 +457,7 @@ function normalizeProductAnnouncementMarkSeenRequest(
   }
 
   return {
-    ids,
+    announcements,
     ...(request.now !== undefined ? { now: request.now } : {}),
   }
 }
@@ -538,7 +561,7 @@ export async function resolveProductAnnouncementMarkSeenMessage(
     }
 
     await productAnnouncementService.markSeen(
-      normalizedRequest.ids,
+      normalizedRequest.announcements,
       normalizedRequest.now,
     )
     return { success: true, data: undefined }
