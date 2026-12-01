@@ -82,8 +82,19 @@ async function expectModelListCatalog(params: {
     )
   }
 
-  for (const modelName of expectations?.modelNames ?? []) {
-    await expect(page.getByText(modelName)).toBeVisible()
+  const expectedModelNames = expectations?.modelNames ?? []
+  if (expectedModelNames.length > 0) {
+    const searchInput = page.getByRole("textbox", {
+      name: "Search Models",
+      exact: true,
+    })
+
+    for (const modelName of expectedModelNames) {
+      await searchInput.fill(modelName)
+      await expect(page.getByText(modelName)).toBeVisible()
+    }
+
+    await searchInput.fill("")
   }
 
   if (typeof expectations?.totalModels === "number") {
