@@ -3,6 +3,39 @@ import { describe, expect, it } from "vitest"
 import { deriveGroupAvailability } from "~/features/ModelList/groups/groupAvailability"
 
 describe("deriveGroupAvailability", () => {
+  it("reads a shared name dictionary once while retaining last row overrides and ratio conflicts", () => {
+    let reads = 0
+    const shared = {
+      get vip() {
+        reads += 1
+        return "Shared VIP"
+      },
+      default: "Default",
+    }
+    const row = {
+      accountId: "account",
+      sourceId: "source",
+      usableGroups: ["vip", "default"],
+      groupRatios: { vip: 2, default: 1 },
+      groupDisplayNames: shared,
+    }
+    const result = deriveGroupAvailability([
+      ...Array.from({ length: 30 }, () => row),
+      {
+        ...row,
+        groupRatios: { vip: 3, default: 1 },
+        groupDisplayNames: { vip: "Override", default: "Latest default" },
+      },
+      row,
+      { ...row, groupDisplayNames: { default: "Final default" } },
+    ])
+    expect(result.availableAccountGroupOptionsByAccountId.account).toEqual([
+      { name: "vip", displayName: "Shared VIP" },
+      { name: "default", displayName: "Final default", ratio: 1 },
+    ])
+    expect(reads).toBe(1)
+  })
+
   it("keeps names scoped to their accounts without replacing native filter values", () => {
     const result = deriveGroupAvailability([
       {

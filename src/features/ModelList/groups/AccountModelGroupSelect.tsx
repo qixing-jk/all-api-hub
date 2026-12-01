@@ -33,13 +33,13 @@ export function AccountModelGroupSelect({
       <Badge
         variant="secondary"
         size="sm"
-        className="max-w-[12rem] min-w-0 text-xs font-medium"
+        className="shrink-0 text-xs font-medium whitespace-nowrap"
         title={t("modelList:accountGroupFilter.selectedSummary", {
           selected: 1,
           total: 1,
         })}
       >
-        <span className="min-w-0 truncate">
+        <span>
           {formatGroupLabelFromRatios(onlyGroup, groupRatios, displayNames)}
         </span>
       </Badge>
@@ -50,7 +50,7 @@ export function AccountModelGroupSelect({
   const selectedCount = hasOverride ? 1 : included.length
   return (
     <SearchableSelect
-      className="h-auto min-h-0 w-auto max-w-[12rem] gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3"
+      className="h-auto min-h-0 w-auto shrink-0 gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3"
       contentClassName="w-64 max-w-[calc(100vw-2rem)]"
       aria-label={t("modelGroupQuickSelect")}
       title={t("modelList:accountGroupFilter.selectedSummary", {

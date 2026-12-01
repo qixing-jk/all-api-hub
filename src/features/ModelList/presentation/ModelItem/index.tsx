@@ -31,6 +31,7 @@ import {
 } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelAvailabilityNotice } from "~/features/ModelList/presentation/ModelItem/ModelAvailabilityNotice"
 import { ModelCapabilityBadges } from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
+import { ModelGroupQuotes } from "~/features/ModelList/presentation/ModelItem/ModelGroupQuotes"
 import { ModelItemDescription } from "~/features/ModelList/presentation/ModelItem/ModelItemDescription"
 import { ModelItemDetails } from "~/features/ModelList/presentation/ModelItem/ModelItemDetails"
 import { ModelItemExpandButton } from "~/features/ModelList/presentation/ModelItem/ModelItemExpandButton"
@@ -41,6 +42,10 @@ import {
   ModelPresentationSummary,
 } from "~/features/ModelList/presentation/ModelItem/ModelPresentationFacts"
 import { ProviderGroupSelector } from "~/features/ModelList/presentation/ModelItem/ProviderGroupSelector"
+import type {
+  ModelOfferPrice,
+  ReadModelOfferPrices,
+} from "~/features/ModelList/presentation/modelListItems"
 import toast from "~/lib/notify"
 import { cn } from "~/lib/utils"
 import { createDisplayAccountRequestContext } from "~/services/accounts/utils/apiServiceRequest"
@@ -89,6 +94,10 @@ interface ModelItemProps {
   groupContext: ModelGroupContext
   activeGroupContext: ActiveModelGroupContext
   effectiveGroup?: string
+  effectiveOffer?: ModelOfferPrice["offer"]
+  readOfferPrices?: ReadModelOfferPrices
+  offerGroupCandidates?: string[]
+  referenceOfferIds?: string[]
   onGroupClick?: (group: string) => void
   showsOptimalGroup?: boolean
   groupSelectionScope?: ModelListGroupSelectionScope
@@ -379,9 +388,80 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         : showGroupDetails
           ? activeGroupContext.activeUsableGroups.length > 0
           : true
+  const usableGroups = groupContext.usableGroups
+  const hasRouteOffer =
+    props.effectiveOffer?.scope.kind === "route" ||
+    model.publishedOffers?.some(({ scope }) => scope.kind === "route")
+  const quoteGroups =
+    props.comparisonGroup === undefined
+      ? usableGroups.filter(
+          (group) =>
+            !props.excludedAccountGroups?.includes(group) &&
+            (props.offerGroupCandidates?.includes(group) ?? true),
+        )
+      : [props.comparisonGroup]
+  const [onlyActionGroup] = activeGroupContext.actionGroups
+  const currentQuoteGroup =
+    effectiveGroup ??
+    (activeGroupContext.actionGroups.length === 1 &&
+    onlyActionGroup !== undefined &&
+    quoteGroups.includes(onlyActionGroup)
+      ? onlyActionGroup
+      : undefined)
+  const groupQuoteContent = showGroupDetails &&
+    showPricing &&
+    props.readOfferPrices &&
+    (hasRouteOffer ||
+      quoteGroups.length > 1 ||
+      props.effectiveOffer?.scope.kind === "key-bound") &&
+    quoteGroups.length > 0 && (
+      <ModelGroupQuotes
+        groups={quoteGroups}
+        currentGroup={currentQuoteGroup}
+        currentOffer={props.effectiveOffer}
+        readOfferPrices={props.readOfferPrices}
+        onSelect={
+          props.comparisonGroup === undefined
+            ? props.onModelGroupChange
+            : undefined
+        }
+        onReset={
+          props.selectedModelGroup &&
+          props.onModelGroupChange &&
+          quoteGroups.includes(props.selectedModelGroup)
+            ? () => props.onModelGroupChange?.(undefined)
+            : undefined
+        }
+        showRealPrice={showRealPrice}
+        exchangeRate={exchangeRate}
+      />
+    )
+  const referenceQuoteContent = showPricing &&
+    props.readOfferPrices &&
+    !!props.referenceOfferIds?.length && (
+      <ModelGroupQuotes
+        groups={props.referenceOfferIds}
+        kind="reference"
+        readOfferPrices={props.readOfferPrices}
+        pricingSourceUrl={model.price_metadata?.source_url}
+        showRealPrice={showRealPrice}
+        exchangeRate={exchangeRate}
+      />
+    )
+  const activePricingGroup =
+    hasRouteOffer &&
+    effectiveGroup !== undefined &&
+    usableGroups.includes(effectiveGroup)
+      ? effectiveGroup
+      : undefined
   const usableGroupLabels = (
     props.comparisonGroup === undefined
-      ? groupContext.usableGroups
+      ? activePricingGroup
+        ? [
+            activePricingGroup,
+            ...usableGroups.filter((group) => group !== activePricingGroup),
+          ]
+        : usableGroups
       : [props.comparisonGroup]
   ).map((group) =>
     formatGroupLabelFromRatios(group, groupRatios, model.groupDisplayNames),
@@ -389,7 +469,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const [primaryUsableGroupLabel] = usableGroupLabels
   const [switchableGroup] = groupContext.usableGroups
   const groupSummary =
-    showGroupDetails && primaryUsableGroupLabel
+    !(groupQuoteContent && hasRouteOffer) &&
+    showGroupDetails &&
+    primaryUsableGroupLabel
       ? {
           label: primaryUsableGroupLabel,
           ...(usableGroupLabels.length > 1
@@ -472,6 +554,32 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     </>
   ) : null
 
+  const pricingContent = (
+    <ModelItemPricing
+      sourceLabel={sourceLabel.label}
+      onShowDetails={
+        canExpand && hasLegacyDetails
+          ? () => {
+              setCalculationRequested(true)
+              if (!isExpanded) handleToggleExpand()
+            }
+          : undefined
+      }
+      model={model}
+      calculatedPrice={calculatedPrice}
+      exchangeRate={exchangeRate}
+      showRealPrice={showRealPrice}
+      showPricing={showPricing}
+      isAvailableForUser={isAvailableForUser}
+      isLowestPrice={isLowestPrice}
+      effectiveGroup={effectiveGroup}
+      isRouteOffer={hasRouteOffer}
+      groupRatios={groupRatios}
+      showsOptimalGroup={showsOptimalGroup}
+      groupSelectionScope={groupSelectionScope}
+    />
+  )
+
   return (
     <Card
       variant={isComparisonOffer ? "ghost" : "interactive"}
@@ -493,6 +601,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
             showPricingMetadata={showPricing}
             groupSummary={groupSummary}
             groupControl={
+              !(groupQuoteContent && hasRouteOffer) &&
               props.onModelGroupChange &&
               showGroupDetails &&
               groupContext.usableGroups.length > 0 && (
@@ -561,6 +670,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               isProviderCatalogFallback ? (
                 <>
                   {sourceBadge}
+                  {sourceUrlActions}
                   {isProviderCatalogFallback && (
                     <Badge
                       variant="warning"
@@ -569,7 +679,6 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                       {t("providerCatalogFallbackNotice.badge")}
                     </Badge>
                   )}
-                  {sourceUrlActions}
                   {canExpand && (
                     <ModelItemExpandButton
                       isExpanded={isExpanded}
@@ -643,67 +752,41 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
             />
           )}
 
-        <div className="flex min-w-0 flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <ModelItemPricing
-              sourceLabel={sourceLabel.label}
-              onShowDetails={
-                canExpand && hasLegacyDetails
-                  ? () => {
-                      setCalculationRequested(true)
-                      if (!isExpanded) handleToggleExpand()
-                    }
-                  : undefined
-              }
-              model={model}
-              calculatedPrice={calculatedPrice}
-              exchangeRate={exchangeRate}
-              showRealPrice={showRealPrice}
-              showPricing={showPricing}
-              isAvailableForUser={isAvailableForUser}
-              isLowestPrice={isLowestPrice}
-              effectiveGroup={effectiveGroup}
-              groupRatios={groupRatios}
-              showsOptimalGroup={showsOptimalGroup}
-              groupSelectionScope={groupSelectionScope}
-            />
-          </div>
-          <ModelCapabilityBadges
-            modelMetadata={modelMetadata}
-            className="mt-density-1 sm:ml-auto sm:max-w-[48%]"
-          />
-        </div>
+        <ModelCapabilityBadges modelMetadata={modelMetadata} />
+        {pricingContent}
+        {groupQuoteContent}
+        {referenceQuoteContent}
 
-        {canExpand &&
-          isExpanded &&
-          source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT && (
-            <div
-              ref={detailsRef}
-              tabIndex={-1}
-              className="border-t pt-density-4 dark:border-border"
-            >
-              <div className="space-y-density-4">
-                {hasLegacyDetails && (
-                  <ModelItemDetails
-                    sourceLabel={sourceLabel.label}
-                    model={model}
-                    calculatedPrice={calculatedPrice}
-                    exchangeRate={exchangeRate}
-                    showEndpointTypes={showEndpointTypes}
-                    groupRatios={groupRatios}
-                    groupContext={groupContext}
-                    effectiveGroup={effectiveGroup}
-                    showGroupDetails={showGroupDetails}
-                    showPricingDetails={showPricing && !model.quotaPricing}
-                    onGroupClick={
-                      isGroupSelectionInteractive ? onGroupClick : undefined
-                    }
-                  />
-                )}
-                <ModelPresentationDetails presentation={model.presentation} />
-              </div>
+        {canExpand && isExpanded && (
+          <div
+            ref={detailsRef}
+            tabIndex={-1}
+            className="border-t pt-density-4 dark:border-border"
+          >
+            <div className="space-y-density-4">
+              {hasLegacyDetails && (
+                <ModelItemDetails
+                  sourceLabel={sourceLabel.label}
+                  model={model}
+                  calculatedPrice={calculatedPrice}
+                  exchangeRate={exchangeRate}
+                  showEndpointTypes={showEndpointTypes}
+                  groupRatios={groupRatios}
+                  groupContext={groupContext}
+                  effectiveGroup={effectiveGroup}
+                  showGroupDetails={
+                    showGroupDetails && !(groupQuoteContent && hasRouteOffer)
+                  }
+                  showPricingDetails={showPricing && !model.quotaPricing}
+                  onGroupClick={
+                    isGroupSelectionInteractive ? onGroupClick : undefined
+                  }
+                />
+              )}
+              <ModelPresentationDetails presentation={model.presentation} />
             </div>
-          )}
+          </div>
+        )}
       </CardContent>
     </Card>
   )

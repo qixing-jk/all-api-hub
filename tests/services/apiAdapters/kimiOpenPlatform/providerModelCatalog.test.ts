@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
+import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
+import { createModelMetadataIndex } from "~/features/ModelList/filtering/modelCapabilityFilters"
+import { createModelListFilterPipeline } from "~/features/ModelList/filtering/modelFiltering"
+import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { createKimiOpenPlatformProviderModelCatalog } from "~/services/apiAdapters/kimiOpenPlatform/providerModelCatalog"
 import * as kimiService from "~/services/apiService/kimiOpenPlatform"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -13,6 +19,7 @@ import {
 } from "~/services/modelList/pricingModel"
 import { isValidProviderModelCatalogPricing } from "~/services/modelList/providerCatalogAdmission"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
+import { buildModelListAccountFixture } from "~~/tests/test-utils/modelListSource"
 
 vi.mock("~/services/apiService/kimiOpenPlatform", () => ({
   fetchKimiAccountModelCatalog: vi.fn(),
@@ -49,6 +56,53 @@ const personalizedRequest = {
 }
 
 describe("kimiOpenPlatform provider model catalog", () => {
+  it("filters known CNY token billing independently of legacy USD availability", async () => {
+    vi.mocked(kimiService.fetchKimiPricingDoc).mockResolvedValueOnce([
+      cnyEntry("kimi", 2, 8),
+    ])
+    const pricing = await createKimiOpenPlatformProviderModelCatalog(
+      SITE_TYPES.KIMI,
+    ).fetchPricing({})
+    const model = pricing.data[0]!
+    expect(
+      quoteCanonicalModelPrice(
+        model,
+        { purpose: "token-index", usage: { input: 1, output: 0 } },
+        { groupMultiplier: 1, cnyPerUsd: 7 },
+      ).amount,
+    ).toBeCloseTo(2 / 7)
+    const prepared = prepareModelListSource({
+      source: createAccountSource(
+        buildModelListAccountFixture(SITE_TYPES.KIMI),
+      ),
+      pricing,
+    })
+    const items = projectModelListMetadata(
+      prepared.items,
+      createModelMetadataIndex([]),
+    )
+    const filter = (
+      selectedBillingMode:
+        | typeof MODEL_LIST_BILLING_MODES.PER_CALL
+        | typeof MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+    ) =>
+      createModelListFilterPipeline({
+        items,
+        filters: {
+          searchTerm: "",
+          selectedBillingMode,
+          selectedGroups: [],
+          selectedModelCapabilities: [],
+        },
+        supportsModelCapabilityFilter: false,
+        isAllAccounts: false,
+        accountFilterAccountIds: [],
+        getGroupCandidates: () => undefined,
+      }).accountFilteredBaseRawModels
+    expect(filter(MODEL_LIST_BILLING_MODES.PER_CALL)).toHaveLength(0)
+    expect(filter(MODEL_LIST_BILLING_MODES.TOKEN_BASED)).toHaveLength(1)
+  })
+
   it("preserves published cache TTL rates and context limits", async () => {
     vi.mocked(kimiService.fetchKimiPricingDoc).mockResolvedValueOnce([
       {

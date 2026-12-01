@@ -9,6 +9,20 @@ import type {
 
 export type PerCallPrice = number | { input: number; output: number }
 
+/** A provider-published offer for one native scope. */
+export interface PublishedModelOffer {
+  scope: { kind: "route" | "group" | "reference"; id: string; label: string }
+  pricingPlan?: PricingPlan
+  /** Offer-specific conditions; an empty object clears source-level details. */
+  presentation?: ModelPresentation
+  /** Protocols for this scope. An empty array clears the source-level protocols. */
+  supportedEndpointTypes?: string[]
+  billingType: 0 | 1
+  /** Lower ordinals come first in browse mode. Publication order breaks ties. */
+  browsePriority?: number
+  publishedPriceText?: string
+}
+
 // Product-owned Model List pricing shape. Upstream adapters map their native
 // payloads into this shape before Model List consumes it.
 export interface ProductCanonicalModel {
@@ -50,6 +64,7 @@ export interface ProductCanonicalModel {
     cache_write?: number
   }
   pricingPlan?: PricingPlan
+  publishedOffers?: readonly PublishedModelOffer[]
   /** Non-monetary pricing, evaluated in the provider's own quota asset. */
   quotaPricing?: QuotaPricingPlan
   price_metadata?: ModelPriceMetadata
@@ -121,6 +136,7 @@ export const MODEL_UNAVAILABLE_PRICE_REASONS = {
   GROUP_RATIO_UNAVAILABLE: "group-ratio-unavailable",
   KEY_GROUP_UNKNOWN: "key-group-unknown",
   OFFICIAL_PRICE_MISSING: "official-price-missing",
+  NATIVE_QUOTA_ONLY: "native-quota-only",
   OFFICIAL_PRICE_INVALID: "official-price-invalid",
   PRICING_SOURCE_UNAVAILABLE: "pricing-source-unavailable",
   PRICING_RULES_UNAVAILABLE: "pricing-rules-unavailable",
@@ -149,6 +165,8 @@ export const MODEL_LIST_PRICING_KINDS = {
 } as const
 
 export interface ModelListSourceInfo {
+  /** Native terminology for locally selectable routing scopes. */
+  offerScopeKind?: "route"
   /** Explicit pricing basis; omitted legacy sources retain currency semantics. */
   pricingKind?: (typeof MODEL_LIST_PRICING_KINDS)[keyof typeof MODEL_LIST_PRICING_KINDS]
   /** Live models loaded using maintained routes after route discovery failed. */

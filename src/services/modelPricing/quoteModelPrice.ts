@@ -368,6 +368,7 @@ function calculateQuote(
       result.issues.push({ code: PRICING_ISSUE_CODES.USAGE_INVALID, meter })
       continue
     }
+    if (meter === PRICING_METERS.REQUEST && plan.noRequestFee && !rate) continue
     weight += quantity
     if (!Number.isFinite(weight)) {
       result.status = QUOTE_STATUSES.UNAVAILABLE

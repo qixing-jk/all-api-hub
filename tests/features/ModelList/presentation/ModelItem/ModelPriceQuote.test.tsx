@@ -139,7 +139,14 @@ it("shows a named group's neutral multiplier in calculation details", async () =
     inputTokens: 1,
     usage: { input: 1 },
   })
-  render(<ModelPriceQuote quote={quote} details effectiveGroup="default" />)
+  render(
+    <ModelPriceQuote
+      quote={quote}
+      details
+      effectiveGroup="default"
+      groupMultiplier={1}
+    />,
+  )
   expect(
     await screen.findByText(/modelList:scenario.appliedMultiplier/),
   ).toBeVisible()

@@ -51,6 +51,119 @@ function pipeline(
   })
 }
 describe("model list filtering scopes", () => {
+  it("uses known plan billing even when legacy price fields are unavailable", () => {
+    const row = item("a", "native-currency", "provider")
+    row.model = {
+      ...row.model,
+      quota_type: 1,
+      price_metadata: {
+        source: "provider-catalog",
+        precision: "unavailable",
+        billing_mode_known: false,
+      },
+      pricingPlan: {
+        rates: {},
+        rules: [],
+        issues: [],
+        usageMode: "tokens",
+        groupMultiplier: "included",
+        source: { kind: "catalog" },
+      },
+    }
+    const view = pipeline([row]).forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+    expect(
+      view.getFilteredResultCount({
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+      }),
+    ).toBe(0)
+    expect(
+      view.getFilteredResultCount({
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      }),
+    ).toBe(1)
+  })
+
+  it("filters and counts the selected group's billing mode", () => {
+    const row = buildModelListItemFixture("a", { a: 1, b: 1 })
+    const plan = {
+      rates: {},
+      rules: [],
+      groupMultiplier: "included" as const,
+      source: { kind: "account" as const },
+      issues: [],
+    }
+    row.model = {
+      ...row.model,
+      quota_type: 1,
+      publishedOffers: [
+        {
+          scope: { kind: "route", id: "a", label: "a" },
+          pricingPlan: { ...plan, usageMode: "request" },
+          billingType: 1,
+          browsePriority: 0,
+        },
+        {
+          scope: { kind: "route", id: "b", label: "b" },
+          pricingPlan: { ...plan, usageMode: "tokens" },
+          billingType: 0,
+          browsePriority: 1,
+        },
+      ],
+    }
+    const view = pipeline([row]).forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+    expect(
+      view.getFilteredResultCount({
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      }),
+    ).toBe(1)
+    expect(
+      view.getFilteredResultCount({
+        selectedGroups: ["b"],
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      }),
+    ).toBe(1)
+    expect(
+      view.getFilteredResultCount({
+        selectedGroups: ["b"],
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+      }),
+    ).toBe(0)
+    expect(
+      view.getFilteredResultCount({
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+      }),
+    ).toBe(1)
+    const tokenOnly = {
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      showUnavailableModels: true,
+    }
+    const withNoUsableGroups = (
+      accessState: typeof row.groupContext.accessState,
+    ) => ({
+      ...row,
+      groupContext: {
+        ...row.groupContext,
+        accessState,
+        usableGroups: [],
+        priceableGroups: [],
+      },
+    })
+    const inaccessible = pipeline([
+      withNoUsableGroups("unknown"),
+      withNoUsableGroups("known"),
+    ]).forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+    expect(
+      inaccessible.getFilteredResultCount({ showUnavailableModels: true }),
+    ).toBe(2)
+    expect(inaccessible.getFilteredResultCount(tokenOnly)).toBe(0)
+    expect(
+      inaccessible.getFilteredResultCount({
+        ...tokenOnly,
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+      }),
+    ).toBe(0)
+  })
+
   it("hides denied account offers by default and restores them in visibility previews", () => {
     const denied = buildModelListItemFixture("a", { vip: 1 }, ["vip"])
     const allowed = buildModelListItemFixture("b", { a: 1 }, ["a"])

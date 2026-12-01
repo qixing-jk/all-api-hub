@@ -253,9 +253,15 @@ export default function ModelList(props: {
     <ModelDisplay
       modelGroupOverrides={modelGroupOverrides}
       onModelGroupChange={
-        isAllAccountsScope && !expandGroups ? handleModelGroupChange : undefined
+        (isAllAccountsScope && !expandGroups) ||
+        selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+          ? handleModelGroupChange
+          : undefined
       }
-      excludedGroupsByAccountId={allAccountsExcludedGroupsByAccountId}
+      excludedGroupsByAccountId={
+        isAllAccountsScope ? allAccountsExcludedGroupsByAccountId : undefined
+      }
+      selectedGroups={isAllAccountsScope ? undefined : selectedGroups}
       onCatalogChanged={loadPricingData}
       models={displayedModels}
       verificationSummariesByKey={verificationSummariesByKey}

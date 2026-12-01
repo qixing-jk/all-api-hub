@@ -163,7 +163,9 @@ const toFacts = (
     status: keyStatus(entry.key),
     runtimeKey: {
       modelAccess: {
-        groups: null,
+        // Runtime requests use this entry's channel-specific base URL, including
+        // the first allowed prefix chosen for legacy multi-prefix keys.
+        groups: entry.channel ? [String(entry.channel.id)] : [],
         allowedModelIds: snapshot.allowedModels.length
           ? snapshot.allowedModels
           : null,
