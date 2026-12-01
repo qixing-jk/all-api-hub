@@ -222,6 +222,16 @@ jobs:
             build_variant: default
             extension_dir: chrome-mv3-test
             shard: 8
+          - name: default-shard-9
+            e2e_type: default
+            build_variant: default
+            extension_dir: chrome-mv3-test
+            shard: 9
+          - name: default-shard-10
+            e2e_type: default
+            build_variant: default
+            extension_dir: chrome-mv3-test
+            shard: 10
           - name: dnr-required
             e2e_type: dnr-required
             build_variant: dnr-required
@@ -233,7 +243,7 @@ jobs:
             extension_dir: chrome-mv3-test-bookmarks-required
             shard: ""
     env:
-      AAH_E2E_SHARD_TOTAL: "8"
+      AAH_E2E_SHARD_TOTAL: "10"
 
     steps:
       - name: Checkout code
