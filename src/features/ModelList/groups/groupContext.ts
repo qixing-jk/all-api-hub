@@ -9,6 +9,7 @@ import {
   type ModelGroupAccessEvidence,
 } from "~/services/modelCatalog/snapshot"
 import { resolveModelGroupMultiplier } from "~/services/modelPricing/modelOffers"
+import { hasPricingPlanRates } from "~/services/modelPricing/pricingRates"
 
 export const MODEL_GROUP_ACCESS_STATES = {
   KNOWN: "known",
@@ -104,11 +105,22 @@ export function createModelGroupResolver(params: {
             : MODEL_GROUP_ACCESS_STATES.KNOWN,
       supportedGroups,
       usableGroups,
-      priceableGroups: usableGroups.filter(
-        (group) =>
+      priceableGroups: usableGroups.filter((group) => {
+        const publishedOffer = model.publishedOffers?.find(
+          (offer) =>
+            offer.scope.kind !== "reference" && offer.scope.id === group,
+        )
+        if (
+          publishedOffer?.pricingPlan &&
+          !hasPricingPlanRates(publishedOffer.pricingPlan)
+        ) {
+          return false
+        }
+        return (
           resolveModelGroupMultiplier(model, group, params.groupRatios) !==
-          undefined,
-      ),
+          undefined
+        )
+      }),
     }
   }
 }

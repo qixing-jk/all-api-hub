@@ -884,6 +884,70 @@ test("loads account-backed models from the options route", async ({
   )
 })
 
+test("keeps a long account group label inside its model row on narrow screens", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seedModelListAccount(context, [
+    {
+      ...atIndex(PRICING_MODELS, 0),
+      model_name: "long-group-label-model",
+      groupDisplayNames: {
+        default:
+          "Long default route name that would otherwise push the selector beyond the card",
+        vip: "Long premium route name that also needs a bounded selector width",
+      },
+    },
+  ])
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: {
+      sourceLabel: "Model Catalog Account",
+      modelNames: ["long-group-label-model"],
+      totalModels: 1,
+    },
+  })
+
+  const modelRow = page
+    .locator("[data-model-row-key]")
+    .filter({ hasText: "long-group-label-model" })
+  const groupSelector = modelRow.getByRole("combobox", {
+    name: "Model group",
+  })
+  await groupSelector.click()
+  await page.getByRole("option", { name: /Long default route name/u }).click()
+  const layout = await groupSelector.evaluate((selector) => {
+    const selectorBounds = selector.getBoundingClientRect()
+    const rowBounds = selector
+      .closest("[data-model-row-key]")
+      ?.getBoundingClientRect()
+    const label = selector.querySelector("span.flex-1.truncate")
+    const arrow = selector.querySelector("svg")
+    const arrowBounds = arrow?.getBoundingClientRect()
+
+    return {
+      selectorInsideRow:
+        rowBounds !== undefined && selectorBounds.right <= rowBounds.right + 1,
+      labelCanShrink:
+        label !== null && getComputedStyle(label).minWidth === "0px",
+      arrowInsideSelector:
+        arrowBounds !== undefined &&
+        arrowBounds.width > 0 &&
+        arrowBounds.right <= selectorBounds.right + 1,
+    }
+  })
+
+  expect(layout).toEqual({
+    selectorInsideRow: true,
+    labelCanShrink: true,
+    arrowInsideSelector: true,
+  })
+})
+
 test("explains unavailable legacy pricing in expanded comparison details", async ({
   context,
   extensionId,

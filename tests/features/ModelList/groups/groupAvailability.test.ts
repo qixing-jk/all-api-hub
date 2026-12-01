@@ -58,6 +58,22 @@ describe("deriveGroupAvailability", () => {
       b: [{ name: "13", displayName: "Backup", ratio: 2 }],
     })
   })
+  it("uses native group identity when a row has no display-name entry", () => {
+    const result = deriveGroupAvailability([
+      {
+        sourceId: "source",
+        accountId: "account",
+        usableGroups: ["named", "unnamed"],
+        groupRatios: { named: 1, unnamed: 2 },
+        groupDisplayNames: { named: "Friendly name" },
+      },
+    ])
+
+    expect(result.availableAccountGroupOptionsByAccountId.account).toEqual([
+      { name: "named", displayName: "Friendly name", ratio: 1 },
+      { name: "unnamed", ratio: 2 },
+    ])
+  })
   it("keeps token and runtime-key scopes isolated while unioning account groups in encounter order", () => {
     const result = deriveGroupAvailability([
       {

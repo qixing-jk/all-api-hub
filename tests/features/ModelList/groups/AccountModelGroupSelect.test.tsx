@@ -49,6 +49,22 @@ it.each([
   },
 )
 
+it("truncates a long label when only one account group remains", () => {
+  const label =
+    "A long default route name that must remain bounded by the model row"
+  render(
+    <AccountModelGroupSelect
+      groups={["default"]}
+      excludedGroups={[]}
+      groupRatios={{ default: 1 }}
+      displayNames={{ default: label }}
+      onChange={vi.fn()}
+    />,
+  )
+
+  expect(screen.getByText(`${label} (1x)`)).toHaveClass("truncate")
+})
+
 it("shows how many model groups are included by all groups", () => {
   render(
     <AccountModelGroupSelect

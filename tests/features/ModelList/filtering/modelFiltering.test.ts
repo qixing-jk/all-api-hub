@@ -5,6 +5,7 @@ import {
   createModelListFilterPipeline,
   projectModelListVendorFilter,
 } from "~/features/ModelList/filtering/modelFiltering"
+import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import type { ModelListItem } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
@@ -162,6 +163,74 @@ describe("model list filtering scopes", () => {
         selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
       }),
     ).toBe(0)
+  })
+
+  it("filters non-group offers by known billing while retaining unknown billing", () => {
+    const offer = (
+      name: string,
+      billingType: 0 | 1,
+      usageMode: "tokens" | "request" | "custom",
+    ) => {
+      const row = item("a", name, "provider")
+      const plan = {
+        rates: {},
+        rules: [],
+        groupMultiplier: "included" as const,
+        source: { kind: "catalog" as const },
+        issues: [],
+        usageMode,
+      }
+      row.groupContext = {
+        accessState: MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE,
+        supportedGroups: ["channel"],
+        usableGroups: [],
+        priceableGroups: [],
+      }
+      row.model = {
+        ...row.model,
+        quota_type: billingType,
+        ...(usageMode === "custom"
+          ? {
+              price_metadata: {
+                source: "none" as const,
+                precision: "unavailable" as const,
+                billing_mode_known: false,
+              },
+            }
+          : {}),
+        pricingPlan: plan,
+        publishedOffers: [
+          {
+            scope: { kind: "route" as const, id: "channel", label: "Channel" },
+            pricingPlan: plan,
+            billingType,
+            browsePriority: 0,
+          },
+        ],
+      }
+      return row
+    }
+    const tokenOffer = offer("token-offer", 0, "tokens")
+    const requestOffer = offer("request-offer", 1, "request")
+    const unknownOffer = offer("unknown-offer", 0, "custom")
+    const view = pipeline([tokenOffer, requestOffer, unknownOffer]).forVendor(
+      MODEL_VENDOR_FILTER_VALUES.All,
+    )
+
+    expect(
+      view
+        .getFilteredModels({
+          selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+        })
+        .map((row) => row.model.model_name),
+    ).toEqual(["token-offer", "unknown-offer"])
+    expect(
+      view
+        .getFilteredModels({
+          selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+        })
+        .map((row) => row.model.model_name),
+    ).toEqual(["request-offer", "unknown-offer"])
   })
 
   it("hides denied account offers by default and restores them in visibility previews", () => {

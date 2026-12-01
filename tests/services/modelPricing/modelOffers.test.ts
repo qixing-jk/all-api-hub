@@ -15,6 +15,31 @@ const route = (id: string, priority?: number) => ({
 })
 
 describe("model offer selection", () => {
+  it("uses display names and ratio multipliers for legacy group offers", () => {
+    const offer = resolveModelOffer(
+      {
+        model: {
+          model_name: "model",
+          quota_type: 0,
+          model_ratio: 1,
+          model_price: 0,
+          completion_ratio: 1,
+          enable_groups: ["vip"],
+          groupDisplayNames: { vip: "Premium route" },
+          supported_endpoint_types: [],
+        },
+        groupRatios: { vip: 3 },
+      },
+      "vip",
+    )
+
+    expect(offer).toMatchObject({
+      scope: { kind: "group", id: "vip", label: "Premium route" },
+      multiplier: 3,
+      pricingFactor: 3,
+    })
+  })
+
   it("uses native browse priority and breaks ties in publication order", () => {
     const groups = ["fallback", "later", "second", "first", "excluded"]
     const publishedOffers: PublishedModelOffer[] = [

@@ -195,6 +195,52 @@ describe("useFilteredModels", () => {
     },
   )
 
+  it("keeps a model with a free group when its paid quote is pinned", async () => {
+    const account = createDisplayAccount({
+      id: "free-group-account",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const pricing = createPricingResponse(
+      [
+        {
+          model_name: "free-with-paid-group",
+          model_ratio: 1,
+          enable_groups: ["free", "paid"],
+        },
+      ],
+      {
+        groupRatios: { free: 0, paid: 1 },
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: ["free", "paid"],
+        },
+      },
+    )
+    const inputs = {
+      selectedSource: createAccountSource(account),
+      pricingData: pricing,
+      showFreeModelsOnly: true,
+    }
+    const { result, rerender } = renderUseFilteredModels(inputs)
+
+    await waitFor(() => expect(result.current.filteredModels).toHaveLength(1))
+    const target = atIndex(result.current.filteredModels, 0)
+
+    rerender({
+      ...inputs,
+      modelGroupOverrides: { [getModelItemKey(target)]: "paid" },
+    })
+
+    await waitFor(() =>
+      expect(
+        result.current.filteredModels.map((item) => item.model.model_name),
+      ).toEqual(["free-with-paid-group"]),
+    )
+    expect(atIndex(result.current.filteredModels, 0).effectiveGroup).toBe(
+      "free",
+    )
+  })
+
   it("reads source exclusions once for a catalog and preserves row group selection", async () => {
     let reads = 0
     const account = createDisplayAccount({ id: "catalog" })
@@ -240,7 +286,20 @@ describe("useFilteredModels", () => {
         siteType: SITE_TYPES.RIGHT_CODE,
       })
       const plan = {
-        rates: {},
+        rates: {
+          input: {
+            amount: 0.2,
+            per: TOKENS_PER_MILLION,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.TOKEN,
+          },
+          request: {
+            amount: 0.01,
+            per: 1,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.REQUEST,
+          },
+        },
         rules: [],
         groupMultiplier: "included" as const,
         source: { kind: "account" as const },
