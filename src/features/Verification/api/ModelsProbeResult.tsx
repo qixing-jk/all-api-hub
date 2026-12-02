@@ -142,7 +142,7 @@ export function ModelsProbeResult({
   const copy = async (ids: string[]) => {
     try {
       await navigator.clipboard.writeText(ids.join("\n"))
-      setFeedback(t("modelsResult.copied", { amount: ids.length }))
+      setFeedback(t("modelsResult.copied", { count: ids.length }))
       return true
     } catch {
       setFeedback(t("modelsResult.copyFailed"))
@@ -702,7 +702,7 @@ export function ModelsProbeResult({
                 }
               >
                 {t("modelsResult.showMoreGroup", {
-                  amount: Math.min(
+                  count: Math.min(
                     nextGroupPageSize(limit),
                     entries.length - limit,
                   ),

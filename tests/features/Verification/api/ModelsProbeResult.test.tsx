@@ -164,7 +164,7 @@ it("selects the suggested model, switches groupings, and copies an individual ro
   ).toBeGreaterThan(1)
   await user.click(screen.getByRole("button", { name: "Copy gpt-4.1-mini" }))
   expect(writeText).toHaveBeenCalledWith("gpt-4.1-mini")
-  expect(screen.getByText("Copied 1 model IDs.")).toBeVisible()
+  expect(screen.getByText("Copied 1 model ID.")).toBeVisible()
 })
 
 it("copies the full list and reports clipboard failures", async () => {
@@ -304,6 +304,23 @@ it("shows more models from a large group in pages", async () => {
   expect(group).toHaveAttribute("aria-expanded", "false")
   await user.click(group)
   expect(group).toHaveAttribute("aria-expanded", "true")
+})
+
+it("uses singular copy for one copied ID and one hidden model", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  expect(
+    i18n.t("modelsResult.copied", {
+      ns: "aiApiVerification",
+      count: 1,
+    }),
+  ).toBe("Copied 1 model ID.")
+  expect(
+    i18n.t("modelsResult.showMoreGroup", {
+      ns: "aiApiVerification",
+      count: 1,
+      group: "Text",
+    }),
+  ).toBe("Show next 1 model in Text")
 })
 
 it("does not change the selected model while another probe holds the run lock", async () => {
