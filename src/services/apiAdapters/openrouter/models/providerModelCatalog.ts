@@ -18,6 +18,7 @@ import {
   type ModelCatalogScope,
 } from "~/services/modelList/pricingModel"
 import type { ProviderModelCatalogModel } from "~/services/modelList/providerCatalogAdmission"
+import { PRICING_METERS } from "~/services/modelPricing/pricingConstants"
 import {
   isAbortError,
   toSanitizedErrorSummary,
@@ -86,6 +87,7 @@ function adaptOpenRouterModel(
     hasInvalidPrimaryPrice,
   } = normalized.pricing
   const hasPrimaryPrice = inputPrice !== undefined && outputPrice !== undefined
+  const requestRate = pricingPlan.rates[PRICING_METERS.REQUEST]
 
   return {
     model_name: model.id,
@@ -100,6 +102,19 @@ function adaptOpenRouterModel(
       ? { presentation: normalized.presentation }
       : {}),
     pricingPlan,
+    ...(requestRate
+      ? {
+          publishedUnitPrices: [
+            {
+              asset: { kind: "currency" as const, code: requestRate.currency },
+              meter: PRICING_METERS.REQUEST,
+              unit: requestRate.unit,
+              amount: requestRate.amount,
+              per: requestRate.per,
+            },
+          ],
+        }
+      : {}),
     quota_type: 0,
     model_ratio: 0,
     model_price: 0,

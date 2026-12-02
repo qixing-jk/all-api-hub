@@ -65,6 +65,13 @@ it("quotes published image and audio token rates in token units", async () => {
     0,
   )
   expect(model.pricingPlan?.source.url).toBe("https://openrouter.ai/test/media")
+  expect(model.publishedUnitPrices).toContainEqual({
+    asset: { kind: "currency", code: "USD" },
+    meter: "request",
+    unit: "request",
+    amount: 0,
+    per: 1,
+  })
   expect(
     quoteCanonicalModelPrice(
       model,
