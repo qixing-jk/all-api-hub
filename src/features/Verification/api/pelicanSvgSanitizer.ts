@@ -39,15 +39,10 @@ function isValidSvg(svg: string): boolean {
 }
 
 /** Identify sanitizer removals that indicate unsafe markup was present. */
-function removedUnsafeContent(removed: unknown[]): boolean {
-  return removed.some((entry) => {
-    if (!entry || typeof entry !== "object") return false
-    if ("attribute" in entry) return true
-    if (!("element" in entry)) return false
-    const element = entry.element
-    if (!element || typeof element !== "object") return false
-    return !("nodeName" in element && element.nodeName === "BODY")
-  })
+function removedUnsafeContent(removed: SvgPurifier["removed"]): boolean {
+  return removed.some(
+    (entry) => "attribute" in entry || entry.element.nodeName !== "BODY",
+  )
 }
 
 /** Load the packaged sanitizer only when a drawing preview is displayed. */

@@ -21,6 +21,19 @@ describe("sanitizePelicanSvg", () => {
     expect(result?.svg).toContain("<circle")
   })
 
+  it("reports the same-origin module URL when the extension page's sanitizer is missing", async () => {
+    const root = "chrome-extension://test/"
+    const asset = root + "dompurify.es.mjs"
+    vi.stubGlobal("location", new URL("options.html", root))
+    vi.stubGlobal("browser", {
+      runtime: {
+        getURL: (path: string) =>
+          path === "/" ? root : "chrome-extension://dynamic-host/" + path,
+      },
+    })
+    await expect(sanitizePelicanSvg("<svg/>")).rejects.toThrow(asset)
+  })
+
   it("preserves internal gradient references and validates the SVG namespace", async () => {
     const result = await sanitizePelicanSvg(
       '<svg><defs><linearGradient id="sky"/></defs><rect fill="url(#sky)"/></svg>',
