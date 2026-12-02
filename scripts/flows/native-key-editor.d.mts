@@ -14,6 +14,12 @@ export function openNativeKeyEditor(
   },
 ): Promise<Locator>
 
+export function setNativeKeyEditorDateTime(
+  page: Page,
+  trigger: Locator,
+  value: string,
+): Promise<void>
+
 export function submitNativeKeyEditor(
   page: Page,
   options?: { timeoutMs?: number; waitForClose?: boolean },

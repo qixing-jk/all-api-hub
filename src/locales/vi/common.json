@@ -35,7 +35,9 @@
       "preview": "Sẽ đặt thành: {{date}}"
     },
     "noExpiration": "Không hết hạn",
-    "placeholder": "Chọn ngày"
+    "outsideRange": "Chọn ngày từ {{min}} đến {{max}}.",
+    "placeholder": "Chọn ngày",
+    "time": "Giờ"
   },
   "dialogErrorBoundary": {
     "description": "Không thể hiển thị hộp thoại này. Bạn có thể đóng hộp thoại và tiếp tục sử dụng trang. Hãy lưu các nội dung đang làm khác trước khi tải lại trang để thử lại."

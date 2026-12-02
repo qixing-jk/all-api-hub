@@ -1,6 +1,9 @@
 import type { TFunction } from "i18next"
 
-import type { ResourceFieldRenderOverride } from "~/features/ResourceEditor/model/nativeResourceEditorContracts"
+import type {
+  NativeResourceEditorBodyProps,
+  ResourceFieldRenderOverride,
+} from "~/features/ResourceEditor/model/nativeResourceEditorContracts"
 import type { ResourceEditorFieldPolicy } from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import type {
   EditableResourceProjection,
@@ -28,7 +31,7 @@ export type AccountKeyAutomaticNamePolicy =
 export type AccountKeyResourceEditorPresentation = {
   policy: ResourceEditorFieldPolicy
   sectionOrder: Readonly<Record<string, number>>
-  sectionLabelResolvers: Readonly<Record<string, (t: TFunction) => string>>
+  sectionLabelResolvers: NativeResourceEditorBodyProps<string>["sectionLabelResolvers"]
   title?: (t: TFunction, values: EditableResourceProjection) => string
   submitLabel?: (t: TFunction, values: EditableResourceProjection) => string
   canSubmit?: (values: EditableResourceProjection) => boolean
@@ -58,10 +61,6 @@ export type AccountKeyResourceEditorPresentation = {
       t: TFunction,
       language: string,
     ) => string
-  }
-  collapsibleSection?: {
-    id: string
-    initiallyOpen: (values: EditableResourceProjection) => boolean
   }
 }
 

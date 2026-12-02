@@ -368,6 +368,24 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ModelDisplay", () => {
+  it("marks the selected account row while leaving other accounts unselected", () => {
+    const model = createCalculatedModel({})
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        handleGroupClick={vi.fn()}
+        selectedAccountId={ACCOUNT_FIXTURE.id}
+      />,
+    )
+
+    expect(modelItemSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isSelectedAccountRow: true }),
+    )
+  })
+
   it("maps selected all-account groups to the other groups excluded from each card", () => {
     const model = createCalculatedModel({
       model: { enable_groups: ["default", "vip"] },

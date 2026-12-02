@@ -36,7 +36,18 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string) => key,
+      t: (key: string, options?: { count?: number }) => {
+        if (key === "showing") {
+          const count = options?.count ?? 0
+          return `Showing ${count} model${count === 1 ? "" : "s"}`
+        }
+        if (key === "showingGroupQuotes") {
+          const count = options?.count ?? 0
+          return `Showing ${count} offer${count === 1 ? "" : "s"}`
+        }
+        if (key === "jumpToSearchResults") return "Jump to search results"
+        return key
+      },
     }),
   }
 })
@@ -274,6 +285,34 @@ function renderControlPanel(
 }
 
 describe("ControlPanel", () => {
+  it("lets users jump from a search with matches to the results", async () => {
+    const onJumpToResults = vi.fn()
+    renderControlPanel({ searchTerm: "gpt", onJumpToResults })
+    const jump = screen.getByRole("button", {
+      name: "Showing 1 model Jump to search results",
+    })
+    expect(jump).toHaveTextContent("Showing 1 model")
+    expect(jump).toHaveAccessibleName(/Showing 1 model/)
+    await userEvent.setup().click(jump)
+    expect(onJumpToResults).toHaveBeenCalledOnce()
+  })
+
+  it("labels expanded all-account results as group quotes", () => {
+    renderControlPanel({
+      selectedSource: ALL_ACCOUNTS_SOURCE,
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+      expandGroups: true,
+      searchTerm: "gpt",
+      onJumpToResults: vi.fn(),
+    })
+
+    expect(
+      screen.getByRole("button", {
+        name: "Showing 1 offer Jump to search results",
+      }),
+    ).toBeVisible()
+  })
+
   it("keeps the four options together as compact independent switches", async () => {
     const user = userEvent.setup()
     const props = renderControlPanel({
@@ -722,7 +761,7 @@ describe("ControlPanel", () => {
     expect(within(searchRegion).getByLabelText("searchModels")).toBeVisible()
     expect(within(searchRegion).getByTestId("field-sortBy")).toBeVisible()
     expect(within(searchRegion).getByText("totalModels")).toBeVisible()
-    expect(within(searchRegion).getByText("showing")).toBeVisible()
+    expect(within(searchRegion).getByText("Showing 1 model")).toBeVisible()
     expect(within(filterRegion).queryByTestId("field-sortBy")).toBeNull()
     expect(within(filterRegion).getByTestId("field-billingMode")).toBeVisible()
     expect(within(filterRegion).getByText("userGroup")).toBeVisible()

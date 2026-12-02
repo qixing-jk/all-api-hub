@@ -1,12 +1,21 @@
+import { Layers } from "lucide-react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { Badge, Button } from "~/components/ui"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "~/components/ui/collapsible"
 import { CURRENCIES } from "~/constants/money"
 import { PriceRateView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import { ModelPriceEvidenceBadge } from "~/features/ModelList/presentation/ModelItem/ModelPriceEvidenceBadge"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
 import {
-  pricingMeterLabels,
-  pricingRateUnitLabels,
+  compactPricingRateUnitLabels,
+  getPriceRateTextClass,
+  pricingRateItemLabels,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { ModelPricePrecisionKind } from "~/services/modelList/pricingModel"
 import {
@@ -14,12 +23,41 @@ import {
   PRICING_ISSUE_REASONS,
   PRICING_SOURCE_NOTE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
-import type { PriceMeter } from "~/services/modelPricing/pricingPlan"
+import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
 import {
   normalizePublishedSchedule,
   type PublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
+
+type PublishedRateEntry = { key: string; meter: PriceMeter; rate: PriceRate }
+
+/** Compare only rates for the same charge in the same currency and unit. */
+function selectConditionalPreview(
+  rates: PublishedRateEntry[],
+  canCompare: boolean,
+) {
+  const first = rates[0]
+  if (!first) return undefined
+
+  const isStartingRate =
+    canCompare &&
+    rates.length > 1 &&
+    rates.every(
+      ({ meter, rate }) =>
+        meter === first.meter &&
+        rate.currency === first.rate.currency &&
+        rate.unit === first.rate.unit,
+    )
+  const entry = isStartingRate
+    ? rates.reduce(
+        (lowest, next) =>
+          next.rate.amount < lowest.rate.amount ? next : lowest,
+        first,
+      )
+    : first
+  return { entry, isStartingRate }
+}
 
 /** Browses published rates without requiring a usage scenario. */
 export function ModelPublishedPricing({
@@ -44,11 +82,39 @@ export function ModelPublishedPricing({
   showRealPrice?: boolean
 }) {
   const { t } = useTranslation("modelList")
+  const [tiersOpen, setTiersOpen] = useState(false)
   const schedule = normalizePublishedSchedule(pricing.schedule)
-  const labels = pricingMeterLabels(t)
-  const unitLabels = pricingRateUnitLabels(t)
+  const labels = pricingRateItemLabels(t)
+  const unitLabels = compactPricingRateUnitLabels(t)
   const currency = showRealPrice ? CURRENCIES.CNY : CURRENCIES.USD
   const conditional = schedule.some((rule) => rule.conditions.length > 0)
+  const summarySchedule = conditional
+    ? schedule.filter((rule) => rule.conditions.length === 0)
+    : schedule
+  const listRates = (rules: typeof schedule): PublishedRateEntry[] =>
+    rules.flatMap(({ id, rates }) =>
+      Object.entries(rates).map(([meter, rate]) => ({
+        key: `${id}:${meter}`,
+        meter: meter as PriceMeter,
+        rate,
+      })),
+    )
+  const conditionalPreview =
+    !details && conditional && summarySchedule.length === 0
+      ? selectConditionalPreview(
+          listRates(schedule),
+          !pricing.source.rulesUnavailable && !pricing.issues?.length,
+        )
+      : undefined
+  const summaryRates = conditionalPreview
+    ? [conditionalPreview.entry]
+    : listRates(summarySchedule)
+  // A tiered summary and its schedule use the same published currency.
+  const canConvert =
+    !conditional && Number.isFinite(exchangeRate) && exchangeRate > 0
+  const otherCurrency = summaryRates.find(
+    ({ rate }) => rate.currency !== currency,
+  )?.rate.currency
   const hasExplanation =
     !!pricing.source.pricingDescription || !!pricing.source.notes?.length
   // Channel-minimum scope is carried by the compact badge's tooltip. Keep its
@@ -66,74 +132,110 @@ export function ModelPublishedPricing({
     !conditional &&
     schedule.length === 1 &&
     Object.keys(schedule[0]!.rates).length === 1
+  const priceEvidence = (
+    <ModelPriceEvidenceBadge kind={pricePrecision} source={pricing.source} />
+  )
+  const priceSchedule = (
+    <ModelPricingSchedule
+      compact={!details}
+      isAvailableForUser={isAvailableForUser}
+      schedule={schedule}
+      source={pricing.source}
+      sourceLabel={sourceLabel}
+      effectiveGroup={effectiveGroup}
+    />
+  )
+  const tierActionLabel = tiersOpen
+    ? t("scenario.hidePriceTiers")
+    : t("scenario.viewPriceTiers", { count: schedule.length })
   return (
     <div className="mt-density-2 space-y-density-2 text-xs">
-      {details || conditional ? (
+      {details ? (
         <>
-          <h4 className="text-sm font-medium">
-            {t("scenario.publishedPrices")}
-          </h4>
-          <ModelPriceEvidenceBadge
-            kind={pricePrecision}
-            source={pricing.source}
-          />
-          <ModelPricingSchedule
-            schedule={schedule}
-            source={pricing.source}
-            sourceLabel={sourceLabel}
-            effectiveGroup={effectiveGroup}
-          />
-          {!details && !hasExplanation && pricing.source.rulesUnavailable && (
-            <p className="w-full text-muted-foreground">
-              {t("scenario.websiteRulesUnavailable")}
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-1-5">
+            <h4 className="text-sm font-medium">
+              {t("scenario.publishedPrices")}
+            </h4>
+            {metadata}
+            {priceEvidence}
+          </div>
+          {priceSchedule}
         </>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-density-1-5">
-          <PriceRateView
-            isAvailableForUser={isAvailableForUser}
-            items={schedule.flatMap((rule) =>
-              Object.entries(rule.rates).map(([meter, rate]) => {
-                const canConvert =
-                  Number.isFinite(exchangeRate) && exchangeRate > 0
-                const displayCurrency = canConvert ? currency : rate.currency
-                const amount =
-                  rate.currency === displayCurrency
-                    ? rate.amount
-                    : rate.currency === CURRENCIES.USD
-                      ? rate.amount * exchangeRate
-                      : rate.amount / exchangeRate
-                return {
-                  key: `${rule.id}:${meter}`,
-                  label: isReferenceRate
-                    ? t("scenario.referenceRate")
-                    : labels[meter as PriceMeter],
-                  value: `${formatPriceCompact(amount, displayCurrency)}${rate.unit === PRICE_RATE_UNITS.TOKEN ? "/M" : ` / ${unitLabels[rate.unit]}`}`,
-                  className: isReferenceRate
-                    ? "text-foreground font-medium"
-                    : ((
-                        {
-                          input: "text-pricing-input",
-                          output: "text-pricing-output",
-                          cacheRead: "text-pricing-cache-read",
-                          cacheWrite: "text-pricing-cache-write",
-                        } as Partial<Record<PriceMeter, string>>
-                      )[meter as PriceMeter] ?? "text-secondary-foreground"),
-                }
-              }),
+        <Collapsible open={tiersOpen} onOpenChange={setTiersOpen}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-1">
+            {summaryRates.length > 0 && (
+              <PriceRateView
+                isAvailableForUser={isAvailableForUser}
+                className={conditional ? "contents" : undefined}
+                items={summaryRates.map(({ key, meter, rate }) => {
+                  const displayCurrency = canConvert ? currency : rate.currency
+                  const amount =
+                    rate.currency === displayCurrency
+                      ? rate.amount
+                      : rate.currency === CURRENCIES.USD
+                        ? rate.amount * exchangeRate
+                        : rate.amount / exchangeRate
+                  return {
+                    key,
+                    label: isReferenceRate
+                      ? t("scenario.referenceRate")
+                      : conditionalPreview
+                        ? `${labels[meter]} · ${conditionalPreview.isStartingRate ? t("scenario.startingRate") : t("scenario.referenceRate")}`
+                        : labels[meter],
+                    value: formatPriceCompact(amount, displayCurrency),
+                    suffix:
+                      rate.unit === PRICE_RATE_UNITS.TOKEN
+                        ? "/M"
+                        : ` / ${unitLabels[rate.unit]}`,
+                    className: isReferenceRate
+                      ? "text-foreground font-medium"
+                      : getPriceRateTextClass(meter),
+                  }
+                })}
+              />
             )}
-          />
-          <ModelPriceEvidenceBadge
-            kind={pricePrecision}
-            source={pricing.source}
-          />
-          {!details && !hasExplanation && pricing.source.rulesUnavailable && (
-            <p className="w-full text-muted-foreground">
-              {t("scenario.websiteRulesUnavailable")}
-            </p>
+            {priceEvidence}
+            {metadata}
+            {conditional && (
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="link"
+                  className="px-0"
+                  title={
+                    !tiersOpen && summarySchedule.length > 0
+                      ? t("scenario.baseRates")
+                      : undefined
+                  }
+                >
+                  <Layers className="size-3.5" aria-hidden="true" />
+                  {tierActionLabel}
+                </Button>
+              </CollapsibleTrigger>
+            )}
+            {otherCurrency && (
+              <Badge variant="secondary" size="sm">
+                {canConvert
+                  ? t("scenario.displayConversion", { rate: exchangeRate })
+                  : t("scenario.publishedCurrency", {
+                      currency: otherCurrency,
+                    })}
+              </Badge>
+            )}
+          </div>
+          {conditional && (
+            <CollapsibleContent className="mt-density-2 space-y-density-2">
+              {priceSchedule}
+            </CollapsibleContent>
           )}
-        </div>
+        </Collapsible>
+      )}
+      {!details && !hasExplanation && pricing.source.rulesUnavailable && (
+        <p className="text-muted-foreground">
+          {t("scenario.websiteRulesUnavailable")}
+        </p>
       )}
       {!details && !conditional && hasCompactExplanation && (
         <ModelPricingSchedule schedule={[]} source={compactSource} />
@@ -143,7 +245,6 @@ export function ModelPublishedPricing({
       ) && (
         <p className="text-muted-foreground">{t("scenario.sourceConflict")}</p>
       )}
-      {metadata}
     </div>
   )
 }

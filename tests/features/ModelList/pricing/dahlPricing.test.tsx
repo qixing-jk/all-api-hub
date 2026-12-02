@@ -77,7 +77,7 @@ it("quotes and displays Dahl's input plus output Token deduction without turning
       showEndpointTypes={false}
     />,
   )
-  expect(await screen.findAllByText("1 M Token/M")).toHaveLength(2)
+  expect(await screen.findAllByText("1 M Token")).toHaveLength(2)
   expect(screen.queryByText(/\$0\.03/)).not.toBeInTheDocument()
   expect(
     screen.getByRole("link", { name: "modelList:quotaBilling.source" }),

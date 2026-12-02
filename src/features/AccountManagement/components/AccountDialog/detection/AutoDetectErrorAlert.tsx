@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
 import { Alert, Button } from "~/components/ui"
+import { AUTO_DETECT_RECOVERY_ACTIONS } from "~/constants/autoDetect"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { AccessTokenVerificationGuide } from "~/features/AccountManagement/components/AccountDialog/form/AccessTokenVerificationGuide"
 import { ManualAddGuideButton } from "~/features/AccountManagement/components/AccountDialog/ManualAddGuideButton"
@@ -78,6 +79,8 @@ export default function AutoDetectErrorAlert({
   const reloading = useRef(false)
   const requiresReload =
     error.type === AutoDetectErrorType.CURRENT_TAB_RELOAD_REQUIRED
+  const offersSiteLogin =
+    error.recoveryAction === AUTO_DETECT_RECOVERY_ACTIONS.SiteLogin
 
   useEffect(() => {
     mounted.current = true
@@ -89,7 +92,10 @@ export default function AutoDetectErrorAlert({
   const handleActionClick = async () => {
     if (onActionClick) {
       onActionClick()
-    } else if (error.type === AutoDetectErrorType.UNAUTHORIZED && siteUrl) {
+    } else if (
+      siteUrl &&
+      (error.type === AutoDetectErrorType.UNAUTHORIZED || offersSiteLogin)
+    ) {
       // 默认行为：打开登录页面
       await openLoginTab(siteUrl, siteType)
     } else if (requiresReload && !reloading.current) {
@@ -177,6 +183,7 @@ export default function AutoDetectErrorAlert({
     <div className="mb-density-4 space-y-density-3">
       <Alert
         variant={
+          offersSiteLogin ||
           [
             AutoDetectErrorType.UNAUTHORIZED,
             AutoDetectErrorType.FORBIDDEN,

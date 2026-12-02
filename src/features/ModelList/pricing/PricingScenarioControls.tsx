@@ -1,3 +1,4 @@
+import { format } from "date-fns"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -11,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui"
+import { DateTimePicker } from "~/components/ui/DateTimePicker"
 import type { ModelPricingScenarioSettings } from "~/features/ModelList/pricing/pricingScenario"
 import {
   PRICING_SCENARIO_EXTRA_FIELDS,
@@ -33,16 +35,6 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { normalizeVideoQuality } from "~/services/modelPricing/videoQuality"
-
-/** Converts an instant to the local value expected by datetime-local. */
-function toLocalDateTimeInputValue(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ""
-  const pad = (part: number) => String(part).padStart(2, "0")
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
 
 /** Commits numeric drafts on blur, retaining focus and a stable time snapshot. */
 function QuantityField({
@@ -105,35 +97,34 @@ function PricingTimeField({
   value: string
   onChange: (value: string) => void
 }) {
-  const [draft, setDraft] = useState(() => toLocalDateTimeInputValue(value))
-  useEffect(() => {
-    setDraft(toLocalDateTimeInputValue(value))
-  }, [value])
+  const { t } = useTranslation()
+  const date = new Date(value)
   return (
     <FormField
       label={label}
       description={description}
       htmlFor={PRICING_TIME_FIELD_ID}
     >
-      <Input
-        id={PRICING_TIME_FIELD_ID}
-        data-pricing-condition={PRICING_SCENARIO_EXTRA_FIELDS.TIME}
-        type="datetime-local"
-        step={60}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur()
-        }}
-        onBlur={() => {
-          const date = new Date(draft)
-          if (draft && !Number.isNaN(date.getTime())) {
-            onChange(date.toISOString())
-            return
+      {(control) => (
+        <DateTimePicker
+          id={PRICING_TIME_FIELD_ID}
+          label={label}
+          describedBy={control["aria-describedby"]}
+          data-pricing-condition={PRICING_SCENARIO_EXTRA_FIELDS.TIME}
+          placeholder={t("common:datePicker.placeholder")}
+          value={
+            Number.isNaN(date.getTime())
+              ? ""
+              : format(date, "yyyy-MM-dd'T'HH:mm")
           }
-          setDraft(toLocalDateTimeInputValue(value))
-        }}
-      />
+          commitOnClose
+          onChange={(nextValue) => {
+            if (!nextValue) return
+            const next = new Date(nextValue)
+            if (!Number.isNaN(next.getTime())) onChange(next.toISOString())
+          }}
+        />
+      )}
     </FormField>
   )
 }
@@ -150,16 +141,16 @@ function PricingConditionGroup({
 }) {
   return (
     <details className="group/condition py-density-1">
-      <summary className="text-foreground hover:bg-muted/50 focus-visible:ring-ring gap-y-density-2 py-density-2 flex cursor-pointer list-none items-center gap-x-2 rounded-md px-1 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-x-2 gap-y-density-2 rounded-md px-1 py-density-2 text-sm font-medium text-foreground hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
         <ChevronDown
-          className="text-muted-foreground size-4 shrink-0 -rotate-90 transition-transform group-open/condition:rotate-0"
+          className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open/condition:rotate-0"
           aria-hidden="true"
         />
         {title}
       </summary>
-      <div className="space-y-density-3 pt-density-1 pb-density-3 px-1">
-        <p className="text-muted-foreground text-xs leading-5">{description}</p>
-        <div className="gap-y-density-3 grid grid-cols-1 gap-x-3 [@container(min-width:28rem)]:grid-cols-2 [@container(min-width:48rem)]:grid-cols-3">
+      <div className="space-y-density-3 px-1 pt-density-1 pb-density-3">
+        <p className="text-xs leading-5 text-muted-foreground">{description}</p>
+        <div className="grid grid-cols-1 gap-x-3 gap-y-density-3 [@container(min-width:28rem)]:grid-cols-2 [@container(min-width:48rem)]:grid-cols-3">
           {children}
         </div>
       </div>
@@ -336,7 +327,7 @@ export function PricingScenarioControls({
       }
       value={
         settings.taskUsage && Object.hasOwn(settings.taskUsage, meter)
-          ? settings.taskUsage[meter] ?? undefined
+          ? (settings.taskUsage[meter] ?? undefined)
           : defaultValue
       }
       onChange={(value) =>
@@ -433,12 +424,12 @@ export function PricingScenarioControls({
                     onChange({ ...settings, imageMegapixels })
                   }
                 />
-                <div className="gap-y-density-2 flex flex-wrap gap-x-2">
+                <div className="flex flex-wrap gap-x-2 gap-y-density-2">
                   {[1024, 1536, 2048].map((edge) => (
                     <button
                       key={edge}
                       type="button"
-                      className="text-link text-xs underline underline-offset-2"
+                      className="text-xs text-link underline underline-offset-2"
                       onClick={() =>
                         onChange({
                           ...settings,
@@ -490,7 +481,7 @@ export function PricingScenarioControls({
       </div>
     ) : null
   const summary = conditionFields ? (
-    <div className="text-muted-foreground gap-y-density-1 flex flex-wrap gap-x-4 text-xs">
+    <div className="flex flex-wrap gap-x-4 gap-y-density-1 text-xs text-muted-foreground">
       {taskFields.map(({ meter, defaultValue }) => (
         <span key={meter}>
           {options.labels[meter]}:{" "}
@@ -557,18 +548,18 @@ export function PricingScenarioControls({
       ref={navigation?.controlsRef}
       tabIndex={-1}
       aria-label={t("scenario.configure")}
-      className="dark:bg-background/40 border-border bg-surface-subtle/70 [&_[data-pricing-highlight]]:ring-theme-500 mt-density-4 space-y-density-3 py-density-3 relative rounded-md border px-3 [&_[data-pricing-highlight]]:ring-2 [&_[data-pricing-highlight]]:ring-offset-2"
+      className="relative mt-density-4 space-y-density-3 rounded-md border border-border bg-surface-subtle/70 px-3 py-density-3 dark:bg-background/40 [&_[data-pricing-highlight]]:ring-2 [&_[data-pricing-highlight]]:ring-theme-500 [&_[data-pricing-highlight]]:ring-offset-2"
     >
       <div className="space-y-density-1 [@container(min-width:48rem)]:pr-44">
         <h3
           id="model-price-comparison-title"
-          className="text-foreground text-sm font-semibold"
+          className="text-sm font-semibold text-foreground"
         >
           {usesTextTokenIndex
             ? t("scenario.tokenIndex")
             : t("scenario.billingComparison")}
         </h3>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           {usesTextTokenIndex
             ? t("scenario.compareEffect")
             : t("scenario.conditionsEffect")}

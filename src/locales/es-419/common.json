@@ -35,7 +35,9 @@
       "preview": "Se establecerá en: {{date}}"
     },
     "noExpiration": "Sin vencimiento",
-    "placeholder": "Seleccionar fecha"
+    "outsideRange": "Elige una fecha entre {{min}} y {{max}}.",
+    "placeholder": "Seleccionar fecha",
+    "time": "Hora"
   },
   "dialogErrorBoundary": {
     "description": "No se pudo mostrar este diálogo. Puedes cerrarlo y seguir usando la página. Guarda los demás cambios antes de recargar la página para volver a intentarlo."

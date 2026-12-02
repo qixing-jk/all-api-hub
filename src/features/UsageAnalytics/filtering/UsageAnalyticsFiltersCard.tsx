@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 
-import { Card, Input, Label, TagFilter } from "~/components/ui"
+import { Card, Label, TagFilter } from "~/components/ui"
+import { BoundedDateField } from "~/components/ui/BoundedDateField"
 
 type UsageAnalyticsFilterOption = {
   value: string
@@ -110,30 +111,20 @@ export default function UsageAnalyticsFiltersCard({
 
         {/*Date range filter*/}
         <div className="grid grid-cols-1 gap-x-3 gap-y-density-3 md:grid-cols-2">
-          <div className="space-y-density-2">
-            <Label className="text-sm font-medium">
-              {t("filters.startDay")}
-            </Label>
-            <Input
-              type="date"
-              value={startDay}
-              min={minDay || undefined}
-              max={maxDay || undefined}
-              onChange={(event) => onStartDayChange(event.target.value)}
-              disabled={!minDay}
-            />
-          </div>
-          <div className="space-y-density-2">
-            <Label className="text-sm font-medium">{t("filters.endDay")}</Label>
-            <Input
-              type="date"
-              value={endDay}
-              min={minDay || undefined}
-              max={maxDay || undefined}
-              onChange={(event) => onEndDayChange(event.target.value)}
-              disabled={!maxDay}
-            />
-          </div>
+          <BoundedDateField
+            label={t("filters.startDay")}
+            value={startDay}
+            min={minDay}
+            max={maxDay}
+            onChange={onStartDayChange}
+          />
+          <BoundedDateField
+            label={t("filters.endDay")}
+            value={endDay}
+            min={minDay}
+            max={maxDay}
+            onChange={onEndDayChange}
+          />
         </div>
       </div>
     </Card>

@@ -171,6 +171,8 @@ export interface AccountSiteAccessTokenVerificationGuide {
 
 export interface AccountSiteDefinitionOnboardingMetadata {
   displayName?: string
+  /** Offer the console login when detection cannot confirm a browser identity. */
+  offerLoginOnMissingIdentity?: boolean
   accountForm?: {
     fixedSiteUrl?: string
     defaultSiteName?: string

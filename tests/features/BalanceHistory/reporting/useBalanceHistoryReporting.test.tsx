@@ -252,11 +252,12 @@ describe("useBalanceHistoryReporting", () => {
       canUsePie: false,
     })
     expect(result.current.breakdownOption).toBeNull()
-    render(
+    const { rerender } = render(
       <BalanceHistoryBreakdown
         model={{
           ...options,
           ...result.current,
+          breakdownBalanceDayKey: "",
           selectBreakdownMetric: () => {},
           setBreakdownChartType: () => {},
           setBreakdownBalanceDayKey: () => {},
@@ -270,6 +271,24 @@ describe("useBalanceHistoryReporting", () => {
     ).toBeDisabled()
     expect(screen.getByText("Alpha")).toBeVisible()
     expect(screen.getByText("Beta")).toBeVisible()
+    const referenceDay = screen.getByLabelText(
+      "balanceHistory:breakdown.controls.reference",
+    )
+    expect(referenceDay).toHaveValue(options.effectiveRange.endDayKey)
+
+    rerender(
+      <BalanceHistoryBreakdown
+        model={{
+          ...options,
+          ...result.current,
+          breakdownBalanceDayKey: options.effectiveRange.startDayKey,
+          selectBreakdownMetric: () => {},
+          setBreakdownChartType: () => {},
+          setBreakdownBalanceDayKey: () => {},
+        }}
+      />,
+    )
+    expect(referenceDay).toHaveValue(options.effectiveRange.startDayKey)
   })
 
   it.each([

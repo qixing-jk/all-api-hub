@@ -82,9 +82,6 @@ export function useAccountKeyResourceEditorDraft({
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(
-    presentation.collapsibleSection?.initiallyOpen(editor.values) ?? false,
-  )
   const submittingRef = useRef(false)
   const initialValuesRef = useRef<EditableResourceProjection>(
     toEditorValues(editor.initialValues, editor.fields),
@@ -268,8 +265,6 @@ export function useAccountKeyResourceEditorDraft({
     isSubmitting,
     confirmDiscard,
     setConfirmDiscard,
-    isAdvancedOpen,
-    setIsAdvancedOpen,
     controlledOptionStates,
     hasUnresolvedDependentOptions,
     updateValues,

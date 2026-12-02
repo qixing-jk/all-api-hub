@@ -67,5 +67,6 @@ export interface ControlPanelProps {
     selectedGroups?: string[]
     selectedVerificationResults?: ModelListVerificationResultFilter[]
   }) => number
+  onJumpToResults?: () => void
   onBatchVerifyModels?: () => void
 }

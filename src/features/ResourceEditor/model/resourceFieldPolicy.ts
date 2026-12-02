@@ -24,6 +24,11 @@ type ResourceFieldPresentationBase<TSection extends string = string> = {
   resolveLabel: ResourceFieldTextResolver
   resolveHelp?: ResourceFieldTextResolver
   resolvePlaceholder?: ResourceFieldTextResolver
+  /** Optional actions that set an editable local date-time value. */
+  dateTimePresets?: readonly {
+    label: ResourceFieldTextResolver
+    value: () => string | null
+  }[]
   /** A read-only scalar may be displayed as a fact rather than an input. */
   resolveReadOnlyValue?: (t: TFunction, value: string) => string
   /** Half-width controls share a row in a section with two columns. */
@@ -124,7 +129,8 @@ export type ResourceEditorFieldPolicy<TSection extends string = string> = {
       {
         columns?: 2
         resolveLabel?: ResourceFieldTextResolver
-        defaultOpen?: boolean
+        defaultOpen?:
+          boolean | ((values: EditableResourceProjection) => boolean)
         resolveSummary?: (
           t: TFunction,
           values: EditableResourceProjection,

@@ -120,13 +120,18 @@ vi.mock("~/features/ModelList/verification/BatchVerifyModelsDialog", () => ({
 vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
   ControlPanel: ({
     getFilteredResultCount,
+    onJumpToResults,
   }: {
     getFilteredResultCount?: (filters: {
       searchTerm?: string
       selectedVerificationResults?: string[]
     }) => number
+    onJumpToResults?: () => void
   }) => (
     <div>
+      <button type="button" onClick={onJumpToResults}>
+        jump-to-results
+      </button>
       <button
         type="button"
         data-testid="control-panel"
@@ -188,17 +193,22 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       onModelGroupChange,
       modelGroupOverrides,
       handleGroupClick,
+      duplicateAccountNames,
     }: {
       models?: Array<{ model: { model_name: string } }>
       onVerifyModel?: (...args: any[]) => void
       onModelGroupChange?: (key: string, group: string | undefined) => void
       modelGroupOverrides?: Record<string, string>
       handleGroupClick: (group: string) => void
+      duplicateAccountNames?: ReadonlySet<string>
     }) => {
       modelDisplayRenderSpy()
       const navigation = usePricingScenarioNavigation()
       return (
         <div>
+          <output data-testid="duplicate-account-names">
+            {[...(duplicateAccountNames ?? [])].join(",")}
+          </output>
           <button type="button" onClick={() => navigation?.configure()}>
             configure-pricing
           </button>
@@ -369,6 +379,7 @@ function withKnownGroupContexts<T extends object>(
 function createModelListData() {
   return {
     accounts: [ACCOUNT],
+    sortedAccounts: [ACCOUNT],
     profiles: [],
     selectedSource: ACCOUNT_SOURCE,
     currentAccount: ACCOUNT,
@@ -440,6 +451,23 @@ function createModelListData() {
 }
 
 describe("ModelList", () => {
+  it("reveals the results region and identifies duplicate account names", async () => {
+    const user = userEvent.setup()
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      accounts: [ACCOUNT, { ...ACCOUNT, id: "account-2" }],
+      sortedAccounts: [ACCOUNT, { ...ACCOUNT, id: "account-2" }],
+    })
+
+    render(<ModelList />)
+
+    expect(screen.getByTestId("duplicate-account-names")).toHaveTextContent(
+      "Account One",
+    )
+    await user.click(screen.getByRole("button", { name: "jump-to-results" }))
+    expect(screen.getByRole("region")).toHaveFocus()
+  })
+
   it.each(["default", "verification-latency-asc"])(
     "configures pricing from %s and preserves the latest price sort",
     async (sortMode) => {

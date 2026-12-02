@@ -416,6 +416,20 @@ test("Refable native key lifecycle preserves nondefault fields and one-time secr
     await expect(editor.locator("#resource-editor-quotaLimitUsd")).toHaveValue(
       "12.34",
     )
+    const lifecycle = editor.getByRole("group", {
+      name: "Lifecycle",
+      exact: true,
+    })
+    await expect(
+      lifecycle.getByRole("combobox", { name: "Expiration Time" }),
+    ).toBeVisible()
+    await expect(
+      lifecycle.getByRole("switch", { name: "Enabled" }),
+    ).toBeVisible()
+    await expect(
+      editor.getByText("Expiration Time", { exact: true }),
+    ).toHaveCount(1)
+    await capture("refable-key-lifecycle", lifecycle)
     await capture("refable-key-reopened", editor)
     await editor
       .locator("#resource-editor-ipWhitelist")

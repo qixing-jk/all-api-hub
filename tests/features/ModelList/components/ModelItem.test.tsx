@@ -760,9 +760,7 @@ describe("ModelItem", () => {
     )
 
     expect(
-      screen.getByText(
-        "Account One / VIP runtime key · account.example.invalid",
-      ),
+      screen.getByText("Account One / VIP runtime key"),
     ).toBeInTheDocument()
   })
 
@@ -1415,6 +1413,37 @@ describe("ModelItem", () => {
     },
   )
 
+  it("opens and dismisses model capabilities independently of card details", async () => {
+    const user = userEvent.setup()
+    render(
+      <ModelItem
+        {...createDefaultProps()}
+        modelMetadata={{
+          id: "gpt-4o-mini",
+          name: "GPT-4o mini",
+          provider_id: "openai",
+          modalities: { input: ["text", "image"], output: ["text"] },
+        }}
+      />,
+    )
+    expect(
+      screen.queryByText("modelCapabilityFilter.options.imageInput"),
+    ).not.toBeInTheDocument()
+    const capabilityButton = screen.getByRole("button", {
+      name: "modelCapabilityFilter.label",
+    })
+    await user.click(capabilityButton)
+    expect(
+      screen.getByText("modelCapabilityFilter.options.imageInput"),
+    ).toBeVisible()
+    expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
+    await user.keyboard("{Escape}")
+    expect(
+      screen.queryByText("modelCapabilityFilter.options.imageInput"),
+    ).not.toBeInTheDocument()
+    expect(capabilityButton).toHaveFocus()
+  })
+
   it("guides unavailable active selections to a usable group", () => {
     const props = createDefaultProps()
 
@@ -1510,7 +1539,7 @@ describe("ModelItem", () => {
     expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
   })
 
-  it("keeps source controls in the header trailing area", async () => {
+  it("opens and copies the address shown in the model source label", async () => {
     const user = userEvent.setup()
     const writeText = vi.fn().mockRejectedValue(new Error("clipboard denied"))
     Object.defineProperty(navigator, "clipboard", {
@@ -1531,18 +1560,13 @@ describe("ModelItem", () => {
       />,
     )
 
-    const sourceBadge = screen
-      .getByText("Account One · api.example.com")
-      .closest("[data-slot]")
-    expect(sourceBadge).toHaveClass("max-w-full", "min-w-0")
-    expect(sourceBadge?.parentElement).toHaveClass(
-      "flex-wrap",
-      "items-center",
-      "sm:ml-auto",
-    )
+    const sourceBadge = screen.getByText("Account One").closest("[data-slot]")
     expect(sourceBadge).toHaveAttribute("title", "https://api.example.com")
+
+    await user.hover(sourceBadge!)
+
     expect(
-      screen.getByRole("button", { name: "actions.copySiteUrl" }),
+      await screen.findByRole("button", { name: "actions.copySiteUrl" }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "actions.openSite" }),
@@ -1551,11 +1575,47 @@ describe("ModelItem", () => {
     await user.click(screen.getByRole("button", { name: "actions.openSite" }))
     expect(createTab).toHaveBeenCalledWith("https://api.example.com/", true)
 
+    await user.hover(sourceBadge!)
     await user.click(
-      screen.getByRole("button", { name: "actions.copySiteUrl" }),
+      await screen.findByRole("button", { name: "actions.copySiteUrl" }),
     )
     expect(writeText).toHaveBeenCalledWith("https://api.example.com")
     expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+  })
+
+  it("shows the source host in compact labels when requested", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: {
+            ...props.source.account,
+            baseUrl: "https://api.example.com",
+          },
+        }}
+        showSourceHost
+      />,
+    )
+
+    expect(screen.getByText("Account One · api.example.com")).toBeVisible()
+  })
+
+  it("uses the account name as the accessible source title without a base URL", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: { ...props.source.account, baseUrl: "" },
+        }}
+      />,
+    )
+
+    const sourceBadge = screen.getByText("Account One").closest("[data-slot]")
+    expect(sourceBadge).toHaveAttribute("title", "Account One")
   })
 
   it("does not expose representative-account controls for provider-wide catalogs", () => {

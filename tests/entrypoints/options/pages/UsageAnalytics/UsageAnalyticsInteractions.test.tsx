@@ -90,11 +90,6 @@ describe("UsageAnalytics chart interactions", () => {
     accountStore.latencyDaily[dayKey] = latency
   }
 
-  const getDateInputs = (container: HTMLElement) =>
-    Array.from(
-      container.querySelectorAll('input[type="date"]'),
-    ) as HTMLInputElement[]
-
   const getMockChartBySeriesName = (seriesName: string) => {
     const chart = screen
       .getAllByTestId("mock-echart")
@@ -139,16 +134,19 @@ describe("UsageAnalytics chart interactions", () => {
       accounts: { a1: accountStore },
     } as any)
 
-    const { container } = render(<UsageAnalytics />)
+    render(<UsageAnalytics />)
     await screen.findByText("usageAnalytics:charts.dailyOverview.title")
 
-    const [startInput, endInput] = getDateInputs(container)
-    expect(startInput).toBeDefined()
-    expect(endInput).toBeDefined()
+    const startInput = screen.getByRole("textbox", {
+      name: "usageAnalytics:filters.startDay",
+    })
+    const endInput = screen.getByRole("textbox", {
+      name: "usageAnalytics:filters.endDay",
+    })
 
     await waitFor(() => {
-      expect(startInput?.value).toBe("2026-01-04")
-      expect(endInput?.value).toBe("2026-01-10")
+      expect(startInput).toHaveValue("2026-01-04")
+      expect(endInput).toHaveValue("2026-01-10")
     })
 
     fireEvent.click(
@@ -156,8 +154,8 @@ describe("UsageAnalytics chart interactions", () => {
     )
 
     await waitFor(() => {
-      expect(startInput?.value).toBe("2026-01-06")
-      expect(endInput?.value).toBe("2026-01-10")
+      expect(startInput).toHaveValue("2026-01-06")
+      expect(endInput).toHaveValue("2026-01-10")
     })
 
     fireEvent.click(
@@ -165,8 +163,8 @@ describe("UsageAnalytics chart interactions", () => {
     )
 
     await waitFor(() => {
-      expect(startInput?.value).toBe("2026-01-07")
-      expect(endInput?.value).toBe("2026-01-08")
+      expect(startInput).toHaveValue("2026-01-07")
+      expect(endInput).toHaveValue("2026-01-08")
     })
 
     fireEvent.click(
@@ -174,8 +172,8 @@ describe("UsageAnalytics chart interactions", () => {
     )
 
     await waitFor(() => {
-      expect(startInput?.value).toBe("2026-01-07")
-      expect(endInput?.value).toBe("2026-01-08")
+      expect(startInput).toHaveValue("2026-01-07")
+      expect(endInput).toHaveValue("2026-01-08")
     })
   })
 
