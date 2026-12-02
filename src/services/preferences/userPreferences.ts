@@ -75,10 +75,12 @@ class UserPreferencesService extends PreferencesStore {
     return this.savePreferencesWithResult({ questionAnswerTest: updates })
   }
 
-  /** Clear saved question overrides so the active locale supplies its example. */
-  async resetQuestionAnswerTest(): Promise<PreferenceWriteResult> {
+  /** Replace saved question overrides after restoring the active locale defaults. */
+  async resetQuestionAnswerTest(
+    overrides: Partial<QuestionAnswerSettings> = {},
+  ): Promise<PreferenceWriteResult> {
     return this.savePreferencesWithResult(
-      { questionAnswerTest: {} },
+      { questionAnswerTest: overrides },
       { replaceKeys: ["questionAnswerTest"] },
     )
   }

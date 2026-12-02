@@ -698,6 +698,89 @@ describe("question answer panel", () => {
     ).toHaveValue("21")
   })
 
+  it("persists edits made while the reset waits behind an earlier save", async () => {
+    const user = userEvent.setup()
+    let releaseSave!: () => void
+    const blockedSave = new Promise<void>((resolve) => {
+      releaseSave = resolve
+    })
+    const saveQuestion =
+      userPreferences.updateQuestionAnswerTest.bind(userPreferences)
+    const updateSpy = vi
+      .spyOn(userPreferences, "updateQuestionAnswerTest")
+      .mockImplementationOnce(async (updates) => {
+        await blockedSave
+        return saveQuestion(updates)
+      })
+    const { unmount } = render(<Workspace />)
+    const question = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(question).toBeEnabled())
+    await user.type(question, " Earlier edit")
+    await user.tab()
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1))
+
+    try {
+      await user.click(
+        screen.getByRole("button", { name: "Reset question and answer" }),
+      )
+      await user.clear(question)
+      await user.type(question, "Question edited after reset")
+      await user.tab()
+    } finally {
+      await act(async () => releaseSave())
+    }
+
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toEqual({ question: "Question edited after reset" }),
+    )
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveValue("Question edited after reset")
+  })
+
+  it("preserves edits made after a failed reset when retrying the save", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Workspace />)
+    const question = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(question).toBeEnabled())
+    await user.type(question, " Existing edit")
+    await user.tab()
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toMatchObject({ question: expect.stringContaining("Existing edit") }),
+    )
+
+    const resetSpy = vi
+      .spyOn(userPreferences, "resetQuestionAnswerTest")
+      .mockRejectedValueOnce(new Error("Unavailable"))
+    await user.click(
+      screen.getByRole("button", { name: "Reset question and answer" }),
+    )
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    await user.clear(question)
+    await user.type(question, "Question edited after failed reset")
+    await user.click(retry)
+
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toEqual({ question: "Question edited after failed reset" }),
+    )
+    expect(resetSpy).toHaveBeenCalledTimes(2)
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveValue("Question edited after failed reset")
+  })
+
   it("keeps a blank reference override and localizes the untouched question before and after reopening", async () => {
     const user = userEvent.setup()
     const { unmount } = render(<Workspace />)

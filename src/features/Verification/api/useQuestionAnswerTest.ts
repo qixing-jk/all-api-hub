@@ -96,7 +96,7 @@ export function useQuestionAnswerTest({
         pending.current = undefined
         try {
           const saved = change.reset
-            ? await userPreferences.resetQuestionAnswerTest()
+            ? await userPreferences.resetQuestionAnswerTest(change.patch)
             : await userPreferences.updateQuestionAnswerTest(change.patch)
           if (!saved.ok) throw new Error("Unable to save question settings")
           if (mounted.current) setSaveError(null)
