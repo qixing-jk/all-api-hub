@@ -418,6 +418,11 @@
       "questionAnswer": {
         "comparison": "Comparación de respuestas",
         "comparisonHint": "Solo se compara el texto de la respuesta final. Revisa la respuesta completa para evaluar el razonamiento.",
+        "default": {
+          "question": "En una bolsa negra hay caramelos de tres sabores, cada uno con dos formas que se distinguen al tacto: redonda y estrella de cinco puntas. La tabla muestra cuántos hay de cada tipo. Antes de la actividad, se debe decidir cuántos caramelos sacar. ¿Cuál es la menor cantidad que se debe sacar para garantizar tener un caramelo de manzana y uno de durazno de formas distintas? Sirve tanto una manzana redonda con un durazno en forma de estrella como un durazno redondo con una manzana en forma de estrella.\n\nManzana  Durazno  Sandía\nRedonda  7  9  8\nEstrella  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Puedes distinguir la forma de cada caramelo al tacto y elegir una forma, en vez de sacar caramelos a ciegas."
+        },
         "description": "Usa tu propia pregunta para revisar la respuesta y el razonamiento del modelo. Agrega una respuesta de referencia para comparar la respuesta final.",
         "draftChanged": "La pregunta o la respuesta de referencia cambió. Este resultado es de la ejecución anterior; vuelve a ejecutar la prueba para comparar los cambios.",
         "editReference": "Editar respuesta de referencia",

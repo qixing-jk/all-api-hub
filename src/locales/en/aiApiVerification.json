@@ -416,6 +416,11 @@
       "questionAnswer": {
         "comparison": "Answer comparison",
         "comparisonHint": "Only final-answer text is compared. Review the full response to assess the reasoning.",
+        "default": {
+          "question": "A black bag contains three flavors of candy, each in two shapes that can be distinguished by touch: round and five-pointed star. The bag contains the following counts. Before the activity, choose how many candies to draw. What is the fewest you must draw to guarantee a pair consisting of an apple-flavored candy and a peach-flavored candy in different shapes? Either a round apple with a star-shaped peach or a round peach with a star-shaped apple counts.\n\nApple  Peach  Watermelon\nRound  7  9  8\nStar   7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "You can feel each candy's shape and choose a shape to draw instead of picking blindly."
+        },
         "description": "Use your own question to inspect the model’s answer and reasoning. Add a reference answer to compare the final answer.",
         "draftChanged": "The question or reference has changed. This result is from the previous run; run again to compare your changes.",
         "editReference": "Edit reference answer",

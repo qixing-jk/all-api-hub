@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import { userPreferences } from "~/services/preferences/userPreferences"
 import type { VerificationGenerationProgress } from "~/services/verification/aiApiVerification/generationProgress"
@@ -9,7 +10,7 @@ import type {
   runQuestionAnswerTest,
 } from "~/services/verification/modelQuality/questionAnswer"
 import {
-  DEFAULT_QUESTION_ANSWER_SETTINGS,
+  getDefaultQuestionAnswerSettings,
   normalizeQuestionAnswerSettings,
 } from "~/services/verification/modelQuality/questionAnswerSettings"
 
@@ -31,6 +32,24 @@ type Options = {
   runner: typeof runQuestionAnswerTest
 }
 
+type DraftChange = {
+  patch: Partial<QuestionAnswerSettings>
+  reset: boolean
+}
+
+/** Coalesce queued edits while keeping the newest reset as the starting point. */
+function mergeDraftChanges(
+  earlier: DraftChange | undefined,
+  later: DraftChange | undefined,
+): DraftChange | undefined {
+  if (!later) return earlier
+  if (later.reset || !earlier) return later
+  return {
+    patch: { ...earlier.patch, ...later.patch },
+    reset: earlier.reset,
+  }
+}
+
 /** Owns question drafts and one cancellable run for the current credential context. */
 export function useQuestionAnswerTest({
   contextKey,
@@ -39,8 +58,13 @@ export function useQuestionAnswerTest({
   resolveRequest,
   runner,
 }: Options) {
-  const [settings, setSettings] = useState(DEFAULT_QUESTION_ANSWER_SETTINGS)
-  const [ready, setReady] = useState(false)
+  const { i18n } = useTranslation()
+  const [overrides, setOverrides] = useState<Partial<QuestionAnswerSettings>>()
+  const ready = overrides !== undefined
+  const { question, referenceAnswer } = normalizeQuestionAnswerSettings(
+    overrides,
+    getDefaultQuestionAnswerSettings(i18n),
+  )
   const [saveError, setSaveError] =
     useState<VerificationSettingsErrorPhase | null>(null)
   const [saving, setSaving] = useState(false)
@@ -53,29 +77,31 @@ export function useQuestionAnswerTest({
   const [error, setError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
   const mounted = useRef(false)
-  const pending = useRef<Partial<QuestionAnswerSettings>>({})
+  const pending = useRef<DraftChange | undefined>(undefined)
   const writes = useRef(Promise.resolve())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const loadGeneration = useRef(0)
 
   const saveSettings = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
-    if (!Object.keys(pending.current).length) return writes.current
+    if (!pending.current) return writes.current
     if (mounted.current) {
       setSaving(true)
       setSaveError(null)
     }
     const write = writes.current
       .then(async () => {
-        const patch = pending.current
-        if (!Object.keys(patch).length) return
-        pending.current = {}
+        const change = pending.current
+        if (!change) return
+        pending.current = undefined
         try {
-          const saved = await userPreferences.updateQuestionAnswerTest(patch)
+          const saved = change.reset
+            ? await userPreferences.resetQuestionAnswerTest()
+            : await userPreferences.updateQuestionAnswerTest(change.patch)
           if (!saved.ok) throw new Error("Unable to save question settings")
           if (mounted.current) setSaveError(null)
         } catch {
-          pending.current = { ...patch, ...pending.current }
+          pending.current = mergeDraftChanges(change, pending.current)
           if (mounted.current)
             setSaveError(VERIFICATION_SETTINGS_ERROR_PHASES.Save)
         }
@@ -94,10 +120,7 @@ export function useQuestionAnswerTest({
       .getPreferencesStrict()
       .then((preferences) => {
         if (!mounted.current || generation !== loadGeneration.current) return
-        setSettings(
-          normalizeQuestionAnswerSettings(preferences.questionAnswerTest),
-        )
-        setReady(true)
+        setOverrides(preferences.questionAnswerTest ?? {})
       })
       .catch(() => {
         if (mounted.current && generation === loadGeneration.current)
@@ -132,8 +155,11 @@ export function useQuestionAnswerTest({
   const updateSettings = useCallback(
     (patch: Partial<QuestionAnswerSettings>) => {
       if (!ready || active.current) return
-      setSettings((current) => ({ ...current, ...patch }))
-      pending.current = { ...pending.current, ...patch }
+      setOverrides((current) => ({ ...current, ...patch }))
+      pending.current = mergeDraftChanges(pending.current, {
+        patch,
+        reset: false,
+      })
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => {
         void saveSettings()
@@ -142,18 +168,21 @@ export function useQuestionAnswerTest({
     [ready, saveSettings],
   )
 
+  const resetSettings = useCallback(() => {
+    if (!ready || active.current) return
+    setOverrides({})
+    pending.current = { patch: {}, reset: true }
+    void saveSettings()
+  }, [ready, saveSettings])
+
   const running = status === VERIFICATION_TOOL_STATUSES.Running
   const canRun =
-    enabled &&
-    !blocked &&
-    ready &&
-    Boolean(settings.question.trim()) &&
-    !running
+    enabled && !blocked && ready && Boolean(question.trim()) && !running
   const run = useCallback(() => {
     if (!canRun || active.current) return
     const controller = new AbortController()
     active.current = controller
-    const snapshot = { ...settings }
+    const snapshot = { question, referenceAnswer }
     setStatus(VERIFICATION_TOOL_STATUSES.Running)
     setProgress(undefined)
     setStartedAt(Date.now())
@@ -194,7 +223,7 @@ export function useQuestionAnswerTest({
         if (active.current === controller) active.current = null
       }
     })()
-  }, [canRun, resolveRequest, runner, settings])
+  }, [canRun, question, referenceAnswer, resolveRequest, runner])
 
   const stop = useCallback(() => {
     active.current?.abort()
@@ -203,8 +232,12 @@ export function useQuestionAnswerTest({
   }, [])
 
   return {
-    settings,
+    settings: { question, referenceAnswer },
+    hasOverrides:
+      typeof overrides?.question === "string" ||
+      typeof overrides?.referenceAnswer === "string",
     updateSettings,
+    resetSettings,
     saveSettings,
     loadSettings,
     ready,

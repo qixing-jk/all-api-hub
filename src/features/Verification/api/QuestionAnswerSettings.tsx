@@ -8,7 +8,6 @@ import {
   NoticeActionButton,
   Textarea,
 } from "~/components/ui"
-import { DEFAULT_QUESTION_ANSWER_SETTINGS } from "~/services/verification/modelQuality/questionAnswerSettings"
 
 import { VERIFICATION_SETTINGS_ERROR_PHASES } from "./types"
 import type { QuestionAnswerController } from "./useQuestionAnswerTest"
@@ -93,11 +92,7 @@ export function QuestionAnswerComposer({
 }) {
   const { t } = useTranslation("aiApiVerification")
   const workspace = useContext(VerificationSelectionContext)
-  const { settings, ready, running } = controller
-  const modified =
-    settings.question !== DEFAULT_QUESTION_ANSWER_SETTINGS.question ||
-    settings.referenceAnswer !==
-      DEFAULT_QUESTION_ANSWER_SETTINGS.referenceAnswer
+  const { settings, hasOverrides, ready, running } = controller
   return (
     <>
       <VerificationPromptComposer
@@ -139,14 +134,7 @@ export function QuestionAnswerComposer({
             : undefined
         }
         resetLabel={t("verifyDialog.tools.questionAnswer.reset")}
-        onReset={
-          modified
-            ? () => {
-                controller.updateSettings(DEFAULT_QUESTION_ANSWER_SETTINGS)
-                void controller.saveSettings()
-              }
-            : undefined
-        }
+        onReset={hasOverrides ? controller.resetSettings : undefined}
         action={{
           onClick: running ? controller.stop : controller.run,
           disabled: !running && !controller.canRun,

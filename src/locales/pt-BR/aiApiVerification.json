@@ -417,6 +417,11 @@
       "questionAnswer": {
         "comparison": "Comparação de respostas",
         "comparisonHint": "Apenas o texto da resposta final é comparado. Revise a resposta completa para avaliar o raciocínio.",
+        "default": {
+          "question": "Em uma sacola preta há balas de três sabores, cada um em duas formas que podem ser distinguidas pelo tato: redonda e estrela de cinco pontas. A tabela mostra a quantidade de cada tipo. Antes da atividade, é preciso decidir quantas balas retirar. Qual é a menor quantidade que deve ser retirada para garantir uma bala de maçã e uma de pêssego com formas diferentes? Tanto uma bala redonda de maçã com uma estrela de pêssego quanto uma bala redonda de pêssego com uma estrela de maçã atendem à condição.\n\nMaçã  Pêssego  Melancia\nRedonda  7  9  8\nEstrela  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Você pode identificar o formato de cada bala pelo tato e escolher um formato, em vez de pegar balas ao acaso."
+        },
         "description": "Use sua própria pergunta para analisar a resposta e o raciocínio do modelo. Adicione uma resposta de referência para comparar a resposta final.",
         "draftChanged": "A pergunta ou a resposta de referência mudou. Este resultado é da execução anterior; execute novamente para comparar as alterações.",
         "editReference": "Editar resposta de referência",

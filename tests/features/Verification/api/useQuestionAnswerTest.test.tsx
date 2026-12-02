@@ -4,12 +4,14 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 
 import { VERIFICATION_SETTINGS_ERROR_PHASES } from "~/features/Verification/api/types"
 import { useQuestionAnswerTest as useController } from "~/features/Verification/api/useQuestionAnswerTest"
+import enVerification from "~/locales/en/aiApiVerification.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { runQuestionAnswerTest } from "~/services/verification/modelQuality/questionAnswer"
 import type {
   QuestionAnswerRequest,
   QuestionAnswerResult,
 } from "~/services/verification/modelQuality/questionAnswer"
+import { testI18n } from "~~/tests/test-utils/i18n"
 
 const request = {
   baseUrl: "https://qa.example.invalid",
@@ -37,6 +39,8 @@ const options = {
 }
 
 describe("question answer workspace", () => {
+  testI18n.addResourceBundle("en", "aiApiVerification", enVerification)
+
   it("rejects progress and a resolved answer after the workspace unmounts", async () => {
     let captured!: QuestionAnswerRequest
     let finish!: (result: QuestionAnswerResult) => void

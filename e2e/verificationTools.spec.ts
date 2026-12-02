@@ -9,6 +9,7 @@ import {
 } from "~/features/ApiCredentialProfiles/testIds"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import enVerification from "~/locales/en/aiApiVerification.json" with { type: "json" }
+import jaVerification from "~/locales/ja/aiApiVerification.json" with { type: "json" }
 import zhVerification from "~/locales/zh-CN/aiApiVerification.json" with { type: "json" }
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import {
@@ -57,6 +58,60 @@ const captureReviewScreenshots = Boolean(process.env.AAH_VISUAL_CAPTURE_DIR)
 // Each case owns its extension context and dynamic-port server. Keep this large
 // suite from occupying one worker after the other specs in its shard finish.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
+
+for (const { language, copy, questionStart } of [
+  { language: "en", copy: enVerification, questionStart: /black bag/i },
+  { language: "ja", copy: jaVerification, questionStart: /キャンディー/ },
+] as const) {
+  test(`shows the built-in Q&A example in ${language}`, async ({
+    context,
+    extensionId,
+    page,
+  }) => {
+    await forceExtensionLanguage(page, language)
+    await stubLlmMetadataIndex(context)
+    const worker = await getServiceWorker(context)
+    await seedApiCredentialProfiles(worker, [
+      createStoredApiCredentialProfile({
+        baseUrl: "https://qa-example.invalid",
+        apiKey: "synthetic-key",
+      }),
+    ])
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width: 1280, height: 960 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`,
+    )
+    await waitForExtensionRoot(page)
+    await page.getByTestId(IDS.verifyButton).first().click()
+    const qa = copy.verifyDialog.tools.questionAnswer
+    await page.getByRole("button", { name: qa.title, exact: true }).click()
+    const question = page.getByRole("textbox", {
+      name: qa.question,
+      exact: true,
+    })
+    await expect(question).toBeEnabled()
+    await page
+      .getByRole("button", { name: qa.editReference, exact: true })
+      .click()
+    const reference = page.getByRole("textbox", {
+      name: qa.reference,
+      exact: true,
+    })
+    await expect(reference).toBeFocused()
+    if (captureReviewScreenshots) {
+      await page.locator('[data-slot="modal-panel"]').screenshot({
+        path: test.info().outputPath(`qa-example-${language}.png`),
+        animations: "disabled",
+      })
+    }
+    await expect(question).toHaveValue(questionStart)
+    await expect(reference).toHaveValue("21")
+    expect(
+      (await getStoredUserPreferences(worker)).questionAnswerTest,
+    ).toBeUndefined()
+  })
+}
 
 for (const source of ["profile", "account"] as const) {
   test(`mobile ${source} toolbar titles and composer fit without wasted space`, async ({

@@ -414,6 +414,11 @@
       "questionAnswer": {
         "comparison": "So sánh đáp án",
         "comparisonHint": "Chỉ so sánh văn bản của đáp án cuối cùng. Hãy xem toàn bộ câu trả lời để đánh giá lập luận.",
+        "default": {
+          "question": "Trong một chiếc túi màu đen có kẹo với ba vị, mỗi vị có hai hình dạng có thể phân biệt bằng cách sờ: hình tròn và ngôi sao năm cánh. Bảng dưới đây cho biết số lượng từng loại kẹo. Trước hoạt động, cần quyết định sẽ lấy ra bao nhiêu viên. Cần lấy ra ít nhất bao nhiêu viên để chắc chắn có một viên vị táo và một viên vị đào với hình dạng khác nhau? Một viên vị táo hình tròn cùng một viên vị đào hình ngôi sao, hoặc ngược lại, đều đạt yêu cầu.\n\nTáo  Đào  Dưa hấu\nTròn  7  9  8\nNgôi sao  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Có thể sờ để nhận biết hình dạng và chọn lấy kẹo theo hình dạng, thay vì bốc ngẫu nhiên."
+        },
         "description": "Dùng câu hỏi của bạn để xem câu trả lời và lập luận của mô hình. Thêm đáp án tham chiếu để đối chiếu đáp án cuối cùng.",
         "draftChanged": "Câu hỏi hoặc đáp án tham chiếu đã thay đổi. Đây là kết quả lần chạy trước; hãy chạy lại để so sánh nội dung mới.",
         "editReference": "Sửa câu trả lời tham chiếu",

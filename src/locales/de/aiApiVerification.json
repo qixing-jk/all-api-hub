@@ -416,6 +416,11 @@
       "questionAnswer": {
         "comparison": "Antwortvergleich",
         "comparisonHint": "Nur der Text der endgültigen Antwort wird verglichen. Prüfe die vollständige Antwort, um die Begründung zu beurteilen.",
+        "default": {
+          "question": "In einem schwarzen Beutel liegen Bonbons mit drei Geschmacksrichtungen und jeweils zwei ertastbaren Formen: rund und fünfzackig. Die Tabelle zeigt die Anzahl der Bonbons. Vor der Aktivität soll festgelegt werden, wie viele Bonbons gezogen werden. Wie wenige müssen mindestens gezogen werden, damit garantiert je ein Bonbon mit Apfel- und Pfirsichgeschmack in unterschiedlichen Formen dabei ist? Sowohl ein rundes Apfelbonbon zusammen mit einem sternförmigen Pfirsichbonbon als auch umgekehrt zählt.\n\nApfel  Pfirsich  Wassermelone\nRund  7  9  8\nStern  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Du kannst die Form jedes Bonbons ertasten und gezielt eine Form wählen, statt blind zu greifen."
+        },
         "description": "Mit einer eigenen Frage die Antwort und Begründung des Modells ansehen. Eine Referenzantwort ermöglicht den Vergleich der endgültigen Antwort.",
         "draftChanged": "Frage oder Referenzantwort wurde geändert. Dieses Ergebnis stammt vom vorherigen Durchlauf. Starte den Test erneut, um die Änderungen zu vergleichen.",
         "editReference": "Referenzantwort bearbeiten",
