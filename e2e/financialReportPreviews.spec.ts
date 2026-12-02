@@ -862,9 +862,9 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
     extensionDir,
   })
   await page.keyboard.press("End")
-  await expect(
-    menu.getByRole("menuitemradio", { name: /^估算净流入/ }),
-  ).toBeFocused()
+  const lastMetric = menu.getByRole("menuitemradio").last()
+  await expect(lastMetric).toBeFocused()
+  await expect(lastMetric).toHaveAccessibleName(/^估算净流入/)
   await page.keyboard.press("Escape")
   await expect(trigger).toBeFocused()
 
