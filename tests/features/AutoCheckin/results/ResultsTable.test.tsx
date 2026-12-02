@@ -1320,6 +1320,52 @@ describe("AutoCheckin ResultsTable", () => {
     expect(onVerifyAccountStatus).toHaveBeenCalledWith("uncertain-account")
   })
 
+  it("offers on-site confirmation when an uncertain result cannot be read back", async () => {
+    const user = userEvent.setup()
+    const onOpenAccountSite = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "uncertain-account",
+            accountName: "Uncertain Account",
+            methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+            reconciliation: "unavailable",
+            timestamp: 1,
+          },
+        ]}
+        onRetryAccount={vi.fn()}
+        onOpenAccountSite={onOpenAccountSite}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    const checkOnSite = await screen.findByRole("button", {
+      name: "autoCheckin:execution.actions.checkOnSite",
+    })
+    expect(checkOnSite).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "autoCheckin:execution.actions.retryAccount",
+      }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: "autoCheckin:execution.actions.checkOnSite",
+      }),
+    )
+    expect(onOpenAccountSite).toHaveBeenCalledWith("uncertain-account")
+  })
+
   it("does not offer read-only redetection for compatibility-only methods", async () => {
     const user = userEvent.setup()
     render(

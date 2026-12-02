@@ -153,9 +153,11 @@ test("Novita API-key onboarding explains scope, verifies the supplied key and ga
   await expect(dialog.getByTestId(accounts.userIdInput)).toHaveValue(
     "novita-fixture-user",
   )
-  await expect(dialog.getByRole("status")).toHaveText(
-    /API Key verified for fixture@example.com/,
-  )
+  await expect(
+    dialog.getByRole("status").filter({
+      hasText: /API Key verified for fixture@example\.com/,
+    }),
+  ).toHaveText(/API Key verified for fixture@example.com/)
   const input = dialog.getByTestId(accounts.accessTokenInput)
   await expect(input).toHaveAttribute("aria-describedby", /.+/)
   await page.getByTestId(accounts.accountFormSectionAuth).screenshot({
@@ -163,18 +165,26 @@ test("Novita API-key onboarding explains scope, verifies the supplied key and ga
     animations: "disabled",
   })
   await input.fill("sk_invalid-fixture")
-  await expect(dialog.getByRole("status")).toHaveCount(0)
+  await expect(
+    dialog.getByRole("status").filter({ hasText: /API Key verified/ }),
+  ).toHaveCount(0)
   await expect(input).toHaveAttribute("aria-invalid", "true")
-  await expect(dialog.getByRole("status")).toHaveText(/invalid or expired/)
+  await expect(
+    dialog.getByRole("status").filter({ hasText: /invalid or expired/ }),
+  ).toHaveText(/invalid or expired/)
   await expect(dialog.getByTestId(accounts.autoDetectErrorMessage)).toHaveCount(
     0,
   )
   await input.fill("sk_fixture-key")
-  await expect(dialog.getByRole("status")).toHaveCount(0)
+  await expect(
+    dialog.getByRole("status").filter({ hasText: /invalid or expired/ }),
+  ).toHaveCount(0)
   await expect(input).not.toHaveAttribute("aria-invalid", "true")
-  await expect(dialog.getByRole("status")).toHaveText(
-    /API Key verified for fixture@example.com/,
-  )
+  await expect(
+    dialog.getByRole("status").filter({
+      hasText: /API Key verified for fixture@example\.com/,
+    }),
+  ).toHaveText(/API Key verified for fixture@example.com/)
   consoleEnabled = true
   await context.route("https://novita.ai/**", (route) =>
     route.fulfill({
@@ -211,9 +221,11 @@ test("Novita API-key onboarding explains scope, verifies the supplied key and ga
   await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveValue(
     "sk_fixture-key",
   )
-  await expect(dialog.getByRole("status")).toHaveText(
-    /Console token verified for fixture@example.com/,
-  )
+  await expect(
+    dialog.getByRole("status").filter({
+      hasText: /Console token verified for fixture@example\.com/,
+    }),
+  ).toHaveText(/Console token verified for fixture@example.com/)
   await expect(
     dialog.getByRole("button", { name: "Show API Key", exact: true }),
   ).toBeVisible()
@@ -228,9 +240,11 @@ test("Novita API-key onboarding explains scope, verifies the supplied key and ga
   await dialog
     .getByRole("button", { name: "Get console credential", exact: true })
     .click()
-  await expect(dialog.getByRole("status")).toHaveText(
-    /Console token verified for fixture@example.com/,
-  )
+  await expect(
+    dialog.getByRole("status").filter({
+      hasText: /Console token verified for fixture@example\.com/,
+    }),
+  ).toHaveText(/Console token verified for fixture@example.com/)
   await expect(input).toHaveValue("")
   await expect(input).not.toHaveAttribute("aria-describedby")
   await expect(verify).toBeDisabled()
@@ -239,9 +253,11 @@ test("Novita API-key onboarding explains scope, verifies the supplied key and ga
     animations: "disabled",
   })
   await input.fill("sk_fixture-key")
-  await expect(dialog.getByRole("status")).toHaveText(
-    /API Key verified for fixture@example.com/,
-  )
+  await expect(
+    dialog.getByRole("status").filter({
+      hasText: /API Key verified for fixture@example\.com/,
+    }),
+  ).toHaveText(/API Key verified for fixture@example.com/)
   await dialog.getByLabel("Console token", { exact: true }).fill("")
   await expect(dialog.getByLabel("Console token", { exact: true })).toHaveValue(
     "",

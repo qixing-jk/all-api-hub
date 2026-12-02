@@ -263,7 +263,12 @@ test("repairs a stale stored type through the account re-detect action", async (
     .getByRole("button", { name: ACCOUNT_REDETECT_LABEL, exact: true })
     .click()
 
-  // Saving this repaired form is how an account stored before the fix is healed.
+  const transition = dialog.getByTestId("account-dialog-protocol-transition")
+  await expect(transition).toContainText("Review the site protocol change")
+  await transition
+    .getByRole("button", { name: "Apply migration setup" })
+    .click()
+
   await expect(siteTypeTrigger).toHaveAttribute(
     "data-site-type",
     SITE_TYPES.VELOERA,

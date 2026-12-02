@@ -306,6 +306,13 @@ async function runAutoDetectAccount(
     }
 
     const { userId, siteType } = detectResult.data
+    const existingAccessToken = userId
+      ? getExistingAccountAccessToken(
+          normalizedUrl,
+          detectResult.data,
+          options?.existingAccount,
+        )
+      : undefined
     recoveryData = mergeAccountAutoDetectRecoveryData(
       recoveryData,
       createDetectedAccountRecoveryData({
@@ -314,13 +321,6 @@ async function runAutoDetectAccount(
         cookieAuthSessionCookie,
       }),
     )
-    const existingAccessToken = userId
-      ? getExistingAccountAccessToken(
-          normalizedUrl,
-          detectResult.data,
-          options?.existingAccount,
-        )
-      : undefined
     autoDetectContext = withFinalAutoDetectSiteType(
       detectResult.autoDetectContext,
       siteType,

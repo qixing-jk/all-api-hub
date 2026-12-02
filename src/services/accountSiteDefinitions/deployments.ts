@@ -22,6 +22,19 @@ export function isAnyRouterConsole(url: string | null | undefined): boolean {
   }
 }
 
+/** Returns whether editing this legacy deployment needs in-place migration validation. */
+export function isAnyRouterAccountMigration(
+  sourceSiteType: string,
+  targetSiteType: string,
+  url: string,
+): boolean {
+  return (
+    sourceSiteType === ANYROUTER_CONSOLE.legacySiteType &&
+    targetSiteType === ANYROUTER_CONSOLE.siteType &&
+    isAnyRouterConsole(url)
+  )
+}
+
 /** Verified account-service aliases: https://agentrouter.org/api/status FAQ. */
 export const AGENT_ROUTER_ORIGINS = [
   AGENT_ROUTER_ORIGIN,

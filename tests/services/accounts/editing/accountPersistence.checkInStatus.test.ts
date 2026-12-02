@@ -11,6 +11,7 @@ import {
 } from "~/services/accounts/balanceSnapshot"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { balancePosition } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -164,11 +165,11 @@ describe("account saving through the shared check-in update", () => {
     { verifiedUserId: 42, success: true },
     { verifiedUserId: 43, success: false },
   ])(
-    "migrates another saved site type only for the same verified user ($verifiedUserId)",
+    "migrates the verified AnyRouter deployment only for the same user ($verifiedUserId)",
     async ({ verifiedUserId, success }) => {
-      const url = origin
+      const url = ANYROUTER_CONSOLE.origin
       const original = buildSiteAccount({
-        site_type: SITE_TYPES.PMAPI,
+        site_type: SITE_TYPES.ANYROUTER,
         site_url: url,
         authType: AuthTypeEnum.Cookie,
         cookieAuth: { sessionCookie: "session=old" },
@@ -176,7 +177,7 @@ describe("account saving through the shared check-in update", () => {
         tagIds: ["keep-tag"],
         manualBalanceUsd: "12.50",
         checkIn: createCompatibilityCheckInConfig({
-          siteType: SITE_TYPES.PMAPI,
+          siteType: SITE_TYPES.ANYROUTER,
           supported: true,
           automaticExecutionEnabled: false,
         }),
@@ -215,7 +216,7 @@ describe("account saving through the shared check-in update", () => {
       const saved = (await accounts.getAccountById(id))!
       expect(saved).toMatchObject({
         id,
-        site_type: success ? SITE_TYPES.NEW_API : SITE_TYPES.PMAPI,
+        site_type: success ? SITE_TYPES.NEW_API : SITE_TYPES.ANYROUTER,
         notes: original.notes,
         tagIds: ["keep-tag"],
         manualBalanceUsd: "12.50",

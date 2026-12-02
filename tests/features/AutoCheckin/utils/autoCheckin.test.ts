@@ -973,6 +973,27 @@ describe("autoCheckin utils", () => {
   })
 
   describe("resolveAutoCheckinTroubleshootingHintKey", () => {
+    it("explains unavailable status verification as a site-type issue", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+          messageKey: "autoCheckin:skipReasons.status_unavailable",
+          message: "Could not verify the check-in status",
+        }),
+      ).toBe("execution.hints.siteTypeCheckinUnsupported")
+    })
+
+    it("offers on-site verification guidance when an uncertain result cannot be read back", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+          reconciliation: "unavailable",
+          message: "The provider status could not be checked",
+        }),
+      ).toBe("execution.hints.uncertainReconciliationUnavailable")
+    })
+
     it("returns the site-type hint for skipped no-provider results", () => {
       expect(
         resolveAutoCheckinTroubleshootingHintKey({

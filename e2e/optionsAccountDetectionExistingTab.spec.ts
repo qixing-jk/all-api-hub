@@ -1,6 +1,9 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementListItemTestId,
+} from "~/features/AccountManagement/testIds"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
@@ -273,7 +276,14 @@ test.describe("upgraded AnyRouter deployment", () => {
         (permission) => !required.includes(permission),
       ),
     )
-    await page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+    const accountRow = page.getByTestId(
+      getAccountManagementListItemTestId(account.id),
+    )
+    await expect(accountRow).toBeVisible()
+    await accountRow.hover()
+    await accountRow
+      .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton)
+      .click()
     const dialog = page.getByRole("dialog", { name: "Edit Account" })
     const siteType = dialog.getByTestId(
       ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger,

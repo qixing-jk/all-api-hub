@@ -222,7 +222,7 @@ describe("newApiAccountCompletion", () => {
       newApiAccountCompletion.complete(
         {
           url: "https://anyrouter.top",
-          requestedAuthType: AuthTypeEnum.Cookie,
+          requestedAuthType: AuthTypeEnum.AccessToken,
           existingAccessToken: "legacy-pat",
           detected: { userId: "42", siteType: SITE_TYPES.NEW_API },
           context: {},
@@ -245,6 +245,28 @@ describe("newApiAccountCompletion", () => {
     expect(captureRecoveryData).toHaveBeenCalledWith({
       authType: AuthTypeEnum.AccessToken,
     })
+  })
+
+  it("preserves Cookie authentication for AnyRouter console accounts", async () => {
+    mockFetchUserInfo.mockResolvedValueOnce({ username: "cookie-user" })
+    mockLoadBootstrapFacts.mockResolvedValueOnce({ displayName: "Any Router" })
+
+    const result = await newApiAccountCompletion.complete(
+      {
+        url: "https://anyrouter.top",
+        requestedAuthType: AuthTypeEnum.Cookie,
+        detected: { userId: "42", siteType: SITE_TYPES.NEW_API },
+        context: {},
+      },
+      helpers,
+    )
+
+    expect(mockFetchUserInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: { authType: AuthTypeEnum.Cookie, userId: "42" },
+      }),
+    )
+    expect(result).toMatchObject({ authType: AuthTypeEnum.Cookie })
   })
 
   it.each([

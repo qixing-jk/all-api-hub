@@ -407,7 +407,7 @@ describe("apiTransport request helpers", () => {
     })
   })
 
-  it("retries a write once when a JSON API returns direct HTTP 200 HTML", async () => {
+  it("does not retry a write after an unclassified direct HTTP 200 HTML response", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response("<html>Verification</html>", {
         status: 200,
@@ -425,7 +425,6 @@ describe("apiTransport request helpers", () => {
       status: 200,
       data: { success: true, data: { saved: true } },
     })
-
     await expect(
       fetchApiData(
         {
@@ -435,10 +434,13 @@ describe("apiTransport request helpers", () => {
         },
         { endpoint: ENDPOINT, options: { method: "POST", body: "{}" } },
       ),
-    ).resolves.toEqual({ saved: true })
+    ).rejects.toMatchObject({
+      statusCode: 200,
+      code: ApiErrorCodes.CONTENT_TYPE_MISMATCH,
+    })
 
     expect(fetchSpy).toHaveBeenCalledOnce()
-    expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -464,7 +466,6 @@ describe("apiTransport request helpers", () => {
           automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
         },
       })
-
       await expect(
         fetchApiData(
           {

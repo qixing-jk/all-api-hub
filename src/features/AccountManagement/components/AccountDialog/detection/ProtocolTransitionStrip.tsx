@@ -122,6 +122,11 @@ export function ProtocolTransitionStrip({
   const requiresNewToken =
     feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration &&
     feedback.clearsCookie === true
+  const changesAuthType =
+    feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration &&
+    feedback.fromAuthType &&
+    feedback.toAuthType &&
+    feedback.fromAuthType !== feedback.toAuthType
   const tone =
     feedback.kind === PROTOCOL_TRANSITION_KINDS.IdentityMismatch
       ? "destructive"
@@ -160,7 +165,7 @@ export function ProtocolTransitionStrip({
               {siteTypeLabel(feedback.fromSiteType)} →{" "}
               {siteTypeLabel(feedback.toSiteType)}
             </span>
-            {feedback.fromAuthType && feedback.toAuthType && (
+            {changesAuthType && (
               <p className="mt-1">
                 {t("reDetect.authTypeChange", {
                   fromType: t(

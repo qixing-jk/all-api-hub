@@ -226,6 +226,7 @@ export const PRODUCT_ANALYTICS_PROTECTION_BYPASS_COUNT_PROPERTIES = [
   "protection_bypass_feature_redemption_assist_count",
   "protection_bypass_feature_ldoh_site_lookup_count",
   "protection_bypass_feature_key_management_count",
+  "protection_bypass_feature_model_list_count",
   "protection_bypass_feature_managed_site_channels_count",
   "protection_bypass_feature_managed_site_model_sync_count",
   "protection_bypass_feature_account_onboarding_count",

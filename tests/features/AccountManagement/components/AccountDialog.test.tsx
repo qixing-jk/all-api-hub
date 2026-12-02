@@ -232,6 +232,8 @@ const {
     handleImportCookieAuthSessionCookie: vi.fn(),
     handleRecoverCookieSession: vi.fn(),
     handleOpenCookiePermissionSettings: vi.fn(),
+    detectionFeedback: null,
+    keepCurrentSetup: vi.fn(),
     handleSaveAccount: vi.fn(),
     handleDuplicateAccountWarningCancel: vi.fn(),
     handleDuplicateAccountWarningContinue: vi.fn(),
@@ -245,7 +247,7 @@ const {
     handlePostSaveKeyInputTokenDialogClose: vi.fn(),
     handlePostSaveKeyInputTokenCreated: vi.fn(),
     getPostSaveKeyInputDialogHandlers: vi.fn(),
-  },
+  } as Record<string, any>,
   mockCreateTag: vi.fn(),
   mockRenameTag: vi.fn(),
   mockDeleteTag: vi.fn(),
@@ -955,6 +957,44 @@ describe("AccountDialog", () => {
     expect(
       screen.queryByTestId("account-dialog-loading"),
     ).not.toBeInTheDocument()
+  })
+
+  it("fills the detected identity from saved-account recovery feedback", async () => {
+    const user = userEvent.setup()
+    const keepCurrentSetup = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "saved_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+      detectedUsername: "Recovered user",
+    }
+    mockHandlers.keepCurrentSetup = keepCurrentSetup
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.keepCurrentSetup
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({ userId: "" })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.fillDetectedUserId",
+      }),
+    )
+
+    expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
+    expect(mockSetters.setUsername).toHaveBeenCalledWith("Recovered user")
+    expect(keepCurrentSetup).toHaveBeenCalledOnce()
   })
 
   it("disables saving an invalid loaded draft", async () => {

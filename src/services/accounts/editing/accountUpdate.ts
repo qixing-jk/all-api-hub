@@ -33,6 +33,7 @@ import {
 import { isValidAccount } from "~/services/accounts/editing/accountFormValidation"
 import { prepareAccountSiteMigration } from "~/services/accounts/editing/accountSiteMigration"
 import { fetchAccountDataWithCheckInStatus } from "~/services/accounts/refresh/fetchAccountData"
+import { isAnyRouterAccountMigration } from "~/services/accountSiteDefinitions/deployments"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
@@ -170,8 +171,11 @@ export async function validateAndUpdateAccount(
   }
   const migration =
     existingAccount &&
-    normalizedSiteType !== "unknown" &&
-    existingAccount.site_type !== normalizedSiteType
+    isAnyRouterAccountMigration(
+      existingAccount.site_type,
+      normalizedSiteType,
+      url,
+    )
       ? await prepareAccountSiteMigration({
           account: existingAccount,
           targetSiteType: normalizedSiteType,

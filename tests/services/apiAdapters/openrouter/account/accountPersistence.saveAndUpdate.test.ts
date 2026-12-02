@@ -593,7 +593,7 @@ describe("accountPersistence save and update", () => {
     )
 
     const result = await validateAndSaveAccount({
-      url: "https://api.example.invalid",
+      url: "https://api.example.com",
       siteName: "Example",
       username: "user",
       accessToken: "token",
@@ -2390,7 +2390,7 @@ describe("accountPersistence save and update", () => {
 
   it("can save cookie account configuration without blocking on remote data refresh", async () => {
     const result = await validateAndSaveAccount({
-      url: "https://api.example.com",
+      url: "https://api.example.invalid",
       siteName: "Example",
       username: "user",
       accessToken: "",
@@ -2592,13 +2592,14 @@ describe("accountPersistence save and update", () => {
   })
 
   it("returns a stable update failure when deferred account persistence fails", async () => {
+    const accountId = await addStoredAccountForLogTest(SITE_TYPES.NEW_API)
     const updateAccountSpy = vi
       .spyOn(accountStorage, "updateAccountWithCheckInDraft")
       .mockResolvedValueOnce(false)
 
     const result = await validateAndUpdateAccount({
-      accountId: "existing-account-id",
-      url: "https://api.example.com",
+      accountId,
+      url: "https://api.example.invalid",
       siteName: "Example",
       username: "user",
       accessToken: "token",
@@ -2622,7 +2623,7 @@ describe("accountPersistence save and update", () => {
       message: "messages:errors.validation.updateAccountFailed",
     })
     expect(updateAccountSpy).toHaveBeenCalledWith(
-      "existing-account-id",
+      accountId,
       expect.any(Object),
       CHECK_IN_DISABLED,
       expect.objectContaining({ selectionChanged: true }),

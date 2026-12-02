@@ -296,7 +296,6 @@ const readApiResponse = async <T>(
         endpoint,
         API_ERROR_CODES.CONTENT_TYPE_MISMATCH,
       )
-      recordReplaySafeDirectHtmlResponse(error, response)
       throw error
     }
   }

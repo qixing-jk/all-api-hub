@@ -87,10 +87,9 @@ export const createNewApiAccountCompletion = (
         })
       : createNewApiAccountBootstrap(siteType)
 
-    const effectiveAuthType =
-      modernDashboardAuth || requiresScopedToken
-        ? AuthTypeEnum.AccessToken
-        : requestedAuthType
+    const effectiveAuthType = modernDashboardAuth
+      ? AuthTypeEnum.AccessToken
+      : requestedAuthType
 
     const createRequest = (
       auth: Parameters<typeof helpers.createServiceRequest>[0]["auth"],
@@ -158,7 +157,10 @@ export const createNewApiAccountCompletion = (
         }
       }
 
-      if (requiresScopedToken) {
+      if (
+        requiresScopedToken &&
+        requestedAuthType === AuthTypeEnum.AccessToken
+      ) {
         validateModernDashboardAuth()
         helpers.captureRecoveryData({ authType: AuthTypeEnum.AccessToken })
         throw helpers.createCompletionError(
