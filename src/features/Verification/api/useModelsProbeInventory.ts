@@ -19,7 +19,7 @@ const FIRST_GROUP_PREVIEW = 5
 
 export const GROUPING_OPTIONS = ["modality", "vendor", "source"] as const
 
-export const MODALITIES: ModelTestModality[] = [
+const MODALITIES: ModelTestModality[] = [
   MODEL_TEST_MODALITIES.Text,
   MODEL_TEST_MODALITIES.Image,
   MODEL_TEST_MODALITIES.Embedding,
