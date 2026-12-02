@@ -227,10 +227,11 @@ for (const [stopScope, mode] of [
           .getByRole("tooltip")
           .filter({ hasText: "History keeps measurements" }),
       ).toBeVisible()
-      await page.getByRole("dialog").screenshot({
-        path: test.info().outputPath("needle-history-tooltip.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        await page.getByRole("dialog").screenshot({
+          path: test.info().outputPath("needle-history-tooltip.png"),
+          animations: "disabled",
+        })
       await page.keyboard.press("Escape")
       const historyTooltip = page
         .getByRole("tooltip")
@@ -248,10 +249,11 @@ for (const [stopScope, mode] of [
       await page.keyboard.press("Escape")
       await expect(historyTooltip).toBeHidden()
       await expect(page.getByRole("dialog")).toBeVisible()
-      await page.getByRole("dialog").screenshot({
-        path: test.info().outputPath("native-needle-history-restored.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        await page.getByRole("dialog").screenshot({
+          path: test.info().outputPath("native-needle-history-restored.png"),
+          animations: "disabled",
+        })
       await expect(page.getByTestId("verification-active-test")).toContainText(
         `Processed ${expectedRequests}/3`,
       )
@@ -260,10 +262,11 @@ for (const [stopScope, mode] of [
           restored.getByRole("table").getByText("Cancelled", { exact: true }),
         ).toHaveCount(3)
       expect(requests).toBe(expectedRequests)
-      await restored.getByRole("table").screenshot({
-        path: test.info().outputPath("native-needle-stopped.png"),
-        animations: "disabled",
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        await restored.getByRole("table").screenshot({
+          path: test.info().outputPath("native-needle-stopped.png"),
+          animations: "disabled",
+        })
     } finally {
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -640,10 +643,11 @@ test("account needle testing reveals a masked key only on run and uses the selec
       ],
     })
     await page.getByRole("table").scrollIntoViewIfNeeded()
-    await page.screenshot({
-      path: test.info().outputPath("account-needle-results.png"),
-      animations: "disabled",
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR)
+      await page.screenshot({
+        path: test.info().outputPath("account-needle-results.png"),
+        animations: "disabled",
+      })
     await page
       .getByRole("button", { name: "Retest 8K row (3 requests)", exact: true })
       .click()

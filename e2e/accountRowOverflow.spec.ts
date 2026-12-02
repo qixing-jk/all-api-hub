@@ -106,11 +106,12 @@ test("pinned account rows never create an inner vertical scrollbar", async ({
         expect(name!.x + name!.width).toBeLessThanOrEqual(action!.x)
         await pin.blur()
         await page.mouse.move(0, 0)
-        await row.screenshot({
-          path: testInfo.outputPath(
-            `${dark}-${density}-${width}-pinned-row.png`,
-          ),
-        })
+        if (process.env.AAH_VISUAL_CAPTURE_DIR)
+          await row.screenshot({
+            path: testInfo.outputPath(
+              `${dark}-${density}-${width}-pinned-row.png`,
+            ),
+          })
       }
     }
   }
@@ -179,10 +180,11 @@ test("native quota balances match monetary balance typography and control size",
         }),
       ),
     )
-    await page.screenshot({
-      path: testInfo.outputPath(`balance-font-${width}.png`),
-      animations: "disabled",
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR)
+      await page.screenshot({
+        path: testInfo.outputPath(`balance-font-${width}.png`),
+        animations: "disabled",
+      })
     expect(metrics[1], `native balance at ${width}px`).toEqual(metrics[0])
   }
 })

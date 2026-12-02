@@ -60,7 +60,9 @@ pnpm visual:capture --spec e2e/textSizeSettings.spec.ts --grep "independent text
 ```
 
 `contentWebAiApiCheck.spec.ts`, `verificationTools.spec.ts`,
-`checkInFeedbackExecution.spec.ts` and `xingyaCheckin.spec.ts` retain additional
+`checkInFeedbackExecution.spec.ts`, `xingyaCheckin.spec.ts`,
+`needleTest.spec.ts`, `midcodeAccountIntegration.spec.ts`,
+`accountRowOverflow.spec.ts` and `accountToolbarLayout.spec.ts` retain additional
 review screenshots at their original Playwright output paths when
 `AAH_VISUAL_CAPTURE_DIR` is set. `visual:capture` sets that flag and retains these
 images in its `playwright/` directory alongside registered checkpoints. Use a
