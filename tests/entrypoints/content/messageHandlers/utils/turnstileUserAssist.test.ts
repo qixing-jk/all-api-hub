@@ -271,13 +271,14 @@ describe("waitForTurnstileToken user assist", () => {
   )
 
   it("asks the user to finish a visible widget and keeps waiting for the token", async () => {
+    vi.useFakeTimers()
     document.body.innerHTML = '<div class="cf-turnstile"></div>'
     let assisted = false
     const requestAssist = vi.fn(() => {
       assisted = true
     })
 
-    const result = await waitForTurnstileToken({
+    const pending = waitForTurnstileToken({
       requestId: "req-assist",
       timeoutMs: 80,
       userAssist: {
@@ -288,6 +289,9 @@ describe("waitForTurnstileToken user assist", () => {
         readPageToken: async () => (assisted ? "token-after-assist" : null),
       },
     })
+    await vi.advanceTimersByTimeAsync(500)
+    const result = await pending
+    expect(vi.getTimerCount()).toBe(0)
 
     expect(result).toMatchObject({
       status: "token_obtained",
@@ -339,11 +343,12 @@ describe("waitForTurnstileToken user assist", () => {
   })
 
   it("does not keep the window waiting when assistance is declined", async () => {
+    vi.useFakeTimers()
     document.body.innerHTML = '<div class="cf-turnstile"></div>'
     const requestAssist = vi.fn(async () => false)
     const started = Date.now()
 
-    const result = await waitForTurnstileToken({
+    const pending = waitForTurnstileToken({
       requestId: "req-quiet",
       timeoutMs: 80,
       userAssist: {
@@ -354,6 +359,9 @@ describe("waitForTurnstileToken user assist", () => {
         readPageToken: async () => null,
       },
     })
+    await vi.advanceTimersByTimeAsync(500)
+    const result = await pending
+    expect(vi.getTimerCount()).toBe(0)
 
     expect(result.status).toBe("timeout")
     expect(requestAssist).toHaveBeenCalledTimes(1)
@@ -465,8 +473,9 @@ describe("waitForTurnstileToken user assist", () => {
   })
 
   it("handles readPageToken errors gracefully", async () => {
+    vi.useFakeTimers()
     document.body.innerHTML = '<div class="cf-turnstile"></div>'
-    const result = await waitForTurnstileToken({
+    const pending = waitForTurnstileToken({
       requestId: "req-read-error",
       timeoutMs: 50,
       userAssist: {
@@ -479,10 +488,15 @@ describe("waitForTurnstileToken user assist", () => {
         },
       },
     })
+    await vi.advanceTimersByTimeAsync(750)
+    const result = await pending
+    expect(vi.getTimerCount()).toBe(0)
+
     expect(result.status).toBe("timeout")
   })
 
   it("treats requestAssist rejection as accepted and keeps waiting", async () => {
+    vi.useFakeTimers()
     document.body.innerHTML = '<div class="cf-turnstile"></div>'
     let assisted = false
     const requestAssist = vi.fn(async () => {
@@ -490,7 +504,7 @@ describe("waitForTurnstileToken user assist", () => {
       throw new Error("network issue")
     })
 
-    const result = await waitForTurnstileToken({
+    const pending = waitForTurnstileToken({
       requestId: "req-assist-reject",
       timeoutMs: 80,
       userAssist: {
@@ -502,6 +516,9 @@ describe("waitForTurnstileToken user assist", () => {
           assisted ? "token-after-assist-reject" : null,
       },
     })
+    await vi.advanceTimersByTimeAsync(500)
+    const result = await pending
+    expect(vi.getTimerCount()).toBe(0)
 
     expect(result).toMatchObject({
       status: "token_obtained",

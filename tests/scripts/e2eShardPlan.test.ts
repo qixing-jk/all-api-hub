@@ -25,7 +25,7 @@ const smokeWorkflow = readFileSync(
   "utf8",
 ).replace(/\r/g, "")
 it.each([
-  ["e2e-smoke", "Run E2E smoke", "8"],
+  ["e2e-smoke", "Run E2E smoke", "10"],
   ["e2e-browser-compat", "Run browser compatibility E2E", "2"],
 ])(
   "%s propagates planner failures and preserves empty-plan fallback",
@@ -73,7 +73,7 @@ it.each([
     expect(run("specs")).not.toContain("--shard=")
   },
 )
-it("schedules every default shard in the configured eight-shard smoke plan", () => {
+it("schedules every default shard in the configured ten-shard smoke plan", () => {
   const job = smokeWorkflow
     .split(/^ {2}e2e-smoke:$/m)[1]
     ?.split(/^ {2}[\w-]+:$/m)[0]
@@ -82,7 +82,7 @@ it("schedules every default shard in the configured eight-shard smoke plan", () 
   const indices = [...(job ?? "").matchAll(/^ {12}shard: (\d+)$/gm)].map(
     (match) => Number(match[1]),
   )
-  expect(total).toBe(8)
+  expect(total).toBe(10)
   expect(indices).toEqual(
     Array.from({ length: total }, (_, index) => index + 1),
   )

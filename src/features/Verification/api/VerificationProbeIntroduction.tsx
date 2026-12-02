@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import { Play } from "lucide-react"
 import { type MouseEventHandler, type ReactNode } from "react"
 import { Trans, useTranslation } from "react-i18next"
@@ -13,6 +14,40 @@ import { PELICAN_PROMPT_ID } from "~/services/verification/modelQuality/constant
 import { CONTEXT_CAPACITY_TEST_ID } from "~/services/verification/modelQuality/contextCapacityConstants"
 import { NEEDLE_TEST_ID } from "~/services/verification/modelQuality/needleConstants"
 import { QUESTION_ANSWER_TEST_ID } from "~/services/verification/modelQuality/questionAnswerConstants"
+
+const descriptionTranslators: Record<
+  VerificationTestId,
+  (t: TFunction) => string
+> = {
+  [QUESTION_ANSWER_TEST_ID]: (t) =>
+    t("aiApiVerification:verifyDialog.tools.questionAnswer.description"),
+  [NEEDLE_TEST_ID]: (t) =>
+    t("aiApiVerification:verifyDialog.tools.needle.description"),
+  [PELICAN_PROMPT_ID]: (t) =>
+    t("aiApiVerification:verifyDialog.tools.pelican.description"),
+  [CONTEXT_CAPACITY_TEST_ID]: (t) =>
+    t("aiApiVerification:verifyDialog.tools.context.hint"),
+  [API_VERIFICATION_PROBE_IDS.Models]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.models"),
+  [API_VERIFICATION_PROBE_IDS.TextGeneration]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.text-generation"),
+  [API_VERIFICATION_PROBE_IDS.ToolCalling]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.tool-calling"),
+  [API_VERIFICATION_PROBE_IDS.StructuredOutput]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.structured-output"),
+  [API_VERIFICATION_PROBE_IDS.WebSearch]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.web-search"),
+  [API_VERIFICATION_PROBE_IDS.Embedding]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.embedding"),
+  [API_VERIFICATION_PROBE_IDS.Rerank]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.rerank"),
+  [API_VERIFICATION_PROBE_IDS.ImageGeneration]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.image-generation"),
+  [API_VERIFICATION_PROBE_IDS.VideoGeneration]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.video-generation"),
+  [API_VERIFICATION_PROBE_IDS.Decision]: (t) =>
+    t("aiApiVerification:verifyDialog.intro.probes.decision"),
+}
 
 /** Explain a test when no current evidence is available, including restored summaries. */
 export function VerificationProbeIntroduction({
@@ -32,40 +67,7 @@ export function VerificationProbeIntroduction({
   const primaryRun =
     probeId === API_VERIFICATION_PROBE_IDS.Models ||
     probeId === CONTEXT_CAPACITY_TEST_ID
-  const descriptions: Record<VerificationTestId, string> = {
-    [QUESTION_ANSWER_TEST_ID]: t(
-      "verifyDialog.tools.questionAnswer.description",
-    ),
-    [NEEDLE_TEST_ID]: t("verifyDialog.tools.needle.description"),
-    [PELICAN_PROMPT_ID]: t("verifyDialog.tools.pelican.description"),
-    [CONTEXT_CAPACITY_TEST_ID]: t("verifyDialog.tools.context.hint"),
-    [API_VERIFICATION_PROBE_IDS.Models]: t("verifyDialog.intro.probes.models"),
-    [API_VERIFICATION_PROBE_IDS.TextGeneration]: t(
-      "verifyDialog.intro.probes.text-generation",
-    ),
-    [API_VERIFICATION_PROBE_IDS.ToolCalling]: t(
-      "verifyDialog.intro.probes.tool-calling",
-    ),
-    [API_VERIFICATION_PROBE_IDS.StructuredOutput]: t(
-      "verifyDialog.intro.probes.structured-output",
-    ),
-    [API_VERIFICATION_PROBE_IDS.WebSearch]: t(
-      "verifyDialog.intro.probes.web-search",
-    ),
-    [API_VERIFICATION_PROBE_IDS.Embedding]: t(
-      "verifyDialog.intro.probes.embedding",
-    ),
-    [API_VERIFICATION_PROBE_IDS.Rerank]: t("verifyDialog.intro.probes.rerank"),
-    [API_VERIFICATION_PROBE_IDS.ImageGeneration]: t(
-      "verifyDialog.intro.probes.image-generation",
-    ),
-    [API_VERIFICATION_PROBE_IDS.VideoGeneration]: t(
-      "verifyDialog.intro.probes.video-generation",
-    ),
-    [API_VERIFICATION_PROBE_IDS.Decision]: t(
-      "verifyDialog.intro.probes.decision",
-    ),
-  }
+
   return (
     <div
       data-verification-introduction
@@ -87,7 +89,7 @@ export function VerificationProbeIntroduction({
             {title}
           </Heading6>
           <p className="w-full min-w-0 text-xs leading-relaxed text-muted-foreground [@container_probe-intro_(min-height:14rem)]:text-sm [@container_probe-intro_(min-height:22rem)]:text-base">
-            {descriptions[probeId]}
+            {descriptionTranslators[probeId](t)}
           </p>
           {note ? (
             <p className="w-full text-xs leading-relaxed text-muted-foreground">
