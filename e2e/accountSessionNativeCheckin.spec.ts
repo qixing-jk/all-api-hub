@@ -21,6 +21,9 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 
+const DELAYED_SCRIPT_PATH = "/delayed-script.js"
+const DELAYED_SCRIPT_RESPONSE_MS = 500
+
 // Each case owns its browser, permission state and ephemeral-port server.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
@@ -59,8 +62,10 @@ for (const mode of [
         res.flushHeaders()
         return
       }
-      if (path === "/delayed-script.js") {
-        await new Promise((resolve) => setTimeout(resolve, 4_000))
+      if (path === DELAYED_SCRIPT_PATH) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, DELAYED_SCRIPT_RESPONSE_MS),
+        )
         res.writeHead(200, { "content-type": "application/javascript" })
         return res.end("")
       }
@@ -189,7 +194,7 @@ for (const mode of [
           };
           if(${mode === "load-handler"})window.addEventListener('load',bindCheckin);else bindCheckin();
           document.querySelector('#complete').onclick=async()=>{const token='check-in-widget-token';document.querySelector('#challenge input').value=token;await submit({turnstile:token})};
-        </script>${mode === "pending-subresource" ? '<script async src="/pending-analytics.js"></script>' : mode === "load-handler" ? '<script async src="/delayed-script.js"></script>' : ""}`)
+        </script>${mode === "pending-subresource" ? '<script async src="/pending-analytics.js"></script>' : mode === "load-handler" ? `<script async src="${DELAYED_SCRIPT_PATH}"></script>` : ""}`)
       }
       json({}, 404)
     })
