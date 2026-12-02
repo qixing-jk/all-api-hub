@@ -102,6 +102,7 @@ const PROTECTION_BYPASS_FEATURE_CATALOG = {
   RedemptionAssist: "redemption_assist",
   LdohSiteLookup: "ldoh_site_lookup",
   KeyManagement: "key_management",
+  ModelList: "model_list",
   ManagedSiteChannels: "managed_site_channels",
   ManagedSiteModelSync: "managed_site_model_sync",
   AccountOnboarding: "account_onboarding",
@@ -122,6 +123,7 @@ export const PROTECTION_BYPASS_AUTOMATIC_FEATURES = {
   RedemptionAssist: PROTECTION_BYPASS_FEATURES.RedemptionAssist,
   LdohSiteLookup: PROTECTION_BYPASS_FEATURES.LdohSiteLookup,
   KeyManagement: PROTECTION_BYPASS_FEATURES.KeyManagement,
+  ModelList: PROTECTION_BYPASS_FEATURES.ModelList,
   ManagedSiteChannels: PROTECTION_BYPASS_FEATURES.ManagedSiteChannels,
   ManagedSiteModelSync: PROTECTION_BYPASS_FEATURES.ManagedSiteModelSync,
 } as const satisfies Record<string, ProtectionBypassFeature>
@@ -1022,6 +1024,9 @@ export const PROTECTION_BYPASS_FEATURE_TASK_KINDS = {
     TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
     TEMP_CONTEXT_TASK_KINDS.SessionRead,
     TEMP_CONTEXT_TASK_KINDS.NewApiSessionRead,
+  ],
+  [PROTECTION_BYPASS_FEATURES.ModelList]: [
+    TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
   ],
   [PROTECTION_BYPASS_FEATURES.ManagedSiteChannels]: [
     TEMP_CONTEXT_TASK_KINDS.NewApiSessionRead,

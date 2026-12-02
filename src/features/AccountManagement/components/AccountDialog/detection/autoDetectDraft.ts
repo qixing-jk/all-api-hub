@@ -12,6 +12,7 @@ import {
 } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
 import type { AccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
 import type { AccountAutoDetectRecoveryData } from "~/services/accounts/autoDetect/recovery"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { resolveNewAccountAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { mergeUserOwnedCheckInDraft } from "~/services/checkin/autoCheckin/state"
 import { AuthTypeEnum, type CheckInConfig } from "~/types"
@@ -34,18 +35,31 @@ export function resolveAutoDetectRecovery(params: {
   contextSiteType?: AccountSiteType
   currentSiteType: AccountSiteType
   canAdoptSiteType: boolean
+  editCredentialRecovery?: { userId: string }
 }): AutoDetectRecoveryResolution {
-  const { recoveryData, contextSiteType, currentSiteType, canAdoptSiteType } =
-    params
+  const {
+    recoveryData,
+    contextSiteType,
+    currentSiteType,
+    canAdoptSiteType,
+    editCredentialRecovery,
+  } = params
   const recoveredSiteType = isKnownAccountSiteType(recoveryData?.siteType)
     ? recoveryData.siteType
     : isKnownAccountSiteType(contextSiteType)
       ? contextSiteType
       : undefined
+  const recoveredUserId = normalizeAccountIdentity(recoveryData?.userId)
+  const confirmedSiteTypeChange =
+    editCredentialRecovery !== undefined &&
+    recoveredSiteType !== undefined &&
+    recoveredSiteType !== currentSiteType &&
+    recoveredUserId !== null &&
+    recoveredUserId === normalizeAccountIdentity(editCredentialRecovery?.userId)
   const shouldAdoptSiteType =
-    canAdoptSiteType &&
-    currentSiteType === SITE_TYPES.UNKNOWN &&
-    recoveredSiteType !== undefined
+    recoveredSiteType !== undefined &&
+    ((canAdoptSiteType && currentSiteType === SITE_TYPES.UNKNOWN) ||
+      confirmedSiteTypeChange)
   const nextSiteType = shouldAdoptSiteType ? recoveredSiteType : currentSiteType
   return {
     recoveredSiteType,
@@ -150,7 +164,7 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
       : draft.sub2apiRefreshToken,
     sub2apiTokenExpiresAt:
       canRecoverSub2ApiRefreshToken && draft.sub2apiTokenExpiresAt === null
-        ? recoveryData.sub2apiAuth?.tokenExpiresAt ?? null
+        ? (recoveryData.sub2apiAuth?.tokenExpiresAt ?? null)
         : draft.sub2apiTokenExpiresAt,
     kimiOpenPlatformAuth:
       recoveryData.kimiOpenPlatformAuth ?? draft.kimiOpenPlatformAuth,
@@ -240,7 +254,7 @@ export function buildDraftFromAutoDetectResult(params: {
         : draft.sub2apiRefreshToken,
     sub2apiTokenExpiresAt:
       policy.allowSub2ApiRefreshTokenState && resultData.sub2apiAuth
-        ? resultData.sub2apiAuth.tokenExpiresAt ?? null
+        ? (resultData.sub2apiAuth.tokenExpiresAt ?? null)
         : draft.sub2apiTokenExpiresAt,
     kimiOpenPlatformAuth:
       resultData.kimiOpenPlatformAuth ?? draft.kimiOpenPlatformAuth,

@@ -253,9 +253,8 @@ describe("accountSiteProfile", () => {
   })
 
   it("resolves site-specific overrides from account-site definitions", async () => {
-    const { getAccountSiteProductProfileOverride } = await import(
-      "~/services/accountSiteDefinitions"
-    )
+    const { getAccountSiteProductProfileOverride } =
+      await import("~/services/accountSiteDefinitions")
 
     expect(
       getAccountSiteProductProfileOverride(SITE_TYPES.SUB2API),
@@ -470,12 +469,12 @@ describe("accountSiteProfile", () => {
     expect(profile.auth.defaultAuthHostnames).toEqual(["anyrouter.top"])
   })
 
-  it("uses profile hostnames to resolve default auth for account URLs", () => {
+  it("uses the upgraded AnyRouter deployment and profile hostnames to resolve default auth", () => {
     expect(
       resolveAccountSiteDefaultAuthType({
         url: "https://anyrouter.top/console",
       }),
-    ).toBe(AuthTypeEnum.Cookie)
+    ).toBe(AuthTypeEnum.AccessToken)
     expect(
       resolveAccountSiteDefaultAuthType({
         url: "https://new.sharedchat.cc/list/#/vibe-code",
@@ -554,7 +553,7 @@ describe("accountSiteProfile", () => {
         siteType: SITE_TYPES.ANYROUTER,
         url: "https://anyrouter.top/console",
       }),
-    ).toBe(AuthTypeEnum.Cookie)
+    ).toBe(AuthTypeEnum.AccessToken)
     expect(
       resolveAccountSiteDefaultAuthType({
         siteType: SITE_TYPES.NEW_API,

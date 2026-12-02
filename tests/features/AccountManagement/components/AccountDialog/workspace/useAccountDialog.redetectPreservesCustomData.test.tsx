@@ -1315,7 +1315,13 @@ describe("useAccountDialog re-detect preservation", () => {
       },
     })
 
-    const account = { id: accountId } as any
+    const account = buildDisplaySiteData({
+      id: accountId,
+      baseUrl: "https://api.example.com",
+      siteType: SITE_TYPES.NEW_API,
+      userId: "1",
+      token: "token",
+    })
     const { result } = renderHook(() =>
       useAccountDialog({
         mode: DIALOG_MODES.EDIT,
@@ -1542,7 +1548,7 @@ describe("useAccountDialog re-detect preservation", () => {
       site_name: "Test",
       site_url: "https://api.example.com",
       health: { status: SiteHealthStatus.Healthy },
-      site_type: "unknown",
+      site_type: SITE_TYPES.NEW_API,
       exchange_rate: 7,
       account_info: {
         id: "1",
@@ -1599,7 +1605,13 @@ describe("useAccountDialog re-detect preservation", () => {
       },
     })
 
-    const account = { id: accountId } as any
+    const account = buildDisplaySiteData({
+      id: accountId,
+      baseUrl: "https://api.example.com",
+      siteType: SITE_TYPES.NEW_API,
+      userId: "1",
+      token: "token",
+    })
     const onClose = vi.fn()
     const onSuccess = vi.fn()
 
@@ -1872,7 +1884,7 @@ describe("useAccountDialog re-detect preservation", () => {
         accessToken: "",
         isDetected: false,
         detectionError: expect.objectContaining({
-          type: AutoDetectErrorType.INVALID_RESPONSE,
+          type: AutoDetectErrorType.IDENTITY_MISMATCH,
         }),
       },
     },
@@ -2409,6 +2421,79 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(result.current.state.url).toBe("https://second.example.invalid")
     expect(result.current.state.showManualForm).toBe(false)
     expect(result.current.state.detectionError).toBeNull()
+  })
+
+  it("does not confirm a site migration after the detection URL changes", async () => {
+    const detectDeferred = createDeferred<AccountAutoDetectResponse>()
+    mockAutoDetectAccount.mockReturnValueOnce(detectDeferred.promise)
+    const savedAccount = buildSiteAccount({
+      site_name: "Existing account",
+      site_url: "https://api.example.com",
+      site_type: SITE_TYPES.ONE_API,
+      account_info: {
+        ...buildSiteAccount().account_info,
+        id: "1",
+        access_token: "old-token",
+      },
+    })
+    const accountId = await accountStorage.addAccount(savedAccount)
+    const account = buildDisplaySiteData({
+      id: accountId,
+      baseUrl: savedAccount.site_url,
+      siteType: SITE_TYPES.ONE_API,
+      userId: "1",
+      token: "old-token",
+    })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.EDIT,
+        account,
+        isOpen: true,
+        onClose: vi.fn(),
+        onSuccess: vi.fn(),
+      }),
+    )
+    await waitFor(() => expect(result.current.state.url).toBe(account.baseUrl))
+
+    let detectPromise!: Promise<void>
+    await act(async () => {
+      detectPromise = result.current.handlers.handleAutoDetect()
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(mockAutoDetectAccount).toHaveBeenCalledOnce())
+    detectDeferred.resolve({
+      kind: "detected",
+      success: true,
+      message: "Detected account",
+      data: {
+        username: "user",
+        userId: "1",
+        siteName: "Detected API",
+        exchangeRate: 7,
+        accessToken: "new-token",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        checkIn: buildCheckInConfig(),
+      },
+    })
+    await act(async () => detectPromise)
+    expect(result.current.handlers.detectionFeedback?.kind).toBe(
+      "pending_migration",
+    )
+
+    await act(async () => {
+      result.current.setters.setUrl("https://next.example.com")
+    })
+    await act(async () => {
+      await result.current.handlers.confirmMigration()
+    })
+
+    expect(result.current.state.url).toBe("https://next.example.com")
+    expect(result.current.state.siteType).toBe(SITE_TYPES.ONE_API)
+    expect(result.current.state.accessToken).toBe("old-token")
+    expect(result.current.handlers.detectionFeedback?.kind).toBe(
+      "pending_migration",
+    )
   })
 
   it("ignores recovery from an auto-detect request after the dialog is externally closed", async () => {

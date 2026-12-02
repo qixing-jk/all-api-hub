@@ -115,6 +115,7 @@ export async function executeAccountCheckin(
         | "messageKey"
         | "messageParams"
         | "rawMessage"
+        | "requestFailure"
         | "reasonCode"
         | "retryable"
         | "methodId"
@@ -270,6 +271,9 @@ export async function executeAccountCheckin(
       messageKey: providerResult.messageKey,
       messageParams: providerResult.messageParams,
       rawMessage: providerResult.rawMessage,
+      ...(providerResult.requestFailure
+        ? { requestFailure: providerResult.requestFailure }
+        : {}),
       reasonCode: providerResult.reasonCode,
       methodId: execution.methodId,
       executionReceiptId: execution.executionReceiptId,

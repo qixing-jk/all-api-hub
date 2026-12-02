@@ -78,7 +78,14 @@ describe("refresh settings search definitions", () => {
       refreshSearchControls.filter((item) =>
         item.id.startsWith("control:shield-automatic-feature-"),
       ),
-    ).toHaveLength(8)
+    ).toHaveLength(9)
+    expect(refreshSearchControls).toContainEqual(
+      expect.objectContaining({
+        id: "control:shield-automatic-feature-model_list",
+        targetId: SHIELD_SETTINGS_TARGET_IDS.feature.model_list,
+        titleKey: "settings:refresh.shieldAutomaticFeatureModelList",
+      }),
+    )
   })
 
   it.each([

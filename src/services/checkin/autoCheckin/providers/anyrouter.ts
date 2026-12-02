@@ -5,7 +5,11 @@ import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  type ApiTransportRequestObserver,
+} from "~/services/apiTransport/type"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   createUpstreamFailureResult,
@@ -18,7 +22,9 @@ import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
+  type CheckinRequestFailure,
 } from "~/types/autoCheckin"
 import { normalizeTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 
@@ -53,6 +59,36 @@ const checkinAnyRouter = async (
     ? account.cookieAuth?.sessionCookie
     : account.cookieAuthSessionCookie
 
+  let observedFailure:
+    { error: unknown; stage: CheckinRequestFailure["stage"] } | undefined
+  /** Attribute only the response confirmed for this exact failing request. */
+  const observeRequest = async <T>(
+    stage: Exclude<
+      CheckinRequestFailure["stage"],
+      typeof CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN
+    >,
+    observer: ApiTransportRequestObserver | undefined,
+    run: (observer: ApiTransportRequestObserver) => Promise<T>,
+  ): Promise<T> => {
+    let responseReceived = false
+    try {
+      return await run({
+        ...observer,
+        onDispatch: () => notifyApiTransportObserver(observer, "onDispatch"),
+        onResponse: () => {
+          responseReceived = true
+          notifyApiTransportObserver(observer, "onResponse")
+        },
+      })
+    } catch (error) {
+      observedFailure = {
+        error,
+        stage: responseReceived ? stage : CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN,
+      }
+      throw error
+    }
+  }
+
   try {
     if (
       isSiteAccount(account) &&
@@ -76,9 +112,15 @@ const checkinAnyRouter = async (
           forceTempWindow: true,
         },
         async (request) => {
-          const self = await newApiFamilyRequests.data<{
-            id?: string | number
-          }>(request, { endpoint: "/api/user/self" })
+          const self = await observeRequest(
+            CHECKIN_REQUEST_FAILURE_STAGE.AUTH_PREFLIGHT,
+            request.observer,
+            (observer) =>
+              newApiFamilyRequests.data<{ id?: string | number }>(
+                { ...request, observer },
+                { endpoint: "/api/user/self" },
+              ),
+          )
           if (String(self.id) !== String(account_info.id))
             throw new ApiError(
               "AnyRouter login belongs to another account",
@@ -101,38 +143,43 @@ const checkinAnyRouter = async (
         }
       }
     }
-    const response = (await newApiFamilyRequests.envelope(
-      bindApiTransportRequest(
-        {
-          baseUrl: site_url,
-          ...(account.id ? { accountId: account.id } : {}),
-          ...(cookieAuthSessionCookie ? { cookieAuthSessionCookie } : {}),
-          auth: {
-            authType: AuthTypeEnum.Cookie,
-            userId: account_info.id,
+    const response = (await observeRequest(
+      CHECKIN_REQUEST_FAILURE_STAGE.CLAIM,
+      context.mutationLifecycle,
+      (observer) =>
+        newApiFamilyRequests.envelope(
+          bindApiTransportRequest(
+            {
+              baseUrl: site_url,
+              ...(account.id ? { accountId: account.id } : {}),
+              ...(cookieAuthSessionCookie ? { cookieAuthSessionCookie } : {}),
+              auth: {
+                authType: AuthTypeEnum.Cookie,
+                userId: account_info.id,
+              },
+              tempWindowRequestSource,
+              // AnyRouter's sign-in POST relies on browser-established WAF cookies;
+              // see https://github.com/millylee/anyrouter-check-in.
+              // Keep it in one protected context instead of replaying a mutating request.
+              forceTempWindow: true,
+              ...(protectionBypassExecution
+                ? { protectionBypassExecution }
+                : {}),
+              observer,
+            },
+            API_DIRECT_REQUEST_REASONS.CallerManaged,
+          ),
+          {
+            endpoint: "/api/user/sign_in",
+            options: {
+              method: "POST",
+              body: "{}",
+              headers: {
+                "X-Requested-With": "XMLHttpRequest",
+              },
+            },
           },
-          tempWindowRequestSource,
-          // AnyRouter's sign-in POST relies on browser-established WAF cookies;
-          // see https://github.com/millylee/anyrouter-check-in.
-          // Keep it in one protected context instead of replaying a mutating request.
-          forceTempWindow: true,
-          ...(protectionBypassExecution ? { protectionBypassExecution } : {}),
-          ...(context.mutationLifecycle
-            ? { observer: context.mutationLifecycle }
-            : {}),
-        },
-        API_DIRECT_REQUEST_REASONS.CallerManaged,
-      ),
-      {
-        endpoint: "/api/user/sign_in",
-        options: {
-          method: "POST",
-          body: "{}",
-          headers: {
-            "X-Requested-With": "XMLHttpRequest",
-          },
-        },
-      },
+        ),
     )) as AnyrouterCheckInResponse
 
     const rawResponseMessage = normalizeCheckinMessage(
@@ -168,10 +215,30 @@ const checkinAnyRouter = async (
       data: response,
     })
   } catch (error: unknown) {
-    return resolveProviderErrorResult({
+    const result = resolveProviderErrorResult({
       error,
       mutationDispatched: context.mutationLifecycle?.dispatched,
     })
+    const httpStatus =
+      error && typeof error === "object"
+        ? (error as { statusCode?: unknown }).statusCode
+        : undefined
+    if (
+      result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE &&
+      (httpStatus === 404 || httpStatus === 405)
+    ) {
+      return {
+        ...result,
+        requestFailure: {
+          httpStatus,
+          stage:
+            observedFailure && observedFailure.error === error
+              ? observedFailure.stage
+              : CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN,
+        },
+      }
+    }
+    return result
   }
 }
 

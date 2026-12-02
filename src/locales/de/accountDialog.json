@@ -480,7 +480,7 @@
     "openLdohSiteList": "LDOH-Website-Liste öffnen",
     "openrouterBootstrap": "OpenRouter-Verwaltungsschlüssel erstellen",
     "openrouterBootstrapInfo": "Diese Aktion erstellt einen neuen OpenRouter-Verwaltungsschlüssel und verwendet ihn dann zum Erkennen und Ausfüllen der Kontodetails.",
-    "reDetectInfo": "Wenn sich die Website-Informationen ändern, wird empfohlen, auf die Schaltfläche „Erneut erkennen“ zu klicken (Sie müssen sich zuerst selbst bei der Ziel-Website anmelden)"
+    "reDetectInfo": "Melde dich bei Änderungen an Zugangsdaten oder Website-Protokoll beim selben Konto an und wähle „Erneut erkennen“. Ein anderes Konto ersetzt diese Einrichtung nicht."
   },
   "login": {
     "automaticRecovery": "Anmeldung automatisch wiederherstellen",
@@ -532,11 +532,16 @@
     "autoDetectSuccess": "Automatische Erkennung erfolgreich!",
     "autoDetectTakingTooLong": "Die automatische Erkennung dauert länger als erwartet. Anleitung zur Fehlerbehebung öffnen.",
     "checkInRedetectAmbiguous": "Mehrere Check-in-Methoden wurden erkannt. Wählen Sie unten eine aus.",
+    "checkInRedetectAutomaticMigration": "Automatic selection updated from {{previous}} to {{replacement}}.",
     "checkInRedetectChanged": "Das Konto oder die Check-in-Einstellungen wurden geändert. Erkenne die Methoden erneut, bevor du eine auswählst.",
     "checkInRedetectDisabled": "Erkennung abgeschlossen: Diese Website hat den Check-in derzeit nicht aktiviert.",
+    "checkInRedetectManualReplacement": "Saved method {{previous}} is no longer available. Confirm a switch to {{replacement}}.",
+    "checkInRedetectReplacement": "The saved method {{previous}} is no longer available. Choose a verified replacement {{replacement}} to switch methods.",
     "checkInRedetectResolved": "Eine verfügbare Check-in-Methode wurde erkannt.",
     "checkInRedetectSaveRequired": "Speichern Sie die Änderungen, um dieses Erkennungsergebnis anzuwenden.",
     "checkInRedetectSiteTypeMismatch": "Diese Website entspricht {{suggestedType}}, was vom ausgewählten Website-Typ {{storedType}} abweicht. Stellen Sie den Website-Typ oben auf {{suggestedType}} um und erkennen Sie danach erneut.",
+    "checkInRedetectSwitch": "Switch method to {{method}}",
+    "checkInRedetectSwitched": "Check-in method switched to {{method}}. Save the account to apply it.",
     "checkInRedetectUnknown": "Die Check-in-Methode konnte nicht bestätigt werden.",
     "checkInRedetectUnknownReasons": {
       "authentication_required": "Die Anmeldung ist abgelaufen oder gültige Zugangsdaten fehlen. Melden Sie sich erneut an oder aktualisieren Sie die Kontozugangsdaten.",
@@ -620,6 +625,45 @@
     "manualReview": "Ein Verwaltungsschlüssel mit dieser Bezeichnung kann in OpenRouter vorhanden sein.",
     "manualRevocation": "Überprüfen Sie die Verwaltungsschlüssel und löschen Sie den gekennzeichneten Schlüssel manuell, wenn Sie ihn nicht benötigen.",
     "title": "OpenRouter-Schlüsselerstellung muss geprüft werden"
+  },
+  "reDetect": {
+    "applyMigration": "Migrationskonfiguration anwenden",
+    "applyMigrationWithToken": "Wechseln und Token ergänzen",
+    "authTypeChange": "Die Authentifizierung wechselt von {{fromType}} zu {{toType}}.",
+    "buttonTooltip": "Aktualisiert diesen Entwurf anhand der angemeldeten Sitzung. Protokolländerungen werden nach Bestätigung desselben Kontos zur Prüfung angezeigt.",
+    "cookieWillBeCleared": "Beim Anwenden wird das gespeicherte Cookie gelöscht. Ein neues Zugriffstoken ist erforderlich.",
+    "detected_identity_missing": {
+      "description": "Die Website verwendet möglicherweise jetzt {{targetType}}, hat aber keine Benutzer-ID geliefert. Die bestehende Einrichtung bleibt unverändert.",
+      "title": "Angemeldetes Konto konnte nicht überprüft werden"
+    },
+    "detectingAnnouncement": "Site-Informationen werden gelesen und das angemeldete Konto wird überprüft…",
+    "dismiss": "Meldung schließen",
+    "fillDetectedUserId": "Erkannte Benutzer-ID einfügen",
+    "identity_mismatch": {
+      "description": "{{savedIdentity}} wird bearbeitet. Angemeldet ist {{detectedIdentity}}. Es wurden keine Änderungen übernommen. Wechsle zum ursprünglichen Konto zurück oder füge diesen Login separat hinzu.",
+      "title": "Anderes Konto erkannt – bestehende Einrichtung bleibt erhalten"
+    },
+    "keepCurrentSetup": "Aktuelle Konfiguration beibehalten",
+    "openSiteLogin": "Site-Anmeldung öffnen",
+    "pending_migration": {
+      "description": "Dasselbe Konto ({{detectedIdentity}}) wurde bestätigt. Nach dem Anwenden wechselt der Website-Typ von {{fromType}} zu {{targetType}}.",
+      "title": "Änderung des Website-Protokolls prüfen"
+    },
+    "preHint": "Mit „Erneut erkennen“ wird dieser Entwurf anhand der aktuellen Anmeldung aktualisiert. Ein Protokollwechsel wird erst nach Bestätigung desselben Kontos angeboten.",
+    "preHintMissingSavedUserId": "Für dieses Konto ist keine Benutzer-ID gespeichert. Bis eine Benutzer-ID gespeichert ist, behält „Erneut erkennen“ den aktuellen Site-Typ bei.",
+    "preservedAssets": "Kontoverlauf, Tags, Notizen, Wechselkurs und automatische Check-in-Einstellungen bleiben erhalten.",
+    "saveAndMigrate": "Speichern und migrieren",
+    "saved_identity_missing": {
+      "description": "Die Website verwendet möglicherweise jetzt {{targetType}} und angemeldet ist {{detectedIdentity}}. Das gespeicherte Konto kann nicht automatisch zugeordnet werden. Füge die erkannte ID ein, speichere das Konto und starte die Erkennung erneut.",
+      "title": "Dem gespeicherten Konto fehlt eine Benutzer-ID"
+    },
+    "saveDisabledWhileDetecting": "Die erneute Erkennung läuft. Warte, bis sie abgeschlossen ist, bevor du speicherst.",
+    "siteTypeChange": "Site-Typ",
+    "staged_migration": {
+      "description": "Der Entwurf verwendet jetzt {{targetType}}. Speichere, um dieses Konto zu migrieren, oder mache die Änderung rückgängig.",
+      "title": "Migration auf den Entwurf angewendet"
+    },
+    "undoMigration": "Migration rückgängig machen"
   },
   "sections": {
     "accountAuth": {

@@ -516,7 +516,12 @@ describe("BasicSettings tab mounting", () => {
     if (!shieldSettings) throw new Error("Shield settings did not mount")
 
     const automaticFeatures = within(shieldSettings).getAllByRole("checkbox")
-    expect(automaticFeatures).toHaveLength(8)
+    expect(automaticFeatures).toHaveLength(9)
+    expect(
+      within(shieldSettings).getByRole("checkbox", {
+        name: "settings:refresh.shieldAutomaticFeatureModelList",
+      }),
+    ).toBeEnabled()
     for (const automaticFeature of automaticFeatures) {
       expect(automaticFeature).toBeEnabled()
     }

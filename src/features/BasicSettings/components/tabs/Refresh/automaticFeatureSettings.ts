@@ -39,6 +39,11 @@ export const SHIELD_AUTOMATIC_FEATURE_ITEMS = [
     keyword: "Key management",
   },
   {
+    feature: PROTECTION_BYPASS_AUTOMATIC_FEATURES.ModelList,
+    titleKey: "settings:refresh.shieldAutomaticFeatureModelList",
+    keyword: "Model list",
+  },
+  {
     feature: PROTECTION_BYPASS_AUTOMATIC_FEATURES.ManagedSiteChannels,
     titleKey: "settings:refresh.shieldAutomaticFeatureManagedSiteChannels",
     keyword: "Managed-site channels",

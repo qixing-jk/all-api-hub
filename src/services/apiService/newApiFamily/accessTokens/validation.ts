@@ -1,11 +1,14 @@
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { isAnyRouterConsole } from "~/services/accountSiteDefinitions/deployments"
 import {
   API_ERROR_CODES,
   ApiError,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
+import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 
@@ -42,8 +45,10 @@ export async function validateNewApiAccessToken({
   userId,
   accessToken,
   abortSignal,
+  protectionBypassExecution,
 }: NewApiAccessTokenTarget & {
   abortSignal?: AbortSignal
+  protectionBypassExecution?: ProtectionBypassExecution
 }): Promise<NewApiAccessTokenValidationResult> {
   abortSignal?.throwIfAborted()
   const url = tryParseHttpUrl(baseUrl)
@@ -60,25 +65,34 @@ export async function validateNewApiAccessToken({
     return { status: VALIDATION_STATUSES.UNAVAILABLE }
 
   try {
+    const execution = isAnyRouterConsole(baseUrl)
+      ? protectionBypassExecution
+      : undefined
     const user = await newApiFamilyRequests.data<{ id?: unknown }>(
-      {
-        baseUrl: url.origin,
-        siteType,
-        directRequestReason: API_DIRECT_REQUEST_REASONS.CredentialIsolation,
-        allowAccountCredentialRecovery: false,
-        requestTimeoutMs: ACCESS_TOKEN_VERIFICATION_TIMEOUT_MS,
-        abortSignal,
-        auth: {
-          authType: AuthTypeEnum.AccessToken,
-          userId: expectedUserId,
-          accessToken: token,
+      bindApiTransportRequest(
+        {
+          baseUrl: url.origin,
+          siteType,
+          protectionBypassExecution: execution,
+          allowAccountCredentialRecovery: false,
+          requestTimeoutMs: ACCESS_TOKEN_VERIFICATION_TIMEOUT_MS,
+          abortSignal,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId: expectedUserId,
+            accessToken: token,
+          },
         },
-      },
+        API_DIRECT_REQUEST_REASONS.CredentialIsolation,
+      ),
       {
         endpoint: ENDPOINTS.SELF,
         currentTabTransport: "disabled",
         options: { method: "GET", credentials: "omit", redirect: "error" },
-        tempWindowFallback: { codes: [], statusCodes: [] },
+        tempWindowFallback: {
+          codes: execution ? [API_ERROR_CODES.ROBOT_CHALLENGE] : [],
+          statusCodes: [],
+        },
       },
     )
     abortSignal?.throwIfAborted()

@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "Поиск по сайту",
     "shieldAutomaticFeatureManagedSiteChannels": "Каналы управляемых сайтов",
     "shieldAutomaticFeatureManagedSiteModelSync": "Синхронизация модели управляемого сайта",
+    "shieldAutomaticFeatureModelList": "Список моделей",
     "shieldAutomaticFeatureRedemptionAssist": "Помощь в выкупе",
     "shieldAutomaticFeaturesDesc": "Выберите, какие автоматические функции могут открыть временную страницу проверки. Эти варианты не включают и не отключают функцию продукта и не влияют на действия, которые вы запускаете самостоятельно.",
     "shieldAutomaticFeaturesTitle": "Автоматические функции",

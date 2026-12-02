@@ -7,8 +7,10 @@ import {
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
+  type CheckinRequestFailure,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
 
@@ -31,6 +33,7 @@ export function canAutomaticallyRetryCheckinResult(
   result: {
     status: CheckinResultStatus
     reasonCode?: string
+    requestFailure?: CheckinRequestFailure
     /** Ignored on purpose: a provider's conservative opinion is not a veto. */
     retryable?: boolean
   },
@@ -39,6 +42,12 @@ export function canAutomaticallyRetryCheckinResult(
   if (
     result.status !== CHECKIN_RESULT_STATUS.FAILED &&
     result.status !== CHECKIN_RESULT_STATUS.UNCERTAIN
+  ) {
+    return false
+  }
+  if (
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    result.requestFailure?.stage === CHECKIN_REQUEST_FAILURE_STAGE.READBACK
   ) {
     return false
   }

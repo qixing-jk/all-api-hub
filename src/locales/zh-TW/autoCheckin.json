@@ -2,6 +2,7 @@
   "description": "依排程為符合條件的帳號簽到，查看已執行紀錄並重試失敗任務。",
   "execution": {
     "actions": {
+      "checkOnSite": "Check on site",
       "devModeHint": "開發模式：為便於測試，操作按鈕將始終顯示。",
       "openExternal": "外部簽到",
       "openFailedManual": "開啟全部失敗帳號的簽到頁",
@@ -88,7 +89,8 @@
       "openExternalCheckIn": "預設僅開啟今日未開啟過的外部簽到；Ctrl/Cmd 開啟全部；Shift 在新視窗開啟。",
       "openFailedManualNewWindow": "開啟最近一次自動簽到失敗的全部帳號所對應的站點簽到頁。按住 Shift 點擊可在新視窗中開啟。",
       "siteTypeCheckinUnsupported": "解決方案：先到「帳號管理 → 編輯帳號」確認「站點型別」與實際站點一致。站點頁面的標題可能只是通用的外殼（例如都寫著 New API），而站點自身宣告的名稱與協定並不相同，因此自動識別有可能選錯型別。若先前是自動識別的結果，可在目標站點重新登入後再重新識別，或直接選正確型別，再執行一次。若確認站點型別正確但仍失敗，表示該站點目前可能尚未適配自動簽到，請改用「開啟網站」或「手動簽到」處理。",
-      "siteTypeMismatch": "該站點本身對應「{{suggestedType}}」，而帳號目前是「{{storedType}}」。請在「編輯帳號」把站點型別改為「{{suggestedType}}」後重試。"
+      "siteTypeMismatch": "該站點本身對應「{{suggestedType}}」，而帳號目前是「{{storedType}}」。請在「編輯帳號」把站點型別改為「{{suggestedType}}」後重試。",
+      "uncertainReconciliationUnavailable": "The request was sent, confirmation is unavailable, and no retry was performed. Check the site before trying again."
     },
     "manualTitle": "批量簽到",
     "pagination": {
@@ -117,7 +119,9 @@
       "status": "狀態",
       "time": "時間"
     },
-    "title": "自動簽到"
+    "title": "自動簽到",
+    "uncertainUnavailable": "Request sent, but confirmation is unavailable. No retry was performed to avoid a duplicate.",
+    "uncertainUnknown": "Request sent, but the result is still uncertain. Verify the status or open the site before trying again."
   },
   "manualDescription": "手動為符合條件的帳號批次簽到，查看已執行紀錄並重試失敗任務。",
   "messages": {
@@ -230,7 +234,7 @@
     "alreadyCheckedToday": "今日已簽到",
     "checkinFailed": "簽到失敗，站點沒有回報具體原因。可稍後重試，或手動簽到。",
     "checkinSuccessful": "簽到成功",
-    "endpointNotSupported": "該站點沒有擴充套件可用的簽到方式，通常是帳號的「站點型別」與實際站點不符。",
+    "endpointNotSupported": "簽到過程中請求的介面無法使用或不受支援。請開啟網站確認登入和簽到流程；如仍失敗，請提供新的執行回饋。",
     "loginProviderRequired": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",
     "nativePageIdentityMismatch": "擴充套件開啟該站點的簽到頁面時，頁面上登入的是另一個帳號，不是你要簽到的這個帳號。請先用這個帳號登入該站點，再重試：{{checkInUrl}}",
     "nativePageIdentityMissing": "擴充套件開啟該站點的簽到頁面後，沒能確認頁面上登入的是哪個帳號。請先用這個帳號登入該站點再重試；如果持續出現，請在「編輯帳號」中重新識別該帳號：{{checkInUrl}}",
@@ -295,6 +299,7 @@
     "checkin_unconfirmed": "簽到結果尚未確認，請先到站點核對。",
     "credentials_missing": "登入憑證缺失，請在「編輯帳號」中更新或重新識別。",
     "detection_disabled": "該帳號的簽到檢測已關閉。",
+    "endpoint_unavailable": "簽到請求介面無法使用",
     "execution_context_invalid": "這次沒能取得可用的登入工作階段，請重新發起簽到。",
     "login_provider_in_use": "該登入方式已被另一個 AgentRouter 帳號佔用，請改選或調整。",
     "login_provider_required": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",

@@ -863,6 +863,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
       detailFieldIds: NEW_API_MANAGED_RESOURCE_DETAIL_FIELD_IDS,
     },
     onboarding: {
+      displayName: "New API",
       manualAddGuideAnchor: ACCOUNT_SITE_MANUAL_ADD_GUIDE_ANCHORS.NewApi,
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.Security,
@@ -1038,6 +1039,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.NewApiFamily,
     legacyAccountTokenScope: "account",
     onboarding: {
+      displayName: "AnyRouter",
       detection: { titlePatterns: [/\bany\s*router\b/i] },
       routes: {
         checkInPath: "/console/topup",

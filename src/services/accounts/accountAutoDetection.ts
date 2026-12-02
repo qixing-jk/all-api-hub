@@ -117,7 +117,7 @@ function getAutoDetectCompletionDetailedError(
     }
     case AUTO_DETECT_FAILURE_REASONS.AccountIdentityMismatch:
       return {
-        type: AutoDetectErrorType.INVALID_RESPONSE,
+        type: AutoDetectErrorType.IDENTITY_MISMATCH,
         message: t("accountDialog:messages.autoDetectIdentityMismatch"),
       }
     case AUTO_DETECT_FAILURE_REASONS.AccessTokenMissing:

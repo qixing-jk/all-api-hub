@@ -25,6 +25,7 @@ import enAccountDialog from "~/locales/en/accountDialog.json"
 import { ACCOUNT_POST_SAVE_WORKFLOW_STEPS } from "~/services/accounts/accountPostSaveWorkflow"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import * as autoDetectUtils from "~/services/accounts/utils/autoDetectUtils"
 import * as siteRoutes from "~/services/accounts/utils/siteRouteResolver"
 import { API_CREDENTIAL_PROFILE_CAPTURE_STATUSES } from "~/services/apiCredentialProfiles/links/contracts"
 import {
@@ -232,6 +233,8 @@ const {
     handleImportCookieAuthSessionCookie: vi.fn(),
     handleRecoverCookieSession: vi.fn(),
     handleOpenCookiePermissionSettings: vi.fn(),
+    detectionFeedback: null,
+    keepCurrentSetup: vi.fn(),
     handleSaveAccount: vi.fn(),
     handleDuplicateAccountWarningCancel: vi.fn(),
     handleDuplicateAccountWarningContinue: vi.fn(),
@@ -245,7 +248,7 @@ const {
     handlePostSaveKeyInputTokenDialogClose: vi.fn(),
     handlePostSaveKeyInputTokenCreated: vi.fn(),
     getPostSaveKeyInputDialogHandlers: vi.fn(),
-  },
+  } as Record<string, any>,
   mockCreateTag: vi.fn(),
   mockRenameTag: vi.fn(),
   mockDeleteTag: vi.fn(),
@@ -955,6 +958,198 @@ describe("AccountDialog", () => {
     expect(
       screen.queryByTestId("account-dialog-loading"),
     ).not.toBeInTheDocument()
+  })
+
+  it("fills the detected identity from saved-account recovery feedback", async () => {
+    const user = userEvent.setup()
+    const keepCurrentSetup = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "saved_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+      detectedUsername: "Recovered user",
+    }
+    mockHandlers.keepCurrentSetup = keepCurrentSetup
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.keepCurrentSetup
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({ userId: undefined })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.fillDetectedUserId",
+      }),
+    )
+
+    expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
+    expect(mockSetters.setUsername).toHaveBeenCalledWith("Recovered user")
+    expect(keepCurrentSetup).toHaveBeenCalledOnce()
+  })
+
+  it("fills only the detected user ID when recovery has no username", async () => {
+    const user = userEvent.setup()
+    const keepCurrentSetup = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "saved_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+    }
+    mockHandlers.keepCurrentSetup = keepCurrentSetup
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.keepCurrentSetup
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({ userId: "" })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.fillDetectedUserId",
+      }),
+    )
+
+    expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
+    expect(mockSetters.setUsername).not.toHaveBeenCalled()
+    expect(keepCurrentSetup).toHaveBeenCalledOnce()
+  })
+
+  it("opens site sign-in from identity recovery feedback", async () => {
+    const user = userEvent.setup()
+    const openLoginTab = vi
+      .spyOn(autoDetectUtils, "openLoginTab")
+      .mockResolvedValue(undefined)
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "detected_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+    }
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      openLoginTab.mockRestore()
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData()}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.openSiteLogin",
+      }),
+    )
+
+    expect(openLoginTab).toHaveBeenCalledWith(mockState.url, mockState.siteType)
+  })
+
+  it("focuses the access-token field for a staged migration and returns focus after undo", async () => {
+    const user = userEvent.setup()
+    const undoMigration = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.accessToken = ""
+    mockHandlers.detectionFeedback = {
+      kind: "staged_migration",
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "12",
+    }
+    mockHandlers.undoMigration = undoMigration
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.undoMigration
+      mockState.accessToken = "secret-token"
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData()}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    const accessToken = await screen.findByTestId(
+      "account-management-access-token-input",
+    )
+    await waitFor(() => expect(accessToken).toHaveFocus())
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:reDetect.undoMigration",
+      }),
+    )
+
+    expect(undoMigration).toHaveBeenCalledOnce()
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-dialog-redetect-button"),
+      ).toHaveFocus(),
+    )
+  })
+
+  it("suppresses token recovery guidance while migration confirmation is pending", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.accessToken = ""
+    mockHandlers.detectionFeedback = {
+      kind: "pending_migration",
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "12",
+    }
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      mockState.accessToken = "secret-token"
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.ADD}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    expect(
+      screen.queryByRole("button", {
+        name: "accountDialog:accessTokenVerification.openSecurityPage",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("accountDialog:reDetect.pending_migration.title"),
+    ).toBeVisible()
   })
 
   it("disables saving an invalid loaded draft", async () => {
@@ -2559,7 +2754,7 @@ describe("AccountDialog", () => {
     )
   })
 
-  it("applies profile default auth when continuing a sponsor without explicit auth", async () => {
+  it("defaults the upgraded AnyRouter sponsor URL to Access Token", async () => {
     const user = userEvent.setup()
     vi.stubGlobal("open", vi.fn())
     mockSponsorRecommendationItems[0] = {
@@ -2595,7 +2790,9 @@ describe("AccountDialog", () => {
       { applyAuthDefault: false },
     )
     expect(mockSetters.setSiteType).toHaveBeenCalledWith(SITE_TYPES.ANYROUTER)
-    expect(mockSetters.setAuthType).toHaveBeenCalledWith(AuthTypeEnum.Cookie)
+    expect(mockSetters.setAuthType).toHaveBeenCalledWith(
+      AuthTypeEnum.AccessToken,
+    )
   })
 
   it("shows the selected sponsor post-click note below the site URL helpers", async () => {

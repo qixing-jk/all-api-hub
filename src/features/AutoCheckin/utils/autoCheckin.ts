@@ -10,7 +10,9 @@ import {
   type AutoCheckinSkipCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   isSiteTypeRelatedSkipReason,
   translateAutoCheckinSkipReason,
@@ -451,7 +453,7 @@ export function translateAutoCheckinMessageKey(
 const RECONCILIATION_MESSAGE_KEYS = {
   checked: "autoCheckin:providerFallback.alreadyCheckedToday",
   not_checked: "autoCheckin:skipReasons.checkin_unconfirmed",
-  unknown: "autoCheckin:skipReasons.status_unavailable",
+  unknown: "autoCheckin:execution.uncertainUnknown",
   unavailable: "autoCheckin:skipReasons.source_unavailable",
 } as const
 
@@ -470,6 +472,18 @@ export function getAutoCheckinResultMessage<
     | "reconciliation"
   >,
 >(t: TFunction, result: T): string {
+  if (
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
+  ) {
+    return t("autoCheckin:execution.uncertainUnavailable")
+  }
+  if (
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN
+  ) {
+    return t("autoCheckin:execution.uncertainUnknown")
+  }
   if (result.messageKey) {
     return translateAutoCheckinMessageKey(
       t,
@@ -485,6 +499,15 @@ export function getAutoCheckinResultMessage<
     return t(RECONCILIATION_MESSAGE_KEYS[result.reconciliation])
   }
   if (result.message) return result.message
+  if (result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) {
+    return t("autoCheckin:providerFallback.alreadyCheckedToday")
+  }
+  if (result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
+    return t("autoCheckin:providerFallback.checkinSuccessful")
+  }
+  if (result.status === CHECKIN_RESULT_STATUS.FAILED) {
+    return t("autoCheckin:providerFallback.checkinFailed")
+  }
   return t("autoCheckin:providerFallback.unknownError")
 }
 
@@ -590,6 +613,8 @@ export const AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS = {
   manualVerificationRequired: "execution.hints.manualVerificationRequired",
   noTabWithId: "execution.hints.noTabWithId",
   siteTypeCheckinUnsupported: "execution.hints.siteTypeCheckinUnsupported",
+  uncertainReconciliationUnavailable:
+    "execution.hints.uncertainReconciliationUnavailable",
 } as const
 
 export type AutoCheckinTroubleshootingHintKey =
@@ -603,12 +628,35 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   status?: string
   reasonCode?: AutoCheckinSkipReason
   messageKey?: string
+  reconciliation?: CheckinAccountResult["reconciliation"]
+  hasSiteTypeMismatch?: boolean
   message: string
 }): AutoCheckinTroubleshootingHintKey | null {
   if (
+    params.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    params.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
+  ) {
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.uncertainReconciliationUnavailable
+  }
+  // Older endpoint failures used no_provider too. Their more specific message
+  // identifies a request failure without rewriting the persisted reason.
+  if (
+    params.messageKey === "autoCheckin:providerFallback.endpointNotSupported" ||
+    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE
+  ) {
+    return null
+  }
+
+  if (
+    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE &&
+    params.hasSiteTypeMismatch
+  ) {
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.siteTypeCheckinUnsupported
+  }
+
+  if (
     (params.reasonCode && isSiteTypeRelatedSkipReason(params.reasonCode)) ||
-    params.messageKey === "autoCheckin:skipReasons.no_provider" ||
-    params.messageKey === "autoCheckin:providerFallback.endpointNotSupported"
+    params.messageKey === "autoCheckin:skipReasons.no_provider"
   ) {
     return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.siteTypeCheckinUnsupported
   }

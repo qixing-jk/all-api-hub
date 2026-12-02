@@ -39,6 +39,7 @@ import {
   toastErrorMock,
   toastLoadingMock,
   toastSuccessMock,
+  toastWarningMock,
   withProtectionBypassUserCommandMock,
 } from "./accountActionButtonsMocks"
 import {
@@ -85,6 +86,12 @@ describe("AccountActionButtons", () => {
       PRODUCT_ANALYTICS_RESULTS.Skipped,
     ],
     [
+      CHECKIN_RESULT_STATUS.UNCERTAIN,
+      { reasonCode: "checkin_unconfirmed", reconciliation: "unavailable" },
+      "autoCheckin:execution.uncertainUnavailable",
+      PRODUCT_ANALYTICS_RESULTS.Success,
+    ],
+    [
       "future-status",
       {},
       "autoCheckin:messages.success.runCompleted",
@@ -122,7 +129,9 @@ describe("AccountActionButtons", () => {
       const toastMock =
         status === CHECKIN_RESULT_STATUS.SUCCESS || status === "future-status"
           ? toastSuccessMock
-          : toastErrorMock
+          : status === CHECKIN_RESULT_STATUS.FAILED
+            ? toastErrorMock
+            : toastWarningMock
       expect(toastMock).toHaveBeenCalledWith(expectedMessage)
       expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
         analyticsResult,

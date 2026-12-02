@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "サイト検索",
     "shieldAutomaticFeatureManagedSiteChannels": "管理サイトのチャンネル",
     "shieldAutomaticFeatureManagedSiteModelSync": "管理サイトのモデル同期",
+    "shieldAutomaticFeatureModelList": "モデル一覧",
     "shieldAutomaticFeatureRedemptionAssist": "引き換え支援",
     "shieldAutomaticFeaturesDesc": "一時的な認証ページを開ける自動機能を選択します。この選択は製品機能の有効/無効を変更せず、自分で開始した操作にも影響しません。",
     "shieldAutomaticFeaturesTitle": "自動機能",

@@ -676,7 +676,7 @@ describe("useAccountDialog auth defaults", () => {
     expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
   })
 
-  it("uses Cookie auth when an AnyRouter URL is entered before site type is known", async () => {
+  it("uses Access Token auth when the upgraded AnyRouter URL is entered before site type is known", async () => {
     const { result } = renderAccountDialogHook({
       mode: DIALOG_MODES.ADD,
       isOpen: true,
@@ -690,7 +690,7 @@ describe("useAccountDialog auth defaults", () => {
 
     expect(result.current.state.url).toBe("https://anyrouter.top")
     expect(result.current.state.siteType).toBe(SITE_TYPES.UNKNOWN)
-    expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+    expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
   })
 
   it("uses Cookie auth when a SharedChat URL is entered before site type is known", async () => {
@@ -719,10 +719,10 @@ describe("useAccountDialog auth defaults", () => {
     })
 
     await act(async () => {
-      result.current.setters.setAuthType(AuthTypeEnum.AccessToken)
+      result.current.setters.setAuthType(AuthTypeEnum.Cookie)
       result.current.handlers.handleUrlChange("https://anyrouter.top/console")
     })
 
-    expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
+    expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
   })
 })

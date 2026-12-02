@@ -253,7 +253,9 @@ export function useAccountDialogSaveWorkflow({
           ? { aimlApiAuth: { apiKey: draft.aimlApiKey.trim() } }
           : {}),
       }
-      const saveAccount = () =>
+      const saveAccount = (
+        protectionBypassExecution: ProtectionBypassExecution,
+      ) =>
         mode === DIALOG_MODES.ADD
           ? validateAndSaveAccount({
               ...saveInput,
@@ -272,6 +274,7 @@ export function useAccountDialogSaveWorkflow({
               ...saveInput,
               options: {
                 deferDataRefresh: true,
+                protectionBypassExecution,
                 ...(draft.kimiOpenPlatformAuth
                   ? { kimiOpenPlatformAuth: draft.kimiOpenPlatformAuth }
                   : {}),
@@ -299,7 +302,7 @@ export function useAccountDialogSaveWorkflow({
             accessToken: normalizedAccessToken,
             refreshToken: sub2apiAuth?.refreshToken,
           })
-          const saveResult = await saveAccount()
+          const saveResult = await saveAccount(protectionBypassExecution)
           await persistenceLease?.settle(saveResult.success === true)
           persistenceLease = undefined
           const savedAccountId =

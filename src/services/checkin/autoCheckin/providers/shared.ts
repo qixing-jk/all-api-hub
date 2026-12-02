@@ -31,9 +31,12 @@ import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RECONCILIATION_OUTCOME,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
   type AutoCheckinSkipReason,
+  type CheckinRequestFailure,
 } from "~/types/autoCheckin"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
@@ -327,6 +330,8 @@ export function resolveProviderErrorResult(params: {
   isAlreadyChecked?: (message: string) => boolean
   /** The business mutation may have reached the remote handler. */
   mutationDispatched?: boolean
+  /** Identifies a readback failure that follows a dispatched mutation. */
+  failureStage?: CheckinRequestFailure["stage"]
 }): AutoCheckinProviderOutcome {
   const errorMessage = (() => {
     const error = params.error
@@ -394,11 +399,28 @@ export function resolveProviderErrorResult(params: {
   // Only structured transport status is protocol evidence. A backend message
   // can contain the digits "404" for unrelated business data.
   if (statusCode === 404 || statusCode === 405) {
+    if (
+      params.failureStage === CHECKIN_REQUEST_FAILURE_STAGE.READBACK &&
+      params.mutationDispatched === true
+    ) {
+      return {
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+        messageKey: getAutoCheckinSkipReasonTranslationKey(
+          AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+        ),
+        requestFailure: {
+          httpStatus: statusCode,
+          stage: CHECKIN_REQUEST_FAILURE_STAGE.READBACK,
+        },
+        reconciliation: CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
+      }
+    }
     return {
       status: CHECKIN_RESULT_STATUS.FAILED,
       messageKey:
         AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.endpointNotSupported,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
     }
   }
 

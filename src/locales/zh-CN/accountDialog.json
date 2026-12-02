@@ -480,7 +480,7 @@
     "openLdohSiteList": "打开 LDOH 站点列表",
     "openrouterBootstrap": "创建 OpenRouter 管理密钥",
     "openrouterBootstrapInfo": "此操作会在 OpenRouter 创建新的管理密钥，然后使用该密钥识别并补全账号信息。",
-    "reDetectInfo": "如果站点信息有变化，建议点击\"重新识别\"按钮（需要在目标站点先自行登录）"
+    "reDetectInfo": "如凭据或站点协议有变化，请先登录同一账号，再点击「重新识别」。识别到其他账号时不会覆盖此配置。"
   },
   "login": {
     "automaticRecovery": "自动恢复登录",
@@ -532,11 +532,16 @@
     "autoDetectSuccess": "自动识别成功！",
     "autoDetectTakingTooLong": "自动识别耗时较长？点击打开排查文档",
     "checkInRedetectAmbiguous": "检测到多种签到方式，请在下方选择。",
+    "checkInRedetectAutomaticMigration": "自动选择已从「{{previous}}」更新为「{{replacement}}」。",
     "checkInRedetectChanged": "账号或签到配置已变化，请重新检测后再选择。",
     "checkInRedetectDisabled": "检测完成：站点当前未启用签到功能。",
+    "checkInRedetectManualReplacement": "已保存的方式「{{previous}}」已失效，请确认切换到「{{replacement}}」。",
+    "checkInRedetectReplacement": "已保存的签到方式「{{previous}}」已失效。请选择已验证的替代方式「{{replacement}}」以切换方式。",
     "checkInRedetectResolved": "已检测到可用的签到方式。",
     "checkInRedetectSaveRequired": "请保存更改，以应用本次检测结果。",
     "checkInRedetectSiteTypeMismatch": "该站点本身对应「{{suggestedType}}」，与当前选择的站点类型「{{storedType}}」不一致。请把上方「站点类型」改为「{{suggestedType}}」后重新检测。",
+    "checkInRedetectSwitch": "切换到签到方式「{{method}}」",
+    "checkInRedetectSwitched": "已切换为 {{method}}。保存账号后生效。",
     "checkInRedetectUnknown": "未能确认签到方式。",
     "checkInRedetectUnknownReasons": {
       "authentication_required": "登录状态已失效或缺少有效凭据，请重新登录或更新账号凭据后重试。",
@@ -620,6 +625,45 @@
     "manualReview": "OpenRouter 中可能存在带有此标签的管理密钥。",
     "manualRevocation": "请检查管理密钥；如果不再需要，请手动删除带有此标签的密钥。",
     "title": "OpenRouter 密钥创建需要你的处理"
+  },
+  "reDetect": {
+    "applyMigration": "应用迁移配置",
+    "applyMigrationWithToken": "切换并补充令牌",
+    "authTypeChange": "认证方式将从 {{fromType}} 切换为 {{toType}}。",
+    "buttonTooltip": "根据当前登录状态更新此草稿。核验为同一账号后，站点协议变更会先供你确认。",
+    "cookieWillBeCleared": "应用后会清除已保存的 Cookie，并需要新的访问令牌。",
+    "detected_identity_missing": {
+      "description": "站点可能已切换为 {{targetType}}，但未返回用户 ID。原配置未更改。",
+      "title": "无法核验当前登录账号"
+    },
+    "detectingAnnouncement": "正在读取站点信息并核验当前登录账号…",
+    "dismiss": "关闭提示",
+    "fillDetectedUserId": "填入识别到的用户 ID",
+    "identity_mismatch": {
+      "description": "正在编辑 {{savedIdentity}}，站点当前登录的是 {{detectedIdentity}}。未应用任何更改。切回原账号后重新识别，或另行添加此账号。",
+      "title": "识别到不同账号，已保留原配置"
+    },
+    "keepCurrentSetup": "保持当前配置",
+    "openSiteLogin": "打开站点登录",
+    "pending_migration": {
+      "description": "已核验为同一账号（{{detectedIdentity}}）。应用配置后，站点类型将从 {{fromType}} 切换为 {{targetType}}。",
+      "title": "请确认站点协议变更"
+    },
+    "preHint": "重新识别会根据当前登录状态更新草稿。只有核验为同一账号后，才会提供站点协议迁移。",
+    "preHintMissingSavedUserId": "此账号尚未记录用户 ID。保存用户 ID 前，重新识别会保留原站点类型。",
+    "preservedAssets": "余额历史、标签、备注、汇率和自动签到设置均会保留。",
+    "saveAndMigrate": "保存并迁移",
+    "saved_identity_missing": {
+      "description": "站点可能已切换为 {{targetType}}，当前登录账号为 {{detectedIdentity}}，但无法自动匹配缺少 ID 的原账号。站点类型和凭据均未更改。填入识别到的 ID 并保存账号后，再重新识别。",
+      "title": "已保存账号缺少用户 ID"
+    },
+    "saveDisabledWhileDetecting": "正在重新识别，请等待完成后再保存。",
+    "siteTypeChange": "站点类型",
+    "staged_migration": {
+      "description": "草稿现在使用 {{targetType}}。保存后将迁移此账号，也可撤销并恢复原配置。",
+      "title": "迁移配置已应用到草稿"
+    },
+    "undoMigration": "撤销迁移"
   },
   "sections": {
     "accountAuth": {

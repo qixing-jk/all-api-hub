@@ -1152,7 +1152,7 @@ describe("AutoCheckin ResultsTable", () => {
       await screen.findByText("autoCheckin:execution.status.uncertain"),
     ).toBeVisible()
     expect(
-      screen.getByText("autoCheckin:skipReasons.status_unavailable"),
+      screen.getByText("autoCheckin:execution.uncertainUnknown"),
     ).toBeVisible()
   })
 
@@ -1193,6 +1193,72 @@ describe("AutoCheckin ResultsTable", () => {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
     ).toBeVisible()
+  })
+
+  it("keeps one site action in More when a direct endpoint recovery action is shown", async () => {
+    const user = userEvent.setup()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "endpoint-account",
+            accountName: "Endpoint Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            retryable: false,
+            timestamp: 1,
+          },
+        ]}
+        onOpenAccountSite={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      screen.getAllByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openSite",
+      }),
+    ).toHaveLength(1)
+  })
+
+  it("opens the account site from a failed result action", async () => {
+    const user = userEvent.setup()
+    const onOpenAccountSite = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "failed-account",
+            accountName: "Failed Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            retryable: false,
+            timestamp: 1,
+          },
+        ]}
+        onOpenAccountSite={onOpenAccountSite}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "autoCheckin:execution.actions.openSite",
+      }),
+    )
+
+    expect(onOpenAccountSite).toHaveBeenCalledWith("failed-account")
   })
 
   it.each([
@@ -1275,16 +1341,94 @@ describe("AutoCheckin ResultsTable", () => {
       await screen.findByRole("button", { name: "common:actions.more" }),
     )
     expect(
-      screen.getByRole("menuitem", {
+      screen.queryByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
-    ).toBeVisible()
+    ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("menuitem", {
         name: "autoCheckin:execution.actions.verifyStatus",
       }),
     )
     expect(onVerifyAccountStatus).toHaveBeenCalledWith("uncertain-account")
+  })
+
+  it("offers on-site confirmation when an uncertain result cannot be read back", async () => {
+    const user = userEvent.setup()
+    const onOpenAccountSite = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "uncertain-account",
+            accountName: "Uncertain Account",
+            methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+            reconciliation: "unavailable",
+            timestamp: 1,
+          },
+        ]}
+        onRetryAccount={vi.fn()}
+        onOpenAccountSite={onOpenAccountSite}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    const checkOnSite = await screen.findByRole("button", {
+      name: "autoCheckin:execution.actions.checkOnSite",
+    })
+    expect(checkOnSite).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "autoCheckin:execution.actions.retryAccount",
+      }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: "autoCheckin:execution.actions.checkOnSite",
+      }),
+    )
+    expect(onOpenAccountSite).toHaveBeenCalledWith("uncertain-account")
+  })
+
+  it("does not offer read-only redetection for compatibility-only methods", async () => {
+    const user = userEvent.setup()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "anyrouter-account",
+            accountName: "AnyRouter Account",
+            methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            timestamp: 1,
+          },
+        ]}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      await screen.findByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      screen.queryByRole("menuitem", {
+        name: "accountDialog:form.checkIn.method.redetect",
+      }),
+    ).not.toBeInTheDocument()
   })
 
   it("exposes verification in the row menu and shows its pending state", async () => {
@@ -1326,6 +1470,96 @@ describe("AutoCheckin ResultsTable", () => {
         name: "common:status.refreshing",
       }),
     ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("labels a pending external check-in action", async () => {
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "external-account",
+            accountName: "External Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+            timestamp: 1,
+          },
+        ]}
+        externalCheckInAccountIds={new Set(["external-account"])}
+        openingExternalCheckInAccountId="external-account"
+        onOpenExternalCheckIn={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    expect(
+      await screen.findByRole("button", { name: "common:status.opening" }),
+    ).toHaveAttribute("title", "common:status.opening")
+  })
+
+  it("keeps another account's external check-in action idle", async () => {
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "external-account",
+            accountName: "External Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+            timestamp: 1,
+          },
+        ]}
+        externalCheckInAccountIds={new Set(["external-account"])}
+        openingExternalCheckInAccountId="different-account"
+        onOpenExternalCheckIn={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    const action = await screen.findByRole("button", {
+      name: "autoCheckin:execution.actions.openExternal",
+    })
+
+    expect(action).toBeEnabled()
+    expect(action).toHaveAttribute(
+      "title",
+      "autoCheckin:execution.actions.openExternal",
+    )
+  })
+
+  it("shows the pending state for opening a failed endpoint on site", async () => {
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "endpoint-account",
+            accountName: "Endpoint Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            retryable: false,
+            timestamp: 1,
+          },
+        ]}
+        pendingOpeningSiteAccountIds={new Set(["endpoint-account"])}
+        onOpenAccountSite={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    expect(
+      await screen.findByRole("button", { name: "common:status.opening" }),
+    ).toHaveAttribute("title", "common:status.opening")
   })
 
   it("invokes verification from the row menu", async () => {

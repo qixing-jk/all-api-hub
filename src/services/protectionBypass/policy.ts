@@ -7,6 +7,8 @@ import {
   PROTECTION_BYPASS_DECISION_RESULTS,
   PROTECTION_BYPASS_DENIED_REASONS,
   PROTECTION_BYPASS_EXECUTION_KINDS,
+  PROTECTION_BYPASS_FEATURES,
+  TEMP_CONTEXT_TASK_KINDS,
   type ProtectionBypassAutomaticFeature,
   type ProtectionBypassCause,
   type ProtectionBypassDecisionKind,
@@ -164,6 +166,13 @@ export function evaluateProtectionBypassPolicy({
     surface: execution.surface,
   }
   if (!isProtectionBypassTaskPermitted(execution.feature, task.kind)) {
+    return denied(PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted, context)
+  }
+  if (
+    execution.feature === PROTECTION_BYPASS_FEATURES.ModelList &&
+    task.kind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch &&
+    (task.params.fetchOptions?.method ?? "GET").trim().toUpperCase() !== "GET"
+  ) {
     return denied(PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted, context)
   }
   if (isUnavailablePolicy(policy)) {

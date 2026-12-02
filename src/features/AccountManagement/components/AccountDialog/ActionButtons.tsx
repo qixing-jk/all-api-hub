@@ -45,6 +45,7 @@ interface ActionButtonsProps {
   formId?: string
   showAccountActions?: boolean
   compactTokenActions?: ReactNode
+  migrationStaged?: boolean
 }
 
 /**
@@ -72,6 +73,7 @@ export default function ActionButtons({
   formId,
   showAccountActions = false,
   compactTokenActions,
+  migrationStaged = false,
 }: ActionButtonsProps) {
   const { t } = useTranslation(["accountDialog", "common", "settings"])
   const { managedSiteType } = useUserPreferencesContext()
@@ -189,7 +191,7 @@ export default function ActionButtons({
             {autoDetectLabel}
           </Button>
         )}
-      {detectFromCredential && !(mode === DIALOG_MODES.EDIT && !isDetected) && (
+      {detectFromCredential && mode !== DIALOG_MODES.EDIT && (
         <Button
           type="button"
           onClick={onAutoDetect}
@@ -202,15 +204,19 @@ export default function ActionButtons({
           {autoDetectLabel}
         </Button>
       )}
-      {mode === DIALOG_MODES.EDIT && !isDetected && (
+      {mode === DIALOG_MODES.EDIT && (
         <Button
           type="button"
           onClick={onAutoDetect}
           disabled={!url.trim()}
           loading={isDetecting}
+          title={
+            isDetecting ? undefined : t("accountDialog:reDetect.buttonTooltip")
+          }
           className="w-full sm:w-auto"
           variant="outline"
           leftIcon={!isDetecting ? <Sparkles className="h-4 w-4" /> : undefined}
+          data-testid="account-dialog-redetect-button"
         >
           {isDetecting
             ? autoDetectLabel
@@ -244,10 +250,28 @@ export default function ActionButtons({
         </Button>
       )}
 
+      {isDetecting && (
+        <span
+          id="account-dialog-detection-save-status"
+          role="status"
+          className="sr-only"
+        >
+          {t("accountDialog:reDetect.saveDisabledWhileDetecting")}
+        </span>
+      )}
       <Button
         type="submit"
         form={formId}
-        disabled={!canSubmit || isAutoConfiguring}
+        disabled={!canSubmit || isAutoConfiguring || isDetecting}
+        aria-busy={isDetecting || undefined}
+        aria-describedby={
+          isDetecting ? "account-dialog-detection-save-status" : undefined
+        }
+        title={
+          isDetecting
+            ? t("accountDialog:reDetect.saveDisabledWhileDetecting")
+            : undefined
+        }
         loading={isSaving}
         className="w-full sm:w-auto"
         variant="default"
@@ -260,7 +284,9 @@ export default function ActionButtons({
             ? isDetected
               ? t("accountDialog:actions.confirmAdd")
               : t("accountDialog:actions.saveAccount")
-            : t("accountDialog:actions.saveChanges")}
+            : migrationStaged
+              ? t("reDetect.saveAndMigrate")
+              : t("accountDialog:actions.saveChanges")}
       </Button>
     </>
   )

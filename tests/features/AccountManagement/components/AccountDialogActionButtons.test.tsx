@@ -223,6 +223,24 @@ describe("AccountDialog ActionButtons", () => {
     ).toBeDisabled()
   })
 
+  it("keeps re-detect available after detection and locks save while detection is running", async () => {
+    const props = createProps()
+    props.mode = DIALOG_MODES.EDIT
+    props.formSource = "detected"
+    props.isDetecting = true
+
+    render(<ActionButtons {...props} />)
+
+    expect(
+      await screen.findByRole("button", {
+        name: "accountDialog:mode.detecting",
+      }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "accountDialog:actions.saveChanges" }),
+    ).toBeDisabled()
+  })
+
   it("shows add-mode auto-config and save actions, and wires the auto-config handler", async () => {
     const user = userEvent.setup()
     const props = createProps()

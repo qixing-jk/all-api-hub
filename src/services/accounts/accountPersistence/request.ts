@@ -1,5 +1,6 @@
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
+import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import {
   AuthTypeEnum,
   type AimlApiAuthConfig,
@@ -57,6 +58,7 @@ export interface AccountUpdateRequest extends AccountSaveInput {
   accountId: string
   options?: AccountSaveOptions & {
     selectionChanged?: boolean
+    protectionBypassExecution?: ProtectionBypassExecution
     discoveryBaseSelection?: CheckInMethodSelection
     loadedSub2ApiAuth?: LoadedSub2ApiAuth
     loadedKimiAuth?: {

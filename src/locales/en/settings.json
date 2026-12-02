@@ -652,6 +652,7 @@
     "shieldAutomaticFeatureLdohSiteLookup": "Site lookup",
     "shieldAutomaticFeatureManagedSiteChannels": "Managed-site channels",
     "shieldAutomaticFeatureManagedSiteModelSync": "Managed-site model sync",
+    "shieldAutomaticFeatureModelList": "Model list",
     "shieldAutomaticFeatureRedemptionAssist": "Redemption assistance",
     "shieldAutomaticFeaturesDesc": "Choose which automatic features may open a temporary verification page. These choices do not enable or disable the product feature and do not affect actions you start yourself.",
     "shieldAutomaticFeaturesTitle": "Automatic features",

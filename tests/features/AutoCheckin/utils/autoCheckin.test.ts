@@ -256,7 +256,7 @@ describe("autoCheckin utils", () => {
         status: CHECKIN_RESULT_STATUS.FAILED,
         timestamp: 1,
       }),
-    ).toBe("translated:autoCheckin:providerFallback.unknownError")
+    ).toBe("translated:autoCheckin:providerFallback.checkinFailed")
   })
 
   it("shows the reconciliation detail when an uncertain result has no site text", () => {
@@ -270,7 +270,7 @@ describe("autoCheckin utils", () => {
         reconciliation: "unknown",
         timestamp: 1,
       }),
-    ).toBe("translated:autoCheckin:skipReasons.status_unavailable")
+    ).toBe("translated:autoCheckin:execution.uncertainUnknown")
   })
 
   describe("isInvalidAccessTokenMessage", () => {
@@ -818,6 +818,7 @@ describe("autoCheckin utils", () => {
         [AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY]: 0,
         [AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE]: 0,
         [AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER]: 0,
+        [AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE]: 0,
         [AUTO_CHECKIN_SKIP_REASON.NO_SELECTED_METHOD]: 0,
         [AUTO_CHECKIN_SKIP_REASON.NO_AVAILABLE_METHOD]: 0,
         [AUTO_CHECKIN_SKIP_REASON.METHOD_UNAVAILABLE]: 0,
@@ -972,6 +973,39 @@ describe("autoCheckin utils", () => {
   })
 
   describe("resolveAutoCheckinTroubleshootingHintKey", () => {
+    it("does not blame the site type when a status read is unavailable", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+          messageKey: "autoCheckin:skipReasons.status_unavailable",
+          message: "Could not verify the check-in status",
+        }),
+      ).toBeNull()
+    })
+
+    it("names a recorded site-type mismatch when status readback is unavailable", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+          messageKey: "autoCheckin:skipReasons.status_unavailable",
+          message: "Could not verify the check-in status",
+          hasSiteTypeMismatch: true,
+        }),
+      ).toBe("execution.hints.siteTypeCheckinUnsupported")
+    })
+
+    it("offers on-site verification guidance when an uncertain result cannot be read back", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+          reconciliation: "unavailable",
+          message: "The provider status could not be checked",
+        }),
+      ).toBe("execution.hints.uncertainReconciliationUnavailable")
+    })
+
     it("returns the site-type hint for skipped no-provider results", () => {
       expect(
         resolveAutoCheckinTroubleshootingHintKey({
@@ -982,18 +1016,25 @@ describe("autoCheckin utils", () => {
       ).toBe("execution.hints.siteTypeCheckinUnsupported")
     })
 
-    it("returns the site-type hint for unsupported endpoint failures", () => {
-      expect(
-        resolveAutoCheckinTroubleshootingHintKey({
-          status: CHECKIN_RESULT_STATUS.FAILED,
-          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
-          message: "不支持该签到接口",
-        }),
-      ).toBe("execution.hints.siteTypeCheckinUnsupported")
-    })
+    it.each([
+      undefined,
+      AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER,
+      AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+    ])(
+      "does not blame site type for endpoint failures with reason %s",
+      (reasonCode) => {
+        expect(
+          resolveAutoCheckinTroubleshootingHintKey({
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode,
+            messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+            message: "不支持该签到接口",
+          }),
+        ).toBeNull()
+      },
+    )
 
     it.each([
-      AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
       AUTO_CHECKIN_SKIP_REASON.NO_SELECTED_METHOD,
       AUTO_CHECKIN_SKIP_REASON.METHOD_NOT_MATCHED,
       AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED,

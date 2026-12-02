@@ -1,6 +1,10 @@
 import { useCallback, useRef, useState } from "react"
 
-import { CHECK_IN_DISCOVERY_DECISION_OUTCOMES } from "~/constants/checkIn"
+import {
+  CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
+  CHECK_IN_SELECTION_MODES,
+  CHECK_IN_SELECTION_STATUSES,
+} from "~/constants/checkIn"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import type { AccountSiteType } from "~/constants/siteType"
 import { startAccountDialogAnalyticsAction } from "~/features/AccountManagement/components/AccountDialog/analytics"
@@ -25,7 +29,12 @@ import {
   SITE_TYPE_MISMATCH_OUTCOMES,
 } from "~/services/siteDetection/siteTypeMismatch"
 import { siteTypeObservations } from "~/services/siteDetection/siteTypeObservations"
-import type { CheckInMethodSelection } from "~/types/checkIn"
+import type {
+  CheckInConfig,
+  CheckInDiscoveryDecision,
+  CheckInMethodId,
+  CheckInMethodSelection,
+} from "~/types/checkIn"
 import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
@@ -48,6 +57,54 @@ interface UseAccountCheckInRedetectionParams {
 }
 
 const logger = createLogger("AccountDialog")
+
+/** Classifies a confirmed replacement without treating a valid choice as stale. */
+export function getCheckInSelectionMigration(input: {
+  baseSelection: CheckInMethodSelection
+  config: CheckInConfig
+  decision: CheckInDiscoveryDecision
+  siteType: AccountSiteType
+  siteUrl: string
+}) {
+  const previousMethodId = input.baseSelection.methodId
+  const selectionState = inspectAccountCheckIn({
+    config: input.config,
+    siteType: input.siteType,
+    siteUrl: input.siteUrl,
+  }).selectionState
+  const replacementMethodIds: CheckInMethodId[] =
+    input.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
+      ? [input.decision.methodId]
+      : input.decision.outcome ===
+          CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous
+        ? input.decision.methodIds
+        : []
+  const isStaleExplicitSelection =
+    (selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale ||
+      (input.baseSelection.mode === CHECK_IN_SELECTION_MODES.Automatic &&
+        input.decision.outcome ===
+          CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous &&
+        !input.config.selection.methodId)) &&
+    (input.baseSelection.mode === CHECK_IN_SELECTION_MODES.Manual ||
+      input.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous)
+  const isActualAutomaticMigration =
+    input.baseSelection.mode === CHECK_IN_SELECTION_MODES.Automatic &&
+    replacementMethodIds.length === 1 &&
+    input.config.selection.methodId === replacementMethodIds[0] &&
+    previousMethodId !== replacementMethodIds[0]
+  if (
+    !previousMethodId ||
+    (!isStaleExplicitSelection && !isActualAutomaticMigration) ||
+    replacementMethodIds.length === 0 ||
+    !replacementMethodIds.some((methodId) => methodId !== previousMethodId)
+  )
+    return undefined
+  return {
+    previousMethodId: previousMethodId as CheckInMethodId,
+    replacementMethodIds,
+    automatic: isActualAutomaticMigration,
+  }
+}
 
 const createRedetectionInsights = (input: {
   candidateCount: number
@@ -232,6 +289,16 @@ export function useAccountCheckInRedetection({
             discovery.decision.outcome !==
               CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unknown,
         }),
+        ...(() => {
+          const selectionMigration = getCheckInSelectionMigration({
+            baseSelection,
+            config: discovery.config,
+            decision: discovery.decision,
+            siteType: requestedSiteType,
+            siteUrl: requestedUrl,
+          })
+          return selectionMigration ? { selectionMigration } : {}
+        })(),
         ...(siteTypeSuggestion ? { siteTypeSuggestion } : {}),
       })
     } catch (error) {

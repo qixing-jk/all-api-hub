@@ -259,6 +259,7 @@ describe("protection bypass runtime contracts", () => {
       ["RedemptionAssist", "redemption_assist"],
       ["LdohSiteLookup", "ldoh_site_lookup"],
       ["KeyManagement", "key_management"],
+      ["ModelList", "model_list"],
       ["ManagedSiteChannels", "managed_site_channels"],
       ["ManagedSiteModelSync", "managed_site_model_sync"],
       ["AccountOnboarding", "account_onboarding"],
@@ -270,6 +271,7 @@ describe("protection bypass runtime contracts", () => {
       "redemption_assist",
       "ldoh_site_lookup",
       "key_management",
+      "model_list",
       "managed_site_channels",
       "managed_site_model_sync",
     ])

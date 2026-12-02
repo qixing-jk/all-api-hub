@@ -480,7 +480,7 @@
     "openLdohSiteList": "LDOH サイト一覧を開く",
     "openrouterBootstrap": "OpenRouter 管理キーを作成",
     "openrouterBootstrapInfo": "この操作は OpenRouter に新しい管理キーを作成し、そのキーを使用してアカウント情報を検出・補完します。",
-    "reDetectInfo": "サイト情報が変わった場合は「再検出」ボタンを押すことを推奨します（事前に対象サイトへ自分でログインしておく必要があります）"
+    "reDetectInfo": "認証情報やサイトプロトコルが変わった場合は、同じアカウントでログインして「再検出」を選択してください。別のアカウントで設定が上書きされることはありません。"
   },
   "login": {
     "automaticRecovery": "ログインを自動復旧",
@@ -532,11 +532,16 @@
     "autoDetectSuccess": "自動検出に成功しました",
     "autoDetectTakingTooLong": "自動検出に想定より時間がかかっています。トラブルシューティングガイドを開いてください。",
     "checkInRedetectAmbiguous": "複数のチェックイン方法が検出されました。下から選択してください。",
+    "checkInRedetectAutomaticMigration": "Automatic selection updated from {{previous}} to {{replacement}}.",
     "checkInRedetectChanged": "アカウントまたはチェックイン設定が変更されました。再検出してから選択してください。",
     "checkInRedetectDisabled": "検出が完了しました。サイト側でチェックインが有効になっていません。",
+    "checkInRedetectManualReplacement": "Saved method {{previous}} is no longer available. Confirm a switch to {{replacement}}.",
+    "checkInRedetectReplacement": "The saved method {{previous}} is no longer available. Choose a verified replacement {{replacement}} to switch methods.",
     "checkInRedetectResolved": "利用可能なチェックイン方法を検出しました。",
     "checkInRedetectSaveRequired": "この検出結果を適用するには、変更を保存してください。",
     "checkInRedetectSiteTypeMismatch": "このサイトは {{suggestedType}} に該当しますが、選択中の「サイト種別」{{storedType}} と一致しません。上部の「サイト種別」を {{suggestedType}} に変更してから再検出してください。",
+    "checkInRedetectSwitch": "Switch method to {{method}}",
+    "checkInRedetectSwitched": "Check-in method switched to {{method}}. Save the account to apply it.",
     "checkInRedetectUnknown": "チェックイン方法を確認できませんでした。",
     "checkInRedetectUnknownReasons": {
       "authentication_required": "ログインの有効期限が切れているか、有効な認証情報がありません。再ログインするかアカウントの認証情報を更新して、もう一度お試しください。",
@@ -620,6 +625,45 @@
     "manualReview": "このラベルの管理キーが OpenRouter に存在する可能性があります。",
     "manualRevocation": "管理キーを確認し、不要な場合はラベル付きのキーを手動で削除してください。",
     "title": "OpenRouter キーの作成に対応が必要です"
+  },
+  "reDetect": {
+    "applyMigration": "移行設定を適用",
+    "applyMigrationWithToken": "切り替えてトークンを追加",
+    "authTypeChange": "認証方式は {{fromType}} から {{toType}} に変わります。",
+    "buttonTooltip": "ログイン中のセッションから下書きを更新します。同じアカウントと確認できた場合に、プロトコルの変更内容を確認できます。",
+    "cookieWillBeCleared": "適用すると保存済み Cookie が削除され、新しいアクセストークンが必要になります。",
+    "detected_identity_missing": {
+      "description": "サイトは {{targetType}} に変わった可能性がありますが、ユーザー ID が返されませんでした。既存の設定は変更されていません。",
+      "title": "ログイン中のアカウントを確認できませんでした"
+    },
+    "detectingAnnouncement": "サイト情報を読み取り、ログイン中のアカウントを確認しています…",
+    "dismiss": "メッセージを閉じる",
+    "fillDetectedUserId": "検出したユーザー ID を入力",
+    "identity_mismatch": {
+      "description": "{{savedIdentity}} を編集中です。現在ログイン中のアカウントは {{detectedIdentity}} です。変更は適用されていません。元のアカウントに戻すか、このログインを別途追加してください。",
+      "title": "別のアカウントを検出しました。既存の設定を保持しています"
+    },
+    "keepCurrentSetup": "現在の設定を維持",
+    "openSiteLogin": "サイトのログインを開く",
+    "pending_migration": {
+      "description": "同じアカウント（{{detectedIdentity}}）を確認しました。この設定を適用すると、サイト種別が {{fromType}} から {{targetType}} に変わります。",
+      "title": "サイトのプロトコル変更を確認"
+    },
+    "preHint": "再検出すると現在のセッションから下書きを更新します。同じアカウントと確認できた場合にのみプロトコル変更を提案します。",
+    "preHintMissingSavedUserId": "このアカウントにはユーザー ID が保存されていません。ID を保存するまでサイト種別は変更されません。",
+    "preservedAssets": "残高履歴、タグ、メモ、為替レート、自動チェックイン設定は保持されます。",
+    "saveAndMigrate": "保存して移行",
+    "saved_identity_missing": {
+      "description": "サイトは {{targetType}} に変わった可能性があり、ログイン中は {{detectedIdentity}} ですが、自動照合できません。検出した ID を入力して保存し、再検出してください。",
+      "title": "保存済みアカウントにユーザー ID がありません"
+    },
+    "saveDisabledWhileDetecting": "再検出中です。完了してから保存してください。",
+    "siteTypeChange": "サイト種別",
+    "staged_migration": {
+      "description": "下書きは {{targetType}} を使用しています。保存するとアカウントが移行されます。元の設定に戻すこともできます。",
+      "title": "移行設定を下書きに適用しました"
+    },
+    "undoMigration": "移行を元に戻す"
   },
   "sections": {
     "accountAuth": {

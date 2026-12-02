@@ -1,5 +1,6 @@
 import {
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -30,14 +31,17 @@ import { type useOpenRouterAccountOnboarding } from "~/features/AccountManagemen
 import { type useSub2ApiAccountSession } from "~/features/AccountManagement/components/AccountDialog/form/useSub2ApiAccountSession"
 import {
   ACCOUNT_DIALOG_FORM_SOURCES,
+  PROTOCOL_TRANSITION_KINDS,
   type AccountDialogDraft,
   type AccountDialogFormSource,
+  type ProtocolTransitionFeedback,
 } from "~/features/AccountManagement/components/AccountDialog/models"
 import { type useAccountDuplicateConfirmation } from "~/features/AccountManagement/components/AccountDialog/saving/useAccountDuplicateConfirmation"
 import toast from "~/lib/notify"
 import { type autoDetectAccount } from "~/services/accounts/accountAutoDetection"
 import type { AccountAutoDetectRecoveryData } from "~/services/accounts/autoDetect/recovery"
-import { type AuthTypeEnum } from "~/types"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { AuthTypeEnum } from "~/types"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import { getErrorMessage } from "~/utils/core/error"
 
@@ -48,6 +52,7 @@ type DetectionInput = {
     draft: AccountDialogDraft
     formSource: AccountDialogFormSource
     isDetected: boolean
+    savedAccount?: { siteType: AccountSiteType; userId: string } | null
   }
   evidence: {
     credentialEvidence: ReturnType<typeof createAccountCredentialEvidence>
@@ -70,7 +75,10 @@ type DetectionInput = {
     ) => void
     enterForm: (source: AccountDialogFormSource) => void
   }
-  autoDetection: Pick<ReturnType<typeof useAccountAutoDetection>, "run">
+  autoDetection: Pick<
+    ReturnType<typeof useAccountAutoDetection>,
+    "run" | "clearDetectionError"
+  >
   sub2ApiSession: Pick<
     ReturnType<typeof useSub2ApiAccountSession>,
     | "hasUserChangedRefreshMode"
@@ -94,6 +102,7 @@ type DetectionInput = {
     "confirm"
   >
 }
+
 /** Apply detected identities and recoverable credentials within the current draft session. */
 export function useAccountDialogDetection({
   context,
@@ -107,7 +116,17 @@ export function useAccountDialogDetection({
   duplicateConfirmation,
 }: DetectionInput) {
   const { t } = useTranslation(["accountDialog", "settings", "messages"])
-  const { mode, url, draft, formSource, isDetected } = context
+  const [feedback, setFeedback] = useState<ProtocolTransitionFeedback | null>(
+    null,
+  )
+  const [migrationSnapshot, setMigrationSnapshot] =
+    useState<AccountDialogDraft | null>(null)
+  const pendingMigrationResult = useRef<NonNullable<
+    Awaited<ReturnType<typeof autoDetectAccount>>["data"]
+  > | null>(null)
+  const pendingMigrationIsCurrent = useRef<(() => boolean) | null>(null)
+  const pendingMigrationRecovery = useRef<(() => boolean) | null>(null)
+  const { mode, url, draft, formSource, isDetected, savedAccount } = context
   const { siteType, checkIn, authType, cookieAuthSessionCookie } = draft
   const currentCookie = useRef(cookieAuthSessionCookie)
   currentCookie.current = cookieAuthSessionCookie
@@ -134,27 +153,87 @@ export function useAccountDialogDetection({
     abandonForOtherAutoDetect: abandonOpenRouterOnboardingForOtherAutoDetect,
   } = onboarding
   const { confirm: confirmDuplicateAccount } = duplicateConfirmation
+  const { clearDetectionError } = autoDetection
   const applyAutoDetectedData = async (
     resultData: NonNullable<
       Awaited<ReturnType<typeof autoDetectAccount>>["data"]
     >,
     isCurrent: () => boolean,
+    allowMigrationStage = true,
   ) => {
     if (!isCurrent()) return false
+    const detectedUserId = normalizeAccountIdentity(resultData.userId)
+    const savedUserId = normalizeAccountIdentity(savedAccount?.userId)
+    const detectedSiteType = isAccountSiteType(resultData.siteType)
+      ? resultData.siteType
+      : siteType
+    const siteTypeChanged =
+      mode === DIALOG_MODES.EDIT &&
+      savedAccount &&
+      detectedSiteType !== savedAccount.siteType
+    if (siteTypeChanged && !savedUserId) {
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing,
+        detectedUsername: resultData.username,
+        detectedUserId: detectedUserId ?? "",
+        suggestedSiteType: detectedSiteType,
+      })
+      return false
+    }
+    if (siteTypeChanged && savedUserId && !detectedUserId) {
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
+        detectedUsername: resultData.username,
+        suggestedSiteType: detectedSiteType,
+      })
+      return false
+    }
+    if (
+      mode === DIALOG_MODES.EDIT &&
+      savedAccount &&
+      detectedUserId &&
+      savedUserId &&
+      detectedUserId !== savedUserId
+    ) {
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
+        detectedUsername: resultData.username,
+        detectedUserId,
+        ...(siteTypeChanged ? { suggestedSiteType: detectedSiteType } : {}),
+      })
+      return false
+    }
+    if (siteTypeChanged && allowMigrationStage) {
+      setMigrationSnapshot(draft)
+      pendingMigrationResult.current = resultData
+      pendingMigrationIsCurrent.current = isCurrent
+      pendingMigrationRecovery.current = null
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+        fromSiteType: savedAccount.siteType,
+        toSiteType: detectedSiteType,
+        fromAuthType: draft.authType,
+        toAuthType: resultData.authType ?? draft.authType,
+        clearsCookie:
+          draft.authType === AuthTypeEnum.Cookie &&
+          resultData.authType === AuthTypeEnum.AccessToken,
+        detectedUsername: resultData.username,
+        detectedUserId: detectedUserId ?? "",
+      })
+      return false
+    }
+    if (!allowMigrationStage) setFeedback(null)
     rememberCookieStore(resultData.fetchContext?.cookieStoreId)
 
     const detectedCheckIn = normalizeDetectedCheckIn(resultData.checkIn)
     const preserveExistingCheckIn =
       mode === DIALOG_MODES.EDIT ||
       formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
-    const nextSiteType = isAccountSiteType(resultData.siteType)
-      ? resultData.siteType
-      : siteType
     credentialEvidence.rememberScope({
       url: url.trim(),
-      siteType: nextSiteType,
+      siteType: detectedSiteType,
     })
-    const policy = getAccountDialogSitePolicy(nextSiteType)
+    const policy = getAccountDialogSitePolicy(detectedSiteType)
 
     if (
       mode === DIALOG_MODES.EDIT &&
@@ -175,7 +254,7 @@ export function useAccountDialogDetection({
     ) {
       if (
         !(await importCookieAutomatically(isCurrent, {
-          site_type: nextSiteType,
+          site_type: detectedSiteType,
           site_url: url,
           account_info: { id: resultData.userId },
         }))
@@ -196,7 +275,7 @@ export function useAccountDialogDetection({
         draft: prev,
         siteUrl: url,
         resultData,
-        nextSiteType,
+        nextSiteType: detectedSiteType,
         nextCheckIn: detectedCheckIn,
         preserveExistingCheckIn,
         automaticExecutionPreferenceChanged:
@@ -213,25 +292,143 @@ export function useAccountDialogDetection({
     return true
   }
 
+  const confirmMigration = async () => {
+    if (feedback?.kind !== PROTOCOL_TRANSITION_KINDS.PendingMigration) return
+    const staged: ProtocolTransitionFeedback = {
+      ...feedback,
+      kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
+    }
+    if (pendingMigrationResult.current) {
+      const applied = await applyAutoDetectedData(
+        pendingMigrationResult.current,
+        pendingMigrationIsCurrent.current ?? (() => false),
+        false,
+      )
+      if (!applied) return
+    } else {
+      if (!pendingMigrationIsCurrent.current?.()) return
+      if (!pendingMigrationRecovery.current?.()) return
+    }
+    pendingMigrationResult.current = null
+    pendingMigrationIsCurrent.current = null
+    pendingMigrationRecovery.current = null
+    setFeedback(staged)
+  }
+
+  const undoMigration = () => {
+    clearDetectionError()
+    if (migrationSnapshot) setDraft(migrationSnapshot)
+    pendingMigrationResult.current = null
+    pendingMigrationIsCurrent.current = null
+    pendingMigrationRecovery.current = null
+    setMigrationSnapshot(null)
+    setFeedback(null)
+  }
+
   const applyAutoDetectRecoveryData = (
     recoveryData: AccountAutoDetectRecoveryData | undefined,
     contextSiteType: AccountSiteType | undefined,
-  ) => {
+    accessTokenVerificationRequired?: boolean,
+    isCurrent: () => boolean = () => true,
+    allowMigrationStage = true,
+  ): boolean => {
+    if (!isCurrent()) return false
+    const recoverySiteType = recoveryData?.siteType ?? contextSiteType
+    const recoveryUserId = normalizeAccountIdentity(recoveryData?.userId)
+    const savedUserId = normalizeAccountIdentity(savedAccount?.userId)
+    const recoveryChangesSiteType =
+      mode === DIALOG_MODES.EDIT &&
+      savedAccount &&
+      recoverySiteType &&
+      recoverySiteType !== savedAccount.siteType
+    if (recoveryChangesSiteType && !savedUserId) {
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing,
+        detectedUsername: recoveryData?.username,
+        detectedUserId: recoveryUserId ?? "",
+        suggestedSiteType: recoverySiteType,
+      })
+      return false
+    }
+    if (recoveryData && savedUserId && !recoveryUserId) {
+      if (!recoveryChangesSiteType) return true
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
+        detectedUsername: recoveryData?.username,
+        suggestedSiteType: recoverySiteType,
+      })
+      return false
+    }
+    if (
+      mode === DIALOG_MODES.EDIT &&
+      savedAccount &&
+      recoveryUserId &&
+      savedUserId &&
+      recoveryUserId !== savedUserId
+    ) {
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
+        detectedUsername: recoveryData?.username,
+        detectedUserId: recoveryUserId,
+        suggestedSiteType: recoverySiteType,
+      })
+      return false
+    }
+    if (recoveryChangesSiteType && allowMigrationStage && savedAccount) {
+      setMigrationSnapshot(draft)
+      pendingMigrationResult.current = null
+      pendingMigrationIsCurrent.current = isCurrent
+      pendingMigrationRecovery.current = () => {
+        if (!isCurrent()) return false
+        const applied = applyAutoDetectRecoveryData(
+          recoveryData,
+          contextSiteType,
+          accessTokenVerificationRequired,
+          isCurrent,
+          false,
+        )
+        if (applied && accessTokenVerificationRequired)
+          setAuthType(AuthTypeEnum.AccessToken)
+        return applied
+      }
+      setFeedback({
+        kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+        fromSiteType: savedAccount.siteType,
+        toSiteType: recoverySiteType,
+        fromAuthType: draft.authType,
+        toAuthType: recoveryData?.authType ?? draft.authType,
+        clearsCookie:
+          draft.authType === AuthTypeEnum.Cookie &&
+          recoveryData?.authType === AuthTypeEnum.AccessToken,
+        detectedUsername: recoveryData?.username,
+        detectedUserId: recoveryUserId ?? "",
+      })
+      return false
+    }
     const recovery = resolveAutoDetectRecovery({
       recoveryData,
       contextSiteType,
       currentSiteType: selectedSiteTypeRef.current,
       canAdoptSiteType: mode === DIALOG_MODES.ADD,
+      ...(mode === DIALOG_MODES.EDIT && savedAccount
+        ? { editCredentialRecovery: { userId: savedAccount.userId } }
+        : {}),
     })
 
+    const isAccountSiteMigration =
+      mode === DIALOG_MODES.EDIT && recovery.shouldAdoptSiteType
     if (recovery.shouldAdoptSiteType && recovery.recoveredSiteType) {
       setSiteType(recovery.recoveredSiteType)
+      // Completion has already exhausted reusable tokens before requesting new verification.
+      if (isAccountSiteMigration && accessTokenVerificationRequired)
+        setAccessToken("")
     }
 
-    if (!recoveryData) return
+    if (!recoveryData) return true
     if (recoveryData.sub2apiWebsiteSessionBound === true)
       sub2ApiSession.rememberBoundSessionUrl(url.trim())
     if (
+      !isAccountSiteMigration &&
       !credentialEvidence.read().hasAccessToken &&
       recoveryData.accessToken?.trim()
     ) {
@@ -251,13 +448,17 @@ export function useAccountDialogDetection({
     updateDraft((prev) => {
       return mergeAutoDetectRecoveryIntoDraft({
         draft: prev,
-        recoveryData,
+        recoveryData:
+          isAccountSiteMigration && accessTokenVerificationRequired
+            ? { ...recoveryData, accessToken: undefined }
+            : recoveryData,
         nextSiteType: recovery.nextSiteType,
         hasExplicitAuthType: hasExplicitAuthTypeRef.current,
         sub2apiRefreshTokenPreferenceChanged:
           sub2ApiSession.hasUserChangedRefreshMode(),
       })
     })
+    return true
   }
 
   const runDetection = (
@@ -314,7 +515,20 @@ export function useAccountDialogDetection({
   }
 
   return {
-    handleAutoDetect: () => runDetection(),
+    feedback,
+    confirmMigration,
+    keepCurrentSetup: () => {
+      clearDetectionError()
+      pendingMigrationResult.current = null
+      pendingMigrationRecovery.current = null
+      setMigrationSnapshot(null)
+      setFeedback(null)
+    },
+    undoMigration,
+    handleAutoDetect: () => {
+      setFeedback(null)
+      return runDetection()
+    },
     handleVerifyNovitaCredential: () => runDetection(false, true),
     handleAcquireNovitaConsole: () => runDetection(true),
     handleShowManualForm,

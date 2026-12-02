@@ -11,6 +11,7 @@ import {
   createCompatibilityCheckInConfig,
   getNewAccountAutomaticExecutionDefault,
 } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import type { CheckInSelectionChange } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import {
   AuthTypeEnum,
@@ -117,6 +118,37 @@ export interface AccountDialogRecoveryState {
   checkInDiscoveryBaseSelection: CheckInConfig["selection"] | null
 }
 
+export const PROTOCOL_TRANSITION_KINDS = {
+  IdentityMismatch: "identity_mismatch",
+  DetectedIdentityMissing: "detected_identity_missing",
+  SavedIdentityMissing: "saved_identity_missing",
+  PendingMigration: "pending_migration",
+  StagedMigration: "staged_migration",
+} as const
+
+export type ProtocolTransitionFeedback =
+  | {
+      kind:
+        | typeof PROTOCOL_TRANSITION_KINDS.IdentityMismatch
+        | typeof PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing
+        | typeof PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing
+      detectedUsername?: string
+      detectedUserId?: string
+      suggestedSiteType?: AccountSiteType
+    }
+  | {
+      kind:
+        | typeof PROTOCOL_TRANSITION_KINDS.PendingMigration
+        | typeof PROTOCOL_TRANSITION_KINDS.StagedMigration
+      fromSiteType: AccountSiteType
+      toSiteType: AccountSiteType
+      fromAuthType?: AuthTypeEnum
+      toAuthType?: AuthTypeEnum
+      clearsCookie?: boolean
+      detectedUsername?: string
+      detectedUserId: string
+    }
+
 export type AccountCheckInRedetectionFeedback =
   | {
       kind: "completed"
@@ -125,6 +157,7 @@ export type AccountCheckInRedetectionFeedback =
       selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]
+      selectionMigration?: CheckInSelectionChange
       /** Present when the site itself resolves to a type other than the stored one. */
       siteTypeSuggestion?: SiteTypeMismatch
     }

@@ -10,7 +10,10 @@ import type { AuthConfig } from "~/services/apiTransport/type"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECKIN_REQUEST_FAILURE_STAGE,
+  CHECKIN_RESULT_STATUS,
   CHECKIN_RESULT_STATUSES,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
@@ -54,7 +57,12 @@ export interface CheckInFeedbackSnapshot {
     Partial<
       Pick<
         CheckinAccountResult,
-        "timestamp" | "messageKey" | "messageParams" | "rawMessage" | "message"
+        | "timestamp"
+        | "messageKey"
+        | "messageParams"
+        | "rawMessage"
+        | "message"
+        | "requestFailure"
       >
     >
 }
@@ -92,6 +100,33 @@ function formatRecordedAt(timestamp: number | undefined): string | undefined {
   if (typeof timestamp !== "number") return undefined
   const date = new Date(timestamp)
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+}
+
+/** Project only opt-in, allow-listed facts without changing legacy reports. */
+function formatEndpointFailure(input: CheckInFeedbackSnapshot): string[] {
+  const execution = input.execution
+  if (
+    !execution?.requestFailure ||
+    execution.status !== CHECKIN_RESULT_STATUS.FAILED ||
+    (execution.reasonCode !== AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE &&
+      execution.messageKey !==
+        "autoCheckin:providerFallback.endpointNotSupported")
+  )
+    return []
+  const failure = execution.requestFailure
+  const httpStatus =
+    failure.httpStatus === 404 || failure.httpStatus === 405
+      ? failure.httpStatus
+      : DIAGNOSTIC_VALUES.Unknown
+  const stage =
+    failure.stage === CHECKIN_REQUEST_FAILURE_STAGE.CLAIM ||
+    failure.stage === CHECKIN_REQUEST_FAILURE_STAGE.AUTH_PREFLIGHT
+      ? failure.stage
+      : DIAGNOSTIC_VALUES.Unknown
+  return [
+    `executionHttpStatus: ${httpStatus}`,
+    `executionRequestStage: ${stage}`,
+  ]
 }
 
 /** Builds technical hints from selected fields, without serializing an account. */
@@ -171,6 +206,7 @@ export function buildCheckInFeedbackDetails(
           AUTO_CHECKIN_SKIP_REASONS.includes(input.execution.reasonCode)
             ? [`executionReason: ${input.execution.reasonCode}`]
             : []),
+          ...formatEndpointFailure(input),
         ]
       : []),
     "accountRefresh:",

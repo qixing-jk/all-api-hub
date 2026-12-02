@@ -601,8 +601,21 @@ export function useAccountDialog({
     handleVerifyNovitaCredential,
     handleAcquireNovitaConsole,
     handleShowManualForm,
+    feedback: detectionFeedback,
+    confirmMigration,
+    keepCurrentSetup,
+    undoMigration,
   } = useAccountDialogDetection({
-    context: { mode, url, draft, formSource, isDetected },
+    context: {
+      mode,
+      url,
+      draft,
+      formSource,
+      isDetected,
+      savedAccount: account
+        ? { siteType: account.siteType, userId: String(account.userId) }
+        : null,
+    },
     evidence: {
       credentialEvidence,
       automaticExecutionPreferenceChangedRef,
@@ -959,6 +972,10 @@ export function useAccountDialog({
       },
       handleUseCurrentTabUrl,
       handleAutoDetect,
+      detectionFeedback,
+      confirmMigration,
+      keepCurrentSetup,
+      undoMigration,
       handleRedetectCheckInMethods,
       handleShowManualForm,
       handleSaveAccount,

@@ -480,7 +480,7 @@
     "openLdohSiteList": "Abrir lista de sites LDOH",
     "openrouterBootstrap": "Crie uma chave de gerenciamento OpenRouter",
     "openrouterBootstrapInfo": "Esta ação cria uma nova chave de gerenciamento no OpenRouter e a utiliza para detectar e preencher os detalhes da conta.",
-    "reDetectInfo": "Se as informações do site mudarem, clique em \"Detectar novamente\". Primeiro, você precisa entrar no site de destino."
+    "reDetectInfo": "Se as credenciais ou o protocolo do site mudarem, entre na mesma conta e selecione “Detectar novamente”. Outra conta não substituirá esta configuração."
   },
   "login": {
     "automaticRecovery": "Recuperar login automaticamente",
@@ -532,11 +532,16 @@
     "autoDetectSuccess": "Detecção automática bem-sucedida!",
     "autoDetectTakingTooLong": "A detecção automática está demorando mais que o esperado. Abra o guia de solução de problemas.",
     "checkInRedetectAmbiguous": "Foram detectados vários métodos de check-in. Selecione um abaixo.",
+    "checkInRedetectAutomaticMigration": "Automatic selection updated from {{previous}} to {{replacement}}.",
     "checkInRedetectChanged": "A conta ou as configurações de check-in mudaram. Detecte os métodos novamente antes de escolher.",
     "checkInRedetectDisabled": "Detecção concluída: este site não habilitou o check-in.",
+    "checkInRedetectManualReplacement": "Saved method {{previous}} is no longer available. Confirm a switch to {{replacement}}.",
+    "checkInRedetectReplacement": "The saved method {{previous}} is no longer available. Choose a verified replacement {{replacement}} to switch methods.",
     "checkInRedetectResolved": "Um método de check-in disponível foi detectado.",
     "checkInRedetectSaveRequired": "Salve as alterações para aplicar o resultado desta detecção.",
     "checkInRedetectSiteTypeMismatch": "Este site corresponde a {{suggestedType}}, que difere do Tipo de site selecionado {{storedType}}. Altere o Tipo de site acima para {{suggestedType}} e detecte novamente.",
+    "checkInRedetectSwitch": "Switch method to {{method}}",
+    "checkInRedetectSwitched": "Check-in method switched to {{method}}. Save the account to apply it.",
     "checkInRedetectUnknown": "Não foi possível confirmar o método de check-in.",
     "checkInRedetectUnknownReasons": {
       "authentication_required": "A sessão expirou ou faltam credenciais válidas. Entre novamente ou atualize as credenciais da conta e tente de novo.",
@@ -620,6 +625,45 @@
     "manualReview": "Pode existir no OpenRouter uma chave de gerenciamento com este rótulo.",
     "manualRevocation": "Revise as Chaves de Gerenciamento e exclua a chave rotulada manualmente se não precisar dela.",
     "title": "A criação de chave OpenRouter precisa de sua atenção"
+  },
+  "reDetect": {
+    "applyMigration": "Aplicar configuração de migração",
+    "applyMigrationWithToken": "Trocar e adicionar token",
+    "authTypeChange": "A autenticação mudará de {{fromType}} para {{toType}}.",
+    "buttonTooltip": "Atualiza este rascunho com a sessão conectada. As mudanças de protocolo serão exibidas para revisão após confirmar que é a mesma conta.",
+    "cookieWillBeCleared": "Ao aplicar, o Cookie salvo será removido. Será necessário um novo token de acesso.",
+    "detected_identity_missing": {
+      "description": "O site pode estar usando {{targetType}}, mas não forneceu um ID de usuário. A configuração atual não foi alterada.",
+      "title": "Não foi possível verificar a conta conectada"
+    },
+    "detectingAnnouncement": "Lendo os dados do site e verificando a conta conectada…",
+    "dismiss": "Fechar mensagem",
+    "fillDetectedUserId": "Preencher ID de usuário detectado",
+    "identity_mismatch": {
+      "description": "Você está editando {{savedIdentity}}. A conta conectada é {{detectedIdentity}}. Nenhuma alteração foi aplicada. Volte à conta original ou adicione este acesso separadamente.",
+      "title": "Outra conta foi detectada; a configuração atual foi mantida"
+    },
+    "keepCurrentSetup": "Manter configuração atual",
+    "openSiteLogin": "Abrir login do site",
+    "pending_migration": {
+      "description": "A mesma conta foi confirmada ({{detectedIdentity}}). Ao aplicar esta configuração, o tipo de site mudará de {{fromType}} para {{targetType}}.",
+      "title": "Revise a mudança de protocolo do site"
+    },
+    "preHint": "A redetecção atualiza o rascunho com a sessão atual. Uma mudança de protocolo só será oferecida após confirmar a mesma conta.",
+    "preHintMissingSavedUserId": "Esta conta não tem um ID de usuário salvo. A redetecção manterá o tipo de site até você salvar um ID.",
+    "preservedAssets": "O histórico de saldo, as etiquetas, as notas, a taxa de câmbio e as configurações de check-in automático serão mantidos.",
+    "saveAndMigrate": "Salvar e migrar",
+    "saved_identity_missing": {
+      "description": "O site pode estar usando {{targetType}} e a conta conectada é {{detectedIdentity}}, mas não é possível associá-la automaticamente. Preencha o ID detectado, salve a conta e detecte novamente.",
+      "title": "A conta salva não tem ID de usuário"
+    },
+    "saveDisabledWhileDetecting": "A redetecção está em andamento. Aguarde a conclusão antes de salvar.",
+    "siteTypeChange": "Tipo de site",
+    "staged_migration": {
+      "description": "O rascunho agora usa {{targetType}}. Salve para migrar esta conta ou desfaça para restaurar a configuração anterior.",
+      "title": "Configuração de migração aplicada ao rascunho"
+    },
+    "undoMigration": "Desfazer migração"
   },
   "sections": {
     "accountAuth": {

@@ -15,6 +15,7 @@ import { Modal, MODAL_BODY_SELECTOR } from "~/components/ui/Dialog/Modal"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import AutoDetectErrorAlert from "~/features/AccountManagement/components/AccountDialog/detection/AutoDetectErrorAlert"
 import AutoDetectSlowHintAlert from "~/features/AccountManagement/components/AccountDialog/detection/AutoDetectSlowHintAlert"
+import { ProtocolTransitionStrip } from "~/features/AccountManagement/components/AccountDialog/detection/ProtocolTransitionStrip"
 import { useLoginProviderEvidence } from "~/features/AccountManagement/components/AccountDialog/detection/useLoginProviderEvidence"
 import { AccessTokenVerificationGuide } from "~/features/AccountManagement/components/AccountDialog/form/AccessTokenVerificationGuide"
 import {
@@ -26,6 +27,7 @@ import SiteInfoInput from "~/features/AccountManagement/components/AccountDialog
 import { getAccountDialogSitePolicy } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
 import { NewApiAccessTokenVerificationFeedback } from "~/features/AccountManagement/components/AccountDialog/newApiToken/NewApiAccessTokenVerificationFeedback"
 import { NewApiTokenCreator } from "~/features/AccountManagement/components/AccountDialog/newApiToken/NewApiTokenCreator"
+import { NEW_API_TOKEN_RECOVERY_REASONS } from "~/features/AccountManagement/components/AccountDialog/newApiToken/tokenVerification"
 import { useAccountDialogRecoveryHandoff } from "~/features/AccountManagement/components/AccountDialog/recovery/useAccountDialogRecoveryHandoff"
 import { useAccountDialog } from "~/features/AccountManagement/components/AccountDialog/workspace/useAccountDialog"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
@@ -37,7 +39,10 @@ import {
   ACCOUNT_FORM_FIELDS,
   type AccountFormIssue,
 } from "~/services/accounts/editing/accountFormValidation"
-import { isAccessTokenRecoveryError } from "~/services/accounts/utils/autoDetectUtils"
+import {
+  isAccessTokenRecoveryError,
+  openLoginTab,
+} from "~/services/accounts/utils/autoDetectUtils"
 import {
   ACCOUNT_SITE_ACCESS_TOKEN_GUIDES,
   getAccountSiteDefinition,
@@ -48,7 +53,7 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { isCanonicalRequestyUrl } from "~/services/apiAdapters/requesty/account/accountOnboarding"
 import { NEW_API_TOKEN_VALIDATION_STATUSES as VALIDATION_STATUSES } from "~/services/apiService/newApiFamily/accessTokens/protocol"
-import type { DisplaySiteData } from "~/types"
+import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import type { AccountSaveResponse } from "~/types/serviceResponse"
 import { isExtensionPopup } from "~/utils/browser"
 import { tryParseHttpUrl } from "~/utils/core/urlParsing"
@@ -63,6 +68,7 @@ import type { AccountFormHandle } from "./form/AccountForm"
 import {
   ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES,
   ACCOUNT_DIALOG_PHASES,
+  PROTOCOL_TRANSITION_KINDS,
   type AccountDialogRecoveryState,
 } from "./models"
 import {
@@ -168,6 +174,18 @@ export default function AccountDialog({
     detectionPending.current = false
     lastRecoveryError.current = null
   }, [isOpen])
+
+  useEffect(() => {
+    if (
+      handlers.detectionFeedback?.kind !==
+      PROTOCOL_TRANSITION_KINDS.StagedMigration
+    )
+      return
+    focusField(ACCOUNT_FORM_FIELDS.ACCESS_TOKEN)
+    const body =
+      formElementRef.current?.closest<HTMLElement>(MODAL_BODY_SELECTOR)
+    if (body) body.scrollTop = 0
+  }, [focusField, handlers.detectionFeedback?.kind])
 
   // Login-context claims are read from the already-loaded account list, which
   // refreshes with account changes; the edited account never claims against
@@ -344,6 +362,8 @@ export default function AccountDialog({
     isDetected: state.isDetected,
     onClearUrl: handlers.handleClearUrl,
     sitePolicy: currentSitePolicy,
+    isEditMode: mode === DIALOG_MODES.EDIT,
+    savedAccountUserId: account ? String(account.userId ?? "") : "",
     ...cookieAuthPermissionProps,
     ...addModeSiteInfoProps,
   }
@@ -460,12 +480,15 @@ export default function AccountDialog({
 
   const hasDetectionAlert = Boolean(
     state.detectionError &&
+    !handlers.detectionFeedback &&
     !hasInlineCredentialError &&
     !activeTokenSetup &&
     !tokenRecoveryHandled,
   )
   const hasTopBanner =
-    hasDetectionAlert || Boolean(openRouterRecovery && showOpenRouterRecovery)
+    hasDetectionAlert ||
+    Boolean(handlers.detectionFeedback) ||
+    Boolean(openRouterRecovery && showOpenRouterRecovery)
 
   useEffect(() => {
     if (!isOpen) return
@@ -531,9 +554,22 @@ export default function AccountDialog({
     clearSiteOpenFailure()
     accountFormRef.current?.focusAccessToken()
   }
-  const accessTokenSetup = tokenRecoveryReason ? (
+  const migrationNeedsTokenGuide =
+    handlers.detectionFeedback?.kind ===
+      PROTOCOL_TRANSITION_KINDS.StagedMigration &&
+    !state.accessToken.trim() &&
+    state.authType === AuthTypeEnum.AccessToken
+  const displayedTokenRecoveryReason =
+    handlers.detectionFeedback?.kind ===
+    PROTOCOL_TRANSITION_KINDS.PendingMigration
+      ? undefined
+      : (tokenRecoveryReason ??
+        (migrationNeedsTokenGuide
+          ? NEW_API_TOKEN_RECOVERY_REASONS.MISSING
+          : undefined))
+  const accessTokenSetup = displayedTokenRecoveryReason ? (
     <AccessTokenVerificationGuide
-      recoveryReason={tokenRecoveryReason}
+      recoveryReason={displayedTokenRecoveryReason}
       siteUrl={state.url}
       siteType={state.siteType}
       manualAddGuideAnchor={manualAddGuideAnchor}
@@ -650,6 +686,10 @@ export default function AccountDialog({
                   />
                 ) : undefined
               }
+              migrationStaged={
+                handlers.detectionFeedback?.kind ===
+                PROTOCOL_TRANSITION_KINDS.StagedMigration
+              }
               hasValidationIssues={hasValidationIssues}
               mode={mode}
               url={state.url}
@@ -721,7 +761,49 @@ export default function AccountDialog({
                 </Button>
               </Alert>
             )}
+            {state.isDetecting && (
+              <span role="status" className="sr-only">
+                {tAccountDialog("reDetect.detectingAnnouncement")}
+              </span>
+            )}
             {detectionAlert}
+            {handlers.detectionFeedback && (
+              <ProtocolTransitionStrip
+                feedback={handlers.detectionFeedback}
+                savedUsername={account?.username}
+                savedUserId={account ? String(account.userId ?? "") : undefined}
+                onConfirmMigration={handlers.confirmMigration}
+                onKeepCurrentSetup={handlers.keepCurrentSetup}
+                onUndoMigration={handlers.undoMigration}
+                onRetry={handlers.handleAutoDetect}
+                onOpenLogin={() => {
+                  void openLoginTab(state.url, state.siteType)
+                }}
+                onFillDetectedUserId={() => {
+                  const feedback = handlers.detectionFeedback
+                  if (
+                    feedback?.kind !==
+                      PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing ||
+                    !feedback.detectedUserId
+                  )
+                    return
+                  setters.setUserId(feedback.detectedUserId)
+                  if (feedback.detectedUsername)
+                    setters.setUsername(feedback.detectedUsername)
+                  handlers.keepCurrentSetup()
+                  focusField(ACCOUNT_FORM_FIELDS.USER_ID)
+                }}
+                onFocusReturn={() => {
+                  window.setTimeout(() => {
+                    document
+                      .querySelector<HTMLButtonElement>(
+                        '[data-testid="account-dialog-redetect-button"]',
+                      )
+                      ?.focus()
+                  }, 0)
+                }}
+              />
+            )}
 
             {openRouterRecovery && showOpenRouterRecovery && (
               <Alert

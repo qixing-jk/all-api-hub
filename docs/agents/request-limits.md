@@ -24,7 +24,7 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `laozhang` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `shell-api` | 30 | 4 | Conservative client fallback; generic deployments vary |
 | `ModelFlare` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
-| `anyrouter` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `anyrouter`, `https://anyrouter.top` | 30 | 4 | Conservative client fallback; the hosted origin keeps this budget when its account type changes to `new-api` |
 | `Veloera` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `one-hub` | 90 | 8 | Verified defaults above |
 | `done-hub` | 90 | 8 | Verified defaults above |

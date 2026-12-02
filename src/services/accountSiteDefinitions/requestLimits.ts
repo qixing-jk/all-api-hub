@@ -1,3 +1,4 @@
+import { isAnyRouterConsole } from "./deployments"
 import { SITE_TYPES, type SiteType } from "./identifiers"
 
 /** Client budgets, not promises about a deployment's server configuration. */
@@ -80,7 +81,11 @@ const budgets = {
 } satisfies Record<SiteType, SiteRequestBudget>
 
 /** Resolves every registered type; compatibility alone never inherits an upstream rate. */
-export function getSiteRequestBudget(siteType?: string): SiteRequestBudget {
+export function getSiteRequestBudget(
+  siteType?: string,
+  origin?: string,
+): SiteRequestBudget {
+  if (isAnyRouterConsole(origin)) return fallback
   return siteType && Object.hasOwn(budgets, siteType)
     ? budgets[siteType as SiteType]
     : fallback

@@ -98,7 +98,9 @@ interface DetectionInvocation {
     applyRecovery: (
       data: AccountAutoDetectRecoveryData | undefined,
       siteType: AccountSiteType | undefined,
-    ) => void
+      accessTokenVerificationRequired?: boolean,
+      isCurrent?: () => boolean,
+    ) => boolean
     enterManual: () => void
     setAccessToken: (value: string) => void
     beforeDetect: () => void
@@ -173,6 +175,7 @@ export function useAccountAutoDetection({
         : current,
     )
   }, [])
+  const clearDetectionError = useCallback(() => setDetectionError(null), [])
   const requireAccessTokenRecovery = useCallback(
     (error?: Pick<AutoDetectError, "type" | "message">) => {
       setDetectionError(
@@ -380,6 +383,8 @@ export function useAccountAutoDetection({
                   authType: AuthTypeEnum.AccessToken,
                 },
                 requestyOnboardingDefaults.siteType,
+                undefined,
+                isCurrentAutoDetectRun,
               )
               attempt.acceptNormalization()
             }
@@ -466,11 +471,17 @@ export function useAccountAutoDetection({
               return
             }
             if (!result.success) {
-              form.applyRecovery(
+              const recoveryApplied = form.applyRecovery(
                 result.recoveryData,
                 result.autoDetectContext?.siteType,
+                result.detailedError?.type ===
+                  AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
+                isCurrentAutoDetectRun,
               )
-              if (isAccessTokenRecoveryError(result.detailedError)) {
+              if (
+                recoveryApplied &&
+                isAccessTokenRecoveryError(result.detailedError)
+              ) {
                 setAuthType(AuthTypeEnum.AccessToken)
               }
               form.enterManual()
@@ -638,6 +649,7 @@ export function useAccountAutoDetection({
     invalidate,
     reset,
     clearAccessTokenRecovery,
+    clearDetectionError,
     requireAccessTokenRecovery,
   }
 }

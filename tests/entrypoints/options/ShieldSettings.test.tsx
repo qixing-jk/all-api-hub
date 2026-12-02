@@ -120,6 +120,7 @@ const completeExternalAutomaticFeatureBypass = {
   redemption_assist: false,
   ldoh_site_lookup: true,
   key_management: false,
+  model_list: false,
   managed_site_channels: true,
   managed_site_model_sync: false,
 }
@@ -137,6 +138,8 @@ const automaticFeatureCheckboxNames = {
     "settings:refresh.shieldAutomaticFeatureLdohSiteLookup",
   [PROTECTION_BYPASS_AUTOMATIC_FEATURES.KeyManagement]:
     "settings:refresh.shieldAutomaticFeatureKeyManagement",
+  [PROTECTION_BYPASS_AUTOMATIC_FEATURES.ModelList]:
+    "settings:refresh.shieldAutomaticFeatureModelList",
   [PROTECTION_BYPASS_AUTOMATIC_FEATURES.ManagedSiteChannels]:
     "settings:refresh.shieldAutomaticFeatureManagedSiteChannels",
   [PROTECTION_BYPASS_AUTOMATIC_FEATURES.ManagedSiteModelSync]:
@@ -352,6 +355,7 @@ describe("ShieldSettings", () => {
           redemption_assist: true,
           ldoh_site_lookup: true,
           key_management: true,
+          model_list: true,
           managed_site_channels: true,
           managed_site_model_sync: true,
         },
@@ -584,6 +588,7 @@ describe("ShieldSettings", () => {
           redemption_assist: true,
           ldoh_site_lookup: true,
           key_management: true,
+          model_list: true,
           managed_site_channels: true,
           managed_site_model_sync: true,
         },

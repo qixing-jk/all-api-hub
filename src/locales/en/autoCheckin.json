@@ -2,6 +2,7 @@
   "description": "Check in eligible accounts on a schedule, review completed runs and retry failed tasks.",
   "execution": {
     "actions": {
+      "checkOnSite": "Check on site",
       "devModeHint": "Dev mode: action buttons are always shown for testing.",
       "openExternal": "External check-in",
       "openFailedManual": "Open check-in pages for all accounts with failed auto check-ins",
@@ -90,7 +91,8 @@
       "openExternalCheckIn": "Open unchecked external check-ins by default. Ctrl/Cmd opens all; Shift opens in a new window.",
       "openFailedManualNewWindow": "Open the site check-in page for every account whose latest auto check-in failed. Shift-click to open them in a new window.",
       "siteTypeCheckinUnsupported": "Solution: in 'Account Management → Edit Account', confirm the site type matches the real site. A page title can be a generic shell (New API, for example) while the deployment itself runs a different backend, so auto-detection can pick the wrong type. If the type was auto-detected, log back into the target site and detect again, or pick the correct type yourself, then run once more. If the type is right and check-in still fails, the site likely does not support automatic check-in yet — use 'Open site' or 'Manual sign-in' instead.",
-      "siteTypeMismatch": "This site matches {{suggestedType}}, which differs from the selected Site Type {{storedType}}. Set the Site Type in 'Edit Account' to {{suggestedType}}, then run again."
+      "siteTypeMismatch": "This site matches {{suggestedType}}, which differs from the selected Site Type {{storedType}}. Set the Site Type in 'Edit Account' to {{suggestedType}}, then run again.",
+      "uncertainReconciliationUnavailable": "The request was sent, confirmation is unavailable, and no retry was performed. Check the site before trying again."
     },
     "manualTitle": "Batch Check-in",
     "pagination": {
@@ -119,7 +121,9 @@
       "status": "Status",
       "time": "Time"
     },
-    "title": "Auto Check-in"
+    "title": "Auto Check-in",
+    "uncertainUnavailable": "Request sent, but confirmation is unavailable. No retry was performed to avoid a duplicate.",
+    "uncertainUnknown": "Request sent, but the result is still uncertain. Verify the status or open the site before trying again."
   },
   "manualDescription": "Manually check in eligible accounts in batches, review completed runs and retry failed tasks.",
   "messages": {
@@ -234,7 +238,7 @@
     "alreadyCheckedToday": "Already checked in today",
     "checkinFailed": "Check-in failed and the site did not say why. Try again later, or check in manually.",
     "checkinSuccessful": "Check-in successful",
-    "endpointNotSupported": "This site has no check-in method the extension can use, which usually means the account's Site Type does not match the real site.",
+    "endpointNotSupported": "A request made during check-in reached an unavailable or unsupported endpoint. Open the site to check its login and check-in flow; include a fresh execution report if the problem persists.",
     "loginProviderRequired": "Account login not configured. Edit the account to configure login for check-in.",
     "nativePageIdentityMismatch": "The check-in page opened for this site was signed in as a different account, not the account you are checking in. Sign in to this site with that account, then retry: {{checkInUrl}}",
     "nativePageIdentityMissing": "The extension opened this site's check-in page but could not tell which account was signed in. Sign in to this site with the account you are checking in, then retry; if this keeps happening, re-detect the account in its Edit dialog: {{checkInUrl}}",
@@ -299,6 +303,7 @@
     "checkin_unconfirmed": "Check-in not confirmed; check today’s record on the site.",
     "credentials_missing": "Sign-in credentials are missing. Update or re-detect the account in its Edit dialog.",
     "detection_disabled": "Check-in detection is off for this account.",
+    "endpoint_unavailable": "Check-in request endpoint unavailable",
     "execution_context_invalid": "This run could not get a usable signed-in session. Start the check-in again.",
     "login_provider_in_use": "This login method is already used by another AgentRouter account. Pick another or adjust that account.",
     "login_provider_required": "Account login not configured. Edit the account to configure login for check-in.",

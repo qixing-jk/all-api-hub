@@ -1,20 +1,30 @@
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementListItemTestId,
+} from "~/features/AccountManagement/testIds"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
 import {
+  createStoredAccount,
   E2E_NEW_API_RC22_AUTH,
   forceExtensionLanguage,
+  seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
 import {
+  getManifestRequiredPermissions,
   getPlasmoStorageJsonValue,
   getServiceWorker,
+  requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { openAccountManagementPage } from "~~/e2e/utils/realSite/accountAdd"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { withUiCreatedAccount } from "~~/scripts/cdp/sandbox.mjs"
 import {
   assertAccountDetectionOutcome,
@@ -151,6 +161,239 @@ test("scoped-token New API detection from the URL field preserves identity and g
       (account) => account.site_url === baseUrl,
     ),
   ).toEqual([])
+})
+
+test.describe("upgraded AnyRouter deployment", () => {
+  // The fixture uses the canonical hostname. Unintercepted requests stay local.
+  test.use({
+    isolatedProfile: true,
+    contextOptions: { proxy: { server: "http://127.0.0.1:1" } },
+  })
+
+  test("migrates an existing account in its edit dialog after token verification", async ({
+    context,
+    page,
+    extensionId,
+    extensionDir,
+  }) => {
+    test.setTimeout(120_000)
+    const baseUrl = "https://anyrouter.top"
+    const token = "e2e-anyrouter-scoped-pat"
+    const account = createStoredAccount({
+      site_url: baseUrl,
+      site_name: "My AnyRouter account",
+      site_type: SITE_TYPES.ANYROUTER,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "session=old-anyrouter-cookie" },
+      account_info: { access_token: "" },
+      notes: "Keep this note",
+      checkIn: {
+        automaticExecutionEnabled: false,
+        selection: {
+          mode: "automatic",
+          methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        },
+      },
+    })
+    const writes: string[] = []
+    let challengedTokenRead = false
+    let recoveredTokenRead = false
+    await forceExtensionLanguage(page, "en")
+    await stubLlmMetadataIndex(context)
+    await stubNewApiSiteRoutes(context, {
+      baseUrl,
+      title: "Any Router",
+      systemName: "Any Router",
+      dashboardAuthMode: "auth-bundle",
+      accessToken: token,
+    })
+    await context.route(`${baseUrl}/api/user/self`, (route) => {
+      const request = route.request()
+      const authorization = request.headers().authorization
+      if (authorization === `Bearer ${token}`) {
+        if (
+          request.serviceWorker() ||
+          !request.frame().url().startsWith(baseUrl)
+        ) {
+          challengedTokenRead = true
+          return route.fulfill({
+            status: 403,
+            contentType: "text/html",
+            body: '<!doctype html><meta name="aliyun_waf_aa">',
+          })
+        }
+        recoveredTokenRead = true
+      }
+      return authorization === `Bearer ${token}` ||
+        authorization === `Bearer ${E2E_NEW_API_RC22_AUTH.dashboardToken}`
+        ? route.fulfill({
+            json: {
+              success: true,
+              data: { id: 1, username: "e2e-user", quota: 1000 },
+            },
+          })
+        : route.fulfill({
+            status: 401,
+            json: { success: false, code: "AUTH_UNAUTHORIZED" },
+          })
+    })
+    await context.route(`${baseUrl}/api/user/checkin**`, (route) => {
+      const request = route.request()
+      if (request.method() !== "GET") writes.push(request.method())
+      if (request.headers().authorization !== `Bearer ${token}`)
+        return route.fulfill({ status: 401, json: { success: false } })
+      return route.fulfill({
+        json: {
+          success: true,
+          data: {
+            enabled: true,
+            stats: { checked_in_today: true, records: [] },
+          },
+        },
+      })
+    })
+    await context.route(`${baseUrl}/api/user/token`, (route) => {
+      writes.push("legacy-token")
+      return route.fulfill({ status: 404, json: { success: false } })
+    })
+    await context.route(`${baseUrl}/api/user/access_tokens`, (route) => {
+      if (route.request().method() !== "GET") writes.push("scoped-token")
+      return route.fulfill({ json: { success: true, data: [] } })
+    })
+    const worker = await getServiceWorker(context)
+    await seedUserPreferences(worker, {
+      autoProvisionKeyOnAccountAdd: false,
+      tempWindowFallback: { enabled: true, tempContextMode: "tab" },
+    })
+    await seedStoredAccounts(worker, [account])
+    const site = await context.newPage()
+    await site.goto(baseUrl)
+    await openAccountManagementPage({ page, extensionId })
+    const required = await getManifestRequiredPermissions(page)
+    await requestAndExpectOptionalPermissions(
+      page,
+      ["cookies", "declarativeNetRequestWithHostAccess"].filter(
+        (permission) => !required.includes(permission),
+      ),
+    )
+    const accountRow = page.getByTestId(
+      getAccountManagementListItemTestId(account.id),
+    )
+    await expect(accountRow).toBeVisible()
+    await accountRow.hover()
+    await accountRow
+      .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton)
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Edit Account" })
+    const siteType = dialog.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger,
+    )
+    await expect(siteType).toHaveAttribute(
+      "data-site-type",
+      SITE_TYPES.ANYROUTER,
+    )
+    await captureVisualViews({
+      page,
+      ready: siteType,
+      captureTarget: dialog,
+      id: "anyrouter-migration-saved-account",
+      extensionDir,
+    })
+    await dialog.getByRole("button", { name: "Re-detect" }).click()
+    await expect(siteType).toHaveAttribute(
+      "data-site-type",
+      SITE_TYPES.ANYROUTER,
+      { timeout: 30_000 },
+    )
+    const transition = dialog.getByTestId("account-dialog-protocol-transition")
+    await expect(transition).toContainText("Review the site protocol change")
+    await expect(transition).toBeFocused()
+    expect(await readStoredAccounts(worker)).toMatchObject([
+      { id: account.id, site_type: SITE_TYPES.ANYROUTER },
+    ])
+    await captureVisualViews({
+      page,
+      ready: transition,
+      captureTarget: dialog,
+      id: "anyrouter-migration-review-before-apply",
+      extensionDir,
+      views: [
+        { id: "desktop-light", width: 1440, height: 960, theme: "light" },
+        { id: "desktop-dark", width: 1440, height: 960, theme: "dark" },
+        { id: "640-light", width: 640, height: 800, theme: "light" },
+        { id: "640-dark", width: 640, height: 800, theme: "dark" },
+        { id: "360-light", width: 360, height: 640, theme: "light" },
+        { id: "360-dark", width: 360, height: 640, theme: "dark" },
+      ],
+    })
+    await transition.focus()
+    await page.keyboard.press("Tab")
+    const confirmMigration = transition.getByRole("button", {
+      name: "Switch and add token",
+    })
+    await expect(confirmMigration).toBeFocused()
+    await captureVisualViews({
+      page,
+      ready: confirmMigration,
+      captureTarget: dialog,
+      id: "anyrouter-migration-keyboard-focus",
+      extensionDir,
+    })
+    await transition
+      .getByRole("button", { name: "Switch and add token" })
+      .click()
+    await expect(siteType).toHaveAttribute(
+      "data-site-type",
+      SITE_TYPES.NEW_API,
+      { timeout: 30_000 },
+    )
+    const tokenInput = dialog.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+    )
+    await expect(tokenInput).toBeEmpty()
+    await expect(
+      dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput),
+    ).toHaveValue("1")
+    await expect(
+      dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteNameInput),
+    ).toHaveValue(account.site_name)
+    await expect(
+      dialog.getByRole("button", { name: "Get from site" }),
+    ).toBeVisible()
+    expect(await readStoredAccounts(worker)).toMatchObject([
+      { id: account.id, site_type: SITE_TYPES.ANYROUTER },
+    ])
+    await captureVisualViews({
+      page,
+      ready: tokenInput,
+      captureTarget: dialog,
+      id: "anyrouter-migration-token-guidance",
+      extensionDir,
+    })
+
+    await tokenInput.fill(token)
+    await dialog.getByRole("button", { name: "Save & migrate" }).click()
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+    const saved = await readStoredAccounts(worker)
+    expect(saved).toMatchObject([
+      {
+        id: account.id,
+        site_name: account.site_name,
+        site_type: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.AccessToken,
+        account_info: { id: "1", access_token: token },
+        notes: account.notes,
+        checkIn: {
+          automaticExecutionEnabled: false,
+          selection: { methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn },
+        },
+      },
+    ])
+    expect(saved[0]?.cookieAuth).toBeUndefined()
+    expect(challengedTokenRead).toBe(true)
+    expect(recoveredTokenRead).toBe(true)
+    expect(writes).toEqual([])
+  })
 })
 
 for (const dashboardAuthMode of ["legacy", "auth-bundle"] as const) {

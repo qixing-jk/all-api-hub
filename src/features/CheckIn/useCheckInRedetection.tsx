@@ -12,6 +12,7 @@ import {
 import toast from "~/lib/notify"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { redetectSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
+import type { CheckInSelectionChange } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { withProtectionBypassUserCommand } from "~/services/protectionBypass/client"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
@@ -31,6 +32,9 @@ export function useCheckInRedetection(
   const { t } = useTranslation(["accountDialog", "autoCheckin"])
   const [isPending, setIsPending] = useState(false)
   const [choiceAccount, setChoiceAccount] = useState<SiteAccount | null>(null)
+  const [choiceSelectionChange, setChoiceSelectionChange] = useState<
+    CheckInSelectionChange | undefined
+  >(undefined)
   const [choiceError, setChoiceError] = useState<string | null>(null)
   const [terminalCloseRequested, setTerminalCloseRequested] = useState(false)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -41,6 +45,7 @@ export function useCheckInRedetection(
   useEffect(() => {
     activeRef.current = true
     setChoiceAccount(null)
+    setChoiceSelectionChange(undefined)
     setChoiceError(null)
     setTerminalCloseRequested(false)
     setIsPending(false)
@@ -53,6 +58,12 @@ export function useCheckInRedetection(
     }
   }, [accountId])
 
+  const selectionChangeLabels = (change: CheckInSelectionChange) => ({
+    previous: getCheckInMethodPresentation(t, change.previousMethodId).label,
+    replacement: change.replacementMethodIds
+      .map((id) => getCheckInMethodPresentation(t, id).label)
+      .join(", "),
+  })
   const refresh = async () => {
     try {
       await onUpdated?.()
@@ -75,6 +86,7 @@ export function useCheckInRedetection(
     controllerRef.current = controller
     setIsPending(true)
     setChoiceAccount(null)
+    setChoiceSelectionChange(undefined)
     selectionOpenRef.current = false
     setChoiceError(null)
     setTerminalCloseRequested(false)
@@ -103,7 +115,16 @@ export function useCheckInRedetection(
       if (result.requiresSelection) {
         selectionOpenRef.current = true
         setChoiceAccount(result.account)
+        setChoiceSelectionChange(result.selectionChange)
       } else {
+        if (result.selectionChange?.automatic) {
+          toast.info(
+            t(
+              "messages.checkInRedetectAutomaticMigration",
+              selectionChangeLabels(result.selectionChange),
+            ),
+          )
+        }
         const feedback = getCheckInRedetectionFeedbackPresentation(
           t,
           createCheckInRedetectionFeedback({
@@ -194,6 +215,7 @@ export function useCheckInRedetection(
     if (!choosingRef.current) {
       selectionOpenRef.current = false
       setChoiceAccount(null)
+      setChoiceSelectionChange(undefined)
     }
   }
   return {
@@ -232,7 +254,12 @@ export function useCheckInRedetection(
             {choiceAccount.site_name}
           </p>
           <InlineMessage tone="info" role="note" size="sm">
-            {t("messages.checkInRedetectAmbiguous")}
+            {choiceSelectionChange
+              ? t(
+                  "messages.checkInRedetectReplacement",
+                  selectionChangeLabels(choiceSelectionChange),
+                )
+              : t("messages.checkInRedetectAmbiguous")}
           </InlineMessage>
           {choiceError && (
             <InlineMessage tone="destructive" role="alert" size="sm">
@@ -248,6 +275,9 @@ export function useCheckInRedetection(
                 className="w-full"
                 disabled={isPending}
                 onClick={() => void choose(methodId)}
+                aria-label={t("messages.checkInRedetectSwitch", {
+                  method: presentation.label,
+                })}
                 title={presentation.disclosure ?? undefined}
               >
                 {presentation.label}

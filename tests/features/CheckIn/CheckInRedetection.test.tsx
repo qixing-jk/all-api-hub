@@ -217,6 +217,65 @@ describe("shared check-in redetection", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
+  it("announces a confirmed automatic method replacement", async () => {
+    vi.mocked(redetectSavedAccountCheckIn).mockResolvedValue({
+      ...result,
+      requiresSelection: false,
+      selectionChange: {
+        previousMethodId: PRO,
+        replacementMethodIds: [GENIUS],
+        automatic: true,
+      },
+    })
+    const user = userEvent.setup()
+    const onUpdated = vi.fn()
+    render(
+      <CheckInRedetectionButton accountId={account.id} onUpdated={onUpdated} />,
+    )
+
+    await user.click(
+      screen.getByRole("button", {
+        name: accountDialogLocale.form.checkIn.method.redetect,
+      }),
+    )
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        expect.stringContaining("Automatic selection updated from"),
+      ),
+    )
+    expect(onUpdated).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("explains which verified method replaced a stale manual selection", async () => {
+    vi.mocked(redetectSavedAccountCheckIn).mockResolvedValue({
+      ...result,
+      selectionChange: {
+        previousMethodId: PRO,
+        replacementMethodIds: [GENIUS],
+        automatic: false,
+      },
+    })
+    const user = userEvent.setup()
+    render(<CheckInRedetectionButton accountId={account.id} />)
+
+    await user.click(
+      screen.getByRole("button", {
+        name: accountDialogLocale.form.checkIn.method.redetect,
+      }),
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("The saved method")
+    expect(dialog).toHaveTextContent("Choose a verified replacement")
+    expect(
+      screen.getByRole("button", {
+        name: "Switch method to Genius Programmer Relay daily check-in",
+      }),
+    ).toBeEnabled()
+  })
+
   it("retires a stale choice without reporting a successful save", async () => {
     vi.mocked(
       accountCheckInState.selectDetectedCheckInMethod,

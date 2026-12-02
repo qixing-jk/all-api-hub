@@ -11,7 +11,7 @@ describe("account auth type utilities", () => {
   it("resolves AnyRouter account defaults from its known domain before site type is known", () => {
     expect(
       resolveDefaultAccountAuthType({ siteUrl: "https://anyrouter.top" }),
-    ).toBe(AuthTypeEnum.Cookie)
+    ).toBe(AuthTypeEnum.AccessToken)
   })
 
   it("defaults the canonical ModelFlare deployment to cookie auth", () => {

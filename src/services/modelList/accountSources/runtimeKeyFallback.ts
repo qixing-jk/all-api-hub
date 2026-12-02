@@ -145,6 +145,7 @@ export async function loadAccountRuntimeKeyFallbackPricingResponse(
       const accountRequest = createAccountModelPricingRequest(
         params.account,
         params.abortSignal,
+        "runtime-catalog",
       )
       const catalogResult = await readiness.modelCatalog.fetchModels(
         createRuntimeCatalogRequest(

@@ -2917,6 +2917,73 @@ describe("accountStorage core behaviors", () => {
     },
   )
 
+  it("keeps safe endpoint request facts on a failed execution result", async () => {
+    const { executeAccountCheckin } =
+      await import("~/services/checkin/autoCheckin/execution/accountExecution")
+    const methods = await import("~/services/checkin/autoCheckin/methods")
+    const account = createAccount({
+      id: "endpoint-diagnostic-account",
+      site_type: SITE_TYPES.ANYROUTER,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: {
+          mode: "automatic",
+          methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        },
+        methodKnowledge: {
+          methods: {
+            [AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 1 },
+              },
+            },
+          },
+        },
+      },
+    })
+    seedStorage([account])
+    const execution = vi
+      .spyOn(methods, "executeSelectedCheckIn")
+      .mockResolvedValue({
+        kind: "executed",
+        methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        result: {
+          status: "failed",
+          reasonCode: "endpoint_unavailable",
+          requestFailure: { httpStatus: 404, stage: "claim" },
+        },
+        confirmation: {
+          kind: "not_required",
+          accountId: account.id,
+          siteUrl: account.site_url,
+          userId: String(account.account_info.id),
+          observedAt: Date.now(),
+        },
+        retryable: false,
+      })
+
+    try {
+      const context = userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      )
+      const outcome = await executeAccountCheckin(
+        account,
+        account.site_name,
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        context,
+      )
+
+      expect(outcome.result).toMatchObject({
+        status: "failed",
+        reasonCode: "endpoint_unavailable",
+        requestFailure: { httpStatus: 404, stage: "claim" },
+      })
+    } finally {
+      execution.mockRestore()
+    }
+  })
+
   it.each(
     ([undefined, "checked", "not_checked"] as const).flatMap((newerToday) =>
       [false, true].flatMap((reused) =>

@@ -1,10 +1,8 @@
-import type { TFunction } from "i18next"
-import { isPlainObject } from "lodash-es"
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
-import { translateAutoCheckinMessageKey } from "~/features/AutoCheckin/utils/autoCheckin"
+import { getAutoCheckinResultMessage } from "~/features/AutoCheckin/utils/autoCheckin"
 import toast from "~/lib/notify"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
@@ -36,63 +34,6 @@ const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
 const rowActionsSurface =
   PRODUCT_ANALYTICS_SURFACE_IDS.OptionsAccountManagementRowActions
 
-/**
- * Derives a user-facing toast message from the latest auto check-in result for one account.
- */
-function resolveAutoCheckinResultMessage(params: {
-  t: TFunction
-  result: {
-    rawMessage?: unknown
-    messageKey?: unknown
-    messageParams?: unknown
-    message?: unknown
-  } | null
-  status?: string
-}): string {
-  if (
-    typeof params.result?.rawMessage === "string" &&
-    params.result.rawMessage.trim().length > 0
-  ) {
-    return params.result.rawMessage
-  }
-
-  if (
-    typeof params.result?.messageKey === "string" &&
-    params.result.messageKey.trim().length > 0
-  ) {
-    const messageParams: Record<string, unknown> = isPlainObject(
-      params.result.messageParams,
-    )
-      ? (params.result.messageParams as Record<string, unknown>)
-      : {}
-
-    return translateAutoCheckinMessageKey(
-      params.t,
-      params.result.messageKey,
-      messageParams,
-    )
-  }
-
-  if (
-    typeof params.result?.message === "string" &&
-    params.result.message.trim().length > 0
-  ) {
-    return params.result.message
-  }
-
-  if (params.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) {
-    return params.t("autoCheckin:providerFallback.alreadyCheckedToday")
-  }
-  if (params.status === CHECKIN_RESULT_STATUS.SUCCESS) {
-    return params.t("autoCheckin:providerFallback.checkinSuccessful")
-  }
-  if (params.status === CHECKIN_RESULT_STATUS.FAILED) {
-    return params.t("autoCheckin:providerFallback.checkinFailed")
-  }
-
-  return params.t("autoCheckin:providerFallback.unknownError")
-}
-
 const quickCheckinAnalyticsContext: ProductAnalyticsActionContext = {
   featureId: PRODUCT_ANALYTICS_FEATURE_IDS.AutoCheckin,
   actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunQuickCheckin,
@@ -122,6 +63,10 @@ const getQuickCheckinAnalyticsStatusKind = (
   }
 
   if (status === CHECKIN_RESULT_STATUS.SKIPPED) {
+    return PRODUCT_ANALYTICS_STATUS_KINDS.Warning
+  }
+
+  if (status === CHECKIN_RESULT_STATUS.UNCERTAIN) {
     return PRODUCT_ANALYTICS_STATUS_KINDS.Warning
   }
 
@@ -228,11 +173,7 @@ export function useAccountQuickCheckin(site: DisplaySiteData) {
 
       const status = result.status
 
-      const displayMessage = resolveAutoCheckinResultMessage({
-        t,
-        result,
-        status,
-      })
+      const displayMessage = getAutoCheckinResultMessage(t, result)
 
       const toastMessage = `${site.name}: ${displayMessage}`
 
@@ -241,11 +182,13 @@ export function useAccountQuickCheckin(site: DisplaySiteData) {
         status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
       ) {
         toast.success(toastMessage)
-      } else if (
-        status === CHECKIN_RESULT_STATUS.FAILED ||
-        status === CHECKIN_RESULT_STATUS.SKIPPED
-      ) {
+      } else if (status === CHECKIN_RESULT_STATUS.FAILED) {
         toast.error(toastMessage)
+      } else if (
+        status === CHECKIN_RESULT_STATUS.SKIPPED ||
+        status === CHECKIN_RESULT_STATUS.UNCERTAIN
+      ) {
+        toast.warning(toastMessage)
       } else {
         toast.success(t("autoCheckin:messages.success.runCompleted"))
       }

@@ -9,6 +9,7 @@ import {
   CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
 } from "~/constants/checkIn"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
@@ -38,9 +39,13 @@ import {
   mergeUserOwnedCheckInDraft,
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
+import { buildCheckInFeedbackDetails } from "~/services/checkin/feedback/report"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
-import { AUTO_CHECKIN_SKIP_REASON } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  isSiteTypeRelatedSkipReason,
+} from "~/types/autoCheckin"
 import type { CheckInConfig } from "~/types/checkIn"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
@@ -119,6 +124,65 @@ describe("check-in methods compatibility activation", () => {
       PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
     ),
   })
+
+  it.each([404, 405])(
+    "reports AnyRouter HTTP %s as an endpoint failure without retrying or losing its matched method",
+    async (statusCode) => {
+      const account = buildSiteAccount({
+        site_type: SITE_TYPES.ANYROUTER,
+        checkIn: createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.ANYROUTER,
+          supported: true,
+          automaticExecutionEnabled: true,
+        }),
+      })
+      const request = vi
+        .spyOn(newApiFamilyRequests, "envelope")
+        .mockRejectedValue(
+          new ApiError("Request rejected", statusCode, "/api/user/sign_in"),
+        )
+
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+      })
+
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+        result: {
+          status: "failed",
+          reasonCode: "endpoint_unavailable",
+          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+        },
+        retryable: false,
+      })
+      expect(request).toHaveBeenCalledTimes(1)
+      expect(
+        resolveSelectedCheckInMethod({
+          config: account.checkIn,
+          siteType: account.site_type,
+        }),
+      ).toBe(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
+      if (outcome.kind !== "executed")
+        throw new Error("Expected check-in execution")
+      expect(isSiteTypeRelatedSkipReason(outcome.result.reasonCode!)).toBe(
+        false,
+      )
+      const details = buildCheckInFeedbackDetails(
+        {
+          siteType: account.site_type,
+          baseUrl: account.site_url,
+          checkIn: account.checkIn,
+          execution: outcome.result,
+        },
+        { version: "test", platform: "test" },
+      )
+      expect(details).toContain("endpoint_unavailable")
+      expect(details).not.toContain("no_provider")
+    },
+  )
 
   it("keeps generic provider status reads passive during execution admission", async () => {
     const registration = getNewApiExecutionRegistration()

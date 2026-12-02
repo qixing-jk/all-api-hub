@@ -4,14 +4,13 @@ import { isProtectionResponse } from "~/services/protectionBypass/response"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
-/** Keep a known challenge distinct from malformed JSON or account rejection. */
-export function assertNotProtectionResponse(
-  body: unknown,
+const replaySafeDirectHtmlErrors = new WeakSet<ApiError>()
+
+/** Creates a verification-required error for an identified protection response. */
+function createProtectionResponseError(
   status: number,
   endpoint?: string,
-  headers?: HeadersInit,
-): void {
-  if (!isProtectionResponse(body, headers)) return
+): ApiError {
   const error = new ApiError(
     t("messages:errors.api.verificationRequired"),
     status,
@@ -19,7 +18,51 @@ export function assertNotProtectionResponse(
     API_ERROR_CODES.ROBOT_CHALLENGE,
   )
   error.unattributedMessage = true
+  return error
+}
+
+/** Keep a known challenge distinct from malformed JSON or account rejection. */
+export function assertNotProtectionResponse(
+  body: unknown,
+  status: number,
+  endpoint?: string,
+  headers?: HeadersInit,
+): void {
+  if (isProtectionResponse(body, headers)) {
+    throw createProtectionResponseError(status, endpoint)
+  }
+}
+
+/** Record explicit edge interception only on the original JSON request's response. */
+export function assertNotDirectProtectionResponse(
+  response: Response,
+  endpoint?: string,
+): void {
+  if (!isProtectionResponse(undefined, response.headers)) return
+  const error = createProtectionResponseError(response.status, endpoint)
+  recordReplaySafeDirectHtmlResponse(error, response)
   throw error
+}
+
+/** Marks a JSON request's direct HTTP 200 HTML response as safe to replay. */
+export function recordReplaySafeDirectHtmlResponse(
+  error: unknown,
+  response: Pick<Response, "status" | "redirected" | "headers">,
+): void {
+  const mediaType = response.headers.get("content-type")?.split(";", 1)[0]
+  if (
+    error instanceof ApiError &&
+    response.status === 200 &&
+    !response.redirected &&
+    mediaType?.trim().toLowerCase() === "text/html"
+  ) {
+    replaySafeDirectHtmlErrors.add(error)
+  }
+}
+
+/** Identifies a direct HTML response that arrived before JSON API handling. */
+export function isReplaySafeDirectHtmlResponseError(error: unknown): boolean {
+  return error instanceof ApiError && replaySafeDirectHtmlErrors.has(error)
 }
 
 /** Returns whether a value is the shared API response envelope. */

@@ -4,6 +4,7 @@ import {
   type AutoCheckinSkipReason,
   type CHECKIN_RESULT_STATUS,
   type CheckinReconciliationOutcome,
+  type CheckinRequestFailure,
   type CheckinResultStatus,
   type CheckInReward,
 } from "~/types/autoCheckin"
@@ -31,6 +32,7 @@ export interface AutoCheckinProviderResult<
   messageParams?: TMessageParams
   /** A human-readable backend message when the site provided one. */
   rawMessage?: string
+  requestFailure?: CheckinRequestFailure
   reconciliation?: CheckinReconciliationOutcome
   /**
    * Read-only compatibility for previously persisted execution receipts.
