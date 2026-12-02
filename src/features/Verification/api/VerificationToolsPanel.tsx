@@ -1,23 +1,32 @@
 import { ContextCapacityPanel } from "./ContextCapacityPanel"
 import { NeedlePanel } from "./NeedlePanel"
 import { PelicanPanel } from "./PelicanPanel"
+import type { SanitizedPelicanSvg } from "./pelicanSvgSanitizer"
 import { QuestionAnswerPanel } from "./QuestionAnswerPanel"
 import type { VerificationToolsController } from "./useVerificationTools"
 
 export type VerificationToolsPanelProps = {
   controller: VerificationToolsController
+  showPelicanPreview?: boolean
+  sanitizePelicanSvg?: (svg: string) => Promise<SanitizedPelicanSvg | null>
 }
 
 /** Compose the shared tests for account, profile and webpage workspaces. */
 export function VerificationToolsPanel({
   controller,
+  showPelicanPreview = true,
+  sanitizePelicanSvg,
 }: VerificationToolsPanelProps) {
   return (
     <>
       {controller.questionAnswer ? (
         <QuestionAnswerPanel controller={controller.questionAnswer} />
       ) : null}
-      <PelicanPanel controller={controller} />
+      <PelicanPanel
+        controller={controller}
+        showPreview={showPelicanPreview}
+        sanitizeSvg={sanitizePelicanSvg}
+      />
       {controller.needle && controller.contextCapacity ? (
         <NeedlePanel
           controller={controller.needle}

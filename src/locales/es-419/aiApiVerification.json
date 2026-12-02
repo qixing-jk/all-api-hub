@@ -396,6 +396,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} formas · {{wheels}} círculos/elipses · viewBox {{viewBox}}",
+        "contentRemoved": "Se eliminó el contenido SVG no seguro antes de mostrar la vista previa.",
         "description": "Pide al modelo un SVG de un pelícano en bicicleta para compararlo a simple vista. La valoración sigue siendo manual.",
         "noSvg": "El modelo no devolvió ningún SVG.",
         "outcomes": {
@@ -407,8 +408,7 @@
         "previewFailed": "No se pudo mostrar el SVG. Puede contener XML no válido, como atributos duplicados. Expande la respuesta original o los archivos del espacio de trabajo para revisarlo.",
         "raw": "Respuesta sin procesar",
         "run": "Ejecutar prueba de dibujo",
-        "title": "Prueba de dibujo",
-        "unsafe": "La respuesta contenía scripts o referencias externas, por lo que no se mostró."
+        "title": "Prueba de dibujo"
       },
       "prompts": {
         "editorLabel": "Prompt de {{probe}}",

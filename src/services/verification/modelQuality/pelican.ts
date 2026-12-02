@@ -1,8 +1,8 @@
 /**
  * One-click "pelican test".
  *
- * The drawing is judged by eye. This module extracts SVG markup, reports shape
- * counts and flags unsafe content; it does not infer model identity or quality.
+ * The drawing is judged by eye. This module extracts SVG markup and reports
+ * shape counts; it does not infer model identity or quality or sanitize markup.
  */
 import {
   createAgentTestEnvironment,
@@ -52,8 +52,6 @@ const SHAPE_TAGS = [
 
 export type PelicanSvgAnalysis = {
   hasSvg: boolean
-  /** False when the markup contains script-like or external content. */
-  safe: boolean
   viewBox: string | null
   byteSize: number
   counts: Record<(typeof SHAPE_TAGS)[number], number> & {
@@ -122,28 +120,15 @@ export function extractPelicanSvg(text: unknown): string | null {
   return text.slice(start, end + "</svg>".length).trim()
 }
 
-const UNSAFE_MARKUP_PATTERNS = [
-  /<script[\s>]/i,
-  /<foreignObject[\s>]/i,
-  /<iframe[\s>]/i,
-  /<image[\s>]/i,
-  /<object[\s>]/i,
-  /\son[a-z]+\s*=/i,
-  // Any reference that is not a same-document fragment could load remote content.
-  /(?:xlink:)?href\s*=\s*["'](?!#)/i,
-  /\burl\s*\(\s*["']?(?!data:)/i,
-]
-
 const countTag = (svg: string, tag: string) =>
   (svg.match(new RegExp(`<${tag}[\\s/>]`, "gi")) ?? []).length
 
 /**
- * Report what the SVG contains and whether it is safe to inline.
+ * Report basic shape statistics for the extracted SVG.
  */
 export function analyzePelicanSvg(svg: string | null): PelicanSvgAnalysis {
   const empty = {
     hasSvg: false,
-    safe: true,
     viewBox: null,
     byteSize: 0,
     counts: {
@@ -170,11 +155,9 @@ export function analyzePelicanSvg(svg: string | null): PelicanSvgAnalysis {
 
   const shapeCount = SHAPE_TAGS.reduce((total, tag) => total + counts[tag], 0)
   const viewBox = svg.match(/viewBox\s*=\s*["']([^"']*)["']/i)?.[1] ?? null
-  const safe = !UNSAFE_MARKUP_PATTERNS.some((pattern) => pattern.test(svg))
 
   return {
     hasSvg: true,
-    safe,
     viewBox,
     byteSize: svg.length,
     counts,
