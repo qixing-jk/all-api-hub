@@ -16,6 +16,7 @@ import {
   getChatflowsCheckInPeriodStartAt,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { ApiError } from "~/services/apiTransport/errors"
+import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { chatflowsProvider } from "~/services/checkin/autoCheckin/providers/chatflows"
@@ -97,6 +98,10 @@ const status = (
     enabled: true,
     checkedInToday,
     periodKey,
+    observedAt:
+      getChatflowsCheckInPeriodBounds(Date.now()).periodKey === periodKey
+        ? Date.now()
+        : periodStartAt,
     nextResetAt: periodStartAt + 24 * 60 * 60 * 1_000,
     checkedInAt,
   }
@@ -165,9 +170,7 @@ describe("ChatflowsAI check-in integration", () => {
     vi.mocked(fetchChatflowsCheckInStatus).mockImplementationOnce(async () => {
       vi.setSystemTime(afterNoon)
       return {
-        ...status(),
-        periodKey: "2026-11-24",
-        nextResetAt: Date.parse("2026-11-25T04:00:00.000Z"),
+        ...status(false, undefined, "2026-11-24"),
       }
     })
 
@@ -180,6 +183,28 @@ describe("ChatflowsAI check-in integration", () => {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       evidence: { observedAt: afterNoon, periodKey: "2026-11-24" },
     })
+  })
+
+  it("expires a checked period when noon falls after validation but before the provider receives it", async () => {
+    const validatedAt = Date.parse("2026-11-24T03:59:59.999Z")
+    const noon = Date.parse("2026-11-24T04:00:00.000Z")
+    vi.setSystemTime(validatedAt)
+    const validatedStatus = status(true)
+    vi.mocked(fetchChatflowsCheckInStatus).mockImplementationOnce(async () => {
+      vi.setSystemTime(noon)
+      return validatedStatus
+    })
+
+    const result = await chatflowsProvider.getStatus?.({
+      account: createAccount(),
+      observedAt: validatedAt,
+    })
+
+    expect(result).toMatchObject({
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      evidence: { observedAt: validatedAt, periodKey: "2026-11-23" },
+    })
+    expect(isCheckInMethodStatusCurrent(METHOD_ID, result, noon)).toBe(false)
   })
 
   it("distinguishes unsupported from unreadable status", async () => {
@@ -213,6 +238,51 @@ describe("ChatflowsAI check-in integration", () => {
     expect(performChatflowsCheckIn).not.toHaveBeenCalled()
   })
 
+  it("keeps the reset scoped when saving a confirmed probe returns another selected method", async () => {
+    const account = createAccount()
+    account.checkIn.methodKnowledge.methods[METHOD_ID] = undefined
+    const replacementId = AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn
+    const replacement = autoCheckinMethodRegistry.resolveById(replacementId)!
+    const beginReplacement = vi.spyOn(replacement.provider, "forExecution")
+    const revalidateAccount = vi.fn(async () => ({
+      ...account,
+      checkIn: {
+        ...account.checkIn,
+        selection: { mode: "manual" as const, methodId: replacementId },
+        methodKnowledge: {
+          methods: {
+            [replacementId]: {
+              detection: {
+                outcome: "matched" as const,
+                evidence: { source: "probe" as const, observedAt: Date.now() },
+              },
+            },
+          },
+        },
+      },
+    }))
+    try {
+      await expect(
+        executeSelectedCheckIn({
+          account,
+          expectedMethodId: METHOD_ID,
+          globalAutomaticExecutionEnabled: true,
+          context: context(),
+          revalidateAccount,
+        }),
+      ).resolves.toMatchObject({
+        kind: "skipped",
+        reason: "status_unavailable",
+      })
+      expect(revalidateAccount).toHaveBeenCalledOnce()
+      expect(fetchChatflowsCheckInStatus).toHaveBeenCalledOnce()
+      expect(beginReplacement).not.toHaveBeenCalled()
+      expect(performChatflowsCheckIn).not.toHaveBeenCalled()
+    } finally {
+      beginReplacement.mockRestore()
+    }
+  })
+
   it("submits once through the selected method", async () => {
     vi.mocked(fetchChatflowsCheckInStatus)
       .mockResolvedValueOnce(status())
@@ -231,7 +301,7 @@ describe("ChatflowsAI check-in integration", () => {
         accountId: "chatflows-account",
         baseUrl: "https://relay.example",
       }),
-      { allowAuthenticationRecovery: true },
+      expect.objectContaining({ allowAuthenticationRecovery: true }),
     )
     expect(fetchChatflowsCheckInStatus).toHaveBeenNthCalledWith(
       2,

@@ -20,6 +20,7 @@ import {
   mergeChatflowsResetTargets,
   parseChatflowsResetTargets,
   partitionChatflowsResetTargets,
+  readChatflowsResetAccountStatus,
   requeueChatflowsResetTargets,
   restoreChatflowsResetAlarm,
   scheduleChatflowsResetForCheckedAccounts,
@@ -258,6 +259,89 @@ describe("Chatflows noon reset alarm", () => {
         ),
       }),
     ).toBeUndefined()
+  })
+
+  it.each(["removed", "disabled", "opted out", "switched method"] as const)(
+    "neither admits a claim nor retries a status read when the reset account is %s",
+    (change) => {
+      const account = makeAccount("chatflows-account", change !== "opted out")
+      account.disabled = change === "disabled"
+      if (change === "switched method")
+        account.checkIn.selection = { mode: "automatic" }
+      const input = {
+        targets: [
+          {
+            accountId: account.id,
+            methodId,
+            ...getChatflowsCheckInPeriodBounds(beforeReset),
+          },
+        ],
+        now: afterReset,
+        globalAutomaticExecutionEnabled: true,
+        accounts: change === "removed" ? [] : [account],
+        statuses: new Map([
+          [
+            account.id,
+            knownStatus(CHECK_IN_METHOD_TODAY_STATUSES.NotChecked, afterReset),
+          ],
+        ]),
+      }
+      expect(selectRunnableChatflowsResetAccountIds(input)).toEqual([])
+      expect(
+        selectChatflowsResetStatusRetryTargets({
+          ...input,
+          statuses: new Map(),
+        }),
+      ).toEqual([])
+    },
+  )
+
+  it("discards a checked observation that has already passed its reset", () => {
+    vi.spyOn(Date, "now").mockReturnValue(afterReset)
+    expect(
+      createChatflowsResetTarget({
+        accountId: "chatflows-account",
+        methodId,
+        automaticExecutionEnabled: true,
+        accountDisabled: false,
+        globalAutomaticExecutionEnabled: true,
+        status: knownStatus(
+          CHECK_IN_METHOD_TODAY_STATUSES.Checked,
+          beforeReset,
+        ),
+      }),
+    ).toBeUndefined()
+  })
+
+  it("does not retry after global opt-out or when the delay would reach the following period", () => {
+    const account = makeAccount("chatflows-account")
+    const input = {
+      targets: [
+        {
+          accountId: account.id,
+          methodId,
+          ...getChatflowsCheckInPeriodBounds(beforeReset),
+        },
+      ],
+      now: afterReset,
+      globalAutomaticExecutionEnabled: true,
+      accounts: [account],
+      statuses: new Map(),
+    }
+    expect(selectChatflowsResetStatusRetryTargets(input)).toHaveLength(1)
+    expect(
+      selectChatflowsResetStatusRetryTargets({
+        ...input,
+        globalAutomaticExecutionEnabled: false,
+      }),
+    ).toEqual([])
+    const nextResetAt = getChatflowsCheckInPeriodBounds(afterReset).nextResetAt
+    expect(
+      selectChatflowsResetStatusRetryTargets({
+        ...input,
+        now: nextResetAt - 30_000,
+      }),
+    ).toEqual([])
   })
 
   it("validates persisted protocol identity and consumes due targets before execution", async () => {
@@ -523,13 +607,65 @@ describe("Chatflows noon reset alarm", () => {
     })
     vi.mocked(getAlarm).mockResolvedValue(undefined)
 
-    await scheduleChatflowsResetForCheckedAccounts(afterReset)
+    await scheduleChatflowsResetForCheckedAccounts()
 
     expect(setLocalStorage).toHaveBeenCalledWith({
       autoCheckin_chatflowsResetQueue_v1: { version: 1, targets: [target] },
     })
     vi.useRealTimers()
   })
+
+  it.each([true, false])(
+    "drops a scan result that expires before committing (retry queued: %s)",
+    async (retryQueued) => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(beforeReset)
+      const account = makeAccount("chatflows-account")
+      const retry = {
+        accountId: account.id,
+        methodId,
+        ...getChatflowsCheckInPeriodBounds(beforeReset),
+        statusReadAttempts: 1,
+        nextAttemptAt: afterReset + 30_000,
+      }
+      const queueKey = "autoCheckin_chatflowsResetQueue_v1"
+      vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+        autoCheckin: { globalEnabled: true },
+      } as any)
+      vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([account])
+      vi.spyOn(autoCheckinMethodRegistry, "resolveById").mockReturnValue({
+        id: methodId,
+        provider: {
+          getStatus: vi
+            .fn()
+            .mockResolvedValue(
+              knownStatus(CHECK_IN_METHOD_TODAY_STATUSES.Checked, beforeReset),
+            ),
+        },
+      } as any)
+      vi.mocked(getLocalStorageValues).mockImplementationOnce(async () => {
+        clock.mockReturnValue(afterReset)
+        return {
+          [queueKey]: { version: 1, targets: retryQueued ? [retry] : [] },
+        }
+      })
+      vi.mocked(getAlarm).mockResolvedValue(undefined)
+
+      await scheduleChatflowsResetForCheckedAccounts()
+
+      if (retryQueued) {
+        expect(setLocalStorage).toHaveBeenCalledExactlyOnceWith({
+          [queueKey]: { version: 1, targets: [retry] },
+        })
+        expect(createAlarm).toHaveBeenCalledWith(CHATFLOWS_RESET_ALARM_NAME, {
+          when: retry.nextAttemptAt,
+        })
+      } else {
+        expect(setLocalStorage).not.toHaveBeenCalled()
+        expect(removeLocalStorage).toHaveBeenCalledWith(queueKey)
+        expect(createAlarm).not.toHaveBeenCalled()
+      }
+    },
+  )
 
   it("keeps a later daily-scan reset when an older due target is requeued", () => {
     const oldPeriod = getChatflowsCheckInPeriodBounds(beforeReset)
@@ -564,12 +700,55 @@ describe("Chatflows noon reset alarm", () => {
     ).toEqual([oldRetry])
   })
 
+  it("preserves retry progress in either order when the same reset is queued twice", () => {
+    const original = {
+      accountId: "chatflows-account",
+      methodId,
+      ...getChatflowsCheckInPeriodBounds(beforeReset),
+    }
+    const retry: ChatflowsResetTarget = {
+      ...original,
+      statusReadAttempts: 1,
+      nextAttemptAt: afterReset + 30_000,
+    }
+    expect(mergeChatflowsResetTargets([original], [retry])).toEqual([retry])
+    expect(mergeChatflowsResetTargets([retry], [original])).toEqual([retry])
+  })
+
+  it("clears the queue when the user disables automatic check-in during the daily scan", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(beforeReset)
+    const account = makeAccount("chatflows-account")
+    vi.mocked(userPreferences.getPreferences)
+      .mockResolvedValueOnce({ autoCheckin: { globalEnabled: true } } as any)
+      .mockResolvedValueOnce({ autoCheckin: { globalEnabled: false } } as any)
+    vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([account])
+    vi.spyOn(autoCheckinMethodRegistry, "resolveById").mockReturnValue({
+      id: methodId,
+      provider: {
+        getStatus: vi
+          .fn()
+          .mockResolvedValue(
+            knownStatus(CHECK_IN_METHOD_TODAY_STATUSES.Checked, beforeReset),
+          ),
+      },
+    } as any)
+
+    await scheduleChatflowsResetForCheckedAccounts()
+
+    expect(setLocalStorage).not.toHaveBeenCalled()
+    expect(removeLocalStorage).toHaveBeenCalledWith(
+      "autoCheckin_chatflowsResetQueue_v1",
+    )
+    expect(clearAlarm).toHaveBeenCalledWith(CHATFLOWS_RESET_ALARM_NAME)
+    expect(createAlarm).not.toHaveBeenCalled()
+  })
+
   it("does not clear the queue if the global switch was re-enabled before lock acquisition", async () => {
     vi.mocked(userPreferences.getPreferences)
       .mockResolvedValueOnce({ autoCheckin: { globalEnabled: false } } as any)
       .mockResolvedValueOnce({ autoCheckin: { globalEnabled: true } } as any)
 
-    await scheduleChatflowsResetForCheckedAccounts(beforeReset)
+    await scheduleChatflowsResetForCheckedAccounts()
 
     expect(userPreferences.getPreferences).toHaveBeenCalledTimes(2)
     expect(removeLocalStorage).not.toHaveBeenCalled()
@@ -583,7 +762,7 @@ describe("Chatflows noon reset alarm", () => {
       autoCheckin: { globalEnabled: false },
     } as any)
 
-    await scheduleChatflowsResetForCheckedAccounts(beforeReset)
+    await scheduleChatflowsResetForCheckedAccounts()
 
     expect(removeLocalStorage).toHaveBeenCalledWith(
       "autoCheckin_chatflowsResetQueue_v1",
@@ -630,7 +809,10 @@ describe("Chatflows noon reset alarm", () => {
       provider: {},
     } as any)
 
-    await scheduleChatflowsResetForCheckedAccounts(beforeReset)
+    await scheduleChatflowsResetForCheckedAccounts()
+    await expect(
+      readChatflowsResetAccountStatus(makeAccount("target")),
+    ).resolves.toBeUndefined()
 
     expect(getAccounts).toHaveBeenCalledOnce()
     expect(getLocalStorageValues).not.toHaveBeenCalled()
@@ -659,7 +841,7 @@ describe("Chatflows noon reset alarm", () => {
     })
     vi.mocked(getAlarm).mockResolvedValue(undefined)
 
-    await scheduleChatflowsResetForCheckedAccounts(beforeReset)
+    await scheduleChatflowsResetForCheckedAccounts()
 
     const expectedTarget = {
       accountId: account.id,

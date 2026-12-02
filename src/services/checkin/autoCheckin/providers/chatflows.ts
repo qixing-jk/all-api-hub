@@ -52,15 +52,13 @@ const fetchStatus = async (
   const status = await fetchChatflowsCheckInStatus(
     createSub2ApiCheckInReadRequest(context),
     {
+      ...authentication,
       allowAuthenticationRecovery:
         authentication?.allowAuthenticationRecovery ??
         !!context.authenticationRecovery,
     },
   )
-  // The period check is made against the response's server-period key. Stamp
-  // that proof when the read completes so a response crossing noon is not
-  // later mistaken for evidence from the period in which the request began.
-  return toSub2ApiCheckInStatus(status, Date.now())
+  return toSub2ApiCheckInStatus(status, status.observedAt)
 }
 
 const readStatus = async (
@@ -123,13 +121,17 @@ export const chatflowsProvider = withSub2ApiCheckInExecution({
           beforeRecoveredMutation: context.beforeRecoveredMutation,
         },
       )
+      const readbackContext: AutoCheckinProviderReadContext = {
+        account: siteAccount,
+        observedAt: Date.now(),
+        request: attempt
+          ? { ...attempt.request, observer: undefined }
+          : undefined,
+      }
       if (result.kind === "already_checked") {
         // The native page re-reads after 409. Never assume a conflict proves
         // the currently active period when it may have crossed noon in flight.
-        const status = await readStatus({
-          account: siteAccount,
-          observedAt: Date.now(),
-        })
+        const status = await readStatus(readbackContext)
         if (
           status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known ||
           status.today !== CHECK_IN_METHOD_TODAY_STATUSES.Checked
@@ -153,10 +155,7 @@ export const chatflowsProvider = withSub2ApiCheckInExecution({
       let claimStatus
       try {
         claimStatus = await fetchChatflowsCheckInStatus(
-          createSub2ApiCheckInReadRequest({
-            account: siteAccount,
-            observedAt: Date.now(),
-          }),
+          createSub2ApiCheckInReadRequest(readbackContext),
           { allowAuthenticationRecovery: false },
         )
       } catch {

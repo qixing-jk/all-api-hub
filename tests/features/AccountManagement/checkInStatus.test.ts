@@ -7,6 +7,7 @@ import {
   CHECK_IN_CONFIGURATION_ACTIONS,
   getAccountCheckInAutomationState,
   getSiteCheckInDisplayState,
+  isSelectedCheckInStatusCurrent,
   SITE_CHECK_IN_DISPLAY_KINDS,
 } from "~/features/AccountManagement/checkInStatus"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
@@ -121,6 +122,7 @@ describe("unified check-in presentation", () => {
         },
       }
       vi.setSystemTime(new Date("2026-11-24T04:01:00Z"))
+      expect(isSelectedCheckInStatusCurrent(current)).toBe(false)
       expect(getSiteCheckInDisplayState(current)).toMatchObject({
         kind: "outdated",
       })
@@ -134,6 +136,7 @@ describe("unified check-in presentation", () => {
         },
       }
       vi.setSystemTime(new Date("2026-11-24T16:01:00Z"))
+      expect(isSelectedCheckInStatusCurrent(current)).toBe(true)
       expect(getSiteCheckInDisplayState(current)).toMatchObject({
         kind: "current",
         checkedIn: true,

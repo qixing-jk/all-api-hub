@@ -3,7 +3,9 @@ import "~~/tests/services/autoCheckin/schedulerTestHarness"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { autoCheckinAlarmSchedule } from "~/services/checkin/autoCheckin/scheduling/alarmSchedule"
+import * as chatflowsResetQueue from "~/services/checkin/autoCheckin/scheduling/chatflowsResetAlarm"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AUTO_CHECKIN_RUN_TYPE } from "~/types/autoCheckin"
@@ -47,6 +49,34 @@ describe("autoCheckinScheduler daily alarm helpers", () => {
       protectionBypassExecution: SCHEDULED_EXECUTION,
     })
     vi.useRealTimers()
+  })
+
+  it("retains a successful daily result when building Chatflows targets fails", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-01-23T09:00:00"))
+    vi.spyOn(autoCheckinScheduler, "runCheckins").mockResolvedValue({
+      persisted: true,
+    })
+    vi.spyOn(autoCheckinScheduler, "scheduleNextRun").mockResolvedValue()
+    vi.spyOn(
+      chatflowsResetQueue,
+      "scheduleChatflowsResetForCheckedAccounts",
+    ).mockRejectedValueOnce(new TypeError("queue unavailable"))
+    const warn = vi.spyOn(logger, "warn")
+    try {
+      await expect(
+        (autoCheckinScheduler as any).handleDailyAlarm({
+          name: "autoCheckinDaily",
+          scheduledTime: Date.now(),
+        }),
+      ).resolves.toMatchObject({ started: true })
+      expect(warn).toHaveBeenCalledWith(
+        "Chatflows period reset alarm processing failed",
+        { errorType: "TypeError" },
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("ignores duplicate daily alarms while a run for today is already in flight", async () => {

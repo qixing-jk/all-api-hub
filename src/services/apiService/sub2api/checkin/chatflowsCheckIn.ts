@@ -1,11 +1,14 @@
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
-import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import {
   CHATFLOWS_CHECK_IN_ENDPOINT,
   CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
   getChatflowsCheckInPeriodBounds,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
+import {
+  readAuthenticatedCheckInStatus,
+  type Sub2ApiCheckInStatusAuth,
+} from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import {
   executeSub2ApiCheckInWithRecovery,
   type Sub2ApiCheckInRecoveryOptions,
@@ -51,7 +54,8 @@ export function parseChatflowsCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
   const data = parseData(response, CHATFLOWS_CHECK_IN_STATUS_ENDPOINT)
-  const currentPeriod = getChatflowsCheckInPeriodBounds(Date.now())
+  const observedAt = Date.now()
+  const currentPeriod = getChatflowsCheckInPeriodBounds(observedAt)
   const nextResetAt =
     typeof data.next_reset_at === "string"
       ? Date.parse(data.next_reset_at)
@@ -72,6 +76,7 @@ export function parseChatflowsCheckInStatusResponse(
   return {
     enabled: true,
     checkedInToday: !data.can_checkin,
+    observedAt,
     periodKey: currentPeriod.periodKey,
     nextResetAt,
     checkedInAt: Number.isFinite(checkedInAt) ? checkedInAt : undefined,
@@ -101,9 +106,9 @@ export function parseChatflowsCheckInMutationResponse(
 /** Passive by default; only admitted execution reads may renew credentials. */
 export async function fetchChatflowsCheckInStatus(
   request: ApiServiceRequest,
-  options: { allowAuthenticationRecovery?: boolean } = {},
+  authentication?: Sub2ApiCheckInStatusAuth,
 ) {
-  return executeAuthenticatedSub2ApiRequest(
+  return readAuthenticatedCheckInStatus(
     request,
     CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
     async (authenticated) => {
@@ -113,13 +118,7 @@ export async function fetchChatflowsCheckInStatus(
       })
       return parseChatflowsCheckInStatusResponse(response)
     },
-    options.allowAuthenticationRecovery
-      ? {}
-      : {
-          proactiveRefresh: false,
-          recoverMissingAccessToken: false,
-          recoverUnauthorized: false,
-        },
+    authentication,
   )
 }
 

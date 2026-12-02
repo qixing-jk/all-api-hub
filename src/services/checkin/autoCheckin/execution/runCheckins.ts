@@ -93,7 +93,7 @@ export async function runCheckins(options: {
   runType?: AutoCheckinRunType
   targetAccountIds?: string[]
   /** A scoped reset may execute only the method selected when its target was built. */
-  expectedMethodIdsByAccount?: Record<string, string>
+  expectedMethodIdsByAccount?: Partial<Record<string, CheckInMethodId>>
   /** A scoped alarm run: honor automatic/global gates without entering the daily ledger. */
   scheduledAutomaticExecution?: boolean
   /** Scoped alarms should not look like user-initiated manual runs in the UI. */
@@ -437,6 +437,7 @@ export async function runCheckins(options: {
       allowAutomaticDiscovery: isDailyRun,
       requireAutomaticExecution: options.scheduledAutomaticExecution === true,
       selectedConfirmations,
+      expectedMethodIdsByAccount: options.expectedMethodIdsByAccount,
     })
 
     for (const outcome of checkinOutcomes) {
@@ -535,17 +536,6 @@ export async function runCheckins(options: {
           results,
           accountSnapshots,
         )
-        const pendingRetry = preserveGenericRetryLedger
-          ? (current?.pendingRetry ??
-            Boolean(
-              retryState?.day === today &&
-              retryState.pendingAccountIds.length > 0,
-            ))
-          : Boolean(
-              retryState?.day === today &&
-              retryState.pendingAccountIds.length > 0,
-            )
-
         return {
           result: {
             mergedSummary,
@@ -560,7 +550,12 @@ export async function runCheckins(options: {
             perAccount,
             summary: mergedSummary,
             ...(!preserveGenericRetryLedger
-              ? { retryState, pendingRetry }
+              ? {
+                  retryState,
+                  pendingRetry:
+                    retryState?.day === today &&
+                    retryState.pendingAccountIds.length > 0,
+                }
               : {}),
             accountsSnapshot,
             ...(isDailyRun

@@ -28,8 +28,5 @@ export function getChatflowsCheckInPeriodStartAt(periodKey: string) {
   ) {
     return undefined
   }
-  const periodStartAt = dayStart + RESET_UTC_OFFSET_MS
-  return getChatflowsCheckInPeriodBounds(periodStartAt).periodKey === periodKey
-    ? periodStartAt
-    : undefined
+  return dayStart + RESET_UTC_OFFSET_MS
 }

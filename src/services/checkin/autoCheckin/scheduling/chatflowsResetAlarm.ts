@@ -325,9 +325,7 @@ async function syncAlarm(
 }
 
 /** Rebuilds checked Chatflows targets after the normal daily pass. */
-export async function scheduleChatflowsResetForCheckedAccounts(
-  now = Date.now(),
-): Promise<void> {
+export async function scheduleChatflowsResetForCheckedAccounts(): Promise<void> {
   const prefs = await userPreferences.getPreferences()
   const config = prefs.autoCheckin ?? DEFAULT_PREFERENCES.autoCheckin!
   if (config.globalEnabled !== true) {
@@ -378,7 +376,6 @@ export async function scheduleChatflowsResetForCheckedAccounts(
     if (target) targets.push(target)
   }
 
-  const nowTargets = targets.filter((target) => target.nextResetAt > now)
   await withQueueMutationLock(async () => {
     const latestPrefs = await userPreferences.getPreferences()
     const latestConfig =
@@ -388,10 +385,15 @@ export async function scheduleChatflowsResetForCheckedAccounts(
       await syncAlarm([])
       return
     }
-    const previous = (await readChatflowsResetTargets()).filter((target) =>
+    const stored = await readChatflowsResetTargets()
+    const now = Date.now()
+    const previous = stored.filter((target) =>
       isChatflowsResetTargetRelevantAt(target, now),
     )
-    const nextTargets = mergeChatflowsResetTargets(previous, nowTargets)
+    const nextTargets = mergeChatflowsResetTargets(
+      previous,
+      targets.filter((target) => target.nextResetAt > now),
+    )
     await writeTargets(nextTargets)
     await syncAlarm(nextTargets)
   })
@@ -458,8 +460,8 @@ export async function requeueChatflowsResetTargets(
 
 /**
  * A delayed status-read retry must not replace a later reset already queued
- * for the same account by a post-noon daily scan. For equal resets, retain
- * the earlier wake-up so a bounded status retry is not postponed.
+ * for the same account by a post-noon daily scan. For equal resets, preserve
+ * the retry budget and use the earliest wake at the same attempt count.
  */
 export function mergeChatflowsResetTargets(
   existing: readonly ChatflowsResetTarget[],
@@ -477,13 +479,25 @@ export function mergeChatflowsResetTargets(
       !current ||
       target.nextResetAt > current.nextResetAt ||
       (target.nextResetAt === current.nextResetAt &&
-        getChatflowsResetTargetWakeAt(target) <
-          getChatflowsResetTargetWakeAt(current))
+        shouldReplaceSameChatflowsResetTarget(current, target))
     ) {
       byAccount.set(target.accountId, target)
     }
   }
   return [...byAccount.values()]
+}
+
+/** Compare retry state before comparing wake times for identical resets. */
+function shouldReplaceSameChatflowsResetTarget(
+  current: ChatflowsResetTarget,
+  target: ChatflowsResetTarget,
+) {
+  const currentAttempts = current.statusReadAttempts ?? 0
+  const nextAttempts = target.statusReadAttempts ?? 0
+  return nextAttempts === currentAttempts
+    ? getChatflowsResetTargetWakeAt(target) <
+        getChatflowsResetTargetWakeAt(current)
+    : nextAttempts > currentAttempts
 }
 
 /** Splits alarm targets into due entries and entries that remain queued. */

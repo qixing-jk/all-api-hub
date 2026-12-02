@@ -10,12 +10,21 @@ import {
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckIn"
 import { getChatflowsCheckInPeriodStartAt } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { fetchApiResponse } from "~/services/apiTransport/request"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
+  API_TRANSPORT_FETCH_CONTEXT_KINDS,
+} from "~/services/apiTransport/type"
 import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { chatflowsProvider } from "~/services/checkin/autoCheckin/providers/chatflows"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 vi.mock("~/services/apiService/sub2api/auth/browserAuth", async (original) => ({
   ...(await original<
@@ -74,6 +83,68 @@ describe("ChatflowsAI public check-in contract", () => {
     vi.setSystemTime(new Date("2026-11-24T03:59:00Z"))
   })
   afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ["applied", success({ amount: 50 }), "success"],
+    ["conflict", response({ code: 409 }, 409), "already_checked"],
+  ])(
+    "reuses the authenticated tab for a %s claim and its readback",
+    async (_case, mutation, expectedStatus) => {
+      const account = buildSiteAccount({
+        site_url: request.baseUrl,
+        authType: AuthTypeEnum.AccessToken,
+      })
+      const context = {
+        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+        protectionBypassExecution: userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+        ),
+      }
+      const binding = {
+        fetchContext: {
+          kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+          tabId: 12,
+          origin: request.baseUrl,
+        },
+        currentTabFallback: API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
+      }
+      vi.mocked(fetchApiResponse)
+        .mockResolvedValueOnce(success(statusData()))
+        .mockResolvedValueOnce(mutation)
+        .mockResolvedValueOnce(
+          success(
+            statusData({
+              can_checkin: false,
+              checked_in_at: "2026-11-24T03:58:00Z",
+            }),
+          ),
+        )
+      const attempt = chatflowsProvider.forExecution!(context)
+      const statusProof = await attempt.getAuthenticatedStatus!({
+        account,
+        observedAt: Date.now(),
+        request: { ...request, ...binding },
+      })
+      expect(statusProof?.outcome).toBe("known")
+      if (statusProof?.outcome !== "known")
+        throw new Error("Expected known status")
+
+      await expect(
+        attempt.checkIn(account, { ...context, statusProof }),
+      ).resolves.toMatchObject({
+        status: expectedStatus,
+      })
+      expect(
+        vi.mocked(fetchApiResponse).mock.calls.map(([request, config]) => ({
+          method: config.options?.method,
+          fetchContext: request.fetchContext,
+          currentTabFallback: request.currentTabFallback,
+        })),
+      ).toEqual(
+        ["GET", "POST", "GET"].map((method) => ({ method, ...binding })),
+      )
+    },
+  )
 
   it.each([true, false])(
     "reads the current noon period with can_checkin=%s",

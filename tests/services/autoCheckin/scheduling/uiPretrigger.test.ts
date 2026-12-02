@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import * as checkInInspection from "~/services/checkin/autoCheckin/discovery/inspection"
 import * as chatflowsResetQueue from "~/services/checkin/autoCheckin/scheduling/chatflowsResetAlarm"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
@@ -52,6 +53,11 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
     }
 
     const today = formatLocalDayKey(new Date())
+    vi.spyOn(
+      chatflowsResetQueue,
+      "scheduleChatflowsResetForCheckedAccounts",
+    ).mockRejectedValueOnce(new TypeError("queue unavailable"))
+    const warn = vi.spyOn(logger, "warn")
 
     const runSpy = vi
       .spyOn(autoCheckinScheduler as any, "runCheckins")
@@ -78,6 +84,10 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
     })
 
     expect(result.started).toBe(true)
+    expect(warn).toHaveBeenCalledWith(
+      "Chatflows period reset alarm processing failed",
+      { errorType: "TypeError" },
+    )
     expect(result.eligible).toBe(true)
     expect(runSpy).toHaveBeenCalledWith({
       runType: AUTO_CHECKIN_RUN_TYPE.DAILY,
@@ -462,6 +472,88 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
     vi.useRealTimers()
   })
 
+  it.each(["read failed", "global opt-out"] as const)(
+    "does not claim after a reset status %s",
+    async (outcome) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-11-26T04:01:00.000Z"))
+      try {
+        const methodId = AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn
+        const account = buildSiteAccount({
+          id: "chatflows-target",
+          site_type: SITE_TYPES.SUB2API,
+          checkIn: buildCheckInConfig({
+            automaticExecutionEnabled: true,
+            selection: { mode: "manual", methodId },
+          }),
+        })
+        const target = {
+          accountId: account.id,
+          methodId,
+          periodKey: "2026-11-25",
+          nextResetAt: Date.parse("2026-11-26T04:00:00Z"),
+        }
+        mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+        vi.spyOn(
+          checkInInspection,
+          "resolveSelectedCheckInMethod",
+        ).mockReturnValue(methodId)
+        vi.spyOn(
+          chatflowsResetQueue,
+          "takeDueChatflowsResetTargets",
+        ).mockResolvedValue([target])
+        const status = vi.spyOn(
+          chatflowsResetQueue,
+          "readChatflowsResetAccountStatus",
+        )
+        const cancel = vi
+          .spyOn(chatflowsResetQueue, "cancelChatflowsResetAlarm")
+          .mockResolvedValue()
+        const requeue = vi
+          .spyOn(chatflowsResetQueue, "requeueChatflowsResetTargets")
+          .mockResolvedValue()
+        const run = vi.spyOn(autoCheckinScheduler, "runCheckins")
+        if (outcome === "read failed") {
+          status.mockRejectedValueOnce(
+            new Error("status transport unavailable"),
+          )
+        } else {
+          status.mockImplementationOnce(async () => {
+            mockedUserPreferences.getPreferences.mockResolvedValue({
+              autoCheckin: { globalEnabled: false },
+            } as any)
+            return {
+              outcome: "known",
+              availability: "enabled",
+              today: "not_checked",
+              evidence: { source: "probe", observedAt: Date.now() },
+            }
+          })
+        }
+
+        await (autoCheckinScheduler as any).runChatflowsResetAlarm()
+
+        expect(status).toHaveBeenCalledOnce()
+        expect(run).not.toHaveBeenCalled()
+        if (outcome === "read failed") {
+          expect(requeue).toHaveBeenCalledExactlyOnceWith([
+            {
+              ...target,
+              statusReadAttempts: 1,
+              nextAttemptAt: Date.now() + 30_000,
+            },
+          ])
+          expect(cancel).not.toHaveBeenCalled()
+        } else {
+          expect(cancel).toHaveBeenCalledOnce()
+          expect(requeue).not.toHaveBeenCalled()
+        }
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("restores the reset queue after another alarm arrives during an in-flight run", async () => {
     let finish!: () => void
     const activeRun = new Promise<void>((resolve) => {
@@ -485,6 +577,27 @@ describe("autoCheckinScheduler.pretriggerDailyOnUiOpen", () => {
 
     expect(runSpy).toHaveBeenCalledOnce()
     expect(restoreSpy).toHaveBeenCalledOnce()
+  })
+
+  it("keeps the original reset failure when restoring the queue also fails", async () => {
+    const failure = new Error("reset work failed")
+    vi.spyOn(
+      autoCheckinScheduler as any,
+      "runChatflowsResetAlarm",
+    ).mockRejectedValueOnce(failure)
+    vi.spyOn(
+      chatflowsResetQueue,
+      "restoreChatflowsResetAlarm",
+    ).mockRejectedValueOnce(new TypeError("queue unavailable"))
+    const warn = vi.spyOn(logger, "warn")
+
+    await expect(
+      (autoCheckinScheduler as any).handleChatflowsResetAlarm(),
+    ).rejects.toBe(failure)
+    expect(warn).toHaveBeenCalledWith(
+      "Chatflows period reset alarm processing failed",
+      { errorType: "TypeError" },
+    )
   })
 
   it("does not start when today's daily run already executed", async () => {

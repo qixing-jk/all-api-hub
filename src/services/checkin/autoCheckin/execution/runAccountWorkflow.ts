@@ -163,6 +163,7 @@ class AccountCheckinRunWorkflow {
     allowAutomaticDiscovery?: boolean
     requireAutomaticExecution?: boolean
     selectedConfirmations?: ReadonlyMap<string, CheckInMethodId>
+    expectedMethodIdsByAccount?: Partial<Record<string, CheckInMethodId>>
   }): Promise<AccountCheckinExecutionOutcome[]> {
     return Promise.all(
       params.accounts.map(async (account) => {
@@ -180,6 +181,7 @@ class AccountCheckinRunWorkflow {
               confirmAfterDiscovery: params.selectedConfirmations?.get(
                 account.id,
               ),
+              expectedMethodId: params.expectedMethodIdsByAccount?.[account.id],
               loginProviderOwners: params.loginProviderOwners,
             },
           )

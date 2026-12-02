@@ -51,6 +51,7 @@ export interface RunAccountCheckinOptions {
   allowAutomaticDiscovery?: boolean
   requireAutomaticExecution?: boolean
   confirmAfterDiscovery?: CheckInMethodId
+  expectedMethodId?: CheckInMethodId
   /**
    * Provider ownership resolved over the full stored account list. Absent means
    * the guard could not be evaluated and the run stays unblocked.
@@ -101,6 +102,7 @@ export async function executeAccountCheckin(
     allowAutomaticDiscovery = false,
     requireAutomaticExecution = false,
     confirmAfterDiscovery,
+    expectedMethodId,
     loginProviderOwners,
   }: RunAccountCheckinOptions = {},
 ): Promise<AccountCheckinExecutionOutcome> {
@@ -172,6 +174,7 @@ export async function executeAccountCheckin(
           : {}),
         context,
         confirmAfterDiscovery,
+        ...(expectedMethodId ? { expectedMethodId } : {}),
         revalidateAccount: (refreshedConfig) =>
           accountCheckInState.prepareAccountForSelectedCheckIn(
             account.id,
@@ -184,6 +187,7 @@ export async function executeAccountCheckin(
     let execution = await execute()
     if (
       allowAutomaticDiscovery &&
+      !expectedMethodId &&
       !requireStatusConfirmationBeforeMutation &&
       execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
       execution.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported
