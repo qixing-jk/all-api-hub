@@ -23,6 +23,7 @@ function renderDetectionForSavedAccount(input: {
   detectedUserId?: string
   savedUserId: string
   recovery?: boolean
+  omitCurrent?: boolean
   isCurrent?: () => boolean
 }) {
   const setDraft = vi.fn()
@@ -80,17 +81,22 @@ function renderDetectionForSavedAccount(input: {
           clearDetectionError: vi.fn(),
           run: async ({ form }: any) => {
             if (input.recovery) {
-              form.applyRecovery(
-                {
-                  authType: AuthTypeEnum.AccessToken,
-                  userId: input.detectedUserId,
-                  siteType: SITE_TYPES.NEW_API,
-                  accessToken: "recovered-token",
-                },
-                SITE_TYPES.NEW_API,
-                true,
-                input.isCurrent ?? (() => true),
-              )
+              const recoveryData = {
+                authType: AuthTypeEnum.AccessToken,
+                userId: input.detectedUserId,
+                siteType: SITE_TYPES.NEW_API,
+                accessToken: "recovered-token",
+              }
+              if (input.omitCurrent) {
+                form.applyRecovery(recoveryData, SITE_TYPES.NEW_API, true)
+              } else {
+                form.applyRecovery(
+                  recoveryData,
+                  SITE_TYPES.NEW_API,
+                  true,
+                  input.isCurrent ?? (() => true),
+                )
+              }
             } else {
               await form.applyDetected(detected, () => true)
             }
@@ -402,6 +408,25 @@ describe("useAccountDialogDetection", () => {
     expect(setAccessToken).toHaveBeenCalledWith("")
     expect(setAuthType).toHaveBeenCalledWith(AuthTypeEnum.AccessToken)
     expect(updateDraft).toHaveBeenCalledOnce()
+    expect(result.current.feedback?.kind).toBe("staged_migration")
+
+    act(() => result.current.undoMigration())
+
+    expect(result.current.feedback).toBeNull()
+  })
+
+  it("defaults recovery migration attempts to current", async () => {
+    const { result, setSiteType } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+      recovery: true,
+      omitCurrent: true,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+    await act(async () => result.current.confirmMigration())
+
+    expect(setSiteType).toHaveBeenCalledWith(SITE_TYPES.NEW_API)
     expect(result.current.feedback?.kind).toBe("staged_migration")
   })
 

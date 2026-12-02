@@ -25,6 +25,7 @@ import enAccountDialog from "~/locales/en/accountDialog.json"
 import { ACCOUNT_POST_SAVE_WORKFLOW_STEPS } from "~/services/accounts/accountPostSaveWorkflow"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import * as autoDetectUtils from "~/services/accounts/utils/autoDetectUtils"
 import * as siteRoutes from "~/services/accounts/utils/siteRouteResolver"
 import { API_CREDENTIAL_PROFILE_CAPTURE_STATUSES } from "~/services/apiCredentialProfiles/links/contracts"
 import {
@@ -995,6 +996,41 @@ describe("AccountDialog", () => {
     expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
     expect(mockSetters.setUsername).toHaveBeenCalledWith("Recovered user")
     expect(keepCurrentSetup).toHaveBeenCalledOnce()
+  })
+
+  it("opens site sign-in from identity recovery feedback", async () => {
+    const user = userEvent.setup()
+    const openLoginTab = vi
+      .spyOn(autoDetectUtils, "openLoginTab")
+      .mockResolvedValue(undefined)
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "detected_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+    }
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      openLoginTab.mockRestore()
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData()}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.openSiteLogin",
+      }),
+    )
+
+    expect(openLoginTab).toHaveBeenCalledWith(mockState.url, mockState.siteType)
   })
 
   it("disables saving an invalid loaded draft", async () => {

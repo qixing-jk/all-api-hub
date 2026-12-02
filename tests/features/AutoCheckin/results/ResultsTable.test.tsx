@@ -1228,6 +1228,39 @@ describe("AutoCheckin ResultsTable", () => {
     ).toHaveLength(1)
   })
 
+  it("opens the account site from a failed result action", async () => {
+    const user = userEvent.setup()
+    const onOpenAccountSite = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "failed-account",
+            accountName: "Failed Account",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE,
+            retryable: false,
+            timestamp: 1,
+          },
+        ]}
+        onOpenAccountSite={onOpenAccountSite}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "autoCheckin:execution.actions.openSite",
+      }),
+    )
+
+    expect(onOpenAccountSite).toHaveBeenCalledWith("failed-account")
+  })
+
   it.each([
     {
       name: "a retryable cause the provider refused to flag",

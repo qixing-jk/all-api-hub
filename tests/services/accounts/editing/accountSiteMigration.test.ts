@@ -110,6 +110,17 @@ describe("prepareAccountSiteMigration", () => {
       expect(result.message).toContain("errors.validation.updateAccountFailed")
   })
 
+  it("requires a saved browser cookie before accepting a cookie migration", async () => {
+    const input = createMigrationInput({ authType: AuthTypeEnum.Cookie })
+
+    const result = await prepareAccountSiteMigration(input)
+
+    expect(result).toMatchObject({ ok: false })
+    if (!result.ok)
+      expect(result.message).toContain("errors.validation.updateAccountFailed")
+    expect(mockValidateAccessToken).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])(
     "adopts automatic check-in discovery only when the replacement is confirmed (%s)",
     async (confirmed) => {
