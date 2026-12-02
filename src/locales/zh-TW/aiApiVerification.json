@@ -31,7 +31,8 @@
       "source": "介面原序",
       "vendor": "按廠商"
     },
-    "historical": "上次取得 {{total}} 個模型。完整清單不會儲存在歷史記錄中。",
+    "historical_one": "上次取得 {{count}} 個模型。完整清單不會儲存在歷史記錄中。",
+    "historical_other": "上次取得 {{count}} 個模型。完整清單不會儲存在歷史記錄中。",
     "input": "輸入",
     "invalidItems": "已略過 {{dropped}} 個無效項目。",
     "invalidProtocolResponse": "無法將回應解析為 {{protocol}}。",

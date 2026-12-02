@@ -31,7 +31,8 @@
       "source": "Reihenfolge",
       "vendor": "Anbieter"
     },
-    "historical": "Zuletzt wurden {{total}} Modelle abgerufen. Die vollständige Liste wird nicht im Verlauf gespeichert.",
+    "historical_one": "Zuletzt wurde {{count}} Modell abgerufen. Die vollständige Liste wird nicht im Verlauf gespeichert.",
+    "historical_other": "Zuletzt wurden {{count}} Modelle abgerufen. Die vollständige Liste wird nicht im Verlauf gespeichert.",
     "input": "Eingabe",
     "invalidItems": "{{dropped}} ungültige Einträge übersprungen.",
     "invalidProtocolResponse": "Die Antwort konnte nicht als {{protocol}} interpretiert werden.",

@@ -320,6 +320,30 @@ describe("AI API model fetchers", () => {
       ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
     })
 
+    it("marks a unique row omitted on the final page as truncated", async () => {
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: Array.from({ length: 1999 }, (_, index) => ({
+            id: `claude-${index}`,
+          })),
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-final-1" }, { id: "claude-final-2" }],
+          has_more: false,
+        })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
+    })
+
     it("does not mark a complete final page as truncated at the page cap", async () => {
       mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
         const page = Number(
@@ -342,6 +366,34 @@ describe("AI API model fetchers", () => {
           apiKey: "synthetic-anthropic-key",
         }),
       ).resolves.toMatchObject({ pagesFetched: 20, truncated: false })
+    })
+
+    it("keeps a repeated continuation token marked as truncated at the model cap", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const token = new URLSearchParams(endpoint.split("?")[1]).get(
+          "pageToken",
+        )
+        const page = token ? Number(token.split("-")[1]) : 1
+        return page < 20
+          ? {
+              models: [{ name: `models/gemini-${page}` }],
+              nextPageToken: `page-${page + 1}`,
+            }
+          : {
+              models: Array.from({ length: 1981 }, (_, index) => ({
+                name: `models/gemini-last-${index}`,
+              })),
+              nextPageToken: "page-20",
+            }
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
     })
   })
 

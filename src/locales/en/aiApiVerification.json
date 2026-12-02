@@ -31,7 +31,8 @@
       "source": "Order",
       "vendor": "Vendor"
     },
-    "historical": "Last fetched {{total}} models. The full list is not stored in history.",
+    "historical_one": "Last fetched {{count}} model. The full list is not stored in history.",
+    "historical_other": "Last fetched {{count}} models. The full list is not stored in history.",
     "input": "Input",
     "invalidItems": "Skipped {{dropped}} invalid entries.",
     "invalidProtocolResponse": "The response could not be parsed as {{protocol}}.",

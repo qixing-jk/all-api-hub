@@ -31,7 +31,8 @@
       "source": "Thứ tự",
       "vendor": "Nhà cung cấp"
     },
-    "historical": "Lần trước đã lấy {{total}} mô hình. Danh sách đầy đủ không được lưu trong lịch sử.",
+    "historical_one": "Lần trước đã lấy {{count}} mô hình. Danh sách đầy đủ không được lưu trong lịch sử.",
+    "historical_other": "Lần trước đã lấy {{count}} mô hình. Danh sách đầy đủ không được lưu trong lịch sử.",
     "input": "Đầu vào",
     "invalidItems": "Đã bỏ qua {{dropped}} mục không hợp lệ.",
     "invalidProtocolResponse": "Không thể phân tích phản hồi theo giao thức {{protocol}}.",

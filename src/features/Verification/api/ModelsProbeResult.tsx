@@ -184,13 +184,13 @@ export function ModelsProbeResult({
   }
 
   const selectModel = (modelId: string) => {
-    if (modelContext?.disabled) return
+    if (modelContext?.disabled) return false
     modelContext?.onModelChange(modelId)
     setFeedback(t("modelsResult.selected", { model: modelId }))
+    return true
   }
   const selectManualModel = () => {
-    selectModel(manualModelId.trim())
-    setManualModelId("")
+    if (selectModel(manualModelId.trim())) setManualModelId("")
   }
   const clearFilters = () => {
     setQuery("")

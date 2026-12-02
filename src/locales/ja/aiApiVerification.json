@@ -31,7 +31,8 @@
       "source": "順序",
       "vendor": "提供元"
     },
-    "historical": "前回 {{total}} 件のモデルを取得しました。完全な一覧は履歴に保存されません。",
+    "historical_one": "前回 {{count}} 件のモデルを取得しました。完全な一覧は履歴に保存されません。",
+    "historical_other": "前回 {{count}} 件のモデルを取得しました。完全な一覧は履歴に保存されません。",
     "input": "入力",
     "invalidItems": "無効な項目を {{dropped}} 件スキップしました。",
     "invalidProtocolResponse": "応答を {{protocol}} として解析できませんでした。",

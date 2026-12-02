@@ -152,6 +152,7 @@ export function VerificationProbeRow({
                   typeof result?.summaryParams?.count === "number"
                   ? t("modelsResult.historical", {
                       total: result.summaryParams.count,
+                      count: result.summaryParams.count,
                     })
                   : t("verifyDialog.history.storage.probe")
                 : undefined

@@ -160,7 +160,7 @@ export async function discoverGoogleModels(
           ? response.nextPageToken
           : ""
       if (models.length >= MAX_DISCOVERED_MODELS) {
-        truncated ||= Boolean(token && token !== nextPageToken)
+        truncated ||= Boolean(token)
         break
       }
       if (!token) break

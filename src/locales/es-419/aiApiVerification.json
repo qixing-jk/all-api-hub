@@ -31,7 +31,9 @@
       "source": "Orden",
       "vendor": "Proveedor"
     },
-    "historical": "Se obtuvieron {{total}} modelos la última vez. La lista completa no se guarda en el historial.",
+    "historical_one": "Se obtuvo {{count}} modelo la última vez. La lista completa no se guarda en el historial.",
+    "historical_many": "modelsResult.historical",
+    "historical_other": "Se obtuvieron {{count}} modelos la última vez. La lista completa no se guarda en el historial.",
     "input": "Entrada",
     "invalidItems": "Se omitieron {{dropped}} elementos no válidos.",
     "invalidProtocolResponse": "No se pudo interpretar la respuesta como {{protocol}}.",

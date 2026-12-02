@@ -107,8 +107,201 @@ it("searches the complete live list and selects a model for subsequent tests", a
     "second",
   )
   expect(screen.queryByText("first-model")).not.toBeInTheDocument()
+  await user.keyboard("{Escape}")
+  expect(screen.getByText("first-model")).toBeVisible()
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "second",
+  )
   await user.click(screen.getByRole("button", { name: "Use for testing" }))
   expect(onModelChange).toHaveBeenCalledWith("second-model")
+})
+
+it("selects the suggested model, switches groupings, and copies an individual row", async () => {
+  const user = userEvent.setup()
+  const onModelChange = vi.fn()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  })
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider value={{ modelId: "", onModelChange }}>
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "pass",
+            latencyMs: 15,
+            summary: "Fetched 2 models",
+            output: {
+              modelCount: 2,
+              suggestedModelId: "gpt-4.1-mini",
+              modelIdsPreview: ["gpt-4.1-mini", "dall-e-3"],
+              models: [
+                { id: "gpt-4.1-mini", ownedBy: "openai" },
+                { id: "dall-e-3", ownedBy: "adobe" },
+              ],
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  await user.click(
+    screen.getAllByRole("button", { name: "Use for testing" })[0]!,
+  )
+  expect(onModelChange).toHaveBeenCalledWith("gpt-4.1-mini")
+  await user.click(screen.getByRole("button", { name: "Vendor" }))
+  expect(
+    screen
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("aria-expanded")).length,
+  ).toBeGreaterThan(1)
+  await user.click(screen.getByRole("button", { name: "Copy gpt-4.1-mini" }))
+  expect(writeText).toHaveBeenCalledWith("gpt-4.1-mini")
+  expect(screen.getByText("Copied 1 model IDs.")).toBeVisible()
+})
+
+it("copies the full list and reports clipboard failures", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  })
+  const { rerender } = render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 2 models",
+          output: {
+            modelCount: 2,
+            suggestedModelId: null,
+            modelIdsPreview: ["first", "second"],
+            models: [{ id: "first" }, { id: "second" }],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  await user.click(screen.getByRole("button", { name: "Copy all (2)" }))
+  expect(writeText).toHaveBeenCalledWith("first\nsecond")
+  expect(screen.getByText("Copied 2 model IDs.")).toBeVisible()
+
+  writeText.mockRejectedValueOnce(new Error("clipboard unavailable"))
+  await user.click(screen.getByRole("button", { name: "Copy all (2)" }))
+  expect(screen.getByText("Could not copy model IDs.")).toBeVisible()
+
+  rerender(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 2 models",
+          output: {
+            modelCount: 2,
+            suggestedModelId: null,
+            modelIdsPreview: ["first", "second"],
+            models: [{ id: "first" }, { id: "second" }],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+})
+
+it("locates the selected model after clearing filters and expanding its group", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const scrollIntoView = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "target-embed", onModelChange: vi.fn() }}
+      >
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "pass",
+            latencyMs: 15,
+            summary: "Fetched 2 models",
+            output: {
+              modelCount: 2,
+              suggestedModelId: null,
+              modelIdsPreview: ["target-embed", "chat-model"],
+              models: [{ id: "target-embed" }, { id: "chat-model" }],
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "missing",
+  )
+  await user.click(screen.getByRole("button", { name: "Locate" }))
+  expect(screen.getByText("target-embed")).toBeVisible()
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" })
+  delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+})
+
+it("shows more models from a large group in pages", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const models = [
+    ...Array.from({ length: 51 }, (_, index) => ({ id: `chat-${index}` })),
+    { id: "dall-e-3" },
+  ]
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: `Fetched ${models.length} models`,
+          output: {
+            modelCount: models.length,
+            suggestedModelId: null,
+            modelIdsPreview: models.map(({ id }) => id),
+            models,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.queryByText("chat-50")).not.toBeInTheDocument()
+  await user.click(
+    screen.getByRole("button", { name: "Show next 45 models in Text" }),
+  )
+  expect(screen.getByText("chat-49")).toBeVisible()
+  const group = screen
+    .getAllByRole("button")
+    .find(
+      (button) =>
+        button.hasAttribute("aria-expanded") &&
+        button.textContent?.includes("Text"),
+    )!
+  await user.click(group)
+  expect(group).toHaveAttribute("aria-expanded", "false")
+  await user.click(group)
+  expect(group).toHaveAttribute("aria-expanded", "true")
 })
 
 it("does not change the selected model while another probe holds the run lock", async () => {
@@ -283,6 +476,68 @@ it("shows a neutral stopped outcome without unsupported protocol recovery", asyn
   ).not.toBeInTheDocument()
 })
 
+it("offers manual model entry for unsupported APIs", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "unsupported",
+          latencyMs: 0,
+          summary: "Unsupported API type",
+          input: { apiType: "custom" },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    screen.getByText(
+      "Automatic model listing is not supported for this API type.",
+    ),
+  ).toBeVisible()
+  expect(screen.getByRole("textbox", { name: "Enter model ID" })).toBeVisible()
+})
+
+it.each([
+  [
+    "unauthorized",
+    "verifyDialog.summaries.unauthorized",
+    /authentication failed/i,
+  ],
+  [
+    "endpoint not found",
+    "verifyDialog.summaries.endpointNotFound",
+    /model-list endpoint was not found/i,
+  ],
+])(
+  "uses legacy summary keys for %s failures",
+  async (_name, summaryKey, message) => {
+    const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "fail",
+            latencyMs: 15,
+            summary: "Legacy verification result",
+            summaryKey,
+            output: {
+              modelCount: 0,
+              suggestedModelId: null,
+              modelIdsPreview: [],
+            },
+          }}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByText(message)).toBeVisible()
+  },
+)
+
 it("renders translated labels for each model grouping option", async () => {
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
   render(
@@ -312,6 +567,18 @@ it("renders translated labels for each model grouping option", async () => {
   expect(screen.getByRole("button", { name: "Type" })).toBeVisible()
   expect(screen.getByRole("button", { name: "Vendor" })).toBeVisible()
   expect(screen.getByRole("button", { name: "Order" })).toBeVisible()
+})
+
+it("uses the singular historical model-count form", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+
+  expect(
+    i18n.t("modelsResult.historical", {
+      ns: "aiApiVerification",
+      count: 1,
+      total: 1,
+    }),
+  ).toContain("1 model.")
 })
 
 it("offers direct model entry when the endpoint returns an empty list", async () => {
@@ -347,6 +614,41 @@ it("offers direct model entry when the endpoint returns an empty list", async ()
   expect(
     screen.getByText("Selected custom-model as the current test model."),
   ).toHaveAttribute("aria-live", "polite")
+})
+
+it("preserves manually entered model IDs while selection is locked", async () => {
+  const user = userEvent.setup()
+  const onModelChange = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "", onModelChange, disabled: true }}
+      >
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "fail",
+            latencyMs: 20,
+            summary: "No models returned",
+            output: {
+              modelCount: 0,
+              suggestedModelId: null,
+              modelIdsPreview: [],
+              failureKind: "empty",
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  const input = screen.getByRole("textbox", { name: "Enter model ID" })
+  await user.type(input, "custom-model")
+  await user.click(screen.getByRole("button", { name: "Use model ID" }))
+
+  expect(input).toHaveValue("custom-model")
+  expect(onModelChange).not.toHaveBeenCalled()
 })
 
 it("shows partial, truncated, and sanitized discovery metadata", async () => {
@@ -766,6 +1068,7 @@ it("uses the same stable modality color for spectrum and legend", async () => {
 
 it("uses Google supported methods when classifying a custom model ID", async () => {
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const user = userEvent.setup()
   render(
     <I18nextProvider i18n={i18n}>
       <ModelsProbeResult
@@ -789,7 +1092,76 @@ it("uses Google supported methods when classifying a custom model ID", async () 
     </I18nextProvider>,
   )
 
+  await user.click(screen.getByRole("button", { name: "Embedding 1" }))
+  expect(screen.getByRole("button", { name: "Embedding 1" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await user.click(screen.getByRole("button", { name: "All 2" }))
+  expect(screen.getByRole("button", { name: "All 2" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+})
+
+it("clears unmatched searches and presents every modality group", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const models = [
+    { id: "chat-model" },
+    { id: "dall-e-3" },
+    { id: "text-embedding-3-small" },
+    { id: "bge-reranker-v2" },
+    { id: "sora-1" },
+    { id: "typesafe/jev-1.13.0" },
+  ]
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: `Fetched ${models.length} models`,
+          output: {
+            modelCount: models.length,
+            suggestedModelId: null,
+            modelIdsPreview: models.map(({ id }) => id),
+            models,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByRole("heading", { name: /Text/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Image/ })).toBeVisible()
   expect(screen.getByRole("heading", { name: /Embedding/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Rerank/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Video/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Decision/ })).toBeVisible()
+
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "not-present",
+  )
+  expect(screen.getByText("No models match not-present.")).toBeVisible()
+  const clearButtons = screen.getAllByRole("button", { name: "Clear filters" })
+  await user.click(clearButtons[clearButtons.length - 1]!)
+  expect(screen.getByText("chat-model")).toBeVisible()
+
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "chat",
+  )
+  await user.click(screen.getByRole("button", { name: "Clear filters" }))
+  expect(screen.getByText("dall-e-3")).toBeVisible()
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "not-present",
+  )
+  await user.click(screen.getByRole("button", { name: "Clear search" }))
+  expect(screen.getByText("chat-model")).toBeVisible()
 })
 
 it("rebuilds the inventory after model metadata finishes loading", async () => {
