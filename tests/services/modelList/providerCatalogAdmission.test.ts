@@ -384,3 +384,46 @@ it("validates shared rule prices before admitting a provider response", () => {
     ),
   ).toBe(false)
 })
+
+it("admits native-asset prices with independent payment and meter units", () => {
+  const prices = [
+    {
+      asset: {
+        kind: "quota",
+        id: "qulink-points",
+        label: "Points",
+        displayScale: 1,
+        displayLabel: "points",
+      },
+      meter: "image",
+      unit: PRICE_RATE_UNITS.IMAGE,
+      amount: 12,
+      per: 1,
+    },
+  ]
+  expect(
+    isValidProviderModelCatalogPricing(
+      createProviderResponse({
+        token_price_usd_per_million: undefined,
+        publishedUnitPrices: prices,
+      }),
+      SITE_TYPES.OPENROUTER,
+    ),
+  ).toBe(true)
+  expect(
+    isValidProviderModelCatalogPricing(
+      createProviderResponse({
+        publishedUnitPrices: [{ ...prices[0], unit: PRICE_RATE_UNITS.TOKEN }],
+      }),
+      SITE_TYPES.OPENROUTER,
+    ),
+  ).toBe(false)
+  expect(
+    isValidProviderModelCatalogPricing(
+      createProviderResponse({
+        publishedUnitPrices: [{ ...prices[0], unit: "fortnight" }],
+      }),
+      SITE_TYPES.OPENROUTER,
+    ),
+  ).toBe(false)
+})

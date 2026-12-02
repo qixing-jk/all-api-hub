@@ -1,5 +1,10 @@
 import type { AccountSiteType } from "~/constants/siteType"
-import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+import type { QuotaAsset } from "~/services/amounts/assets"
+import type { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
+import type {
+  PriceMeter,
+  PricingPlan,
+} from "~/services/modelPricing/pricingPlan"
 import type { QuotaPricingPlan } from "~/services/modelPricing/quotaPricing"
 import type { ModelVendorEvidence } from "~/services/models/modelDescriptor"
 import type {
@@ -13,6 +18,7 @@ export type PerCallPrice = number | { input: number; output: number }
 export interface PublishedModelOffer {
   scope: { kind: "route" | "group" | "reference"; id: string; label: string }
   pricingPlan?: PricingPlan
+  publishedUnitPrices?: readonly PublishedUnitPrice[]
   /** Offer-specific conditions; an empty object clears source-level details. */
   presentation?: ModelPresentation
   /** Protocols for this scope. An empty array clears the source-level protocols. */
@@ -21,6 +27,16 @@ export interface PublishedModelOffer {
   /** Lower ordinals come first in browse mode. Publication order breaks ties. */
   browsePriority?: number
   publishedPriceText?: string
+}
+
+/** A published native-asset rate with independent payment and meter dimensions. */
+export interface PublishedUnitPrice {
+  asset:
+    { kind: "currency"; code: "USD" | "CNY" } | (QuotaAsset & { kind: "quota" })
+  meter: PriceMeter
+  unit: (typeof PRICE_RATE_UNITS)[keyof typeof PRICE_RATE_UNITS]
+  amount: number
+  per: number
 }
 
 // Product-owned Model List pricing shape. Upstream adapters map their native
@@ -64,6 +80,8 @@ export interface ProductCanonicalModel {
     cache_write?: number
   }
   pricingPlan?: PricingPlan
+  /** Native-asset prices that do not require currency conversion. */
+  publishedUnitPrices?: readonly PublishedUnitPrice[]
   publishedOffers?: readonly PublishedModelOffer[]
   /** Non-monetary pricing, evaluated in the provider's own quota asset. */
   quotaPricing?: QuotaPricingPlan

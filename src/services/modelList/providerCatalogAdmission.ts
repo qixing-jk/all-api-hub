@@ -1,6 +1,8 @@
 import { z } from "zod"
 
+import { CURRENCIES } from "~/constants/money"
 import type { AccountSiteType } from "~/constants/siteType"
+import { quotaAssetSchema } from "~/services/amounts/assets"
 import {
   MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
   type ModelCatalogSnapshot,
@@ -17,8 +19,15 @@ import {
   type ModelPriceMetadata,
   type ProductCanonicalModel,
 } from "~/services/modelList/pricingModel"
-import { PRICING_METERS } from "~/services/modelPricing/pricingConstants"
-import { pricingPlanSchema } from "~/services/modelPricing/pricingPlan"
+import {
+  PRICE_RATE_UNITS,
+  PRICING_METERS,
+} from "~/services/modelPricing/pricingConstants"
+import {
+  getPriceMeterUnit,
+  PRICE_METERS,
+  pricingPlanSchema,
+} from "~/services/modelPricing/pricingPlan"
 import { isIsoCalendarDate } from "~/services/models/isoCalendarDate"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import {
@@ -217,6 +226,29 @@ const modelPresentationSchema = z
     Boolean(presentation.summaryFacts || presentation.sections),
   )
 
+const publishedUnitPriceSchema = z
+  .strictObject({
+    asset: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("currency"),
+        code: z.enum([CURRENCIES.USD, CURRENCIES.CNY]),
+      }),
+      quotaAssetSchema.extend({ kind: z.literal("quota") }),
+    ]),
+    meter: z.enum(PRICE_METERS),
+    unit: z.enum(PRICE_RATE_UNITS),
+    amount: finiteNonnegativeNumberSchema,
+    per: z.number().finite().positive(),
+  })
+  .superRefine((price, context) => {
+    if (price.unit !== getPriceMeterUnit(price.meter))
+      context.addIssue({
+        code: "custom",
+        path: ["unit"],
+        message: "Published price meter and unit disagree",
+      })
+  })
+
 const vendorEvidenceSchema = z.strictObject({
   kind: z.union([
     z.literal(MODEL_VENDOR_EVIDENCE_KINDS.Publisher),
@@ -298,6 +330,7 @@ const productCanonicalModelSchema = z
     presentation: modelPresentationSchema.optional(),
     quota_type: z.union([z.literal(0), z.literal(1)]),
     pricingPlan: pricingPlanSchema.optional(),
+    publishedUnitPrices: z.array(publishedUnitPriceSchema).optional(),
     publishedOffers: z
       .array(
         z.strictObject({
@@ -308,6 +341,7 @@ const productCanonicalModelSchema = z
           }),
           billingType: z.union([z.literal(0), z.literal(1)]),
           pricingPlan: pricingPlanSchema.optional(),
+          publishedUnitPrices: z.array(publishedUnitPriceSchema).optional(),
           publishedPriceText: trimmedNonBlankStringSchema.optional(),
         }),
       )
@@ -356,12 +390,14 @@ const productCanonicalModelSchema = z
     const prices = model.token_price_usd_per_million
     if (
       !hasPrimaryPlanRate &&
+      !model.publishedUnitPrices?.length &&
       (prices?.input === undefined || prices.output === undefined)
     ) {
       context.addIssue({
         code: "custom",
         path: ["token_price_usd_per_million"],
-        message: "Exact provider prices require input and output token prices",
+        message:
+          "Exact provider prices require published rates or input and output token prices",
       })
     }
   })
