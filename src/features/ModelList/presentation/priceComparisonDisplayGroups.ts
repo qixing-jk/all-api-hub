@@ -1,15 +1,43 @@
+import type { TFunction } from "i18next"
+
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import {
   getModelBillingMode,
   MODEL_LIST_BILLING_MODES,
 } from "~/features/ModelList/pricing/billingModes"
-import { QUOTE_UNITS } from "~/services/modelPricing/pricingConstants"
-import { getPriceMeterUnit } from "~/services/modelPricing/pricingPlan"
+import {
+  pricingQuoteUnitLabel,
+  pricingRateUnitLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import type { PublishedUnitPrice } from "~/services/modelList/pricingModel"
+import {
+  PRICE_RATE_UNITS,
+  QUOTE_UNITS,
+} from "~/services/modelPricing/pricingConstants"
+import {
+  getPriceMeterUnit,
+  type QuoteResult,
+} from "~/services/modelPricing/pricingPlan"
+import { getBillingModeText } from "~/services/models/utils/modelPricing"
+
+const publishedComparisonUnits = new Set<PublishedUnitPrice["unit"]>([
+  PRICE_RATE_UNITS.TOKEN,
+  PRICE_RATE_UNITS.REQUEST,
+  PRICE_RATE_UNITS.IMAGE,
+  PRICE_RATE_UNITS.SECOND,
+  PRICE_RATE_UNITS.CHARACTER,
+  PRICE_RATE_UNITS.PAGE,
+  PRICE_RATE_UNITS.MEGAPIXEL,
+  PRICE_RATE_UNITS.SEARCH_UNIT,
+])
+
+const PUBLISHED_UNIT_PRICE_DOMAIN = "published-unit-prices"
+const UNRECOGNIZED_PUBLISHED_UNIT = "unrecognized"
 
 export interface PriceComparisonDisplayGroup {
-  unit?: string
+  unit?: QuoteResult["unit"]
   quotaAssetLabel?: string
-  publishedUnitLabel?: string
+  publishedUnit?: PublishedUnitPrice["unit"]
   hasPublishedUnitPrices?: boolean
   key: string
   modelName: string
@@ -45,26 +73,29 @@ export function createPriceComparisonDisplayGroups(
         : billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
           ? QUOTE_UNITS.MILLION_SELECTED_TOKENS
           : QUOTE_UNITS.REQUEST)
-    const publishedUnitLabel =
-      item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote
-        ? getPublishedUnitLabel(item.model.publishedUnitPrices)
-        : undefined
+    const publishedPrices = item.calculatedPrice.quote
+      ? undefined
+      : item.model.publishedUnitPrices
+    const hasPublishedUnitPrices = Boolean(publishedPrices?.length)
+    const publishedUnit = publishedPrices?.find(
+      ({ meter, unit }) =>
+        publishedComparisonUnits.has(unit) && getPriceMeterUnit(meter) === unit,
+    )?.unit
     const key = JSON.stringify([
       item.comparableModelIdentity.key,
-      publishedUnitLabel !== undefined ||
-      (item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote)
-        ? ["published-unit-prices", publishedUnitLabel ?? "unrecognized"]
+      hasPublishedUnitPrices
+        ? [
+            PUBLISHED_UNIT_PRICE_DOMAIN,
+            publishedUnit ?? UNRECOGNIZED_PUBLISHED_UNIT,
+          ]
         : (item.comparisonPriceDomain ?? [billingMode, unit]),
     ])
     const group = groups.get(key) ?? {
       key,
       unit,
       quotaAssetLabel: item.model.quotaPricing?.unit.label,
-      ...(item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote
-        ? {
-            hasPublishedUnitPrices: true,
-            publishedUnitLabel,
-          }
+      ...(hasPublishedUnitPrices
+        ? { hasPublishedUnitPrices, publishedUnit }
         : {}),
       modelName: item.comparableModelIdentity.displayName,
       quotaType: item.model.quota_type,
@@ -83,24 +114,33 @@ export function createPriceComparisonDisplayGroups(
   return Array.from(groups.values())
 }
 
-/** Returns a supported native unit label for a published-only model. */
-function getPublishedUnitLabel(
-  prices: NonNullable<CalculatedModelItem["model"]["publishedUnitPrices"]>,
-) {
-  const supportedUnits = new Set([
-    "token",
-    "request",
-    "image",
-    "second",
-    "character",
-    "page",
-    "megapixel",
-    "search-unit",
-  ])
-  const price = prices.find(
-    (candidate) =>
-      supportedUnits.has(candidate.unit) &&
-      getPriceMeterUnit(candidate.meter) === candidate.unit,
-  )
-  return price?.unit
+/** Labels comparison groups using their published unit, asset, or quote unit. */
+export function getPriceComparisonGroupBillingLabel(
+  t: TFunction<"modelList">,
+  group: PriceComparisonDisplayGroup,
+): string {
+  if (group.hasPublishedUnitPrices) {
+    if (!group.publishedUnit) return t("scenario.unrecognizedRateUnit")
+    if (group.publishedUnit === PRICE_RATE_UNITS.IMAGE)
+      return t("scenario.image")
+    return pricingRateUnitLabels(t)[group.publishedUnit]
+  }
+  if (typeof group.quotaAssetLabel === "string") return group.quotaAssetLabel
+
+  switch (group.unit) {
+    case QUOTE_UNITS.IMAGE:
+      return t("scenario.image")
+    case QUOTE_UNITS.UNRESOLVED:
+      return t("scenario.sitePricingDescription")
+    case QUOTE_UNITS.PAGE:
+    case QUOTE_UNITS.MEGAPIXEL:
+    case QUOTE_UNITS.VIDEO_SECOND:
+    case QUOTE_UNITS.AUDIO_SECOND:
+    case QUOTE_UNITS.THOUSAND_CHARACTERS:
+    case QUOTE_UNITS.SEARCH_UNIT:
+    case QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS:
+      return pricingQuoteUnitLabel(t, group.unit)
+    default:
+      return getBillingModeText(group.quotaType)
+  }
 }

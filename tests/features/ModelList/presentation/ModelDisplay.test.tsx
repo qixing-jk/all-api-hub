@@ -25,6 +25,7 @@ import {
   CALCULATED_PRICE_KINDS,
   PRICE_RATE_UNITS,
   PRICING_GROUP_MULTIPLIERS,
+  PRICING_METERS,
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
@@ -372,17 +373,26 @@ function getRenderedModelItem(modelId: string) {
 
 describe("ModelDisplay", () => {
   it.each([
-    ["image", "modelList:scenario.image"],
-    ["fortnight", "modelList:scenario.unrecognizedRateUnit"],
+    [PRICING_METERS.INPUT, PRICE_RATE_UNITS.TOKEN, "perMillionTokens"],
+    [PRICING_METERS.REQUEST, PRICE_RATE_UNITS.REQUEST, "requestUnit"],
+    [PRICING_METERS.IMAGE, PRICE_RATE_UNITS.IMAGE, "image"],
+    [PRICING_METERS.VIDEO_SECONDS, PRICE_RATE_UNITS.SECOND, "second"],
+    [PRICING_METERS.CHARACTERS, PRICE_RATE_UNITS.CHARACTER, "character"],
+    [PRICING_METERS.PAGES, PRICE_RATE_UNITS.PAGE, "page"],
+    [PRICING_METERS.OUTPUT_MEGAPIXELS, PRICE_RATE_UNITS.MEGAPIXEL, "megapixel"],
+    [PRICING_METERS.SEARCH_UNITS, PRICE_RATE_UNITS.SEARCH_UNIT, "searchUnit"],
+    [PRICING_METERS.SEARCH, PRICE_RATE_UNITS.SEARCH, "unrecognizedRateUnit"],
+    [PRICING_METERS.IMAGE, PRICE_RATE_UNITS.TOKEN, "unrecognizedRateUnit"],
+    [PRICING_METERS.IMAGE, "fortnight", "unrecognizedRateUnit"],
   ])(
-    "labels a published-only comparison group for the %s unit",
-    (unit, label) => {
+    "labels a published-only comparison group for the %s meter and %s unit",
+    (meter, unit, label) => {
       const item = createCalculatedModel({
         model: {
           publishedUnitPrices: [
             {
               asset: { kind: "currency", code: "USD" },
-              meter: "image",
+              meter,
               unit,
               amount: 1,
               per: 1,
@@ -403,7 +413,7 @@ describe("ModelDisplay", () => {
       )
 
       const region = screen.getByRole("region", {
-        name: `gpt-4o-mini ${label}`,
+        name: `gpt-4o-mini modelList:scenario.${label}`,
       })
       expect(within(region).getByRole("note")).toHaveTextContent(
         "modelList:priceComparison.results.publishedUnitPricesHint",

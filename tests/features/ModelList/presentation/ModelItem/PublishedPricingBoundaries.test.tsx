@@ -6,6 +6,10 @@ import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelIte
 import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import zhModelList from "~/locales/zh-CN/modelList.json"
+import {
+  PRICE_RATE_UNITS,
+  PRICING_METERS,
+} from "~/services/modelPricing/pricingConstants"
 
 const locale = vi.hoisted(() => ({ language: "en" }))
 vi.mock("react-i18next", async (original) => ({
@@ -88,10 +92,10 @@ it("omits a zero request fee when published token rates define the model price",
                 unit: "token",
                 per: 1_000_000,
               },
-              request: {
+              [PRICING_METERS.REQUEST]: {
                 amount: 0,
                 currency: "USD",
-                unit: "request",
+                unit: PRICE_RATE_UNITS.REQUEST,
                 per: 1,
               },
             },

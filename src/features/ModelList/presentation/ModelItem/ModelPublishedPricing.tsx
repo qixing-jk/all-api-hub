@@ -21,6 +21,7 @@ import type { ModelPricePrecisionKind } from "~/services/modelList/pricingModel"
 import {
   PRICE_RATE_UNITS,
   PRICING_ISSUE_REASONS,
+  PRICING_METERS,
   PRICING_SOURCE_NOTE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
 import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
@@ -99,7 +100,11 @@ export function ModelPublishedPricing({
       return Object.entries(rates)
         .filter(
           ([meter, rate]) =>
-            !(hasTokenRate && meter === "request" && rate.amount === 0),
+            !(
+              hasTokenRate &&
+              meter === PRICING_METERS.REQUEST &&
+              rate.amount === 0
+            ),
         )
         .map(([meter, rate]) => ({
           key: `${id}:${meter}`,
