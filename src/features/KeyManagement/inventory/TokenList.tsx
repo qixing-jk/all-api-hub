@@ -319,12 +319,17 @@ export function TokenList(props: TokenListProps) {
   const hasInventoryFailure = Boolean(
     currentAccountLoadError ?? nativeInventoryLoadError,
   )
+  const isInventoryLoading = isLoading || nativeLoading
   const inventoryFailureNotice =
     hasInventoryFailure && displayRows.length > 0 ? (
       <InlineMessage tone="destructive" role="alert" className="mb-density-4">
         {t("loadError.description")}{" "}
         {onRetryCurrentAccount ? (
-          <NoticeActionButton onClick={onRetryCurrentAccount}>
+          <NoticeActionButton
+            onClick={onRetryCurrentAccount}
+            disabled={isInventoryLoading}
+            className="disabled:pointer-events-none disabled:opacity-50"
+          >
             {t("refreshTokenList")}
           </NoticeActionButton>
         ) : null}

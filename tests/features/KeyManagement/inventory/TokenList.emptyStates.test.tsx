@@ -385,6 +385,34 @@ describe("TokenList empty states", () => {
     ).toBeNull()
   })
 
+  it("disables the cached-row retry while another inventory is loading", async () => {
+    const account = createAccount({ id: "acc-1", name: "Account 1" })
+    render(
+      <TokenList
+        isLoading={false}
+        nativeLoading
+        entries={[]}
+        filteredEntries={[]}
+        nativeRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Cached Token", accountId: account.id }),
+          ),
+        ]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        currentAccountLoadError="keyManagement:messages.loadFailed"
+        onRetryCurrentAccount={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText("Cached Token")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:refreshTokenList" }),
+    ).toBeDisabled()
+  })
+
   it("uses the combined native count instead of showing a legacy empty state", async () => {
     const account = createAccount({
       id: "account-example",
