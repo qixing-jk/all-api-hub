@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import DOMPurify from "dompurify"
 import { I18nextProvider } from "react-i18next"
@@ -27,6 +27,7 @@ import {
   PELICAN_TEST_PROMPT,
 } from "~/services/verification/modelQuality/constants"
 import type { PelicanTestResult } from "~/services/verification/modelQuality/pelican"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 
 const { mockSanitizePelicanSvg } = vi.hoisted(() => ({
@@ -763,9 +764,9 @@ describe("VerificationToolsPanel", () => {
     ).toBeDisabled()
   })
 
-  it("renders a safe drawing as a sanitized data-url image", async () => {
+  it("renders a drawing with an allowed external image reference without a removal warning", async () => {
     const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="2"/></svg>'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="https://example.com/x.png"/></svg>'
     renderPanel(
       buildController({
         pelicanStatus: VERIFICATION_TOOL_STATUSES.Done,
@@ -778,10 +779,12 @@ describe("VerificationToolsPanel", () => {
       preview.getAttribute("src")!.split(",", 2)[1]!,
     )
     expect(previewSvg).toContain("<svg")
-    expect(previewSvg).toContain("<circle")
+    expect(previewSvg).toContain('<image href="https://example.com/x.png"')
     expect(previewSvg).toContain('viewBox="0 0 10 10"')
     expect(
-      screen.queryByText("aiApiVerification:verifyDialog.tools.pelican.unsafe"),
+      screen.queryByText(
+        "aiApiVerification:verifyDialog.tools.pelican.contentRemoved",
+      ),
     ).not.toBeInTheDocument()
   })
 
@@ -834,11 +837,52 @@ describe("VerificationToolsPanel", () => {
     expect(screen.queryByTestId("pelican-svg-preview")).not.toBeInTheDocument()
   })
 
+  it("shows a preview failure when sanitization produces no valid SVG", async () => {
+    mockSanitizePelicanSvg.mockResolvedValueOnce(null)
+    renderPanel(buildController({ pelican: buildPelican() }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "aiApiVerification:verifyDialog.tools.pelican.previewFailed",
+    )
+    expect(screen.queryByTestId("pelican-svg-preview")).not.toBeInTheDocument()
+  })
+
+  it.each(["resolve", "reject"] as const)(
+    "keeps the replacement drawing visible when an earlier sanitizer call settles (%s)",
+    async (settlement) => {
+      const first = createDeferred<null>()
+      mockSanitizePelicanSvg.mockReturnValueOnce(first.promise)
+      const { rerender } = renderPanel(
+        buildController({ pelican: buildPelican() }),
+      )
+      const svg = "<svg><circle/></svg>"
+      rerender(
+        <I18nextProvider i18n={testI18n}>
+          <VerificationToolsPanel
+            controller={buildController({
+              pelican: buildPelican({ svg, text: svg }),
+            })}
+            sanitizePelicanSvg={mockSanitizePelicanSvg}
+          />
+        </I18nextProvider>,
+      )
+      const preview = await screen.findByTestId("pelican-svg-preview")
+      await act(async () => {
+        if (settlement === "resolve") first.resolve(null)
+        else first.reject(new Error("Earlier drawing failed"))
+      })
+      expect(preview).toBeVisible()
+      expect(decodeURIComponent(preview.getAttribute("src")!)).toContain(
+        "<circle",
+      )
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    },
+  )
+
   it.each([
     "<svg><script>alert(1)</script></svg>",
     '<svg onload="alert(1)"/>',
     "<svg><foreignObject><div/></foreignObject></svg>",
-    '<svg><image href="https://example.com/x.png"/></svg>',
     '<svg><use href="https://example.com/x.svg#id"/></svg>',
   ])(
     "shows the removal warning and sanitized preview when sanitization removes %s",

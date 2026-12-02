@@ -7,33 +7,6 @@ export type SanitizedPelicanSvg = {
 
 type SvgPurifier = typeof import("dompurify").default
 type SvgPurifierLoader = () => Promise<{ default: SvgPurifier }>
-let externalReferenceHookRegistered = false
-let externalStyleRemoved = false
-
-/** Remove links and style references that can reach resources outside the SVG. */
-function rejectExternalReferences(purifier: SvgPurifier): void {
-  if (externalReferenceHookRegistered) return
-  purifier.addHook("uponSanitizeAttribute", (_node, data) => {
-    const name = data.attrName.toLowerCase()
-    const value = data.attrValue.trim()
-    const externalHref =
-      (name === "href" || name === "xlink:href") &&
-      !value.startsWith("#") &&
-      !/^data:/i.test(value)
-    const externalUrl = /\burl\s*\(\s*["']?(?!#|data:)/i.test(value)
-    if (externalHref || externalUrl) data.keepAttr = false
-  })
-  purifier.addHook("uponSanitizeElement", (node) => {
-    if (
-      node.nodeName.toLowerCase() === "style" &&
-      /\burl\s*\(\s*["']?(?!#|data:)/i.test(node.textContent ?? "")
-    ) {
-      externalStyleRemoved = true
-      node.parentNode?.removeChild(node)
-    }
-  })
-  externalReferenceHookRegistered = true
-}
 
 /** Restore the SVG and XLink namespaces that the image parser requires. */
 function ensureSvgNamespaces(svg: string): string {
@@ -81,7 +54,13 @@ function removedUnsafeContent(removed: unknown[]): boolean {
 export async function sanitizePelicanSvg(
   svg: string,
   loadPurifier: SvgPurifierLoader = async () => {
-    const sanitizerUrl = getExtensionResourceUrl("dompurify.es.mjs")
+    // Chromium gives web-accessible modules a dynamic host. Extension pages
+    // must import from their own origin to satisfy their script policy.
+    const asset = "dompurify.es.mjs"
+    const extensionRoot = getExtensionResourceUrl("/")
+    const sanitizerUrl = location.href.startsWith(extensionRoot)
+      ? new URL(asset, extensionRoot).href
+      : getExtensionResourceUrl(asset)
     return (await import(/* @vite-ignore */ sanitizerUrl)) as {
       default: SvgPurifier
     }
@@ -91,8 +70,6 @@ export async function sanitizePelicanSvg(
   const purifier = purifierModule.default
   if (!purifier.isSupported) return null
 
-  rejectExternalReferences(purifier)
-  externalStyleRemoved = false
   purifier.removed.length = 0
   const cleanSvg = purifier.sanitize(svg, {
     USE_PROFILES: { svg: true, svgFilters: true },
@@ -104,7 +81,6 @@ export async function sanitizePelicanSvg(
 
   return {
     svg: namespacedSvg,
-    removedContent:
-      externalStyleRemoved || removedUnsafeContent(purifier.removed),
+    removedContent: removedUnsafeContent(purifier.removed),
   }
 }

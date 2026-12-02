@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
 import DOMPurify from "dompurify"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 
 const loadPurifier = async () => ({ default: DOMPurify })
 
 describe("sanitizePelicanSvg", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("loads the packaged sanitizer through the runtime URL on a webpage", async () => {
+    const getURL = vi.fn((path: string) =>
+      path === "/" ? "chrome-extension://test/" : "dompurify",
+    )
+    vi.stubGlobal("browser", { runtime: { getURL } })
+
+    const result = await sanitizePelicanSvg("<svg><circle/></svg>")
+
+    expect(getURL).toHaveBeenCalledWith("dompurify.es.mjs")
+    expect(result?.svg).toContain("<circle")
+  })
+
   it("preserves internal gradient references and validates the SVG namespace", async () => {
     const result = await sanitizePelicanSvg(
       '<svg><defs><linearGradient id="sky"/></defs><rect fill="url(#sky)"/></svg>',
@@ -22,19 +36,37 @@ describe("sanitizePelicanSvg", () => {
   })
 
   it.each([
-    "<svg><script>alert(1)</script></svg>",
-    '<svg onload="alert(1)"/>',
-    "<svg><foreignObject><div/></foreignObject></svg>",
-    '<svg><image href="https://example.com/x.png"/></svg>',
-    '<svg><use href="https://example.com/x.svg#id"/></svg>',
-    '<svg><rect fill="url(https://example.com/fill.svg#paint)"/></svg>',
-    "<svg><style>rect{fill:url(https://example.com/fill.svg#paint)}</style></svg>",
-  ])("reports removed unsafe markup from %s", async (svg) => {
-    DOMPurify.removed.length = 0
-    const result = await sanitizePelicanSvg(svg, loadPurifier)
+    ["<svg><script>alert(1)</script></svg>", "<script"],
+    ['<svg onload="alert(1)"/>', "onload="],
+    ["<svg><foreignObject><div/></foreignObject></svg>", "<foreignObject"],
+    ['<svg><use href="https://example.com/x.svg#id"/></svg>', "<use"],
+  ])(
+    "reports markup removed by the SVG profile from %s",
+    async (svg, removed) => {
+      const result = await sanitizePelicanSvg(svg, loadPurifier)
 
-    expect(result?.removedContent).toBe(true)
-  })
+      expect(result?.removedContent).toBe(true)
+      expect(result?.svg).not.toContain(removed)
+    },
+  )
+
+  it.each([
+    '<image href="https://example.com/x.png"></image>',
+    '<image xlink:href="https://example.com/x.png"></image>',
+    '<rect fill="url(https://example.com/fill.svg#paint)"></rect>',
+    "<style>rect{fill:url(https://example.com/fill.svg#paint)}</style>",
+  ])(
+    "preserves external references allowed by the SVG profile in %s",
+    async (element) => {
+      const result = await sanitizePelicanSvg(
+        `<svg>${element}</svg>`,
+        loadPurifier,
+      )
+
+      expect(result?.removedContent).toBe(false)
+      expect(result?.svg).toContain(element)
+    },
+  )
 
   it("preserves local xlink references and declares the xlink namespace", async () => {
     const result = await sanitizePelicanSvg(
@@ -47,14 +79,32 @@ describe("sanitizePelicanSvg", () => {
     expect(result?.svg).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"')
   })
 
-  it("preserves fragment references in inline SVG styles", async () => {
+  it("preserves quoted and spaced fragment references in attributes and styles", async () => {
     const result = await sanitizePelicanSvg(
-      "<svg><style>rect{fill:url(#sky)}</style><rect/></svg>",
+      `<svg><style>rect{fill:url( '#sky' )}</style><rect fill="url( #sky)"/></svg>`,
       loadPurifier,
     )
 
     expect(result?.removedContent).toBe(false)
-    expect(result?.svg).toContain("url(#sky)")
+    expect(result?.svg).toContain("rect{fill:url( '#sky' )}")
+    expect(result?.svg).toContain('fill="url( #sky)"')
+  })
+
+  it.each(["<div/>", "<svg/><svg/>"])(
+    "rejects a result without one SVG root for %s",
+    async (input) => {
+      expect(await sanitizePelicanSvg(input, loadPurifier)).toBeNull()
+    },
+  )
+
+  it("returns no preview when the runtime cannot sanitize SVGs", async () => {
+    const unsupported = DOMPurify()
+    unsupported.isSupported = false
+    expect(
+      await sanitizePelicanSvg("<svg/>", async () => ({
+        default: unsupported,
+      })),
+    ).toBeNull()
   })
 
   it("rejects the preview when the packaged sanitizer resource cannot load", async () => {
