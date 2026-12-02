@@ -317,6 +317,37 @@ describe("question and answer testing", () => {
     await expect(run).rejects.toThrow()
   })
 
+  it("forwards cancellation queued as generation completes before grading", async () => {
+    const controller = new AbortController()
+    let requests = 0
+    let cancelledAtCompletion = false
+    let signalAbortedAtCompletion = false
+    Object.defineProperty(controller.signal, "aborted", {
+      get: () => signalAbortedAtCompletion,
+    })
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requests += 1
+        return answer("FINAL_ANSWER: 42")
+      }),
+    )
+
+    await expect(
+      runQuestionAnswerTest({
+        ...params,
+        abortSignal: controller.signal,
+        onProgress: (progress) => {
+          if (progress.text?.includes("FINAL_ANSWER: 42")) {
+            signalAbortedAtCompletion = true
+            cancelledAtCompletion = true
+          }
+        },
+      }),
+    ).rejects.toThrow()
+    expect(cancelledAtCompletion).toBe(true)
+    expect(requests).toBe(1)
+  })
+
   it("falls back to local grading when the model judgement is ambiguous", async () => {
     let requestCount = 0
     server.use(
