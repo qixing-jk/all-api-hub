@@ -51,6 +51,8 @@ it("renders the current model as a closed selected row and available models as o
   await user.click(selectedRow!.querySelector("button[aria-controls]")!)
   expect(selectedRow).toHaveAttribute("data-expanded", "true")
   expect(selectedRow).toHaveAttribute("data-selected", "true")
+  await user.click(selectedRow!.querySelector("button[aria-controls]")!)
+  expect(selectedRow).not.toHaveAttribute("data-expanded")
 
   const availableRow = screen
     .getByRole("button", { name: "Use for testing" })
@@ -723,6 +725,11 @@ it("shows pagination failure recovery when the first page is empty", async () =>
   const user = userEvent.setup()
   const onRetry = vi.fn()
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const scrollIntoView = vi.fn()
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  })
   render(
     <I18nextProvider i18n={i18n}>
       <ModelsProbeResult
@@ -751,8 +758,12 @@ it("shows pagination failure recovery when the first page is empty", async () =>
 
   expect(screen.getByText(/Page 2 failed/)).toBeVisible()
   expect(screen.getByText("temporary upstream failure")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "View request details" }))
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" })
+  expect(await screen.findByText(/partialError/)).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Retry full list" }))
   expect(onRetry).toHaveBeenCalledOnce()
+  delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
 })
 
 it("uses failure-specific recovery guidance and keeps safe diagnostics", async () => {
@@ -1094,6 +1105,12 @@ it("uses Google supported methods when classifying a custom model ID", async () 
 
   await user.click(screen.getByRole("button", { name: "Embedding 1" }))
   expect(screen.getByRole("button", { name: "Embedding 1" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  const distribution = screen.getByLabelText("Model type distribution")
+  await user.click(distribution.querySelector('button[aria-label="Text"]')!)
+  expect(screen.getByRole("button", { name: "Text 1" })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
