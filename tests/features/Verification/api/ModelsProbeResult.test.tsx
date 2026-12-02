@@ -142,6 +142,7 @@ it("selects the suggested model, switches groupings, and copies an individual ro
               suggestedModelId: "gpt-4.1-mini",
               modelIdsPreview: ["gpt-4.1-mini", "dall-e-3"],
               models: [
+                { id: "custom-model" },
                 { id: "gpt-4.1-mini", ownedBy: "openai" },
                 { id: "dall-e-3", ownedBy: "adobe" },
               ],
@@ -162,6 +163,12 @@ it("selects the suggested model, switches groupings, and copies an individual ro
       .getAllByRole("button")
       .filter((button) => button.hasAttribute("aria-expanded")).length,
   ).toBeGreaterThan(1)
+  expect(screen.getByText("Other")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Order" }))
+  expect(screen.getByRole("button", { name: "Order" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
   await user.click(screen.getByRole("button", { name: "Copy gpt-4.1-mini" }))
   expect(writeText).toHaveBeenCalledWith("gpt-4.1-mini")
   expect(screen.getByText("Copied 1 model ID.")).toBeVisible()

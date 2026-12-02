@@ -611,9 +611,7 @@ export function ModelsProbeResult({
                   <span className="flex min-w-0 items-center gap-2">
                     {grouping === "vendor" ? (
                       <ModelVendorMark
-                        vendor={
-                          entries[0]?.resolvedVendor ?? { state: "unknown" }
-                        }
+                        vendor={entries[0]!.resolvedVendor}
                         variant="compact"
                       />
                     ) : null}
