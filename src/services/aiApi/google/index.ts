@@ -5,6 +5,12 @@ import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { createLogger } from "~/utils/core/logger"
 
+import {
+  MAX_DISCOVERED_MODELS,
+  MAX_MODEL_DISCOVERY_PAGES,
+  ModelDiscoveryIds,
+  type PagedModelDiscovery,
+} from "../modelDiscovery"
 import { toVersionedProtocolMount } from "../protocolAddress"
 import {
   createGoogleAuthHeaders,
@@ -26,21 +32,32 @@ type GoogleAuthParams = {
 type GoogleModelsListResponse = {
   models?: Array<{
     name?: unknown
+    displayName?: unknown
+    description?: unknown
+    inputTokenLimit?: unknown
+    outputTokenLimit?: unknown
+    supportedGenerationMethods?: unknown
   }>
   nextPageToken?: unknown
 }
 
 const logger = createLogger("AiApi.Google")
 
-const MAX_PAGES = 20
-const MAX_MODELS = 2000
+export type GoogleDiscoveredModel = {
+  id: string
+  displayName?: string
+  description?: string
+  inputTokenLimit?: number
+  outputTokenLimit?: number
+  supportedMethods?: string[]
+}
 
-/**
- * Fetches Google model IDs.
- */
-export async function fetchGoogleModelIds(
+export type GoogleModelDiscovery = PagedModelDiscovery<GoogleDiscoveredModel>
+
+/** Fetches Google model IDs and protocol-native model metadata. */
+export async function discoverGoogleModels(
   params: GoogleAuthParams,
-): Promise<string[]> {
+): Promise<GoogleModelDiscovery> {
   const baseUrl = toVersionedProtocolMount("google", params.baseUrl)
   if (!baseUrl) throw new Error("Invalid Google API base URL")
   const request = {
@@ -50,11 +67,16 @@ export async function fetchGoogleModelIds(
     auth: { authType: AuthTypeEnum.None },
   }
 
-  const modelIds: string[] = []
+  const models: GoogleDiscoveredModel[] = []
+  const modelIds = new ModelDiscoveryIds()
   let nextPageToken = ""
   let authMode = getGoogleAuthMode(params.baseUrl)
+  let pagesFetched = 0
+  let truncated = false
+  let partialError = false
+  let authFallback = false
 
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let page = 0; page < MAX_MODEL_DISCOVERY_PAGES; page += 1) {
     const searchParams = new URLSearchParams()
     if (nextPageToken) searchParams.set("pageToken", nextPageToken)
 
@@ -85,34 +107,101 @@ export async function fetchGoogleModelIds(
         rememberFallback: () => rememberGoogleBearerAuth(params.baseUrl),
       })
       const response = authResult.result
+      authFallback ||= authResult.mode !== authMode
       authMode = authResult.mode
 
-      const models = Array.isArray(response?.models) ? response.models : []
-      for (const model of models) {
+      if (!Array.isArray(response?.models)) {
+        throw new TypeError("Upstream returned an invalid Google model list")
+      }
+      pagesFetched += 1
+      for (const model of response.models) {
         const rawName = typeof model?.name === "string" ? model.name : ""
         const name = rawName.startsWith("models/")
           ? rawName.slice("models/".length)
           : rawName
 
-        if (!name || modelIds.includes(name)) continue
-        modelIds.push(name)
-        if (modelIds.length >= MAX_MODELS) return modelIds
+        if (!modelIds.accept(name)) continue
+        const displayName =
+          typeof model.displayName === "string" ? model.displayName : undefined
+        const description =
+          typeof model.description === "string"
+            ? model.description.slice(0, 160)
+            : undefined
+        const inputTokenLimit =
+          typeof model.inputTokenLimit === "number"
+            ? model.inputTokenLimit
+            : undefined
+        const outputTokenLimit =
+          typeof model.outputTokenLimit === "number"
+            ? model.outputTokenLimit
+            : undefined
+        const supportedMethods = Array.isArray(model.supportedGenerationMethods)
+          ? model.supportedGenerationMethods.filter(
+              (method): method is string => typeof method === "string",
+            )
+          : undefined
+        models.push({
+          id: name,
+          ...(displayName ? { displayName } : {}),
+          ...(description ? { description } : {}),
+          ...(inputTokenLimit !== undefined ? { inputTokenLimit } : {}),
+          ...(outputTokenLimit !== undefined ? { outputTokenLimit } : {}),
+          ...(supportedMethods?.length ? { supportedMethods } : {}),
+        })
+        if (models.length >= MAX_DISCOVERED_MODELS) break
       }
 
       const token =
         typeof response?.nextPageToken === "string"
           ? response.nextPageToken
           : ""
-      if (!token || token === nextPageToken) break
+      if (models.length >= MAX_DISCOVERED_MODELS) {
+        truncated = Boolean(token && token !== nextPageToken)
+        break
+      }
+      if (!token) break
+      if (token === nextPageToken) {
+        truncated = true
+        break
+      }
       nextPageToken = token
     } catch (error) {
       logger.error("Failed to fetch google model list", {
         endpoint,
         error: sanitizeHeaderOverrideError(error, params.requestHeaders),
       })
-      throw error
+      if (
+        pagesFetched === 0 ||
+        params.abortSignal?.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      ) {
+        throw error
+      }
+      partialError = true
+      break
     }
   }
 
-  return modelIds
+  if (pagesFetched === MAX_MODEL_DISCOVERY_PAGES && nextPageToken)
+    truncated = true
+  return {
+    models,
+    pagesFetched,
+    truncated,
+    ...(partialError ? { partialError } : {}),
+    ...(authFallback ? { authFallback } : {}),
+    droppedInvalidCount: modelIds.droppedInvalidCount,
+    deduplicatedCount: modelIds.deduplicatedCount,
+  }
+}
+
+/** Fetches Google model IDs for existing consumers. */
+export async function fetchGoogleModelIds(
+  params: GoogleAuthParams,
+): Promise<string[]> {
+  const discovery = await discoverGoogleModels(params)
+  if (discovery.partialError) {
+    throw new Error("Failed to fetch the complete Google model list")
+  }
+  return discovery.models.map(({ id }) => id)
 }

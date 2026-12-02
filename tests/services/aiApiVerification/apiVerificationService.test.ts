@@ -13,15 +13,39 @@ const mockFetchGoogleModelIds = vi.fn()
 vi.mock("~/services/aiApi/openaiCompatible", () => ({
   fetchOpenAICompatibleModelIds: (...args: any[]) =>
     mockFetchOpenAICompatibleModelIds(...args),
+  discoverOpenAICompatibleModels: async (...args: any[]) => ({
+    models: (await mockFetchOpenAICompatibleModelIds(...args)).map(
+      (id: string) => ({ id }),
+    ),
+    resolvedBaseUrl: args[0].baseUrl,
+  }),
 }))
 
 vi.mock("~/services/aiApi/anthropic", () => ({
   fetchAnthropicModelIds: (...args: any[]) =>
     mockFetchAnthropicModelIds(...args),
+  discoverAnthropicModels: async (...args: any[]) => ({
+    models: (await mockFetchAnthropicModelIds(...args)).map((id: string) => ({
+      id,
+    })),
+    pagesFetched: 1,
+    truncated: false,
+    droppedInvalidCount: 0,
+    deduplicatedCount: 0,
+  }),
 }))
 
 vi.mock("~/services/aiApi/google", () => ({
   fetchGoogleModelIds: (...args: any[]) => mockFetchGoogleModelIds(...args),
+  discoverGoogleModels: async (...args: any[]) => ({
+    models: (await mockFetchGoogleModelIds(...args)).map((id: string) => ({
+      id,
+    })),
+    pagesFetched: 1,
+    truncated: false,
+    droppedInvalidCount: 0,
+    deduplicatedCount: 0,
+  }),
 }))
 
 const mockGenerateText = vi.fn()
@@ -500,6 +524,61 @@ describe("apiVerificationService", () => {
     expect(result.status).toBe("fail")
     expect(result.summary).not.toContain("secret")
     expect(result.summary).toContain("[REDACTED]")
+  })
+
+  it.each([
+    {
+      name: "timeout",
+      error: Object.assign(new Error("Request timed out"), {
+        name: "TimeoutError",
+      }),
+      failureKind: "timeout",
+      summaryKey: "verifyDialog.summaries.requestTimedOut",
+    },
+    {
+      name: "network failure",
+      error: new TypeError("Failed to fetch"),
+      failureKind: "network",
+    },
+    {
+      name: "upstream failure",
+      error: Object.assign(new Error("Internal Server Error"), { status: 500 }),
+      failureKind: "upstream",
+      inferredHttpStatus: 500,
+    },
+    {
+      name: "malformed HTTP 200 response",
+      error: Object.assign(new SyntaxError("Invalid response format"), {
+        response: { status: 200 },
+      }),
+      failureKind: "malformed",
+      inferredHttpStatus: undefined,
+    },
+  ])("classifies a models probe $name", async (scenario) => {
+    mockFetchOpenAICompatibleModelIds.mockRejectedValueOnce(scenario.error)
+
+    const result = await runApiVerificationProbe({
+      baseUrl: "https://example.com/v1",
+      apiKey: "secret",
+      apiType: API_TYPES.OPENAI,
+      probeId: "models",
+    })
+
+    expect(result.status).toBe("fail")
+    expect(result.output).toMatchObject({ failureKind: scenario.failureKind })
+    if ("summaryKey" in scenario) {
+      expect(result.summaryKey).toBe(scenario.summaryKey)
+    }
+    if ("inferredHttpStatus" in scenario) {
+      if (scenario.inferredHttpStatus === undefined) {
+        expect(result.output).not.toHaveProperty("inferredHttpStatus")
+      } else {
+        expect(result.output).toHaveProperty(
+          "inferredHttpStatus",
+          scenario.inferredHttpStatus,
+        )
+      }
+    }
   })
 
   it("returns unsupported for web-search probe on anthropic apiType", async () => {

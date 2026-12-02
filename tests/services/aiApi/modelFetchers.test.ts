@@ -28,6 +28,41 @@ describe("AI API model fetchers", () => {
   })
 
   describe("fetchAnthropicModelIds", () => {
+    it("retains native metadata and earlier pages when a later page fails", async () => {
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [
+            {
+              id: "claude-3-7-sonnet",
+              display_name: "Sonnet",
+              created_at: "2025-01-02T00:00:00Z",
+            },
+          ],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockRejectedValueOnce(new Error("later page failed"))
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [
+          {
+            id: "claude-3-7-sonnet",
+            displayName: "Sonnet",
+            created: Date.parse("2025-01-02T00:00:00Z"),
+          },
+        ],
+        pagesFetched: 1,
+        partialError: true,
+      })
+    })
+
     it("paginates, de-duplicates ids, and stops when pagination metadata ends", async () => {
       mocks.fetchApi
         .mockResolvedValueOnce({
@@ -81,23 +116,62 @@ describe("AI API model fetchers", () => {
     })
 
     it("stops when the next cursor repeats to avoid an infinite loop", async () => {
-      mocks.fetchApi.mockResolvedValueOnce({
-        data: [{ id: "claude-3-opus" }],
-        has_more: true,
-        last_id: "",
-      })
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-opus" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-sonnet" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
 
-      const { fetchAnthropicModelIds } =
+      const { discoverAnthropicModels } =
         await import("~/services/aiApi/anthropic")
 
       await expect(
-        fetchAnthropicModelIds({
+        discoverAnthropicModels({
           baseUrl: "https://anthropic.example.test",
           apiKey: "synthetic-anthropic-key",
         }),
-      ).resolves.toEqual(["claude-3-opus"])
+      ).resolves.toMatchObject({
+        models: [{ id: "claude-3-opus" }, { id: "claude-3-sonnet" }],
+        pagesFetched: 2,
+        truncated: true,
+      })
 
-      expect(mocks.fetchApi).toHaveBeenCalledTimes(1)
+      expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    })
+
+    it("propagates cancellation after a partial Anthropic page instead of returning incomplete success", async () => {
+      const abortController = new AbortController()
+      const abortError = new DOMException(
+        "The operation was aborted",
+        "AbortError",
+      )
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-opus" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockImplementationOnce(async () => {
+          abortController.abort()
+          throw abortError
+        })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+          abortSignal: abortController.signal,
+        }),
+      ).rejects.toBe(abortError)
     })
 
     it("logs and rethrows API failures", async () => {
@@ -224,6 +298,42 @@ describe("AI API model fetchers", () => {
   })
 
   describe("fetchGoogleModelIds", () => {
+    it("retains Google model details and reports the page that was fetched", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({
+        models: [
+          {
+            name: "models/gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            description: "A model description",
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedGenerationMethods: ["generateContent"],
+          },
+        ],
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [
+          {
+            id: "gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            description: "A model description",
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedMethods: ["generateContent"],
+          },
+        ],
+        pagesFetched: 1,
+        truncated: false,
+      })
+    })
+
     it("normalizes models/* names, de-duplicates results, and follows page tokens", async () => {
       mocks.fetchApi
         .mockResolvedValueOnce({
@@ -353,16 +463,46 @@ describe("AI API model fetchers", () => {
           nextPageToken: "same-token",
         })
 
-      const { fetchGoogleModelIds } = await import("~/services/aiApi/google")
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
 
       await expect(
-        fetchGoogleModelIds({
+        discoverGoogleModels({
           baseUrl: "https://google.example.test",
           apiKey: "synthetic-google-key",
         }),
-      ).resolves.toEqual(["gemini-2.0-flash"])
+      ).resolves.toMatchObject({
+        models: [{ id: "gemini-2.0-flash" }],
+        truncated: true,
+      })
 
       expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    })
+
+    it("propagates cancellation after a partial Google page instead of returning incomplete success", async () => {
+      const abortController = new AbortController()
+      const abortError = new DOMException(
+        "The operation was aborted",
+        "AbortError",
+      )
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          models: [{ name: "models/gemini-2.0-flash" }],
+          nextPageToken: "page-1",
+        })
+        .mockImplementationOnce(async () => {
+          abortController.abort()
+          throw abortError
+        })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+          abortSignal: abortController.signal,
+        }),
+      ).rejects.toBe(abortError)
     })
 
     it("logs and rethrows Google API failures", async () => {
