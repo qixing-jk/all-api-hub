@@ -1019,6 +1019,67 @@ it("does not keep an automatic generic fallback when a more specific probe becom
   ).toBe(false)
 })
 
+it("uses stored enabled status to confirm a replacement without a fresh status result", async () => {
+  const account = discoveryAccount()
+  account.checkIn.selection = {
+    mode: "automatic",
+    methodId: "new-api:daily-checkin",
+  }
+  account.checkIn.methodKnowledge.methods["xingya:daily-checkin"] = {
+    detection: matched(),
+    status: {
+      outcome: "known",
+      availability: "enabled",
+      today: "not_checked",
+      evidence: { source: "probe", observedAt: 90 },
+    },
+  }
+
+  const result = await discoverCheckInMethods({
+    account,
+    config: account.checkIn,
+    registry: peersRegistry({ "xingya:daily-checkin": matched() }),
+  })
+
+  expect(result.decision).toEqual({
+    outcome: "resolved",
+    methodId: "xingya:daily-checkin",
+  })
+  expect(result.statuses?.["xingya:daily-checkin"]).toBeUndefined()
+  expect(result.config.selection).toEqual({
+    mode: "automatic",
+    methodId: "xingya:daily-checkin",
+  })
+})
+
+it("retains an automatic selection when discovery is ambiguous without a replacement id", async () => {
+  vi.mocked(newApiFamilyRequests.envelope).mockResolvedValue({
+    success: true,
+    message: "",
+    data: {},
+  })
+  const account = discoveryAccount()
+  account.checkIn.selection = {
+    mode: "automatic",
+    methodId: "new-api:daily-checkin",
+  }
+
+  const result = await discoverCheckInMethods({
+    account,
+    config: account.checkIn,
+    registry: peersRegistry({
+      "xingya:daily-checkin": matched(),
+      "veloera:daily-checkin": matched(),
+    }),
+  })
+
+  expect(result.decision.outcome).toBe("ambiguous")
+  expect(result.config.selection).toEqual({
+    mode: "automatic",
+    methodId: "new-api:daily-checkin",
+  })
+})
+
 it("does not keep an automatic generic choice beneath ambiguous specific protocols", async () => {
   vi.mocked(newApiFamilyRequests.envelope).mockResolvedValue({
     success: true,

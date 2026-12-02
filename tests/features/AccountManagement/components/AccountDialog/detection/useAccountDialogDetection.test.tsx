@@ -21,6 +21,13 @@ vi.mock("~/lib/notify", () => ({
 
 function renderDetectionForSavedAccount(input: {
   detectedUserId?: string
+  detectedSiteType?: (typeof SITE_TYPES)[keyof typeof SITE_TYPES]
+  detectedAuthType?: AuthTypeEnum
+  omitDetectedAuthType?: boolean
+  recoveryAuthType?: AuthTypeEnum
+  omitRecoveryAuthType?: boolean
+  draftAuthType?: AuthTypeEnum
+  verificationRequired?: boolean
   savedUserId: string
   recovery?: boolean
   omitCurrent?: boolean
@@ -30,11 +37,28 @@ function renderDetectionForSavedAccount(input: {
   const setSiteType = vi.fn()
   const setAccessToken = vi.fn()
   const setAuthType = vi.fn()
-  const updateDraft = vi.fn()
+  const updateDraft = vi.fn((update: (previous: any) => unknown) =>
+    update({
+      siteType: SITE_TYPES.ANYROUTER,
+      authType: input.draftAuthType ?? AuthTypeEnum.AccessToken,
+      accessToken: "saved-token",
+      aimlApiKey: "",
+      checkIn: buildCheckInConfig(),
+      cookieAuthSessionCookie: "",
+      exchangeRate: "",
+      username: "",
+      userId: input.savedUserId,
+      sub2apiUseRefreshToken: false,
+      sub2apiRefreshToken: "",
+      sub2apiTokenExpiresAt: null,
+    }),
+  )
   const detected = {
-    authType: AuthTypeEnum.AccessToken,
+    ...(input.omitDetectedAuthType
+      ? {}
+      : { authType: input.detectedAuthType ?? AuthTypeEnum.AccessToken }),
     userId: input.detectedUserId,
-    siteType: SITE_TYPES.NEW_API,
+    siteType: input.detectedSiteType ?? SITE_TYPES.NEW_API,
     accessToken: "verified-token",
     checkIn: buildCheckInConfig(),
   }
@@ -46,7 +70,7 @@ function renderDetectionForSavedAccount(input: {
           url: "https://api.example.com",
           draft: {
             siteType: SITE_TYPES.ANYROUTER,
-            authType: AuthTypeEnum.AccessToken,
+            authType: input.draftAuthType ?? AuthTypeEnum.AccessToken,
             accessToken: "saved-token",
             checkIn: buildCheckInConfig(),
             cookieAuthSessionCookie: "",
@@ -82,18 +106,27 @@ function renderDetectionForSavedAccount(input: {
           run: async ({ form }: any) => {
             if (input.recovery) {
               const recoveryData = {
-                authType: AuthTypeEnum.AccessToken,
+                ...(input.omitRecoveryAuthType
+                  ? {}
+                  : {
+                      authType:
+                        input.recoveryAuthType ?? AuthTypeEnum.AccessToken,
+                    }),
                 userId: input.detectedUserId,
-                siteType: SITE_TYPES.NEW_API,
+                siteType: input.detectedSiteType ?? SITE_TYPES.NEW_API,
                 accessToken: "recovered-token",
               }
               if (input.omitCurrent) {
-                form.applyRecovery(recoveryData, SITE_TYPES.NEW_API, true)
+                form.applyRecovery(
+                  recoveryData,
+                  input.detectedSiteType ?? SITE_TYPES.NEW_API,
+                  true,
+                )
               } else {
                 form.applyRecovery(
                   recoveryData,
-                  SITE_TYPES.NEW_API,
-                  true,
+                  input.detectedSiteType ?? SITE_TYPES.NEW_API,
+                  input.verificationRequired ?? true,
                   input.isCurrent ?? (() => true),
                 )
               }
@@ -102,7 +135,7 @@ function renderDetectionForSavedAccount(input: {
             }
           },
         } as never,
-        sub2ApiSession: {} as never,
+        sub2ApiSession: { hasUserChangedRefreshMode: () => false } as never,
         cookieSession: {} as never,
         currentTab: { rememberCookieStore: vi.fn() } as never,
         onboarding: {} as never,
@@ -430,23 +463,213 @@ describe("useAccountDialogDetection", () => {
     expect(result.current.feedback?.kind).toBe("staged_migration")
   })
 
-  it("keeps a recovery migration pending when its detection attempt becomes stale", async () => {
-    let isCurrent = true
+  it("does nothing when migration confirmation has no pending change", async () => {
+    const { result, setDraft, setSiteType } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+    })
+
+    await act(async () => result.current.confirmMigration())
+
+    expect(result.current.feedback).toBeNull()
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(setSiteType).not.toHaveBeenCalled()
+  })
+
+  it("does not restore a migration snapshot when undo is used before staging", async () => {
+    const { result, setDraft } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+    })
+
+    act(() => result.current.undoMigration())
+
+    expect(result.current.feedback).toBeNull()
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("uses detected auth type when staging a cookie-to-token detection migration", async () => {
+    const { result } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      detectedAuthType: AuthTypeEnum.AccessToken,
+      draftAuthType: AuthTypeEnum.Cookie,
+      savedUserId: "42",
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "pending_migration",
+      fromAuthType: AuthTypeEnum.Cookie,
+      toAuthType: AuthTypeEnum.AccessToken,
+      clearsCookie: true,
+    })
+  })
+
+  it("keeps the draft auth type when detection omits its auth type", async () => {
+    const { result } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      draftAuthType: AuthTypeEnum.Cookie,
+      omitDetectedAuthType: true,
+      savedUserId: "42",
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "pending_migration",
+      fromAuthType: AuthTypeEnum.Cookie,
+      toAuthType: AuthTypeEnum.Cookie,
+      clearsCookie: false,
+    })
+  })
+
+  it("keeps a cookie-to-token change visible until the user confirms migration", async () => {
+    const { result, setAuthType } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+      recovery: true,
+      draftAuthType: AuthTypeEnum.Cookie,
+      recoveryAuthType: AuthTypeEnum.AccessToken,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "pending_migration",
+      fromAuthType: AuthTypeEnum.Cookie,
+      toAuthType: AuthTypeEnum.AccessToken,
+      clearsCookie: true,
+    })
+    expect(setAuthType).not.toHaveBeenCalled()
+
+    await act(async () => result.current.confirmMigration())
+
+    expect(setAuthType).toHaveBeenCalledWith(AuthTypeEnum.AccessToken)
+  })
+
+  it("uses the saved auth type when recovery does not report one", async () => {
+    const { result } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+      recovery: true,
+      draftAuthType: AuthTypeEnum.Cookie,
+      omitRecoveryAuthType: true,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "pending_migration",
+      fromAuthType: AuthTypeEnum.Cookie,
+      toAuthType: AuthTypeEnum.Cookie,
+      clearsCookie: false,
+    })
+  })
+
+  it("preserves a valid token when recovery does not require verification", async () => {
+    const { result, setAccessToken, setAuthType } =
+      renderDetectionForSavedAccount({
+        detectedUserId: "42",
+        savedUserId: "42",
+        recovery: true,
+        verificationRequired: false,
+      })
+
+    await act(async () => result.current.handleAutoDetect())
+    await act(async () => result.current.confirmMigration())
+
+    expect(setAccessToken).not.toHaveBeenCalled()
+    expect(setAuthType).not.toHaveBeenCalled()
+    expect(result.current.feedback?.kind).toBe("staged_migration")
+  })
+
+  it("clears a pending recovery migration when the user keeps the current setup", async () => {
     const { result, setDraft } = renderDetectionForSavedAccount({
       detectedUserId: "42",
       savedUserId: "42",
       recovery: true,
-      isCurrent: () => isCurrent,
     })
 
     await act(async () => result.current.handleAutoDetect())
     expect(result.current.feedback?.kind).toBe("pending_migration")
 
-    isCurrent = false
+    act(() => result.current.keepCurrentSetup())
+
+    expect(result.current.feedback).toBeNull()
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("does not label an identity mismatch as a site migration when the site type is unchanged", async () => {
+    const { result, setDraft } = renderDetectionForSavedAccount({
+      detectedUserId: "43",
+      detectedSiteType: SITE_TYPES.ANYROUTER,
+      savedUserId: "42",
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "identity_mismatch",
+      detectedUserId: "43",
+    })
+    expect(result.current.feedback).not.toHaveProperty("suggestedSiteType")
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("applies same-site recovery without treating it as a site migration", async () => {
+    const { result, setDraft, setSiteType, updateDraft } =
+      renderDetectionForSavedAccount({
+        detectedUserId: "42",
+        detectedSiteType: SITE_TYPES.ANYROUTER,
+        savedUserId: "42",
+        recovery: true,
+      })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toBeNull()
+    expect(setSiteType).not.toHaveBeenCalled()
+    expect(updateDraft).toHaveBeenCalledOnce()
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("does not continue recovery when its detection attempt is already stale", async () => {
+    const { result, setDraft, setSiteType } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+      recovery: true,
+      isCurrent: () => false,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toBeNull()
+    expect(setSiteType).not.toHaveBeenCalled()
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("keeps a recovery migration pending when its detection attempt becomes stale", async () => {
+    const isCurrent = vi
+      .fn()
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(true)
+      .mockReturnValue(false)
+    const { result, setDraft } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      savedUserId: "42",
+      recovery: true,
+      isCurrent,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+    expect(result.current.feedback?.kind).toBe("pending_migration")
+
     await act(async () => result.current.confirmMigration())
 
     expect(setDraft).not.toHaveBeenCalled()
     expect(result.current.feedback?.kind).toBe("pending_migration")
+    expect(isCurrent).toHaveBeenCalledTimes(3)
   })
 
   it("does not stage recovery when the saved account has no comparable identity", async () => {
@@ -461,6 +684,22 @@ describe("useAccountDialogDetection", () => {
     expect(result.current.feedback).toMatchObject({
       kind: "saved_identity_missing",
       detectedUserId: "42",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+    })
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it("keeps the identity missing feedback explicit when neither saved nor detected ID exists", async () => {
+    const { result, setDraft } = renderDetectionForSavedAccount({
+      savedUserId: "",
+      recovery: true,
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+
+    expect(result.current.feedback).toMatchObject({
+      kind: "saved_identity_missing",
+      detectedUserId: "",
       suggestedSiteType: SITE_TYPES.NEW_API,
     })
     expect(setDraft).not.toHaveBeenCalled()

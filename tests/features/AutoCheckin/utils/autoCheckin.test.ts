@@ -984,6 +984,18 @@ describe("autoCheckin utils", () => {
       ).toBeNull()
     })
 
+    it("names a recorded site-type mismatch when status readback is unavailable", () => {
+      expect(
+        resolveAutoCheckinTroubleshootingHintKey({
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+          messageKey: "autoCheckin:skipReasons.status_unavailable",
+          message: "Could not verify the check-in status",
+          hasSiteTypeMismatch: true,
+        }),
+      ).toBe("execution.hints.siteTypeCheckinUnsupported")
+    })
+
     it("offers on-site verification guidance when an uncertain result cannot be read back", () => {
       expect(
         resolveAutoCheckinTroubleshootingHintKey({

@@ -980,7 +980,7 @@ describe("AccountDialog", () => {
       <AccountDialog
         isOpen
         mode={DIALOG_MODES.EDIT}
-        account={buildDisplaySiteData({ userId: "" })}
+        account={buildDisplaySiteData({ userId: undefined })}
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         onError={vi.fn()}
@@ -995,6 +995,43 @@ describe("AccountDialog", () => {
 
     expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
     expect(mockSetters.setUsername).toHaveBeenCalledWith("Recovered user")
+    expect(keepCurrentSetup).toHaveBeenCalledOnce()
+  })
+
+  it("fills only the detected user ID when recovery has no username", async () => {
+    const user = userEvent.setup()
+    const keepCurrentSetup = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.detectionFeedback = {
+      kind: "saved_identity_missing",
+      suggestedSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+    }
+    mockHandlers.keepCurrentSetup = keepCurrentSetup
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.keepCurrentSetup
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({ userId: "" })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:reDetect.fillDetectedUserId",
+      }),
+    )
+
+    expect(mockSetters.setUserId).toHaveBeenCalledWith("42")
+    expect(mockSetters.setUsername).not.toHaveBeenCalled()
     expect(keepCurrentSetup).toHaveBeenCalledOnce()
   })
 
@@ -1031,6 +1068,88 @@ describe("AccountDialog", () => {
     )
 
     expect(openLoginTab).toHaveBeenCalledWith(mockState.url, mockState.siteType)
+  })
+
+  it("focuses the access-token field for a staged migration and returns focus after undo", async () => {
+    const user = userEvent.setup()
+    const undoMigration = vi.fn()
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.accessToken = ""
+    mockHandlers.detectionFeedback = {
+      kind: "staged_migration",
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "12",
+    }
+    mockHandlers.undoMigration = undoMigration
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      delete mockHandlers.undoMigration
+      mockState.accessToken = "secret-token"
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData()}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    const accessToken = await screen.findByTestId(
+      "account-management-access-token-input",
+    )
+    await waitFor(() => expect(accessToken).toHaveFocus())
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:reDetect.undoMigration",
+      }),
+    )
+
+    expect(undoMigration).toHaveBeenCalledOnce()
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-dialog-redetect-button"),
+      ).toHaveFocus(),
+    )
+  })
+
+  it("suppresses token recovery guidance while migration confirmation is pending", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.accessToken = ""
+    mockHandlers.detectionFeedback = {
+      kind: "pending_migration",
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "12",
+    }
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      mockState.accessToken = "secret-token"
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.ADD}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    expect(
+      screen.queryByRole("button", {
+        name: "accountDialog:accessTokenVerification.openSecurityPage",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("accountDialog:reDetect.pending_migration.title"),
+    ).toBeVisible()
   })
 
   it("disables saving an invalid loaded draft", async () => {

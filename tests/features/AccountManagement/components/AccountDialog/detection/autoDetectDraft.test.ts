@@ -256,6 +256,40 @@ describe("account dialog auto-detect draft mapping", () => {
     })
   })
 
+  it("clears an old token expiry when detection omits the replacement expiry", () => {
+    const draft = {
+      ...createEmptyAccountDialogDraft(SITE_TYPES.SUB2API),
+      sub2apiRefreshToken: "expired-refresh-token",
+      sub2apiTokenExpiresAt: 123,
+    }
+
+    const merged = buildDraftFromAutoDetectResult({
+      draft,
+      resultData: {
+        username: "detected-user",
+        siteName: "Detected site",
+        accessToken: "detected-token",
+        userId: "42",
+        exchangeRate: null,
+        authType: AuthTypeEnum.AccessToken,
+        checkIn: buildCheckInConfig(),
+        siteType: SITE_TYPES.SUB2API,
+        sub2apiAuth: { refreshToken: "replacement-refresh-token" },
+      },
+      nextSiteType: SITE_TYPES.SUB2API,
+      nextCheckIn: buildCheckInConfig(),
+      preserveExistingCheckIn: false,
+      automaticExecutionPreferenceChanged: false,
+      mode: DIALOG_MODES.EDIT,
+      policy: getAccountDialogSitePolicy(SITE_TYPES.SUB2API),
+    })
+
+    expect(merged).toMatchObject({
+      sub2apiRefreshToken: "replacement-refresh-token",
+      sub2apiTokenExpiresAt: null,
+    })
+  })
+
   it("normalizes recovered check-in data before merging it into the draft", () => {
     const emptyDraft = createEmptyAccountDialogDraft(SITE_TYPES.NEW_API)
     const draft = {

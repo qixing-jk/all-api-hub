@@ -15,6 +15,7 @@ import {
   getSiteName,
 } from "~/services/accounts/identity/siteName"
 import { openRouterAccountPersistence } from "~/services/apiAdapters/openrouter/account/accountPersistence"
+import { AccountWriteRejectedError } from "~/services/core/accountWriteGuard"
 import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
@@ -106,6 +107,43 @@ describe("account persistence and form validation", () => {
   const checkInDisabled = buildCheckInConfig()
 
   describe("validateAndUpdateAccount", () => {
+    it.each([
+      {
+        error: new AccountWriteRejectedError("account identity changed"),
+        expectedMessage: "account identity changed",
+      },
+      {
+        error: new Error("private persistence detail"),
+        expectedMessage: "messages:errors.validation.updateAccountFailed",
+      },
+    ])(
+      "reports the appropriate message when a deferred save rejects ($expectedMessage)",
+      async ({ error, expectedMessage }) => {
+        mockUpdateAccountWithCheckInDraft.mockRejectedValueOnce(error)
+
+        const result = await validateAndUpdateAccount({
+          accountId: "account-1",
+          url: "https://api.example.com",
+          siteName: "Test Site",
+          username: "user",
+          accessToken: "token",
+          userId: "1",
+          exchangeRate: "7.0",
+          notes: "notes",
+          tagIds: [],
+          checkInConfig: checkInDisabled,
+          siteType: "openai",
+          authType: AuthTypeEnum.AccessToken,
+          cookieAuthSessionCookie: "",
+          options: { deferDataRefresh: true },
+        })
+
+        expect(result).toEqual({ success: false, message: expectedMessage })
+        expect(mockUpdateAccountWithCheckInDraft).toHaveBeenCalledOnce()
+        expect(mockFetchAccountData).not.toHaveBeenCalled()
+      },
+    )
+
     it("fails closed for an OpenRouter edit when the strict account read fails", async () => {
       mockGetAllAccountsOrThrow.mockRejectedValue(
         new Error("storage unavailable"),

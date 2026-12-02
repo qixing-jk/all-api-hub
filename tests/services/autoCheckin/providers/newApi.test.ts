@@ -13,7 +13,10 @@ import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
-import { readNewApiAwards } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
+import {
+  createCheckInRequest,
+  readNewApiAwards,
+} from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
@@ -823,6 +826,63 @@ describe("newApiProvider", () => {
       result: { status: "success" },
     })
     expect(newApiFamilyRequests.envelope).toHaveBeenCalledOnce()
+  })
+
+  it("creates a caller request when execution status has no supplied request", async () => {
+    vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+      enabled: true,
+      stats: { checked_in_today: false },
+    })
+
+    const executionProvider = newApiProvider.forExecution!(
+      DEFAULT_PROVIDER_CONTEXT,
+    )
+    const status = await executionProvider.getStatus({
+      account: tokenAssistedAccount,
+      observedAt: 100,
+    })
+
+    expect(status).toMatchObject({
+      outcome: "known",
+      today: "not_checked",
+    })
+    expect(newApiFamilyRequests.data).toHaveBeenCalledOnce()
+    expect(
+      vi.mocked(newApiFamilyRequests.data).mock.calls[0]?.[1].endpoint,
+    ).toContain("/api/user/checkin")
+  })
+
+  it("binds a supplied status request to the active execution context", async () => {
+    vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+      enabled: true,
+      stats: { checked_in_today: false },
+    })
+
+    const request = createCheckInRequest(
+      tokenAssistedAccount,
+      TEMP_WINDOW_REQUEST_SOURCES.Popup,
+      DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution,
+    )
+    const executionProvider = newApiProvider.forExecution!(
+      DEFAULT_PROVIDER_CONTEXT,
+    )
+    const status = await executionProvider.getStatus({
+      account: tokenAssistedAccount,
+      request,
+      observedAt: 100,
+    })
+
+    expect(status).toMatchObject({
+      outcome: "known",
+      today: "not_checked",
+    })
+    expect(
+      vi.mocked(newApiFamilyRequests.data).mock.calls[0]?.[0],
+    ).toMatchObject({
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution:
+        DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution,
+    })
   })
 
   it("attributes a delayed successful record to its confirmed date", async () => {

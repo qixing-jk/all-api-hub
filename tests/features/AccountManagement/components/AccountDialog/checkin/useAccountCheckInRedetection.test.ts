@@ -1,17 +1,47 @@
-import { describe, expect, it } from "vitest"
+// @vitest-environment jsdom
+
+import { act, renderHook } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
+import { DIALOG_MODES } from "~/constants/dialogModes"
 import { SITE_TYPES } from "~/constants/siteType"
-import { getCheckInSelectionMigration } from "~/features/AccountManagement/components/AccountDialog/checkin/useAccountCheckInRedetection"
+import {
+  getCheckInSelectionMigration,
+  useAccountCheckInRedetection,
+} from "~/features/AccountManagement/components/AccountDialog/checkin/useAccountCheckInRedetection"
+import type { AccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
   inspectCheckInMethods,
   mergeCheckInDiscoveryResults,
 } from "~/services/checkin/autoCheckin/domain"
+import { AuthTypeEnum } from "~/types"
+
+const { discoverDialogCheckInMethods, checkSiteTypeMismatch } = vi.hoisted(
+  () => ({
+    discoverDialogCheckInMethods: vi.fn(),
+    checkSiteTypeMismatch: vi.fn(),
+  }),
+)
+
+vi.mock(
+  "~/features/AccountManagement/components/AccountDialog/checkin/checkInDiscovery",
+  () => ({ discoverAccountDialogCheckInMethods: discoverDialogCheckInMethods }),
+)
+vi.mock(
+  "~/services/siteDetection/siteTypeMismatch",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/siteDetection/siteTypeMismatch")
+    >()),
+    checkSiteTypeMismatch,
+  }),
+)
 
 const previous = AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn
 const replacement = AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn
@@ -206,5 +236,105 @@ describe("getCheckInSelectionMigration", () => {
       previousMethodId: previous,
       replacementMethodIds: [replacement, secondReplacement],
     })
+  })
+})
+
+describe("useAccountCheckInRedetection", () => {
+  it("returns no replacement feedback when discovery keeps the selected method", async () => {
+    const discoveryConfig = config("automatic", previous, {
+      [previous]: "matched",
+    })
+    const discovery = {
+      config: discoveryConfig,
+      decision: {
+        outcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
+        methodId: previous,
+      },
+      detections: discoveryConfig.methodKnowledge.methods,
+    }
+    discoverDialogCheckInMethods.mockResolvedValueOnce({ discovery })
+    const draft = {
+      siteType: SITE_TYPES.SUB2API,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "verified-token",
+      cookieAuthSessionCookie: "",
+      userId: "42",
+      checkIn: config("automatic", previous, { [previous]: "matched" }),
+    } as AccountDialogDraft
+    const { result } = renderHook(() =>
+      useAccountCheckInRedetection({
+        accountId: "account-1",
+        draft,
+        url: "https://example.test",
+        mode: DIALOG_MODES.EDIT,
+        selectedSiteTypeRef: { current: SITE_TYPES.SUB2API },
+        selectedSiteUrlRef: { current: "https://example.test" },
+        discoveryBaseSelectionRef: { current: null },
+        updateDraft: vi.fn((update) => update(draft)),
+      }),
+    )
+
+    await act(async () => result.current.handleRedetectCheckInMethods())
+
+    expect(result.current.checkInRedetectionFeedback).toMatchObject({
+      kind: "completed",
+      decisionOutcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
+      selectedMethodDisabled: false,
+    })
+    expect(checkSiteTypeMismatch).not.toHaveBeenCalled()
+  })
+
+  it("returns automatic migration feedback after discovery confirms a replacement", async () => {
+    const discoveryConfig = config("automatic", replacement, {
+      [previous]: "unsupported",
+      [replacement]: "matched",
+    })
+    const discovery = {
+      config: discoveryConfig,
+      decision: {
+        outcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
+        methodId: replacement,
+      },
+      detections: discoveryConfig.methodKnowledge.methods,
+    }
+    discoverDialogCheckInMethods.mockResolvedValueOnce({ discovery })
+    const draft = {
+      siteType: SITE_TYPES.SUB2API,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "verified-token",
+      cookieAuthSessionCookie: "",
+      userId: "42",
+      checkIn: config("automatic", previous, { [previous]: "matched" }),
+    } as AccountDialogDraft
+    const updateDraft = vi.fn(
+      (update: (current: AccountDialogDraft) => AccountDialogDraft) =>
+        update(draft),
+    )
+    const discoveryBaseSelectionRef = { current: null }
+    const { result } = renderHook(() =>
+      useAccountCheckInRedetection({
+        accountId: "account-1",
+        draft,
+        url: "https://example.test",
+        mode: DIALOG_MODES.EDIT,
+        selectedSiteTypeRef: { current: SITE_TYPES.SUB2API },
+        selectedSiteUrlRef: { current: "https://example.test" },
+        discoveryBaseSelectionRef,
+        updateDraft,
+      }),
+    )
+
+    await act(async () => result.current.handleRedetectCheckInMethods())
+
+    expect(updateDraft).toHaveBeenCalledOnce()
+    expect(result.current.checkInRedetectionFeedback).toMatchObject({
+      selectionMigration: {
+        previousMethodId: previous,
+        replacementMethodIds: [replacement],
+        automatic: true,
+      },
+    })
+    expect(discoveryBaseSelectionRef.current).toBeNull()
+    expect(checkSiteTypeMismatch).not.toHaveBeenCalled()
   })
 })

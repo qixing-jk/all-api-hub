@@ -85,6 +85,33 @@ describe("ProtocolTransitionStrip", () => {
     )
   })
 
+  it("keeps identity recovery copy readable when no site type is known", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: "detected_identity_missing",
+            suggestedSiteType: undefined,
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The site may now use Site type, but it did not provide a User ID.",
+    )
+  })
+
   it("does not claim an access-token migration needs another token", async () => {
     const i18n = await createResourceTestI18n({
       en: { accountDialog: enAccountDialog },
@@ -117,6 +144,70 @@ describe("ProtocolTransitionStrip", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "A new access token will be required",
     )
+  })
+
+  it("describes a migration that changes to cookie authentication", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: "pending_migration",
+            fromSiteType: SITE_TYPES.ONE_API,
+            toSiteType: SITE_TYPES.NEW_API,
+            fromAuthType: AuthTypeEnum.AccessToken,
+            toAuthType: AuthTypeEnum.Cookie,
+            detectedUserId: "42",
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Authentication changes from Access Token Authentication to Cookie Authentication.",
+    )
+    expect(
+      screen.getByRole("button", { name: "Apply migration setup" }),
+    ).toBeVisible()
+  })
+
+  it("does not display a site-type label for a same-site identity mismatch", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: "identity_mismatch",
+            detectedUserId: "43",
+          }}
+          savedUsername="Saved user"
+          savedUserId="42"
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Different account detected — existing setup kept",
+    )
+    expect(screen.getByRole("alert")).not.toHaveTextContent("site protocol")
   })
 
   it("returns focus to re-detect after keeping the current setup", async () => {

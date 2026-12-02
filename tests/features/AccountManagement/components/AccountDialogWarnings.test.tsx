@@ -968,6 +968,33 @@ describe("AccountDialog warnings", () => {
     },
   )
 
+  it.each([true, false])(
+    "offers retry only when identity-mismatch recovery has a retry handler (enabled=%s)",
+    async (hasRetryHandler) => {
+      const onRetryAutoDetect = vi.fn()
+      render(
+        <AutoDetectErrorAlert
+          error={{
+            type: AutoDetectErrorType.IDENTITY_MISMATCH,
+            message: "The detected identity does not match the saved account.",
+          }}
+          onRetryAutoDetect={hasRetryHandler ? onRetryAutoDetect : undefined}
+        />,
+      )
+
+      const retry = screen.queryByRole("button", {
+        name: "mode.reDetect",
+      })
+      if (!hasRetryHandler) {
+        expect(retry).not.toBeInTheDocument()
+        return
+      }
+      expect(retry).toBeVisible()
+      fireEvent.click(retry!)
+      expect(onRetryAutoDetect).toHaveBeenCalledOnce()
+    },
+  )
+
   it("opens the help document in a new tab when no custom help handler is provided", () => {
     render(
       <AutoDetectErrorAlert

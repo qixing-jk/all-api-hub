@@ -629,6 +629,7 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   reasonCode?: AutoCheckinSkipReason
   messageKey?: string
   reconciliation?: CheckinAccountResult["reconciliation"]
+  hasSiteTypeMismatch?: boolean
   message: string
 }): AutoCheckinTroubleshootingHintKey | null {
   if (
@@ -644,6 +645,13 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
     params.reasonCode === AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE
   ) {
     return null
+  }
+
+  if (
+    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE &&
+    params.hasSiteTypeMismatch
+  ) {
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.siteTypeCheckinUnsupported
   }
 
   if (

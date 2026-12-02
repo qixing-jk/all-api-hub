@@ -4,7 +4,8 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { prepareAccountSiteMigration } from "~/services/accounts/editing/accountSiteMigration"
 import { NEW_API_TOKEN_VALIDATION_STATUSES } from "~/services/apiService/newApiFamily/accessTokens/protocol"
 import { AccountWriteRejectedError } from "~/services/core/accountWriteGuard"
-import { AuthTypeEnum } from "~/types"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
+import type { CheckInMethodId } from "~/types/checkIn"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -45,6 +46,7 @@ function createMigrationInput(
     userId?: string
     authType?: AuthTypeEnum
     accessToken?: string
+    targetSiteType?: SiteAccount["site_type"]
   } = {},
 ) {
   const account = buildSiteAccount({
@@ -57,7 +59,7 @@ function createMigrationInput(
 
   return {
     account,
-    targetSiteType: SITE_TYPES.NEW_API,
+    targetSiteType: overrides.targetSiteType ?? SITE_TYPES.NEW_API,
     url,
     userId: overrides.userId ?? "42",
     authType: overrides.authType ?? AuthTypeEnum.AccessToken,
@@ -119,6 +121,42 @@ describe("prepareAccountSiteMigration", () => {
     if (!result.ok)
       expect(result.message).toContain("errors.validation.updateAccountFailed")
     expect(mockValidateAccessToken).not.toHaveBeenCalled()
+  })
+
+  it("does not perform New API token validation for other site types", async () => {
+    const input = createMigrationInput({ targetSiteType: SITE_TYPES.ANYROUTER })
+
+    const result = await prepareAccountSiteMigration(input)
+
+    expect(result.ok).toBe(true)
+    expect(mockValidateAccessToken).not.toHaveBeenCalled()
+  })
+
+  it("accepts a saved cookie for migration and preserves unknown discovery methods", async () => {
+    const input = createMigrationInput({ authType: AuthTypeEnum.Cookie })
+    input.account.cookieAuth = { sessionCookie: "session=valid" }
+    input.selectionChanged = false
+    input.account.checkIn = buildCheckInConfig({
+      selection: { mode: "automatic", methodId: "anyrouter:daily-checkin" },
+    })
+    input.checkIn = input.account.checkIn
+    mockDiscoverCheckInMethods.mockResolvedValue({
+      config: buildCheckInConfig({
+        selection: {
+          mode: "automatic",
+          methodId: "future:daily-checkin" as CheckInMethodId,
+        },
+      }),
+    })
+
+    const result = await prepareAccountSiteMigration(input)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(mockValidateAccessToken).not.toHaveBeenCalled()
+    expect(mockDiscoverCheckInMethods).toHaveBeenCalledOnce()
+    expect(result.checkIn.selection.methodId).toBe("anyrouter:daily-checkin")
+    expect(result.discoveryBaseSelection).toBeUndefined()
   })
 
   it.each([true, false])(

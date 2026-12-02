@@ -51,6 +51,7 @@ export default function ResultsTableRow({
     reasonCode: result.reasonCode,
     messageKey: result.messageKey,
     reconciliation: result.reconciliation,
+    hasSiteTypeMismatch: Boolean(siteTypeMismatch),
     message,
   })
 

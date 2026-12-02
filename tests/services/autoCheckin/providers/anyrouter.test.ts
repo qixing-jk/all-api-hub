@@ -331,6 +331,25 @@ describe("anyrouterProvider", () => {
       })
     })
 
+    it("supports a request context without a protection-bypass execution", async () => {
+      mockEnvelope.mockResolvedValueOnce({
+        code: 1,
+        ret: 1,
+        success: true,
+        message: "Success",
+      })
+
+      const result = await checkInForTest(mockAccount, {
+        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+        protectionBypassExecution: undefined,
+      } as never)
+
+      expect(result.status).toBe("success")
+      expect(
+        mockEnvelope.mock.calls[0]?.[0].protectionBypassExecution,
+      ).toBeUndefined()
+    })
+
     it.each(["stored-account-id", undefined])(
       "passes lightweight AnyRouter account context with optional saved id (%s)",
       async (id) => {
@@ -579,6 +598,15 @@ describe("anyrouterProvider", () => {
 
       const result = await checkInForTest(mockAccount)
       expect(result.status).toBe("failed")
+    })
+
+    it("does not classify a primitive rejection as an HTTP endpoint failure", async () => {
+      mockEnvelope.mockRejectedValueOnce("request failed")
+
+      const result = await checkInForTest(mockAccount)
+
+      expect(result.status).toBe("failed")
+      expect(result.requestFailure).toBeUndefined()
     })
 
     it("returns uncertain when the response is lost after dispatch", async () => {

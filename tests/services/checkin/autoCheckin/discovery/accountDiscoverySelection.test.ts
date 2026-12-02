@@ -154,4 +154,30 @@ describe("redetectSavedAccountCheckIn selection changes", () => {
       },
     })
   })
+
+  it("does not offer a replacement when the resolved method is the stale choice", async () => {
+    const account = createAccount(CHECK_IN_SELECTION_MODES.Manual)
+    mockGetAccount.mockResolvedValue(account)
+    mockDiscover.mockResolvedValue({
+      config: account.checkIn,
+      decision: { outcome: "resolved", methodId: PREVIOUS_METHOD },
+    })
+    mockCompleteDiscovery.mockResolvedValue({ account, applied: true })
+    mockInspect.mockReturnValue({
+      decision: { outcome: "resolved", methodId: PREVIOUS_METHOD },
+      selectionState: {
+        status: "stale",
+        mode: CHECK_IN_SELECTION_MODES.Manual,
+        methodId: PREVIOUS_METHOD,
+      },
+    })
+
+    const result = await redetectSavedAccountCheckIn(account.id, {})
+
+    expect(result).toMatchObject({
+      requiresSelection: false,
+      account: expect.objectContaining({ id: account.id }),
+    })
+    expect(result).not.toHaveProperty("selectionChange")
+  })
 })

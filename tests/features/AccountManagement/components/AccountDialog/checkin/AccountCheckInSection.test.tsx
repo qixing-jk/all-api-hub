@@ -22,13 +22,16 @@ const nextReplacement = AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn
 function migrationProps(
   previousMethodId: CheckInMethodId = originalMethod,
   replacementMethodId: CheckInMethodId = firstReplacement,
+  automatic = false,
 ): SectionProps {
   const checkIn = createCompatibilityCheckInConfig({
     siteType: SITE_TYPES.SUB2API,
     supported: true,
     automaticExecutionEnabled: false,
   })
-  checkIn.selection = { mode: "manual", methodId: previousMethodId }
+  checkIn.selection = automatic
+    ? { mode: "automatic" }
+    : { mode: "manual", methodId: previousMethodId }
   checkIn.methodKnowledge.methods = Object.fromEntries(
     [originalMethod, firstReplacement, nextReplacement].map((methodId) => [
       methodId,
@@ -57,7 +60,7 @@ function migrationProps(
       selectionMigration: {
         previousMethodId,
         replacementMethodIds: [replacementMethodId],
-        automatic: false,
+        automatic,
       },
     },
   }
@@ -170,6 +173,28 @@ describe("check-in method replacement feedback", () => {
     expect(screen.getByText(/Check-in method switched to Denxio/)).toBeVisible()
     expect(
       screen.queryByText(/Check-in method switched to Genius Programmer Relay/),
+    ).not.toBeInTheDocument()
+  })
+
+  it("explains an automatic method replacement without offering a manual switch", async () => {
+    render(
+      <Editor
+        initialProps={{
+          ...migrationProps(originalMethod, firstReplacement, true),
+          continuous: true,
+        }}
+      />,
+    )
+
+    expect(
+      await screen.findByText(
+        "Automatic selection updated from Sub2API Pro daily check-in to Genius Programmer Relay daily check-in.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "Switch method to Genius Programmer Relay daily check-in",
+      }),
     ).not.toBeInTheDocument()
   })
 })

@@ -54,7 +54,7 @@ export function ProtocolTransitionStrip({
     .filter(Boolean)
     .join(" · ")
   const siteTypeLabel = (siteType?: AccountSiteType) => {
-    if (!siteType) return ""
+    if (!siteType) return t("reDetect.siteTypeChange")
     const definition = getAccountSiteDefinition(siteType)
     if (definition?.onboarding?.displayName)
       return definition.onboarding.displayName

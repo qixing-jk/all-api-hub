@@ -190,6 +190,25 @@ describe("check-in feedback report", () => {
     },
   )
 
+  it("retains safe endpoint facts from a legacy message key", () => {
+    const report = buildCheckInFeedbackDetails(
+      {
+        siteType: SITE_TYPES.ANYROUTER,
+        baseUrl: "https://example.com",
+        checkIn,
+        execution: {
+          status: "failed",
+          messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+          requestFailure: { httpStatus: 404, stage: "claim" },
+        },
+      },
+      { version: "1", platform: "chromium" },
+    )
+
+    expect(report).toContain("executionHttpStatus: 404")
+    expect(report).toContain("executionRequestStage: claim")
+  })
+
   it("preserves legacy reports without deriving missing request facts from copy", () => {
     const report = buildCheckInFeedbackDetails(
       {

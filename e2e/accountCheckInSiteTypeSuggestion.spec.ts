@@ -18,6 +18,7 @@ import {
   AUTO_CHECKIN_RUN_RESULT,
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  type AutoCheckinSkipReason,
 } from "~/types/autoCheckin"
 import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -160,7 +161,10 @@ async function seedSiteTypeObservation(
 }
 
 /** Seeds one skipped run result whose reason a wrong site type explains. */
-async function seedSiteTypeSkippedRun(context: BrowserContext) {
+async function seedSiteTypeSkippedRun(
+  context: BrowserContext,
+  reasonCode: AutoCheckinSkipReason = AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+) {
   await seedAutoCheckinStatus(await getServiceWorker(context), {
     lastRunAt: new Date().toISOString(),
     lastRunResult: AUTO_CHECKIN_RUN_RESULT.PARTIAL,
@@ -169,7 +173,7 @@ async function seedSiteTypeSkippedRun(context: BrowserContext) {
         accountId: ACCOUNT_ID,
         accountName: "Branded site",
         status: CHECKIN_RESULT_STATUS.SKIPPED,
-        reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+        reasonCode,
         timestamp: Date.now(),
       },
     },
@@ -341,7 +345,10 @@ test("keeps a run result generic once the account left the recorded type", async
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await seedStaleTypeAccount(context)
-  await seedSiteTypeSkippedRun(context)
+  await seedSiteTypeSkippedRun(
+    context,
+    AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED,
+  )
   // Recorded for a type this account no longer carries, so naming it would point
   // the user at a type they already moved away from.
   await seedSiteTypeObservation(context, {
