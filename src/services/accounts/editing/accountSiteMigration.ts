@@ -122,7 +122,12 @@ export async function prepareAccountSiteMigration(input: {
         {
           baseUrl: url,
           siteType: input.targetSiteType,
-          auth: { authType, userId: expectedUserId, accessToken },
+          auth: {
+            authType,
+            userId: expectedUserId,
+            accessToken,
+            cookie: account.cookieAuth?.sessionCookie,
+          },
           protectionBypassExecution,
         },
         API_DIRECT_REQUEST_REASONS.ProviderProtocol,

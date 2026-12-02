@@ -155,6 +155,15 @@ describe("prepareAccountSiteMigration", () => {
     if (!result.ok) return
     expect(mockValidateAccessToken).not.toHaveBeenCalled()
     expect(mockDiscoverCheckInMethods).toHaveBeenCalledOnce()
+    expect(mockDiscoverCheckInMethods).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          auth: expect.objectContaining({
+            cookie: "session=valid",
+          }),
+        }),
+      }),
+    )
     expect(result.checkIn.selection.methodId).toBe("anyrouter:daily-checkin")
     expect(result.discoveryBaseSelection).toBeUndefined()
   })
