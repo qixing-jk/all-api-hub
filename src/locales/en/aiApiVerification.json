@@ -67,7 +67,7 @@
     "suggested": "Suggested test model: {{model}}",
     "switchApiType": "Switch API type in the configuration panel to enable automatic listing.",
     "timeoutFailed": "The model-list request timed out.",
-    "truncated": "The endpoint reached its listing limit after {{total}} models. More models may be available.",
+    "truncated": "The model list is incomplete after {{total}} models. More models may be available.",
     "unsupported": "Automatic model listing is not supported for this API type.",
     "upstreamFailed": "The upstream service could not return the model list.",
     "upstreamFields": "Fields returned by the endpoint",

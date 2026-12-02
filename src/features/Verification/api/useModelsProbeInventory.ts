@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
@@ -57,7 +57,17 @@ export function useModelsProbeInventory({
   groupViews: GroupViews
 }) {
   const { t } = useTranslation("aiApiVerification")
-  const enriched = useMemo(() => {
+  const [, refreshInventory] = useState(0)
+  useEffect(() => {
+    let active = true
+    void modelMetadataService.initialize().then(() => {
+      if (active) refreshInventory((revision) => revision + 1)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+  const enriched = (() => {
     const candidates = models.map((model) => {
       const identity = modelMetadataService.resolveModelIdentity(model.id)
       const metadata =
@@ -66,6 +76,7 @@ export function useModelsProbeInventory({
         modelId: model.id,
         modalities: metadata?.modalities,
         presentationKind: metadata?.type,
+        supportedEndpointTypes: model.supportedMethods,
       })
       return {
         model,
@@ -103,7 +114,7 @@ export function useModelsProbeInventory({
             : entry.vendor,
       }
     })
-  }, [models, t])
+  })()
 
   const deferredQuery = query.trim().toLocaleLowerCase()
   const filtered = enriched.filter(

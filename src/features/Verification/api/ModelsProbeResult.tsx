@@ -184,6 +184,7 @@ export function ModelsProbeResult({
   }
 
   const selectModel = (modelId: string) => {
+    if (modelContext?.disabled) return
     modelContext?.onModelChange(modelId)
     setFeedback(t("modelsResult.selected", { model: modelId }))
   }
@@ -228,7 +229,8 @@ export function ModelsProbeResult({
 
   const empty =
     result.status === API_VERIFICATION_PROBE_STATUSES.Fail &&
-    output.failureKind === MODEL_LIST_FAILURE_KINDS.Empty
+    output.failureKind === MODEL_LIST_FAILURE_KINDS.Empty &&
+    !output.pagination?.partialError
   const manualInput = (
     <ManualModelInput
       value={manualModelId}
@@ -264,7 +266,11 @@ export function ModelsProbeResult({
       </div>
     )
 
-  if (result.status === API_VERIFICATION_PROBE_STATUSES.Fail && !empty) {
+  if (
+    result.status === API_VERIFICATION_PROBE_STATUSES.Fail &&
+    !empty &&
+    !output.pagination?.partialError
+  ) {
     const failure = getModelsProbeFailurePresentation(
       result,
       output,
@@ -303,7 +309,10 @@ export function ModelsProbeResult({
     )
   }
 
-  if (empty || models.length === 0)
+  if (
+    (empty && !output.pagination?.partialError) ||
+    (models.length === 0 && !output.pagination?.partialError)
+  )
     return (
       <div className="space-y-3 text-sm">
         <InlineMessage tone="warning" role="status">

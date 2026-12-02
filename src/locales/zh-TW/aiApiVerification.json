@@ -67,7 +67,7 @@
     "suggested": "建議的測試模型：{{model}}",
     "switchApiType": "請在設定面板切換 API 類型以啟用自動列出模型。",
     "timeoutFailed": "取得模型清單的要求已逾時。",
-    "truncated": "端點在 {{total}} 個模型後達到清單上限，可能還有其他模型。",
+    "truncated": "模型清單在 {{total}} 個模型後尚未完整取得，可能還有更多模型。",
     "unsupported": "此 API 類型不支援自動列出模型。",
     "upstreamFailed": "上游服務無法傳回模型清單。",
     "upstreamFields": "端點傳回的欄位",

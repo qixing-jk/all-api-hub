@@ -287,6 +287,16 @@ describe("AI API verification probes", () => {
         "upstream",
       ],
       [
+        "Google invalid model list responses",
+        new TypeError("Upstream returned an invalid Google model list"),
+        "malformed",
+      ],
+      [
+        "Anthropic invalid model list responses",
+        new TypeError("Upstream returned an invalid Anthropic model list"),
+        "malformed",
+      ],
+      [
         "HTTP 500 responses with network-like text",
         Object.assign(new Error("HTTP 500: Failed to fetch"), { status: 500 }),
         "upstream",

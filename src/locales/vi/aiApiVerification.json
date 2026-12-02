@@ -67,7 +67,7 @@
     "suggested": "Mô hình kiểm tra được đề xuất: {{model}}",
     "switchApiType": "Đổi loại API trong phần cấu hình để bật tính năng liệt kê tự động.",
     "timeoutFailed": "Yêu cầu danh sách mô hình đã hết thời gian chờ.",
-    "truncated": "Endpoint đã đạt giới hạn liệt kê sau {{total}} mô hình. Có thể còn mô hình khác.",
+    "truncated": "Danh sách mô hình chưa đầy đủ sau {{total}} mô hình. Có thể còn mô hình khác.",
     "unsupported": "Loại API này không hỗ trợ tự động liệt kê mô hình.",
     "upstreamFailed": "Dịch vụ upstream không thể trả về danh sách mô hình.",
     "upstreamFields": "Các trường endpoint trả về",

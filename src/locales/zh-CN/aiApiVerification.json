@@ -67,7 +67,7 @@
     "suggested": "推荐测试模型：{{model}}",
     "switchApiType": "请在配置面板切换 API 类型，以启用自动列出模型。",
     "timeoutFailed": "获取模型列表的请求已超时。",
-    "truncated": "已达到单次模型列表上限（{{total}} 个），接口可能还有更多模型。",
+    "truncated": "模型列表在 {{total}} 个模型后未完整获取，可能还有更多模型。",
     "unsupported": "当前接口类型不支持自动获取模型列表。",
     "upstreamFailed": "上游服务无法返回模型列表。",
     "upstreamFields": "接口返回字段",

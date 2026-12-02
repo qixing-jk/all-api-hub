@@ -101,7 +101,7 @@ export function resolveModelTestModality(
       endpoints.some(
         (ep) =>
           ep.includes("embedding") ||
-          /:(?:embedcontent|batchembedcontents)$/.test(ep),
+          /(?:^|:)\s*(?:embedcontent|batchembedcontents)$/u.test(ep),
       )
     ) {
       return MODEL_TEST_MODALITIES.Embedding

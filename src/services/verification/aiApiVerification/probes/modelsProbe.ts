@@ -263,7 +263,7 @@ function isModelListParseError(error: unknown): boolean {
       (error.code === API_ERROR_CODES.JSON_PARSE_ERROR ||
         error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH)) ||
     error.name === "SyntaxError" ||
-    /invalid model list|invalid response format|failed to parse.*(?:json|response)|json.{0,12}(?:parse|解析|格式|语法)|(?:parse|解析).{0,12}json/iu.test(
+    /invalid (?:google |anthropic )?model list|invalid response format|failed to parse.*(?:json|response)|json.{0,12}(?:parse|解析|格式|语法)|(?:parse|解析).{0,12}json/iu.test(
       error.message,
     )
   )

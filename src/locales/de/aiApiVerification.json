@@ -67,7 +67,7 @@
     "suggested": "Vorgeschlagenes Testmodell: {{model}}",
     "switchApiType": "Wechseln Sie den API-Typ in der Konfiguration, um die automatische Auflistung zu aktivieren.",
     "timeoutFailed": "Die Anfrage zum Abrufen der Modellliste hat das Zeitlimit überschritten.",
-    "truncated": "Der Endpunkt hat das Auflistungslimit nach {{total}} Modellen erreicht. Es können weitere Modelle vorhanden sein.",
+    "truncated": "Die Modellliste ist nach {{total}} Modellen unvollständig. Möglicherweise sind weitere Modelle verfügbar.",
     "unsupported": "Die automatische Modellauflistung wird für diesen API-Typ nicht unterstützt.",
     "upstreamFailed": "Der Upstream-Dienst konnte die Modellliste nicht zurückgeben.",
     "upstreamFields": "Vom Endpunkt zurückgegebene Felder",

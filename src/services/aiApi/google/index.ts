@@ -120,6 +120,11 @@ export async function discoverGoogleModels(
           ? rawName.slice("models/".length)
           : rawName
 
+        if (models.length >= MAX_DISCOVERED_MODELS) {
+          if (name && !modelIds.has(name)) truncated = true
+          if (truncated) break
+        }
+
         if (!modelIds.accept(name)) continue
         const displayName =
           typeof model.displayName === "string" ? model.displayName : undefined
@@ -148,7 +153,6 @@ export async function discoverGoogleModels(
           ...(outputTokenLimit !== undefined ? { outputTokenLimit } : {}),
           ...(supportedMethods?.length ? { supportedMethods } : {}),
         })
-        if (models.length >= MAX_DISCOVERED_MODELS) break
       }
 
       const token =
@@ -156,11 +160,15 @@ export async function discoverGoogleModels(
           ? response.nextPageToken
           : ""
       if (models.length >= MAX_DISCOVERED_MODELS) {
-        truncated = Boolean(token && token !== nextPageToken)
+        truncated ||= Boolean(token && token !== nextPageToken)
         break
       }
       if (!token) break
       if (token === nextPageToken) {
+        truncated = true
+        break
+      }
+      if (page + 1 === MAX_MODEL_DISCOVERY_PAGES) {
         truncated = true
         break
       }
@@ -186,8 +194,6 @@ export async function discoverGoogleModels(
     }
   }
 
-  if (pagesFetched === MAX_MODEL_DISCOVERY_PAGES && nextPageToken)
-    truncated = true
   return {
     models,
     pagesFetched,

@@ -115,6 +115,10 @@ export async function discoverAnthropicModels(
       pagesFetched += 1
       for (const model of response.data) {
         const id = typeof model?.id === "string" ? model.id : ""
+        if (models.length >= MAX_DISCOVERED_MODELS) {
+          if (id && !modelIds.has(id)) truncated = true
+          if (truncated) break
+        }
         if (!modelIds.accept(id)) continue
         const displayName =
           typeof model.display_name === "string"
@@ -129,7 +133,6 @@ export async function discoverAnthropicModels(
           ...(displayName ? { displayName } : {}),
           ...(created && Number.isFinite(created) ? { created } : {}),
         })
-        if (models.length >= MAX_DISCOVERED_MODELS) break
       }
 
       const hasMore = response?.has_more === true
@@ -137,10 +140,14 @@ export async function discoverAnthropicModels(
         typeof response?.last_id === "string" ? response.last_id : ""
 
       if (models.length >= MAX_DISCOVERED_MODELS) {
-        truncated = hasMore
+        truncated ||= hasMore
         break
       }
       if (!hasMore) break
+      if (page + 1 === MAX_MODEL_DISCOVERY_PAGES) {
+        truncated = true
+        break
+      }
       if (!lastId || lastId === afterId) {
         truncated = true
         break
@@ -167,7 +174,6 @@ export async function discoverAnthropicModels(
     }
   }
 
-  if (pagesFetched === MAX_MODEL_DISCOVERY_PAGES && afterId) truncated = true
   return {
     models,
     pagesFetched,

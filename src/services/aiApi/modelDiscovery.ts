@@ -32,4 +32,8 @@ export class ModelDiscoveryIds {
     this.seen.add(id)
     return true
   }
+
+  has(id: string): boolean {
+    return this.seen.has(id)
+  }
 }

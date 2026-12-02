@@ -7,6 +7,7 @@ import { ModelsProbeResult } from "~/features/Verification/api/ModelsProbeResult
 import { VerificationModelContext } from "~/features/Verification/api/VerificationModelContext"
 import { VerificationSelectionContext } from "~/features/Verification/api/VerificationSelectionContext"
 import en from "~/locales/en/aiApiVerification.json"
+import { modelMetadataService } from "~/services/models/modelMetadata"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 it("renders the current model as a closed selected row and available models as outline actions", async () => {
@@ -108,6 +109,38 @@ it("searches the complete live list and selects a model for subsequent tests", a
   expect(screen.queryByText("first-model")).not.toBeInTheDocument()
   await user.click(screen.getByRole("button", { name: "Use for testing" }))
   expect(onModelChange).toHaveBeenCalledWith("second-model")
+})
+
+it("does not change the selected model while another probe holds the run lock", async () => {
+  const user = userEvent.setup()
+  const onModelChange = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "current-model", onModelChange, disabled: true }}
+      >
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "pass",
+            latencyMs: 15,
+            summary: "Fetched 1 model",
+            output: {
+              modelCount: 1,
+              suggestedModelId: "suggested-model",
+              modelIdsPreview: ["available-model"],
+              models: [{ id: "available-model" }],
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  await user.click(screen.getByRole("button", { name: "Use for testing" }))
+  expect(onModelChange).not.toHaveBeenCalled()
+  expect(screen.queryByText(/Selected available-model/)).not.toBeInTheDocument()
 })
 
 it("keeps group headings visible, exposes settings recovery, and omits redundant single-modality controls", async () => {
@@ -382,6 +415,42 @@ it("reports the failed page and keeps retry available for a partial list", async
   await user.click(screen.getByRole("button", { name: "Retry full list" }))
   expect(onRetry).toHaveBeenCalledOnce()
   expect(screen.getByText("fixture-model")).toBeVisible()
+})
+
+it("shows pagination failure recovery when the first page is empty", async () => {
+  const user = userEvent.setup()
+  const onRetry = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        onRetry={onRetry}
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Page 2 failed",
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            failureKind: "empty",
+            pagination: {
+              pagesFetched: 1,
+              partialError: true,
+              failedPage: 2,
+              failureReason: "temporary upstream failure",
+            },
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(/Page 2 failed/)).toBeVisible()
+  expect(screen.getByText("temporary upstream failure")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Retry full list" }))
+  expect(onRetry).toHaveBeenCalledOnce()
 })
 
 it("uses failure-specific recovery guidance and keeps safe diagnostics", async () => {
@@ -693,4 +762,84 @@ it("uses the same stable modality color for spectrum and legend", async () => {
       .querySelector("span[aria-hidden='true']")
       ?.getAttribute("style"),
   ).toContain("var(--chart-3)")
+})
+
+it("uses Google supported methods when classifying a custom model ID", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 1 model",
+          input: { apiType: "google" },
+          output: {
+            modelCount: 2,
+            suggestedModelId: null,
+            modelIdsPreview: ["custom-model", "chat-model"],
+            models: [
+              { id: "custom-model", supportedMethods: ["embedContent"] },
+              { id: "chat-model" },
+            ],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByRole("heading", { name: /Embedding/ })).toBeVisible()
+})
+
+it("rebuilds the inventory after model metadata finishes loading", async () => {
+  let finishInitialization!: () => void
+  const initialize = vi
+    .spyOn(modelMetadataService, "initialize")
+    .mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishInitialization = resolve
+      }),
+    )
+  const resolveIdentity = vi
+    .spyOn(modelMetadataService, "resolveModelIdentity")
+    .mockReturnValue({ state: "unmatched" })
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+
+  const { unmount } = render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 1 model",
+          output: {
+            modelCount: 1,
+            suggestedModelId: null,
+            modelIdsPreview: ["fixture-model"],
+            models: [{ id: "fixture-model" }],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(initialize).toHaveBeenCalledOnce()
+  expect(screen.queryByText("Fixture Vendor")).not.toBeInTheDocument()
+  resolveIdentity.mockReturnValue({
+    state: "resolved",
+    match: "exact",
+    metadata: {
+      id: "fixture-model",
+      name: "Fixture Model",
+      provider_id: "Fixture Vendor",
+    },
+  })
+  finishInitialization()
+  expect(await screen.findByLabelText("Fixture Vendor")).toBeVisible()
+
+  unmount()
+  initialize.mockRestore()
+  resolveIdentity.mockRestore()
 })
