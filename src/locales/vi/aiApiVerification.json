@@ -418,6 +418,11 @@
         "draftChanged": "Câu hỏi hoặc đáp án tham chiếu đã thay đổi. Đây là kết quả lần chạy trước; hãy chạy lại để so sánh nội dung mới.",
         "editReference": "Sửa câu trả lời tham chiếu",
         "finalAnswer": "Đáp án cuối cùng được trích xuất",
+        "gradingSource": {
+          "fallbackHint": "AI không trả về kết quả đánh giá có thể sử dụng, nên kết quả dùng quy tắc so sánh văn bản cục bộ. Hãy đối chiếu hai câu trả lời hoặc chạy lại bài kiểm tra.",
+          "heuristic": "Quy tắc dự phòng",
+          "model": "AI chấm"
+        },
         "loadFailed": "Không thể tải cài đặt hỏi đáp. Hãy thử lại để tải bản nháp đã lưu.",
         "notIdentified": "Không xác định được",
         "outcomes": {

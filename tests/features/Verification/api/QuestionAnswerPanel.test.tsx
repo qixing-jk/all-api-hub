@@ -24,6 +24,18 @@ import { render } from "~~/tests/test-utils/render"
 testI18n.addResourceBundle("en", "aiApiVerification", en)
 testI18n.addResourceBundle("en", "common", enCommon)
 
+function completion(content: string) {
+  return HttpResponse.json({
+    choices: [
+      {
+        index: 0,
+        finish_reason: "stop",
+        message: { role: "assistant", content },
+      },
+    ],
+  })
+}
+
 function Workspace({
   inWorkspace = false,
   withConfiguration = false,
@@ -378,10 +390,90 @@ describe("question answer panel", () => {
     ).toBeVisible()
     expect(
       screen.getByText(
-        "The reference is used locally and is never sent to the model.",
+        "A separate grading request sends the question, reference answer, and extracted candidate answer to the selected model. The full original response is not sent.",
       ),
     ).toBeVisible()
   })
+
+  it.each([
+    {
+      gradingReply: '{"correct":true}',
+      answer: "22",
+      matched: true,
+      source: "Graded by AI",
+    },
+    {
+      gradingReply: null,
+      answer: "22",
+      matched: false,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: null,
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: "I'm not sure whether the answer is correct.",
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: '{"correct":false',
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+  ])(
+    "shows '$source' only in the detail header and explains fallback in the comparison (grading reply=$gradingReply, matched=$matched)",
+    async ({ gradingReply, answer, matched, source }) => {
+      const user = userEvent.setup()
+      const url = "https://qa-ui.invalid/v1/chat/completions"
+      server.use(
+        http.post(url, () => completion(`FINAL_ANSWER: ${answer}`), {
+          once: true,
+        }),
+        http.post(url, () =>
+          gradingReply === null
+            ? new HttpResponse(null, { status: 503 })
+            : completion(gradingReply),
+        ),
+      )
+      render(<Workspace inWorkspace withConfiguration />)
+      await user.click(await screen.findByRole("button", { name: "Q&A test" }))
+      const input = await screen.findByRole("textbox", { name: "Question" })
+      await waitFor(() => expect(input).toBeEnabled())
+      await user.click(input)
+      await user.keyboard("{Enter}")
+      const header = screen.getByTestId("verification-active-test")
+      const verdict = matched ? "Matches reference" : "Does not match reference"
+      expect(await within(header).findByText(verdict)).toBeVisible()
+      expect(within(header).getByText(source)).toBeVisible()
+      expect(screen.getAllByText(source)).toHaveLength(1)
+      const comparison = screen.getByRole("group", {
+        name: "Answer comparison",
+      })
+      expect(
+        within(comparison).getByRole("button", { name: "Answer comparison" }),
+      ).toHaveAttribute("aria-expanded", "false")
+      if (source === "Rule fallback") {
+        const note = within(comparison).getByRole("note")
+        expect(note).toBeVisible()
+        expect(note).toHaveTextContent(
+          "AI grading did not return a usable verdict, so local text comparison rules were used.",
+        )
+        expect(note).toHaveTextContent(/review.*run the test again/i)
+      } else {
+        expect(within(comparison).queryByRole("note")).not.toBeInTheDocument()
+      }
+      await user.click(screen.getByRole("button", { name: /Expand test list/ }))
+      const list = screen.getByRole("dialog", { name: "Tests" })
+      expect(within(list).getByText(verdict)).toBeVisible()
+      expect(within(list).queryByText(source)).not.toBeInTheDocument()
+    },
+  )
 
   it.each([
     ["FINAL_ANSWER: 21", "stop", "Matches reference", "21"],
@@ -538,6 +630,9 @@ describe("question answer panel", () => {
     expect(
       await screen.findByText("Response received", { exact: true }),
     ).toBeVisible()
+    expect(
+      screen.queryByText(/Graded by AI|Rule fallback/),
+    ).not.toBeInTheDocument()
     expect(sent).toMatchObject({
       messages: [{ role: "user", content: "Explain the sky." }],
     })

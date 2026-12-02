@@ -420,6 +420,11 @@
         "draftChanged": "The question or reference has changed. This result is from the previous run; run again to compare your changes.",
         "editReference": "Edit reference answer",
         "finalAnswer": "Extracted final answer",
+        "gradingSource": {
+          "fallbackHint": "AI grading did not return a usable verdict, so local text comparison rules were used. Review the two answers or run the test again.",
+          "heuristic": "Rule fallback",
+          "model": "Graded by AI"
+        },
         "loadFailed": "Could not load question settings. Retry to keep your saved draft.",
         "notIdentified": "Not identified",
         "outcomes": {

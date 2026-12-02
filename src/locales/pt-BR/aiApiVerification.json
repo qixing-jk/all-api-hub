@@ -421,6 +421,11 @@
         "draftChanged": "A pergunta ou a resposta de referência mudou. Este resultado é da execução anterior; execute novamente para comparar as alterações.",
         "editReference": "Editar resposta de referência",
         "finalAnswer": "Resposta final extraída",
+        "gradingSource": {
+          "fallbackHint": "A IA não forneceu um parecer utilizável. Por isso, foram usadas regras locais de comparação de texto. Confira as duas respostas ou execute o teste novamente.",
+          "heuristic": "Regras de reserva",
+          "model": "Por IA"
+        },
         "loadFailed": "Não foi possível carregar as configurações. Tente novamente para recuperar o rascunho salvo.",
         "notIdentified": "Não identificada",
         "outcomes": {

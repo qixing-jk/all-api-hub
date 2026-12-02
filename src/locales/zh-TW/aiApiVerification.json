@@ -418,6 +418,11 @@
         "draftChanged": "問題或參考答案已修改。目前顯示的是上次執行結果，請重新執行以比對修改後的內容。",
         "editReference": "編輯參考答案",
         "finalAnswer": "擷取的最終答案",
+        "gradingSource": {
+          "fallbackHint": "AI 未能提供可用判定，本次結果由本機文字規則判定。你可以核對兩個答案，或重新執行測試。",
+          "heuristic": "改用規則",
+          "model": "AI 判定"
+        },
         "loadFailed": "無法讀取問答設定，請重試以載入已儲存的草稿。",
         "notIdentified": "未擷取到",
         "outcomes": {

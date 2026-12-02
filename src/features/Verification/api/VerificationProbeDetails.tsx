@@ -46,6 +46,7 @@ export function VerificationProbeDetails({
   description,
   resultSummary,
   status,
+  summaryStatus = status,
   statusInteractive = false,
   statusVariant,
   statusLabel,
@@ -67,6 +68,7 @@ export function VerificationProbeDetails({
   description?: ReactNode
   resultSummary?: ReactNode
   status?: ReactNode
+  summaryStatus?: ReactNode
   statusInteractive?: boolean
   statusVariant?: VerificationRailStatusVariant
   statusLabel?: string
@@ -194,7 +196,7 @@ export function VerificationProbeDetails({
         label={label}
         heading={heading}
         headingAccessory={headingAccessory}
-        status={status}
+        status={selection ? summaryStatus : status}
         statusInteractive={statusInteractive}
         statusVariant={resolvedStatusVariant}
         statusLabel={resolvedStatusLabel}
@@ -205,7 +207,7 @@ export function VerificationProbeDetails({
         ? createPortal(
             <div
               hidden={!selected}
-              className="flex shrink-0 items-center gap-2"
+              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
               data-verification-header-status
             >
               {status}
@@ -224,7 +226,7 @@ export function VerificationProbeDetails({
             >
               {status && !selection.headerStatusTarget ? (
                 <div
-                  className="flex shrink-0 items-center gap-2"
+                  className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
                   data-verification-header-status
                 >
                   {status}

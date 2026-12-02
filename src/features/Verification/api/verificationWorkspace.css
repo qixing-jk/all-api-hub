@@ -28,6 +28,14 @@
   }
 }
 
+/* The modal content already supplies the outer gutter. Give the middle pane
+   the remaining width when the test list and settings are both open. */
+@media (min-width: 52rem) and (max-width: 71.999rem) {
+  [data-slot="modal-positioner"]:has(> .verification-dialog) {
+    padding-inline: 0;
+  }
+}
+
 .verification-workspace {
   --verification-list-expanded-width: 21rem;
   --verification-list-collapsed-width: 3.5rem;
@@ -229,7 +237,7 @@
   .verification-workspace[data-mobile-test-switcher="true"]
     .verification-workspace-bar {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) auto;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
     column-gap: 0.5rem;
   }
 
@@ -242,7 +250,6 @@
     [data-verification-header-identity] {
     grid-column: 2;
     grid-row: 1;
-    width: max-content;
     min-height: 3rem;
     padding-block: 0.5rem;
     justify-content: flex-start;
@@ -251,7 +258,6 @@
   .verification-workspace[data-mobile-test-switcher="true"]
     [data-verification-header-content] {
     grid-column: 1 / -1;
-    grid-row: 2;
     flex: 0 1 auto;
     /* Summary and disabled-action copy must not size the identity columns. */
     contain: inline-size;
@@ -269,6 +275,19 @@
       )
     ) {
     display: none;
+  }
+
+  /* A graded answer adds a second badge. Give the result a full line
+     beneath the test switcher and Settings, especially for long locales. */
+  .verification-workspace[data-mobile-test-switcher="true"]
+    [data-verification-header-identity]:has(
+      [data-verification-header-status]:not([hidden])
+        [data-verification-grading-source]
+    ) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 0;
+    padding-block: 0 0.25rem;
   }
 
   .verification-workspace[data-mobile-test-switcher="true"]
@@ -332,6 +351,19 @@
 }
 
 @container (min-width: 52rem) {
+  [data-verification-active-test]:has(
+    [data-verification-header-status]:not([hidden])
+      [data-verification-grading-source]
+  ) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .verification-workspace-list-header,
+  .verification-workspace-controls {
+    align-self: stretch;
+  }
+
   .verification-workspace-frame {
     --verification-layout: split;
     overflow: clip;

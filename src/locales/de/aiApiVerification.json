@@ -420,6 +420,11 @@
         "draftChanged": "Frage oder Referenzantwort wurde geändert. Dieses Ergebnis stammt vom vorherigen Durchlauf. Starte den Test erneut, um die Änderungen zu vergleichen.",
         "editReference": "Referenzantwort bearbeiten",
         "finalAnswer": "Extrahierte endgültige Antwort",
+        "gradingSource": {
+          "fallbackHint": "Die KI konnte kein brauchbares Urteil liefern. Daher wurden lokale Textvergleichsregeln verwendet. Vergleichen Sie beide Antworten oder führen Sie den Test erneut aus.",
+          "heuristic": "Ersatzbewertung",
+          "model": "KI-Bewertung"
+        },
         "loadFailed": "Frageneinstellungen konnten nicht geladen werden. Versuchen Sie es erneut, um den gespeicherten Entwurf zu laden.",
         "notIdentified": "Nicht erkannt",
         "outcomes": {

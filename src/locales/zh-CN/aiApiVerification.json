@@ -417,6 +417,11 @@
         "draftChanged": "问题或参考答案已修改。当前展示的是上次运行结果，请重新运行以对照修改后的内容。",
         "editReference": "编辑参考答案",
         "finalAnswer": "提取的最终答案",
+        "gradingSource": {
+          "fallbackHint": "AI 未能提供可用判定，本次结果由本地文本规则判定。你可以核对两个答案，或重新运行测试。",
+          "heuristic": "回退到规则",
+          "model": "AI 判定"
+        },
         "loadFailed": "无法读取问答设置，请重试以加载已保存的草稿。",
         "notIdentified": "未提取到",
         "outcomes": {
