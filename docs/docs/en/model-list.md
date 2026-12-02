@@ -112,7 +112,7 @@ Verification parameters stay in the body in a compact grid. Test scope guidance 
 
 The **`Test API`**, **`CLI compatibility test`** and web API check dialogs show a visible **`Drawing test`** card. It runs only when you press its run button, never with **`Run routine tests`** or bulk testing, because each action spends real model calls.
 
-**`Drawing test`** asks the model to draw a pelican riding a bicycle as SVG, so you can compare style and structure directly; the judgement is yours. The dialog only extracts the SVG, counts shapes, and refuses to render answers containing scripts or external references.
+**`Drawing test`** asks the model to draw a pelican riding a bicycle as SVG, so you can compare style and structure and judge the result yourself. The dialog extracts the SVG, counts shapes, and sanitizes the SVG with DOMPurify before showing the preview. If sanitization removes unsafe content such as scripts, the dialog displays a notice with the preview. External image references (`<image href>`) and CSS `url()` references can remain in the sanitized SVG.
 
 Single-reply and Agent modes share the default user prompt `Generate an SVG of a pelican riding a bicycle`, as well as any custom prompt. Agent mode supplies workspace capabilities and the task's file delivery contract through separate system instructions, without adding drawing requirements to the user prompt.
 
