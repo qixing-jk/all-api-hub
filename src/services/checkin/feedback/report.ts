@@ -12,6 +12,7 @@ import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   CHECKIN_RESULT_STATUSES,
   type CheckinAccountResult,
@@ -114,11 +115,12 @@ function formatEndpointFailure(input: CheckInFeedbackSnapshot): string[] {
     return []
   const failure = execution.requestFailure
   const httpStatus =
-    failure?.httpStatus === 404 || failure?.httpStatus === 405
+    failure.httpStatus === 404 || failure.httpStatus === 405
       ? failure.httpStatus
       : DIAGNOSTIC_VALUES.Unknown
   const stage =
-    failure?.stage === "claim" || failure?.stage === "auth_preflight"
+    failure.stage === CHECKIN_REQUEST_FAILURE_STAGE.CLAIM ||
+    failure.stage === CHECKIN_REQUEST_FAILURE_STAGE.AUTH_PREFLIGHT
       ? failure.stage
       : DIAGNOSTIC_VALUES.Unknown
   return [

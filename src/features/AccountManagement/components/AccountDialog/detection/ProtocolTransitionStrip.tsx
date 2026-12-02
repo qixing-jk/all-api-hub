@@ -3,29 +3,14 @@ import { useTranslation } from "react-i18next"
 
 import { Alert, Button } from "~/components/ui"
 import type { AccountSiteType } from "~/constants/siteType"
+import {
+  PROTOCOL_TRANSITION_KINDS,
+  type ProtocolTransitionFeedback,
+} from "~/features/AccountManagement/components/AccountDialog/models"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import { AuthTypeEnum } from "~/types"
 
-export type ProtocolTransitionFeedback =
-  | {
-      kind:
-        | "identity_mismatch"
-        | "detected_identity_missing"
-        | "saved_identity_missing"
-      detectedUsername?: string
-      detectedUserId?: string
-      suggestedSiteType?: AccountSiteType
-    }
-  | {
-      kind: "pending_migration" | "staged_migration"
-      fromSiteType: AccountSiteType
-      toSiteType: AccountSiteType
-      fromAuthType?: AuthTypeEnum
-      toAuthType?: AuthTypeEnum
-      clearsCookie?: boolean
-      detectedUsername?: string
-      detectedUserId: string
-    }
+export type { ProtocolTransitionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
 
 interface ProtocolTransitionStripProps {
   feedback: ProtocolTransitionFeedback
@@ -56,13 +41,13 @@ export function ProtocolTransitionStrip({
   const { t } = useTranslation("accountDialog")
   const stripRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (feedback.kind === "staged_migration") return
+    if (feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration) return
     stripRef.current?.focus()
     stripRef.current?.scrollIntoView({ block: "nearest" })
   }, [feedback.kind])
   const isMigration =
-    feedback.kind === "pending_migration" ||
-    feedback.kind === "staged_migration"
+    feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration ||
+    feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration
   const targetType =
     "toSiteType" in feedback ? feedback.toSiteType : feedback.suggestedSiteType
   const detectedIdentity = [feedback.detectedUsername, feedback.detectedUserId]
@@ -78,7 +63,7 @@ export function ProtocolTransitionStrip({
   let title: string
   let description: string
   switch (feedback.kind) {
-    case "identity_mismatch":
+    case PROTOCOL_TRANSITION_KINDS.IdentityMismatch:
       title = t("reDetect.identity_mismatch.title")
       description = t("reDetect.identity_mismatch.description", {
         defaultValue:
@@ -87,7 +72,7 @@ export function ProtocolTransitionStrip({
         detectedIdentity,
       })
       break
-    case "detected_identity_missing":
+    case PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing:
       title = t("reDetect.detected_identity_missing.title", {
         defaultValue: "Could not verify the signed-in account",
         targetType: siteTypeLabel(targetType),
@@ -98,7 +83,7 @@ export function ProtocolTransitionStrip({
         targetType: siteTypeLabel(targetType),
       })
       break
-    case "saved_identity_missing":
+    case PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing:
       title = t("reDetect.saved_identity_missing.title", {
         defaultValue: "The saved account has no User ID",
         targetType: siteTypeLabel(targetType),
@@ -110,7 +95,7 @@ export function ProtocolTransitionStrip({
         detectedIdentity,
       })
       break
-    case "pending_migration":
+    case PROTOCOL_TRANSITION_KINDS.PendingMigration:
       title = t("reDetect.pending_migration.title", {
         defaultValue: "Review the site protocol change",
         targetType,
@@ -123,7 +108,7 @@ export function ProtocolTransitionStrip({
         detectedIdentity,
       })
       break
-    case "staged_migration":
+    case PROTOCOL_TRANSITION_KINDS.StagedMigration:
       title = t("reDetect.staged_migration.title", {
         defaultValue: "Migration setup applied to this draft",
         targetType: siteTypeLabel(targetType),
@@ -135,9 +120,10 @@ export function ProtocolTransitionStrip({
       })
   }
   const requiresNewToken =
-    feedback.kind === "pending_migration" && feedback.clearsCookie === true
+    feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration &&
+    feedback.clearsCookie === true
   const tone =
-    feedback.kind === "identity_mismatch"
+    feedback.kind === PROTOCOL_TRANSITION_KINDS.IdentityMismatch
       ? "destructive"
       : requiresNewToken
         ? "warning"
@@ -150,13 +136,14 @@ export function ProtocolTransitionStrip({
       variant={tone}
       ref={stripRef}
       className={
-        feedback.kind === "staged_migration"
+        feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration
           ? "py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           : "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 max-sm:px-3 max-sm:py-density-2"
       }
       title={title}
       role={
-        isMigration || feedback.kind === "saved_identity_missing"
+        isMigration ||
+        feedback.kind === PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing
           ? "status"
           : "alert"
       }
@@ -166,7 +153,7 @@ export function ProtocolTransitionStrip({
     >
       <div className="space-y-density-2 text-sm leading-relaxed max-sm:space-y-density-1 max-sm:leading-snug">
         <p>{description}</p>
-        {feedback.kind === "pending_migration" && (
+        {feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration && (
           <div className="rounded-md border border-current/15 px-3 py-2 text-xs">
             <span className="font-medium">{t("reDetect.siteTypeChange")}</span>
             <span className="ml-2">
@@ -196,7 +183,7 @@ export function ProtocolTransitionStrip({
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          {feedback.kind === "pending_migration" ? (
+          {feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration ? (
             <>
               <Button type="button" size="sm" onClick={onConfirmMigration}>
                 {t(
@@ -217,7 +204,8 @@ export function ProtocolTransitionStrip({
                 {t("reDetect.keepCurrentSetup")}
               </Button>
             </>
-          ) : feedback.kind === "saved_identity_missing" ? (
+          ) : feedback.kind ===
+            PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing ? (
             <>
               {feedback.detectedUserId && (
                 <Button type="button" size="sm" onClick={onFillDetectedUserId}>
@@ -236,7 +224,7 @@ export function ProtocolTransitionStrip({
                 {t("reDetect.dismiss")}
               </Button>
             </>
-          ) : feedback.kind === "staged_migration" ? (
+          ) : feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration ? (
             <Button
               type="button"
               size="sm"

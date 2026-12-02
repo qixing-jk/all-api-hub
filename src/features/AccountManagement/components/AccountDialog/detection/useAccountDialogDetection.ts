@@ -31,8 +31,10 @@ import { type useOpenRouterAccountOnboarding } from "~/features/AccountManagemen
 import { type useSub2ApiAccountSession } from "~/features/AccountManagement/components/AccountDialog/form/useSub2ApiAccountSession"
 import {
   ACCOUNT_DIALOG_FORM_SOURCES,
+  PROTOCOL_TRANSITION_KINDS,
   type AccountDialogDraft,
   type AccountDialogFormSource,
+  type ProtocolTransitionFeedback,
 } from "~/features/AccountManagement/components/AccountDialog/models"
 import { type useAccountDuplicateConfirmation } from "~/features/AccountManagement/components/AccountDialog/saving/useAccountDuplicateConfirmation"
 import toast from "~/lib/notify"
@@ -101,27 +103,6 @@ type DetectionInput = {
   >
 }
 
-type DetectionFeedback =
-  | {
-      kind:
-        | "identity_mismatch"
-        | "detected_identity_missing"
-        | "saved_identity_missing"
-      detectedUsername?: string
-      detectedUserId?: string
-      suggestedSiteType?: AccountSiteType
-    }
-  | {
-      kind: "pending_migration" | "staged_migration"
-      fromSiteType: AccountSiteType
-      toSiteType: AccountSiteType
-      fromAuthType?: AuthTypeEnum
-      toAuthType?: AuthTypeEnum
-      clearsCookie?: boolean
-      detectedUsername?: string
-      detectedUserId: string
-    }
-  | null
 /** Apply detected identities and recoverable credentials within the current draft session. */
 export function useAccountDialogDetection({
   context,
@@ -135,9 +116,15 @@ export function useAccountDialogDetection({
   duplicateConfirmation,
 }: DetectionInput) {
   const { t } = useTranslation(["accountDialog", "settings", "messages"])
-  const [feedback, setFeedback] = useState<DetectionFeedback>(null)
+  const [feedback, setFeedback] = useState<ProtocolTransitionFeedback | null>(
+    null,
+  )
   const [migrationSnapshot, setMigrationSnapshot] =
     useState<AccountDialogDraft | null>(null)
+  const pendingMigrationResult = useRef<NonNullable<
+    Awaited<ReturnType<typeof autoDetectAccount>>["data"]
+  > | null>(null)
+  const pendingMigrationIsCurrent = useRef<(() => boolean) | null>(null)
   const pendingMigrationRecovery = useRef<(() => boolean) | null>(null)
   const { mode, url, draft, formSource, isDetected, savedAccount } = context
   const { siteType, checkIn, authType, cookieAuthSessionCookie } = draft
@@ -184,29 +171,18 @@ export function useAccountDialogDetection({
       mode === DIALOG_MODES.EDIT &&
       savedAccount &&
       detectedSiteType !== savedAccount.siteType
-    if (
-      mode === DIALOG_MODES.EDIT &&
-      savedAccount &&
-      siteTypeChanged &&
-      !savedUserId
-    ) {
+    if (siteTypeChanged && !savedUserId) {
       setFeedback({
-        kind: "saved_identity_missing",
+        kind: PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing,
         detectedUsername: resultData.username,
         detectedUserId: detectedUserId ?? "",
         suggestedSiteType: detectedSiteType,
       })
       return false
     }
-    if (
-      mode === DIALOG_MODES.EDIT &&
-      savedAccount &&
-      savedUserId &&
-      !detectedUserId &&
-      siteTypeChanged
-    ) {
+    if (siteTypeChanged && savedUserId && !detectedUserId) {
       setFeedback({
-        kind: "detected_identity_missing",
+        kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
         detectedUsername: resultData.username,
         suggestedSiteType: detectedSiteType,
       })
@@ -220,7 +196,7 @@ export function useAccountDialogDetection({
       detectedUserId !== savedUserId
     ) {
       setFeedback({
-        kind: "identity_mismatch",
+        kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
         detectedUsername: resultData.username,
         detectedUserId,
         ...(siteTypeChanged ? { suggestedSiteType: detectedSiteType } : {}),
@@ -233,7 +209,7 @@ export function useAccountDialogDetection({
       pendingMigrationIsCurrent.current = isCurrent
       pendingMigrationRecovery.current = null
       setFeedback({
-        kind: "pending_migration",
+        kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
         fromSiteType: savedAccount.siteType,
         toSiteType: detectedSiteType,
         fromAuthType: draft.authType,
@@ -253,14 +229,11 @@ export function useAccountDialogDetection({
     const preserveExistingCheckIn =
       mode === DIALOG_MODES.EDIT ||
       formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
-    const nextSiteType = isAccountSiteType(resultData.siteType)
-      ? resultData.siteType
-      : siteType
     credentialEvidence.rememberScope({
       url: url.trim(),
-      siteType: nextSiteType,
+      siteType: detectedSiteType,
     })
-    const policy = getAccountDialogSitePolicy(nextSiteType)
+    const policy = getAccountDialogSitePolicy(detectedSiteType)
 
     if (
       mode === DIALOG_MODES.EDIT &&
@@ -281,7 +254,7 @@ export function useAccountDialogDetection({
     ) {
       if (
         !(await importCookieAutomatically(isCurrent, {
-          site_type: nextSiteType,
+          site_type: detectedSiteType,
           site_url: url,
           account_info: { id: resultData.userId },
         }))
@@ -302,7 +275,7 @@ export function useAccountDialogDetection({
         draft: prev,
         siteUrl: url,
         resultData,
-        nextSiteType,
+        nextSiteType: detectedSiteType,
         nextCheckIn: detectedCheckIn,
         preserveExistingCheckIn,
         automaticExecutionPreferenceChanged:
@@ -320,8 +293,11 @@ export function useAccountDialogDetection({
   }
 
   const confirmMigration = async () => {
-    if (feedback?.kind !== "pending_migration") return
-    const staged = { ...feedback, kind: "staged_migration" as const }
+    if (feedback?.kind !== PROTOCOL_TRANSITION_KINDS.PendingMigration) return
+    const staged: ProtocolTransitionFeedback = {
+      ...feedback,
+      kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
+    }
     if (pendingMigrationResult.current) {
       const applied = await applyAutoDetectedData(
         pendingMigrationResult.current,
@@ -349,11 +325,6 @@ export function useAccountDialogDetection({
     setFeedback(null)
   }
 
-  const pendingMigrationResult = useRef<NonNullable<
-    Awaited<ReturnType<typeof autoDetectAccount>>["data"]
-  > | null>(null)
-  const pendingMigrationIsCurrent = useRef<(() => boolean) | null>(null)
-
   const applyAutoDetectRecoveryData = (
     recoveryData: AccountAutoDetectRecoveryData | undefined,
     contextSiteType: AccountSiteType | undefined,
@@ -372,7 +343,7 @@ export function useAccountDialogDetection({
       recoverySiteType !== savedAccount.siteType
     if (recoveryChangesSiteType && !savedUserId) {
       setFeedback({
-        kind: "saved_identity_missing",
+        kind: PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing,
         detectedUsername: recoveryData?.username,
         detectedUserId: recoveryUserId ?? "",
         suggestedSiteType: recoverySiteType,
@@ -382,7 +353,7 @@ export function useAccountDialogDetection({
     if (recoveryData && savedUserId && !recoveryUserId) {
       if (!recoveryChangesSiteType) return true
       setFeedback({
-        kind: "detected_identity_missing",
+        kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
         detectedUsername: recoveryData?.username,
         suggestedSiteType: recoverySiteType,
       })
@@ -396,7 +367,7 @@ export function useAccountDialogDetection({
       recoveryUserId !== savedUserId
     ) {
       setFeedback({
-        kind: "identity_mismatch",
+        kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
         detectedUsername: recoveryData?.username,
         detectedUserId: recoveryUserId,
         suggestedSiteType: recoverySiteType,
@@ -421,7 +392,7 @@ export function useAccountDialogDetection({
         return applied
       }
       setFeedback({
-        kind: "pending_migration",
+        kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
         fromSiteType: savedAccount.siteType,
         toSiteType: recoverySiteType,
         fromAuthType: draft.authType,

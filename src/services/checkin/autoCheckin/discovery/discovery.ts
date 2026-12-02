@@ -36,6 +36,19 @@ import type {
   CheckInMethodStatus,
 } from "~/types/checkIn"
 
+/** Accept a replacement only when detection and a readable daily status agree. */
+export function hasConfirmedCheckInReplacement(
+  detection: CheckInMethodDetection | undefined,
+  status: CheckInMethodStatus | undefined,
+): boolean {
+  return (
+    detection?.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
+    status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    status.availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
+    status.today !== undefined
+  )
+}
+
 const DEFAULT_PER_ADAPTER_TIMEOUT_MS = 5_000
 const DEFAULT_DISCOVERY_DEADLINE_MS = 15_000
 
@@ -378,11 +391,7 @@ export async function discoverCheckInMethods(
       : undefined
     const confirmedReplacement =
       methodId !== undefined &&
-      detections[methodId]?.outcome ===
-        CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
-      status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-      status.availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
-      status.today !== undefined
+      hasConfirmedCheckInReplacement(detections[methodId], status)
     return confirmedReplacement
       ? merged
       : { ...merged, selection: previousSelection }

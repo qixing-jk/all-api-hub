@@ -7,6 +7,7 @@ import {
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
   type CheckinRequestFailure,
@@ -46,8 +47,7 @@ export function canAutomaticallyRetryCheckinResult(
   }
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    "requestFailure" in result &&
-    result.requestFailure?.stage === "readback"
+    result.requestFailure?.stage === CHECKIN_REQUEST_FAILURE_STAGE.READBACK
   ) {
     return false
   }

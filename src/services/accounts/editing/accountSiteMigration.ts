@@ -1,9 +1,4 @@
-import {
-  CHECK_IN_METHOD_AVAILABILITIES,
-  CHECK_IN_METHOD_DETECTION_OUTCOMES,
-  CHECK_IN_METHOD_STATUS_OUTCOMES,
-  CHECK_IN_SELECTION_MODES,
-} from "~/constants/checkIn"
+import { CHECK_IN_SELECTION_MODES } from "~/constants/checkIn"
 import {
   getAccountSiteProductProfile,
   isAccountAuthTypeAllowed,
@@ -19,7 +14,10 @@ import {
 } from "~/services/apiService/newApiFamily/accessTokens/validation"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
+import {
+  discoverCheckInMethods,
+  hasConfirmedCheckInReplacement,
+} from "~/services/checkin/autoCheckin/discovery/discovery"
 import { isCheckInMethodId } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   AccountWriteRejectedError,
@@ -131,18 +129,12 @@ export async function prepareAccountSiteMigration(input: {
       ),
     })
     const methodId = discovery.config.selection.methodId
-    const method = isCheckInMethodId(methodId) ? methodId : undefined
-    const status = method
-      ? discovery.config.methodKnowledge.methods[method]?.status
+    const knowledge = isCheckInMethodId(methodId)
+      ? discovery.config.methodKnowledge.methods[methodId]
       : undefined
     const isConfirmedReplacement =
-      method !== undefined &&
-      method !== baseSelection.methodId &&
-      discovery.config.methodKnowledge.methods[method]?.detection.outcome ===
-        CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
-      status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-      status.availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
-      status.today !== undefined
+      methodId !== baseSelection.methodId &&
+      hasConfirmedCheckInReplacement(knowledge?.detection, knowledge?.status)
     if (isConfirmedReplacement) {
       checkIn = discovery.config
       discoveryBaseSelection = baseSelection

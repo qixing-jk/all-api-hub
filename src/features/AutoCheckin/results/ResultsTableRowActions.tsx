@@ -34,6 +34,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
@@ -129,7 +130,8 @@ export default function ResultsTableRowActions({
   const showCheckOnSiteAction = Boolean(
     onOpenAccountSite &&
     ((isUncertainResult &&
-      (result.reconciliation === "unavailable" || !showVerifyAction)) ||
+      (result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE ||
+        !showVerifyAction)) ||
       (isFailedResult &&
         result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ENDPOINT_UNAVAILABLE &&
         result.retryable === false)),

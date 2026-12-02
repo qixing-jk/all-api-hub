@@ -200,11 +200,18 @@ export function translateAutoCheckinSkipReason(
   return t(getAutoCheckinSkipReasonTranslationKey(reason))
 }
 
+export const CHECKIN_REQUEST_FAILURE_STAGE = {
+  AUTH_PREFLIGHT: "auth_preflight",
+  CLAIM: "claim",
+  READBACK: "readback",
+  UNKNOWN: "unknown",
+} as const
+
 /** Safe endpoint-failure evidence; never includes request or response payloads. */
 export interface CheckinRequestFailure {
   httpStatus: 404 | 405
   /** The request phase that produced the response. */
-  stage: "auth_preflight" | "claim" | "readback" | "unknown"
+  stage: (typeof CHECKIN_REQUEST_FAILURE_STAGE)[keyof typeof CHECKIN_REQUEST_FAILURE_STAGE]
 }
 
 interface CheckinAccountResultBase {

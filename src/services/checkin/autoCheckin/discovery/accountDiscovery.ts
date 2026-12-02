@@ -119,68 +119,69 @@ export async function discoverAccountCheckInMethods(
   )
 }
 
-/** Leaves a still-valid manual choice intact even when discovery finds alternatives. */
-function requiresCheckInMethodSelection(account: SiteAccount): boolean {
-  if (getCheckInSelectionChange(account)) return true
-  const state = inspectAccountCheckIn({
-    config: account.checkIn,
-    siteType: account.site_type,
-    siteUrl: account.site_url,
+/** Projects the user's next choice and any method change from the same discovery. */
+function getRedetectedSelection(
+  previous: SiteAccount,
+  updated: SiteAccount,
+): {
+  requiresSelection: boolean
+  selectionChange?: CheckInSelectionChange
+} {
+  const { decision, selectionState } = inspectAccountCheckIn({
+    config: updated.checkIn,
+    siteType: updated.site_type,
+    siteUrl: updated.site_url,
   })
-  return (
-    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous &&
-    !(
-      !resolveCheckInSelectionPolicy(account.checkIn.selection).canReselect &&
-      state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-    )
-  )
-}
-
-/** Describes a stale saved choice and the probe-confirmed replacement options. */
-function getCheckInSelectionChange(
-  account: SiteAccount,
-): CheckInSelectionChange | null {
-  const state = inspectAccountCheckIn({
-    config: account.checkIn,
-    siteType: account.site_type,
-    siteUrl: account.site_url,
-  })
-  const hasStaleManualReplacement =
-    state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale &&
-    state.selectionState.mode === CHECK_IN_SELECTION_MODES.Manual &&
-    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
-    state.decision.methodId !== state.selectionState.methodId
-  if (hasStaleManualReplacement)
-    return {
-      previousMethodId: (state.selectionState.status ===
-      CHECK_IN_SELECTION_STATUSES.Stale
-        ? state.selectionState.methodId
-        : state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-          ? state.selectionState.methodId
-          : undefined) as CheckInMethodId,
-      replacementMethodIds:
-        state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
-          ? [state.decision.methodId]
-          : [],
-      automatic: false,
-    }
-
-  if (
-    state.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous &&
-    !(
-      !resolveCheckInSelectionPolicy(account.checkIn.selection).canReselect &&
-      state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-    )
-  ) {
-    return state.selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale
-      ? {
-          previousMethodId: state.selectionState.methodId as CheckInMethodId,
-          replacementMethodIds: state.decision.methodIds,
+  if (selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale) {
+    const previousMethodId = selectionState.methodId as CheckInMethodId
+    if (decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous) {
+      return {
+        requiresSelection: true,
+        selectionChange: {
+          previousMethodId,
+          replacementMethodIds: decision.methodIds,
           automatic: false,
-        }
-      : null
+        },
+      }
+    }
+    if (
+      selectionState.mode === CHECK_IN_SELECTION_MODES.Manual &&
+      decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
+      decision.methodId !== previousMethodId
+    ) {
+      return {
+        requiresSelection: true,
+        selectionChange: {
+          previousMethodId,
+          replacementMethodIds: [decision.methodId],
+          automatic: false,
+        },
+      }
+    }
   }
-  return null
+
+  const requiresSelection =
+    decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous &&
+    (selectionState.status !== CHECK_IN_SELECTION_STATUSES.Selected ||
+      resolveCheckInSelectionPolicy(updated.checkIn.selection).canReselect)
+  const previousSelection = previous.checkIn.selection
+  const currentMethodId = updated.checkIn.selection.methodId
+  if (
+    previousSelection.mode === CHECK_IN_SELECTION_MODES.Automatic &&
+    previousSelection.methodId &&
+    currentMethodId &&
+    previousSelection.methodId !== currentMethodId
+  ) {
+    return {
+      requiresSelection,
+      selectionChange: {
+        previousMethodId: previousSelection.methodId as CheckInMethodId,
+        replacementMethodIds: [currentMethodId as CheckInMethodId],
+        automatic: true,
+      },
+    }
+  }
+  return { requiresSelection }
 }
 
 /** Explicit user redetection bypasses scheduler cooldowns without enabling or executing check-in. */
@@ -206,30 +207,11 @@ export async function redetectSavedAccountCheckIn(
   if (!updated) return null
   // Discovery only records evidence. A stale manual selection remains intact
   // until the user chooses a verified replacement in the confirmation UI.
-  const selectionChange = updated.applied
-    ? (() => {
-        const change = getCheckInSelectionChange(updated.account)
-        if (change) return change
-        const previousMethodId = account.checkIn.selection.methodId
-        const currentMethodId = updated.account.checkIn.selection.methodId
-        return account.checkIn.selection.mode ===
-          CHECK_IN_SELECTION_MODES.Automatic &&
-          previousMethodId &&
-          currentMethodId &&
-          previousMethodId !== currentMethodId
-          ? {
-              previousMethodId: previousMethodId as CheckInMethodId,
-              replacementMethodIds: [currentMethodId as CheckInMethodId],
-              automatic: true,
-            }
-          : undefined
-      })()
-    : undefined
   return {
     ...updated,
     discovery,
-    requiresSelection:
-      updated.applied && requiresCheckInMethodSelection(updated.account),
-    ...(selectionChange ? { selectionChange } : {}),
+    ...(updated.applied
+      ? getRedetectedSelection(account, updated.account)
+      : { requiresSelection: false }),
   }
 }

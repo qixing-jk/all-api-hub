@@ -58,6 +58,12 @@ export function useCheckInRedetection(
     }
   }, [accountId])
 
+  const selectionChangeLabels = (change: CheckInSelectionChange) => ({
+    previous: getCheckInMethodPresentation(t, change.previousMethodId).label,
+    replacement: change.replacementMethodIds
+      .map((id) => getCheckInMethodPresentation(t, id).label)
+      .join(", "),
+  })
   const refresh = async () => {
     try {
       await onUpdated?.()
@@ -109,25 +115,14 @@ export function useCheckInRedetection(
       if (result.requiresSelection) {
         selectionOpenRef.current = true
         setChoiceAccount(result.account)
-        setChoiceSelectionChange(
-          result.selectionChange as CheckInSelectionChange | undefined,
-        )
+        setChoiceSelectionChange(result.selectionChange)
       } else {
         if (result.selectionChange?.automatic) {
           toast.info(
-            t("messages.checkInRedetectAutomaticMigration", {
-              previous: getCheckInMethodPresentation(
-                t,
-                result.selectionChange.previousMethodId as CheckInMethodId,
-              ).label,
-              replacement: result.selectionChange.replacementMethodIds
-                .map(
-                  (methodId) =>
-                    getCheckInMethodPresentation(t, methodId as CheckInMethodId)
-                      .label,
-                )
-                .join(", "),
-            }),
+            t(
+              "messages.checkInRedetectAutomaticMigration",
+              selectionChangeLabels(result.selectionChange),
+            ),
           )
         }
         const feedback = getCheckInRedetectionFeedbackPresentation(
@@ -260,18 +255,10 @@ export function useCheckInRedetection(
           </p>
           <InlineMessage tone="info" role="note" size="sm">
             {choiceSelectionChange
-              ? t("messages.checkInRedetectReplacement", {
-                  previous: getCheckInMethodPresentation(
-                    t,
-                    choiceSelectionChange.previousMethodId,
-                  ).label,
-                  replacement: choiceSelectionChange.replacementMethodIds
-                    .map(
-                      (methodId) =>
-                        getCheckInMethodPresentation(t, methodId).label,
-                    )
-                    .join(", "),
-                })
+              ? t(
+                  "messages.checkInRedetectReplacement",
+                  selectionChangeLabels(choiceSelectionChange),
+                )
               : t("messages.checkInRedetectAmbiguous")}
           </InlineMessage>
           {choiceError && (

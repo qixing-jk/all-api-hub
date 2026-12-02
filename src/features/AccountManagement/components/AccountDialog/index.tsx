@@ -68,6 +68,7 @@ import type { AccountFormHandle } from "./form/AccountForm"
 import {
   ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES,
   ACCOUNT_DIALOG_PHASES,
+  PROTOCOL_TRANSITION_KINDS,
   type AccountDialogRecoveryState,
 } from "./models"
 import {
@@ -175,7 +176,11 @@ export default function AccountDialog({
   }, [isOpen])
 
   useEffect(() => {
-    if (handlers.detectionFeedback?.kind !== "staged_migration") return
+    if (
+      handlers.detectionFeedback?.kind !==
+      PROTOCOL_TRANSITION_KINDS.StagedMigration
+    )
+      return
     focusField(ACCOUNT_FORM_FIELDS.ACCESS_TOKEN)
     const body =
       formElementRef.current?.closest<HTMLElement>(MODAL_BODY_SELECTOR)
@@ -550,11 +555,13 @@ export default function AccountDialog({
     accountFormRef.current?.focusAccessToken()
   }
   const migrationNeedsTokenGuide =
-    handlers.detectionFeedback?.kind === "staged_migration" &&
+    handlers.detectionFeedback?.kind ===
+      PROTOCOL_TRANSITION_KINDS.StagedMigration &&
     !state.accessToken.trim() &&
     state.authType === AuthTypeEnum.AccessToken
   const displayedTokenRecoveryReason =
-    handlers.detectionFeedback?.kind === "pending_migration"
+    handlers.detectionFeedback?.kind ===
+    PROTOCOL_TRANSITION_KINDS.PendingMigration
       ? undefined
       : (tokenRecoveryReason ??
         (migrationNeedsTokenGuide
@@ -680,7 +687,8 @@ export default function AccountDialog({
                 ) : undefined
               }
               migrationStaged={
-                handlers.detectionFeedback?.kind === "staged_migration"
+                handlers.detectionFeedback?.kind ===
+                PROTOCOL_TRANSITION_KINDS.StagedMigration
               }
               hasValidationIssues={hasValidationIssues}
               mode={mode}
@@ -774,7 +782,8 @@ export default function AccountDialog({
                 onFillDetectedUserId={() => {
                   const feedback = handlers.detectionFeedback
                   if (
-                    feedback?.kind !== "saved_identity_missing" ||
+                    feedback?.kind !==
+                      PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing ||
                     !feedback.detectedUserId
                   )
                     return

@@ -22,6 +22,7 @@ import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   type CheckinRequestFailure,
 } from "~/types/autoCheckin"
@@ -62,7 +63,10 @@ const checkinAnyRouter = async (
     { error: unknown; stage: CheckinRequestFailure["stage"] } | undefined
   /** Attribute only the response confirmed for this exact failing request. */
   const observeRequest = async <T>(
-    stage: Exclude<CheckinRequestFailure["stage"], "unknown">,
+    stage: Exclude<
+      CheckinRequestFailure["stage"],
+      typeof CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN
+    >,
     observer: ApiTransportRequestObserver | undefined,
     run: (observer: ApiTransportRequestObserver) => Promise<T>,
   ): Promise<T> => {
@@ -77,7 +81,10 @@ const checkinAnyRouter = async (
         },
       })
     } catch (error) {
-      observedFailure = { error, stage: responseReceived ? stage : "unknown" }
+      observedFailure = {
+        error,
+        stage: responseReceived ? stage : CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN,
+      }
       throw error
     }
   }
@@ -106,7 +113,7 @@ const checkinAnyRouter = async (
         },
         async (request) => {
           const self = await observeRequest(
-            "auth_preflight",
+            CHECKIN_REQUEST_FAILURE_STAGE.AUTH_PREFLIGHT,
             request.observer,
             (observer) =>
               newApiFamilyRequests.data<{ id?: string | number }>(
@@ -137,7 +144,7 @@ const checkinAnyRouter = async (
       }
     }
     const response = (await observeRequest(
-      "claim",
+      CHECKIN_REQUEST_FAILURE_STAGE.CLAIM,
       context.mutationLifecycle,
       (observer) =>
         newApiFamilyRequests.envelope(
@@ -227,7 +234,7 @@ const checkinAnyRouter = async (
           stage:
             observedFailure && observedFailure.error === error
               ? observedFailure.stage
-              : "unknown",
+              : CHECKIN_REQUEST_FAILURE_STAGE.UNKNOWN,
         },
       }
     }

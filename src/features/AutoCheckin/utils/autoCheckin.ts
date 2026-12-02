@@ -12,6 +12,7 @@ import {
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   isSiteTypeRelatedSkipReason,
   translateAutoCheckinSkipReason,
@@ -473,13 +474,13 @@ export function getAutoCheckinResultMessage<
 >(t: TFunction, result: T): string {
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    result.reconciliation === "unavailable"
+    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
   ) {
     return t("autoCheckin:execution.uncertainUnavailable")
   }
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    result.reconciliation === "unknown"
+    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN
   ) {
     return t("autoCheckin:execution.uncertainUnknown")
   }
@@ -632,7 +633,7 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
 }): AutoCheckinTroubleshootingHintKey | null {
   if (
     params.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    params.reconciliation === "unavailable"
+    params.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
   ) {
     return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.uncertainReconciliationUnavailable
   }

@@ -39,6 +39,7 @@ import { readDayStableCheckInObservation } from "~/services/checkin/statusObserv
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
 import type { CheckInMethodStatus } from "~/types/checkIn"
@@ -119,7 +120,7 @@ const runCheckIn = async (
         // Reaching this readback means the submit request returned. The
         // lifecycle is optional for direct provider callers and older tests.
         mutationDispatched: mutationLifecycle?.dispatched ?? true,
-        failureStage: "readback",
+        failureStage: CHECKIN_REQUEST_FAILURE_STAGE.READBACK,
       }),
       { kind: CHECK_IN_CONFIRMATION_KINDS.Unavailable },
     )

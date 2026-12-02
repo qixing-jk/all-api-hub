@@ -31,9 +31,12 @@ import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RECONCILIATION_OUTCOME,
+  CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
   type AutoCheckinSkipReason,
+  type CheckinRequestFailure,
 } from "~/types/autoCheckin"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
@@ -328,7 +331,7 @@ export function resolveProviderErrorResult(params: {
   /** The business mutation may have reached the remote handler. */
   mutationDispatched?: boolean
   /** Identifies a readback failure that follows a dispatched mutation. */
-  failureStage?: "auth_preflight" | "claim" | "readback" | "unknown"
+  failureStage?: CheckinRequestFailure["stage"]
 }): AutoCheckinProviderOutcome {
   const errorMessage = (() => {
     const error = params.error
@@ -397,7 +400,7 @@ export function resolveProviderErrorResult(params: {
   // can contain the digits "404" for unrelated business data.
   if (statusCode === 404 || statusCode === 405) {
     if (
-      params.failureStage === "readback" &&
+      params.failureStage === CHECKIN_REQUEST_FAILURE_STAGE.READBACK &&
       params.mutationDispatched === true
     ) {
       return {
@@ -408,9 +411,9 @@ export function resolveProviderErrorResult(params: {
         ),
         requestFailure: {
           httpStatus: statusCode,
-          stage: "readback",
+          stage: CHECKIN_REQUEST_FAILURE_STAGE.READBACK,
         },
-        reconciliation: "unavailable",
+        reconciliation: CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
       }
     }
     return {
