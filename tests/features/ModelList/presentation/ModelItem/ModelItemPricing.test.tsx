@@ -154,6 +154,29 @@ it("identifies an unknown published unit without suggesting a refresh", () => {
   ).not.toBeInTheDocument()
 })
 
+it("shows published image prices with a specific comparison unavailability reason", () => {
+  render(
+    <ModelItemPricing
+      model={createModel(qulinkGptImage2)}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        reason: MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE,
+      }}
+      exchangeRate={1}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("12 points")).toBeVisible()
+  expect(
+    screen.getByText("unavailablePriceReasons.groupRatioUnavailable"),
+  ).toBeVisible()
+})
+
 it.each([
   { showRealPrice: false, amount: "USD:0.015", otherCurrency: /CNY:/ },
   { showRealPrice: true, amount: "CNY:0.12", otherCurrency: /USD:/ },

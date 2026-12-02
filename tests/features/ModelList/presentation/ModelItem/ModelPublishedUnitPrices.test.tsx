@@ -4,6 +4,14 @@ import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/Mode
 import type { PublishedUnitPrice } from "~/services/modelList/pricingModel"
 import { render, screen } from "~~/tests/test-utils/render"
 
+const currencyImageRate = {
+  asset: { kind: "currency", code: "USD" },
+  meter: "image",
+  unit: "image",
+  amount: 0.25,
+  per: 1,
+} as const satisfies PublishedUnitPrice
+
 it("preserves a very small positive currency rate instead of rounding to zero", () => {
   render(
     <ModelPublishedUnitPrices
@@ -116,6 +124,78 @@ it("retains the native CNY asset symbol", () => {
   )
 })
 
+it.each([
+  { amount: 1e-120, per: 2e-120, expected: "$0.5" },
+  { amount: 1e101, per: 1e101, expected: "$1" },
+  { amount: 1e101, per: 1, expected: "$1.00e+101" },
+])(
+  "shows $expected per image when exact arithmetic cannot represent $amount per $per",
+  ({ amount, per, expected }) => {
+    render(
+      <ModelPublishedUnitPrices
+        prices={[{ ...currencyImageRate, amount, per }]}
+        isAvailableForUser
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(screen.getByText(expected)).toBeVisible()
+    expect(screen.getByText(expected).parentElement).toHaveTextContent(
+      `${expected} / modelList:scenario.compactRateUnits.image`,
+    )
+  },
+)
+
+it.each([
+  { amount: Infinity, per: 1 },
+  { amount: -1, per: 1 },
+  { amount: 1, per: NaN },
+  { amount: 1, per: 0 },
+])(
+  "renders no rate for an invalid amount or denominator ($amount / $per)",
+  ({ amount, per }) => {
+    const { container } = render(
+      <ModelPublishedUnitPrices
+        prices={[{ ...currencyImageRate, amount, per }]}
+        isAvailableForUser
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(container).toBeEmptyDOMElement()
+  },
+)
+
+it("keeps a valid currency rate visible when a quota rate overflows", () => {
+  render(
+    <ModelPublishedUnitPrices
+      prices={[
+        {
+          asset: {
+            kind: "quota",
+            id: "points",
+            label: "Points",
+            displayScale: 1,
+            displayLabel: "points",
+          },
+          meter: "outputImage",
+          unit: "image",
+          amount: Number.MAX_VALUE,
+          per: 0.5,
+        },
+        currencyImageRate,
+      ]}
+      isAvailableForUser
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+
+  expect(screen.getByText("$0.25")).toBeVisible()
+  expect(
+    screen.queryByText("modelList:scenario.rateItems.outputImage"),
+  ).not.toBeInTheDocument()
+})
+
 it("converts published USD prices, including tiny rates and zero, while preserving native assets", () => {
   render(
     <ModelPublishedUnitPrices
@@ -172,7 +252,7 @@ it("converts published USD prices, including tiny rates and zero, while preservi
   expect(screen.queryByText(/^\$/)).toBeNull()
 })
 
-it("does not render an unknown price unit as an undefined label", () => {
+it("explains an unknown billing unit without rendering its rate", () => {
   render(
     <ModelPublishedUnitPrices
       prices={[
@@ -189,6 +269,29 @@ it("does not render an unknown price unit as an undefined label", () => {
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
 
-  expect(screen.queryByText(/fortnight|undefined/)).toBeNull()
-  expect(screen.queryByText("$0.0100")).toBeNull()
+  expect(
+    screen.getByText("modelList:scenario.unrecognizedRateUnit"),
+  ).toBeVisible()
+  expect(screen.queryByText(/fortnight|undefined|^\$/)).not.toBeInTheDocument()
+})
+
+it("explains a known unit that does not match its meter", () => {
+  render(
+    <ModelPublishedUnitPrices
+      prices={[
+        {
+          ...currencyImageRate,
+          meter: "input",
+          unit: "image",
+        } as unknown as PublishedUnitPrice,
+      ]}
+      isAvailableForUser
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+
+  expect(
+    screen.getByText("modelList:scenario.unrecognizedRateUnit"),
+  ).toBeVisible()
+  expect(screen.queryByText(/\$0\.25/)).not.toBeInTheDocument()
 })
