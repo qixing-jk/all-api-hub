@@ -292,37 +292,43 @@ describe("modelPricing utils", () => {
       })
     })
 
-    it("does not treat published unit prices as a per-call money price", () => {
-      expect(
-        calculateModelPrice(
-          {
-            ...tokenModel,
-            quota_type: 1,
-            model_price: 0,
-            publishedUnitPrices: [
-              {
-                asset: {
-                  kind: "quota",
-                  id: "points",
-                  label: "Points",
-                  displayScale: 1,
-                  displayLabel: "points",
+    it.each([
+      [0, { kind: "unavailable", billingMode: "per-call" }],
+      [0.02, { kind: "per-call", usdPerCall: 0.04 }],
+    ] as const)(
+      "keeps published unit prices separate from per-call money prices (%s)",
+      (modelPrice, expected) => {
+        expect(
+          calculateModelPrice(
+            {
+              ...tokenModel,
+              quota_type: 1,
+              model_price: modelPrice,
+              publishedUnitPrices: [
+                {
+                  asset: {
+                    kind: "quota",
+                    id: "points",
+                    label: "Points",
+                    displayScale: 1,
+                    displayLabel: "points",
+                  },
+                  meter: "image",
+                  unit: PRICE_RATE_UNITS.IMAGE,
+                  amount: 12,
+                  per: 1,
                 },
-                meter: "image",
-                unit: PRICE_RATE_UNITS.IMAGE,
-                amount: 12,
-                per: 1,
+              ],
+              price_metadata: {
+                source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+                precision: MODEL_PRICE_PRECISION_KINDS.EXACT,
               },
-            ],
-            price_metadata: {
-              source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
-              precision: MODEL_PRICE_PRECISION_KINDS.EXACT,
             },
-          },
-          1,
-        ),
-      ).toEqual({ kind: "unavailable", billingMode: "per-call" })
-    })
+            2,
+          ),
+        ).toEqual(expected)
+      },
+    )
   })
 
   describe("resolvePriceAmount", () => {

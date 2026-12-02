@@ -324,7 +324,7 @@ export const calculateModelPrice = (
     }
   } else {
     // 按次计费
-    if (model.publishedUnitPrices?.length)
+    if (model.publishedUnitPrices?.length && model.model_price === 0)
       return { kind: CALCULATED_PRICE_KINDS.UNAVAILABLE, billingMode }
 
     const perCallPrice = calculateModelPerCallPrice(

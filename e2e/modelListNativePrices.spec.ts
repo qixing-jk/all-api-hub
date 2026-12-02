@@ -297,32 +297,34 @@ test("renders native unit pricing variants", async ({
     ],
   })
 
-  await forceExtensionLanguage(page, "zh-CN")
-  await page.reload()
-  await page.setViewportSize({ width: 390, height: 2200 })
-  await expect(page.getByText(/¥0\.25 \/ 张/)).toBeVisible()
-  await expect(page.getByText("计费单位未识别", { exact: true })).toBeVisible()
-  await page
+  const chinesePage = await context.newPage()
+  await forceExtensionLanguage(chinesePage, "zh-CN")
+  await chinesePage.goto(page.url())
+  await chinesePage.setViewportSize({ width: 390, height: 2200 })
+  await expect(chinesePage.getByText(/¥0\.25 \/ 张/)).toBeVisible()
+  await expect(
+    chinesePage.getByText("计费单位未识别", { exact: true }),
+  ).toBeVisible()
+  await chinesePage
     .getByRole("textbox", { name: "搜索模型" })
     .fill("multiple-native-meters")
   await expect(
-    page.getByRole("heading", {
+    chinesePage.getByRole("heading", {
       name: "multiple-native-meters",
       exact: true,
     }),
   ).toBeVisible()
-  await prepareVisualCapture(page)
+  await prepareVisualCapture(chinesePage)
   await captureVisualViews({
-    page,
-    ready: page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+    page: chinesePage,
+    ready: chinesePage.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
     id: "native-price-states-zh-narrow",
     extensionDir,
     views: [{ id: "zh-narrow", width: 390, height: 2200, theme: "light" }],
     useConfiguredViews: false,
   })
+  await chinesePage.close()
 
-  await forceExtensionLanguage(page, "en")
-  await page.reload()
   await page
     .getByRole("button", { name: "View 2 offers", exact: true })
     .first()
