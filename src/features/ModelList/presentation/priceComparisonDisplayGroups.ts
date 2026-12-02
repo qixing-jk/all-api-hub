@@ -28,6 +28,7 @@ const publishedComparisonUnits = new Set<PublishedUnitPrice["unit"]>([
   PRICE_RATE_UNITS.CHARACTER,
   PRICE_RATE_UNITS.PAGE,
   PRICE_RATE_UNITS.MEGAPIXEL,
+  PRICE_RATE_UNITS.SEARCH,
   PRICE_RATE_UNITS.SEARCH_UNIT,
 ])
 

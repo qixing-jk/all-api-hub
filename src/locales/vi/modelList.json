@@ -492,7 +492,7 @@
       "comparable": "Báo giá có thể so sánh",
       "notCompared": "Không được so sánh theo điều kiện hiện tại",
       "notComparedHint": "Một số mức giá hoặc điều kiện áp dụng chưa đầy đủ cho kịch bản hiện tại. Các báo giá dưới đây không được đưa vào so sánh; xem lý do ở từng báo giá.",
-      "publishedUnitPricesHint": "Giá theo đơn vị đã công bố được hiển thị ở trên và không thể so sánh như giá theo token hoặc yêu cầu."
+      "publishedUnitPricesHint": "Mỗi ưu đãi hiển thị giá theo đơn vị đã công bố, không thể so sánh với giá theo token hoặc mỗi yêu cầu."
     },
     "sectionDescription": "Đặt tỷ lệ sử dụng để so sánh giá mô hình sát với nhu cầu của bạn hơn. Chọn một nhu cầu để tự động điền hoặc tự điều chỉnh.",
     "sectionTitle": "Điều kiện so sánh giá",

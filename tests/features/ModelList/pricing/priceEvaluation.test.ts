@@ -37,6 +37,25 @@ function calculate(rawItems: ModelListItem[], groups?: string[]) {
 }
 
 describe("model list price evaluation", () => {
+  it("keeps published search rates in the search-unit group", () => {
+    const raw = buildModelListItemFixture("native-search", {})
+    raw.model.publishedUnitPrices = [
+      {
+        asset: { kind: "currency", code: "USD" },
+        meter: "search",
+        unit: "search",
+        amount: 2,
+        per: 1,
+      },
+    ]
+
+    const [item] = calculate([raw])
+
+    expect(createPriceComparisonDisplayGroups([item!])[0]?.publishedUnit).toBe(
+      "search",
+    )
+  })
+
   it("keeps published unit rates browsable without making an empty money plan a token quote", () => {
     const raw = buildModelListItemFixture("native-image", { a: 1 })
     raw.model.publishedUnitPrices = [

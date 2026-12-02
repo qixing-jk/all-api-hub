@@ -81,6 +81,21 @@ it("uses the compact per-million format for the blended token price", async () =
   expect(screen.getByText("¥35.00").parentElement).toHaveTextContent("¥35.00/M")
 })
 
+it("keeps tiny positive per-million token prices visible", async () => {
+  const quote = quoteModelPrice(plan, {
+    purpose: PRICING_PURPOSES.REQUEST,
+    inputTokens: 1_000_000,
+    outputTokens: 1_000_000,
+    usage: { input: 1_000_000, output: 1_000_000 },
+  })
+  quote.unit = QUOTE_UNITS.MILLION_SELECTED_TOKENS
+  quote.amount = 0.0000001
+  render(<ModelPriceQuote quote={quote} />)
+
+  expect(await screen.findByText("$1.00e-7")).toBeVisible()
+  expect(screen.getByText("$1.00e-7").parentElement).toHaveTextContent("/M")
+})
+
 it("shows the compact per-second unit for a priced video quote", async () => {
   const quote = quoteModelPrice(plan, {
     purpose: PRICING_PURPOSES.REQUEST,

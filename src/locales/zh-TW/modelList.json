@@ -492,7 +492,7 @@
       "comparable": "可比較報價",
       "notCompared": "未參與目前條件比較",
       "notComparedHint": "目前條件下，部分價格或適用條件尚不完整，以下報價未參與比較。具體原因請見各筆報價說明。",
-      "publishedUnitPricesHint": "上方顯示的是已發布計量單價，無法作為 Token 或按次報價參與比較。"
+      "publishedUnitPricesHint": "每項報價都會顯示已發布的計量單價，無法與 Token 或按次報價進行比較。"
     },
     "sectionDescription": "設定各類用量占比，讓模型價格比較更符合你的使用方式。選擇情境會自動填入，也可以手動調整。",
     "sectionTitle": "價格比較條件",

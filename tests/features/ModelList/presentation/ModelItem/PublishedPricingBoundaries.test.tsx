@@ -107,7 +107,9 @@ it("omits a zero request fee when published token rates define the model price",
 
   expect(container).toHaveTextContent("$2.00/M")
   expect(container).toHaveTextContent("$8.00/M")
-  expect(screen.queryByText("request", { exact: true })).toBeNull()
+  expect(
+    screen.queryByText("scenario.rateItems.request", { exact: true }),
+  ).toBeNull()
 })
 
 it.each([false, true])(

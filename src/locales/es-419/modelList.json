@@ -513,7 +513,7 @@
       "comparable": "Ofertas comparables",
       "notCompared": "No se comparó con las condiciones actuales",
       "notComparedHint": "Faltan precios o condiciones de aplicación para el escenario actual. Las siguientes ofertas no se incluyen en la comparación; consulta el motivo en cada oferta.",
-      "publishedUnitPricesHint": "Los precios unitarios publicados aparecen arriba y no se pueden comparar como una tarifa por token o solicitud."
+      "publishedUnitPricesHint": "Cada oferta muestra sus precios unitarios publicados, que no se pueden comparar con tarifas por token o solicitud."
     },
     "sectionDescription": "Define la proporción de uso para que la comparación de precios refleje cómo usas los modelos. Elige un caso de uso para completarla o ajústala manualmente.",
     "sectionTitle": "Comparación de precios",

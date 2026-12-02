@@ -177,8 +177,24 @@ function installExtensionPageGuardsWithOptions(
  * Lock the extension to a known locale before the page bootstraps so text
  * selectors stay stable across machines and CI.
  */
+const languageInitializationPages = new WeakSet<Page>()
+
 export async function forceExtensionLanguage(page: Page, language = "en") {
-  await page.addInitScript(
+  if (page.url() === "about:blank" && !languageInitializationPages.has(page)) {
+    languageInitializationPages.add(page)
+    await page.addInitScript(
+      ([languageStorageKey, nextLanguage]) => {
+        const initializedKey = "__aahTestLanguageInitialized"
+        if (window.sessionStorage.getItem(initializedKey)) return
+        window.localStorage.setItem(languageStorageKey!, nextLanguage!)
+        window.sessionStorage.setItem(initializedKey, "true")
+      },
+      [I18NEXT_LANGUAGE_STORAGE_KEY, language],
+    )
+    return
+  }
+
+  await page.evaluate(
     ([languageStorageKey, nextLanguage]) => {
       window.localStorage.setItem(languageStorageKey!, nextLanguage!)
     },

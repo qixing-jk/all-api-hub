@@ -502,7 +502,7 @@
       "comparable": "Comparable offers",
       "notCompared": "Not compared under current conditions",
       "notComparedHint": "Some prices or applicability conditions are incomplete for the current scenario. The offers below are excluded from comparison; see each offer for the reason.",
-      "publishedUnitPricesHint": "Published unit prices are shown above and are not comparable as a token or request quote."
+      "publishedUnitPricesHint": "Each offer displays its published unit prices, which are not comparable as token or request quotes."
     },
     "sectionDescription": "Start with a use case close to yours. The list will compare models using that use case.",
     "sectionTitle": "Compare model prices",

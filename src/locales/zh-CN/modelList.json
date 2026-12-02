@@ -490,7 +490,7 @@
       "comparable": "可比较报价",
       "notCompared": "未参与当前条件比较",
       "notComparedHint": "当前条件下，部分价格或适用条件尚不完整，以下报价未参与比较。具体原因见各条报价说明。",
-      "publishedUnitPricesHint": "上方显示的是已发布计量单价，无法作为 Token 或按次报价参与比较。"
+      "publishedUnitPricesHint": "每项报价都会显示已发布的计量单价，无法与 Token 或按次报价进行比较。"
     },
     "sectionDescription": "先选一个接近你用法的场景；列表会按这个场景重新比较。",
     "sectionTitle": "比较模型价格",

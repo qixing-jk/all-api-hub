@@ -502,7 +502,7 @@
       "comparable": "Vergleichbare Angebote",
       "notCompared": "Unter den aktuellen Bedingungen nicht verglichen",
       "notComparedHint": "Für das aktuelle Szenario fehlen Preise oder Angaben zur Anwendbarkeit. Die folgenden Angebote sind vom Vergleich ausgeschlossen; den Grund finden Sie beim jeweiligen Angebot.",
-      "publishedUnitPricesHint": "Die veröffentlichten Einheitspreise werden oben angezeigt und sind nicht als Token- oder Anfragepreis vergleichbar."
+      "publishedUnitPricesHint": "Jedes Angebot zeigt seine veröffentlichten Einheitspreise, die nicht mit Token- oder Anfragepreisen vergleichbar sind."
     },
     "sectionDescription": "Legen Sie die Nutzungsanteile fest, damit der Preisvergleich zu Ihrer Modellnutzung passt. Wählen Sie einen Anwendungsfall zum Ausfüllen oder passen Sie die Anteile selbst an.",
     "sectionTitle": "Preisvergleich",

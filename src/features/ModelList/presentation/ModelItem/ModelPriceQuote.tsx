@@ -72,6 +72,21 @@ export function ModelPriceQuote({
   const calculationId = useId()
   const { t, i18n } = useTranslation("modelList")
   const quoteAmount = projectMonetaryQuoteAmount(quote).amount
+  const formattedQuoteAmount = (() => {
+    if (!quoteAmount) return undefined
+
+    const amount = Number(quoteAmount.value)
+    if (
+      quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS &&
+      amount > 0 &&
+      Number(amount.toFixed(6)) === 0
+    )
+      return formatPrice(amount, quote.currency, 6)
+
+    return quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
+      ? formatPriceCompact(amount, quote.currency)
+      : formatPrice(amount, quote.currency, 6)
+  })()
   const navigation = usePricingScenarioNavigation()
   const conditionTarget = getPricingConditionTarget(quote)
   const conditionTargets = getPricingConditionTargets(quote)
@@ -314,9 +329,7 @@ export function ModelPriceQuote({
                   ? t("scenario.noComparisonPrice")
                   : t("scenario.noComparisonTotal")
                 : t("scenario.unavailable")
-              : quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
-                ? formatPriceCompact(Number(quoteAmount.value), quote.currency)
-                : formatPrice(Number(quoteAmount.value), quote.currency, 6)}
+              : formattedQuoteAmount}
           </span>
           {quote.amount !== null &&
             quote.unit !== QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
