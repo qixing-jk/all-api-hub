@@ -11,7 +11,7 @@ export async function expectVerificationMobileHeaderAligned(
 ) {
   await expect
     .poll(async () =>
-      workspace.evaluate((element) => {
+      workspace.evaluate((element, statusRequired) => {
         const bar = element.querySelector("[data-verification-workspace-bar]")!
         const header = bar.querySelector("[data-verification-active-test]")!
         const switcher = bar.querySelector(
@@ -74,7 +74,7 @@ export async function expectVerificationMobileHeaderAligned(
               action.right <= barBox.right + 1,
           ),
         }
-      }),
+      }, statusRequired),
     )
     .toEqual({
       activeTitleVisible: true,
@@ -622,9 +622,31 @@ export async function expectVerificationMobileSheet({
   await expect(toggle).toBeVisible()
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectVerificationMobileHeaderAligned(workspace, {
-      statusRequired: false,
+    const statusState = await workspace.evaluate((element) => {
+      const status = element.querySelector("[data-verification-header-status]")
+      if (!status) return null
+      const visible = Array.from(status.children).some((badge) => {
+        const box = badge.getBoundingClientRect()
+        return box.width > 0 && box.height > 0
+      })
+      const wasHidden = status.hasAttribute("hidden")
+      status.setAttribute("hidden", "")
+      return { wasHidden, visible }
     })
+    try {
+      await expectVerificationMobileHeaderAligned(workspace, {
+        statusRequired: false,
+      })
+    } finally {
+      if (statusState && !statusState.wasHidden)
+        await workspace.evaluate((element) =>
+          element
+            .querySelector("[data-verification-header-status]")
+            ?.removeAttribute("hidden"),
+        )
+    }
+    if (statusState?.visible)
+      await expectVerificationMobileHeaderAligned(workspace)
     await captureVisualViews({
       page,
       ready: workspace,
