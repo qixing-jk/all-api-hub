@@ -156,9 +156,13 @@ it("shows free token allowances in the compact tier table", () => {
     />,
   )
 
-  expect(
-    screen.getAllByText('scenario.freeQuantity {"value":1000}'),
-  ).toHaveLength(4)
+  const allowances = screen.getAllByText('scenario.freeQuantity {"value":1000}')
+  expect(allowances).toHaveLength(4)
+  const firstAllowanceCell = allowances[0]!.closest('[role="cell"]')!
+  expect(firstAllowanceCell).toHaveTextContent("$0.1000")
+  expect(firstAllowanceCell).toHaveTextContent(
+    'scenario.freeQuantity {"value":1000}',
+  )
 })
 
 it("labels unspecified rates and dims prices unavailable to the current user", () => {

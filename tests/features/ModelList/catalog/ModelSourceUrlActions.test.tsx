@@ -83,6 +83,7 @@ describe("ModelSourceUrlActions", () => {
     expect(command).toHaveFocus()
     vi.useFakeTimers()
     fireEvent.mouseLeave(trigger)
+    fireEvent.mouseLeave(screen.getByRole("dialog"))
     act(() => vi.advanceTimersByTime(120))
 
     expect(command).toBeVisible()
@@ -115,6 +116,11 @@ describe("ModelSourceUrlActions", () => {
 
     expect(search).toHaveFocus()
     expect(screen.getByRole("dialog")).toBeVisible()
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "modelList:actions.copySiteUrl",
+      }),
+    ).toBeVisible()
   })
 
   it.each(["{Enter}", " "])(
@@ -246,6 +252,9 @@ describe("ModelSourceUrlActions", () => {
       detail: 1,
     })
 
+    expect(screen.getByRole("dialog")).toBeVisible()
+    fireEvent.mouseLeave(screen.getByRole("button", { name: "Reusable Key" }))
+    fireEvent.mouseLeave(screen.getByRole("dialog"))
     expect(screen.getByRole("dialog")).toBeVisible()
     expect(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),

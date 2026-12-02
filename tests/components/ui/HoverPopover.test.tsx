@@ -134,6 +134,36 @@ describe("HoverPopover", () => {
     expect(screen.getByText("Popover body")).toBeVisible()
   })
 
+  it("keeps a keyboard-focused trigger open after pointer entry and leave", async () => {
+    const user = userEvent.setup()
+
+    render(
+      <HoverPopover
+        closeDelayMs={120}
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            Info
+          </button>
+        )}
+      >
+        <div>Popover body</div>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    await user.tab()
+    expect(trigger).toHaveFocus()
+
+    vi.useFakeTimers()
+    fireEvent.pointerEnter(trigger)
+    fireEvent.pointerLeave(trigger)
+    await act(() => vi.advanceTimersByTimeAsync(120))
+
+    expect(screen.getByRole("dialog", { name: "Details" })).toBeVisible()
+    expect(trigger).toHaveFocus()
+  })
+
   it("does not schedule closure when focus moves within the trigger", () => {
     vi.useFakeTimers()
 

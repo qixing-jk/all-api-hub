@@ -280,6 +280,8 @@ describe("ControlPanel", () => {
     const jump = screen.getByRole("button", {
       name: "showing 1 jumpToSearchResults",
     })
+    expect(jump).toHaveTextContent("showing")
+    expect(jump).toHaveAccessibleName(/showing/)
     await userEvent.setup().click(jump)
     expect(onJumpToResults).toHaveBeenCalledOnce()
   })
