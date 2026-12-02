@@ -19,6 +19,7 @@ import {
   buildExtensionLaunchOptions,
   launchExtensionContextWithStartupRetry,
 } from "~~/e2e/utils/extensionLaunch"
+import { removeTemporaryExtensionProfile } from "~~/e2e/utils/extensionProfile"
 
 type ExtensionFixtures = {
   extensionId: string
@@ -153,7 +154,7 @@ export const test = base.extend<ExtensionFixtures>({
 
       for (const userDataDir of temporaryUserDataDirs) {
         try {
-          await fs.rm(userDataDir, { recursive: true, force: true })
+          await removeTemporaryExtensionProfile(userDataDir)
         } catch (error) {
           console.warn(`Failed to remove userDataDir '${userDataDir}'`, error)
         }
