@@ -247,6 +247,9 @@ importers:
       dayjs:
         specifier: ^1.11.13
         version: 1.11.13
+      dompurify:
+        specifier: 3.4.17
+        version: 3.4.17
       echarts:
         specifier: ^6.0.0
         version: 6.0.0

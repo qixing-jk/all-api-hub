@@ -394,6 +394,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} shapes · {{wheels}} circles/ellipses · viewBox {{viewBox}}",
+        "contentRemoved": "Unsafe SVG content was removed before preview.",
         "description": "Asks the model to draw a pelican riding a bicycle as SVG for a side-by-side look. Judgement stays manual.",
         "noSvg": "The model returned no SVG markup.",
         "outcomes": {
@@ -405,8 +406,7 @@
         "previewFailed": "The SVG could not be displayed. It may contain invalid XML, such as duplicate attributes. Expand the raw answer or workspace files to inspect it.",
         "raw": "Raw answer",
         "run": "Run drawing test",
-        "title": "Drawing test",
-        "unsafe": "The answer contained script or external references, so it was not rendered."
+        "title": "Drawing test"
       },
       "prompts": {
         "editorLabel": "{{probe}} prompt",

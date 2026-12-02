@@ -212,7 +212,6 @@ describe("analyzePelicanSvg", () => {
 
     expect(analysis).toMatchObject({
       hasSvg: true,
-      safe: true,
       viewBox: "0 0 200 120",
       counts: { circle: 2, ellipse: 1, path: 1 },
       wheelClues: 3,
@@ -224,25 +223,19 @@ describe("analyzePelicanSvg", () => {
   it("reports an empty analysis when no svg was produced", () => {
     expect(analyzePelicanSvg(null)).toMatchObject({
       hasSvg: false,
-      safe: true,
       shapeCount: 0,
       wheelClues: 0,
       viewBox: null,
     })
   })
 
-  it("flags markup that must not be rendered", () => {
-    for (const svg of [
-      "<svg><script>alert(1)</script></svg>",
-      '<svg onload="alert(1)"></svg>',
-      "<svg><foreignObject><body/></foreignObject></svg>",
-      '<svg><image href="https://tracker.example/x.png"/></svg>',
-    ]) {
-      expect({ svg, safe: analyzePelicanSvg(svg).safe }).toEqual({
-        svg,
-        safe: false,
-      })
-    }
+  it("reports markup statistics without classifying safety", () => {
+    const svg = "<svg><script>alert(1)</script><rect/></svg>"
+
+    expect(analyzePelicanSvg(svg)).toMatchObject({
+      hasSvg: true,
+      shapeCount: 1,
+    })
   })
 })
 
@@ -565,7 +558,6 @@ describe("runPelicanTest", () => {
     expect(prompts[0]).toContain("pelican")
     expect(result.svg).toBe(SVG)
     expect(result.analysis.hasSvg).toBe(true)
-    expect(result.analysis.safe).toBe(true)
     expect(result.latencyMs).toBeGreaterThanOrEqual(0)
     expect(result.text).toContain("<svg")
   })

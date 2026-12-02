@@ -1271,6 +1271,43 @@ test("web needle test plans automatically, follows a context probe and restores 
   }
 })
 
+test("renders the drawing preview in the Web AI API Check content script", async ({
+  context,
+  page,
+}) => {
+  const fixture = createDrawingServer()
+  await new Promise<void>((resolve) =>
+    fixture.server.listen(0, "127.0.0.1", resolve),
+  )
+  try {
+    await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+    const { modal } = await openApiCheckModalFromCopiedCredentials(page)
+    await modal
+      .getByRole("textbox", { name: "Base URL", exact: true })
+      .fill(
+        `http://127.0.0.1:${(fixture.server.address() as AddressInfo).port}`,
+      )
+    const runDrawing = modal.getByRole("button", {
+      name: "Run drawing test",
+      exact: true,
+    })
+    await runDrawing.click()
+
+    const preview = modal.getByTestId("pelican-svg-preview")
+    await expect(preview).toBeAttached()
+    await expect
+      .poll(() =>
+        preview.evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
+        ),
+      )
+      .toBe(true)
+  } finally {
+    fixture.server.closeAllConnections()
+    await new Promise<void>((resolve) => fixture.server.close(() => resolve()))
+  }
+})
+
 test("keeps web probe rows compact when inspecting process diagnostics", async ({
   context,
   page,

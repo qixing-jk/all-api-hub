@@ -2816,7 +2816,6 @@ describe("VerifyApiDialog", () => {
         svg: "<svg/>",
         analysis: {
           hasSvg: true,
-          safe: true,
           viewBox: null,
           byteSize: 6,
           counts: {

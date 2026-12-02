@@ -21,6 +21,15 @@ describe("getExtensionResourceUrl", () => {
     expect(getURL).toHaveBeenCalledWith("app-locales/en.json")
   })
 
+  it("resolves the packaged SVG sanitizer asset", () => {
+    const getURL = vi.fn((path: string) => `chrome-extension://id/${path}`)
+    vi.stubGlobal("browser", { runtime: { getURL } })
+
+    expect(getExtensionResourceUrl("dompurify.es.mjs")).toBe(
+      "chrome-extension://id/dompurify.es.mjs",
+    )
+  })
+
   it("falls back to the chrome runtime when browser runtime is incomplete", () => {
     const getURL = vi.fn((path: string) => `chrome-extension://${path}`)
     vi.stubGlobal("browser", { runtime: {} })

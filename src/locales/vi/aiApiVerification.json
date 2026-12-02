@@ -392,6 +392,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} hình · {{wheels}} hình tròn/elip · viewBox {{viewBox}}",
+        "contentRemoved": "Nội dung SVG không an toàn đã được xóa trước khi hiển thị bản xem trước.",
         "description": "Yêu cầu mô hình vẽ SVG một con bồ nông đi xe đạp để bạn so sánh trực tiếp. Việc đánh giá vẫn do người xem.",
         "noSvg": "Mô hình không trả về SVG.",
         "outcomes": {
@@ -403,8 +404,7 @@
         "previewFailed": "Không thể hiển thị SVG. Nội dung có thể chứa XML không hợp lệ, chẳng hạn thuộc tính trùng lặp. Mở phản hồi gốc hoặc tệp trong không gian làm việc để kiểm tra.",
         "raw": "Phản hồi gốc",
         "run": "Chạy thử vẽ",
-        "title": "Thử vẽ hình",
-        "unsafe": "Phản hồi chứa script hoặc tham chiếu bên ngoài nên không được hiển thị."
+        "title": "Thử vẽ hình"
       },
       "prompts": {
         "editorLabel": "Lời nhắc cho {{probe}}",

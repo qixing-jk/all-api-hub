@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs"
-import { writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig, type ConfigEnv } from "wxt"
@@ -130,6 +130,16 @@ export default defineConfig({
   modules: ["@wxt-dev/auto-icons", "@wxt-dev/module-react"],
   hooks: {
     "build:publicAssets": async (wxt, assets) => {
+      assets.push({
+        relativeDest: "dompurify.es.mjs",
+        contents: await readFile(
+          new URL(
+            "./node_modules/dompurify/dist/purify.es.mjs",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      })
       if (usesFirefoxModuleBackground(wxt.config)) {
         assets.push({
           relativeDest: FIREFOX_BACKGROUND_PAGE,
@@ -278,7 +288,11 @@ export default defineConfig({
           matches: [`${REQUESTY_WEB_ORIGIN}/*`],
         },
         {
-          resources: [APP_LOCALE_ASSET_GLOB, CONTEXT_TOKEN_VOCABULARY_GLOB],
+          resources: [
+            APP_LOCALE_ASSET_GLOB,
+            CONTEXT_TOKEN_VOCABULARY_GLOB,
+            "dompurify.es.mjs",
+          ],
           matches: ["<all_urls>"],
           use_dynamic_url: true,
         },

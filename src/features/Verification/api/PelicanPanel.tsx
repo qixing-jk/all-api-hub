@@ -19,6 +19,7 @@ import { PELICAN_PROMPT_ID } from "~/services/verification/promptOverrides"
 import { getPelicanPresentation } from "./pelicanPresentation"
 import { PelicanSettings } from "./PelicanSettings"
 import { getPelicanStatusLabel, PelicanStatus } from "./PelicanStatus"
+import type { SanitizedPelicanSvg } from "./pelicanSvgSanitizer"
 import { useVerificationRunPrompt } from "./useVerificationRunPrompt"
 import { VerificationGenerationOutput } from "./VerificationGenerationOutput"
 import { VerificationPromptEditor } from "./VerificationPromptEditor"
@@ -26,8 +27,12 @@ import { VerificationPromptEditor } from "./VerificationPromptEditor"
 /** Drawing configuration, outcome and artifact presentation. */
 export function PelicanPanel({
   controller,
+  showPreview = true,
+  sanitizeSvg,
 }: {
   controller: VerificationToolsController
+  showPreview?: boolean
+  sanitizeSvg?: (svg: string) => Promise<SanitizedPelicanSvg | null>
 }) {
   const { t } = useTranslation("aiApiVerification")
   const {
@@ -161,6 +166,8 @@ export function PelicanPanel({
                 {pelican ? (
                   <PelicanTestResult
                     pelican={pelican}
+                    showPreview={showPreview}
+                    sanitizeSvg={sanitizeSvg}
                     showAgentCalls={
                       !controller.pelicanProgress?.parts?.some(
                         (part) =>
