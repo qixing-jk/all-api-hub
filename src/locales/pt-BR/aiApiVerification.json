@@ -32,7 +32,7 @@
       "vendor": "Provedor"
     },
     "historical_one": "Na última consulta, foi obtido {{count}} modelo. A lista completa não fica salva no histórico.",
-    "historical_many": "modelsResult.historical",
+    "historical_many": "Na última consulta, foram obtidos {{count}} modelos. A lista completa não fica salva no histórico.",
     "historical_other": "Na última consulta, foram obtidos {{count}} modelos. A lista completa não fica salva no histórico.",
     "input": "Entrada",
     "invalidItems": "{{dropped}} itens inválidos ignorados.",

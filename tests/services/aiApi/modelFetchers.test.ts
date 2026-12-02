@@ -148,6 +148,59 @@ describe("AI API model fetchers", () => {
       expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
     })
 
+    it("marks a page-cap continuation as truncated", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("after_id")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          data: [{ id: `claude-${page}` }],
+          has_more: true,
+          last_id: `cursor-${page + 1}`,
+        }
+      })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: true })
+    })
+
+    it("rejects malformed responses and incomplete legacy model lists", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({ data: null })
+      const { discoverAnthropicModels, fetchAnthropicModelIds } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).rejects.toThrow("Upstream returned an invalid Anthropic model list")
+
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-page-1" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockRejectedValueOnce(new Error("later page failed"))
+
+      await expect(
+        fetchAnthropicModelIds({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).rejects.toThrow("Failed to fetch the complete Anthropic model list")
+    })
+
     it("propagates cancellation after a partial Anthropic page instead of returning incomplete success", async () => {
       const abortController = new AbortController()
       const abortError = new DOMException(
@@ -576,6 +629,56 @@ describe("AI API model fetchers", () => {
       })
 
       expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    })
+
+    it("marks a page-cap continuation as truncated", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("pageToken")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          models: [{ name: `models/gemini-${page}` }],
+          nextPageToken: `page-${page + 1}`,
+        }
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: true })
+    })
+
+    it("rejects malformed responses and incomplete legacy model lists", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({ models: null })
+      const { discoverGoogleModels, fetchGoogleModelIds } =
+        await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).rejects.toThrow("Upstream returned an invalid Google model list")
+
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          models: [{ name: "models/gemini-page-1" }],
+          nextPageToken: "page-2",
+        })
+        .mockRejectedValueOnce(new Error("later page failed"))
+
+      await expect(
+        fetchGoogleModelIds({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).rejects.toThrow("Failed to fetch the complete Google model list")
     })
 
     it("propagates cancellation after a partial Google page instead of returning incomplete success", async () => {
