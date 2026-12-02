@@ -68,8 +68,8 @@ for (const { language, copy, questionStart } of [
     extensionId,
     page,
   }) => {
-    await forceExtensionLanguage(page, language)
     await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, language)
     const worker = await getServiceWorker(context)
     await seedApiCredentialProfiles(worker, [
       createStoredApiCredentialProfile({

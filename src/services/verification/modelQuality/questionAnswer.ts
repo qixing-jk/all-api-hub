@@ -74,7 +74,7 @@ const answerUnits = [
   { pattern: /\b(?:millimeters?|millimetres?|mm)\b/iu, name: "millimeter" },
   { pattern: /\b(?:meters?|metres?|m)\b/iu, name: "meter" },
   { pattern: /\b(?:miles?|mi)\b/iu, name: "mile" },
-  { pattern: /\b(?:inches?|in)\b/iu, name: "inch" },
+  { pattern: /\binches?\b|\b\d+(?:\.\d+)?\s*in\b/iu, name: "inch" },
   { pattern: /\b(?:feet|foot|ft)\b/iu, name: "foot" },
   { pattern: /\b(?:kilograms?|kg)\b/iu, name: "kilogram" },
   { pattern: /\b(?:grams?|g)\b/iu, name: "gram" },
@@ -106,6 +106,49 @@ function getAnswerUnits(value: string): Set<string> {
   )
 }
 
+const answerContextUnits = new RegExp(
+  answerUnits.map(({ pattern }) => `(?:${pattern.source})`).join("|"),
+  "giu",
+)
+const answerContextStopWords = new Set([
+  "a",
+  "about",
+  "an",
+  "answer",
+  "are",
+  "approximately",
+  "correct",
+  "exactly",
+  "incorrect",
+  "in",
+  "is",
+  "it",
+  "of",
+  "roughly",
+  "the",
+  "that",
+  "this",
+  "to",
+  "total",
+  "was",
+  "were",
+])
+
+/** Keep substantive wording available when numeric answers are compared. */
+function getAnswerContext(value: string): string {
+  const withoutUnits = value.replace(answerContextUnits, " ")
+  const withoutNumbers = withoutUnits.replace(/[+-]?\d+(?:\.\d+)?/gu, " ")
+  const withoutAnswerFraming = withoutNumbers
+    .replace(/(?:the\s+)?answer\s+(?:is|equals?)\b/giu, " ")
+    .replace(
+      /(?:最终|最終)?答案(?:是|为)?|不正确|正确的?|错误|不对|并非/gu,
+      " ",
+    )
+  const words =
+    withoutAnswerFraming.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return words.filter((word) => !answerContextStopWords.has(word)).join(" ")
+}
+
 /** Detect negation attached to the candidate value, scoped to its clause. */
 function negatesCandidateNumber(answer: string, number: string): boolean {
   const numberIndex = answer.indexOf(number)
@@ -132,9 +175,9 @@ function matchesReference(answer: string, referenceAnswer: string): boolean {
   const normalizedReference = normalizeAnswer(referenceAnswer)
   if (normalizedAnswer === normalizedReference) return true
 
-  // Numeric references often appear with units or brief wording in otherwise
-  // correct answers. Accept a single matching number while rejecting answers
-  // that mention multiple candidate values.
+  // Numeric references often appear with units or brief wording. Accept one
+  // matching number only when units agree and substantive context does not
+  // conflict.
   const referenceNumbers =
     normalizedReference.match(/[+-]?\d+(?:\.\d+)?/g) ?? []
   const answerNumbers = normalizedAnswer.match(/[+-]?\d+(?:\.\d+)?/g) ?? []
@@ -146,6 +189,11 @@ function matchesReference(answer: string, referenceAnswer: string): boolean {
     return false
   }
   if (negatesCandidateNumber(normalizedAnswer, answerNumbers[0]!)) return false
+
+  const referenceContext = getAnswerContext(normalizedReference)
+  const answerContext = getAnswerContext(normalizedAnswer)
+  if (referenceContext && answerContext && referenceContext !== answerContext)
+    return false
 
   const referenceUnits = getAnswerUnits(normalizedReference)
   const answerUnitsFound = getAnswerUnits(normalizedAnswer)

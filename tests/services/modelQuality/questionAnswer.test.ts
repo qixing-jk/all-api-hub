@@ -106,6 +106,13 @@ describe("question and answer testing", () => {
     ["FINAL_ANSWER: 42不是不对", "stop", "42", "matched"],
     ["FINAL_ANSWER: -42", "stop", "42", "mismatched"],
     ["FINAL_ANSWER: 42 seconds", "stop", "42 meters", "mismatched"],
+    ["FINAL_ANSWER: 42 meters in total", "stop", "42 meters", "matched"],
+    [
+      "FINAL_ANSWER: Bob scored 42 points",
+      "stop",
+      "Alice scored 42 points",
+      "mismatched",
+    ],
     ["FINAL_ANSWER: 42 gallons", "stop", "42 meters", "mismatched"],
     ["FINAL_ANSWER: 42 seconds", "stop", "42 items", "mismatched"],
     ["FINAL_ANSWER: 42 m", "stop", "42 meters", "matched"],
