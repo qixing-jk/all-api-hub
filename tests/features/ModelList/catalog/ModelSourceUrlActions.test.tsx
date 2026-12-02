@@ -3,18 +3,36 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import {
   createAccountSource,
   createProfileSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
+import {
+  PRODUCT_ANALYTICS_ACTION_IDS,
+  PRODUCT_ANALYTICS_ENTRYPOINTS,
+  PRODUCT_ANALYTICS_FEATURE_IDS,
+  PRODUCT_ANALYTICS_SURFACE_IDS,
+} from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { createTab } from "~/utils/browser/tabs"
 import { buildModelListAccountFixture } from "~~/tests/test-utils/modelListSource"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
+const { trackProductAnalyticsActionStartedMock } = vi.hoisted(() => ({
+  trackProductAnalyticsActionStartedMock: vi.fn(),
+}))
+
 vi.mock("~/utils/browser/tabs", () => ({
   createTab: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock("~/services/productAnalytics/actions", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("~/services/productAnalytics/actions")
+  >()),
+  trackProductAnalyticsActionStarted: trackProductAnalyticsActionStartedMock,
 }))
 
 const profileSource = createProfileSource({
@@ -232,6 +250,68 @@ describe("ModelSourceUrlActions", () => {
     expect(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
     ).toBeVisible()
+  })
+
+  it("tracks compact source copy and open actions while running both commands", async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, "writeText")
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <ProductAnalyticsScope
+        featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
+        surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListRowActions}
+        entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
+      >
+        <ModelSourceUrlActions
+          source={source}
+          accountFilter={{
+            label: "Example Account",
+            active: false,
+            onToggle: vi.fn(),
+          }}
+        />
+      </ProductAnalyticsScope>,
+      renderOptions,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Example Account" })
+    await user.tab()
+    await user.keyboard("{Enter}")
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "modelList:actions.copySiteUrl",
+      }),
+    )
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(source.account.baseUrl),
+    )
+    expect(trackProductAnalyticsActionStartedMock).toHaveBeenCalledWith({
+      featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
+      actionId: PRODUCT_ANALYTICS_ACTION_IDS.CopyAccountSiteUrl,
+      surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListRowActions,
+      entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+    })
+
+    await user.keyboard("{Enter}")
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "modelList:actions.openSite",
+      }),
+    )
+    expect(createTab).toHaveBeenCalledWith(
+      "https://account.example.invalid/",
+      true,
+    )
+    expect(trackProductAnalyticsActionStartedMock).toHaveBeenCalledWith({
+      featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
+      actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountSite,
+      surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListRowActions,
+      entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+    })
+    expect(trackProductAnalyticsActionStartedMock).toHaveBeenCalledTimes(2)
+    expect(trigger).toBeInTheDocument()
   })
 
   it("exposes the copy and open actions when the source is not a compact badge", async () => {

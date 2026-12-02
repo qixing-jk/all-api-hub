@@ -266,7 +266,8 @@ export function ModelSourceUrlActions({
                 aria-label={t("actions.copySiteUrl")}
                 title={t("actions.copySiteUrl")}
                 className="flex h-8 flex-1 items-center justify-center px-3 text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                onClick={() => {
+                onClick={(event) => {
+                  copyTracking.getActionTrackingProps().onClick(event)
                   void copy()
                   setIsPopoverOpen(false)
                 }}
@@ -281,7 +282,8 @@ export function ModelSourceUrlActions({
                 aria-label={t("actions.openSite")}
                 title={t("actions.openSite")}
                 className="flex h-8 flex-1 items-center justify-center px-3 text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                onClick={() => {
+                onClick={(event) => {
+                  openTracking.getActionTrackingProps().onClick(event)
                   open()
                   setIsPopoverOpen(false)
                 }}
