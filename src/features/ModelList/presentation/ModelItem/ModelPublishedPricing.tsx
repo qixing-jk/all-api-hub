@@ -92,13 +92,21 @@ export function ModelPublishedPricing({
     ? schedule.filter((rule) => rule.conditions.length === 0)
     : schedule
   const listRates = (rules: typeof schedule): PublishedRateEntry[] =>
-    rules.flatMap(({ id, rates }) =>
-      Object.entries(rates).map(([meter, rate]) => ({
-        key: `${id}:${meter}`,
-        meter: meter as PriceMeter,
-        rate,
-      })),
-    )
+    rules.flatMap(({ id, rates }) => {
+      const hasTokenRate = Object.values(rates).some(
+        (rate) => rate.unit === PRICE_RATE_UNITS.TOKEN,
+      )
+      return Object.entries(rates)
+        .filter(
+          ([meter, rate]) =>
+            !(hasTokenRate && meter === "request" && rate.amount === 0),
+        )
+        .map(([meter, rate]) => ({
+          key: `${id}:${meter}`,
+          meter: meter as PriceMeter,
+          rate,
+        }))
+    })
   const conditionalPreview =
     !details && conditional && summarySchedule.length === 0
       ? selectConditionalPreview(

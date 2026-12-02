@@ -66,6 +66,46 @@ it("shows structured channel minima with a concise badge and keeps the explanati
   expect(screen.getByText("pricingNotes.accountChannelMinimum")).toBeVisible()
 })
 
+it("omits a zero request fee when published token rates define the model price", () => {
+  const { container } = render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              input: {
+                amount: 2,
+                currency: "USD",
+                unit: "token",
+                per: 1_000_000,
+              },
+              output: {
+                amount: 8,
+                currency: "USD",
+                unit: "token",
+                per: 1_000_000,
+              },
+              request: {
+                amount: 0,
+                currency: "USD",
+                unit: "request",
+                per: 1,
+              },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+
+  expect(container).toHaveTextContent("$2.00/M")
+  expect(container).toHaveTextContent("$8.00/M")
+  expect(screen.queryByText("request", { exact: true })).toBeNull()
+})
+
 it.each([false, true])(
   "labels the request charge separately from its Chinese unit (details=%s)",
   (details) => {

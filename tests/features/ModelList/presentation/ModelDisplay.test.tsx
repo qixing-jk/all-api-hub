@@ -17,7 +17,10 @@ import {
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
-import type { ModelPricing } from "~/services/modelList/pricingModel"
+import type {
+  ModelPricing,
+  PublishedUnitPrice,
+} from "~/services/modelList/pricingModel"
 import {
   CALCULATED_PRICE_KINDS,
   PRICE_RATE_UNITS,
@@ -368,6 +371,47 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ModelDisplay", () => {
+  it.each([
+    ["image", "modelList:scenario.image"],
+    ["fortnight", "modelList:scenario.unrecognizedRateUnit"],
+  ])(
+    "labels a published-only comparison group for the %s unit",
+    (unit, label) => {
+      const item = createCalculatedModel({
+        model: {
+          publishedUnitPrices: [
+            {
+              asset: { kind: "currency", code: "USD" },
+              meter: "image",
+              unit,
+              amount: 1,
+              per: 1,
+            } as PublishedUnitPrice,
+          ],
+        },
+      })
+      item.calculatedPrice = { kind: "unavailable", billingMode: "token" }
+      render(
+        <ModelDisplay
+          models={[item]}
+          verificationSummariesByKey={{}}
+          showRealPrice={false}
+          showEndpointTypes={false}
+          showPriceComparisonGroups
+          handleGroupClick={vi.fn()}
+        />,
+      )
+
+      const region = screen.getByRole("region", {
+        name: `gpt-4o-mini ${label}`,
+      })
+      expect(within(region).getByRole("note")).toHaveTextContent(
+        "modelList:priceComparison.results.publishedUnitPricesHint",
+      )
+      expect(within(region).queryByText("ui:billing.tokenBased")).toBeNull()
+    },
+  )
+
   it("marks the selected account row while leaving other accounts unselected", () => {
     const model = createCalculatedModel({})
     render(

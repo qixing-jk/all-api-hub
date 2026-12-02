@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import { ModelGroupQuotes } from "~/features/ModelList/presentation/ModelItem/ModelGroupQuotes"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
+import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import {
   PRICE_RATE_UNITS,
   QUOTE_STATUSES,
@@ -10,6 +12,7 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { QuoteResult } from "~/services/modelPricing/pricingPlan"
 import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
+import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 import { render, screen } from "~~/tests/test-utils/render"
 
 const publishedPricing: PublishedPricing = {
@@ -43,6 +46,63 @@ const quote = (amount: number): QuoteResult => ({
 })
 
 describe("ModelGroupQuotes", () => {
+  it("shows a reference offer's native price when expanded", async () => {
+    const user = userEvent.setup()
+    const raw = buildModelListItemFixture("native-reference", { a: 1 })
+    const [item] = calculateModelListPrices({
+      rawItems: [
+        {
+          ...raw,
+          model: {
+            ...raw.model,
+            publishedOffers: [
+              {
+                scope: { kind: "reference", id: "image", label: "Image offer" },
+                billingType: 1,
+                publishedUnitPrices: [
+                  {
+                    asset: {
+                      kind: "quota",
+                      id: "provider-points",
+                      label: "points",
+                      displayLabel: "points",
+                      displayScale: 1,
+                    },
+                    meter: "image",
+                    unit: "image",
+                    amount: 12,
+                    per: 1,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      getGroupCandidates: () => undefined,
+      showRealPrice: false,
+      priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+    })
+    render(
+      <ModelGroupQuotes
+        groups={item!.referenceOfferIds!}
+        kind="reference"
+        readOfferPrices={item!.readOfferPrices!}
+        showRealPrice={false}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
+    )
+    expect(screen.getByText("Image offer").closest("li")).toHaveTextContent(
+      "12 points / modelList:scenario.compactRateUnits.image",
+    )
+    expect(screen.queryByText("modelList:groupQuotes.unpublished")).toBeNull()
+  })
+
   it("compares channel rates, identifies the lowest offer, selects a group, and resets", async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()

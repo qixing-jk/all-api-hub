@@ -10,7 +10,10 @@ import type {
 import type { ComparablePrice } from "~/features/ModelList/pricing/priceMinima"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
-import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
+import {
+  isModelPriceUnavailable,
+  type PublishedUnitPrice,
+} from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import type { ComparableModelIdentity } from "~/services/models/modelMetadata/modelIdentityIndex"
@@ -32,6 +35,7 @@ export interface AccountGroupOption {
 export interface ModelOfferPrice {
   offer: Pick<ModelOffer, "scope" | "multiplier">
   price?: Pick<CalculatedPrice, "publishedPricing" | "quote">
+  publishedUnitPrices?: readonly PublishedUnitPrice[]
   publishedPriceText?: string
 }
 

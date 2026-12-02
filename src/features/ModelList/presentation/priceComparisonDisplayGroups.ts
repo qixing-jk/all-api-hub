@@ -4,10 +4,13 @@ import {
   MODEL_LIST_BILLING_MODES,
 } from "~/features/ModelList/pricing/billingModes"
 import { QUOTE_UNITS } from "~/services/modelPricing/pricingConstants"
+import { getPriceMeterUnit } from "~/services/modelPricing/pricingPlan"
 
 export interface PriceComparisonDisplayGroup {
   unit?: string
   quotaAssetLabel?: string
+  publishedUnitLabel?: string
+  hasPublishedUnitPrices?: boolean
   key: string
   modelName: string
   quotaType: number
@@ -42,14 +45,27 @@ export function createPriceComparisonDisplayGroups(
         : billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
           ? QUOTE_UNITS.MILLION_SELECTED_TOKENS
           : QUOTE_UNITS.REQUEST)
+    const publishedUnitLabel =
+      item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote
+        ? getPublishedUnitLabel(item.model.publishedUnitPrices)
+        : undefined
     const key = JSON.stringify([
       item.comparableModelIdentity.key,
-      item.comparisonPriceDomain ?? [billingMode, unit],
+      publishedUnitLabel !== undefined ||
+      (item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote)
+        ? ["published-unit-prices", publishedUnitLabel ?? "unrecognized"]
+        : (item.comparisonPriceDomain ?? [billingMode, unit]),
     ])
     const group = groups.get(key) ?? {
       key,
       unit,
       quotaAssetLabel: item.model.quotaPricing?.unit.label,
+      ...(item.model.publishedUnitPrices?.length && !item.calculatedPrice.quote
+        ? {
+            hasPublishedUnitPrices: true,
+            publishedUnitLabel,
+          }
+        : {}),
       modelName: item.comparableModelIdentity.displayName,
       quotaType: item.model.quota_type,
       comparableItems: [],
@@ -65,4 +81,26 @@ export function createPriceComparisonDisplayGroups(
   })
 
   return Array.from(groups.values())
+}
+
+/** Returns a supported native unit label for a published-only model. */
+function getPublishedUnitLabel(
+  prices: NonNullable<CalculatedModelItem["model"]["publishedUnitPrices"]>,
+) {
+  const supportedUnits = new Set([
+    "token",
+    "request",
+    "image",
+    "second",
+    "character",
+    "page",
+    "megapixel",
+    "search-unit",
+  ])
+  const price = prices.find(
+    (candidate) =>
+      supportedUnits.has(candidate.unit) &&
+      getPriceMeterUnit(candidate.meter) === candidate.unit,
+  )
+  return price?.unit
 }

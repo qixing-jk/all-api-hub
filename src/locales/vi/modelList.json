@@ -491,7 +491,8 @@
     "results": {
       "comparable": "Báo giá có thể so sánh",
       "notCompared": "Không được so sánh theo điều kiện hiện tại",
-      "notComparedHint": "Một số mức giá hoặc điều kiện áp dụng chưa đầy đủ cho kịch bản hiện tại. Các báo giá dưới đây không được đưa vào so sánh; xem lý do ở từng báo giá."
+      "notComparedHint": "Một số mức giá hoặc điều kiện áp dụng chưa đầy đủ cho kịch bản hiện tại. Các báo giá dưới đây không được đưa vào so sánh; xem lý do ở từng báo giá.",
+      "publishedUnitPricesHint": "Giá theo đơn vị đã công bố được hiển thị ở trên và không thể so sánh như giá theo token hoặc yêu cầu."
     },
     "sectionDescription": "Đặt tỷ lệ sử dụng để so sánh giá mô hình sát với nhu cầu của bạn hơn. Chọn một nhu cầu để tự động điền hoặc tự điều chỉnh.",
     "sectionTitle": "Điều kiện so sánh giá",
@@ -732,6 +733,7 @@
     "totalTokens": "Tổng token đầu vào và đầu ra",
     "unavailable": "Chưa có báo giá",
     "unknownFees": "Chỉ là tổng phụ token; phí yêu cầu khác chưa được xác minh.",
+    "unrecognizedRateUnit": "Đơn vị tính giá không xác định",
     "unspecified": "Chưa chỉ định",
     "unsupportedRule": "Hiện chưa thể tính một số quy tắc tính phí. Hãy xem chi tiết giá trên trang web.",
     "unverifiedCacheBasis": "Trang web không nêu rõ độ dài đầu vào dùng để chọn bậc giá có bao gồm token bộ nhớ đệm hay không. Đặt cả trọng số đọc và ghi bộ nhớ đệm thành 0 để so sánh không có bộ nhớ đệm; thao tác này thay đổi lượng sử dụng được so sánh. Bạn cũng có thể xem bảng giá trong chi tiết tính toán hoặc mở nguồn giá.",

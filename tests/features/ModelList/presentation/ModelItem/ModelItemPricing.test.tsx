@@ -41,6 +41,8 @@ import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 import { render as appRender } from "~~/tests/test-utils/render"
 
+import qulinkGptImage2 from "../../fixtures/qulink-gpt-image-2.json"
+
 const priceText = (value: string) =>
   screen.getByText((_text, element) => element?.textContent === value)
 
@@ -80,6 +82,76 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
   expect(screen.getByText("optimalGroup:Default")).toBeVisible()
   expect(screen.queryByText("Default")).not.toBeInTheDocument()
   expect(screen.queryByText(/^CNY:/)).not.toBeInTheDocument()
+})
+
+it("shows Qulink native image prices in points per image", () => {
+  render(
+    <ModelItemPricing
+      model={createModel({
+        ...qulinkGptImage2,
+      })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        isComparisonActive: false,
+      }}
+      exchangeRate={1}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("12 points")).toBeVisible()
+  expect(screen.getAllByText("6 points")).toHaveLength(2)
+  expect(screen.getByText("12 points").parentElement).toHaveTextContent(
+    "12 points / scenario.compactRateUnits.image",
+  )
+  expect(screen.getAllByText("6 points")[0]?.parentElement).toHaveTextContent(
+    "6 points / scenario.compactRateUnits.image",
+  )
+  expect(screen.getAllByText("6 points")[1]?.parentElement).toHaveTextContent(
+    "6 points / scenario.compactRateUnits.image",
+  )
+  expect(screen.getByText("scenario.rateItems.image")).toBeVisible()
+  expect(screen.getByText("scenario.rateItems.outputImage")).toBeVisible()
+  expect(screen.getByText("scenario.rateItems.referenceImage")).toBeVisible()
+  expect(
+    screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
+  ).not.toBeInTheDocument()
+})
+
+it("identifies an unknown published unit without suggesting a refresh", () => {
+  const [imageRate] = qulinkGptImage2.publishedUnitPrices
+  render(
+    <ModelItemPricing
+      model={createModel({
+        publishedUnitPrices: [
+          { ...imageRate!, unit: "fortnight" } as unknown as NonNullable<
+            ModelPricing["publishedUnitPrices"]
+          >[number],
+        ],
+      })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+      }}
+      exchangeRate={1}
+      showRealPrice={false}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("scenario.unrecognizedRateUnit")).toBeVisible()
+  expect(
+    screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
+  ).not.toBeInTheDocument()
 })
 
 it.each([
@@ -1076,6 +1148,20 @@ describe("Model item pricing and description", () => {
   })
 
   describe("ModelItemPerCallPricingView", () => {
+    it("does not show an uncharged request beside token prices", () => {
+      render(
+        <ModelItemPerCallPricingView
+          perCallPrice={0}
+          isAvailableForUser={true}
+          exchangeRate={7}
+          showRealPrice={false}
+          tokenBillingType={true}
+        />,
+      )
+
+      expect(screen.queryByText("scenario.rateItems.request")).toBeNull()
+    })
+
     it("renders numeric per-call prices in the selected currency", () => {
       render(
         <ModelItemPerCallPricingView

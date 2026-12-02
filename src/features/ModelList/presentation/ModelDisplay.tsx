@@ -396,26 +396,56 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
               </h2>
               <Badge variant="secondary" size="sm" className="shrink-0">
                 <span id={billingModeId}>
-                  {group.quotaAssetLabel ??
-                    (group.unit === QUOTE_UNITS.PAGE
-                      ? t("scenario.page")
-                      : group.unit === QUOTE_UNITS.MEGAPIXEL
-                        ? t("scenario.megapixel")
-                        : group.unit === QUOTE_UNITS.VIDEO_SECOND ||
-                            group.unit === QUOTE_UNITS.AUDIO_SECOND
+                  {group.publishedUnitLabel === "token"
+                    ? t("scenario.perMillionTokens")
+                    : group.publishedUnitLabel === "request"
+                      ? t("scenario.requestUnit")
+                      : group.publishedUnitLabel === "image"
+                        ? t("scenario.image")
+                        : group.publishedUnitLabel === "second"
                           ? t("scenario.second")
-                          : group.unit === QUOTE_UNITS.THOUSAND_CHARACTERS
-                            ? t("scenario.thousandCharacters")
-                            : group.unit === QUOTE_UNITS.SEARCH_UNIT
-                              ? t("scenario.searchUnit")
-                              : group.unit === QUOTE_UNITS.IMAGE
-                                ? t("scenario.image")
-                                : group.unit ===
-                                    QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS
-                                  ? t("scenario.perMillionVideoTokens")
-                                  : group.unit === QUOTE_UNITS.UNRESOLVED
-                                    ? t("scenario.sitePricingDescription")
-                                    : getBillingModeText(group.quotaType))}
+                          : group.publishedUnitLabel === "character"
+                            ? t("scenario.character")
+                            : group.publishedUnitLabel === "page"
+                              ? t("scenario.page")
+                              : group.publishedUnitLabel === "megapixel"
+                                ? t("scenario.megapixel")
+                                : group.publishedUnitLabel === "search-unit"
+                                  ? t("scenario.searchUnit")
+                                  : group.hasPublishedUnitPrices
+                                    ? t("scenario.unrecognizedRateUnit")
+                                    : (group.quotaAssetLabel ??
+                                      (group.unit === QUOTE_UNITS.PAGE
+                                        ? t("scenario.page")
+                                        : group.unit === QUOTE_UNITS.MEGAPIXEL
+                                          ? t("scenario.megapixel")
+                                          : group.unit ===
+                                                QUOTE_UNITS.VIDEO_SECOND ||
+                                              group.unit ===
+                                                QUOTE_UNITS.AUDIO_SECOND
+                                            ? t("scenario.second")
+                                            : group.unit ===
+                                                QUOTE_UNITS.THOUSAND_CHARACTERS
+                                              ? t("scenario.thousandCharacters")
+                                              : group.unit ===
+                                                  QUOTE_UNITS.SEARCH_UNIT
+                                                ? t("scenario.searchUnit")
+                                                : group.unit ===
+                                                    QUOTE_UNITS.IMAGE
+                                                  ? t("scenario.image")
+                                                  : group.unit ===
+                                                      QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS
+                                                    ? t(
+                                                        "scenario.perMillionVideoTokens",
+                                                      )
+                                                    : group.unit ===
+                                                        QUOTE_UNITS.UNRESOLVED
+                                                      ? t(
+                                                          "scenario.sitePricingDescription",
+                                                        )
+                                                      : getBillingModeText(
+                                                          group.quotaType,
+                                                        )))}
                 </span>
               </Badge>
             </div>
@@ -471,7 +501,9 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
                     {t("priceComparison.results.notCompared")}
                   </p>
                   <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                    {t("priceComparison.results.notComparedHint")}
+                    {group.hasPublishedUnitPrices
+                      ? t("priceComparison.results.publishedUnitPricesHint")
+                      : t("priceComparison.results.notComparedHint")}
                   </p>
                 </div>
               </div>

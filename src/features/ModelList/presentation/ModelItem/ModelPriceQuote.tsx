@@ -39,7 +39,10 @@ import type {
 } from "~/services/modelPricing/pricingPlan"
 import { normalizePublishedSchedule } from "~/services/modelPricing/publishedPricing"
 import { projectMonetaryQuoteAmount } from "~/services/modelPricing/quoteAmount"
-import { formatPrice } from "~/services/models/utils/modelPricing"
+import {
+  formatPrice,
+  formatPriceCompact,
+} from "~/services/models/utils/modelPricing"
 
 /** Displays a scenario quote and its calculation details. */
 export function ModelPriceQuote({
@@ -142,12 +145,14 @@ export function ModelPriceQuote({
     ),
   )
   const summaryUnitLabel =
-    quote.unit === QUOTE_UNITS.IMAGE
-      ? compactUnitLabels.image
-      : quote.unit === QUOTE_UNITS.VIDEO_SECOND ||
-          quote.unit === QUOTE_UNITS.AUDIO_SECOND
-        ? compactUnitLabels.second
-        : quoteUnitLabel
+    quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
+      ? "M"
+      : quote.unit === QUOTE_UNITS.IMAGE
+        ? compactUnitLabels.image
+        : quote.unit === QUOTE_UNITS.VIDEO_SECOND ||
+            quote.unit === QUOTE_UNITS.AUDIO_SECOND
+          ? compactUnitLabels.second
+          : quoteUnitLabel
   const activeRanges = quote.matchedRules.flatMap((rule) =>
     rule.conditions.filter(
       (condition) => condition.kind === PRICING_CONDITION_KINDS.RANGE,
@@ -309,13 +314,22 @@ export function ModelPriceQuote({
                   ? t("scenario.noComparisonPrice")
                   : t("scenario.noComparisonTotal")
                 : t("scenario.unavailable")
-              : formatPrice(Number(quoteAmount.value), quote.currency, 6)}
+              : quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
+                ? formatPriceCompact(Number(quoteAmount.value), quote.currency)
+                : formatPrice(Number(quoteAmount.value), quote.currency, 6)}
           </span>
-          {quote.amount !== null && (
-            <span className="whitespace-nowrap text-muted-foreground">
-              / {summaryUnitLabel}
-            </span>
-          )}
+          {quote.amount !== null &&
+            quote.unit !== QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
+              <span className="whitespace-nowrap text-muted-foreground">
+                / {summaryUnitLabel}
+              </span>
+            )}
+          {quote.amount !== null &&
+            quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
+              <span className="whitespace-nowrap text-muted-foreground">
+                /M
+              </span>
+            )}
           {configurationAction}
           {quote.status !== QUOTE_STATUSES.COMPLETE &&
             !hasKnownSubtotal &&

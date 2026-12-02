@@ -37,6 +37,47 @@ function calculate(rawItems: ModelListItem[], groups?: string[]) {
 }
 
 describe("model list price evaluation", () => {
+  it("keeps published unit rates browsable without making an empty money plan a token quote", () => {
+    const raw = buildModelListItemFixture("native-image", { a: 1 })
+    raw.model.publishedUnitPrices = [
+      {
+        asset: {
+          kind: "quota",
+          id: "points",
+          label: "Points",
+          displayScale: 1,
+          displayLabel: "points",
+        },
+        meter: "image",
+        unit: "image",
+        amount: 12,
+        per: 1,
+      },
+    ]
+    raw.model.pricingPlan = {
+      rates: {},
+      rules: [],
+      source: { kind: "account" },
+      groupMultiplier: "included",
+      issues: [],
+    }
+
+    const [row] = calculateModelListPrices({
+      ...options,
+      rawItems: [raw],
+      getGroupCandidates: () => ["a"],
+      isPriceComparisonActive: true,
+    })
+    expect(row?.model.publishedUnitPrices).toEqual(
+      raw.model.publishedUnitPrices,
+    )
+    expect(row?.calculatedPrice).toMatchObject({
+      kind: "unavailable",
+      isComparisonActive: true,
+    })
+    expect(row?.calculatedPrice.quote).toBeUndefined()
+  })
+
   it("does not claim a current route when unpriced actions can use either route", () => {
     const raw = buildModelListItemFixture("unpriced-routes", {})
     raw.model.publishedOffers = ["a", "b"].map((id) => ({

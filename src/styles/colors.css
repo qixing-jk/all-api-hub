@@ -233,7 +233,7 @@
   --pricing-cache-read-soft: color-mix(in srgb, #78350f 35%, var(--card));
   --pricing-cache-write: #d8b4fe;
   --pricing-cache-write-soft: color-mix(in srgb, #581c87 35%, var(--card));
-  --pricing-per-call: #c4b5fd;
+  --pricing-per-call: #ddd6fe;
   --pricing-per-call-soft: color-mix(in srgb, #4c1d95 35%, var(--card));
   --cashflow-expense: #6ee7b7;
   --chart-1: var(--theme-color-400);

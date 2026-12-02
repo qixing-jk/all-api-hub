@@ -1,0 +1,44 @@
+{
+  "model_name": "gpt-image-2",
+  "publishedUnitPrices": [
+    {
+      "asset": {
+        "kind": "quota",
+        "id": "qulink-points",
+        "label": "Points",
+        "displayScale": 1,
+        "displayLabel": "points"
+      },
+      "meter": "image",
+      "unit": "image",
+      "amount": 12,
+      "per": 1
+    },
+    {
+      "asset": {
+        "kind": "quota",
+        "id": "qulink-points",
+        "label": "Points",
+        "displayScale": 1,
+        "displayLabel": "points"
+      },
+      "meter": "outputImage",
+      "unit": "image",
+      "amount": 6,
+      "per": 1
+    },
+    {
+      "asset": {
+        "kind": "quota",
+        "id": "qulink-points",
+        "label": "Points",
+        "displayScale": 1,
+        "displayLabel": "points"
+      },
+      "meter": "referenceImage",
+      "unit": "image",
+      "amount": 6,
+      "per": 1
+    }
+  ]
+}

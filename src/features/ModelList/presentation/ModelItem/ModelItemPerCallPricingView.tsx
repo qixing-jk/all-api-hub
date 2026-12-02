@@ -27,6 +27,7 @@ export const ModelItemPerCallPricingView = ({
 }: ModelItemPerCallPricingViewProps) => {
   const { t } = useTranslation("modelList")
   if (typeof perCallPrice === "number") {
+    if (tokenBillingType && perCallPrice === 0) return null
     return (
       <PriceRateView
         isAvailableForUser={isAvailableForUser}

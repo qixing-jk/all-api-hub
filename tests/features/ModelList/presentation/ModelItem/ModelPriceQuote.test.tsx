@@ -62,6 +62,24 @@ const plan: PricingPlan = {
   issues: [],
 }
 
+it("uses the compact per-million format for the blended token price", async () => {
+  const quote = quoteModelPrice(
+    plan,
+    {
+      purpose: PRICING_PURPOSES.REQUEST,
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      usage: { input: 1_000_000, output: 1_000_000 },
+    },
+    { currency: "CNY", cnyPerUsd: 7 },
+  )
+  quote.unit = "million-selected-tokens"
+  render(<ModelPriceQuote quote={quote} />)
+
+  expect(await screen.findByText("¥35.00")).toBeVisible()
+  expect(screen.getByText("¥35.00").parentElement).toHaveTextContent("¥35.00/M")
+})
+
 it.each(["account", "catalog"] as const)(
   "retains the %s minimum-reference label when calculating a usage estimate",
   async (scope) => {

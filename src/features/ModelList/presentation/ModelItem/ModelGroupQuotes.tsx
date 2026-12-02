@@ -11,6 +11,7 @@ import {
 } from "~/components/ui/collapsible"
 import { CURRENCIES } from "~/constants/money"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
+import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import type {
   ModelOfferPrice,
   ReadModelOfferPrices,
@@ -236,6 +237,7 @@ function ModelGroupQuoteRow({
     rates,
     hasConditions,
     publishedPriceText,
+    publishedUnitPrices,
     amount,
   },
   currentGroup,
@@ -297,10 +299,18 @@ function ModelGroupQuoteRow({
               schedule={schedule}
               source={publishedPricing.source}
             />
-          ) : (
+          ) : publishedPriceText || !publishedUnitPrices?.length ? (
             <p className="whitespace-pre-line text-muted-foreground">
               {publishedPriceText || t("groupQuotes.unpublished")}
             </p>
+          ) : null}
+          {!!publishedUnitPrices?.length && (
+            <ModelPublishedUnitPrices
+              prices={publishedUnitPrices}
+              isAvailableForUser
+              showRealPrice={showRealPrice}
+              exchangeRate={exchangeRate}
+            />
           )}
           {publishedPricing?.source.rulesUnavailable && (
             <p className="text-muted-foreground">

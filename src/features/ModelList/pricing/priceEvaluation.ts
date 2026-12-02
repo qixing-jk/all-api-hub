@@ -58,6 +58,7 @@ import {
   QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingScenario } from "~/services/modelPricing/pricingPlan"
+import { hasPricingPlanRates } from "~/services/modelPricing/pricingRates"
 import { readPublishedPricing } from "~/services/modelPricing/publishedPricing"
 import {
   QUOTA_COMPARISON_SCOPES,
@@ -365,6 +366,12 @@ function createModelOfferEvaluator(
     }
     if (!isPriceComparisonActive)
       return { ...price, publishedPricing, isComparisonActive: false }
+    if (
+      price.kind === CALCULATED_PRICE_KINDS.UNAVAILABLE &&
+      model.publishedUnitPrices?.length &&
+      !hasPricingPlanRates(plan)
+    )
+      return { ...price, publishedPricing, isComparisonActive: true }
     if (price.kind === CALCULATED_PRICE_KINDS.UNAVAILABLE && !model.pricingPlan)
       return { ...price, publishedPricing, isComparisonActive: true }
     const scenario = pricingScenario ?? {
@@ -445,6 +452,9 @@ function createModelOfferEvaluator(
                       ? getOfferPrice(offer, pricingFactor)
                       : undefined,
                 publishedPriceText,
+                ...(model.publishedUnitPrices?.length
+                  ? { publishedUnitPrices: model.publishedUnitPrices }
+                  : {}),
               },
             ]
           })

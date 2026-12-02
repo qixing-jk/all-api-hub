@@ -501,7 +501,8 @@
     "results": {
       "comparable": "Vergleichbare Angebote",
       "notCompared": "Unter den aktuellen Bedingungen nicht verglichen",
-      "notComparedHint": "Für das aktuelle Szenario fehlen Preise oder Angaben zur Anwendbarkeit. Die folgenden Angebote sind vom Vergleich ausgeschlossen; den Grund finden Sie beim jeweiligen Angebot."
+      "notComparedHint": "Für das aktuelle Szenario fehlen Preise oder Angaben zur Anwendbarkeit. Die folgenden Angebote sind vom Vergleich ausgeschlossen; den Grund finden Sie beim jeweiligen Angebot.",
+      "publishedUnitPricesHint": "Die veröffentlichten Einheitspreise werden oben angezeigt und sind nicht als Token- oder Anfragepreis vergleichbar."
     },
     "sectionDescription": "Legen Sie die Nutzungsanteile fest, damit der Preisvergleich zu Ihrer Modellnutzung passt. Wählen Sie einen Anwendungsfall zum Ausfüllen oder passen Sie die Anteile selbst an.",
     "sectionTitle": "Preisvergleich",
@@ -742,6 +743,7 @@
     "totalTokens": "Gesamte Eingabe- und Ausgabe-Tokens",
     "unavailable": "Kein Angebot verfügbar",
     "unknownFees": "Nur Token-Zwischensumme; weitere Anfragegebühren sind ungeprüft.",
+    "unrecognizedRateUnit": "Unbekannte Abrechnungseinheit",
     "unspecified": "Nicht angegeben",
     "unsupportedRule": "Einige Abrechnungsregeln können derzeit nicht berechnet werden. Prüfen Sie die Preisangaben der Website.",
     "unverifiedCacheBasis": "Es ist unklar, ob die Eingabelänge für Preisstufen Cache-Tokens umfasst. Setze die Gewichtungen für Cache-Lesen und Cache-Schreiben auf 0, um ohne Cache zu vergleichen. Dadurch ändert sich die verglichene Nutzung. Alternativ kannst du die Preistabelle in den Berechnungsdetails oder die Preisquelle öffnen.",
