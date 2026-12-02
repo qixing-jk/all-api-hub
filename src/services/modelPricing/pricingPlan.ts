@@ -159,6 +159,8 @@ const timeZoneSchema = z.string().refine((value) => {
 
 export const pricingPlanSchema = z.strictObject({
   rates: ratesSchema,
+  /** The source's billing scheme has no separate charge per request. */
+  noRequestFee: z.literal(true).optional(),
   /** Conditional meters still need explicit quantities in a real request, including zero. */
   requiredUsage: z.array(z.enum(PRICE_METERS)).optional(),
   /** A comparable output quantity; other task meters are never token weights. */

@@ -92,9 +92,9 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
   }
 
   return (
-    <div className="space-y-density-1-5 min-w-0 flex-1">
-      <div className="gap-y-density-2 sm:gap-y-density-3 flex min-w-0 flex-wrap items-center gap-x-2 sm:gap-x-3">
-        <div className="gap-y-density-2 sm:gap-y-density-3 flex min-w-0 flex-[1_1_10rem] items-center gap-x-2 sm:gap-x-3">
+    <div className="min-w-0 flex-1 space-y-density-1-5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2 sm:gap-x-3 sm:gap-y-density-3">
+        <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-x-2 gap-y-density-2 sm:gap-x-3 sm:gap-y-density-3">
           <ModelVendorMark vendor={resolvedVendor} variant="badge" />
 
           <div className="min-w-0 flex-1">
@@ -107,7 +107,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
             </h3>
             {showRequestModelId ? (
               <p
-                className="text-muted-foreground text-2xs mt-0.5 truncate font-mono sm:text-xs"
+                className="mt-0.5 truncate font-mono text-2xs text-muted-foreground sm:text-xs"
                 title={model.model_name}
               >
                 {model.model_name}
@@ -121,7 +121,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
           featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
           surfaceId={rowActionsSurface}
         >
-          <div className="gap-y-density-1 ml-8 flex shrink-0 items-center gap-x-1 sm:ml-0">
+          <div className="ml-8 flex shrink-0 items-center gap-x-1 gap-y-density-1 sm:ml-0">
             <IconButton
               variant="ghost"
               size="sm"
@@ -147,7 +147,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
                   PRODUCT_ANALYTICS_ACTION_IDS.OpenModelKeyDialog
                 }
               >
-                <KeyRound className="text-theme-600 dark:text-theme-400 h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <KeyRound className="h-3 w-3 text-theme-600 sm:h-3.5 sm:w-3.5 dark:text-theme-400" />
               </IconButton>
             )}
 
@@ -162,7 +162,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
                 className="shrink-0"
                 analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi}
               >
-                <Wrench className="text-link h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <Wrench className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
               </IconButton>
             )}
 
@@ -181,13 +181,13 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
                   PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelCliSupport
                 }
               >
-                <Terminal className="text-link h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <Terminal className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
               </IconButton>
             )}
           </div>
         </ProductAnalyticsScope>
 
-        <div className="gap-y-density-1-5 sm:gap-y-density-2 flex shrink-0 flex-wrap items-center gap-x-1.5 sm:gap-x-2">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2">
           {showPricingMetadata &&
             model.price_metadata?.billing_mode_known !== false && (
               <Badge
@@ -204,7 +204,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
               <Badge
                 variant="secondary"
                 size="sm"
-                className="text-3xs max-w-[9rem] min-w-0 sm:text-xs"
+                className="max-w-[9rem] min-w-0 text-3xs sm:text-xs"
                 title={groupSummary.title}
                 aria-label={groupSummary.title}
               >
@@ -219,7 +219,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
         </div>
 
         {trailingContent ? (
-          <div className="gap-y-density-2 flex min-w-0 flex-wrap items-center gap-x-2 sm:ml-auto">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2 sm:ml-auto">
             {trailingContent}
           </div>
         ) : null}
@@ -228,7 +228,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
       {onVerifyApi && (
         <VerificationHistorySummary
           summary={verificationSummary}
-          className="gap-y-density-1-5 sm:gap-y-density-2 ml-8 flex min-w-0 flex-wrap items-center gap-x-1.5 sm:gap-x-2"
+          className="ml-8 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2"
         />
       )}
     </div>

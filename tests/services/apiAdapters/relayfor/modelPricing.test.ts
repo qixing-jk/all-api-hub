@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { hasConfirmedFreePricing } from "~/features/ModelList/pricing/freeModelPricing"
 import { MODEL_PRICING_RUNTIME_KEY_FALLBACKS } from "~/services/apiAdapters/contracts/modelPricing"
 import { relayForModelPricing } from "~/services/apiAdapters/relayfor/modelPricing"
 import {
@@ -8,6 +9,7 @@ import {
 } from "~/services/apiService/relayfor"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { pricingPlanSchema } from "~/services/modelPricing/pricingPlan"
+import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { AuthTypeEnum } from "~/types"
 
 vi.mock("~/services/apiService/relayfor", () => ({
@@ -22,6 +24,40 @@ const request = {
 }
 
 describe("relayForModelPricing", () => {
+  it.each([
+    { prices: {}, free: false, amount: null },
+    { prices: { effective_request_price: 0 }, free: true, amount: 0 },
+    { prices: { free_model: true }, free: true, amount: 0 },
+    { prices: { effective_request_price: -1 }, free: false, amount: null },
+  ])(
+    "does not invent free request prices for $prices",
+    async ({ prices, free, amount }) => {
+      vi.mocked(fetchRelayForModels).mockResolvedValueOnce({
+        items: [
+          {
+            model: "call",
+            billing_mode: "request",
+            free_model: false,
+            ...prices,
+          },
+        ],
+      })
+      const row = (await relayForModelPricing.fetchPricing(request)).data[0]!
+      expect(row.quota_type).toBe(1)
+      expect(hasConfirmedFreePricing(row, 1)).toBe(free)
+      expect(
+        quoteCanonicalModelPrice(
+          row,
+          { purpose: "token-index", usage: { input: 1 } },
+          { groupMultiplier: 1 },
+        ),
+      ).toMatchObject({
+        amount,
+        status: amount === null ? "unavailable" : "complete",
+      })
+    },
+  )
+
   it("leaves catalog readback to the host refresh after saving routing", async () => {
     vi.mocked(fetchRelayForModels).mockClear()
     await relayForModelPricing.updateGroup!(request, "gpt-4o", "premium")

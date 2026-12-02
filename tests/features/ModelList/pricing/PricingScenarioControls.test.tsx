@@ -13,6 +13,10 @@ import {
 import { PricingScenarioControls } from "~/features/ModelList/pricing/PricingScenarioControls"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import {
+  pricingQuoteUnitLabel,
+  pricingRangeLabel,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_DOCUMENT_ANNOTATIONS,
@@ -28,12 +32,83 @@ import {
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
   PRICING_VIDEO_INPUTS,
+  QUOTE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { fireEvent, render, screen } from "~~/tests/test-utils/render"
+
+it("labels every supported quote unit and token range basis", () => {
+  const t = ((key: string) => key) as Parameters<
+    typeof pricingQuoteUnitLabel
+  >[0]
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.REQUEST)).toBe(
+    "scenario.requestUnit",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.PAGE)).toBe("scenario.page")
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.MEGAPIXEL)).toBe(
+    "scenario.megapixel",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.VIDEO_SECOND)).toBe(
+    "scenario.second",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.AUDIO_SECOND)).toBe(
+    "scenario.second",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.THOUSAND_CHARACTERS)).toBe(
+    "scenario.thousandCharacters",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.SEARCH_UNIT)).toBe(
+    "scenario.searchUnit",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.IMAGE)).toBe("scenario.imageUnit")
+  expect(
+    pricingQuoteUnitLabel(t, QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS),
+  ).toBe("scenario.perMillionVideoTokens")
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.MILLION_SELECTED_TOKENS)).toBe(
+    "scenario.perMillionTokens",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.UNRESOLVED)).toBe("")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+      min: 1,
+      inputTokenDeductions: { openai: [], anthropic: [] },
+    }),
+  ).toBe("scenario.netInput")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.OUTPUT_TOKENS,
+      min: 1,
+      outputTokenDeductions: { openai: [], anthropic: [] },
+    }),
+  ).toBe("scenario.netOutput")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.OUTPUT_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.output")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.TOTAL_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.totalTokens")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.input")
+})
 
 const plan: PricingPlan = {
   rates: {
@@ -1023,7 +1098,9 @@ it("selects image size and displays a per-image quote without token weights", as
   )
   await user.click(await screen.findByRole("option", { name: "2K" }))
   expect(await screen.findByText("$0.200000")).toBeVisible()
-  expect(screen.getByText("modelList:scenario.imagePrice")).toBeVisible()
+  expect(
+    screen.getByText("/ modelList:scenario.compactRateUnits.image"),
+  ).toBeVisible()
   expect(
     screen.queryByText("modelList:scenario.calculationHint"),
   ).not.toBeInTheDocument()

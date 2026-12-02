@@ -15,6 +15,7 @@ import {
   type ModelCatalogSnapshot,
 } from "~/services/modelCatalog/snapshot"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { isRecord } from "~/utils/core/object"
 
 import { getCubenceGroupDisplayName } from "./groupPresentation"
@@ -80,6 +81,29 @@ export function buildCubenceCatalog(
                 cache_read: cacheRead,
                 cache_write: cacheWrite,
               },
+              pricingPlan: {
+                rates: Object.fromEntries(
+                  Object.entries({ input, output, cacheRead, cacheWrite }).map(
+                    ([meter, amount]) => [
+                      meter,
+                      {
+                        amount,
+                        currency: "USD",
+                        unit: "token",
+                        per: 1_000_000,
+                      },
+                    ],
+                  ),
+                ),
+                rules: [],
+                issues: [],
+                usageMode: "tokens",
+                groupMultiplier: "pending",
+                source: {
+                  kind: "catalog",
+                  url: "https://docs.cubence.com/en/docs/guides/pricing",
+                },
+              } satisfies PricingPlan,
             }
           : {}),
         price_metadata: priced
@@ -141,6 +165,7 @@ async function loadCatalog(request: ApiServiceRequest) {
 }
 
 export const cubenceModelPricing: ModelPricingCapability = {
+  cacheVersion: "group-multiplier-plan-v1",
   runtimeKeyFallback: "account-pricing",
   fetchPricing: loadCatalog,
 }

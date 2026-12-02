@@ -1045,6 +1045,104 @@ describe("AccountKeyResourceListItem", () => {
     expect(onDelete).toHaveBeenCalledWith(row.facts.ref)
   })
 
+  it.each([
+    {
+      availableAction: "canEnable" as const,
+      unavailableAction: "canDisable" as const,
+      label: "keyManagement:native.actions.enable",
+      intent: editActions.Enable,
+    },
+    {
+      availableAction: "canDisable" as const,
+      unavailableAction: "canEnable" as const,
+      label: "keyManagement:native.actions.disable",
+      intent: editActions.Disable,
+    },
+  ])(
+    "runs the supported runtime-key $availableAction lifecycle action",
+    async ({ availableAction, unavailableAction, label, intent }) => {
+      const user = userEvent.setup()
+      const onEdit = vi.fn().mockResolvedValue(undefined)
+      const nativeRow: NativeKeyManagementRow = {
+        ...row,
+        facts: {
+          ...row.facts,
+          runtimeSecret: "recoverable-openrouter-key",
+          actions: {
+            canUpdate: true,
+            canDelete: true,
+            [availableAction]: true,
+            [unavailableAction]: false,
+          },
+        },
+      }
+      render(
+        <AccountKeyResourceListItem
+          row={nativeRow}
+          onExpandedChange={vi.fn()}
+          onEdit={onEdit}
+          onDelete={vi.fn()}
+        />,
+      )
+
+      await user.click(await screen.findByRole("button", { name: label }))
+
+      expect(onEdit).toHaveBeenCalledWith(nativeRow.facts.ref, intent)
+      expect(
+        screen.queryByRole("button", {
+          name:
+            unavailableAction === "canEnable"
+              ? "keyManagement:native.actions.enable"
+              : "keyManagement:native.actions.disable",
+        }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it("uses runtime actions for recoverable account keys", async () => {
+    const user = userEvent.setup()
+    const onEdit = vi.fn().mockResolvedValue(undefined)
+    const accountRef = { ...row.facts.ref, siteType: "new-api" as const }
+    const accountRow: NativeKeyManagementRow = {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: accountRef,
+        runtimeSecret: "recoverable-account-key",
+        actions: {
+          canUpdate: true,
+          canDelete: true,
+          canEnable: true,
+          canDisable: true,
+        },
+      },
+    }
+
+    render(
+      <AccountKeyResourceListItem
+        row={accountRow}
+        cardAdapter={getAccountKeyResourceCardAdapter("new-api")}
+        onExpandedChange={vi.fn()}
+        onEdit={onEdit}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:native.actions.enable",
+      }),
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:native.actions.disable",
+      }),
+    )
+
+    expect(onEdit).toHaveBeenNthCalledWith(1, accountRef, editActions.Enable)
+    expect(onEdit).toHaveBeenNthCalledWith(2, accountRef, editActions.Disable)
+  })
+
   it("omits mutations that the native resource does not support", () => {
     render(
       <AccountKeyResourceListItem
@@ -1284,5 +1382,52 @@ it.each([true, false])(
         name: `keyManagement:native.actions.${enabled ? "enable" : "disable"}`,
       }),
     ).toBeNull()
+  },
+)
+
+it.each([true, false])(
+  "offers the status action on a recoverable native key (enabled=%s)",
+  async (enabled) => {
+    // Native providers that keep a revealable secret still expose enable/disable
+    // through `statusActions`; the runtime-key header must render them.
+    const user = userEvent.setup()
+    const onEdit = vi.fn()
+    const nativeRow: NativeKeyManagementRow = {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: "refable" },
+        status: enabled ? "enabled" : "disabled",
+        actions: {
+          canUpdate: true,
+          canDelete: true,
+          canRotate: false,
+          canEnable: !enabled,
+          canDisable: enabled,
+        },
+      },
+    }
+    render(
+      <NativeAccountKeyResourceListItem
+        row={nativeRow}
+        account={createAccount({
+          id: "account-example",
+          siteType: "refable",
+        })}
+        cardAdapter={getAccountKeyResourceCardAdapter("refable")}
+        onEdit={onEdit}
+        onDelete={vi.fn()}
+        onExpandedChange={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: `keyManagement:native.actions.${enabled ? "disable" : "enable"}`,
+      }),
+    )
+    expect(onEdit).toHaveBeenCalledWith(
+      nativeRow.facts.ref,
+      enabled ? "disable" : "enable",
+    )
   },
 )

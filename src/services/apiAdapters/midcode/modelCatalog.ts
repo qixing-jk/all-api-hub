@@ -1,4 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
+import { resolveAccountSitePricingUrl } from "~/services/accounts/accountSiteProfile/urls"
 import {
   MIDCODE_DISPLAY_NAME,
   MIDCODE_WEB_ORIGIN,
@@ -34,9 +35,11 @@ const MIDCODE_PERSONALIZED_CACHE_TTL_MS = 5 * 60 * 1000
 function createCatalogResponse(
   rows: ProviderModelCatalogModel[],
   catalogScope: ModelCatalogScope,
-  endpoint: string,
 ) {
-  const sourceUrl = `${MIDCODE_WEB_ORIGIN}${endpoint}`
+  const sourceUrl = resolveAccountSitePricingUrl({
+    siteType: SITE_TYPES.MIDCODE,
+    baseUrl: MIDCODE_WEB_ORIGIN,
+  })
   return {
     data: rows.map((row) => ({
       ...row,
@@ -75,7 +78,7 @@ function createCatalogResponse(
  */
 export const midcodeProviderModelCatalog: ProviderModelCatalogCapability = {
   source: {
-    id: "midcode-channels",
+    id: "midcode-channels-v2",
     provider: SITE_TYPES.MIDCODE,
     displayName: MIDCODE_DISPLAY_NAME,
     cacheTtlMs: MIDCODE_MODEL_CATALOG_CACHE_TTL_MS,
@@ -107,7 +110,6 @@ export const midcodeProviderModelCatalog: ProviderModelCatalogCapability = {
     return createCatalogResponse(
       parseMidcodeChannelCatalog(response.body, endpoint),
       MODEL_CATALOG_SCOPES.PROVIDER,
-      endpoint,
     )
   },
   personalized: {
@@ -138,7 +140,6 @@ export const midcodeProviderModelCatalog: ProviderModelCatalogCapability = {
       return createCatalogResponse(
         parseMidcodeChannelCatalog(body, endpoint),
         MODEL_CATALOG_SCOPES.PERSONALIZED,
-        endpoint,
       )
     },
   },

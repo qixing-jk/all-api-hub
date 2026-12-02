@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  buildAccountKeyResourceRuntimeKeyFromFacts,
+  isAccountRuntimeKeyCompatibleWithModel,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
@@ -105,6 +108,65 @@ const openSession = async () => {
 }
 
 describe("rightCodeAccountKeyResources", () => {
+  it.each([
+    { bound_upstream_id: 1, allowed_prefixes: null },
+    { bound_upstream_id: null, allowed_prefixes: ["/codex", "/claude"] },
+  ])(
+    "keeps runtime verification on the channel addressed by $allowed_prefixes / $bound_upstream_id",
+    async (binding) => {
+      const session = await openSession()
+      mockFetchRightCodeKeys.mockResolvedValueOnce([key(binding)])
+      const facts = (await (await session.openCollection("account")).list())
+        .items[0]!
+      const runtimeKey = buildAccountKeyResourceRuntimeKeyFromFacts(
+        buildDisplaySiteData({
+          id: "account-example",
+          siteType: SITE_TYPES.RIGHT_CODE,
+        }),
+        facts,
+      )
+      expect(
+        isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
+          id: "shared-model",
+          enableGroups: ["1"],
+        }),
+      ).toBe(true)
+      expect(
+        isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
+          id: "shared-model",
+          enableGroups: ["2"],
+        }),
+      ).toBe(false)
+    },
+  )
+
+  it("does not infer channel compatibility when an unbound key has no known channel", async () => {
+    const session = await openSession()
+    mockFetchRightCodeKeys.mockResolvedValueOnce([
+      key({ bound_upstream_id: null, allowed_prefixes: null }),
+    ])
+
+    const facts = atIndex(
+      (await (await session.openCollection("account")).list()).items,
+      0,
+    )
+    const runtimeKey = buildAccountKeyResourceRuntimeKeyFromFacts(
+      buildDisplaySiteData({
+        id: "account-example",
+        siteType: SITE_TYPES.RIGHT_CODE,
+      }),
+      facts,
+    )
+
+    expect(runtimeKey.modelAccess.groups).toEqual([])
+    expect(
+      isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
+        id: "shared-model",
+        enableGroups: ["1"],
+      }),
+    ).toBe(false)
+  })
+
   it.each([
     ["sk-inventory-plaintext", "sk-inventory-plaintext"],
     ["sk-****masked", ""],

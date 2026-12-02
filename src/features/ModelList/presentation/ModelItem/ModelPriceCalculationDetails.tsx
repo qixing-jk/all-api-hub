@@ -24,6 +24,7 @@ export function ModelPriceCalculationDetails({
   meterLabels,
   sourceLabel,
   effectiveGroup,
+  groupMultiplier,
 }: {
   calculationId: string
   quote: QuoteResult
@@ -33,12 +34,13 @@ export function ModelPriceCalculationDetails({
   meterLabels: Record<PriceMeter, string>
   sourceLabel?: string
   effectiveGroup?: string
+  groupMultiplier?: number
 }) {
   const { t, i18n } = useTranslation("modelList")
   const unitLabels = pricingRateUnitLabels(t)
   const showsGroupMultiplier =
     !!quote.calculation &&
-    (!!effectiveGroup || quote.calculation.groupMultiplier !== 1)
+    (groupMultiplier === 1 || quote.calculation.groupMultiplier !== 1)
   const showsConversion =
     quote.calculation?.cnyPerUsd !== undefined &&
     quote.lines.some((line) => line.rate.currency !== quote.currency)

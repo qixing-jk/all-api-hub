@@ -102,6 +102,41 @@ describe("resolveModelGroupContext", () => {
     })
   })
 
+  it("keeps empty channel plans usable without choosing an automatic route", () => {
+    const emptyPlan = {
+      rates: {},
+      rules: [],
+      groupMultiplier: "included" as const,
+      source: { kind: "account" as const },
+      issues: [],
+    }
+    const context = createModelGroupResolver({
+      groupSemantics: MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+      groupAccess: {
+        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+        usableGroups: ["default", "vip"],
+      },
+      groupRatios: {},
+    })({
+      ...BASE_MODEL,
+      publishedOffers: ["default", "vip"].map((group, browsePriority) => ({
+        scope: { kind: "route" as const, id: group, label: group },
+        pricingPlan: emptyPlan,
+        billingType: 0,
+        browsePriority,
+      })),
+    })
+
+    expect(context).toMatchObject({
+      usableGroups: ["default", "vip"],
+      priceableGroups: [],
+    })
+    expect(resolveActiveModelGroupContext({ context }).actionGroups).toEqual([
+      "default",
+      "vip",
+    ])
+  })
+
   it("normalizes group names without sorting and leaves usable unpriced groups usable", () => {
     expect(
       createModelGroupResolver({

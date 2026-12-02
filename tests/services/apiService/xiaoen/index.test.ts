@@ -173,7 +173,11 @@ describe("肖恩 AI console", () => {
           "Bearer sk-test-service-key",
         )
         return HttpResponse.json({
-          data: [{ id: "visible-model" }, { id: "unpriced-model" }],
+          data: [
+            { id: "visible-model" },
+            { id: "unpriced-model" },
+            { id: "blank-price-label" },
+          ],
         })
       }),
       http.get(`${origin}/api/models/pricing`, () =>
@@ -189,6 +193,12 @@ describe("肖恩 AI console", () => {
               {
                 name: "locked-model",
                 priceLabel: "900 额度/次",
+                priceType: "call",
+              },
+              {
+                name: "blank-price-label",
+                description: "Description only",
+                priceLabel: "  ",
                 priceType: "call",
               },
             ],
@@ -211,13 +221,24 @@ describe("肖恩 AI console", () => {
     expect(data.map((model) => model.model_name)).toEqual([
       "visible-model",
       "unpriced-model",
+      "blank-price-label",
     ])
     expect(data[0]).toMatchObject({
       model_description: "300 额度/1K tokens",
-      price_metadata: { precision: "unavailable" },
+      price_metadata: {
+        precision: "unavailable",
+        unavailable_reason: "native-quota-only",
+      },
     })
     expect(data[1]).toMatchObject({
-      price_metadata: { precision: "unavailable" },
+      price_metadata: {
+        precision: "unavailable",
+        unavailable_reason: "official-price-missing",
+      },
+    })
+    expect(data[2]).toMatchObject({
+      model_description: "Description only",
+      price_metadata: { unavailable_reason: "official-price-missing" },
     })
   })
   it("rejects another console origin and token auth without borrowing Cookie sessions", async () => {

@@ -280,6 +280,111 @@ function createDefaultProps() {
 }
 
 describe("ModelItem", () => {
+  it("marks a pinned unpriced group as current in the offer disclosure", async () => {
+    const props = createDefaultProps()
+    const groups = ["default", "vip"]
+    const user = userEvent.setup()
+    const onModelGroupChange = vi.fn()
+    render(
+      <ModelItem
+        {...props}
+        model={{ ...props.model, enable_groups: groups }}
+        groupContext={{
+          ...props.groupContext,
+          supportedGroups: groups,
+          usableGroups: groups,
+        }}
+        calculatedPrice={{ kind: "unavailable", billingMode: "token" }}
+        selectedModelGroup="vip"
+        onModelGroupChange={onModelGroupChange}
+        readOfferPrices={(ids) =>
+          ids.map((id) => ({
+            offer: { scope: { kind: "group", id, label: id } },
+          }))
+        }
+      />,
+    )
+    const trigger = screen.getByRole("button", { name: "groupQuotes.view" })
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger.querySelector(".lucide-chevron-down")).toBeVisible()
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("groupQuotes.current:vip")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "groupQuotes.automatic" }),
+    )
+    expect(onModelGroupChange).toHaveBeenCalledWith(undefined)
+    expect(
+      screen.getByRole("button", {
+        name: "groupQuotes.select:vip",
+        pressed: true,
+      }),
+    ).toBeVisible()
+    expect(trigger.querySelector(".lucide-chevron-up")).toBeVisible()
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger.querySelector(".lucide-chevron-down")).toBeVisible()
+  })
+
+  it("links to the pricing source when the reference offers are open", async () => {
+    const props = createDefaultProps()
+    const sourceUrl = "https://midcode.cc/models"
+    const user = userEvent.setup()
+    render(
+      <ModelItem
+        {...props}
+        model={{
+          ...props.model,
+          price_metadata: {
+            source: "provider-catalog",
+            precision: "unavailable",
+            source_url: sourceUrl,
+          },
+        }}
+        referenceOfferIds={["vip"]}
+        readOfferPrices={() => [
+          { offer: { scope: { kind: "reference", id: "vip", label: "VIP" } } },
+        ]}
+      />,
+    )
+    expect(screen.queryByRole("link", { name: "scenario.source" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "groupQuotes.view" }))
+    expect(
+      screen.getByRole("link", { name: "scenario.source" }),
+    ).toHaveAttribute("href", sourceUrl)
+  })
+
+  it("puts the active provider pricing group first while keeping the other available groups", () => {
+    const props = createDefaultProps()
+    const groups = ["promo", "standard"]
+    render(
+      <ModelItem
+        {...props}
+        model={{
+          ...props.model,
+          publishedOffers: [
+            {
+              scope: { kind: "route", id: "standard", label: "Default" },
+              billingType: 1,
+            },
+          ],
+          groupDisplayNames: { promo: "Special offer", standard: "Default" },
+        }}
+        effectiveGroup="standard"
+        groupContext={{
+          ...props.groupContext,
+          supportedGroups: groups,
+          usableGroups: groups,
+        }}
+      />,
+    )
+
+    expect(screen.getByText("Default+1")).toHaveAttribute(
+      "title",
+      "currentUsableGroups: Default, Special offer",
+    )
+  })
+
   it("selects and clears the quote group through the latest callback without rerendering the offer", async () => {
     const props = createDefaultProps()
     props.model.enable_groups = ["default", "vip"]

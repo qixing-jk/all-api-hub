@@ -51,6 +51,7 @@ interface ModelItemPricingProps {
   isAvailableForUser: boolean
   isLowestPrice?: boolean
   effectiveGroup?: string
+  isRouteOffer?: boolean
   groupRatios: Record<string, number>
   showsOptimalGroup?: boolean
   groupSelectionScope?: ModelListGroupSelectionScope
@@ -98,6 +99,8 @@ export function getUnavailablePriceReasonText(
       return t("unavailablePriceReasons.groupRatioUnavailable")
     case MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING:
       return t("unavailablePriceReasons.officialPriceMissing")
+    case MODEL_UNAVAILABLE_PRICE_REASONS.NATIVE_QUOTA_ONLY:
+      return t("unavailablePriceReasons.nativeQuotaOnly")
     case MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_INVALID:
       return t("unavailablePriceReasons.officialPriceInvalid")
     case MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE:
@@ -204,6 +207,7 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
   isAvailableForUser,
   isLowestPrice = false,
   effectiveGroup,
+  isRouteOffer = false,
   groupRatios,
   showsOptimalGroup = false,
   groupSelectionScope = MODEL_LIST_GROUP_SELECTION_SCOPES.SINGLE_SOURCE,
@@ -252,32 +256,36 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
     groupSelectionScope === MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS
   const priceMetaLabel =
     priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
-      ? t("optimalGroup", { group: effectiveGroupLabel })
+      ? t(isRouteOffer ? "groupQuotes.bestRoute" : "optimalGroup", {
+          group: effectiveGroupLabel,
+        })
       : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.LowestPrice
         ? t("lowestPrice")
         : undefined
   const priceMetaTitle =
-    priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
-      ? isLowestPrice
-        ? isAllAccountsGroupScope
-          ? t("optimalGroupLowestPriceWithinAccountFilters", {
-              group: effectiveGroupLabel,
-            })
-          : t("optimalGroupLowestPriceWithinBillingMode", {
-              group: effectiveGroupLabel,
-            })
-        : isAllAccountsGroupScope
-          ? t("optimalGroupWithinAccountFilters", {
-              group: effectiveGroupLabel,
-            })
-          : t("optimalGroupWithinSelectedGroups", {
-              group: effectiveGroupLabel,
-            })
-      : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.LowestPrice
-        ? isAllAccountsGroupScope
-          ? t("lowestPriceWithinAccountFilters")
-          : t("lowestPriceWithinBillingMode")
-        : undefined
+    isRouteOffer && priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
+      ? t("scenario.lowest")
+      : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
+        ? isLowestPrice
+          ? isAllAccountsGroupScope
+            ? t("optimalGroupLowestPriceWithinAccountFilters", {
+                group: effectiveGroupLabel,
+              })
+            : t("optimalGroupLowestPriceWithinBillingMode", {
+                group: effectiveGroupLabel,
+              })
+          : isAllAccountsGroupScope
+            ? t("optimalGroupWithinAccountFilters", {
+                group: effectiveGroupLabel,
+              })
+            : t("optimalGroupWithinSelectedGroups", {
+                group: effectiveGroupLabel,
+              })
+        : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.LowestPrice
+          ? isAllAccountsGroupScope
+            ? t("lowestPriceWithinAccountFilters")
+            : t("lowestPriceWithinBillingMode")
+          : undefined
   const priceMeta = priceMetaBadge ? (
     <Badge
       variant={priceMetaBadge.variant}
@@ -326,7 +334,17 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
     return (
       <ModelPriceQuote
         quote={calculatedPrice.quote}
+        groupMultiplier={
+          effectiveGroup
+            ? resolveKnownGroupRatio(effectiveGroup, groupRatios)
+            : undefined
+        }
         isLowestPrice={isLowestPrice}
+        metadata={
+          priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
+            ? priceMeta
+            : undefined
+        }
         onShowDetails={onShowDetails}
         sourceLabel={sourceLabel}
         effectiveGroup={effectiveGroup}
@@ -423,9 +441,6 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
       ) : (
         calculatedPrice.kind === CALCULATED_PRICE_KINDS.PER_CALL && (
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 sm:gap-y-density-2">
-            <span className="text-xs whitespace-nowrap text-muted-foreground sm:text-sm dark:text-secondary-foreground">
-              {t("perCall")}
-            </span>
             <ModelItemPerCallPricingView
               perCallPrice={calculatedPrice.usdPerCall}
               isAvailableForUser={isAvailableForUser}

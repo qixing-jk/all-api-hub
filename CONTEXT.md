@@ -96,6 +96,15 @@ _Avoid_: workspace model catalog, provider model catalog
 A typed, product-selected, read-only model fact derived from a catalog item for presentation to users.
 _Avoid_: raw upstream field, model response property
 
+**Model Offer**:
+One source's published or derived pricing for a model within a specific scope,
+such as an account, a route, a group, or a key binding. An offer has an identity
+independent of usage, and access to that scope is a separate fact.
+
+**Model Quote**:
+The result of evaluating a Model Offer for a specific usage scenario. Its billing
+unit and available price evidence determine which other quotes can be compared.
+
 **Managed Upstream Resource**:
 An upstream-native administrative resource managed through a Managed Site Type, such as a channel, provider, or outbound route.
 _Avoid_: managed site channel
