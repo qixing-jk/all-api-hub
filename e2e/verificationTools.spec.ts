@@ -1656,12 +1656,10 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
       page.getByRole("textbox", { name: "问题", exact: true }),
     ).toHaveAccessibleDescription("Enter 运行 · Shift+Enter 换行")
     const rules = page.getByRole("button", { name: "比对规则", exact: true })
+    const copy = zhVerification.verifyDialog.tools.questionAnswer
     await expect(rules).toHaveAttribute("aria-expanded", "false")
     await expect(
-      panel.getByText(
-        zhVerification.verifyDialog.tools.questionAnswer.description,
-        { exact: true },
-      ),
+      panel.getByText(copy.description, { exact: true }),
     ).toBeVisible()
     await expect(panel.getByRole("list", { name: "测试步骤" })).toHaveCount(0)
     await expect(panel.getByRole("combobox")).toHaveCount(0)
@@ -1696,12 +1694,10 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
       await rules.click()
       await expect(rules).toHaveAttribute("aria-expanded", "true")
       await expect(
-        settings.getByText(/２１ 能匹配 21，21个 不能匹配 21/),
+        settings.getByText(copy.rules.matching, { exact: true }),
       ).toBeVisible()
       await expect(
-        settings.getByText("参考答案仅在本地使用，不发送给模型。", {
-          exact: true,
-        }),
+        settings.getByText(copy.rules.privacy, { exact: true }),
       ).toBeVisible()
       await settings.scrollIntoViewIfNeeded()
       if (captureReviewScreenshots) {
@@ -1751,7 +1747,13 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
         .getByTestId("verification-active-test")
         .getByText("与参考答案一致", { exact: true }),
     ).toBeVisible()
-    expect(fixture.requests).toHaveLength(1)
+    expect(fixture.requests).toHaveLength(2)
+    expect(fixture.requests[0]!.messages.at(-1)?.content).toBe(
+      "九乘九等于多少？",
+    )
+    expect(fixture.requests[1]!.messages.at(-1)?.content).toBe(
+      "QUESTION:\n\n九乘九等于多少？\n\nREFERENCE_ANSWER:\n\n81\n\nCANDIDATE_ANSWER:\n\n81",
+    )
     if (captureReviewScreenshots) {
       await page.locator('[data-slot="modal-panel"]').screenshot({
         path: test.info().outputPath("qa-zh-result.png"),
