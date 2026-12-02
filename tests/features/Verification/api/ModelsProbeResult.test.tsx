@@ -109,13 +109,19 @@ it("keeps group headings visible, exposes settings recovery, and omits redundant
   expect(screen.getByRole("heading", { name: /Text/ })).toBeVisible()
   expect(screen.getByRole("heading", { name: /Image/ })).toBeVisible()
   expect(screen.getByRole("heading", { name: /Embedding/ })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Copy dall-e-3" })).toBeVisible()
   expect(
-    screen.queryByRole("button", { name: /gpt-4.1-mini/ }),
-  ).not.toBeInTheDocument()
-  await user.click(screen.getByRole("button", { name: /Text 1/ }))
-  expect(
-    screen.getAllByRole("button", { name: "Copy gpt-4.1-mini" }),
-  ).toHaveLength(1)
+    screen.getByRole("button", { name: "Copy gpt-4.1-mini" }),
+  ).toBeVisible()
+  const textGroup = screen
+    .getAllByRole("button")
+    .find(
+      (button) =>
+        button.getAttribute("aria-expanded") === "true" &&
+        button.textContent?.includes("Text"),
+    )!
+  await user.click(textGroup)
+  expect(textGroup).toHaveAttribute("aria-expanded", "false")
 })
 
 it("lets users submit a manual model with Enter and shows localized HTTP recovery", async () => {
@@ -166,6 +172,31 @@ it("lets users submit a manual model with Enter and shows localized HTTP recover
     "custom-model{Enter}",
   )
   expect(onModelChange).toHaveBeenCalledWith("custom-model")
+})
+
+it("shows a neutral stopped outcome without unsupported protocol recovery", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "unsupported",
+          latencyMs: 0,
+          summary: "Stopped",
+          summaryKey: "verifyDialog.summaries.stopped",
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByRole("status")).toHaveTextContent("Stopped by user.")
+  expect(
+    screen.queryByText(/not supported for this API type/i),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole("textbox", { name: "Enter model ID" }),
+  ).not.toBeInTheDocument()
 })
 
 it("renders translated labels for each model grouping option", async () => {

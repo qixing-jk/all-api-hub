@@ -52,6 +52,7 @@ import { ModelsProbeModelRow } from "./ModelsProbeModelRow"
 import { VerificationSelectionContext } from "./VerificationSelectionContext"
 
 const MODELS_PER_PAGE = 50
+const FIRST_GROUP_PREVIEW = 5
 const GROUPING_OPTIONS = ["modality", "vendor", "source"] as const
 
 const MODALITIES: ModelTestModality[] = [
@@ -206,12 +207,22 @@ export function ModelsProbeResult({
   })()
   const isFiltering = Boolean(query.trim()) || modality !== "all"
   const groupHasHeading = grouping !== "source" && grouped.length > 1
-  const visibleGroups = grouped.map((group) => {
+  const visibleGroups = grouped.map((group, index) => {
     const view = groupViews[group.label]
     return {
       ...group,
-      open: !groupHasHeading || (view?.open ?? isFiltering),
-      limit: view?.limit ?? MODELS_PER_PAGE,
+      open:
+        !groupHasHeading ||
+        (view?.open ??
+          (isFiltering || enriched.length <= MODELS_PER_PAGE || index === 0)),
+      limit:
+        view?.limit ??
+        (groupHasHeading &&
+        !isFiltering &&
+        enriched.length > MODELS_PER_PAGE &&
+        index === 0
+          ? FIRST_GROUP_PREVIEW
+          : MODELS_PER_PAGE),
     }
   })
   const visibleEntries = visibleGroups.flatMap(({ open, entries, limit }) =>
@@ -321,7 +332,7 @@ export function ModelsProbeResult({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
+          variant="outline"
           onClick={onManageModelKey}
         >
           {t("verifyDialog.actions.manageModelKey")}
@@ -340,6 +351,15 @@ export function ModelsProbeResult({
       onSubmit={selectManualModel}
     />
   )
+
+  if (result.summaryKey === "verifyDialog.summaries.stopped")
+    return (
+      <InlineMessage tone="neutral" role="status">
+        <p className="font-medium text-foreground">
+          {t("verifyDialog.summaries.stopped")}
+        </p>
+      </InlineMessage>
+    )
 
   if (result.status === API_VERIFICATION_PROBE_STATUSES.Unsupported)
     return (
@@ -387,7 +407,7 @@ export function ModelsProbeResult({
         <div className="flex flex-wrap items-center gap-1">
           {settingsRecovery}
           {failure.showRequestDetails ? (
-            <Button size="sm" variant="ghost" onClick={openRequestDetails}>
+            <Button size="sm" variant="outline" onClick={openRequestDetails}>
               {t("modelsResult.viewRequestDetails")}
             </Button>
           ) : null}
@@ -482,40 +502,46 @@ export function ModelsProbeResult({
           </div>
         ) : null}
         {counts.length > 1 ? (
-          <div
-            className="flex gap-1 overflow-x-auto pb-1"
-            aria-label={t("modelsResult.filterByModality")}
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="shrink-0 rounded-full whitespace-nowrap aria-pressed:border-primary-soft-border aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
-              aria-pressed={modality === "all"}
-              onClick={() => toggleModality("all")}
+          <div className="relative">
+            <div
+              className="flex gap-1 overflow-x-auto pb-1"
+              aria-label={t("modelsResult.filterByModality")}
             >
-              {t("modelsResult.all", { total: enriched.length })}
-            </Button>
-            {counts.map(({ value, count }) => (
               <Button
-                key={value}
                 type="button"
                 size="sm"
                 variant="ghost"
                 className="shrink-0 rounded-full whitespace-nowrap aria-pressed:border-primary-soft-border aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
-                aria-pressed={modality === value}
-                onClick={() => toggleModality(value)}
+                aria-pressed={modality === "all"}
+                onClick={() => toggleModality("all")}
               >
-                <span
-                  aria-hidden="true"
-                  className="mr-1.5 inline-block size-2 rounded-full"
-                  style={{
-                    backgroundColor: `var(${MODALITY_COLOR_VARS[value]})`,
-                  }}
-                />
-                {getModalityLabel(value, t)} {count}
+                {t("modelsResult.all", { total: enriched.length })}
               </Button>
-            ))}
+              {counts.map(({ value, count }) => (
+                <Button
+                  key={value}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0 rounded-full whitespace-nowrap aria-pressed:border-primary-soft-border aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
+                  aria-pressed={modality === value}
+                  onClick={() => toggleModality(value)}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mr-1.5 inline-block size-2 rounded-full"
+                    style={{
+                      backgroundColor: `var(${MODALITY_COLOR_VARS[value]})`,
+                    }}
+                  />
+                  {getModalityLabel(value, t)} {count}
+                </Button>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-background to-transparent @min-[24rem]/models-result:hidden"
+            />
           </div>
         ) : null}
         {modelContext?.modelId ? (
@@ -570,11 +596,11 @@ export function ModelsProbeResult({
           ) : null}
           <div className="mt-1 flex flex-wrap gap-1">
             {onRetry ? (
-              <Button size="sm" variant="ghost" onClick={onRetry}>
+              <Button size="sm" variant="outline" onClick={onRetry}>
                 {t("modelsResult.retryFullList")}
               </Button>
             ) : null}
-            <Button size="sm" variant="ghost" onClick={openRequestDetails}>
+            <Button size="sm" variant="outline" onClick={openRequestDetails}>
               {t("modelsResult.viewRequestDetails")}
             </Button>
           </div>
@@ -597,36 +623,41 @@ export function ModelsProbeResult({
         </p>
       ) : null}
 
-      <div className="flex min-w-0 flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-2 @min-[24rem]/models-result:flex-row">
-          <Input
-            aria-label={t("modelsResult.search")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setQuery("")
-            }}
-            placeholder={t("modelsResult.search")}
-            leftIcon={<Search className="size-3.5" />}
-            onClear={() => setQuery("")}
-            clearButtonLabel={t("modelsResult.clearSearch")}
-            containerClassName="min-w-0 flex-1"
-            size="sm"
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="shrink-0"
-            onClick={() => void copy(filtered.map(({ model }) => model.id))}
-          >
-            <Copy aria-hidden="true" className="size-3.5" />
-            {query.trim() || modality !== "all"
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <Input
+          aria-label={t("modelsResult.search")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setQuery("")
+          }}
+          placeholder={t("modelsResult.search")}
+          leftIcon={<Search className="size-3.5" />}
+          onClear={() => setQuery("")}
+          clearButtonLabel={t("modelsResult.clearSearch")}
+          containerClassName="col-span-2 row-start-1 min-w-0 @min-[24rem]/models-result:col-span-1"
+          size="sm"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="col-start-2 row-start-2 justify-self-end @min-[24rem]/models-result:row-start-1"
+          aria-label={
+            isFiltering
+              ? t("modelsResult.copyFiltered", { total: filtered.length })
+              : t("modelsResult.copyAll", { total: filtered.length })
+          }
+          onClick={() => void copy(filtered.map(({ model }) => model.id))}
+        >
+          <Copy aria-hidden="true" className="size-3.5" />
+          <span className="hidden @min-[24rem]/models-result:inline">
+            {isFiltering
               ? t("modelsResult.copyFiltered", { total: filtered.length })
               : t("modelsResult.copyAll", { total: filtered.length })}
-          </Button>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          </span>
+        </Button>
+        <div className="col-span-1 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center justify-between gap-2 @min-[24rem]/models-result:col-span-2 @min-[24rem]/models-result:row-start-2">
           <SegmentedControl
             value={grouping}
             options={GROUPING_OPTIONS.map((value) => ({
@@ -639,7 +670,7 @@ export function ModelsProbeResult({
             }}
             size="sm"
             layout="fit"
-            className="shrink-0 flex-nowrap rounded-lg border border-border-subtle bg-muted/70 p-0.5"
+            className="flex-nowrap rounded-lg border border-border-subtle bg-muted/70 p-0.5"
           />
           {isFiltering ||
           filtered.length < enriched.length ||
@@ -769,12 +800,18 @@ export function ModelsProbeResult({
                 onClick={() =>
                   setGroupViews((views) => ({
                     ...views,
-                    [label]: { open: true, limit: limit + MODELS_PER_PAGE },
+                    [label]: {
+                      open: true,
+                      limit: limit + nextGroupPageSize(limit),
+                    },
                   }))
                 }
               >
                 {t("modelsResult.showMoreGroup", {
-                  amount: Math.min(MODELS_PER_PAGE, entries.length - limit),
+                  amount: Math.min(
+                    nextGroupPageSize(limit),
+                    entries.length - limit,
+                  ),
                   group:
                     grouping === "modality"
                       ? getModalityLabel(label as ModelTestModality, t)
@@ -807,6 +844,11 @@ export function ModelsProbeResult({
       {requestDetails}
     </div>
   )
+}
+
+/** Fill the current 50-model page after a short initial preview. */
+function nextGroupPageSize(limit: number) {
+  return MODELS_PER_PAGE - (limit % MODELS_PER_PAGE)
 }
 
 /** Keeps compact request and output diagnostics behind the existing disclosure. */
@@ -894,7 +936,7 @@ function SettingsRecovery({
   t: TFunction<"aiApiVerification">
 }) {
   return onOpen ? (
-    <Button type="button" size="sm" variant="ghost" onClick={() => onOpen()}>
+    <Button type="button" size="sm" variant="outline" onClick={onOpen}>
       {t("modelsResult.openSettings")}
     </Button>
   ) : null

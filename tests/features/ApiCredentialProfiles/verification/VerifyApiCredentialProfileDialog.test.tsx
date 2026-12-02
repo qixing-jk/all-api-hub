@@ -1225,11 +1225,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
     await waitFor(() =>
       expect(probeButton()).toHaveAccessibleName("common:actions.retry"),
     )
-    expect(
-      within(getVerificationHeader(probeCard)).getByText(
-        "aiApiVerification:verifyDialog.summaries.stopped",
-      ),
-    ).toBeVisible()
+    expect(within(probeCard).getByRole("status")).toHaveTextContent(
+      "aiApiVerification:verifyDialog.summaries.stopped",
+    )
     expect(mockCompleteProductAnalyticsAction).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Cancelled,
     )
