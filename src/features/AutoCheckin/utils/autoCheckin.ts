@@ -648,7 +648,6 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
 
   if (
     (params.reasonCode && isSiteTypeRelatedSkipReason(params.reasonCode)) ||
-    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE ||
     params.messageKey === "autoCheckin:skipReasons.no_provider"
   ) {
     return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.siteTypeCheckinUnsupported

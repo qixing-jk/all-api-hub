@@ -973,7 +973,7 @@ describe("autoCheckin utils", () => {
   })
 
   describe("resolveAutoCheckinTroubleshootingHintKey", () => {
-    it("explains unavailable status verification as a site-type issue", () => {
+    it("does not blame the site type when a status read is unavailable", () => {
       expect(
         resolveAutoCheckinTroubleshootingHintKey({
           status: CHECKIN_RESULT_STATUS.SKIPPED,
@@ -981,7 +981,7 @@ describe("autoCheckin utils", () => {
           messageKey: "autoCheckin:skipReasons.status_unavailable",
           message: "Could not verify the check-in status",
         }),
-      ).toBe("execution.hints.siteTypeCheckinUnsupported")
+      ).toBeNull()
     })
 
     it("offers on-site verification guidance when an uncertain result cannot be read back", () => {

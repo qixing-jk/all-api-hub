@@ -121,7 +121,7 @@ describe("AutoCheckin ResultsTable troubleshooting hints", () => {
     ).toBeInTheDocument()
   })
 
-  it("names the site type a failed result should be switched to", async () => {
+  it("names the site type when the check-in method is unsupported", async () => {
     const i18n = await createResourceTestI18n({
       en: { autoCheckin: enAutoCheckinMessages },
     })
@@ -134,7 +134,7 @@ describe("AutoCheckin ResultsTable troubleshooting hints", () => {
               accountId: "account-6",
               accountName: "Account 6",
               status: CHECKIN_RESULT_STATUS.SKIPPED,
-              reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED,
               timestamp: 0,
             },
           ]}
@@ -153,11 +153,45 @@ describe("AutoCheckin ResultsTable troubleshooting hints", () => {
         /This site matches Veloera, which differs from the selected Site Type new-api\./,
       ),
     ).toBeInTheDocument()
+  })
+
+  it("keeps status read failures separate from site-type guidance", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: enAutoCheckinMessages },
+    })
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              accountId: "account-7",
+              accountName: "Account 7",
+              status: CHECKIN_RESULT_STATUS.SKIPPED,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+              timestamp: 0,
+            },
+          ]}
+          siteTypeMismatches={{
+            "account-7": {
+              storedSiteType: SITE_TYPES.NEW_API,
+              suggestedSiteType: SITE_TYPES.VELOERA,
+            },
+          }}
+        />
+      </I18nextProvider>,
+    )
+
     expect(
-      screen.getByText(
+      await screen.findByText(
         /Today's check-in status could not be read, so nothing ran to avoid a duplicate/,
       ),
     ).toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        /This site matches Veloera, which differs from the selected Site Type new-api\./,
+      ),
+    ).not.toBeInTheDocument()
   })
 
   it("does not show invalidAccessToken hint for unrelated failure messages", async () => {
