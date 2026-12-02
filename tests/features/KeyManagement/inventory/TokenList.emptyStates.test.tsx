@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
 import { createTab } from "~/utils/browser/tabs"
@@ -62,6 +63,28 @@ describe("TokenList empty states", () => {
     expect(createTab).toHaveBeenCalledWith("https://site.example.invalid", true)
     expect(
       screen.getByRole("button", { name: "keyManagement:refreshTokenList" }),
+    ).toBeDisabled()
+  })
+
+  it("does not offer to open a single site for all-account load failures", async () => {
+    const account = createAccount({
+      baseUrl: "https://site.example.invalid",
+    })
+    render(
+      <TokenEmptyState
+        selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
+        totalCount={0}
+        displayData={[account]}
+        handleAddToken={vi.fn()}
+        currentAccountLoadError="unavailable"
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:loadError.title"),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:loadError.openSite" }),
     ).toBeDisabled()
   })
 

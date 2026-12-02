@@ -9,7 +9,9 @@ import {
   CardList,
   Checkbox,
   IconButton,
+  InlineMessage,
   Notice,
+  NoticeActionButton,
   Spinner,
 } from "~/components/ui"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -314,6 +316,20 @@ export function TokenList(props: TokenListProps) {
       ))}
     </div>
   )
+  const hasInventoryFailure = Boolean(
+    currentAccountLoadError ?? nativeInventoryLoadError,
+  )
+  const inventoryFailureNotice =
+    hasInventoryFailure && displayRows.length > 0 ? (
+      <InlineMessage tone="destructive" role="alert" className="mb-density-4">
+        {t("loadError.description")}{" "}
+        {onRetryCurrentAccount ? (
+          <NoticeActionButton onClick={onRetryCurrentAccount}>
+            {t("refreshTokenList")}
+          </NoticeActionButton>
+        ) : null}
+      </InlineMessage>
+    ) : null
   if (filteredDisplayRows.length === 0) {
     if (inventoryUnavailable) return recoveryGuidance
 
@@ -342,6 +358,7 @@ export function TokenList(props: TokenListProps) {
 
   return (
     <>
+      {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
         <div className="mb-density-4 flex flex-wrap items-center justify-between gap-density-2 rounded-md border px-3 py-density-3">
