@@ -381,7 +381,7 @@ describe("ModelDisplay", () => {
     [PRICING_METERS.PAGES, PRICE_RATE_UNITS.PAGE, "page"],
     [PRICING_METERS.OUTPUT_MEGAPIXELS, PRICE_RATE_UNITS.MEGAPIXEL, "megapixel"],
     [PRICING_METERS.SEARCH_UNITS, PRICE_RATE_UNITS.SEARCH_UNIT, "searchUnit"],
-    [PRICING_METERS.SEARCH, PRICE_RATE_UNITS.SEARCH, "unrecognizedRateUnit"],
+    [PRICING_METERS.SEARCH, PRICE_RATE_UNITS.SEARCH, "searchRateUnit"],
     [PRICING_METERS.IMAGE, PRICE_RATE_UNITS.TOKEN, "unrecognizedRateUnit"],
     [PRICING_METERS.IMAGE, "fortnight", "unrecognizedRateUnit"],
   ])(
