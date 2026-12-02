@@ -16,6 +16,7 @@ import {
   PRICING_SELECTION_AXES,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
+  QUOTE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
@@ -80,19 +81,21 @@ it("uses the compact per-million format for the blended token price", async () =
   expect(screen.getByText("¥35.00").parentElement).toHaveTextContent("¥35.00/M")
 })
 
-it("shows the compact image unit for a priced image quote", async () => {
+it("shows the compact per-second unit for a priced video quote", async () => {
   const quote = quoteModelPrice(plan, {
     purpose: PRICING_PURPOSES.REQUEST,
     inputTokens: 1_000_000,
     outputTokens: 1_000_000,
     usage: { input: 1_000_000, output: 1_000_000 },
   })
-  quote.unit = "image"
+  quote.unit = QUOTE_UNITS.VIDEO_SECOND
+  expect(quote.status).toBe("complete")
+  expect(quote.amount).toBe(5)
   render(<ModelPriceQuote quote={quote} />)
 
   const price = await screen.findByText("$5.000000")
   expect(price.parentElement).toHaveTextContent(
-    "$5.000000/ modelList:scenario.compactRateUnits.image",
+    "$5.000000/ modelList:scenario.compactRateUnits.second",
   )
 })
 
