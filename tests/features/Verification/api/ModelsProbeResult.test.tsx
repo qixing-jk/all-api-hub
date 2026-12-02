@@ -321,6 +321,19 @@ it("uses singular copy for one copied ID and one hidden model", async () => {
       group: "Text",
     }),
   ).toBe("Show next 1 model in Text")
+  expect(
+    i18n.t("modelsResult.partialError", {
+      ns: "aiApiVerification",
+      count: 1,
+      failedPage: 2,
+    }),
+  ).toBe("Loaded 1 page. Page 2 failed, so remaining models are unavailable.")
+  expect(
+    i18n.t("modelsResult.invalidItems", {
+      ns: "aiApiVerification",
+      count: 1,
+    }),
+  ).toBe("Skipped 1 invalid entry.")
 })
 
 it("does not change the selected model while another probe holds the run lock", async () => {

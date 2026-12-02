@@ -477,7 +477,7 @@ export function ModelsProbeResult({
         <InlineMessage tone="warning" role="status" size="sm">
           <p className="font-medium text-foreground">
             {t("modelsResult.partialError", {
-              pages: output.pagination.pagesFetched,
+              count: output.pagination.pagesFetched,
               failedPage:
                 output.pagination.failedPage ??
                 output.pagination.pagesFetched + 1,
@@ -512,7 +512,7 @@ export function ModelsProbeResult({
       {output.sanitization && output.sanitization.droppedInvalidCount > 0 ? (
         <p className="text-xs text-muted-foreground" role="status">
           {t("modelsResult.invalidItems", {
-            dropped: output.sanitization.droppedInvalidCount,
+            count: output.sanitization.droppedInvalidCount,
           })}
         </p>
       ) : null}
