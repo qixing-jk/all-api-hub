@@ -35,7 +35,9 @@
       "preview": "將設定為：{{date}}"
     },
     "noExpiration": "不過期",
-    "placeholder": "選擇日期"
+    "outsideRange": "請選擇 {{min}} 至 {{max}} 之間的日期。",
+    "placeholder": "選擇日期",
+    "time": "時間"
   },
   "dialogErrorBoundary": {
     "description": "此對話框無法顯示。你可以關閉它，繼續使用目前頁面。若要重新載入頁面後再試，請先儲存其他尚未完成的內容。"

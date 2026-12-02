@@ -51,8 +51,12 @@ interface ModelDisplayProps {
   modelGroupOverrides?: Record<string, string>
   onModelGroupChange?: (itemKey: string, group: string | undefined) => void
   excludedGroupsByAccountId?: Record<string, string[]>
+  selectedGroups?: readonly string[]
   onCatalogChanged?: () => Promise<void>
   models: CalculatedModelItem[]
+  selectedAccountId?: string
+  duplicateAccountNames?: ReadonlySet<string>
+  filteredAccountIds?: readonly string[]
   verificationSummariesByKey: Record<string, ApiVerificationHistorySummary>
   onVerifyModel?: (
     source: ModelManagementItemSource,
@@ -138,8 +142,12 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
 ) {
   const {
     models,
+    selectedAccountId,
+    duplicateAccountNames,
+    filteredAccountIds,
     modelGroupOverrides,
     excludedGroupsByAccountId,
+    selectedGroups,
     onModelGroupChange,
     onCatalogChanged,
     verificationSummariesByKey,
@@ -289,9 +297,13 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             selectedModelGroup={modelGroupOverrides?.[itemKey]}
             comparisonGroup={item.comparisonGroup}
             excludedAccountGroups={
-              accountForModel
-                ? excludedGroupsByAccountId?.[accountForModel.id]
-                : undefined
+              selectedGroups?.length
+                ? item.groupContext.usableGroups.filter(
+                    (group) => !selectedGroups.includes(group),
+                  )
+                : accountForModel
+                  ? excludedGroupsByAccountId?.[accountForModel.id]
+                  : undefined
             }
             onModelGroupChange={
               accountForModel && onModelGroupChange
@@ -317,6 +329,10 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             groupContext={item.groupContext}
             activeGroupContext={item.activeGroupContext}
             effectiveGroup={item.effectiveGroup}
+            effectiveOffer={item.effectiveOffer}
+            readOfferPrices={item.readOfferPrices}
+            offerGroupCandidates={item.offerGroupCandidates}
+            referenceOfferIds={item.referenceOfferIds}
             onGroupClick={handleGroupClick}
             isLowestPrice={item.isLowestPrice}
             isComparisonOffer={isComparisonOffer}
@@ -324,6 +340,18 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             groupSelectionScope={groupSelectionScope}
             isGroupSelectionInteractive={isGroupSelectionInteractive}
             source={sourceForModel}
+            showSourceHost={
+              accountForModel &&
+              duplicateAccountNames?.has(accountForModel.name)
+            }
+            isAccountFilterActive={
+              accountForModel &&
+              filteredAccountIds?.includes(accountForModel.id)
+            }
+            isSelectedAccountRow={
+              selectedAccountId !== undefined &&
+              accountForModel?.id === selectedAccountId
+            }
             sourceIdentity={item.sourceIdentity}
             isProviderCatalogFallback={item.isProviderCatalogFallback}
             displayCapabilities={displayCapabilities}
@@ -368,25 +396,26 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
               </h2>
               <Badge variant="secondary" size="sm" className="shrink-0">
                 <span id={billingModeId}>
-                  {group.unit === QUOTE_UNITS.PAGE
-                    ? t("scenario.page")
-                    : group.unit === QUOTE_UNITS.MEGAPIXEL
-                      ? t("scenario.megapixel")
-                      : group.unit === QUOTE_UNITS.VIDEO_SECOND ||
-                          group.unit === QUOTE_UNITS.AUDIO_SECOND
-                        ? t("scenario.second")
-                        : group.unit === QUOTE_UNITS.THOUSAND_CHARACTERS
-                          ? t("scenario.thousandCharacters")
-                          : group.unit === QUOTE_UNITS.SEARCH_UNIT
-                            ? t("scenario.searchUnit")
-                            : group.unit === QUOTE_UNITS.IMAGE
-                              ? t("scenario.image")
-                              : group.unit ===
-                                  QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS
-                                ? t("scenario.perMillionVideoTokens")
-                                : group.unit === QUOTE_UNITS.UNRESOLVED
-                                  ? t("scenario.sitePricingDescription")
-                                  : getBillingModeText(group.quotaType)}
+                  {group.quotaAssetLabel ??
+                    (group.unit === QUOTE_UNITS.PAGE
+                      ? t("scenario.page")
+                      : group.unit === QUOTE_UNITS.MEGAPIXEL
+                        ? t("scenario.megapixel")
+                        : group.unit === QUOTE_UNITS.VIDEO_SECOND ||
+                            group.unit === QUOTE_UNITS.AUDIO_SECOND
+                          ? t("scenario.second")
+                          : group.unit === QUOTE_UNITS.THOUSAND_CHARACTERS
+                            ? t("scenario.thousandCharacters")
+                            : group.unit === QUOTE_UNITS.SEARCH_UNIT
+                              ? t("scenario.searchUnit")
+                              : group.unit === QUOTE_UNITS.IMAGE
+                                ? t("scenario.image")
+                                : group.unit ===
+                                    QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS
+                                  ? t("scenario.perMillionVideoTokens")
+                                  : group.unit === QUOTE_UNITS.UNRESOLVED
+                                    ? t("scenario.sitePricingDescription")
+                                    : getBillingModeText(group.quotaType))}
                 </span>
               </Badge>
             </div>
@@ -463,8 +492,12 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     }
   }, [
     models,
+    selectedAccountId,
+    duplicateAccountNames,
+    filteredAccountIds,
     modelGroupOverrides,
     excludedGroupsByAccountId,
+    selectedGroups,
     onModelGroupChange,
     onCatalogChanged,
     verificationSummariesByKey,

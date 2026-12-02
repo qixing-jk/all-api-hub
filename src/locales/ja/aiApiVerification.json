@@ -392,6 +392,7 @@
       },
       "pelican": {
         "analysis": "図形 {{shapes}} 個 · 円/楕円 {{wheels}} 個 · viewBox {{viewBox}}",
+        "contentRemoved": "プレビューの前に SVG の安全でないコンテンツを削除しました。",
         "description": "自転車に乗ったペリカンの SVG を描かせ、見比べられるようにします。判定は目視で行います。",
         "noSvg": "モデルは SVG を返しませんでした。",
         "outcomes": {
@@ -403,8 +404,7 @@
         "previewFailed": "SVG を表示できません。属性の重複など、XML 形式に誤りがある可能性があります。元の回答またはワークスペースのファイルを開いて確認してください。",
         "raw": "生の回答",
         "run": "描画テストを実行",
-        "title": "描画テスト",
-        "unsafe": "回答にスクリプトや外部参照が含まれていたため、描画しませんでした。"
+        "title": "描画テスト"
       },
       "prompts": {
         "editorLabel": "{{probe}} のプロンプト",

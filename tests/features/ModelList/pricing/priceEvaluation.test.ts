@@ -7,12 +7,14 @@ import type {
   ModelListItem,
 } from "~/features/ModelList/presentation/modelListItems"
 import { getModelItemKey } from "~/features/ModelList/presentation/modelListItems"
+import { createPriceComparisonDisplayGroups } from "~/features/ModelList/presentation/priceComparisonDisplayGroups"
 import {
   calculateModelListPrices,
   rankModelListPrices,
 } from "~/features/ModelList/pricing/priceEvaluation"
 import { MODEL_UNAVAILABLE_PRICE_REASONS } from "~/services/modelList/pricingModel"
 import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import {
   QUOTA_COMPARISON_SCOPES,
   QUOTA_QUOTE_STATUSES,
@@ -35,6 +37,252 @@ function calculate(rawItems: ModelListItem[], groups?: string[]) {
 }
 
 describe("model list price evaluation", () => {
+  it("does not claim a current route when unpriced actions can use either route", () => {
+    const raw = buildModelListItemFixture("unpriced-routes", {})
+    raw.model.publishedOffers = ["a", "b"].map((id) => ({
+      scope: { kind: "route", id, label: id },
+      billingType: 0,
+    }))
+    const [automatic] = calculate([raw])
+    expect(automatic?.effectiveOffer).toBeUndefined()
+    expect(automatic?.activeGroupContext.actionGroups).toEqual(["a", "b"])
+    const [pinned] = calculate([raw], ["b"])
+    expect(pinned?.effectiveOffer?.scope).toMatchObject({
+      kind: "route",
+      id: "b",
+    })
+    expect(pinned?.activeGroupContext.actionGroups).toEqual(["b"])
+  })
+
+  it("groups unpriced routes by the eligible billing mode after filtering", () => {
+    const raw = buildModelListItemFixture("unpriced-request-routes", {})
+    raw.model.price_metadata = {
+      source: "none",
+      precision: "unavailable",
+      unavailable_reason: "pricing-source-unavailable",
+    }
+    raw.model.publishedOffers = ["a", "b"].map((id) => ({
+      scope: { kind: "route", id, label: id },
+      billingType: 1,
+    }))
+    const [row] = calculate([raw], ["a", "b"])
+    expect(row?.effectiveOffer).toBeUndefined()
+    expect(row?.calculatedPrice).toMatchObject({
+      kind: "unavailable",
+      billingMode: "per-call",
+    })
+    expect(row?.model.quota_type).toBe(1)
+    expect(row?.model.price_metadata).toEqual(raw.model.price_metadata)
+    expect(row?.calculatedPrice).toMatchObject({
+      reason: "pricing-source-unavailable",
+    })
+    const [pinned] = calculate([raw], ["b"])
+    expect(pinned?.effectiveGroup).toBe("b")
+    expect(pinned?.model.price_metadata?.unavailable_reason).toBe(
+      "pricing-source-unavailable",
+    )
+    expect(pinned?.calculatedPrice).toMatchObject({
+      reason: "pricing-source-unavailable",
+    })
+  })
+
+  it("omits the default tariff when every eligible native route is unpriced", () => {
+    const raw = buildModelListItemFixture("excluded-default-route", {})
+    const defaultPlan: PricingPlan = {
+      usageMode: "tokens",
+      rates: {
+        input: { amount: 5, currency: "USD", unit: "token", per: 1_000_000 },
+      },
+      rules: [],
+      groupMultiplier: "included",
+      source: { kind: "catalog" },
+      issues: [],
+    }
+    raw.model.pricingPlan = defaultPlan
+    raw.model.publishedOffers = [
+      {
+        scope: { kind: "route", id: "excluded", label: "Excluded default" },
+        pricingPlan: defaultPlan,
+        billingType: 0,
+      },
+      { scope: { kind: "route", id: "a", label: "a" }, billingType: 0 },
+      { scope: { kind: "route", id: "b", label: "b" }, billingType: 0 },
+    ]
+    const [row] = calculate([raw], ["a", "b"])
+    expect(row?.model.pricingPlan).toBeUndefined()
+    expect(row?.activeGroupContext.actionGroups).toEqual(["a", "b"])
+    expect(row?.calculatedPrice).toMatchObject({
+      kind: "unavailable",
+      reason: "official-price-missing",
+    })
+  })
+
+  it("does not give mixed unpriced routes a single comparison billing unit", () => {
+    const raw = buildModelListItemFixture("mixed-unpriced-routes", {})
+    raw.model.publishedOffers = [0, 1].map((billingType) => ({
+      scope: {
+        kind: "route",
+        id: billingType === 0 ? "a" : "b",
+        label: String(billingType),
+      },
+      billingType: billingType === 0 ? 0 : 1,
+    }))
+    const rows = rankModelListPrices({
+      ...options,
+      items: calculate([raw]),
+      sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
+      compareAcrossSources: true,
+    })
+    expect(rows[0]?.effectiveOffer).toBeUndefined()
+    expect(createPriceComparisonDisplayGroups(rows)[0]?.unit).toBe("unresolved")
+  })
+
+  it("keeps explicitly denied catalog prices out of the ranking", () => {
+    const denied = buildModelListItemFixture("denied", { a: 0.5 })
+    denied.model.availability = { available: false }
+    const result = rankModelListPrices({
+      ...options,
+      items: calculate([
+        denied,
+        buildModelListItemFixture("eligible", { a: 1 }),
+        buildModelListItemFixture("other", { a: 2 }),
+      ]),
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      compareAcrossSources: true,
+    })
+    expect(
+      result.map(({ isLowestPrice, isPriceComparable }) => [
+        isLowestPrice,
+        isPriceComparable,
+      ]),
+    ).toEqual([
+      [true, true],
+      [false, true],
+      [false, false],
+    ])
+    expect(result[2]?.model.availability?.available).toBe(false)
+  })
+
+  it("accounts for eligible hidden billing units when marking collapsed minima", () => {
+    const mixed = buildModelListItemFixture("mixed", { a: 1, b: 1 })
+    const offer = (
+      group: string,
+      unit: "token" | "request",
+      amount: number,
+    ) => ({
+      scope: { kind: "route" as const, id: group, label: group },
+      billingType: unit === "request" ? (1 as const) : (0 as const),
+      browsePriority: unit === "request" ? 1 : 0,
+      pricingPlan: {
+        usageMode: unit === "request" ? "request" : "tokens",
+        rates:
+          unit === "request"
+            ? { request: { amount, currency: "USD", unit, per: 1 } }
+            : { input: { amount, currency: "USD", unit, per: 1_000_000 } },
+        source: { kind: "catalog" },
+        groupMultiplier: "included",
+        rules: [],
+        issues: [],
+      } satisfies PricingPlan,
+    })
+    mixed.model.publishedOffers = [
+      offer("a", "token", 5),
+      offer("b", "request", 0.1),
+    ]
+    const requestAccounts = [0.3, 0.4].map((amount) => {
+      const item = buildModelListItemFixture(String(amount), { a: 1 })
+      item.model.publishedOffers = [offer("a", "request", amount)]
+      return item
+    })
+    const rank = (pin?: string, expandGroups = false) =>
+      rankModelListPrices({
+        ...options,
+        items: calculateModelListPrices({
+          ...options,
+          rawItems: [mixed, ...requestAccounts],
+          getGroupCandidates: (item) =>
+            item === mixed && pin ? [pin] : ["a", "b"],
+          isPriceComparisonActive: true,
+          expandGroups,
+        }),
+        sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+        compareAcrossSources: true,
+      })
+    const lowest = (items: CalculatedModelItem[]) =>
+      items
+        .filter(({ isLowestPrice }) => isLowestPrice)
+        .map(({ calculatedPrice }) => calculatedPrice.quote?.amount)
+    expect(
+      rank().find(({ calculatedPrice }) => calculatedPrice.quote?.amount === 5)
+        ?.effectiveGroup,
+    ).toBe("a")
+    expect(lowest(rank())).toEqual([])
+    expect(lowest(rank("a"))).toEqual([0.3])
+    expect(lowest(rank(undefined, true))).toEqual([0.1])
+  })
+
+  it.each([true, false])(
+    "compares compatible routes across native billing families (preferred route quotable: %s)",
+    (hasImageSize) => {
+      const item = buildModelListItemFixture("routes", { a: 1, b: 1 })
+      const imageRate = (amount: number) =>
+        ({
+          image: { amount, currency: "CNY", unit: "image", per: 1 },
+        }) as const
+      const basePlan = {
+        usageMode: "image",
+        source: { kind: "catalog" },
+        groupMultiplier: "included",
+        issues: [],
+      } satisfies Partial<PricingPlan>
+      item.model.publishedOffers = [
+        {
+          scope: { kind: "route", id: "a", label: "Resolution route" },
+          billingType: 1,
+          browsePriority: 0,
+          pricingPlan: {
+            ...basePlan,
+            rates: {},
+            requiresRuleMatch: true,
+            rules: [
+              {
+                id: "2k",
+                conditions: [
+                  { kind: "selection", axis: "imageSize", value: "2k" },
+                ],
+                rates: imageRate(0.8),
+              },
+            ],
+          },
+        },
+        {
+          scope: { kind: "route", id: "b", label: "Image count route" },
+          billingType: 1,
+          browsePriority: 1,
+          pricingPlan: { ...basePlan, rates: imageRate(0.4), rules: [] },
+        },
+      ]
+      expect(calculate([item])[0]?.effectiveGroup).toBe("a")
+      const [compared] = calculateModelListPrices({
+        ...options,
+        showRealPrice: true,
+        rawItems: [item],
+        getGroupCandidates: () => undefined,
+        pricingScenario: {
+          purpose: "token-index",
+          imageSize: hasImageSize ? "2k" : undefined,
+          usage: { image: 1 },
+        },
+      })
+      expect(compared).toMatchObject({
+        effectiveGroup: "b",
+        activeGroupContext: { actionGroups: ["b"] },
+        hasUniquelyOptimalGroup: hasImageSize,
+        calculatedPrice: { quote: { status: "complete", amount: 0.4 } },
+      })
+    },
+  )
+
   it("compares CNY prices using each catalog's reported conversion", () => {
     const items = calculate([
       buildModelListItemFixture("provider-rate", { a: 1 }),
@@ -380,6 +628,9 @@ describe("model list price evaluation", () => {
       expect(result.every((item) => item.isPriceComparable)).toBe(
         scope !== "display-only",
       )
+      expect(createPriceComparisonDisplayGroups(result)).toHaveLength(
+        scope === "unit" || scope === "display-only" ? 1 : 2,
+      )
     },
   )
   it("sorts native quota consumption within its own asset and source without money conversion", () => {
@@ -666,6 +917,130 @@ describe("model list price evaluation", () => {
     expect(item.effectiveGroup).toBe("a")
     expect(item.hasUniquelyOptimalGroup).toBe(false)
   })
+
+  it("publishes multiplier offers independently of the active quote selection", () => {
+    const raw = buildModelListItemFixture("ratio-offers", { a: 1, b: 0 })
+    const item = atIndex(calculate([raw], ["a"]), 0)
+
+    expect(item.effectiveGroup).toBe("a")
+    expect(item.readOfferPrices?.(["a", "b", "unknown"])).toMatchObject([
+      {
+        offer: { scope: { kind: "group", id: "a" }, multiplier: 1 },
+        price: {
+          publishedPricing: { schedule: [{ rates: { input: { amount: 2 } } }] },
+        },
+      },
+      {
+        offer: { scope: { kind: "group", id: "b" }, multiplier: 0 },
+        price: {
+          publishedPricing: { schedule: [{ rates: { input: { amount: 0 } } }] },
+        },
+      },
+    ])
+  })
+
+  it("keeps published references read-only and outside quote ranking", () => {
+    const raw = buildModelListItemFixture("reference-offers", {})
+    raw.groupContext = {
+      ...raw.groupContext,
+      accessState: "not-applicable",
+      usableGroups: [],
+    }
+    const sourcePlan: PricingPlan = {
+      rates: {
+        input: { amount: 1, currency: "CNY", unit: "token", per: 1_000_000 },
+      },
+      rules: [],
+      source: { kind: "catalog" },
+      groupMultiplier: "included",
+      issues: [],
+    }
+    raw.model.pricingPlan = sourcePlan
+    raw.model.publishedOffers = [
+      {
+        scope: { kind: "reference", id: "vip", label: "VIP" },
+        billingType: 0,
+        publishedPriceText: "Contact sales",
+      },
+      {
+        scope: { kind: "reference", id: "vip-2", label: "VIP 2" },
+        billingType: 0,
+        pricingPlan: {
+          ...sourcePlan,
+          rates: {
+            input: {
+              amount: 0.5,
+              currency: "CNY",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+      },
+    ]
+
+    const item = atIndex(calculate([raw]), 0)
+    expect(item.effectiveOffer?.scope).toEqual({ kind: "source" })
+    expect(item.referenceOfferIds).toEqual(["vip", "vip-2"])
+    expect(item.offerPricingPlans).toEqual([sourcePlan])
+    expect(item.readOfferPrices?.(["vip"], "reference")).toMatchObject([
+      {
+        offer: { scope: { kind: "reference", id: "vip", label: "VIP" } },
+        publishedPriceText: "Contact sales",
+      },
+    ])
+    expect(item.activeGroupContext.actionGroups).toEqual([])
+  })
+
+  it.each([
+    { mode: "browse", a: 2, b: 2, group: "b", optimal: false },
+    { mode: "comparison", a: 2, b: 2, group: "a", optimal: false },
+    { mode: "comparison", a: 1, b: 2, group: "a", optimal: true },
+    { mode: "comparison", a: undefined, b: 2, group: "b", optimal: false },
+  ])(
+    "uses group $group and reports unique optimum $optimal in $mode with prices $a and $b",
+    ({ mode, a, b, group, optimal }) => {
+      const raw = buildModelListItemFixture("published-groups", { a: 1, b: 1 })
+      const plan = (amount: number): PricingPlan => ({
+        rates: {
+          request: { amount, currency: "USD", unit: "request", per: 1 },
+        },
+        rules: [],
+        usageMode: "request",
+        groupMultiplier: "included",
+        source: { kind: "catalog" },
+        issues: [],
+      })
+      raw.model.publishedOffers = [
+        {
+          scope: { kind: "route", id: "b", label: "b" },
+          pricingPlan: plan(b),
+          billingType: 1,
+          browsePriority: 0,
+        },
+        {
+          scope: { kind: "route", id: "a", label: "a" },
+          pricingPlan: a === undefined ? undefined : plan(a),
+          billingType: 1,
+          browsePriority: a === undefined ? undefined : 0,
+        },
+      ]
+
+      const [item] = calculateModelListPrices({
+        ...options,
+        rawItems: [raw],
+        getGroupCandidates: () => undefined,
+        isPriceComparisonActive: mode === "comparison",
+      })
+
+      expect(item).toMatchObject({
+        effectiveGroup: group,
+        hasUniquelyOptimalGroup: optimal,
+        calculatedPrice: { usdPerCall: group === "a" ? a : b },
+      })
+    },
+  )
+
   it("returns unavailable when active groups have no ratios", () => {
     const item = buildModelListItemFixture("a", { a: 1, b: 2 })
     const result = atIndex(calculate([{ ...item, groupRatios: {} }]), 0)
@@ -711,7 +1086,8 @@ describe("model list price evaluation", () => {
       buildModelListItemFixture("first", { a: 1 }),
       buildModelListItemFixture("second", { a: 1 }),
     ])
-    const before = structuredClone(items)
+    const rowData = items.map(({ readOfferPrices: _, ...item }) => item)
+    const before = structuredClone(rowData)
     const result = rankModelListPrices({
       ...options,
       items,
@@ -735,6 +1111,6 @@ describe("model list price evaluation", () => {
       true,
       false,
     ])
-    expect(items).toEqual(before)
+    expect(items.map(({ readOfferPrices: _, ...item }) => item)).toEqual(before)
   })
 })

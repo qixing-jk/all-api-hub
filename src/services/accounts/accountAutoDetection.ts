@@ -169,6 +169,24 @@ function getPrivateDetectionFailure(
   }
 }
 
+/** Adds the console sign-in action for providers that resolve account identity in the browser. */
+function withMissingIdentityLogin(
+  error: AutoDetectError,
+  siteType: AccountSiteType | undefined,
+) {
+  if (
+    !siteType ||
+    !getAccountSiteDefinition(siteType)?.onboarding?.offerLoginOnMissingIdentity
+  )
+    return error
+  return {
+    ...error,
+    recoveryAction: AUTO_DETECT_RECOVERY_ACTIONS.SiteLogin,
+    canUseApiCredentialFallback: false,
+    actionText: t("messages:autodetect.loginThisSite"),
+  }
+}
+
 /** Detects account information using the available browser and API strategies. */
 async function runAutoDetectAccount(
   url: string,
@@ -272,7 +290,15 @@ async function runAutoDetectAccount(
         kind: "detected",
         success: false,
         message: detailedError.message || errorMsg,
-        detailedError,
+        detailedError:
+          errorMsg === t("messages:operations.detection.getUserIdFailed")
+            ? withMissingIdentityLogin(
+                detailedError,
+                isAccountSiteType(autoDetectContext?.siteType)
+                  ? autoDetectContext.siteType
+                  : undefined,
+              )
+            : detailedError,
         autoDetectContext,
         autoDetectFailureReason,
         recoveryData,
@@ -301,12 +327,14 @@ async function runAutoDetectAccount(
     )
 
     if (!userId) {
+      const message = t("messages:operations.detection.getUserIdFailedDetailed")
       return {
         kind: "detected",
         success: false,
-        message: t("messages:operations.detection.getUserIdFailedDetailed"),
-        detailedError: analyzeAutoDetectError(
-          t("messages:operations.detection.getUserIdFailedDetailed"),
+        message,
+        detailedError: withMissingIdentityLogin(
+          analyzeAutoDetectError(message),
+          siteType,
         ),
         autoDetectContext,
         autoDetectFailureReason: AUTO_DETECT_FAILURE_REASONS.UserIdMissing,

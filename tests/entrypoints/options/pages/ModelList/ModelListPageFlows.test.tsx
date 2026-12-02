@@ -1458,6 +1458,24 @@ describe("ModelList page flows", () => {
         sourceCapabilities: ALL_ACCOUNTS_SOURCE.capabilities,
         pricingData: null,
         pricingContexts: [ACCOUNT_PRICING_CONTEXT],
+        accountSummaryCountsByAccountId: new Map([
+          [ACCOUNT.id, 1],
+          [SECOND_ACCOUNT.id, 2],
+        ]),
+        accountQueryStates: [
+          {
+            account: ACCOUNT,
+            isLoading: false,
+            hasError: false,
+            errorType: undefined,
+          },
+          {
+            account: SECOND_ACCOUNT,
+            isLoading: false,
+            hasError: false,
+            errorType: undefined,
+          },
+        ],
       }),
     )
 
@@ -1476,6 +1494,36 @@ describe("ModelList page flows", () => {
     expect(
       mockSetAllAccountsFilterAccountIds.mock.calls.at(-1)?.[0]([]),
     ).toEqual([ACCOUNT.id])
+  })
+
+  it("does not expose row account filtering in all-accounts view when only one account is present", () => {
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        accounts: [ACCOUNT],
+        selectedSource: ALL_ACCOUNTS_SOURCE,
+        selectedSourceValue: ALL_ACCOUNTS_SOURCE.value,
+        currentAccount: null,
+        sourceCapabilities: ALL_ACCOUNTS_SOURCE.capabilities,
+        pricingData: null,
+        pricingContexts: [ACCOUNT_PRICING_CONTEXT],
+        accountSummaryCountsByAccountId: new Map([[ACCOUNT.id, 1]]),
+        accountQueryStates: [
+          {
+            account: ACCOUNT,
+            isLoading: false,
+            hasError: false,
+            errorType: undefined,
+          },
+        ],
+      }),
+    )
+
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+
+    expect(screen.queryByRole("button", { name: "Filter account" })).toBeNull()
   })
 
   it("does not expose row account filtering outside the all-accounts view", () => {

@@ -7,6 +7,7 @@ import { testAccountCardFlow } from "../../flows/account-card.mjs"
 import { testModelCatalogFlow } from "../../flows/model-catalog.mjs"
 import {
   openNativeKeyEditor,
+  setNativeKeyEditorDateTime,
   submitNativeKeyEditor,
 } from "../../flows/native-key-editor.mjs"
 
@@ -199,9 +200,14 @@ export async function runGrsaiUiTest({
                 )
                   .toISOString()
                   .slice(0, 16)
-                await keyPage
-                  .getByLabel("Expiration Time", { exact: true })
-                  .fill(localExpiry)
+                await setNativeKeyEditorDateTime(
+                  keyPage,
+                  keyPage.getByRole("button", {
+                    name: "Expiration Time",
+                    exact: true,
+                  }),
+                  localExpiry,
+                )
                 await submitNativeKeyEditor(keyPage, { timeoutMs: 60_000 })
 
                 // The inventory re-reveals plaintext keys; the new row must exist.

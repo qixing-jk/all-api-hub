@@ -394,6 +394,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} Formen · {{wheels}} Kreise/Ellipsen · viewBox {{viewBox}}",
+        "contentRemoved": "Unsichere SVG-Inhalte wurden vor der Vorschau entfernt.",
         "description": "Lässt das Modell einen Pelikan auf einem Fahrrad als SVG zeichnen, um das Ergebnis direkt zu vergleichen. Die Bewertung bleibt manuell.",
         "noSvg": "Das Modell hat kein SVG zurückgegeben.",
         "outcomes": {
@@ -405,8 +406,7 @@
         "previewFailed": "Das SVG konnte nicht angezeigt werden. Es enthält möglicherweise ungültiges XML, etwa doppelte Attribute. Öffnen Sie die ursprüngliche Antwort oder die Arbeitsbereichsdateien zur Prüfung.",
         "raw": "Rohe Antwort",
         "run": "Zeichentest starten",
-        "title": "Zeichentest",
-        "unsafe": "Die Antwort enthielt Skripte oder externe Verweise und wurde nicht gerendert."
+        "title": "Zeichentest"
       },
       "prompts": {
         "editorLabel": "Prompt für {{probe}}",

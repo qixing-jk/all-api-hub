@@ -118,6 +118,7 @@ test("browses structured video variants without fetching optional webpage detail
     expectations: { totalModels: 1, modelNames: [id] },
   })
   const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  await page.getByRole("button", { name: "View 2 price tiers" }).click()
   await expect(display).toContainText("Video quality: 720p")
   await expect(display).toContainText("Video quality: 1080p")
   await expect(display).toContainText("0.157")

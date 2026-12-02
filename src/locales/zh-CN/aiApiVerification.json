@@ -391,6 +391,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} 个形状 · {{wheels}} 个圆形/椭圆 · viewBox {{viewBox}}",
+        "contentRemoved": "已移除 SVG 中不安全的内容，再显示预览。",
         "description": "让模型画一只骑自行车的鹈鹕 SVG，方便你直接比对画风与结构；结论由人工判断。",
         "noSvg": "模型没有返回 SVG。",
         "outcomes": {
@@ -402,8 +403,7 @@
         "previewFailed": "SVG 无法显示，可能包含重复属性等 XML 格式错误。可展开原始回复或工作区文件查看内容。",
         "raw": "原始回答",
         "run": "生成绘图",
-        "title": "绘图测试",
-        "unsafe": "回答包含脚本或外部引用，已阻止渲染。"
+        "title": "绘图测试"
       },
       "prompts": {
         "editorLabel": "{{probe}} 提示词",

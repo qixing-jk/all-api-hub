@@ -1,5 +1,5 @@
 import { Cpu, KeyRound, RefreshCw, TrendingDown } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { PageHeader } from "~/components/PageHeader"
@@ -21,6 +21,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   supportsModelCurrencyPricing,
 } from "~/features/ModelList/catalog/modelManagementSources"
+import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
 import { PersonalizedCatalogFallbackNotice } from "~/features/ModelList/catalog/PersonalizedCatalogFallbackNotice"
 import { ProviderTabs } from "~/features/ModelList/catalog/ProviderTabs"
 import { useModelListData } from "~/features/ModelList/catalog/useModelListData"
@@ -72,6 +73,7 @@ export default function ModelList(props: {
   ])
   const [isSourceSelectorOpen, setIsSourceSelectorOpen] = useState(false)
   const sourceSelectorTriggerRef = useRef<HTMLButtonElement>(null)
+  const modelResultsRef = useRef<HTMLDivElement>(null)
   const modelListData = useModelListData(routeParams)
   const {
     profiles,
@@ -249,21 +251,54 @@ export default function ModelList(props: {
     [setModelGroupOverrides],
   )
 
+  const handleJumpToResults = useCallback(() => {
+    if (modelResultsRef.current) {
+      revealNavigationTarget(modelResultsRef.current, {
+        focus: true,
+        behavior: "smooth",
+      })
+    }
+  }, [])
+
+  const duplicateAccountNames = useMemo(() => {
+    const seen = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const { name } of sortedAccounts) {
+      if (seen.has(name)) duplicates.add(name)
+      seen.add(name)
+    }
+    return duplicates
+  }, [sortedAccounts])
+
   const renderModelDisplay = () => (
     <ModelDisplay
       modelGroupOverrides={modelGroupOverrides}
       onModelGroupChange={
-        isAllAccountsScope && !expandGroups ? handleModelGroupChange : undefined
+        (isAllAccountsScope && !expandGroups) ||
+        selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+          ? handleModelGroupChange
+          : undefined
       }
-      excludedGroupsByAccountId={allAccountsExcludedGroupsByAccountId}
+      excludedGroupsByAccountId={
+        isAllAccountsScope ? allAccountsExcludedGroupsByAccountId : undefined
+      }
+      selectedGroups={isAllAccountsScope ? undefined : selectedGroups}
       onCatalogChanged={loadPricingData}
       models={displayedModels}
+      duplicateAccountNames={duplicateAccountNames}
+      filteredAccountIds={allAccountsFilterAccountIds}
+      selectedAccountId={
+        selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+          ? selectedSource.account.id
+          : undefined
+      }
       verificationSummariesByKey={verificationSummariesByKey}
       onVerifyModel={handleVerifyModel}
       onVerifyCliSupport={handleVerifyCliSupport}
       onOpenModelKeyDialog={handleOpenModelKeyDialog}
       onFilterAccount={
-        selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
+        selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
+        accountSummaryItems.length > 1
           ? handleAccountSummaryClick
           : undefined
       }
@@ -371,6 +406,17 @@ export default function ModelList(props: {
       />
       <AccountSelector
         selectedSourceValue={selectedSourceValue}
+        sourceActions={
+          selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (
+            <ProductAnalyticsScope
+              entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
+              featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
+              surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
+            >
+              <ModelSourceUrlActions source={selectedSource} showOpenLabel />
+            </ProductAnalyticsScope>
+          ) : undefined
+        }
         setSelectedSourceValue={handleSelectedSourceValueChange}
         accounts={sortedAccounts}
         profiles={profiles}
@@ -619,6 +665,7 @@ export default function ModelList(props: {
             totalModels={totalModels}
             filteredModels={displayedModels}
             getFilteredResultCount={getDisplayedResultCount}
+            onJumpToResults={handleJumpToResults}
             selectedVerificationResults={selectedVerificationResults}
             setSelectedVerificationResults={setSelectedVerificationResults}
             onBatchVerifyModels={
@@ -631,27 +678,34 @@ export default function ModelList(props: {
             onLocate={setSearchTerm}
           />
 
-          <ProviderTabs
-            vendorCatalog={vendorCatalog}
-            effectiveSelectedVendor={effectiveSelectedVendor}
-            setSelectedProvider={setSelectedProvider}
-            allVendorsFilteredCount={allVendorsFilteredCount}
-            unclassifiedVendorCount={unclassifiedVendorCount}
+          <div
+            ref={modelResultsRef}
+            tabIndex={-1}
+            role="region"
+            aria-label={t("searchResults")}
           >
-            <TabsContent value={MODEL_VENDOR_FILTER_VALUES.All}>
-              {renderModelDisplay()}
-            </TabsContent>
-            {vendorCatalog.map((vendor) => (
-              <TabsContent key={vendor.key} value={vendor.key}>
+            <ProviderTabs
+              vendorCatalog={vendorCatalog}
+              effectiveSelectedVendor={effectiveSelectedVendor}
+              setSelectedProvider={setSelectedProvider}
+              allVendorsFilteredCount={allVendorsFilteredCount}
+              unclassifiedVendorCount={unclassifiedVendorCount}
+            >
+              <TabsContent value={MODEL_VENDOR_FILTER_VALUES.All}>
                 {renderModelDisplay()}
               </TabsContent>
-            ))}
-            {unclassifiedVendorCount > 0 && (
-              <TabsContent value={MODEL_VENDOR_FILTER_VALUES.Unclassified}>
-                {renderModelDisplay()}
-              </TabsContent>
-            )}
-          </ProviderTabs>
+              {vendorCatalog.map((vendor) => (
+                <TabsContent key={vendor.key} value={vendor.key}>
+                  {renderModelDisplay()}
+                </TabsContent>
+              ))}
+              {unclassifiedVendorCount > 0 && (
+                <TabsContent value={MODEL_VENDOR_FILTER_VALUES.Unclassified}>
+                  {renderModelDisplay()}
+                </TabsContent>
+              )}
+            </ProviderTabs>
+          </div>
 
           <Footer
             showPricingNote={supportsModelCurrencyPricing(sourceCapabilities)}

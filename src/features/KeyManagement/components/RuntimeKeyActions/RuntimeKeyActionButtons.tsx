@@ -1,4 +1,12 @@
-import { Copy, Pencil, Terminal, Trash2, Wrench } from "lucide-react"
+import {
+  Ban,
+  CircleCheck,
+  Copy,
+  Pencil,
+  Terminal,
+  Trash2,
+  Wrench,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { IconButton } from "~/components/ui"
@@ -146,7 +154,7 @@ export function RuntimeKeyActionButtons({
                 variant="ghost"
                 onClick={() => void copyKey(account, runtimeKey)}
               >
-                <Copy className="text-muted-foreground h-4 w-4" />
+                <Copy className="h-4 w-4 text-muted-foreground" />
               </IconButton>
             ) : null}
           </KeyResourceActionGroup>
@@ -171,7 +179,7 @@ export function RuntimeKeyActionButtons({
               data-testid={KEY_MANAGEMENT_TEST_IDS.verifyTokenApiButton}
               onClick={() => void handleVerifyApi()}
             >
-              <Wrench className="text-link h-4 w-4" />
+              <Wrench className="h-4 w-4 text-link" />
             </IconButton>
             <IconButton
               aria-label={t("keyManagement:actions.verifyCliSupport")}
@@ -183,15 +191,40 @@ export function RuntimeKeyActionButtons({
               data-testid={KEY_MANAGEMENT_TEST_IDS.verifyTokenCliSupportButton}
               onClick={() => void handleVerifyCliSupport()}
             >
-              <Terminal className="text-link h-4 w-4" />
+              <Terminal className="h-4 w-4 text-link" />
             </IconButton>
           </KeyResourceActionGroup>
         ) : null}
-        {actionPolicy.edit || actionPolicy.delete ? (
+        {actionPolicy.edit ||
+        actionPolicy.delete ||
+        actionPolicy.enable ||
+        actionPolicy.disable ? (
           <KeyResourceActionGroup
             label={t("keyManagement:actionToolbar.management")}
             separated={hasQuickActions || hasIntegrations || hasDiagnostics}
           >
+            {actionPolicy.enable ? (
+              <IconButton
+                aria-label={t("keyManagement:native.actions.enable")}
+                data-testid="key-management-native-enable-button"
+                size="sm"
+                variant="ghost"
+                onClick={() => handleEditKey(runtimeKey, "enable")}
+              >
+                <CircleCheck className="h-4 w-4 text-muted-foreground" />
+              </IconButton>
+            ) : null}
+            {actionPolicy.disable ? (
+              <IconButton
+                aria-label={t("keyManagement:native.actions.disable")}
+                data-testid="key-management-native-disable-button"
+                size="sm"
+                variant="warningGhost"
+                onClick={() => handleEditKey(runtimeKey, "disable")}
+              >
+                <Ban className="h-4 w-4" />
+              </IconButton>
+            ) : null}
             {actionPolicy.edit ? (
               labels?.editActions ? (
                 labels.editActions.map(({ intent, label, icon: Icon }) => (
@@ -202,7 +235,7 @@ export function RuntimeKeyActionButtons({
                     variant="ghost"
                     onClick={() => handleEditKey(runtimeKey, intent)}
                   >
-                    <Icon className="text-muted-foreground h-4 w-4" />
+                    <Icon className="h-4 w-4 text-muted-foreground" />
                   </IconButton>
                 ))
               ) : (
@@ -212,7 +245,7 @@ export function RuntimeKeyActionButtons({
                   variant="ghost"
                   onClick={() => handleEditKey(runtimeKey)}
                 >
-                  <Pencil className="text-theme-500 dark:text-theme-400 h-4 w-4" />
+                  <Pencil className="h-4 w-4 text-theme-500 dark:text-theme-400" />
                 </IconButton>
               )
             ) : null}

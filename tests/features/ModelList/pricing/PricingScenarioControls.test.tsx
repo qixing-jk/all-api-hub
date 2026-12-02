@@ -13,6 +13,10 @@ import {
 import { PricingScenarioControls } from "~/features/ModelList/pricing/PricingScenarioControls"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import {
+  pricingQuoteUnitLabel,
+  pricingRangeLabel,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_DOCUMENT_ANNOTATIONS,
@@ -28,12 +32,83 @@ import {
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
   PRICING_VIDEO_INPUTS,
+  QUOTE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { fireEvent, render, screen } from "~~/tests/test-utils/render"
+
+it("labels every supported quote unit and token range basis", () => {
+  const t = ((key: string) => key) as Parameters<
+    typeof pricingQuoteUnitLabel
+  >[0]
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.REQUEST)).toBe(
+    "scenario.requestUnit",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.PAGE)).toBe("scenario.page")
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.MEGAPIXEL)).toBe(
+    "scenario.megapixel",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.VIDEO_SECOND)).toBe(
+    "scenario.second",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.AUDIO_SECOND)).toBe(
+    "scenario.second",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.THOUSAND_CHARACTERS)).toBe(
+    "scenario.thousandCharacters",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.SEARCH_UNIT)).toBe(
+    "scenario.searchUnit",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.IMAGE)).toBe("scenario.imageUnit")
+  expect(
+    pricingQuoteUnitLabel(t, QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS),
+  ).toBe("scenario.perMillionVideoTokens")
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.MILLION_SELECTED_TOKENS)).toBe(
+    "scenario.perMillionTokens",
+  )
+  expect(pricingQuoteUnitLabel(t, QUOTE_UNITS.UNRESOLVED)).toBe("")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+      min: 1,
+      inputTokenDeductions: { openai: [], anthropic: [] },
+    }),
+  ).toBe("scenario.netInput")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.OUTPUT_TOKENS,
+      min: 1,
+      outputTokenDeductions: { openai: [], anthropic: [] },
+    }),
+  ).toBe("scenario.netOutput")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.OUTPUT_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.output")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.TOTAL_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.totalTokens")
+  expect(
+    pricingRangeLabel(t, {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+      min: 1,
+    }),
+  ).toBe("scenario.input")
+})
 
 const plan: PricingPlan = {
   rates: {
@@ -1023,7 +1098,9 @@ it("selects image size and displays a per-image quote without token weights", as
   )
   await user.click(await screen.findByRole("option", { name: "2K" }))
   expect(await screen.findByText("$0.200000")).toBeVisible()
-  expect(screen.getByText("modelList:scenario.imagePrice")).toBeVisible()
+  expect(
+    screen.getByText("/ modelList:scenario.compactRateUnits.image"),
+  ).toBeVisible()
   expect(
     screen.queryByText("modelList:scenario.calculationHint"),
   ).not.toBeInTheDocument()
@@ -1264,12 +1341,13 @@ it("omits conditions that no listed model uses", async () => {
 })
 
 it("lets people choose the time used by time-based price rules", async () => {
+  const user = userEvent.setup()
   const onChange = vi.fn()
   render(
     <PricingScenarioControls
       settings={{
         ...createDefaultPricingScenario(),
-        at: "2026-09-09T04:00:00.000Z",
+        at: new Date("2026-09-09T08:00").toISOString(),
       }}
       onChange={onChange}
       plans={[timePlan]}
@@ -1278,15 +1356,20 @@ it("lets people choose the time used by time-based price rules", async () => {
     </PricingScenarioControls>,
   )
 
-  await userEvent
-    .setup()
-    .click(await screen.findByText("modelList:scenario.groups.other"))
-  expect(
-    await screen.findByText("modelList:scenario.pricingTimeEffect"),
-  ).toBeVisible()
-  const input = screen.getByLabelText("modelList:scenario.pricingTime")
-  fireEvent.change(input, { target: { value: "2026-09-10T08:30" } })
-  fireEvent.blur(input)
+  await user.click(await screen.findByText("modelList:scenario.groups.other"))
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  expect(trigger).toHaveAccessibleDescription(
+    /modelList:scenario.pricingTimeEffect/,
+  )
+  await user.click(trigger)
+  await user.click(screen.getByRole("button", { name: /September 10th, 2026/ }))
+  fireEvent.change(screen.getByLabelText("common:datePicker.time"), {
+    target: { value: "08:30" },
+  })
+  expect(onChange).not.toHaveBeenCalled()
+  await user.click(screen.getByText("modelList:scenario.pricingTimeEffect"))
 
   expect(onChange).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -1298,7 +1381,7 @@ it("lets people choose the time used by time-based price rules", async () => {
   ).not.toBeInTheDocument()
 })
 
-it("commits pricing time with Enter and restores a cleared draft", async () => {
+it("does not reprice when the time picker closes without a change", async () => {
   const user = userEvent.setup()
   const onChange = vi.fn()
   render(
@@ -1314,21 +1397,32 @@ it("commits pricing time with Enter and restores a cleared draft", async () => {
     </PricingScenarioControls>,
   )
   await user.click(await screen.findByText("modelList:scenario.groups.other"))
-  const input = screen.getByLabelText("modelList:scenario.pricingTime")
-  const original = (input as HTMLInputElement).value
-  await user.click(input)
-  fireEvent.change(input, { target: { value: "2026-09-10T08:30" } })
-  await user.keyboard("{Enter}")
-  expect(onChange).toHaveBeenCalledWith(
-    expect.objectContaining({ at: new Date("2026-09-10T08:30").toISOString() }),
-  )
-  expect(input).not.toHaveFocus()
-  onChange.mockClear()
-  await user.click(input)
-  fireEvent.change(input, { target: { value: "" } })
-  await user.tab()
-  expect(input).toHaveValue(original)
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  await user.click(trigger)
+  await user.keyboard("{Escape}")
+  expect(trigger).toHaveFocus()
   expect(onChange).not.toHaveBeenCalled()
+})
+
+it("shows an empty time-picker value when saved pricing time is invalid", async () => {
+  const user = userEvent.setup()
+  render(
+    <PricingScenarioControls
+      settings={{ ...createDefaultPricingScenario(), at: "invalid-date" }}
+      onChange={vi.fn()}
+      plans={[timePlan]}
+    >
+      {(conditions) => conditions}
+    </PricingScenarioControls>,
+  )
+
+  await user.click(await screen.findByText("modelList:scenario.groups.other"))
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  expect(trigger).toHaveTextContent("common:datePicker.placeholder")
 })
 
 it("navigates to missing image quality, highlights it and quotes the selected tier", async () => {

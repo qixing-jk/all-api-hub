@@ -22,6 +22,7 @@ export const ModelItemExpandButton: React.FC<ModelItemExpandButtonProps> = ({
     <IconButton
       variant="ghost"
       size="sm"
+      className="ms-auto"
       onClick={onToggleExpand}
       title={isExpanded ? t("collapseDetails") : t("expandDetails")}
       aria-label={isExpanded ? t("collapseDetails") : t("expandDetails")}

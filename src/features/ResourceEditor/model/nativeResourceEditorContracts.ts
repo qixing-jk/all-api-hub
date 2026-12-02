@@ -44,7 +44,9 @@ export type NativeResourceEditorBodyProps<TSection extends string> = {
   descriptors: readonly ResourceFieldDescriptor[]
   policy: ResourceEditorFieldPolicy<TSection>
   sectionOrder: Readonly<Record<TSection, number>>
-  sectionLabelResolvers: Readonly<Record<TSection, (t: TFunction) => string>>
+  sectionLabelResolvers: Readonly<
+    Record<TSection, (t: TFunction, standaloneFieldLabel?: string) => string>
+  >
   values: EditableResourceProjection
   fieldIssues?: readonly ResourceFieldIssue[]
   disabled?: boolean

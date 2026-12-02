@@ -13,6 +13,7 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover"
 import { SelectPortalContainerProvider } from "~/components/ui/select"
+import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 import { VerificationDialogHeader } from "~/features/Verification/api/VerificationDialogHeader"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import { VerificationRunAllButton } from "~/features/Verification/api/VerificationRunAllButton"
@@ -236,7 +237,10 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                   />
                 }
                 tools={
-                  <VerificationToolsPanel controller={view.verificationTools} />
+                  <VerificationToolsPanel
+                    controller={view.verificationTools}
+                    sanitizePelicanSvg={sanitizePelicanSvg}
+                  />
                 }
               >
                 <ApiCheckProbeList

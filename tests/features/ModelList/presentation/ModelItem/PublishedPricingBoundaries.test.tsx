@@ -1,7 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
+import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import zhModelList from "~/locales/zh-CN/modelList.json"
 
@@ -65,7 +67,7 @@ it("shows structured channel minima with a concise badge and keeps the explanati
 })
 
 it.each([false, true])(
-  "uses a distinct Chinese call unit without repeating the caption (details=%s)",
+  "labels the request charge separately from its Chinese unit (details=%s)",
   (details) => {
     locale.language = "zh-CN"
     const { container } = render(
@@ -90,16 +92,162 @@ it.each([false, true])(
         }}
       />,
     )
-    expect(container).toHaveTextContent("按次计费")
-    if (details) {
-      expect(container).toHaveTextContent("按次计费 · 次")
-      expect(container).toHaveTextContent("$2.0000")
-    } else {
-      expect(container).toHaveTextContent(/\$2(?:\.00)?\s*\/\s*次/)
-    }
+    expect(screen.getByText("请求", { exact: true })).toBeVisible()
+    expect(container).not.toHaveTextContent("按次计费")
+    expect(container).toHaveTextContent(/\$2(?:\.0+)?\s*\/\s*次/)
     expect(container).not.toHaveTextContent("每次调用:")
   },
 )
+
+it("uses the compact image unit next to the item caption and the full unit in details", () => {
+  locale.language = "zh-CN"
+  const pricing: Parameters<typeof ModelPublishedPricing>[0]["pricing"] = {
+    source: { kind: "catalog" },
+    schedule: [
+      {
+        id: "base",
+        conditions: [],
+        rates: {
+          image: { amount: 0.0347, currency: "USD", unit: "image", per: 1 },
+        },
+      },
+    ],
+  }
+  const { container, rerender } = render(
+    <ModelPublishedPricing pricing={pricing} />,
+  )
+  expect(screen.getByText("图片", { exact: true })).toBeVisible()
+  expect(container).toHaveTextContent("$0.0347 / 张")
+  expect(container).not.toHaveTextContent("/ 张图片")
+  rerender(<ModelPublishedPricing pricing={pricing} details />)
+  expect(container).toHaveTextContent("$0.0347 / 张图片")
+})
+
+it("shows free token allowances in the compact tier table", () => {
+  const rate = {
+    amount: 0.1,
+    currency: "USD",
+    unit: "token",
+    per: 1_000_000,
+    freeQuantity: 1000,
+  } as const
+  render(
+    <ModelPricingSchedule
+      compact
+      source={{ kind: "catalog" }}
+      schedule={[
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: rate,
+            output: { ...rate, amount: 0.2 },
+          },
+        },
+        {
+          id: "long",
+          conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+          rates: {
+            input: { ...rate, amount: 0.15 },
+            output: { ...rate, amount: 0.3 },
+          },
+        },
+      ]}
+    />,
+  )
+
+  const allowances = screen.getAllByText('scenario.freeQuantity {"value":1000}')
+  expect(allowances).toHaveLength(4)
+  const firstAllowanceCell = allowances[0]!.closest('[role="cell"]')!
+  expect(firstAllowanceCell).toHaveTextContent("$0.1000")
+  expect(firstAllowanceCell).toHaveTextContent(
+    'scenario.freeQuantity {"value":1000}',
+  )
+})
+
+it("labels unspecified rates and dims prices unavailable to the current user", () => {
+  const baseRate = {
+    amount: 0.1,
+    currency: "USD",
+    unit: "token",
+    per: 1_000_000,
+  } as const
+  render(
+    <ModelPricingTierComparison
+      meters={["input", "output"]}
+      isAvailableForUser={false}
+      baseRates={{ input: baseRate }}
+      rows={[
+        {
+          id: "base",
+          label: "Base tier",
+          conditions: "All requests",
+          rates: { input: { ...baseRate, amount: 0.2 } },
+        },
+      ]}
+    />,
+  )
+
+  expect(screen.getByText("scenario.unspecified")).toBeVisible()
+  expect(screen.getByText("$0.2000")).toHaveClass("text-muted-foreground")
+})
+
+it("uses muted compact rate text when published pricing is unavailable", () => {
+  render(
+    <ModelPricingSchedule
+      compact
+      isAvailableForUser={false}
+      source={{ kind: "catalog" }}
+      schedule={[
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: {
+              amount: 0.1,
+              currency: "USD",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+        {
+          id: "long",
+          conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+          rates: {
+            input: {
+              amount: 0.2,
+              currency: "USD",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+      ]}
+    />,
+  )
+
+  expect(screen.getAllByText("$0.1000")[0]).toHaveClass("text-muted-foreground")
+})
+
+it("renders an empty published schedule without inventing a first rate", () => {
+  const { container } = render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "conditional-empty",
+            conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+            rates: {},
+          },
+        ],
+      }}
+    />,
+  )
+
+  expect(container).not.toHaveTextContent("scenario.referenceRate")
+})
 
 it.each([
   ["USD", true, 7, "¥7"],
@@ -137,7 +285,44 @@ it.each([
   },
 )
 
-it("shows conditional rule guidance and bounded measurements with native source context", () => {
+it("discloses the actual display conversion independently of the provider's conversion", () => {
+  const pricing: Parameters<typeof ModelPublishedPricing>[0]["pricing"] = {
+    source: {
+      kind: "catalog",
+      conversion: { originalCurrency: "CNY", cnyPerUsd: 7.2 },
+    },
+    schedule: [
+      {
+        id: "base",
+        conditions: [],
+        rates: {
+          image: { amount: 0.243, currency: "CNY", unit: "image", per: 1 },
+        },
+      },
+    ],
+  }
+  const { container, rerender } = render(
+    <ModelPublishedPricing pricing={pricing} exchangeRate={7} />,
+  )
+  expect(container).toHaveTextContent(
+    "$0.0347 / scenario.compactRateUnits.image",
+  )
+  expect(
+    screen.getByText('scenario.displayConversion {"rate":7}'),
+  ).toBeVisible()
+  expect(screen.queryByText(/scenario.siteConversion/)).not.toBeInTheDocument()
+  rerender(
+    <ModelPublishedPricing pricing={pricing} exchangeRate={7} showRealPrice />,
+  )
+  expect(container).toHaveTextContent(
+    "¥0.2430 / scenario.compactRateUnits.image",
+  )
+  expect(
+    screen.queryByText(/scenario.displayConversion/),
+  ).not.toBeInTheDocument()
+})
+
+it("previews a reference amount and discloses the complete conditions", async () => {
   render(
     <ModelPublishedPricing
       pricing={{
@@ -167,9 +352,117 @@ it("shows conditional rule guidance and bounded measurements with native source 
     />,
   )
   expect(screen.getByText("scenario.websiteRulesUnavailable")).toBeVisible()
+  expect(screen.queryByText("scenario.conditional")).not.toBeInTheDocument()
+  expect(screen.queryByText("scenario.baseRates")).not.toBeInTheDocument()
+  expect(screen.getByText(/scenario.referenceRate/)).toBeVisible()
+  expect(screen.getByText(/\$0\.20/)).toBeVisible()
+  expect(screen.queryByRole("group")).not.toBeInTheDocument()
+  const trigger = screen.getByRole("button", {
+    name: /^scenario.viewPriceTiers/,
+  })
+  expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await userEvent.setup().click(trigger)
+  expect(trigger).toHaveAttribute("aria-expanded", "true")
   expect(screen.getByRole("group").textContent).toContain("≥ 0, ≤ 5")
-  expect(screen.getByRole("group").textContent).toContain('"min":0')
+  expect(screen.getByRole("group")).toHaveAccessibleName(/"min":0/)
   expect(screen.getByText(/scenario.siteConversion/)).toBeVisible()
+})
+
+it("shows the lowest published amount for a comparable conditional rate", () => {
+  render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "1080p",
+            conditions: [
+              { kind: "selection", axis: "videoQuality", value: "1080p" },
+            ],
+            rates: {
+              videoSeconds: {
+                amount: 0.4,
+                currency: "USD",
+                unit: "second",
+                per: 1,
+              },
+            },
+          },
+          {
+            id: "720p",
+            conditions: [
+              { kind: "selection", axis: "videoQuality", value: "720p" },
+            ],
+            rates: {
+              videoSeconds: {
+                amount: 0.2,
+                currency: "USD",
+                unit: "second",
+                per: 1,
+              },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+  expect(screen.getByText(/scenario.startingRate/)).toBeVisible()
+  expect(screen.getByText(/\$0\.20/)).toBeVisible()
+  expect(screen.queryByText(/\$0\.40/)).not.toBeInTheDocument()
+})
+
+it("shows the published base rates until the user opens the price tiers", async () => {
+  const user = userEvent.setup()
+  render(
+    <ModelPublishedPricing
+      exchangeRate={7}
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              input: {
+                amount: 7,
+                currency: "CNY",
+                unit: "token",
+                per: 1000000,
+              },
+            },
+          },
+          {
+            id: "long",
+            conditions: [{ kind: "range", axis: "inputTokens", min: 200000 }],
+            rates: {
+              input: {
+                amount: 14,
+                currency: "CNY",
+                unit: "token",
+                per: 1000000,
+              },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+  expect(screen.queryByText("scenario.baseRates")).not.toBeInTheDocument()
+  expect(screen.getByText("¥7.00")).toBeVisible()
+  expect(
+    screen.getByText('scenario.publishedCurrency {"currency":"CNY"}'),
+  ).toBeVisible()
+  expect(screen.queryByText(/¥14/)).not.toBeInTheDocument()
+  const trigger = screen.getByRole("button", {
+    name: /^scenario.viewPriceTiers.*2/,
+  })
+  expect(trigger).toHaveTextContent(/scenario.viewPriceTiers.*2/)
+  await user.click(trigger)
+  expect(trigger).toHaveTextContent("scenario.hidePriceTiers")
+  expect(screen.getByText(/¥14/)).toBeVisible()
+  await user.click(trigger)
+  expect(screen.queryByText(/¥14/)).not.toBeInTheDocument()
+  expect(screen.getByText("¥7.00")).toBeVisible()
 })
 
 it.each(["zh", "en"])(

@@ -10,6 +10,7 @@ import {
   useProfileVerification,
   type VerifyApiCredentialProfileDialogProps,
 } from "~/features/ApiCredentialProfiles/verification/useProfileVerification"
+import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 import { getVerificationProbeSummary } from "~/features/Verification/api/probeSummary"
 import { VERIFICATION_SOURCE_KINDS } from "~/features/Verification/api/types"
 import {
@@ -118,7 +119,12 @@ export function VerifyApiCredentialProfileDialog(
             configuration={
               <ProfileVerificationConfiguration controller={controller} />
             }
-            tools={<VerificationToolsPanel controller={tools} />}
+            tools={
+              <VerificationToolsPanel
+                controller={tools}
+                sanitizePelicanSvg={sanitizePelicanSvg}
+              />
+            }
             model={{
               modelId,
               onModelChange: (next) => {

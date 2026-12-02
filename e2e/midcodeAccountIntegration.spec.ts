@@ -25,6 +25,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 /**
  * MidCode (FanAPI) contract fixture.
@@ -517,6 +518,7 @@ test("rejects a pasted credential the console does not accept", async ({
 
 test("renders native CNY prices and creates a recoverable key with ordered groups", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }, testInfo) => {
@@ -613,6 +615,28 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await expect(display).not.toContainText("$4.25")
   await expect(display).toContainText("该渠道未公布价格")
   await expect(display).not.toContainText("This channel publishes no price")
+  const referenceOffers = display.getByRole("button", { name: "查看 5 项报价" })
+  await referenceOffers.click()
+  const vipOffer = display
+    .getByRole("listitem")
+    .filter({ hasText: "gpt-pro · VIP 1" })
+  await expect(vipOffer).toContainText("¥3.4")
+  await expect(vipOffer).toContainText("计费条件不完整")
+  const vipOfferDisclosureId =
+    await referenceOffers.getAttribute("aria-controls")
+  await expect(
+    page
+      .locator(`[id="${vipOfferDisclosureId}"]`)
+      .getByRole("link", { name: "查看定价来源" }),
+  ).toHaveAttribute("href", "https://midcode.cc/models")
+  await captureVisualViews({
+    page,
+    ready: vipOffer,
+    captureTarget: display,
+    id: "midcode-reference-token-offers",
+    extensionDir,
+  })
+  await referenceOffers.click()
   await page.screenshot({
     path: testInfo.outputPath("midcode-pricing-zh.png"),
     animations: "disabled",
@@ -657,6 +681,27 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await expect(
     display.getByRole("heading", { name: "image-model", exact: true }),
   ).toBeVisible()
+  const imageOffers = display.getByRole("button", { name: "查看 1 项报价" })
+  await imageOffers.click()
+  const imageOffer = display
+    .getByRole("listitem")
+    .filter({ hasText: "image-pro" })
+  await expect(imageOffer).toContainText("¥0.4")
+  await expect(imageOffer).toContainText("4K")
+  const imageOfferDisclosureId = await imageOffers.getAttribute("aria-controls")
+  await expect(
+    page
+      .locator(`[id="${imageOfferDisclosureId}"]`)
+      .getByRole("link", { name: "查看定价来源" }),
+  ).toHaveAttribute("href", "https://midcode.cc/models")
+  await captureVisualViews({
+    page,
+    ready: imageOffer,
+    captureTarget: display,
+    id: "midcode-reference-image-offer",
+    extensionDir,
+  })
+  await imageOffers.click()
   await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   const imageTable = display.getByRole("table", { name: "分组价格" })
   await expect(imageTable).toContainText("image-pro · 4k")

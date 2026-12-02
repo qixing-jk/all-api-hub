@@ -43,9 +43,11 @@ function buildCatalog(
     available.map((channel) => [channel.key, channel.name]),
   )
   const ratios = Object.fromEntries(
-    available
-      .filter((channel) => channel.quotaMultiplier !== undefined)
-      .map((channel) => [channel.key, 1 / channel.quotaMultiplier!]),
+    available.flatMap(({ key, quotaMultiplier, complexPricing }) =>
+      !complexPricing && quotaMultiplier !== undefined
+        ? [[key, 1 / quotaMultiplier]]
+        : [],
+    ),
   )
   const ids = [...new Set(available.flatMap((channel) => channel.models))]
   return {
@@ -59,7 +61,9 @@ function buildCatalog(
       const native = pricing[id],
         groups = available.filter((channel) => channel.models.includes(id))
       const price = isRecord(native) ? native : {}
+      const billingModeKnown = typeof price.times === "boolean"
       const perCall = price.times === true
+      const billingType = perCall ? 1 : 0
       const input = rate(price.input),
         output = rate(price.output),
         cacheRead = rate(price.cacheRead),
@@ -75,10 +79,6 @@ function buildCatalog(
             "cacheWrite",
             "perCall",
           ].includes(key),
-        ) &&
-        groups.every(
-          (channel) =>
-            !channel.complexPricing && channel.quotaMultiplier !== undefined,
         ) &&
         (perCall
           ? call !== undefined
@@ -107,9 +107,20 @@ function buildCatalog(
           if (cacheWrite !== undefined) rates.cacheWrite = tokenRate(cacheWrite)
         }
       }
+      const pricingPlan: PricingPlan | undefined =
+        understood && groups.some(({ key }) => Object.hasOwn(ratios, key))
+          ? {
+              rates,
+              rules: [],
+              usageMode: perCall ? "request" : "tokens",
+              source: { kind: "catalog", url: priceUrl },
+              groupMultiplier: "pending",
+              issues: [],
+            }
+          : undefined
       return {
         model_name: id,
-        quota_type: perCall ? 1 : 0,
+        quota_type: billingType,
         model_ratio: 0,
         model_price: 0,
         completion_ratio: 1,
@@ -118,19 +129,13 @@ function buildCatalog(
         supported_endpoint_types: [
           ...new Set(groups.flatMap((channel) => channel.protocols)),
         ],
-        ...(understood
-          ? {
-              pricingPlan: {
-                rates,
-                rules: [],
-                usageMode: perCall ? ("request" as const) : ("tokens" as const),
-                source: { kind: "catalog" as const, url: priceUrl },
-                groupMultiplier: "pending" as const,
-                issues: [],
-              },
-            }
-          : {}),
-        price_metadata: understood
+        ...(pricingPlan ? { pricingPlan } : {}),
+        publishedOffers: groups.map(({ key, name }) => ({
+          scope: { kind: "route", id: key, label: name },
+          billingType,
+          ...(pricingPlan && Object.hasOwn(ratios, key) ? { pricingPlan } : {}),
+        })),
+        price_metadata: pricingPlan
           ? {
               source: "provider-catalog" as const,
               precision: "exact" as const,
@@ -140,12 +145,14 @@ function buildCatalog(
               source: "none" as const,
               precision: "unavailable" as const,
               unavailable_reason: "pricing-source-unavailable" as const,
+              ...(!billingModeKnown ? { billing_mode_known: false } : {}),
             },
       }
     }),
     model_list_source: {
       kind: "provider-catalog",
       provider: SITE_TYPES.FOXCODE,
+      offerScopeKind: "route",
       supportsPricing: true,
       actionPolicy: {
         supportsGroupFiltering: true,
@@ -227,6 +234,9 @@ export const foxCodeModelCatalog: ModelCatalogCapability = {
           enable_groups: groups.length
             ? model.enable_groups.filter((group) => bound.has(group))
             : model.enable_groups,
+          publishedOffers: groups.length
+            ? model.publishedOffers?.filter(({ scope }) => bound.has(scope.id))
+            : model.publishedOffers,
         })),
       groupAccess: groups.length
         ? {

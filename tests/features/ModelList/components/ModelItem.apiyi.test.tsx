@@ -116,13 +116,16 @@ describe("APIyi model groups and prices", () => {
       }
     }
     await user.click(screen.getByText("CodexReverse (0.5x)"))
-    // Incomplete comparisons show the published schedule in its original currency.
-    expect(screen.getByText("USD: $10.0000")).toBeVisible()
-    expect(screen.queryByText("USD: $5.0000")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "modelList:scenario.viewPriceTiers" }),
+    )
+    // The published schedule keeps the provider currency when comparison settings are incomplete.
+    expect(screen.getByText("$10.0000")).toBeVisible()
+    expect(screen.queryByText("$5.0000")).not.toBeInTheDocument()
 
     await user.click(screen.getByText("default (1x)"))
 
-    expect(screen.getByText("USD: $10.0000")).toBeVisible()
+    expect(screen.getByText("$10.0000")).toBeVisible()
     expect(screen.getByText("+3")).toBeVisible()
     expect(screen.getByText("CodexReverse (0.5x)")).toBeVisible()
     expect(screen.getByText("svip (1x)")).toBeVisible()

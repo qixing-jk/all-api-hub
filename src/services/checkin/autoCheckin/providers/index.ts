@@ -10,6 +10,7 @@ import { anyrouterProvider } from "./anyrouter"
 import { apiKeyCasaProvider } from "./apiKeyCasa"
 import { baiApiProvider } from "./baiApi"
 import { bizDecipherProvider } from "./bizdecipher"
+import { chatflowsProvider } from "./chatflows"
 import { clawhudProvider } from "./clawhud"
 import type { AutoCheckinProvider } from "./contracts"
 import { daiguaProvider } from "./daigua"
@@ -75,6 +76,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: vcProvider,
   [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: tokenFutureProvider,
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
+  [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: chatflowsProvider,
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: emRankProvider,
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: dayaProvider,

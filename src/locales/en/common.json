@@ -35,7 +35,9 @@
       "preview": "Will set to: {{date}}"
     },
     "noExpiration": "No expiration",
-    "placeholder": "Select date"
+    "outsideRange": "Choose a date from {{min}} to {{max}}.",
+    "placeholder": "Select date",
+    "time": "Time"
   },
   "dialogErrorBoundary": {
     "description": "This dialog could not be displayed. You can close it and continue using the page. Save your other work before reloading the page to try again."

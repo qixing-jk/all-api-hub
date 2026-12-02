@@ -1,4 +1,4 @@
-import type { AccountSiteType } from "~/constants/siteType"
+import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import type { ModelPricingCapability } from "~/services/apiAdapters/contracts/modelPricing"
 import { resolveNewApiModelPricingVariant } from "~/services/apiAdapters/newApi/pricing/modelPricingVariant"
 
@@ -9,6 +9,9 @@ export function createNewApiModelPricing(
   siteType: AccountSiteType,
 ): ModelPricingCapability {
   return {
+    ...(siteType === SITE_TYPES.RIX_API
+      ? { cacheVersion: "metered-video-seconds-v1" }
+      : {}),
     fetchPricing: resolveNewApiModelPricingVariant(siteType),
   }
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { ActionGroup, Button, BUTTON_LOADING_BEHAVIORS } from "~/components/ui"
 import { Modal } from "~/components/ui/Dialog/Modal"
+import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 import { getVerificationProbeSummary } from "~/features/Verification/api/probeSummary"
 import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
 import { VERIFICATION_SOURCE_KINDS } from "~/features/Verification/api/types"
@@ -219,7 +220,12 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
               onManageModelKey={onManageModelKey}
             />
           }
-          tools={<VerificationToolsPanel controller={tools} />}
+          tools={
+            <VerificationToolsPanel
+              controller={tools}
+              sanitizePelicanSvg={sanitizePelicanSvg}
+            />
+          }
         >
           {probes.map((probe) => {
             const result = probe.result

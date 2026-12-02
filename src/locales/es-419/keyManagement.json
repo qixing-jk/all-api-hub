@@ -253,6 +253,7 @@
     "groupLabel": "Grupo",
     "ipLimits": "Límites de IP",
     "ipPlaceholder": "Deja vacío para no limitar, separa varias IP con comas",
+    "lifecycle": "Ciclo de vida",
     "modelLimits": "Límites de modelo",
     "novitaConsoleRequired": "Crear claves requiere autorización de consola. Edita esta cuenta para obtener una credencial de consola de la misma cuenta de Novita, o crea la clave en la consola de Novita.",
     "quotaPlaceholder": "Ingresa el monto de cuota (USD)",
@@ -564,7 +565,7 @@
       },
       "description": "Descripción (opcional)",
       "emrank": {
-        "expiration": "Vencimiento",
+        "expiration": "Opción de vencimiento",
         "expirationOptions": {
           "custom": "Fecha y hora personalizadas",
           "day": "Un día",
@@ -909,7 +910,6 @@
       "sections": {
         "advanced": "Avanzado",
         "basic": "Básico",
-        "lifecycle": "Ciclo de vida",
         "spending": "Gasto"
       },
       "summary": "Configuración de clave API",

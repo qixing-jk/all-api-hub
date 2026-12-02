@@ -19,6 +19,7 @@ import { getModelItemKey } from "~/features/ModelList/presentation/modelListItem
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import type { ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
 import { normalizeOpenRouterPricingPlan } from "~/services/apiAdapters/openrouter/models/pricingPlan"
+import { buildRightCodePricingResponse } from "~/services/apiAdapters/rightcode/models/catalogMapping"
 import {
   MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
   type ModelCatalogSnapshot,
@@ -154,6 +155,256 @@ function renderUseFilteredModels(
 }
 
 describe("useFilteredModels", () => {
+  it.each([false, true])(
+    "finds a free native channel after an unpriced channel (expanded=%s)",
+    async (expandGroups) => {
+      const account = createDisplayAccount({
+        id: "rightcode",
+        siteType: SITE_TYPES.RIGHT_CODE,
+      })
+      const pricing = buildRightCodePricingResponse(
+        [undefined, 0].map((requestPrice, index) => ({
+          upstream_id: index + 1,
+          name: `Channel ${index + 1}`,
+          prefix: `/channel-${index + 1}`,
+          copy_with_v1: true,
+          models: [
+            {
+              model_id: index + 1,
+              name: "mixed-free",
+              billing_mode: "request",
+              effective_price_config: { request_price: requestPrice },
+            },
+          ],
+        })),
+      )
+      const { result } = renderUseFilteredModels({
+        selectedSource: createAllAccountsSource(),
+        pricingContexts: [{ account, pricing }],
+        showFreeModelsOnly: true,
+        isPriceComparisonActive: true,
+        expandGroups,
+      })
+      await waitFor(() =>
+        expect(result.current?.filteredModels).toHaveLength(1),
+      )
+      expect(result.current.filteredModels[0]?.effectiveGroup).toBe("2")
+      expect(
+        result.current.filteredModels[0]?.calculatedPrice.quote,
+      ).toMatchObject({ status: "complete", amount: 0 })
+    },
+  )
+
+  it("keeps a model with a free group when its paid quote is pinned", async () => {
+    const account = createDisplayAccount({
+      id: "free-group-account",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const pricing = createPricingResponse(
+      [
+        {
+          model_name: "free-with-paid-group",
+          model_ratio: 1,
+          enable_groups: ["free", "paid"],
+        },
+      ],
+      {
+        groupRatios: { free: 0, paid: 1 },
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: ["free", "paid"],
+        },
+      },
+    )
+    const inputs = {
+      selectedSource: createAccountSource(account),
+      pricingData: pricing,
+      showFreeModelsOnly: true,
+    }
+    const { result, rerender } = renderUseFilteredModels(inputs)
+
+    await waitFor(() => expect(result.current.filteredModels).toHaveLength(1))
+    const target = atIndex(result.current.filteredModels, 0)
+
+    rerender({
+      ...inputs,
+      modelGroupOverrides: { [getModelItemKey(target)]: "paid" },
+    })
+
+    await waitFor(() =>
+      expect(
+        result.current.filteredModels.map((item) => item.model.model_name),
+      ).toEqual(["free-with-paid-group"]),
+    )
+    expect(atIndex(result.current.filteredModels, 0).effectiveGroup).toBe(
+      "free",
+    )
+  })
+
+  it("reads source exclusions once for a catalog and preserves row group selection", async () => {
+    let reads = 0
+    const account = createDisplayAccount({ id: "catalog" })
+    const pricing = createPricingResponse(
+      Array.from({ length: 30 }, (_, i) => ({
+        model_name: `model-${i}`,
+        enable_groups: ["default", "vip"],
+      })),
+      {
+        groupRatios: { default: 1, vip: 2 },
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: ["default", "vip"],
+        },
+      },
+    )
+    const { result } = renderUseFilteredModels({
+      selectedSource: createAllAccountsSource(),
+      pricingContexts: [{ account, pricing }],
+      allAccountsExcludedGroupsByAccountId: {
+        get catalog() {
+          reads += 1
+          return [" vip "]
+        },
+      },
+    })
+    await waitFor(() => expect(result.current).not.toBeNull())
+    expect(result.current.filteredModels).toHaveLength(30)
+    expect(
+      result.current.filteredModels.every(
+        (item) => item.effectiveGroup === "default",
+      ),
+    ).toBe(true)
+    expect(reads).toBe(1)
+  })
+
+  it.each(["single", "collapsed", "expanded"] as const)(
+    "filters mixed billing routes in the %s view",
+    async (view) => {
+      const expandGroups = view === "expanded"
+      const account = createDisplayAccount({
+        id: "native-catalog",
+        siteType: SITE_TYPES.RIGHT_CODE,
+      })
+      const plan = {
+        rates: {
+          input: {
+            amount: 0.2,
+            per: TOKENS_PER_MILLION,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.TOKEN,
+          },
+          request: {
+            amount: 0.01,
+            per: 1,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.REQUEST,
+          },
+        },
+        rules: [],
+        groupMultiplier: "included" as const,
+        source: { kind: "account" as const },
+        issues: [],
+      }
+      const pricing = createPricingResponse(
+        [
+          {
+            model_name: "gpt-image-1.5",
+            quota_type: 1,
+            enable_groups: ["call", "token", "premium"],
+            publishedOffers: [
+              {
+                scope: { kind: "route", id: "call", label: "Call" },
+                pricingPlan: { ...plan, usageMode: "request" },
+                billingType: 1,
+                browsePriority: 0,
+              },
+              {
+                scope: { kind: "route", id: "token", label: "Token" },
+                pricingPlan: { ...plan, usageMode: "tokens" },
+                billingType: 0,
+                browsePriority: 1,
+              },
+              {
+                scope: { kind: "route", id: "premium", label: "Premium" },
+                pricingPlan: { ...plan, usageMode: "tokens" },
+                billingType: 0,
+                browsePriority: 2,
+              },
+            ],
+          },
+        ],
+        {
+          groupRatios: {},
+          groupAccess: {
+            kind: "authoritative",
+            usableGroups: ["call", "token", "premium"],
+          },
+        },
+      )
+      const inputs =
+        view === "single"
+          ? {
+              selectedSource: createAccountSource(account),
+              pricingData: pricing,
+            }
+          : {
+              selectedSource: createAllAccountsSource(),
+              pricingContexts: [{ account, pricing }],
+            }
+      const { result, rerender } = renderUseFilteredModels(inputs)
+      await waitFor(() =>
+        expect(result.current?.filteredModels).toHaveLength(1),
+      )
+      const target = atIndex(result.current.filteredModels, 0)
+      expect(target.effectiveGroup).toBe("call")
+      const selection = {
+        ...inputs,
+        expandGroups,
+        modelGroupOverrides: { [getModelItemKey(target)]: "premium" },
+      }
+      rerender({
+        ...selection,
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      })
+      expect(
+        result.current.filteredModels.map((item) => item.effectiveGroup),
+      ).toEqual(expandGroups ? ["token", "premium"] : ["premium"])
+      expect(result.current.getFilteredResultCount()).toBe(1)
+      if (view !== "single") {
+        expect(
+          result.current.accountSummaryCountsByAccountId.get("native-catalog"),
+        ).toBe(1)
+      }
+      expect(
+        result.current.getFilteredResultCount({
+          selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+        }),
+      ).toBe(1)
+      rerender({
+        ...selection,
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+      })
+      expect(
+        result.current.filteredModels.map((item) => item.effectiveGroup),
+      ).toEqual(["call"])
+
+      rerender({
+        ...selection,
+        ...(view === "single"
+          ? { selectedGroups: ["call", "token"] }
+          : {
+              allAccountsExcludedGroupsByAccountId: {
+                "native-catalog": ["premium"],
+              },
+            }),
+        selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+      })
+      expect(
+        result.current.filteredModels.map((item) => item.effectiveGroup),
+      ).toEqual(["token"])
+    },
+  )
+
   it("filters on complete zero prices, including zero-price groups and per-call models", async () => {
     const account = createDisplayAccount({ siteType: SITE_TYPES.NEW_API })
     const paidAccount = createDisplayAccount({

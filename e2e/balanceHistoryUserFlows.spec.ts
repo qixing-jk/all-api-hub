@@ -365,7 +365,7 @@ test("uses the space for sparse native balance history", async ({
   page,
   extensionId,
   extensionDir,
-}) => {
+}, testInfo) => {
   const worker = await getServiceWorker(context)
   const accountId = "sparse-native"
   const siteUrl = "https://sparse-balance.example.com"
@@ -478,6 +478,43 @@ test("uses the space for sparse native balance history", async ({
   await chartSwitch
     .getByRole("button", { name: "Account breakdown", exact: true })
     .click()
+  await expect(
+    breakdown.getByText("0.037252 USD", { exact: true }),
+  ).toBeVisible()
+  const referenceDate = breakdown.getByRole("textbox", {
+    name: "Reference",
+    exact: true,
+  })
+  const initialReference = await referenceDate.inputValue()
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await breakdown.screenshot({
+      path: testInfo.outputPath("balance-reference-date.png"),
+      animations: "disabled",
+    })
+  }
+  await breakdown
+    .getByRole("button", { name: "Reference: Open calendar", exact: true })
+    .click()
+  const calendar = page.getByRole("dialog", { name: "Reference", exact: true })
+  const yesterdayLabel = await page.evaluate(
+    (at) => new Date(at).toLocaleDateString(),
+    yesterday.getTime(),
+  )
+  const referenceDay = calendar.locator(`button[data-day="${yesterdayLabel}"]`)
+  if (!(await referenceDay.isVisible()))
+    await calendar.getByRole("button", { name: /previous month/i }).click()
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await calendar.screenshot({
+      path: testInfo.outputPath("balance-reference-calendar.png"),
+      animations: "disabled",
+    })
+  }
+  await referenceDay.click()
+  await expect(
+    breakdown.getByText("0.032622 USD", { exact: true }),
+  ).toBeVisible()
+  await referenceDate.fill(initialReference)
+  await referenceDate.press("Enter")
   await expect(
     breakdown.getByText("0.037252 USD", { exact: true }),
   ).toBeVisible()

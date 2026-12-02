@@ -239,6 +239,7 @@
     "groupLabel": "グループ",
     "ipLimits": "IP 制限",
     "ipPlaceholder": "制限なしの場合は空欄。複数 IP はカンマ区切り",
+    "lifecycle": "ライフサイクル",
     "modelLimits": "モデル制限",
     "novitaConsoleRequired": "キーの作成にはコンソール認証が必要です。このアカウントを編集し、同じ Novita アカウントの認証情報を取得するか、Novita コンソールで作成してください。",
     "quotaPlaceholder": "クォータ量（USD）を入力してください",
@@ -542,7 +543,7 @@
       },
       "description": "説明（任意）",
       "emrank": {
-        "expiration": "有効期限",
+        "expiration": "有効期限の設定",
         "expirationOptions": {
           "custom": "日時を指定",
           "day": "1日",
@@ -885,7 +886,6 @@
       "sections": {
         "advanced": "詳細",
         "basic": "基本",
-        "lifecycle": "ライフサイクル",
         "spending": "使用上限"
       },
       "summary": "APIキーの設定",

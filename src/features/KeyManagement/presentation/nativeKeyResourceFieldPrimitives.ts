@@ -36,7 +36,6 @@ export const expiryField = (
   order: 0,
   renderer: RESOURCE_FIELD_TYPES.DateTime,
   resolveLabel: (t) => t("keyManagement:dialog.expiration"),
-  resolveHelp: (t) => t("keyManagement:dialog.expirationPlaceholder"),
   issueLabelResolvers: issues,
 })
 

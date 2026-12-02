@@ -90,6 +90,8 @@ describe("formatModelListSourceLabel", () => {
     ).toEqual({
       label:
         "SharedChat Account / service_credential:sharedchat-account:codex · sharedchat.example.invalid",
+      accountLabel:
+        "SharedChat Account / service_credential:sharedchat-account:codex",
       title: "https://sharedchat.example.invalid",
     })
   })
@@ -114,6 +116,7 @@ describe("formatModelListSourceLabel", () => {
 
     expect(label).toEqual({
       label: "Sub2API Account / VIP runtime key · sub2api.example.invalid",
+      accountLabel: "Sub2API Account / VIP runtime key",
       title: "https://sub2api.example.invalid",
     })
     expect(label.label).not.toContain("sk-")
@@ -139,6 +142,7 @@ describe("formatModelListSourceLabel", () => {
       ),
     ).toEqual({
       label: "Sub2API Account / #42 · sub2api.example.invalid",
+      accountLabel: "Sub2API Account / #42",
       title: "https://sub2api.example.invalid",
     })
   })
@@ -159,6 +163,7 @@ describe("formatModelListSourceLabel", () => {
       ),
     ).toEqual({
       label: "Sub2API Account · sub2api.example.invalid",
+      accountLabel: "Sub2API Account",
       title: "https://sub2api.example.invalid",
     })
   })

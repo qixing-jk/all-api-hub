@@ -1,4 +1,5 @@
 import type { Locator, Page, Worker } from "@playwright/test"
+import { addDays, format } from "date-fns"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -30,6 +31,7 @@ import {
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import {
   openNativeKeyEditor,
+  setNativeKeyEditorDateTime,
   submitNativeKeyEditor,
 } from "~~/scripts/flows/native-key-editor.mjs"
 
@@ -380,9 +382,13 @@ test("manages an OpenRouter key through its native one-time-secret lifecycle", a
   await chooseOption(page, editor.getByLabel("Spending limit"), "Limited")
   await editor.getByLabel("Limit", { exact: true }).fill("50")
   await chooseOption(page, editor.getByLabel("Reset cadence"), "Monthly")
-  const selectedExpiry = "2026-12-31T12:30"
-  await editor.getByLabel("Expires at").fill(selectedExpiry)
-  await editor.getByText("Advanced", { exact: true }).click()
+  const selectedExpiry = `${format(addDays(new Date(), 1), "yyyy-MM-dd")}T12:30`
+  await setNativeKeyEditorDateTime(
+    page,
+    editor.getByRole("button", { name: "Expires at", exact: true }),
+    selectedExpiry,
+  )
+  await editor.getByRole("button", { name: "Advanced", exact: true }).click()
   const createByokSwitch = editor.getByRole("switch", {
     name: "Include BYOK usage",
   })

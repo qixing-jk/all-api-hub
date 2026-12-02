@@ -392,6 +392,7 @@
       },
       "pelican": {
         "analysis": "{{shapes}} 個形狀 · {{wheels}} 個圓形/橢圓 · viewBox {{viewBox}}",
+        "contentRemoved": "已移除 SVG 中不安全的內容，再顯示預覽。",
         "description": "讓模型畫一隻騎腳踏車的鵜鶘 SVG，方便你直接比對畫風與結構；結論由人工判斷。",
         "noSvg": "模型沒有回傳 SVG。",
         "outcomes": {
@@ -403,8 +404,7 @@
         "previewFailed": "SVG 無法顯示，可能包含重複屬性等 XML 格式錯誤。可展開原始回覆或工作區檔案查看內容。",
         "raw": "原始回答",
         "run": "產生繪圖",
-        "title": "繪圖測試",
-        "unsafe": "回答包含腳本或外部引用，已阻止渲染。"
+        "title": "繪圖測試"
       },
       "prompts": {
         "editorLabel": "{{probe}} 提示詞",

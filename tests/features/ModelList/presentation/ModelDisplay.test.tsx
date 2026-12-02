@@ -25,6 +25,7 @@ import {
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
+  QUOTE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
@@ -262,7 +263,11 @@ const PROFILE_SOURCE = createProfileSource(PROFILE_FIXTURE)
 
 type CalculatedModelOverrides = {
   model?: Partial<ModelPricing>
-  calculatedPrice?: Partial<{ input: number; output: number }>
+  calculatedPrice?: {
+    input?: number
+    output?: number
+    quote?: Extract<CalculatedPrice, { kind: "token" }>["quote"]
+  }
   source?: CalculatedModelItem["source"]
   effectiveGroup?: string
   resolvedVendor?: CalculatedModelItem["resolvedVendor"]
@@ -299,6 +304,7 @@ const createCalculatedModel = (
 
   const calculatedPrice: CalculatedPrice = {
     kind: CALCULATED_PRICE_KINDS.TOKEN,
+    quote: overrides.calculatedPrice?.quote,
     usdPerMillionTokens: {
       input: overrides.calculatedPrice?.input ?? 1,
       output: overrides.calculatedPrice?.output ?? 2,
@@ -362,6 +368,132 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ModelDisplay", () => {
+  it("marks the selected account row while leaving other accounts unselected", () => {
+    const model = createCalculatedModel({})
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        handleGroupClick={vi.fn()}
+        selectedAccountId={ACCOUNT_FIXTURE.id}
+      />,
+    )
+
+    expect(modelItemSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isSelectedAccountRow: true }),
+    )
+  })
+
+  it("maps selected all-account groups to the other groups excluded from each card", () => {
+    const model = createCalculatedModel({
+      model: { enable_groups: ["default", "vip"] },
+    })
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        handleGroupClick={vi.fn()}
+        selectedGroups={["vip"]}
+      />,
+    )
+
+    expect(modelItemSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ excludedAccountGroups: ["default"] }),
+    )
+  })
+
+  it("uses the native quota asset label for grouped price comparisons", () => {
+    const model = createCalculatedModel({
+      model: {
+        quotaPricing: {
+          unit: {
+            id: "native-credit",
+            label: "Native credits",
+            displayScale: 1,
+            displayLabel: "credits",
+          },
+          rates: { input: { amount: 1, per: 1_000_000 } },
+          adjustments: [],
+          comparisonScope: "source",
+          rounding: "floor",
+          sourceUrl: "https://example.com/pricing",
+        },
+      },
+    })
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        showPriceComparisonGroups
+        handleGroupClick={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText("Native credits")).toBeVisible()
+  })
+
+  it("labels grouped comparisons by their quoted usage unit", () => {
+    const unitCases = [
+      [QUOTE_UNITS.PAGE, "modelList:scenario.page"],
+      [QUOTE_UNITS.MEGAPIXEL, "modelList:scenario.megapixel"],
+      [QUOTE_UNITS.VIDEO_SECOND, "modelList:scenario.second"],
+      [QUOTE_UNITS.AUDIO_SECOND, "modelList:scenario.second"],
+      [
+        QUOTE_UNITS.THOUSAND_CHARACTERS,
+        "modelList:scenario.thousandCharacters",
+      ],
+      [QUOTE_UNITS.SEARCH_UNIT, "modelList:scenario.searchUnit"],
+      [QUOTE_UNITS.IMAGE, "modelList:scenario.image"],
+      [
+        QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS,
+        "modelList:scenario.perMillionVideoTokens",
+      ],
+      [QUOTE_UNITS.UNRESOLVED, "modelList:scenario.sitePricingDescription"],
+    ] as const
+    const models = unitCases.map(([unit], index) =>
+      createCalculatedModel({
+        model: { model_name: `unit-${index}` },
+        calculatedPrice: {
+          input: 0,
+          output: 0,
+          quote: {
+            status: "complete",
+            amount: 1,
+            currency: "USD",
+            unit,
+            schedule: [],
+            lines: [],
+            matchedRules: [],
+            issues: [],
+            source: { kind: "account" },
+          },
+        },
+        isPriceComparable: true,
+      }),
+    )
+
+    render(
+      <ModelDisplay
+        models={models}
+        verificationSummariesByKey={{}}
+        showRealPrice={false}
+        showEndpointTypes={false}
+        showPriceComparisonGroups
+        handleGroupClick={vi.fn()}
+      />,
+    )
+
+    for (const [, label] of unitCases) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0)
+    }
+  })
+
   it.each([false, true])(
     "reveals a reordered offer after its old virtual row is unmounted (grouped: %s)",
     async (showPriceComparisonGroups) => {

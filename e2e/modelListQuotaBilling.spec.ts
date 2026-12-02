@@ -56,9 +56,9 @@ test("shows native quota rates with token-based billing", async ({
   const row = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "example/embedding", exact: true }),
   })
-  await expect(row.getByText("按量计费", { exact: true })).toBeVisible()
-  await expect(row.getByText("3 M Token/M", { exact: true })).toBeVisible()
-  await expect(row.getByText("0 M Token/M", { exact: true })).toBeVisible()
+  await expect(row.getByText("每百万模型 Token", { exact: true })).toBeVisible()
+  await expect(row.getByText("3 M Token", { exact: true })).toBeVisible()
+  await expect(row.getByText("0 M Token", { exact: true })).toBeVisible()
   if (process.env.AAH_VISUAL_CAPTURE_DIR) {
     await expect(
       page.getByText("模型数据加载成功", { exact: true }),
@@ -102,7 +102,7 @@ test("shows Dahl request Token rates independently of package purchase prices", 
   const row = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "dahl-model", exact: true }),
   })
-  await expect(row.getByText("1 M Token/M", { exact: true })).toHaveCount(2)
+  await expect(row.getByText("1 M Token", { exact: true })).toHaveCount(2)
   await expect(row).not.toContainText("$0.03")
   if (process.env.AAH_VISUAL_CAPTURE_DIR) {
     await expect(

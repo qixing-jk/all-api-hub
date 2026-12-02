@@ -161,7 +161,9 @@ class AccountCheckinRunWorkflow {
     protectionBypassExecution: ProtectionBypassExecution
     loginProviderOwners: ReadonlyMap<string, SiteAccount>
     allowAutomaticDiscovery?: boolean
+    requireAutomaticExecution?: boolean
     selectedConfirmations?: ReadonlyMap<string, CheckInMethodId>
+    expectedMethodIdsByAccount?: Partial<Record<string, CheckInMethodId>>
   }): Promise<AccountCheckinExecutionOutcome[]> {
     return Promise.all(
       params.accounts.map(async (account) => {
@@ -175,9 +177,11 @@ class AccountCheckinRunWorkflow {
             params.protectionBypassExecution,
             {
               allowAutomaticDiscovery: params.allowAutomaticDiscovery,
+              requireAutomaticExecution: params.requireAutomaticExecution,
               confirmAfterDiscovery: params.selectedConfirmations?.get(
                 account.id,
               ),
+              expectedMethodId: params.expectedMethodIdsByAccount?.[account.id],
               loginProviderOwners: params.loginProviderOwners,
             },
           )

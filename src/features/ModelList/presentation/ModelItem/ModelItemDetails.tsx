@@ -95,6 +95,11 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
             details
             sourceLabel={sourceLabel}
             effectiveGroup={effectiveGroup}
+            groupMultiplier={
+              effectiveGroup
+                ? resolveKnownGroupRatio(effectiveGroup, groupRatios)
+                : undefined
+            }
             pricePrecision={model.price_metadata?.precision}
             showSummary={!showsPublishedTokenRates && !!unavailableReason}
           />
@@ -112,17 +117,17 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
             effectiveGroup={effectiveGroup}
           />
         )}
-      <div className="gap-y-density-4 grid grid-cols-1 gap-x-4 text-sm md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-density-4 text-sm md:grid-cols-2">
         {/* 可用分组 */}
         {shouldShowGroupDetails && groupContext.usableGroups.length > 0 && (
           <div>
             <div className="mb-density-2 flex items-center space-x-2">
-              <Tag className="dark:text-muted-foreground text-faint-foreground h-4 w-4" />
-              <span className="text-secondary-foreground font-medium">
+              <Tag className="h-4 w-4 text-faint-foreground dark:text-muted-foreground" />
+              <span className="font-medium text-secondary-foreground">
                 {t("currentUsableGroups")}
               </span>
             </div>
-            <div className="gap-y-density-1-5 flex flex-wrap gap-x-1.5">
+            <div className="flex flex-wrap gap-x-1.5 gap-y-density-1-5">
               {groupContext.usableGroups.map((group) => {
                 const isCurrentGroup = group === effectiveGroup
                 const isClickable = Boolean(onGroupClick) && !isCurrentGroup
@@ -190,12 +195,12 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
         {shouldShowGroupDetails && supportedOnlyGroups.length > 0 && (
           <div>
             <div className="mb-density-2 flex items-center space-x-2">
-              <Tag className="dark:text-muted-foreground text-faint-foreground h-4 w-4" />
-              <span className="text-secondary-foreground font-medium">
+              <Tag className="h-4 w-4 text-faint-foreground dark:text-muted-foreground" />
+              <span className="font-medium text-secondary-foreground">
                 {t("siteSupportedGroups")}
               </span>
             </div>
-            <div className="gap-y-density-1-5 flex flex-wrap gap-x-1.5">
+            <div className="flex flex-wrap gap-x-1.5 gap-y-density-1-5">
               {supportedOnlyGroups.map((group) => (
                 <Badge key={group} variant="secondary" size="sm">
                   {resolveGroupDisplayName(group, model.groupDisplayNames)}
@@ -209,12 +214,12 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
         {shouldShowEndpointTypes && (
           <div>
             <div className="mb-density-2 flex items-center space-x-2">
-              <Server className="dark:text-muted-foreground text-faint-foreground h-4 w-4" />
-              <span className="text-secondary-foreground font-medium">
+              <Server className="h-4 w-4 text-faint-foreground dark:text-muted-foreground" />
+              <span className="font-medium text-secondary-foreground">
                 {t("endpointType")}
               </span>
             </div>
-            <div className="dark:text-secondary-foreground text-muted-foreground">
+            <div className="text-muted-foreground dark:text-secondary-foreground">
               {getEndpointTypesText(model.supported_endpoint_types)}
             </div>
           </div>
@@ -228,13 +233,13 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
           isTokenBillingType(model.quota_type) && (
             <div className="md:col-span-2">
               <div className="mb-density-2 flex items-center space-x-2">
-                <DollarSign className="dark:text-muted-foreground text-faint-foreground h-4 w-4" />
-                <span className="text-secondary-foreground font-medium">
+                <DollarSign className="h-4 w-4 text-faint-foreground dark:text-muted-foreground" />
+                <span className="font-medium text-secondary-foreground">
                   {t("detailedPricing")}
                 </span>
               </div>
               {unavailableReason ? (
-                <div className="dark:text-secondary-foreground text-muted-foreground text-xs leading-snug">
+                <div className="text-xs leading-snug text-muted-foreground dark:text-secondary-foreground">
                   {getUnavailablePriceReasonText(t, unavailableReason)}
                 </div>
               ) : calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN ||

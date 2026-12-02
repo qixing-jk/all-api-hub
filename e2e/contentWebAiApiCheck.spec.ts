@@ -1271,6 +1271,43 @@ test("web needle test plans automatically, follows a context probe and restores 
   }
 })
 
+test("renders the drawing preview in the Web AI API Check content script", async ({
+  context,
+  page,
+}) => {
+  const fixture = createDrawingServer()
+  await new Promise<void>((resolve) =>
+    fixture.server.listen(0, "127.0.0.1", resolve),
+  )
+  try {
+    await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+    const { modal } = await openApiCheckModalFromCopiedCredentials(page)
+    await modal
+      .getByRole("textbox", { name: "Base URL", exact: true })
+      .fill(
+        `http://127.0.0.1:${(fixture.server.address() as AddressInfo).port}`,
+      )
+    const runDrawing = modal.getByRole("button", {
+      name: "Run drawing test",
+      exact: true,
+    })
+    await runDrawing.click()
+
+    const preview = modal.getByTestId("pelican-svg-preview")
+    await expect(preview).toBeAttached()
+    await expect
+      .poll(() =>
+        preview.evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
+        ),
+      )
+      .toBe(true)
+  } finally {
+    fixture.server.closeAllConnections()
+    await new Promise<void>((resolve) => fixture.server.close(() => resolve()))
+  }
+})
+
 test("keeps web probe rows compact when inspecting process diagnostics", async ({
   context,
   page,
@@ -1799,12 +1836,18 @@ test("keeps settings beside the conversation and preserves drafts when the respo
   })
   await expiration.fill("2030-06-15")
   await expiration.press("Enter")
-  await settings
-    .getByRole("button", {
-      name: "Expiration date: Open calendar",
-      exact: true,
+  const openCalendar = settings.getByRole("button", {
+    name: "Expiration date: Open calendar",
+    exact: true,
+  })
+  await expect(openCalendar).toHaveText("Open calendar")
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await settingsSheet.screenshot({
+      path: test.info().outputPath("web-save-options-expiry-narrow.png"),
+      animations: "disabled",
     })
-    .click()
+  }
+  await openCalendar.click()
   const calendar = page.locator('[data-slot="popover-content"]')
   await expect(calendar.getByRole("grid")).toBeVisible()
   const calendarBounds = (await calendar.boundingBox())!
@@ -1821,12 +1864,7 @@ test("keeps settings beside the conversation and preserves drafts when the respo
   await calendar.getByRole("grid").press("Escape")
   await expect(calendar).toBeHidden()
   await expect(settings).toBeVisible()
-  await settings
-    .getByRole("button", {
-      name: "Expiration date: Open calendar",
-      exact: true,
-    })
-    .click()
+  await openCalendar.click()
   await calendar
     .getByRole("button", { name: "No expiration", exact: true })
     .click()

@@ -405,7 +405,7 @@ describe("account site definition registry", () => {
     // The console never exposes the numeric account id.
     expect(profile.identity.userIdRequired).toBe(false)
     expect(profile.modelList.groupSemantics).toBe(
-      ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
     )
   })
 

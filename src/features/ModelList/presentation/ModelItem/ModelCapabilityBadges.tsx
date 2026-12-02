@@ -10,9 +10,12 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Badge } from "~/components/ui"
+import { Badge, IconButton } from "~/components/ui"
+import { HoverPopover } from "~/components/ui/HoverPopover"
+import { PopoverTitle } from "~/components/ui/popover"
 import {
   getModelCapabilityBadges,
   MODEL_CAPABILITY_FILTER_LABEL_KEYS,
@@ -74,7 +77,7 @@ const CAPABILITY_GROUPS: Array<{
 ]
 
 /**
- * Shows metadata-backed model capabilities as a compact row-level badge group.
+ * Groups metadata-backed capabilities by how the model uses them.
  */
 export function ModelCapabilityBadges({
   modelMetadata,
@@ -132,7 +135,7 @@ export function ModelCapabilityBadges({
   return (
     <div
       className={cn(
-        "gap-y-density-1-5 flex min-w-0 flex-wrap items-center gap-x-3 sm:justify-end",
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-density-1-5",
         className,
       )}
     >
@@ -148,9 +151,9 @@ export function ModelCapabilityBadges({
         return (
           <div
             key={id}
-            className="gap-y-density-1-5 flex min-w-0 flex-wrap items-center gap-x-1.5"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5"
           >
-            <span className="text-muted-foreground text-3xs shrink-0 font-medium sm:text-xs">
+            <span className="shrink-0 text-3xs font-medium text-muted-foreground sm:text-xs">
               {groupLabels[id]}
             </span>
             {visibleCapabilities.map((capability) => {
@@ -164,7 +167,7 @@ export function ModelCapabilityBadges({
                   key={capability}
                   variant="outline"
                   size="sm"
-                  className="border-border-strong bg-surface-subtle text-secondary-foreground dark:bg-card/70 text-3xs sm:text-xs"
+                  className="border-border-strong bg-surface-subtle text-3xs text-secondary-foreground sm:text-xs dark:bg-card/70"
                   title={accessibleLabel}
                   aria-label={accessibleLabel}
                 >
@@ -177,5 +180,44 @@ export function ModelCapabilityBadges({
         )
       })}
     </div>
+  )
+}
+
+/** Opens known model capabilities from the card's trailing corner. */
+export function ModelCapabilityPopover({
+  modelMetadata,
+}: Pick<ModelCapabilityBadgesProps, "modelMetadata">) {
+  const { t } = useTranslation("modelList")
+  const titleId = useId()
+  const label = t("modelCapabilityFilter.label")
+
+  return (
+    <HoverPopover
+      align="end"
+      side="top"
+      openDelayMs={150}
+      contentAriaLabelledBy={titleId}
+      contentClassName="w-72 max-w-(--radix-popper-available-width) space-y-density-2"
+      renderTrigger={(triggerProps) => (
+        <IconButton
+          type="button"
+          variant="ghost"
+          size="none"
+          className="size-(--density-control-xs)"
+          aria-label={label}
+          disableAutoTooltip
+          disableAutoTitle
+          {...triggerProps}
+        >
+          <Brain className="size-4" aria-hidden="true" />
+        </IconButton>
+      )}
+    >
+      <PopoverTitle id={titleId}>{label}</PopoverTitle>
+      <ModelCapabilityBadges
+        modelMetadata={modelMetadata}
+        className="flex-col items-start gap-y-density-2"
+      />
+    </HoverPopover>
   )
 }

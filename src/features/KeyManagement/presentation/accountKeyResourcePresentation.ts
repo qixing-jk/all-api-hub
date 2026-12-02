@@ -127,6 +127,8 @@ const genericKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
         exportSecret: hasAssociatedSecret,
         edit: row.facts.actions.canUpdate,
         delete: row.facts.actions.canDelete,
+        enable: row.facts.actions.canEnable === true,
+        disable: row.facts.actions.canDisable === true,
         batchSelect: false,
       },
     }

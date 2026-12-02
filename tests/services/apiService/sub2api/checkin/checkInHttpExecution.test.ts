@@ -8,6 +8,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api/auth/authSession"
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
+import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
@@ -234,6 +235,22 @@ const statusProtocols: HttpCheckInProtocol[] = [
       balance: 2,
       credit_balance: 3,
     }),
+  },
+  {
+    name: "ChatflowsAI",
+    methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    statusPath: "/api/checkin/status",
+    claimPath: "/api/checkin",
+    status: (checked) => {
+      const period = getChatflowsCheckInPeriodBounds(Date.now())
+      return {
+        can_checkin: !checked,
+        period_key: period.periodKey,
+        next_reset_at: new Date(period.nextResetAt).toISOString(),
+        checked_in_at: checked ? new Date(Date.now()).toISOString() : null,
+      }
+    },
+    receipt: () => ({ code: 0, data: { amount: 50 } }),
   },
   {
     name: "Genius Programmer",

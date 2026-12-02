@@ -343,6 +343,72 @@ describe("useAccountKeyResourceController", () => {
     },
   )
 
+  it("reports a competing lifecycle mutation and lets deletion retry after it settles", async () => {
+    const facts = createFacts("default", "key-example")
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const pending = deferred<any>()
+    const submit = vi.fn(() => pending.promise)
+    const deleteKey = vi.fn().mockResolvedValue(undefined)
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: vi.fn().mockResolvedValue(scope),
+        listScopes: vi.fn().mockResolvedValue([scope]),
+        openCollection: vi.fn().mockResolvedValue({
+          list: vi.fn().mockResolvedValue({ items: [facts] }),
+          delete: deleteKey,
+          openEditEditor: vi.fn().mockResolvedValue({
+            action: "enable",
+            fields: [],
+            initialValues: {},
+            validate: () => ({ valid: true }),
+            submit,
+          }),
+        }),
+      }),
+    )
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [createAccount("account-example")],
+        selectedAccount: "account-example",
+        routeParams: { accountId: "account-example" },
+      }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    let enabling!: Promise<void>
+    act(() => {
+      enabling = result.current.openEdit(facts.ref, "enable")
+    })
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    act(() => {
+      result.current.openDelete(facts.ref)
+    })
+    let deletion!: Promise<boolean>
+    act(() => {
+      deletion = result.current.confirmDelete()
+    })
+    await act(async () => {
+      pending.resolve({ facts })
+      await enabling
+      await deletion
+    })
+    expect(deleteKey).not.toHaveBeenCalled()
+    expect(result.current.deleteState).toMatchObject({
+      isOpen: true,
+      isExecuting: false,
+      failure: { code: "unavailable" },
+    })
+    await act(async () => {
+      expect(await result.current.confirmDelete()).toBe(true)
+    })
+    expect(deleteKey).toHaveBeenCalledTimes(1)
+    expect(result.current.deleteState.isOpen).toBe(false)
+  })
+
   it.each([true, false])(
     "retains Refable model restrictions through a group change (compatible: %s)",
     async (compatible) => {

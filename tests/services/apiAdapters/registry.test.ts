@@ -78,7 +78,7 @@ const expectAccountRefreshCapability = (
 const expectModelPricingCapability = (
   capabilities: ReturnType<typeof getSiteTypeCapabilities>,
 ) => {
-  expect(capabilities.account?.modelPricing).toEqual({
+  expect(capabilities.account?.modelPricing).toMatchObject({
     fetchPricing: expect.any(Function),
   })
 }
@@ -270,7 +270,7 @@ describe("apiAdapters registry", () => {
     expectKeyManagementCapability(capabilities)
     expectTokenProvisioningCapability(capabilities)
     expectAccountRefreshCapability(capabilities)
-    expect(capabilities.account?.modelPricing).toEqual({
+    expect(capabilities.account?.modelPricing).toMatchObject({
       fetchPricing: expect.any(Function),
       invalidateCache: expect.any(Function),
       runtimeKeyFallback: "account-pricing",

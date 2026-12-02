@@ -169,6 +169,12 @@ const dynamicImportAllowlist = [
     imports: ["date-fns/locale/"],
   },
   {
+    // Resolve the packaged sanitizer only when the user opens a drawing preview.
+    file: "src/features/Verification/api/pelicanSvgSanitizer.ts",
+    imports: [],
+    importVariable: "sanitizerUrl",
+  },
+  {
     file: "src/entrypoints/options/constants.ts",
     imports: ["./pages/"],
   },
@@ -745,10 +751,12 @@ export default defineConfig([
               return {
                 ImportExpression(node) {
                   if (
-                    node.source.type !== "Literal" ||
-                    !entry.imports.some((prefix) =>
-                      String(node.source.value).startsWith(prefix),
-                    )
+                    node.source.type === "Identifier"
+                      ? node.source.name !== entry.importVariable
+                      : node.source.type !== "Literal" ||
+                        !entry.imports.some((prefix) =>
+                          String(node.source.value).startsWith(prefix),
+                        )
                   ) {
                     context.report({ node, messageId: "unregisteredTarget" })
                   }

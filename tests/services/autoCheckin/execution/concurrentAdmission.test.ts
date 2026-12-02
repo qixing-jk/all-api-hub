@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
@@ -497,6 +498,77 @@ it("honors disabled automatic intent after waiting without another network reque
   })
   expect(status).toHaveBeenCalledTimes(2)
   expect(checkIn).toHaveBeenCalledOnce()
+})
+
+it("skips a queued reset whose saved account switched to another check-in method", async () => {
+  const { input, registration, started, completion, checkIn } = setup(
+    false,
+    true,
+  )
+  const replacementId = AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn
+  const replacement = autoCheckinMethodRegistry.resolveById(replacementId)!
+  vi.spyOn(replacement.provider, "getReadiness").mockReturnValue({
+    ready: true,
+  })
+  const readEligible = () =>
+    vi.fn().mockResolvedValue({
+      outcome: "known",
+      availability: "enabled",
+      today: "not_checked",
+      evidence: { source: "probe", observedAt: Date.now() },
+    })
+  const readFirst = readEligible()
+  vi.spyOn(registration.provider, "forExecution").mockReturnValue({
+    getStatus: readFirst,
+    getAuthenticatedStatus: readFirst,
+    checkIn,
+  })
+  const readReplacement = readEligible()
+  const claimReplacement = vi
+    .spyOn(replacement.provider, "checkIn")
+    .mockResolvedValue({ status: "success" })
+  vi.spyOn(replacement.provider, "forExecution").mockReturnValue({
+    getStatus: readReplacement,
+    getAuthenticatedStatus: readReplacement,
+    checkIn: claimReplacement,
+  })
+  const latest = {
+    ...input.account,
+    checkIn: buildCheckInConfig({
+      automaticExecutionEnabled: true,
+      selection: { mode: "manual", methodId: replacementId },
+      methodKnowledge: {
+        methods: {
+          [replacementId]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+          },
+        },
+      },
+    }),
+  }
+
+  const first = executeSelectedCheckIn(input)
+  await started.promise
+  const reset = {
+    ...input,
+    context: dailyContext,
+    expectedMethodId: registration.id,
+    revalidateAccount: async () => latest,
+  }
+  const queued = executeSelectedCheckIn(reset)
+  completion.resolve({ status: "success" })
+  await first
+
+  await expect(queued).resolves.toMatchObject({
+    kind: "skipped",
+    reason: "status_unavailable",
+  })
+  expect(checkIn).toHaveBeenCalledOnce()
+  expect(readReplacement).not.toHaveBeenCalled()
+  expect(claimReplacement).not.toHaveBeenCalled()
 })
 
 it.each(["global", "automatic", "account"] as const)(

@@ -12,6 +12,7 @@ import {
   MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
   type ModelCatalogSnapshot,
 } from "~/services/modelCatalog/snapshot"
+import { MODEL_UNAVAILABLE_PRICE_REASONS } from "~/services/modelList/pricingModel"
 import type { ModelDescriptor } from "~/services/models/modelDescriptor"
 import { normalizeModelDescriptors } from "~/services/models/modelDescriptor"
 import { isRecord } from "~/utils/core/object"
@@ -34,11 +35,12 @@ const publicPricing: ModelPricingCapability = {
           typeof value.priceLabel !== "string"
         )
           throw invalidXiaoenResponse(XIAOEN_ENDPOINTS.Models)
+        const priceLabel = value.priceLabel.trim()
         return {
           model_name: value.name,
           model_description: [
             typeof value.description === "string" ? value.description : "",
-            value.priceLabel,
+            priceLabel,
           ]
             .filter(Boolean)
             .join(" · "),
@@ -51,7 +53,9 @@ const publicPricing: ModelPricingCapability = {
           price_metadata: {
             source: "provider-catalog" as const,
             precision: "unavailable" as const,
-            unavailable_reason: "official-price-missing" as const,
+            unavailable_reason: priceLabel
+              ? MODEL_UNAVAILABLE_PRICE_REASONS.NATIVE_QUOTA_ONLY
+              : MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
             source_url: `${request.baseUrl}/dashboard/models`,
           },
         }
@@ -92,6 +96,7 @@ function retainRuntimeModels(
 
 /** Account Model List loads pricing directly, so visibility must be bounded here too. */
 export const xiaoenModelPricing: ModelPricingCapability = {
+  cacheVersion: "native-quota-description-v1",
   fetchPricing: (request) =>
     withXiaoenSession(request, async (scoped) => {
       const { data } = await fetchIdentity(scoped)

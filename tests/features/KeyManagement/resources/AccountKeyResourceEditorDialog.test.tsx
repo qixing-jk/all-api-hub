@@ -254,7 +254,8 @@ it("shows the account-group choice for a PM-API token without an explicit group"
   ).toHaveTextContent("keyManagement:keyDetails.followsAccountGroup")
 })
 
-it("presents PM-Plan expiry and model access as basic choices with a distinct custom time", () => {
+it("presents PM-Plan expiry and model access with a custom time that cannot be cleared", async () => {
+  const user = userEvent.setup()
   const definition = createPmplanKeyEditor(["agnes-2.5-flash"])
   const view = (values = definition.initialValues) => (
     <AccountKeyResourceEditorDialog
@@ -292,11 +293,18 @@ it("presents PM-Plan expiry and model access as basic choices with a distinct cu
     }),
   ).not.toBeInTheDocument()
   rerender(view({ ...definition.initialValues, expiry: "custom" }))
+  await user.click(
+    screen.getByRole("button", {
+      name: "keyManagement:native.editor.emrank.expirationOptions.custom",
+    }),
+  )
+  expect(screen.getByRole("grid")).toBeVisible()
   expect(
-    screen.getByLabelText(
-      "keyManagement:native.editor.emrank.expirationOptions.custom",
-    ),
-  ).toHaveAttribute("type", "datetime-local")
+    screen.queryByRole("button", { name: "common:actions.clear" }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole("button", { name: "common:datePicker.noExpiration" }),
+  ).not.toBeInTheDocument()
 })
 
 it("shows Daya routing context and Fast preference while keeping advanced drafts", async () => {
@@ -330,7 +338,7 @@ it("shows Daya routing context and Fast preference while keeping advanced drafts
     />,
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
-  for (const section of ["basicInfo", "quotaSettings", "expiration"]) {
+  for (const section of ["basicInfo", "quotaSettings", "lifecycle"]) {
     expect(
       screen.getByRole("button", {
         name: `keyManagement:dialog.${section}`,
@@ -1218,7 +1226,7 @@ describe("AccountKeyResourceEditorDialog", () => {
     expect(
       screen
         .getAllByRole("group", {
-          name: /^keyManagement:openRouter\.editor\.sections\./,
+          name: /^keyManagement:(openRouter\.editor\.sections\.|dialog\.lifecycle)/,
         })
         .map(
           (section) =>
@@ -1228,9 +1236,13 @@ describe("AccountKeyResourceEditorDialog", () => {
     ).toEqual([
       "keyManagement:openRouter.editor.sections.basic",
       "keyManagement:openRouter.editor.sections.spending",
-      "keyManagement:openRouter.editor.sections.lifecycle",
-      "keyManagement:openRouter.editor.sections.advanced",
+      "keyManagement:dialog.lifecycle",
     ])
+    expect(
+      screen.getByRole("button", {
+        name: "keyManagement:openRouter.editor.sections.advanced",
+      }),
+    ).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.queryByLabelText(
         "keyManagement:openRouter.editor.fields.limit.label",
@@ -1302,9 +1314,11 @@ describe("AccountKeyResourceEditorDialog", () => {
         "keyManagement:openRouter.editor.fields.creator.label",
       ),
     ).toBeDisabled()
-    expect(screen.getByDisplayValue("2030-01-01T00:00")).toHaveAttribute(
-      "readonly",
-    )
+    expect(
+      screen.getByRole("status", {
+        name: "keyManagement:openRouter.editor.fields.expiresAt.label",
+      }),
+    ).toBeVisible()
     expect(
       screen.getByRole("textbox", {
         name: /keyManagement:openRouter\.editor\.fields\.name\.label/,
@@ -2065,14 +2079,12 @@ describe("AccountKeyResourceEditorDialog", () => {
     expect(launcher).toHaveFocus()
   })
 
-  it("normalizes canonical UTC edit expiry values for datetime-local fields", () => {
+  it("displays canonical UTC edit expiry values in the local time zone", () => {
     const expiresAt = "2030-01-01T00:00:00Z"
-    const expected = new Date(expiresAt)
-    const expectedLocalValue = `${expected.getFullYear()}-${String(
-      expected.getMonth() + 1,
-    ).padStart(2, "0")}-${String(expected.getDate()).padStart(2, "0")}T${String(
-      expected.getHours(),
-    ).padStart(2, "0")}:${String(expected.getMinutes()).padStart(2, "0")}`
+    const expected = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(expiresAt))
 
     render(
       <AccountKeyResourceEditorDialog
@@ -2095,10 +2107,10 @@ describe("AccountKeyResourceEditorDialog", () => {
     )
 
     expect(
-      screen.getByLabelText(
-        "keyManagement:openRouter.editor.fields.expiresAt.label",
-      ),
-    ).toHaveValue(expectedLocalValue)
+      screen.getByRole("status", {
+        name: "keyManagement:openRouter.editor.fields.expiresAt.label",
+      }),
+    ).toHaveTextContent(expected)
   })
 
   it("summarizes the live spending, BYOK, and expiry rules and discloses non-default BYOK settings", () => {
@@ -2155,10 +2167,10 @@ describe("AccountKeyResourceEditorDialog", () => {
       ),
     ).toBeVisible()
     expect(
-      screen.getByRole("group", {
+      screen.getByRole("button", {
         name: "keyManagement:openRouter.editor.sections.advanced",
       }),
-    ).toHaveAttribute("open")
+    ).toHaveAttribute("aria-expanded", "true")
   })
 
   it("only summarizes reset cadence for limited spending and keeps BYOK disclosure user-controlled", async () => {
@@ -2190,11 +2202,11 @@ describe("AccountKeyResourceEditorDialog", () => {
     expect(summary).not.toHaveTextContent(
       "keyManagement:openRouter.editor.summaryRules.reset.daily",
     )
-    const advanced = screen.getByRole("group", {
+    const advanced = screen.getByRole("button", {
       name: "keyManagement:openRouter.editor.sections.advanced",
     })
-    await user.click(advanced.querySelector("summary")!)
-    expect(advanced).not.toHaveAttribute("open")
+    await user.click(advanced)
+    expect(advanced).toHaveAttribute("aria-expanded", "false")
 
     rerender(
       <AccountKeyResourceEditorDialog
@@ -2204,7 +2216,7 @@ describe("AccountKeyResourceEditorDialog", () => {
         onValuesChange={() => undefined}
       />,
     )
-    expect(advanced).not.toHaveAttribute("open")
+    expect(advanced).toHaveAttribute("aria-expanded", "false")
 
     await user.click(
       screen.getByRole("combobox", {

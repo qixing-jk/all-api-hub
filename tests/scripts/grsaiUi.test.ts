@@ -20,6 +20,21 @@ vi.mock("~~/scripts/cdp/ui-driver.mjs", () => ({
 }))
 vi.mock("~~/scripts/flows/account-card.mjs", () => ({ testAccountCardFlow }))
 vi.mock("~~/scripts/flows/model-catalog.mjs", () => ({ testModelCatalogFlow }))
+vi.mock("~~/scripts/flows/native-key-editor.mjs", async () => {
+  const actual = await vi.importActual<
+    typeof import("~~/scripts/flows/native-key-editor.mjs")
+  >("~~/scripts/flows/native-key-editor.mjs")
+  return {
+    ...actual,
+    setNativeKeyEditorDateTime: async (
+      page: any,
+      _trigger: any,
+      value: string,
+    ) => {
+      await page.getByLabel("Expiration Time", { exact: true }).fill(value)
+    },
+  }
+})
 afterEach(() => vi.restoreAllMocks())
 
 describe("Grsai live UI cleanup", () => {

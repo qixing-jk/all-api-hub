@@ -190,6 +190,8 @@ export const CALCULATED_PRICE_KINDS = {
 } as const
 
 export const PRICING_IMAGE_SIZES = {
+  /** Sub-1K bucket some gateways publish separately from their 1K rate. */
+  K0_5: "0.5k",
   K1: "1k",
   K1_5: "1.5k",
   K2: "2k",

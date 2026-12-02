@@ -26,7 +26,10 @@ import {
 } from "../../cdp/ui-driver.mjs"
 import { runUiScenarios, summarizeUiSuite } from "../../cdp/ui-scenarios.mjs"
 import { readModelCatalog } from "../../flows/model-catalog.mjs"
-import { openNativeKeyEditor } from "../../flows/native-key-editor.mjs"
+import {
+  openNativeKeyEditor,
+  setNativeKeyEditorDateTime,
+} from "../../flows/native-key-editor.mjs"
 import { revokePmplanKeys } from "./keyCleanup.mjs"
 import { submitPmplanKeyCreation } from "./keyCreation.mjs"
 import { openPmplanPage } from "./navigation.mjs"
@@ -626,21 +629,25 @@ export async function runPmplanUi({
                   "Never expires",
                   "Custom time",
                 ]
+                const customExpiry = editor.getByRole("button", {
+                  name: "Custom time",
+                  exact: true,
+                })
                 for (let index = 0; index < labels.length; index++) {
                   await selectExpiry(labels[index])
                   await expect(
                     ui.locator("#resource-editor-expiry"),
                   ).toContainText(labels[index])
-                  await expect(
-                    editor.locator('input[type="datetime-local"]'),
-                  ).toHaveCount(index === 4 ? 1 : 0)
+                  await expect(customExpiry).toHaveCount(index === 4 ? 1 : 0)
                 }
                 const invalidExpiry = localDateTime(
                   new Date(Date.now() - 86400000),
                 )
-                await editor
-                  .locator('input[type="datetime-local"]')
-                  .fill(invalidExpiry)
+                await setNativeKeyEditorDateTime(
+                  ui,
+                  customExpiry,
+                  invalidExpiry,
+                )
                 if (write) {
                   await submitPmplanKeyCreation({
                     page: ui,
@@ -655,9 +662,11 @@ export async function runPmplanUi({
                     expectValidationError: true,
                   })
                 }
-                await editor
-                  .locator('input[type="datetime-local"]')
-                  .fill(localDateTime(new Date(Date.now() + 2 * 86400000)))
+                await setNativeKeyEditorDateTime(
+                  ui,
+                  customExpiry,
+                  localDateTime(new Date(Date.now() + 2 * 86400000)),
+                )
                 await expect(editor).not.toContainText("Enter a valid value.")
                 const modelInput = editor.getByRole("combobox", {
                   name: "Available Models",
@@ -769,9 +778,14 @@ export async function runPmplanUi({
                   )
                   const selectedModel = nativeModels[0].name
                   if (!never) {
-                    await editor
-                      .locator('input[type="datetime-local"]')
-                      .fill(expectedExpiry)
+                    await setNativeKeyEditorDateTime(
+                      ui,
+                      editor.getByRole("button", {
+                        name: "Custom time",
+                        exact: true,
+                      }),
+                      expectedExpiry,
+                    )
                     await editor
                       .getByRole("combobox", {
                         name: "Available Models",
