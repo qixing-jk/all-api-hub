@@ -249,7 +249,11 @@ export default function KeyManagement(props: {
         aggregateCounts={aggregateCounts}
       />
 
-      {isSelectedNativeKeyAccount ? (
+      {isSelectedNativeKeyAccount &&
+      (nativeKeys.isLoading ||
+        nativeKeys.scopes.length > 0 ||
+        nativeKeys.scopeResolutionFailed ||
+        nativeKeys.scopeInventoryFailure !== null) ? (
         <div className="mb-density-4 space-y-density-3">
           <AccountKeyScopeSelector
             siteType={selectedAddTokenScopeAccount?.siteType}
@@ -342,6 +346,7 @@ export default function KeyManagement(props: {
         currentAccountLoadError={
           nativeKeys.scopeResolutionFailed ? undefined : currentAccountLoadError
         }
+        inventoryUnavailable={nativeKeys.scopeResolutionFailed}
         nativeInventoryLoadError={
           nativeKeys.scopeResolutionFailed
             ? undefined

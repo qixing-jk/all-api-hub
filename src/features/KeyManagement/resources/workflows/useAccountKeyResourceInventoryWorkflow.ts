@@ -294,9 +294,6 @@ export function useAccountKeyResourceInventoryWorkflow({
           })
           return false
         }
-        scopeResolutionPending = supportsKeyResourceScopeDiscovery(
-          account.siteType,
-        )
         const session = await openSession(
           account,
           controller.signal,
@@ -310,6 +307,9 @@ export function useAccountKeyResourceInventoryWorkflow({
           setSettledAccountIds([account.id])
           return true
         }
+        scopeResolutionPending = supportsKeyResourceScopeDiscovery(
+          account.siteType,
+        )
         const scopeInventory = await awaitAbortable(
           readScopeInventory(session, { signal: controller.signal }),
           controller.signal,

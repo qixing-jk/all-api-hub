@@ -2089,6 +2089,20 @@ describe("KeyManagement native page integration", () => {
     render(<KeyManagement routeParams={{ accountId: account.id }} />)
 
     await waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+    expect(
+      await screen.findByText("keyManagement:loadError.title"),
+    ).toBeVisible()
+    expect(screen.queryByText("keyManagement:native.scope.error")).toBeNull()
+    expect(
+      screen.queryByText("keyManagement:openRouter.workspace.error"),
+    ).toBeNull()
+    expect(
+      screen.queryByRole("combobox", {
+        name: "keyManagement:openRouter.workspace.label",
+      }),
+    ).toBeNull()
+    expect(screen.queryByText("keyManagement:noKeys")).toBeNull()
+    expect(screen.queryByText("keyManagement:createFirstKey")).toBeNull()
     const addButton = screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.addTokenButton)
     expect(addButton).toBeDisabled()
     await user.click(addButton)
@@ -2143,6 +2157,8 @@ describe("KeyManagement native page integration", () => {
     )
     expect(workspaceError).toBeVisible()
     expect(screen.queryByText("keyManagement:loadError.title")).toBeNull()
+    expect(screen.queryByText("keyManagement:noKeys")).toBeNull()
+    expect(screen.queryByText("keyManagement:createFirstKey")).toBeNull()
     expect(
       screen.getByRole("combobox", {
         name: "keyManagement:openRouter.workspace.label",
