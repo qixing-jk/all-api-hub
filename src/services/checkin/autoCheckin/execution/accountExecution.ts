@@ -23,6 +23,7 @@ import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import {
+  getCheckInMethodStatusPeriodKey,
   getCheckInResetTimeZone,
   isCheckInMethodId,
 } from "~/services/checkin/autoCheckin/providers/registry"
@@ -48,7 +49,9 @@ import { getErrorMessage } from "~/utils/core/error"
 export interface RunAccountCheckinOptions {
   requireStatusConfirmationBeforeMutation?: boolean
   allowAutomaticDiscovery?: boolean
+  requireAutomaticExecution?: boolean
   confirmAfterDiscovery?: CheckInMethodId
+  expectedMethodId?: CheckInMethodId
   /**
    * Provider ownership resolved over the full stored account list. Absent means
    * the guard could not be evaluated and the run stays unblocked.
@@ -97,7 +100,9 @@ export async function executeAccountCheckin(
   {
     requireStatusConfirmationBeforeMutation = false,
     allowAutomaticDiscovery = false,
+    requireAutomaticExecution = false,
     confirmAfterDiscovery,
+    expectedMethodId,
     loginProviderOwners,
   }: RunAccountCheckinOptions = {},
 ): Promise<AccountCheckinExecutionOutcome> {
@@ -154,20 +159,22 @@ export async function executeAccountCheckin(
       executeSelectedCheckIn({
         account,
         globalAutomaticExecutionEnabled:
-          !allowAutomaticDiscovery || (await isAutomaticExecutionEnabled()),
+          !(allowAutomaticDiscovery || requireAutomaticExecution) ||
+          (await isAutomaticExecutionEnabled()),
         loginProviderClaimedByAnother:
           getLoginProviderClaimedByAnother(
             account,
             loginProviderOwners,
             "checkIn",
           ) !== null,
-        ...(allowAutomaticDiscovery
+        ...(allowAutomaticDiscovery || requireAutomaticExecution
           ? {
               isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
             }
           : {}),
         context,
         confirmAfterDiscovery,
+        ...(expectedMethodId ? { expectedMethodId } : {}),
         revalidateAccount: (refreshedConfig) =>
           accountCheckInState.prepareAccountForSelectedCheckIn(
             account.id,
@@ -180,6 +187,7 @@ export async function executeAccountCheckin(
     let execution = await execute()
     if (
       allowAutomaticDiscovery &&
+      !expectedMethodId &&
       !requireStatusConfirmationBeforeMutation &&
       execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
       execution.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported
@@ -323,11 +331,23 @@ export async function executeAccountCheckin(
           confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response
             ? confirmation.resetTimeZone
             : undefined
-        const observedAt = isCheckInObservationCurrent(
+        const completedPeriodKey = getCheckInMethodStatusPeriodKey(
+          execution.methodId,
           completedAt,
-          getCheckInResetTimeZone(execution.methodId, resetTimeZone),
+        )
+        const observedPeriodKey = getCheckInMethodStatusPeriodKey(
+          execution.methodId,
           result.timestamp,
         )
+        const observationBelongsToGrantPeriod =
+          completedPeriodKey !== undefined && observedPeriodKey !== undefined
+            ? completedPeriodKey === observedPeriodKey
+            : isCheckInObservationCurrent(
+                completedAt,
+                getCheckInResetTimeZone(execution.methodId, resetTimeZone),
+                result.timestamp,
+              )
+        const observedAt = observationBelongsToGrantPeriod
           ? result.timestamp
           : completedAt
         persisted = await accountCheckInState.markAccountAsSiteCheckedIn(

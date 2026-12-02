@@ -575,6 +575,8 @@ const confirmSelectedCheckInMethod = async (input: {
 
 type ExecuteSelectedCheckInInput = {
   account: SiteAccount
+  /** Limits one-shot reset runs to the method that scheduled them. */
+  expectedMethodId?: CheckInMethodId
   /** This daily run completed passive discovery and the selected protocol required authentication. */
   confirmAfterDiscovery?: CheckInMethodId
   globalAutomaticExecutionEnabled: boolean
@@ -651,6 +653,12 @@ async function continueAfterAccountExecution(
     siteType: latestAccount.site_type,
     siteUrl: latestAccount.site_url,
   })
+  if (input.expectedMethodId && methodId !== input.expectedMethodId) {
+    return {
+      kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+      reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+    }
+  }
   const registration = methodId
     ? autoCheckinMethodRegistry.resolveById(methodId)
     : null
@@ -813,6 +821,15 @@ async function executeSelectedCheckInOnce(
   if (prepared.outcome === SELECTED_METHOD_CONFIRMATION_OUTCOMES.Finished)
     return prepared.result
   const account = prepared.account
+  if (
+    input.expectedMethodId &&
+    account.checkIn.selection.methodId !== input.expectedMethodId
+  ) {
+    return {
+      kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+      reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+    }
+  }
   const initialState = inspectAccountCheckIn({
     config: account.checkIn,
     siteType: account.site_type,

@@ -37,6 +37,10 @@ import {
   resolveBaiApiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/baiApiCheckInProtocol"
 import {
+  CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
+  getChatflowsCheckInPeriod,
+} from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import {
   createDaiguaCheckInStatusEndpoint,
   resolveDaiguaCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/daiguaCheckInProtocol"
@@ -169,6 +173,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "xingya"
   | "linxi"
   | "apiKeyCasa"
+  | "chatflows"
   | "hubway"
   | "agentRouter"}`
 
@@ -209,6 +214,8 @@ interface AutoCheckinMethodDefinitionBase {
    * loading executable providers.
    */
   readonly supportsRouteOverride?: boolean
+  /** A verified non-calendar reset; omitted methods retain local-day cache rules. */
+  readonly statusPeriodKey?: (timestamp: number) => string | number
 }
 
 /** These methods can award again or lack a verified duplicate guarantee. Never queue replays. */
@@ -916,6 +923,20 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.chatflows" },
+    id: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    statusPeriodKey: getChatflowsCheckInPeriod,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "ChatflowsAI",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: CHATFLOWS_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: {
     resetTimeZone: API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
     // Public dashboard contract observed at https://apikey.casa/redeem.
@@ -992,6 +1013,16 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
 } as const satisfies Record<CheckInMethodId, AutoCheckinMethodDefinition>
+
+/** Returns an explicit protocol period, or leaves existing caller cache rules intact. */
+export function getCheckInMethodStatusPeriodKey(
+  methodId: CheckInMethodId,
+  timestamp: number,
+): string | number | undefined {
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.statusPeriodKey?.(timestamp)
+}
 
 /** Unranked protocols remain peers; generic protocols are automatic-selection fallbacks. */
 export function getCheckInDiscoveryPriority(methodId: CheckInMethodId): number {
