@@ -437,11 +437,11 @@
         "reset": "Frage und Referenzantwort zurücksetzen",
         "response": "Modellantwort",
         "rules": {
-          "extraction": "Bei einer Referenz wird das Modell aufgefordert, seine Endantwort in der letzten Zeile mit FINAL_ANSWER: einzuleiten. Der Text nach dem Doppelpunkt wird extrahiert. Ohne Referenz wird die Antwort ohne Bewertung angezeigt.",
-          "matching": "Äußere Leerzeichen werden entfernt und Kompatibilitätszeichen, etwa vollbreite Zeichen, normalisiert. Danach muss der Text exakt übereinstimmen. Beispiel: ２１ entspricht 21, aber 21 Stück entspricht nicht 21. Großschreibung, Satzzeichen und innere Leerzeichen bleiben relevant.",
-          "privacy": "Die Referenz wird nur lokal verwendet und nicht an das Modell gesendet.",
+          "extraction": "Bei einer Referenz wird das Modell aufgefordert, seine Endantwort in der letzten Zeile mit FINAL_ANSWER: einzuleiten. Lokalisierte Antwortkennzeichnungen werden ebenfalls erkannt. Ohne erkannte Kennzeichnung wird nur bewertet, wenn die gesamte Antwort der Referenz entspricht. Ohne Referenz wird die Antwort ohne Bewertung angezeigt.",
+          "matching": "In einer zweiten Anfrage beurteilt das Modell anhand der Frage, ob die extrahierte Antwort der Referenz entspricht. Bei einem Fehler oder einer unklaren Beurteilung wird ein lokaler Textvergleich verwendet.",
+          "privacy": "Eine separate Bewertungsanfrage sendet die Frage, die Referenzantwort und die extrahierte Kandidatenantwort an das ausgewählte Modell. Die vollständige ursprüngliche Antwort wird nicht gesendet.",
           "title": "Vergleichsregeln",
-          "unavailable": "Ohne formatierte Endantwort gilt nur eine vollständig mit der Referenz übereinstimmende Antwort als Treffer. Andernfalls wird die Endantwort als unklar angezeigt. Leere oder unvollständige Antworten werden separat gemeldet."
+          "unavailable": "Wenn weder FINAL_ANSWER noch eine lokalisierte Antwortkennzeichnung erkannt wird, gilt nur eine vollständig mit der Referenz übereinstimmende Antwort als Treffer. Andernfalls wird die Endantwort als unklar angezeigt. Leere oder unvollständige Antworten werden separat gemeldet."
         },
         "run": "Fragentest starten",
         "runQuestion": "Frage dieses Testlaufs",

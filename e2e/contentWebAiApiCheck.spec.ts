@@ -482,7 +482,14 @@ test("webpage Q&A runs in background and can be stopped independently", async ({
     await expect(
       panel.getByText("Matches reference", { exact: true }).first(),
     ).toBeVisible()
-    expect(fixture.requests).toHaveLength(1)
+    expect(fixture.requests).toHaveLength(2)
+    expect(fixture.requests[1]?.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          content: expect.stringContaining("CANDIDATE_ANSWER"),
+        }),
+      ]),
+    )
     const activeTest = modal.locator("[data-verification-active-test]")
     await expect(activeTest).toContainText("Q&A test")
     await expect(activeTest).toContainText("Matches reference")
@@ -509,7 +516,7 @@ test("webpage Q&A runs in background and can be stopped independently", async ({
     await panel
       .getByRole("button", { name: "Run Q&A test", exact: true })
       .click()
-    await expect.poll(() => fixture.requests.length).toBe(2)
+    await expect.poll(() => fixture.requests.length).toBe(3)
     await expect(
       panel.getByTestId("verification-generation-output"),
     ).toContainText("FINAL_ANSWER: 21")
@@ -566,7 +573,7 @@ test("webpage Q&A runs in background and can be stopped independently", async ({
     await modal
       .getByRole("button", { name: "Run routine tests", exact: true })
       .click()
-    await expect.poll(() => fixture.requests.length).toBe(4)
+    await expect.poll(() => fixture.requests.length).toBe(5)
     const textProbe = modal.getByTestId(
       getWebAiApiCheckProbeTestId("text-generation"),
     )
@@ -587,7 +594,7 @@ test("webpage Q&A runs in background and can be stopped independently", async ({
     await expect(concurrency).toBeEnabled()
     await runPreferences.click()
     await expect(textProbe).toContainText("Stopped")
-    expect(fixture.requests).toHaveLength(4)
+    expect(fixture.requests).toHaveLength(5)
   } finally {
     release()
     fixture.server.closeAllConnections()

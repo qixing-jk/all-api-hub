@@ -439,11 +439,11 @@
         "reset": "Restablecer pregunta y respuesta de referencia",
         "response": "Respuesta del modelo",
         "rules": {
-          "extraction": "Si hay una referencia, se pide al modelo que escriba la respuesta final en la última línea empezando con FINAL_ANSWER:. Se extrae el texto después de los dos puntos. Sin una referencia, la respuesta se muestra sin calificar.",
-          "matching": "Se quitan los espacios al inicio y al final y se normalizan los caracteres de compatibilidad, como los de ancho completo. Luego se exige una coincidencia exacta: ２１ coincide con 21, pero 21 unidades no coincide con 21. Se distinguen mayúsculas, puntuación y espacios internos.",
-          "privacy": "La referencia solo se usa localmente y no se envía al modelo.",
+          "extraction": "Si hay una referencia, se pide al modelo que escriba la respuesta final en la última línea empezando con FINAL_ANSWER:. También se reconocen etiquetas de respuesta localizadas. Si no se reconoce ninguna, solo se califica cuando toda la respuesta coincide con la referencia. Sin referencia, la respuesta se muestra sin calificar.",
+          "matching": "Una segunda solicitud pide al modelo que determine, según la pregunta y la referencia, si la respuesta extraída es correcta. Si la evaluación falla o no es clara, se usa una comparación de texto local.",
+          "privacy": "Una solicitud de evaluación independiente envía la pregunta, la respuesta de referencia y la respuesta candidata extraída al modelo seleccionado. No se envía la respuesta original completa.",
           "title": "Reglas de comparación",
-          "unavailable": "Sin una respuesta final con ese formato, solo se acepta una coincidencia si toda la respuesta coincide con la referencia. De lo contrario, se indica que la respuesta final no está clara. Las respuestas vacías o incompletas se indican por separado."
+          "unavailable": "Si no se reconoce FINAL_ANSWER ni una etiqueta de respuesta localizada, solo se acepta una coincidencia si toda la respuesta coincide con la referencia. De lo contrario, se indica que la respuesta final no está clara. Las respuestas vacías o incompletas se indican por separado."
         },
         "run": "Ejecutar prueba de preguntas",
         "runQuestion": "Pregunta usada en esta ejecución",

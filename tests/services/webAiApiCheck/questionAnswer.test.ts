@@ -6,14 +6,14 @@ import type { ApiCheckQuestionAnswerRequest } from "~/services/verification/webA
 import { server } from "~~/tests/msw/server"
 
 it("runs webpage questions through the background and preserves request headers", async () => {
-  let sent: unknown
-  let tenant: string | null = null
+  const sent: unknown[] = []
+  const tenants: (string | null)[] = []
   server.use(
     http.post(
       "https://web-question.invalid/v1/chat/completions",
       async ({ request }) => {
-        sent = await request.json()
-        tenant = request.headers.get("x-tenant")
+        sent.push(await request.json())
+        tenants.push(request.headers.get("x-tenant"))
         return HttpResponse.json({
           id: "qa",
           object: "chat.completion",
@@ -46,10 +46,18 @@ it("runs webpage questions through the background and preserves request headers"
   )
   expect(response).toMatchObject({
     success: true,
-    result: { outcome: "matched" },
+    result: { outcome: "matched", gradingSource: "heuristic" },
   })
-  expect(tenant).toBe("qa-tenant")
-  expect(JSON.stringify(sent)).not.toContain("21")
+  expect(tenants).toEqual(["qa-tenant", "qa-tenant"])
+  expect(JSON.stringify(sent[0])).not.toContain("21")
+  expect(sent[1]).toMatchObject({
+    messages: expect.arrayContaining([
+      {
+        role: "user",
+        content: expect.stringContaining("REFERENCE_ANSWER:\n\n21"),
+      },
+    ]),
+  })
 })
 
 it("rejects invalid webpage settings before sending a request", async () => {

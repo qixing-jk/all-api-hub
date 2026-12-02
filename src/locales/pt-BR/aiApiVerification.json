@@ -438,11 +438,11 @@
         "reset": "Redefinir pergunta e resposta de referência",
         "response": "Resposta do modelo",
         "rules": {
-          "extraction": "Quando há uma referência, o modelo deve escrever a resposta final na última linha começando com FINAL_ANSWER:. O texto após os dois-pontos é extraído. Sem uma referência, a resposta é exibida sem avaliação.",
-          "matching": "Espaços no início e no fim são removidos e caracteres de compatibilidade, como os de largura completa, são normalizados. Depois, o texto deve coincidir exatamente: ２１ corresponde a 21, mas 21 itens não corresponde a 21. Maiúsculas, pontuação e espaços internos continuam relevantes.",
-          "privacy": "A referência é usada apenas localmente e não é enviada ao modelo.",
+          "extraction": "Quando há uma referência, o modelo deve escrever a resposta final na última linha começando com FINAL_ANSWER:. Rótulos de resposta localizados também são reconhecidos. Se nenhum rótulo for reconhecido, a resposta só é avaliada quando o texto inteiro corresponde à referência. Sem referência, a resposta é exibida sem avaliação.",
+          "matching": "Uma segunda solicitação pede ao modelo que avalie, com base na pergunta e na referência, se a resposta extraída está correta. Se a avaliação falhar ou não for clara, será feita uma comparação de texto local.",
+          "privacy": "Uma solicitação separada de avaliação envia a pergunta, a resposta de referência e a resposta candidata extraída ao modelo selecionado. A resposta original completa não é enviada.",
           "title": "Regras de comparação",
-          "unavailable": "Sem uma resposta final no formato solicitado, só há correspondência se toda a resposta coincidir com a referência. Caso contrário, a resposta final é indicada como indefinida. Respostas vazias ou incompletas são informadas separadamente."
+          "unavailable": "Se FINAL_ANSWER ou um rótulo de resposta localizado não for reconhecido, só há correspondência se toda a resposta coincidir com a referência. Caso contrário, a resposta final é indicada como indefinida. Respostas vazias ou incompletas são informadas separadamente."
         },
         "run": "Executar teste de perguntas",
         "runQuestion": "Pergunta usada nesta execução",

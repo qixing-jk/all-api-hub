@@ -40,16 +40,20 @@ describe("question and answer testing", () => {
       ),
     )
     const result = await runQuestionAnswerTest(params)
-    expect(result.metrics).toEqual([
+    expect(result.metrics).toHaveLength(2)
+    expect(result.metrics?.[0]).toEqual(
       expect.objectContaining({
         inputTokens: 12,
         outputTokens: 8,
         responseTimeMs: expect.any(Number),
       }),
-    ])
+    )
     expect(result.metrics?.[0]?.timeToFirstOutputMs).toBeUndefined()
   })
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
   it("uses the selected client identity and custom headers for question requests", async () => {
     vi.stubEnv("BROWSER", "firefox")
     let headers!: Headers
@@ -79,10 +83,47 @@ describe("question and answer testing", () => {
     ["42", "stop", "42", "matched"],
     ["  ４２  ", "stop", "42", "matched"],
     ["FINAL_ANSWER:  ４２  ", "stop", "42", "matched"],
-    ["FINAL_ANSWER: 42 items", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: **42 items**", "stop", "42", "matched"],
+    ["FINAL_ANSWER: not 42", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 不是 42", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 答案不正确，答案是42", "stop", "42", "matched"],
+    ["FINAL_ANSWER: 答案不是42", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42不正确", "stop", "42", "mismatched"],
+    [
+      "FINAL_ANSWER: The answer is incorrect, it is 42",
+      "stop",
+      "42",
+      "matched",
+    ],
+    ["FINAL_ANSWER: 42 is incorrect", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42 is not incorrect", "stop", "42", "matched"],
+    ["FINAL_ANSWER: 3.14 is incorrect", "stop", "3.14", "mismatched"],
+    ["FINAL_ANSWER: 3.14 is correct", "stop", "3.14", "matched"],
+    ["FINAL_ANSWER: 42, which is wrong", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42, which is correct", "stop", "42", "matched"],
+    ["FINAL_ANSWER: 42 is not the answer", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42并非不正确", "stop", "42", "matched"],
+    ["FINAL_ANSWER: 42不是不对", "stop", "42", "matched"],
+    ["FINAL_ANSWER: -42", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42 seconds", "stop", "42 meters", "mismatched"],
+    ["FINAL_ANSWER: 42 gallons", "stop", "42 meters", "mismatched"],
+    ["FINAL_ANSWER: 42 seconds", "stop", "42 items", "mismatched"],
+    ["FINAL_ANSWER: 42 m", "stop", "42 meters", "matched"],
+    ["FINAL_ANSWER: The answer is 42 meters", "stop", "42", "matched"],
+    ["The answer is 42.", "stop", "42", "matched"],
+    ["The answer to life is 42.", "stop", "42", "ungraded"],
+    ["Resposta: 42", "stop", "42", "matched"],
+    ["A resposta é 42.", "stop", "42", "ungraded"],
+    ["Câu trả lời: 42", "stop", "42", "matched"],
+    ["Câu trả lời cho câu hỏi là 42.", "stop", "42", "ungraded"],
+    ["An explanation without a final answer.", "stop", "42", "ungraded"],
+    ["最终答案是：42。", "stop", "42", "matched"],
+    ["最終答案是：42。", "stop", "42", "matched"],
+    ["答案可能是42，因为题目给出的信息有限。", "stop", "42", "ungraded"],
+    ["FINAL_ANSWER: 43 items", "stop", "42", "mismatched"],
     ["FINAL_ANSWER: yes", "stop", "Yes", "mismatched"],
     ["FINAL_ANSWER: 4 2", "stop", "42", "mismatched"],
-    ["FINAL_ANSWER: 42.", "stop", "42", "mismatched"],
+    ["FINAL_ANSWER: 42.", "stop", "42", "matched"],
     ["FINAL_ANSWER: 42\nMore explanation.", "stop", "42", "ungraded"],
     ["An open-ended answer.", "stop", "", "manual"],
     ["", "stop", "42", "empty"],
@@ -137,12 +178,14 @@ describe("question and answer testing", () => {
       runQuestionAnswerTest({ ...params, abortSignal: AbortSignal.abort() }),
     ).rejects.toThrow()
   })
-  it("grades the final answer without disclosing the reference to the model", async () => {
-    let sent: unknown
+  it("sends the reference and candidate to a separate model grading request", async () => {
+    const sent: unknown[] = []
     server.use(
       http.post(`${baseUrl}/v1/chat/completions`, async ({ request }) => {
-        sent = await request.json()
-        return answer("Six groups of seven.\nFINAL_ANSWER: 42")
+        sent.push(await request.json())
+        return sent.length === 1
+          ? answer("Six groups of seven.\nFINAL_ANSWER: 42")
+          : answer('{"correct":true}')
       }),
     )
     const result = await runQuestionAnswerTest(params)
@@ -151,12 +194,116 @@ describe("question and answer testing", () => {
       answer: "42",
       referenceAnswer: "42",
       question: params.question,
+      gradingSource: "model",
     })
-    expect(JSON.stringify(sent)).not.toContain("42")
-    expect(sent).toMatchObject({
+    expect(sent[0]).toMatchObject({
       messages: expect.arrayContaining([
         { role: "user", content: params.question },
       ]),
+    })
+    expect(sent[1]).toMatchObject({
+      messages: expect.arrayContaining([
+        {
+          role: "user",
+          content: expect.stringContaining("REFERENCE_ANSWER:\n\n42"),
+        },
+      ]),
+    })
+    expect(JSON.stringify(sent[1])).toContain("CANDIDATE_ANSWER")
+    expect(JSON.stringify(sent[1])).not.toContain("Six groups of seven.")
+    expect(JSON.stringify(sent[1])).not.toContain("MODEL_RESPONSE")
+  })
+
+  it("uses an explicit model judgement instead of the local text comparison", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: forty-two")
+          : answer('{"correct":true}')
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      answer: "forty-two",
+      gradingSource: "model",
+    })
+  })
+
+  it("falls back to local grading when the model judgement is ambiguous", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: 42")
+          : answer("I think it is correct")
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      gradingSource: "heuristic",
+    })
+  })
+
+  it("falls back to local grading when the grading request fails", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: 42")
+          : HttpResponse.json(
+              { error: { message: "Grader unavailable" } },
+              { status: 503 },
+            )
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      gradingSource: "heuristic",
+    })
+  })
+
+  it("falls back to local grading when the grading request times out", async () => {
+    vi.useFakeTimers()
+    let requestCount = 0
+    let signalGraderStarted!: () => void
+    const graderStarted = new Promise<void>((resolve) => {
+      signalGraderStarted = resolve
+    })
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        if (requestCount === 1) return answer("FINAL_ANSWER: 42")
+        signalGraderStarted()
+        return new Promise(() => {})
+      }),
+    )
+    const result = runQuestionAnswerTest(params)
+    await graderStarted
+    await vi.advanceTimersByTimeAsync(30_000)
+    await expect(result).resolves.toMatchObject({
+      outcome: "matched",
+      gradingSource: "heuristic",
+    })
+    expect(requestCount).toBe(2)
+  })
+
+  it("ignores explicit judgement from an incomplete grading response", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: 42")
+          : answer('{"correct":false}', "length")
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      answer: "42",
     })
   })
 })

@@ -437,11 +437,11 @@
         "reset": "Reset question and answer",
         "response": "Model response",
         "rules": {
-          "extraction": "When a reference is provided, the model is asked to put its final answer on the last line starting with FINAL_ANSWER:. The text after the colon is extracted. Without a reference, the response is shown without grading.",
-          "matching": "Leading and trailing whitespace is removed and compatibility characters, such as full-width characters, are normalized before an exact text match. For example, ２１ matches 21, but 21 items does not match 21. Case, punctuation and internal spaces still matter.",
-          "privacy": "The reference is used locally and is never sent to the model.",
+          "extraction": "When a reference is provided, the model is asked to put its final answer on the last line starting with FINAL_ANSWER:. Localized answer labels at the start of the last line are also recognized. If no answer label is recognized, the whole response is graded only when it matches the reference. Without a reference, the response is shown without grading.",
+          "matching": "A second request asks the model to judge whether the extracted answer is correct according to the question and reference. If grading fails or the judgement is unclear, local text comparison is used. ２１ matches 21 after compatibility normalization. Case, punctuation and internal spaces still matter. A single matching number may include brief wording or an equivalent unit.",
+          "privacy": "A separate grading request sends the question, reference answer, and extracted candidate answer to the selected model. The full original response is not sent.",
           "title": "Comparison rules",
-          "unavailable": "Without a formatted final answer, a match is accepted only when the entire response matches the reference. Otherwise, the result is “Final answer unclear”. Empty or incomplete responses are reported separately."
+          "unavailable": "When no FINAL_ANSWER or localized answer label is recognized, a match is accepted only when the entire response matches the reference. Otherwise, the result is “Final answer unclear”. Empty or incomplete responses are reported separately."
         },
         "run": "Run Q&A test",
         "runQuestion": "Question used for this run",

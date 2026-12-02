@@ -435,11 +435,11 @@
         "reset": "Đặt lại câu hỏi và đáp án tham khảo",
         "response": "Phản hồi của mô hình",
         "rules": {
-          "extraction": "Khi có đáp án tham chiếu, mô hình được yêu cầu viết đáp án cuối cùng ở dòng cuối, bắt đầu bằng FINAL_ANSWER:. Nội dung sau dấu hai chấm sẽ được trích xuất. Nếu không có đáp án tham chiếu, chỉ hiển thị câu trả lời mà không chấm đúng sai.",
-          "matching": "Loại bỏ khoảng trắng ở hai đầu và chuẩn hóa ký tự tương thích, như ký tự toàn chiều rộng, rồi so khớp văn bản chính xác. Ví dụ: ２１ khớp với 21, nhưng 21 cái không khớp với 21. Chữ hoa, chữ thường, dấu câu và khoảng trắng ở giữa vẫn được phân biệt.",
-          "privacy": "Đáp án tham chiếu chỉ được dùng trên máy và không gửi đến mô hình.",
+          "extraction": "Khi có đáp án tham chiếu, mô hình được yêu cầu viết đáp án cuối cùng ở dòng cuối, bắt đầu bằng FINAL_ANSWER:. Hệ thống cũng nhận diện các nhãn đáp án theo ngôn ngữ. Nếu không nhận diện được nhãn, chỉ chấm khi toàn bộ câu trả lời khớp với đáp án tham chiếu. Nếu không có đáp án tham chiếu, chỉ hiển thị câu trả lời.",
+          "matching": "Yêu cầu thứ hai nhờ mô hình đánh giá câu trả lời được trích xuất có đúng theo câu hỏi và đáp án tham chiếu hay không. Nếu chấm điểm thất bại hoặc không rõ ràng, hệ thống sẽ so sánh văn bản cục bộ.",
+          "privacy": "Yêu cầu chấm điểm riêng gửi câu hỏi, đáp án tham chiếu và đáp án ứng viên đã trích xuất đến mô hình đã chọn. Toàn bộ câu trả lời gốc không được gửi.",
           "title": "Quy tắc so sánh",
-          "unavailable": "Nếu không có đáp án cuối cùng đúng định dạng, chỉ công nhận khớp khi toàn bộ câu trả lời khớp với đáp án tham chiếu. Nếu không, kết quả cho biết đáp án cuối cùng chưa rõ. Câu trả lời trống hoặc chưa hoàn chỉnh được báo riêng."
+          "unavailable": "Nếu không nhận diện được FINAL_ANSWER hoặc nhãn đáp án theo ngôn ngữ, chỉ công nhận khớp khi toàn bộ câu trả lời khớp với đáp án tham chiếu. Nếu không, kết quả cho biết đáp án cuối cùng chưa rõ. Câu trả lời trống hoặc chưa hoàn chỉnh được báo riêng."
         },
         "run": "Chạy kiểm tra hỏi đáp",
         "runQuestion": "Câu hỏi dùng trong lần chạy này",
