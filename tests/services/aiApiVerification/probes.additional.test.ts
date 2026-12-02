@@ -166,6 +166,7 @@ describe("AI API verification probes", () => {
         pagesFetched: 2,
         truncated: false,
         partialError: true,
+        failureReason: "Fixture page limit",
         authFallback: true,
         droppedInvalidCount: 1,
         deduplicatedCount: 2,
@@ -191,7 +192,12 @@ describe("AI API verification probes", () => {
               supportedMethods: ["generateContent"],
             },
           ],
-          pagination: { pagesFetched: 2, partialError: true },
+          pagination: {
+            pagesFetched: 2,
+            partialError: true,
+            failedPage: 3,
+            failureReason: "Fixture page limit",
+          },
           sanitization: { droppedInvalidCount: 1, deduplicatedCount: 2 },
           fallbackApplied: { authFallback: "bearer" },
         },
@@ -242,6 +248,16 @@ describe("AI API verification probes", () => {
 
     it.each([
       ["Chinese JSON parsing errors", new Error("JSON解析失败"), "malformed"],
+      [
+        "HTML responses at a successful status",
+        new ApiError(
+          "Response content type mismatch: expected JSON but got text/html",
+          200,
+          "models",
+          API_ERROR_CODES.CONTENT_TYPE_MISMATCH,
+        ),
+        "malformed",
+      ],
       [
         "localized transport JSON parsing errors",
         new ApiError(

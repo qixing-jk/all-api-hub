@@ -7,6 +7,7 @@
     "checkAuthentication": "Kiểm tra khóa API hoặc loại API trong phần cấu hình rồi thử lại.",
     "checkEndpointProtocol": "Kiểm tra đường dẫn URL cơ sở và loại API rồi thử lại.",
     "checkNetwork": "Kiểm tra kết nối mạng và địa chỉ điểm cuối, sau đó thử lại.",
+    "checkOpenAIListEndpoint": "Kiểm tra URL cơ sở và loại API. Cổng API có thể cung cấp danh sách tại /v1/models hoặc /models. Bạn cũng có thể nhập trực tiếp ID mô hình.",
     "clearFilters": "Xóa bộ lọc",
     "clearSearch": "Xóa tìm kiếm",
     "context": "Độ dài ngữ cảnh",

@@ -7,6 +7,7 @@
     "checkAuthentication": "Check the API key or API type in the configuration panel, then retry.",
     "checkEndpointProtocol": "Check the base URL path and API type, then retry.",
     "checkNetwork": "Check the network connection and endpoint address, then retry.",
+    "checkOpenAIListEndpoint": "Check the base URL and API type. The gateway may expose the model list at /v1/models or /models. You can also enter a model ID directly.",
     "clearFilters": "Clear filters",
     "clearSearch": "Clear search",
     "context": "Context length",

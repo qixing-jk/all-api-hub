@@ -141,7 +141,7 @@ it("lets users submit a manual model with Enter and shows localized HTTP recover
               id: "models",
               status: "fail",
               latencyMs: 15,
-              summary: "Not found",
+              summary: "请求失败: 404",
               input: { apiType: "openai-compatible" },
               output: {
                 modelCount: 0,
@@ -157,6 +157,8 @@ it("lets users submit a manual model with Enter and shows localized HTTP recover
   )
 
   expect(screen.getByText(/model-list endpoint was not found/i)).toBeVisible()
+  expect(screen.getByText(/\/v1\/models.*\/models/)).toBeVisible()
+  expect(screen.queryByText("请求失败: 404")).not.toBeInTheDocument()
   await user.click(screen.getByRole("button", { name: "Open settings" }))
   expect(openSettings).toHaveBeenCalledOnce()
   await user.type(
@@ -349,6 +351,28 @@ it("keeps manual model recovery available for 404 but hides it for malformed res
             apiType: "openai-compatible",
             baseUrl: "https://example.test/v1",
           },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            inferredHttpStatus: 404,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  expect(screen.getByRole("textbox", { name: "Enter model ID" })).toBeVisible()
+
+  rerender(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Not found",
+          summaryKey: "verifyDialog.summaries.endpointNotFound",
+          input: { apiType: "anthropic", baseUrl: "https://example.test" },
           output: {
             modelCount: 0,
             suggestedModelId: null,

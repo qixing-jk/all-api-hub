@@ -44,19 +44,24 @@ export function getModelsProbeFailurePresentation(
   result: ApiVerificationProbeResult,
   output: ModelsProbeOutput,
   protocol: string,
+  openAICompatible: boolean,
   t: TFunction<"aiApiVerification">,
 ) {
   const status =
     typeof output.inferredHttpStatus === "number"
       ? output.inferredHttpStatus
       : legacyHttpStatus(result.summaryKey)
+  const summary = result.summary?.trim()
+  // The compatibility transport emits this fallback when there is no upstream detail.
+  const diagnostic =
+    summary && !/^请求失败\s*[:：]\s*\d{3}$/u.test(summary)
+      ? sanitizeSensitiveErrorText(summary)
+      : undefined
   if (status === 401) {
     return {
       title: t("modelsResult.authenticationFailed"),
       recovery: t("modelsResult.checkAuthentication"),
-      diagnostic: result.summary
-        ? sanitizeSensitiveErrorText(result.summary)
-        : undefined,
+      diagnostic,
       allowManualInput: false,
     }
   }
@@ -68,10 +73,13 @@ export function getModelsProbeFailurePresentation(
           ? "modelsResult.forbidden"
           : "modelsResult.endpointNotFound",
       ),
-      recovery: t("modelsResult.listingUnavailable"),
-      diagnostic: result.summary
-        ? sanitizeSensitiveErrorText(result.summary)
-        : undefined,
+      recovery:
+        status === 403
+          ? t("modelsResult.listingUnavailable")
+          : openAICompatible
+            ? t("modelsResult.checkOpenAIListEndpoint")
+            : t("modelsResult.checkEndpointProtocol"),
+      diagnostic,
       allowManualInput: true,
     }
   }
@@ -103,10 +111,7 @@ export function getModelsProbeFailurePresentation(
   return {
     title,
     recovery,
-    diagnostic:
-      showDiagnostic && result.summary
-        ? sanitizeSensitiveErrorText(result.summary)
-        : undefined,
+    diagnostic: showDiagnostic ? diagnostic : undefined,
     allowManualInput: kind === MODEL_LIST_FAILURE_KINDS.Timeout,
     showRequestDetails: kind === MODEL_LIST_FAILURE_KINDS.Malformed,
   }

@@ -41,7 +41,9 @@ describe("AI API model fetchers", () => {
           has_more: true,
           last_id: "cursor-1",
         })
-        .mockRejectedValueOnce(new Error("later page failed"))
+        .mockRejectedValueOnce(
+          new Error("later page failed: synthetic-anthropic-key"),
+        )
 
       const { discoverAnthropicModels } =
         await import("~/services/aiApi/anthropic")
@@ -60,6 +62,7 @@ describe("AI API model fetchers", () => {
         ],
         pagesFetched: 1,
         partialError: true,
+        failureReason: "later page failed: [REDACTED]",
       })
     })
 

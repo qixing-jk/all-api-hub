@@ -7,6 +7,7 @@
     "checkAuthentication": "設定パネルで API キーまたは API タイプを確認して、再試行してください。",
     "checkEndpointProtocol": "ベース URL のパスと API タイプを確認して、再試行してください。",
     "checkNetwork": "ネットワーク接続とエンドポイントのアドレスを確認して、もう一度お試しください。",
+    "checkOpenAIListEndpoint": "ベース URL と API タイプを確認してください。モデル一覧のパスは /v1/models または /models の場合があります。モデル ID を直接入力することもできます。",
     "clearFilters": "フィルターをクリア",
     "clearSearch": "検索をクリア",
     "context": "コンテキスト長",

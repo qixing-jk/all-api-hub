@@ -7,6 +7,7 @@
     "checkAuthentication": "Prüfen Sie den API-Schlüssel oder den API-Typ in der Konfiguration und versuchen Sie es erneut.",
     "checkEndpointProtocol": "Prüfen Sie den Basispfad und den API-Typ und versuchen Sie es erneut.",
     "checkNetwork": "Prüfen Sie die Netzwerkverbindung und die Endpunktadresse und versuchen Sie es erneut.",
+    "checkOpenAIListEndpoint": "Prüfen Sie die Basis-URL und den API-Typ. Das Gateway kann die Modellliste unter /v1/models oder /models bereitstellen. Sie können auch direkt eine Modell-ID eingeben.",
     "clearFilters": "Filter zurücksetzen",
     "clearSearch": "Suche löschen",
     "context": "Kontextlänge",

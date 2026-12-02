@@ -7,6 +7,7 @@ export type PagedModelDiscovery<Model> = {
   pagesFetched: number
   truncated: boolean
   partialError?: boolean
+  failureReason?: string
   authFallback?: boolean
   droppedInvalidCount: number
   deduplicatedCount: number

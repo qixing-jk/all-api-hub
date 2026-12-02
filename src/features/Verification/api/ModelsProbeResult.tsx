@@ -364,6 +364,7 @@ export function ModelsProbeResult({
       result,
       output,
       protocol,
+      apiType === API_TYPES.OPENAI_COMPATIBLE || apiType === API_TYPES.OPENAI,
       t,
     )
     return (

@@ -73,7 +73,7 @@ export async function discoverGoogleModels(
   let authMode = getGoogleAuthMode(params.baseUrl)
   let pagesFetched = 0
   let truncated = false
-  let partialError = false
+  let failureReason: string | undefined
   let authFallback = false
 
   for (let page = 0; page < MAX_MODEL_DISCOVERY_PAGES; page += 1) {
@@ -177,7 +177,11 @@ export async function discoverGoogleModels(
       ) {
         throw error
       }
-      partialError = true
+      failureReason = sanitizeHeaderOverrideError(
+        error,
+        params.requestHeaders,
+        [params.apiKey],
+      )
       break
     }
   }
@@ -188,7 +192,9 @@ export async function discoverGoogleModels(
     models,
     pagesFetched,
     truncated,
-    ...(partialError ? { partialError } : {}),
+    ...(failureReason !== undefined
+      ? { partialError: true, failureReason }
+      : {}),
     ...(authFallback ? { authFallback } : {}),
     droppedInvalidCount: modelIds.droppedInvalidCount,
     deduplicatedCount: modelIds.deduplicatedCount,

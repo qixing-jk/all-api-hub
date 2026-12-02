@@ -7,6 +7,7 @@
     "checkAuthentication": "請在設定面板檢查 API 金鑰或 API 類型，然後重試。",
     "checkEndpointProtocol": "請檢查 Base URL 路徑與 API 類型，然後重試。",
     "checkNetwork": "請檢查網路連線和端點位址，然後重試。",
+    "checkOpenAIListEndpoint": "請檢查基礎 URL 和 API 類型。閘道可能透過 /v1/models 或 /models 提供模型清單。你也可以直接輸入模型 ID。",
     "clearFilters": "清除篩選",
     "clearSearch": "清除搜尋",
     "context": "上下文長度",

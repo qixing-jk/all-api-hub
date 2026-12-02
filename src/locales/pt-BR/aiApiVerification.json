@@ -7,6 +7,7 @@
     "checkAuthentication": "Confira a chave ou o tipo de API na configuração e tente novamente.",
     "checkEndpointProtocol": "Confira o caminho da URL base e o tipo de API e tente novamente.",
     "checkNetwork": "Verifique a conexão de rede e o endereço do endpoint e tente novamente.",
+    "checkOpenAIListEndpoint": "Confira a URL base e o tipo de API. O gateway pode disponibilizar a lista em /v1/models ou /models. Você também pode inserir um ID de modelo.",
     "clearFilters": "Limpar filtros",
     "clearSearch": "Limpar busca",
     "context": "Tamanho do contexto",

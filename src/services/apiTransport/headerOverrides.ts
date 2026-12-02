@@ -127,8 +127,9 @@ export function normalizeHeaderOverrides(raw: unknown): HeaderOverrides {
 export function sanitizeHeaderOverrideError(
   error: unknown,
   overrides?: HeaderOverrides,
+  additionalSecrets: string[] = [],
 ): string {
-  const secrets = Object.values(overrides ?? {})
+  const secrets = [...Object.values(overrides ?? {}), ...additionalSecrets]
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
   return sanitizeSensitiveErrorText(

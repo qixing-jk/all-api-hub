@@ -7,6 +7,7 @@
     "checkAuthentication": "Revisa la clave de API o el tipo de API en la configuración y vuelve a intentarlo.",
     "checkEndpointProtocol": "Revisa la ruta de la URL base y el tipo de API, y vuelve a intentarlo.",
     "checkNetwork": "Revisa la conexión de red y la dirección del endpoint y vuelve a intentarlo.",
+    "checkOpenAIListEndpoint": "Revisa la URL base y el tipo de API. La puerta de enlace puede publicar la lista en /v1/models o /models. También puedes ingresar un ID de modelo.",
     "clearFilters": "Borrar filtros",
     "clearSearch": "Borrar búsqueda",
     "context": "Longitud de contexto",

@@ -7,6 +7,7 @@
     "checkAuthentication": "请在配置面板检查 API 密钥或 API 类型，然后重试。",
     "checkEndpointProtocol": "请检查 Base URL 路径和 API 类型，然后重试。",
     "checkNetwork": "请检查网络连接和端点地址，然后重试。",
+    "checkOpenAIListEndpoint": "请检查基础 URL 和 API 类型。网关可能通过 /v1/models 或 /models 提供模型列表。你也可以直接输入模型 ID。",
     "clearFilters": "清除筛选",
     "clearSearch": "清空搜索",
     "context": "上下文长度",

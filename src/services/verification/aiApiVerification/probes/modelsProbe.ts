@@ -114,7 +114,13 @@ export async function runModelsProbe(
       pagination = {
         pagesFetched: discovery.pagesFetched,
         truncated: discovery.truncated,
-        ...(discovery.partialError ? { partialError: true } : {}),
+        ...(discovery.partialError
+          ? {
+              partialError: true,
+              failedPage: discovery.pagesFetched + 1,
+              failureReason: discovery.failureReason,
+            }
+          : {}),
       }
       authFallback = discovery.authFallback ?? false
       sanitization = {
@@ -253,7 +259,9 @@ function classifyModelsProbeFailure(
 function isModelListParseError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   return (
-    ("code" in error && error.code === API_ERROR_CODES.JSON_PARSE_ERROR) ||
+    ("code" in error &&
+      (error.code === API_ERROR_CODES.JSON_PARSE_ERROR ||
+        error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH)) ||
     error.name === "SyntaxError" ||
     /invalid model list|invalid response format|failed to parse.*(?:json|response)|json.{0,12}(?:parse|解析|格式|语法)|(?:parse|解析).{0,12}json/iu.test(
       error.message,
