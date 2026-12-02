@@ -35,7 +35,9 @@
       "preview": "設定予定: {{date}}"
     },
     "noExpiration": "期限なし",
-    "placeholder": "日付を選択"
+    "outsideRange": "{{min}} から {{max}} までの日付を選択してください。",
+    "placeholder": "日付を選択",
+    "time": "時刻"
   },
   "dialogErrorBoundary": {
     "description": "このダイアログを表示できませんでした。閉じても、ページのほかの操作は続けられます。再試行するには、ほかの作業を保存してからページを再読み込みしてください。"

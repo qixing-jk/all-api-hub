@@ -94,22 +94,52 @@ function buildRelayForPricingResponse(
       const isFree = item.free_model === true
 
       if (isPerCall) {
+        const readPrice = (value: unknown) => {
+          const price = readFiniteNumber(value)
+          return price !== undefined && price >= 0 ? price : undefined
+        }
         const perCallPrice = isFree
           ? 0
-          : (readFiniteNumber(item.effective_request_price) ??
-            readFiniteNumber(item.base_request_price) ??
-            0)
+          : (readPrice(item.effective_request_price) ??
+            readPrice(item.base_request_price))
         return {
           model_name: modelName,
           ...relayForModelPresentation(item, baseUrl),
           display_name: displayName,
           quota_type: 1,
           model_ratio: 0,
-          model_price: perCallPrice,
+          model_price: perCallPrice ?? 0,
           completion_ratio: 1,
+          pricingPlan: {
+            rates:
+              perCallPrice === undefined
+                ? {}
+                : {
+                    request: {
+                      amount: perCallPrice,
+                      currency: "USD",
+                      unit: "request",
+                      per: 1,
+                    },
+                  },
+            rules: [],
+            issues: [],
+            groupMultiplier: "included",
+            usageMode: "request",
+            source: { kind: "account" },
+          },
           price_metadata: {
             source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
-            precision: MODEL_PRICE_PRECISION_KINDS.EXACT,
+            precision:
+              perCallPrice === undefined
+                ? MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE
+                : MODEL_PRICE_PRECISION_KINDS.EXACT,
+            ...(perCallPrice === undefined
+              ? {
+                  unavailable_reason:
+                    MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
+                }
+              : {}),
           },
           enable_groups: [],
           supported_endpoint_types: supportedEndpoints,
@@ -280,7 +310,7 @@ function buildRelayForPricingResponse(
 }
 
 export const relayForModelPricing: ModelPricingCapability = {
-  cacheVersion: "pricing-source-notes-v1",
+  cacheVersion: "request-price-presence-v2",
   async updateGroup(request, model, group) {
     await updateRelayForModelGroup(request, model, group)
   },

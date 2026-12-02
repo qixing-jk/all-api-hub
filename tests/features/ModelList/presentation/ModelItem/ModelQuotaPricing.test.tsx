@@ -70,15 +70,16 @@ it("uses the standard per-million rate rows without a separate calculator or def
       />
     </I18nextProvider>,
   )
-  expect(screen.getByText("3,000 K Points/M")).toBeVisible()
-  expect(screen.getByText("0 K Points/M")).toBeVisible()
+  expect(screen.getByText("3,000 K Points")).toBeVisible()
+  expect(screen.getByText("0 K Points")).toBeVisible()
+  expect(screen.getByText("Per million modeled tokens")).toBeVisible()
   expect(screen.getByText("Input:")).toBeVisible()
   expect(screen.getByText("Output:")).toBeVisible()
   expect(
     screen.queryByRole("button", { name: "Estimate quota usage" }),
   ).not.toBeInTheDocument()
   expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument()
-  expect(screen.queryByText(/million modeled tokens/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/0\.123 K Points/)).not.toBeInTheDocument()
   expect(screen.getByRole("link", { name: "Billing rules" })).toHaveAttribute(
     "href",
     plan.sourceUrl,

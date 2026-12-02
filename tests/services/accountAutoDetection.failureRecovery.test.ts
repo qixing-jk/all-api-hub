@@ -1,13 +1,16 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_DETECT_STRATEGIES } from "~/constants/autoDetect"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   AUTO_DETECT_FAILURE_REASONS,
   AutoDetectErrorType,
 } from "~/services/accounts/utils/autoDetectUtils"
+import * as accountSiteDefinitions from "~/services/accountSiteDefinitions"
 import { NEW_API_DASHBOARD_TRANSIENT_AUTH_KIND } from "~/services/accountSiteOnboarding/contracts"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
+import { t } from "~/utils/i18n/core"
 import { getDocsAutoDetectUrl } from "~/utils/navigation/docsLinks"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -73,7 +76,72 @@ beforeAll(async () => {
 
 describe("accountAutoDetection", () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     resetAccountAutoDetectionMocks()
+  })
+
+  function enableSiteLoginRecovery() {
+    const definition = accountSiteDefinitions.getAccountSiteDefinition(
+      SITE_TYPES.REFABLE,
+    )!
+    const lookup = vi.spyOn(accountSiteDefinitions, "getAccountSiteDefinition")
+    lookup.mockImplementationOnce(() => ({
+      ...definition,
+      onboarding: {
+        ...definition.onboarding!,
+        offerLoginOnMissingIdentity: true,
+      },
+    }))
+  }
+
+  it("offers opt-in site sign-in when the website identity is unconfirmed", async () => {
+    enableSiteLoginRecovery()
+    mockAutoDetectSmart.mockResolvedValueOnce({
+      success: true,
+      data: { siteType: SITE_TYPES.REFABLE },
+    })
+
+    const result = await autoDetectAccount(
+      "https://refable.ai",
+      AuthTypeEnum.AccessToken,
+    )
+
+    expect(result).toMatchObject({
+      success: false,
+      autoDetectFailureReason: AUTO_DETECT_FAILURE_REASONS.UserIdMissing,
+      detailedError: {
+        type: AutoDetectErrorType.INVALID_RESPONSE,
+        recoveryAction: "site_login",
+        canUseApiCredentialFallback: false,
+      },
+    })
+  })
+
+  it("offers the same sign-in action when the direct fallback has no site session", async () => {
+    enableSiteLoginRecovery()
+    mockAutoDetectSmart.mockResolvedValueOnce({
+      success: false,
+      error: t("messages:operations.detection.getUserIdFailed"),
+      autoDetectContext: {
+        strategy: AUTO_DETECT_STRATEGIES.DirectApi,
+        siteType: SITE_TYPES.REFABLE,
+      },
+    })
+
+    const result = await autoDetectAccount(
+      "https://refable.ai",
+      AuthTypeEnum.AccessToken,
+    )
+
+    expect(result).toMatchObject({
+      success: false,
+      autoDetectFailureReason: AUTO_DETECT_FAILURE_REASONS.UserDataMissing,
+      detailedError: {
+        type: AutoDetectErrorType.INVALID_RESPONSE,
+        recoveryAction: "site_login",
+        canUseApiCredentialFallback: false,
+      },
+    })
   })
 
   it.each([

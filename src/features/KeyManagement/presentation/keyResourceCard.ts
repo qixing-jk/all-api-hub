@@ -43,6 +43,9 @@ export type KeyResourceActionPolicy = {
   exportSecret: boolean
   edit: boolean
   delete: boolean
+  /** Provider-declared lifecycle intent; only one direction is available at a time. */
+  enable?: boolean
+  disable?: boolean
   batchSelect: boolean
 }
 

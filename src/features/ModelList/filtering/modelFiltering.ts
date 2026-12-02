@@ -19,6 +19,12 @@ import {
   MODEL_LIST_BILLING_MODES,
   type ModelListBillingMode,
 } from "~/features/ModelList/pricing/billingModes"
+import {
+  getModelOfferBillingType,
+  hasPublishedNativeOffers,
+} from "~/services/modelPricing/modelOffers"
+import { PRICING_USAGE_MODES } from "~/services/modelPricing/pricingConstants"
+import { hasPricingPlanRates } from "~/services/modelPricing/pricingRates"
 import type { ModelVendorCatalogEntry } from "~/services/models/modelMetadata/types"
 import {
   MODEL_VENDOR_FILTER_VALUES,
@@ -40,6 +46,45 @@ type FilterOverrides = Partial<ModelListFilters> & {
 
 export type CountedModelVendorCatalogEntry = ModelVendorCatalogEntry & {
   count: number
+}
+
+/** Includes accessible native offers whose billing type is known without a rate. */
+function canFilterBillingMode(item: ModelListItem) {
+  const plan = item.model.pricingPlan
+  const hasKnownPlan =
+    plan &&
+    plan.usageMode !== PRICING_USAGE_MODES.CUSTOM &&
+    (plan.usageMode !== undefined || hasPricingPlanRates(plan))
+  return (
+    (item.source.capabilities.supportsPricing &&
+      hasPublishedNativeOffers(item.model)) ||
+    (getModelOfferBillingType(item) !== undefined &&
+      (supportsPricingDerivedBehavior(item) ||
+        (item.source.capabilities.supportsPricing && hasKnownPlan)))
+  )
+}
+
+/** Filters accessible offers before applying a pinned group or selecting a quote. */
+export function getModelBillingGroupCandidates(
+  item: ModelListItem,
+  candidates: string[] | undefined,
+  billingMode: ModelListBillingMode,
+) {
+  if (
+    billingMode === MODEL_LIST_BILLING_MODES.ALL ||
+    !canFilterBillingMode(item)
+  ) {
+    return candidates
+  }
+
+  const { activeUsableGroups } = resolveActiveModelGroupContext({
+    context: item.groupContext,
+    candidateGroups: candidates,
+  })
+  return activeUsableGroups.filter((group) => {
+    const type = getModelOfferBillingType(item, group)
+    return type === undefined || getModelBillingMode(type) === billingMode
+  })
 }
 
 /** Compares stable vendor keys without locale-dependent collation. */
@@ -165,10 +210,12 @@ export function createModelListFilterPipeline(params: {
   getGroupCandidates: (
     item: ModelListItem,
     groups: string[],
+    billingMode: ModelListBillingMode,
   ) => string[] | undefined
   getFreeGroupCandidates?: (
     item: ModelListItem,
     groups: string[],
+    billingMode: ModelListBillingMode,
   ) => string[] | undefined
 }) {
   const {
@@ -226,7 +273,11 @@ export function createModelListFilterPipeline(params: {
         return true
       }
 
-      const candidates = getGroupCandidates(item, nextSelectedGroups)
+      const candidates = getGroupCandidates(
+        item,
+        nextSelectedGroups,
+        nextSelectedBillingMode,
+      )
       return (
         resolveActiveModelGroupContext({
           context,
@@ -236,12 +287,38 @@ export function createModelListFilterPipeline(params: {
     })
 
     if (nextSelectedBillingMode !== MODEL_LIST_BILLING_MODES.ALL) {
-      filtered = filtered.filter(
-        (item) =>
-          !supportsPricingDerivedBehavior(item) ||
-          getModelBillingMode(item.model.quota_type) ===
+      filtered = filtered.filter((item) => {
+        if (!canFilterBillingMode(item)) return true
+        if (
+          item.groupContext.accessState ===
+          MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
+        ) {
+          const type = getModelOfferBillingType(item)
+          return (
+            type === undefined ||
+            getModelBillingMode(type) === nextSelectedBillingMode
+          )
+        }
+        if (
+          item.groupContext.usableGroups.length ||
+          hasPublishedNativeOffers(item.model)
+        ) {
+          return !!getModelBillingGroupCandidates(
+            item,
+            getGroupCandidates(
+              item,
+              nextSelectedGroups,
+              nextSelectedBillingMode,
+            ),
             nextSelectedBillingMode,
-      )
+          )?.length
+        }
+        const type = getModelOfferBillingType(item)
+        return (
+          type === undefined ||
+          getModelBillingMode(type) === nextSelectedBillingMode
+        )
+      })
     }
 
     if (
@@ -258,7 +335,11 @@ export function createModelListFilterPipeline(params: {
 
     if (nextShowFreeModelsOnly && getFreeGroupCandidates) {
       filtered = filtered.flatMap((item) => {
-        const groups = getFreeGroupCandidates(item, nextSelectedGroups)
+        const groups = getFreeGroupCandidates(
+          item,
+          nextSelectedGroups,
+          nextSelectedBillingMode,
+        )
         if (groups?.length === 0) return []
         if (groups === undefined) return [item]
 

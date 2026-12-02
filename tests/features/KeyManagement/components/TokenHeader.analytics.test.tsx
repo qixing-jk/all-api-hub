@@ -350,6 +350,45 @@ describe("RuntimeKeyHeader analytics", () => {
     ).toBeVisible()
   })
 
+  it.each([
+    {
+      action: "enable" as const,
+      visible: "keyManagement:native.actions.enable",
+      hidden: "keyManagement:native.actions.disable",
+    },
+    {
+      action: "disable" as const,
+      visible: "keyManagement:native.actions.disable",
+      hidden: "keyManagement:native.actions.enable",
+    },
+  ])(
+    "runs only the provider-declared $action action",
+    async ({ action, visible, hidden }) => {
+      const user = userEvent.setup()
+      const handleEditKey = vi.fn()
+      renderRuntimeKeyHeader({
+        actionPolicy: {
+          ...RECOVERABLE_ACTION_POLICY,
+          enable: action === "enable",
+          disable: action === "disable",
+        },
+        handleEditKey,
+      })
+
+      await user.click(screen.getByRole("button", { name: visible }))
+
+      expect(handleEditKey).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+        }),
+        action,
+      )
+      expect(
+        screen.queryByRole("button", { name: hidden }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("places the unified API credential menu after export actions", () => {
     renderRuntimeKeyHeader()
 

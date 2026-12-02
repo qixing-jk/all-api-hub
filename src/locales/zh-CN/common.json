@@ -35,7 +35,9 @@
       "preview": "将设置为：{{date}}"
     },
     "noExpiration": "不过期",
-    "placeholder": "选择日期"
+    "outsideRange": "请选择 {{min}} 至 {{max}} 之间的日期。",
+    "placeholder": "选择日期",
+    "time": "时间"
   },
   "dialogErrorBoundary": {
     "description": "此弹窗无法显示。你可以关闭它，继续使用当前页面。若要重新加载页面后再试，请先保存其他未完成的内容。"

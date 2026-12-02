@@ -1,4 +1,4 @@
-import type { Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -28,6 +28,7 @@ import { tryParseUrl } from "~/utils/core/urlParsing"
 
 interface AccountSelectorProps {
   selectedSourceValue: string
+  sourceActions?: ReactNode
   setSelectedSourceValue: (sourceValue: string) => void
   accounts: DisplaySiteData[]
   profiles: ApiCredentialProfile[]
@@ -81,6 +82,7 @@ function resolveAnalyticsSourceKind(sourceValue: string) {
  */
 export function AccountSelector({
   selectedSourceValue,
+  sourceActions,
   setSelectedSourceValue,
   accounts,
   profiles,
@@ -114,43 +116,46 @@ export function AccountSelector({
 
   return (
     <div className="mb-density-6">
-      <div className="mb-density-3 gap-y-density-2 flex flex-wrap items-center gap-x-2">
+      <div className="mb-density-3 flex flex-wrap items-center gap-x-2 gap-y-density-2">
         <Heading3 className="mb-0">{t("selectSource")}</Heading3>
       </div>
 
-      <div className="gap-y-density-2 flex flex-col gap-x-2 sm:flex-row sm:items-stretch">
-        <div className="min-w-0 flex-1">
-          <SearchableSelect
-            ref={selectorTriggerRef}
-            data-testid={MODEL_LIST_TEST_IDS.sourceSelector}
-            options={[
-              ...(accounts.length > 0
-                ? [
-                    {
-                      value: ALL_ACCOUNTS_SOURCE_VALUE,
-                      label: t("allAccounts"),
-                    },
-                  ]
-                : []),
-              ...accounts.map((account) => ({
-                value: toAccountSourceValue(account.id),
-                label: account.name,
-              })),
-              ...profiles.map((profile) => ({
-                value: toProfileSourceValue(profile.id),
-                label: t("sourceLabels.profileOption", {
-                  name: profile.name,
-                  host:
-                    tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
-                }),
-              })),
-            ]}
-            value={selectedSourceValue ?? ""}
-            onChange={handleSourceChange}
-            open={selectorOpen}
-            onOpenChange={onSelectorOpenChange}
-            placeholder={t("pleaseSelectSource")}
-          />
+      <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-stretch">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <SearchableSelect
+              ref={selectorTriggerRef}
+              data-testid={MODEL_LIST_TEST_IDS.sourceSelector}
+              options={[
+                ...(accounts.length > 0
+                  ? [
+                      {
+                        value: ALL_ACCOUNTS_SOURCE_VALUE,
+                        label: t("allAccounts"),
+                      },
+                    ]
+                  : []),
+                ...accounts.map((account) => ({
+                  value: toAccountSourceValue(account.id),
+                  label: account.name,
+                })),
+                ...profiles.map((profile) => ({
+                  value: toProfileSourceValue(profile.id),
+                  label: t("sourceLabels.profileOption", {
+                    name: profile.name,
+                    host:
+                      tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
+                  }),
+                })),
+              ]}
+              value={selectedSourceValue ?? ""}
+              onChange={handleSourceChange}
+              open={selectorOpen}
+              onOpenChange={onSelectorOpenChange}
+              placeholder={t("pleaseSelectSource")}
+            />
+          </div>
+          {sourceActions}
         </div>
 
         {showAllAccountsGroupFilter &&

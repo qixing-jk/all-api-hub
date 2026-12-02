@@ -7,6 +7,7 @@ import { QUOTE_UNITS } from "~/services/modelPricing/pricingConstants"
 
 export interface PriceComparisonDisplayGroup {
   unit?: string
+  quotaAssetLabel?: string
   key: string
   modelName: string
   quotaType: number
@@ -26,7 +27,7 @@ export type ModelDisplayEntry =
       group: PriceComparisonDisplayGroup
     }
 
-/** Groups comparable model identities while keeping billing modes separate. */
+/** Groups model prices by the same asset, scope, and unit used for ranking. */
 export function createPriceComparisonDisplayGroups(
   models: CalculatedModelItem[],
 ): PriceComparisonDisplayGroup[] {
@@ -36,17 +37,19 @@ export function createPriceComparisonDisplayGroups(
     const billingMode = getModelBillingMode(item.model.quota_type)
     const unit =
       item.calculatedPrice.quote?.unit ??
-      (billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
-        ? QUOTE_UNITS.MILLION_SELECTED_TOKENS
-        : QUOTE_UNITS.REQUEST)
+      (item.model.price_metadata?.billing_mode_known === false
+        ? QUOTE_UNITS.UNRESOLVED
+        : billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
+          ? QUOTE_UNITS.MILLION_SELECTED_TOKENS
+          : QUOTE_UNITS.REQUEST)
     const key = JSON.stringify([
       item.comparableModelIdentity.key,
-      billingMode,
-      unit,
+      item.comparisonPriceDomain ?? [billingMode, unit],
     ])
     const group = groups.get(key) ?? {
       key,
       unit,
+      quotaAssetLabel: item.model.quotaPricing?.unit.label,
       modelName: item.comparableModelIdentity.displayName,
       quotaType: item.model.quota_type,
       comparableItems: [],

@@ -246,6 +246,7 @@
     "groupLabel": "Gruppe",
     "ipLimits": "IP-Limits",
     "ipPlaceholder": "Für keine Begrenzung leer lassen, mehrere IPs durch Kommas trennen",
+    "lifecycle": "Lebenszyklus",
     "modelLimits": "Modellgrenzen",
     "novitaConsoleRequired": "Zum Erstellen von Schlüsseln ist Konsolenautorisierung erforderlich. Bearbeite dieses Konto und hole Zugangsdaten für dasselbe Novita-Konto ab oder erstelle den Schlüssel in der Novita-Konsole.",
     "quotaPlaceholder": "Bitte geben Sie den Kontingentbetrag (USD) ein",
@@ -553,7 +554,7 @@
       },
       "description": "Beschreibung (optional)",
       "emrank": {
-        "expiration": "Ablauf",
+        "expiration": "Ablaufoption",
         "expirationOptions": {
           "custom": "Benutzerdefinierter Zeitpunkt",
           "day": "Ein Tag",
@@ -897,7 +898,6 @@
       "sections": {
         "advanced": "Erweitert",
         "basic": "Grundlagen",
-        "lifecycle": "Lebenszyklus",
         "spending": "Ausgaben"
       },
       "summary": "API-Schlüsseleinstellungen",

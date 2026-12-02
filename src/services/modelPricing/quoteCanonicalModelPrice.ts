@@ -67,8 +67,11 @@ function calculateCanonicalModelPrice(
                 : {}),
             },
           }
-        : (model.quota_type === 1 ||
-              model.pricingPlan.usageMode === PRICING_USAGE_MODES.REQUEST) &&
+        : (model.pricingPlan.usageMode === PRICING_USAGE_MODES.REQUEST ||
+              (model.quota_type === 1 &&
+                (!model.pricingPlan.usageMode ||
+                  model.pricingPlan.usageMode ===
+                    PRICING_USAGE_MODES.TOKENS))) &&
             scenario.purpose === PRICING_PURPOSES.REQUEST
           ? { ...scenario, usage: { request: scenario.usage.request } }
           : scenario,

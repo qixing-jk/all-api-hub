@@ -35,7 +35,9 @@
       "preview": "Wird auf {{date}} gesetzt"
     },
     "noExpiration": "Kein Ablauf",
-    "placeholder": "Datum auswählen"
+    "outsideRange": "Wähle ein Datum zwischen {{min}} und {{max}}.",
+    "placeholder": "Datum auswählen",
+    "time": "Uhrzeit"
   },
   "dialogErrorBoundary": {
     "description": "Dieser Dialog konnte nicht angezeigt werden. Sie können ihn schließen und die Seite weiter verwenden. Speichern Sie Ihre übrige Arbeit, bevor Sie die Seite neu laden und es erneut versuchen."

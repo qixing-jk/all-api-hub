@@ -1,6 +1,11 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
+import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
+import { createModelMetadataIndex } from "~/features/ModelList/filtering/modelCapabilityFilters"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import {
   buildCubenceCatalog,
   cubenceModelCatalog,
@@ -11,6 +16,7 @@ import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snaps
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
+import { buildModelListAccountFixture } from "~~/tests/test-utils/modelListSource"
 
 const group = {
   id: 72,
@@ -35,6 +41,40 @@ const model = {
 }
 
 describe("Cubence catalog and announcements", () => {
+  it.each([false, true])(
+    "applies the selected group multiplier exactly once (expanded=%s)",
+    (expandGroups) => {
+      const pricing = buildCubenceCatalog([model], [group])
+      const prepared = prepareModelListSource({
+        source: createAccountSource(buildModelListAccountFixture("cubence")),
+        pricing,
+      })
+      const rows = calculateModelListPrices({
+        rawItems: projectModelListMetadata(
+          prepared.items,
+          createModelMetadataIndex([]),
+        ),
+        expandGroups,
+        getGroupCandidates: () => ["72"],
+        isPriceComparisonActive: true,
+        showRealPrice: false,
+        priceComparisonWeights: {
+          input: 1,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        },
+      })
+      expect(rows[0]?.calculatedPrice.quote).toMatchObject({
+        status: "complete",
+        amount: 1.6,
+      })
+      expect(rows[0]?.calculatedPrice).toMatchObject({
+        usdPerMillionTokens: { input: 1.6, output: 6.4, cacheWrite: 2 },
+      })
+    },
+  )
+
   beforeEach(() => {
     installCookieTransport()
   })

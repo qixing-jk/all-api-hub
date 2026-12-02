@@ -366,8 +366,6 @@ function AccountKeyResourceEditorDialogSession({
     isSubmitting,
     confirmDiscard,
     setConfirmDiscard,
-    isAdvancedOpen,
-    setIsAdvancedOpen,
     controlledOptionStates,
     hasUnresolvedDependentOptions,
     updateValues,
@@ -475,22 +473,6 @@ function AccountKeyResourceEditorDialogSession({
         controlledOptionStates={controlledOptionStates}
         onRetryControlledOptions={(fieldId) =>
           onLoadOptions?.(editor.editorId, fieldId, values)
-        }
-        renderSectionOverride={(section, label, children) =>
-          section === presentation.collapsibleSection?.id ? (
-            <details
-              className="space-y-density-4"
-              open={isAdvancedOpen}
-              onToggle={(event) => setIsAdvancedOpen(event.currentTarget.open)}
-              aria-label={label}
-              role="group"
-            >
-              <summary className="cursor-pointer text-sm font-semibold text-foreground">
-                {label}
-              </summary>
-              <div className="pt-density-2">{children}</div>
-            </details>
-          ) : undefined
         }
       />
     </>

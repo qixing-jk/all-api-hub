@@ -7,21 +7,38 @@ import type {
   ActiveModelGroupContext,
   ModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
+import type { ComparablePrice } from "~/features/ModelList/pricing/priceMinima"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
 import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
+import type { ModelOffer } from "~/services/modelPricing/modelOffers"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import type { ComparableModelIdentity } from "~/services/models/modelMetadata/modelIdentityIndex"
 import type {
   ModelMetadata,
   ResolvedModelVendor,
 } from "~/services/models/modelMetadata/types"
-import type { calculateModelPrice } from "~/services/models/utils/modelPricing"
+import type {
+  CalculatedPrice,
+  calculateModelPrice,
+} from "~/services/models/utils/modelPricing"
 
 export interface AccountGroupOption {
   name: string
   displayName?: string
   ratio?: number
 }
+
+export interface ModelOfferPrice {
+  offer: Pick<ModelOffer, "scope" | "multiplier">
+  price?: Pick<CalculatedPrice, "publishedPricing" | "quote">
+  publishedPriceText?: string
+}
+
+export type ReadModelOfferPrices = (
+  groups: string[],
+  kind?: "reference",
+) => ModelOfferPrice[]
 
 export type CalculatedModelItem = {
   model: ModelCatalogSnapshot["data"][number]
@@ -33,6 +50,13 @@ export type CalculatedModelItem = {
   groupContext: ModelGroupContext
   activeGroupContext: ActiveModelGroupContext
   effectiveGroup?: string
+  effectiveOffer?: ModelOfferPrice["offer"]
+  readOfferPrices?: ReadModelOfferPrices
+  offerGroupCandidates?: string[]
+  offerPricingPlans?: PricingPlan[]
+  alternateComparisonPrices?: ComparablePrice[]
+  comparisonPriceDomain?: string
+  referenceOfferIds?: string[]
   comparisonGroup?: string
   modelMetadata?: ModelMetadata
   comparableModelIdentity: ComparableModelIdentity

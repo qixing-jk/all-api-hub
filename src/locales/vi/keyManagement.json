@@ -239,6 +239,7 @@
     "groupLabel": "Nhóm",
     "ipLimits": "Giới hạn IP",
     "ipPlaceholder": "Để trống để không giới hạn, phân tách nhiều IP bằng dấu phẩy",
+    "lifecycle": "Vòng đời",
     "modelLimits": "Giới hạn mô hình",
     "novitaConsoleRequired": "Tạo khóa cần xác thực bảng điều khiển. Sửa tài khoản này để lấy thông tin xác thực của cùng tài khoản Novita hoặc tạo khóa trên bảng điều khiển Novita.",
     "quotaPlaceholder": "Vui lòng nhập số tiền hạn ngạch (USD)",
@@ -542,7 +543,7 @@
       },
       "description": "Mô tả (không bắt buộc)",
       "emrank": {
-        "expiration": "Hạn sử dụng",
+        "expiration": "Tùy chọn hết hạn",
         "expirationOptions": {
           "custom": "Thời gian tùy chỉnh",
           "day": "Một ngày",
@@ -885,7 +886,6 @@
       "sections": {
         "advanced": "Nâng cao",
         "basic": "Cơ bản",
-        "lifecycle": "Vòng đời",
         "spending": "Chi tiêu"
       },
       "summary": "Cài đặt khóa API",

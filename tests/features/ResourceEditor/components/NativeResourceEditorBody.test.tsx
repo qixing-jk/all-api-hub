@@ -56,6 +56,130 @@ const t = ((key: string, options?: { field?: string; name?: string }) => {
 }) as TFunction
 
 describe("NativeResourceEditorBody", () => {
+  it("commits date-time changes and offers a no-expiration reset for nullable fields", async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[
+          { fieldId: "expiresAt", type: "date-time", nullable: true },
+        ]}
+        policy={defineResourceEditorFieldPolicy({
+          fields: [
+            {
+              fieldId: "expiresAt",
+              section: "basic",
+              order: 1,
+              renderer: "date-time",
+              resolveLabel: () => "Expiration",
+            },
+          ],
+          hiddenFields: [],
+        })}
+        sectionOrder={{ basic: 1 }}
+        sectionLabelResolvers={{ basic: () => "Basic" }}
+        values={{ expiresAt: "2030-01-10T09:45" }}
+        onValueChange={onValueChange}
+      />,
+    )
+
+    await user.click(screen.getByRole("button", { name: /Expiration/ }))
+    fireEvent.change(screen.getByLabelText("common:datePicker.time"), {
+      target: { value: "17:20" },
+    })
+    expect(onValueChange).toHaveBeenCalledWith("expiresAt", "2030-01-10T17:20")
+
+    await user.click(
+      screen.getByRole("button", { name: "common:datePicker.noExpiration" }),
+    )
+    expect(onValueChange).toHaveBeenLastCalledWith("expiresAt", "")
+  })
+
+  it("keeps related inline fields in one full-width row in a two-column section", () => {
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[
+          { fieldId: "start", type: "text" },
+          { fieldId: "end", type: "text" },
+        ]}
+        policy={defineResourceEditorFieldPolicy({
+          fields: [
+            {
+              fieldId: "start",
+              section: "basic",
+              order: 1,
+              renderer: "text",
+              inlineGroup: "date-range",
+              resolveLabel: () => "Start",
+            },
+            {
+              fieldId: "end",
+              section: "basic",
+              order: 2,
+              renderer: "text",
+              inlineGroup: "date-range",
+              resolveLabel: () => "End",
+            },
+          ],
+          hiddenFields: [],
+          sections: { basic: { columns: 2 } },
+        })}
+        sectionOrder={{ basic: 1 }}
+        sectionLabelResolvers={{ basic: () => "Basic" }}
+        values={{ start: "before", end: "after" }}
+        onValueChange={() => undefined}
+      />,
+    )
+
+    const start = screen.getByLabelText("Start")
+    const end = screen.getByLabelText("End")
+    const group = start.closest(".sm\\:col-span-2")
+    expect(group).toContainElement(end)
+  })
+
+  it("leaves an inline group unspanned when the section has no two-column layout", () => {
+    render(
+      <NativeResourceEditorBody
+        t={t}
+        descriptors={[
+          { fieldId: "start", type: "text" },
+          { fieldId: "end", type: "text" },
+        ]}
+        policy={defineResourceEditorFieldPolicy({
+          fields: [
+            {
+              fieldId: "start",
+              section: "basic",
+              order: 1,
+              renderer: "text",
+              inlineGroup: "date-range",
+              resolveLabel: () => "Start",
+            },
+            {
+              fieldId: "end",
+              section: "basic",
+              order: 2,
+              renderer: "text",
+              inlineGroup: "date-range",
+              resolveLabel: () => "End",
+            },
+          ],
+          hiddenFields: [],
+        })}
+        sectionOrder={{ basic: 1 }}
+        sectionLabelResolvers={{ basic: () => "Basic" }}
+        values={{ start: "before", end: "after" }}
+        onValueChange={() => undefined}
+      />,
+    )
+
+    const start = screen.getByLabelText("Start")
+    const row = start.closest("div.flex.flex-wrap")
+    expect(row).not.toHaveClass("sm:col-span-2")
+  })
+
   it("shows group descriptions and recent outcomes while keeping keyboard selection on the group ID", async () => {
     const user = userEvent.setup()
     const onValueChange = vi.fn()

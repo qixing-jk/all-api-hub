@@ -505,9 +505,10 @@ test("filters usage analytics by site, account, token, and opens usage settings"
   context,
   extensionId,
   page,
-}) => {
+}, testInfo) => {
   const serviceWorker = await getServiceWorker(context)
-  await seedUsageAnalyticsJourneyData(serviceWorker)
+  const { yesterdayKey, todayKey } =
+    await seedUsageAnalyticsJourneyData(serviceWorker)
 
   await page.goto(USAGE_ANALYTICS_URL(extensionId))
   await waitForExtensionRoot(page)
@@ -519,6 +520,34 @@ test("filters usage analytics by site, account, token, and opens usage settings"
   await expect(page.getByText("Daily overview")).toBeVisible()
   await expect(page.getByText("Model distribution")).toBeVisible()
   await expect(page.getByText("Latency trend")).toBeVisible()
+
+  const endDate = page.getByRole("textbox", { name: "End date", exact: true })
+  await expect(endDate).toHaveValue(todayKey)
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await page
+      .locator('[data-slot="card"]')
+      .filter({ has: endDate })
+      .screenshot({
+        path: testInfo.outputPath("usage-date-filters.png"),
+        animations: "disabled",
+      })
+  }
+  await page
+    .getByRole("button", { name: "End date: Open calendar", exact: true })
+    .click()
+  const calendar = page.getByRole("dialog", { name: "End date", exact: true })
+  const yesterday = await page.evaluate(
+    (day) => new Date(`${day}T12:00`).toLocaleDateString(),
+    yesterdayKey,
+  )
+  const yesterdayButton = calendar.locator(`button[data-day="${yesterday}"]`)
+  if (!(await yesterdayButton.isVisible()))
+    await calendar.getByRole("button", { name: /previous month/i }).click()
+  await yesterdayButton.click()
+  await expect(endDate).toHaveValue(yesterdayKey)
+  await endDate.fill(todayKey)
+  await endDate.press("Enter")
+  await expect(endDate).toHaveValue(todayKey)
 
   await page.getByRole("button", { name: "Usage Hub A" }).first().click()
 

@@ -277,7 +277,7 @@ function buildPricingPlan(
       quotaType === RIX_API_QUOTA_TYPES.CALL
         ? PRICING_USAGE_MODES.REQUEST
         : quotaType === RIX_API_QUOTA_TYPES.TIME
-          ? PRICING_USAGE_MODES.VIDEO
+          ? PRICING_USAGE_MODES.METERED
           : PRICING_USAGE_MODES.TOKENS,
     rules: [],
     groupMultiplier: PRICING_GROUP_MULTIPLIERS.PENDING,
