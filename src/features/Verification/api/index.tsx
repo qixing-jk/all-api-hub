@@ -18,6 +18,7 @@ import { VerificationRunAllButton } from "~/features/Verification/api/Verificati
 import { VerificationToolsPanel } from "~/features/Verification/api/VerificationToolsPanel"
 import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
+import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
 
 import { AccountVerificationConfiguration } from "./AccountVerificationConfiguration"
 
@@ -73,19 +74,11 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
   const modelsProbe = probes.find(
     (probe) => probe.definition.id === API_VERIFICATION_PROBE_IDS.Models,
   )
-  const probeModels = useMemo(() => {
-    if (
-      modelsProbe?.result?.output &&
-      typeof modelsProbe.result.output === "object" &&
-      "modelIdsPreview" in modelsProbe.result.output &&
-      Array.isArray(modelsProbe.result.output.modelIdsPreview)
-    ) {
-      return modelsProbe.result.output.modelIdsPreview.filter(
-        (id): id is string => typeof id === "string",
-      )
-    }
-    return []
-  }, [modelsProbe?.result?.output])
+  const modelsOutput = modelsProbe?.result?.output
+  const probeModels = useMemo(
+    () => readModelsProbeOutput(modelsOutput).models.map(({ id }) => id),
+    [modelsOutput],
+  )
 
   const suggestedModelOptions = useMemo(() => {
     const set = new Set<string>()
@@ -242,6 +235,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                 data-testid={`verify-probe-${probe.definition.id}`}
               >
                 <VerificationProbeRow
+                  onManageModelKey={onManageModelKey}
                   progress={probe.progress}
                   startedAt={probe.startedAt}
                   historical={probe.historical}

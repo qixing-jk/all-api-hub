@@ -1,0 +1,590 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { I18nextProvider } from "react-i18next"
+import { beforeEach, expect, it, vi } from "vitest"
+
+import { ModelsProbeResult } from "~/features/Verification/api/ModelsProbeResult"
+import { VerificationModelContext } from "~/features/Verification/api/VerificationModelContext"
+import { VerificationSelectionContext } from "~/features/Verification/api/VerificationSelectionContext"
+import en from "~/locales/en/aiApiVerification.json"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+
+beforeEach(() => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+  })
+})
+
+it("searches the complete live list and selects a model for subsequent tests", async () => {
+  const user = userEvent.setup()
+  const onModelChange = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "old-model", onModelChange }}
+      >
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "pass",
+            latencyMs: 15,
+            summary: "Fetched 2 models",
+            input: {
+              apiType: "openai-compatible",
+              baseUrl: "https://example.com/v1",
+            },
+            output: {
+              modelCount: 2,
+              suggestedModelId: "second-model",
+              modelIdsPreview: ["first-model", "second-model"],
+              models: [{ id: "first-model" }, { id: "second-model" }],
+              resolvedBaseUrl: "https://example.com/v1",
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText("2", { selector: "strong" })).toBeVisible()
+  expect(screen.getByText("old-model", { exact: false })).toBeVisible()
+  await user.type(
+    screen.getByRole("textbox", { name: "Search model ID or vendor" }),
+    "second",
+  )
+  expect(screen.queryByText("first-model")).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Use for testing" }))
+  expect(onModelChange).toHaveBeenCalledWith("second-model")
+})
+
+it("keeps group headings visible, exposes settings recovery, and omits redundant single-modality controls", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const openSettings = vi.fn()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "gpt-4.1-mini", onModelChange: vi.fn() }}
+      >
+        <VerificationSelectionContext.Provider
+          value={{
+            selectedId: "models",
+            isWide: true,
+            availableHeight: 700,
+            openSettings,
+            select: vi.fn(),
+            register: vi.fn(),
+          }}
+        >
+          <ModelsProbeResult
+            result={{
+              id: "models",
+              status: "pass",
+              latencyMs: 15,
+              summary: "Fetched 3 models",
+              output: {
+                modelCount: 3,
+                suggestedModelId: "gpt-4.1-mini",
+                modelIdsPreview: [
+                  "gpt-4.1-mini",
+                  "dall-e-3",
+                  "text-embedding-3-small",
+                ],
+                models: [
+                  { id: "gpt-4.1-mini", ownedBy: "openai" },
+                  { id: "dall-e-3", ownedBy: "openai" },
+                  { id: "text-embedding-3-small", ownedBy: "openai" },
+                ],
+              },
+            }}
+          />
+        </VerificationSelectionContext.Provider>
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByRole("button", { name: "Locate" })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Text/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Image/ })).toBeVisible()
+  expect(screen.getByRole("heading", { name: /Embedding/ })).toBeVisible()
+  expect(
+    screen.queryByRole("button", { name: /gpt-4.1-mini/ }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: /Text 1/ }))
+  expect(
+    screen.getAllByRole("button", { name: "Copy gpt-4.1-mini" }),
+  ).toHaveLength(1)
+})
+
+it("lets users submit a manual model with Enter and shows localized HTTP recovery", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const onModelChange = vi.fn()
+  const openSettings = vi.fn()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider value={{ modelId: "", onModelChange }}>
+        <VerificationSelectionContext.Provider
+          value={{
+            selectedId: "models",
+            isWide: true,
+            availableHeight: 700,
+            openSettings,
+            select: vi.fn(),
+            register: vi.fn(),
+          }}
+        >
+          <ModelsProbeResult
+            result={{
+              id: "models",
+              status: "fail",
+              latencyMs: 15,
+              summary: "Not found",
+              input: { apiType: "openai-compatible" },
+              output: {
+                modelCount: 0,
+                suggestedModelId: null,
+                modelIdsPreview: [],
+                inferredHttpStatus: 404,
+              },
+            }}
+          />
+        </VerificationSelectionContext.Provider>
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(/model-list endpoint was not found/i)).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Open settings" }))
+  expect(openSettings).toHaveBeenCalledOnce()
+  await user.type(
+    screen.getByRole("textbox", { name: "Enter model ID" }),
+    "custom-model{Enter}",
+  )
+  expect(onModelChange).toHaveBeenCalledWith("custom-model")
+})
+
+it("renders translated labels for each model grouping option", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 1 model",
+          input: {
+            apiType: "openai-compatible",
+            baseUrl: "https://example.com/v1",
+          },
+          output: {
+            modelCount: 1,
+            suggestedModelId: "test-model",
+            modelIdsPreview: ["test-model"],
+            models: [{ id: "test-model" }],
+            resolvedBaseUrl: "https://example.com/v1",
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByRole("button", { name: "Type" })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Vendor" })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Order" })).toBeVisible()
+})
+
+it("offers direct model entry when the endpoint returns an empty list", async () => {
+  const user = userEvent.setup()
+  const onModelChange = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider value={{ modelId: "", onModelChange }}>
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "fail",
+            latencyMs: 20,
+            summary: "No models returned",
+            output: {
+              modelCount: 0,
+              suggestedModelId: null,
+              modelIdsPreview: [],
+              failureKind: "empty",
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+  await user.type(
+    screen.getByRole("textbox", { name: "Enter model ID" }),
+    "custom-model",
+  )
+  await user.click(screen.getByRole("button", { name: "Use model ID" }))
+  expect(onModelChange).toHaveBeenCalledWith("custom-model")
+  expect(
+    screen.getByText("Selected custom-model as the current test model."),
+  ).toHaveAttribute("aria-live", "polite")
+})
+
+it("shows partial, truncated, and sanitized discovery metadata", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 20,
+          summary: "Fetched 1 model",
+          output: {
+            modelCount: 1,
+            suggestedModelId: "fixture-model",
+            modelIdsPreview: ["fixture-model"],
+            models: [{ id: "fixture-model" }],
+            pagination: {
+              pagesFetched: 2,
+              truncated: true,
+              partialError: true,
+            },
+            sanitization: { droppedInvalidCount: 3, deduplicatedCount: 2 },
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(/Loaded 2 pages/)).toBeVisible()
+  expect(screen.getByText(/Skipped 3 invalid/)).toBeVisible()
+  expect(screen.queryByText(/Skipped 0 invalid/)).not.toBeInTheDocument()
+})
+
+it("reports the failed page and keeps retry available for a partial list", async () => {
+  const user = userEvent.setup()
+  const onRetry = vi.fn()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        onRetry={onRetry}
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 20,
+          summary: "Fetched 1 model",
+          output: {
+            modelCount: 1,
+            suggestedModelId: "fixture-model",
+            modelIdsPreview: ["fixture-model"],
+            models: [{ id: "fixture-model" }],
+            pagination: {
+              pagesFetched: 2,
+              truncated: false,
+              partialError: true,
+              failedPage: 3,
+            },
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(/Page 3 failed/)).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Retry full list" }))
+  expect(onRetry).toHaveBeenCalledOnce()
+  expect(screen.getByText("fixture-model")).toBeVisible()
+})
+
+it("uses failure-specific recovery guidance and keeps safe diagnostics", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Unauthorized (401): invalid key",
+          summaryKey: "verifyDialog.summaries.unauthorized",
+          input: {
+            apiType: "openai-compatible",
+            baseUrl: "https://example.test/v1",
+          },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            inferredHttpStatus: 401,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(/authentication failed/i)).toBeVisible()
+  expect(
+    screen.queryByRole("textbox", { name: "Enter model ID" }),
+  ).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole("button", { name: "Request details" }))
+  expect(await screen.findByText(/inferredHttpStatus/)).toBeVisible()
+})
+
+it("keeps manual model recovery available for 404 but hides it for malformed responses", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const { rerender } = render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Not found",
+          summaryKey: "verifyDialog.summaries.endpointNotFound",
+          input: {
+            apiType: "openai-compatible",
+            baseUrl: "https://example.test/v1",
+          },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            inferredHttpStatus: 404,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  expect(screen.getByRole("textbox", { name: "Enter model ID" })).toBeVisible()
+
+  rerender(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Invalid response format",
+          input: {
+            apiType: "openai-compatible",
+            baseUrl: "https://example.test/v1",
+          },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  expect(
+    screen.getByText(/could not be parsed as OpenAI-compatible/i),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole("textbox", { name: "Enter model ID" }),
+  ).not.toBeInTheDocument()
+})
+
+it.each([
+  {
+    name: "timeout",
+    summary: "Request timed out",
+    summaryKey: "verifyDialog.summaries.requestTimedOut",
+    output: {},
+    message: /model-list request timed out/i,
+    recovery: /retry/i,
+  },
+  {
+    name: "network failure",
+    summary: "Failed to fetch",
+    output: {},
+    message: /could not reach the server/i,
+    recovery: /check the network connection/i,
+  },
+  {
+    name: "legacy forbidden listing with a network description",
+    summary: "Failed to fetch model list",
+    summaryKey: "verifyDialog.summaries.forbidden",
+    output: {},
+    message: /access to the model list was denied/i,
+    recovery: /gateways disable model listing/i,
+  },
+  {
+    name: "upstream failure",
+    summary: "Internal Server Error (500)",
+    output: { inferredHttpStatus: 500, failureKind: "upstream" },
+    message: /could not return the model list/i,
+    recovery: /retry/i,
+    diagnostic: "Internal Server Error (500)",
+  },
+])("shows a specific diagnosis and recovery for $name", async (scenario) => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: scenario.summary,
+          summaryKey: scenario.summaryKey,
+          input: { apiType: "openai-compatible" },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            ...scenario.output,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText(scenario.message)).toBeVisible()
+  expect(screen.getByText(scenario.recovery)).toBeVisible()
+  if (scenario.diagnostic) {
+    expect(screen.getByText(scenario.diagnostic)).toBeVisible()
+  }
+  expect(
+    screen.queryByText(/could not be parsed as OpenAI-compatible/i),
+  ).not.toBeInTheDocument()
+})
+
+it("shows malformed-response guidance once when a non-auth HTTP summary exists", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary: "Invalid response format (HTTP 200)",
+          input: { apiType: "openai-compatible" },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            inferredHttpStatus: 200,
+            failureKind: "malformed",
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    screen.getByText("The response could not be parsed as OpenAI-compatible."),
+  ).toBeVisible()
+  expect(screen.queryByText(/invalid response format/i)).not.toBeInTheDocument()
+  expect(
+    screen.getByText(/check the base URL path and API type/i),
+  ).toBeVisible()
+})
+
+it.each([
+  [403, "Forbidden"],
+  [404, "Not found"],
+])("shows the HTTP %i summary only once", async (status, summary) => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 20,
+          summary,
+          summaryKey:
+            status === 403
+              ? "verifyDialog.summaries.forbidden"
+              : "verifyDialog.summaries.endpointNotFound",
+          input: { apiType: "openai-compatible" },
+          output: {
+            modelCount: 0,
+            suggestedModelId: null,
+            modelIdsPreview: [],
+            inferredHttpStatus: status,
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getAllByText(summary)).toHaveLength(1)
+})
+
+it("keeps model IDs flexible at narrow widths while preserving touch targets", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 1 model",
+          output: {
+            modelCount: 1,
+            suggestedModelId: "a-very-long-model-identifier-for-small-screens",
+            modelIdsPreview: ["a-very-long-model-identifier-for-small-screens"],
+            models: [{ id: "a-very-long-model-identifier-for-small-screens" }],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    screen.getByText("a-very-long-model-identifier-for-small-screens"),
+  ).toBeVisible()
+  const copyButton = screen.getByRole("button", {
+    name: "Copy a-very-long-model-identifier-for-small-screens",
+  })
+  expect(copyButton.className.split(" ")).toContain(
+    "[@media(pointer:coarse)]:min-w-11",
+  )
+  expect(copyButton.className.split(" ")).not.toContain("min-w-11")
+  expect(
+    screen
+      .getByText("a-very-long-model-identifier-for-small-screens")
+      .closest("button")?.className,
+  ).toContain("flex-1")
+})
+
+it("uses the same stable modality color for spectrum and legend", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "pass",
+          latencyMs: 15,
+          summary: "Fetched 2 models",
+          output: {
+            modelCount: 2,
+            suggestedModelId: "fixture-chat-1",
+            modelIdsPreview: ["fixture-chat-1", "fixture-embed-1"],
+            models: [{ id: "fixture-chat-1" }, { id: "fixture-embed-1" }],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    screen.getByRole("button", { name: "Embedding" }).getAttribute("style"),
+  ).toContain("var(--chart-3)")
+  expect(
+    screen
+      .getByRole("button", { name: "Embedding 1" })
+      .querySelector("span[aria-hidden='true']")
+      ?.getAttribute("style"),
+  ).toContain("var(--chart-3)")
+})

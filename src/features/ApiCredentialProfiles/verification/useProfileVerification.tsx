@@ -43,6 +43,7 @@ import {
   type ModelTestModality,
 } from "~/services/verification/aiApiVerification"
 import { getApiVerificationApiTypeLabel } from "~/services/verification/aiApiVerification/i18n"
+import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
 import { getVerificationRequestProfileOptions } from "~/services/verification/aiApiVerification/requestProfiles"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerification/utils"
@@ -76,42 +77,22 @@ export interface VerifyApiCredentialProfileDialogProps {
   initialSupportedEndpointTypes?: string[]
 }
 
-type ModelsProbeOutput = {
-  suggestedModelId?: string
-  modelIdsPreview?: string[]
+/** Reads suggestions for the credential editor, which trims user-selectable IDs. */
+function extractModelsProbeOutput(result: ApiVerificationProbeResult) {
+  if (
+    result.id !== API_VERIFICATION_PROBE_IDS.Models ||
+    !result.output ||
+    typeof result.output !== "object"
+  )
+    return null
+  const output = readModelsProbeOutput(result.output)
+  return {
+    suggestedModelId: output.suggestedModelId?.trim() || undefined,
+    modelIds: output.models.map(({ id }) => id.trim()).filter(Boolean),
+    firstPreviewId: output.modelIdsPreview.map((id) => id.trim()).find(Boolean),
+  }
 }
 
-/**
- * Extract (limited) model suggestions from the `models` probe output.
- *
- * Notes:
- * - The probe intentionally provides a preview list (not a full enumeration) to
- *   avoid large payloads in UI state.
- */
-function extractModelsProbeOutput(
-  result: ApiVerificationProbeResult,
-): ModelsProbeOutput | null {
-  if (result.id !== API_VERIFICATION_PROBE_IDS.Models) return null
-  if (!result.output || typeof result.output !== "object") return null
-
-  const output = result.output as Record<string, unknown>
-
-  const suggestedModelId =
-    typeof output.suggestedModelId === "string" &&
-    output.suggestedModelId.trim()
-      ? output.suggestedModelId.trim()
-      : undefined
-
-  const modelIdsPreview = Array.isArray(output.modelIdsPreview)
-    ? output.modelIdsPreview
-        .filter(
-          (id): id is string => typeof id === "string" && id.trim().length > 0,
-        )
-        .map((id) => id.trim())
-    : undefined
-
-  return { suggestedModelId, modelIdsPreview }
-}
 /** Own the feature state and user-command lifecycle consumed by the view. */
 export function useProfileVerification({
   isOpen,
@@ -430,13 +411,13 @@ export function useProfileVerification({
       acceptResult: async (nextProbes, probeResult) => {
         const modelsOutput = extractModelsProbeOutput(probeResult)
         if (modelsOutput) {
-          if (Array.isArray(modelsOutput.modelIdsPreview)) {
+          const discoveredModels = modelsOutput.modelIds
+          if (discoveredModels.length) {
             setModelOptions((current) =>
-              current.length > 0 ? current : modelsOutput.modelIdsPreview!,
+              current.length > 0 ? current : discoveredModels,
             )
           }
-          const suggested =
-            modelsOutput.suggestedModelId ?? modelsOutput.modelIdsPreview?.[0]
+          const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
           if (suggested) {
             setModelId((current) => {
               if (current.trim()) return current
@@ -541,8 +522,7 @@ export function useProfileVerification({
               if (!modelIdForSuite && result) {
                 const modelsOutput = extractModelsProbeOutput(result)
                 const suggested =
-                  modelsOutput?.suggestedModelId ??
-                  modelsOutput?.modelIdsPreview?.[0]
+                  modelsOutput?.suggestedModelId ?? modelsOutput?.firstPreviewId
                 if (suggested) {
                   modelIdForSuite = suggested
                   setModelId((current) => {
