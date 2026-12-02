@@ -7,6 +7,7 @@ import { captureVisualViews } from "./visualCapture"
 /** The mobile switcher, status and settings share one aligned toolbar row. */
 export async function expectVerificationMobileHeaderAligned(
   workspace: Locator,
+  { statusRequired = true }: { statusRequired?: boolean } = {},
 ) {
   const header = workspace.getByTestId("verification-active-test")
   const label = (await header.getAttribute("aria-label"))!
@@ -16,7 +17,7 @@ export async function expectVerificationMobileHeaderAligned(
   const title = switcher.getByText(label, { exact: true })
   const status = header.locator("[data-verification-header-status]:visible")
   await expect(title).toBeVisible()
-  await expect(status).toBeVisible()
+  if (statusRequired) await expect(status).toBeVisible()
   const leftIcon = workspace.locator(
     ".verification-workspace-list-header button svg:visible",
   )
@@ -44,7 +45,7 @@ export async function expectVerificationMobileHeaderAligned(
   await expect
     .poll(async () => {
       const titleBox = (await title.boundingBox())!
-      const statusBox = (await status.boundingBox())!
+      const statusBox = await status.boundingBox()
       const actionBoxes = await header
         .locator("[data-verification-header-actions]:visible")
         .evaluateAll((elements) =>
@@ -53,21 +54,33 @@ export async function expectVerificationMobileHeaderAligned(
       const bar = (await workspace
         .locator("[data-verification-workspace-bar]")
         .boundingBox())!
-      expect(
-        Math.abs(
-          titleBox.y + titleBox.height / 2 - statusBox.y - statusBox.height / 2,
-        ),
-      ).toBeLessThanOrEqual(1)
       expect(titleBox.x).toBeGreaterThanOrEqual(
         leftControl.x + leftControl.width,
       )
-      expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(rightControl.x)
+      if (statusBox) {
+        expect(
+          Math.abs(
+            titleBox.y +
+              titleBox.height / 2 -
+              statusBox.y -
+              statusBox.height / 2,
+          ),
+        ).toBeLessThanOrEqual(1)
+        expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(
+          rightControl.x,
+        )
+      }
       // Actions occupy their own mobile row below the test identity.
       for (const action of actionBoxes) {
         expect(action.x).toBeGreaterThanOrEqual(bar.x)
         expect(action.x + action.width).toBeLessThanOrEqual(bar.x + bar.width)
       }
-      return Math.max(0, titleBox.x + titleBox.width - statusBox.x)
+      return Math.max(
+        0,
+        titleBox.x +
+          titleBox.width -
+          (statusBox?.x ?? titleBox.x + titleBox.width),
+      )
     })
     .toBeLessThanOrEqual(1)
 }
@@ -610,7 +623,10 @@ export async function expectVerificationMobileSheet({
   await expect(toggle).toBeVisible()
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectVerificationMobileHeaderAligned(workspace)
+    // The idle Needle test may expose its pending state in the test list only.
+    await expectVerificationMobileHeaderAligned(workspace, {
+      statusRequired: false,
+    })
     await captureVisualViews({
       page,
       ready: workspace,

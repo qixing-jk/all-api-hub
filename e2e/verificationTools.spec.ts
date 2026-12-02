@@ -106,6 +106,7 @@ for (const { language, copy, questionStart } of [
       })
     }
     await expect(question).toHaveValue(questionStart)
+    expect(await question.inputValue()).toContain(qa.default.selectionHint)
     await expect(reference).toHaveValue("21")
     expect(
       (await getStoredUserPreferences(worker)).questionAnswerTest,
@@ -1087,7 +1088,7 @@ for (const source of ["profile", "account"] as const) {
       }
       await expect(
         page.getByRole("textbox", { name: "Question", exact: true }),
-      ).toContainText("黑色")
+      ).toHaveValue(/black bag/i)
       await panel
         .getByRole("button", { name: "Run Q&A test", exact: true })
         .click()
@@ -1256,20 +1257,27 @@ for (const source of ["profile", "account"] as const) {
         exact: true,
       })
       await expect(
-        performance.getByText("Output speed", { exact: true }),
+        performance.getByText("Output speed", { exact: true }).first(),
       ).toBeVisible()
       await expect(
-        performance.getByText("First output", { exact: true }),
+        performance.getByText("First output", { exact: true }).first(),
       ).toBeVisible()
       await statisticsTrigger.click()
-      expect(fixture.requests).toHaveLength(1)
+      expect(fixture.requests).toHaveLength(2)
       expect(fixture.requests[0]!.stream).toBe(true)
+      expect(fixture.requests[1]!.stream).toBe(true)
+      expect(fixture.requests[1]!.messages.at(-1)?.content).toContain(
+        "CANDIDATE_ANSWER:",
+      )
       const comparison = page.getByRole("group", { name: "Answer comparison" })
       await comparison
         .getByRole("button", { name: "Answer comparison", exact: true })
         .click()
       await expect(comparison.getByRole("definition")).toHaveText(["21", "21"])
       expect(JSON.stringify(fixture.requests[0])).not.toContain('"21"')
+      expect(JSON.stringify(fixture.requests[1])).not.toContain(
+        "Check the question before answering.",
+      )
       await expect(
         page
           .getByTestId("verification-header")
@@ -1336,7 +1344,10 @@ for (const source of ["profile", "account"] as const) {
             .getByText("Does not match reference", { exact: true })
             .first(),
         ).toBeVisible()
-        expect(JSON.stringify(fixture.requests.at(-1))).not.toContain(
+        expect(JSON.stringify(fixture.requests.at(-2))).not.toContain(
+          "Private reference",
+        )
+        expect(JSON.stringify(fixture.requests.at(-1))).toContain(
           "Private reference",
         )
         await expect(
@@ -1400,7 +1411,7 @@ for (const source of ["profile", "account"] as const) {
             exact: true,
           })
           .click()
-        await expect(questionInput).toContainText("黑色")
+        await expect(questionInput).toHaveValue(/black bag/i)
         await showVerificationSettings(page)
         await expect(
           page.getByRole("textbox", { name: "Reference answer (optional)" }),
@@ -1410,10 +1421,7 @@ for (const source of ["profile", "account"] as const) {
             async () =>
               (await getStoredUserPreferences(worker)).questionAnswerTest,
           )
-          .toMatchObject({
-            referenceAnswer: "21",
-            question: expect.stringContaining("黑色"),
-          })
+          .toEqual({})
       }
     } finally {
       finishStream()
