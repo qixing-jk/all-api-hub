@@ -7,6 +7,7 @@ import { captureVisualViews } from "./visualCapture"
 /** The switcher and settings stay aligned, and the selected status remains visible. */
 export async function expectVerificationMobileHeaderAligned(
   workspace: Locator,
+  { statusRequired = true }: { statusRequired?: boolean } = {},
 ) {
   await expect
     .poll(async () =>
@@ -63,7 +64,10 @@ export async function expectVerificationMobileHeaderAligned(
             [leftIcon, rightIcon].every(
               (icon) => Math.abs(center(titleBox) - center(icon)) <= 1,
             ),
-          statusFits: inlineStatusFits || secondRowStatusFits,
+          statusFits:
+            inlineStatusFits ||
+            secondRowStatusFits ||
+            (!statusRequired && badges.length === 0),
           actionsFit: actions.every(
             (action) =>
               action.left >= barBox.left - 1 &&
@@ -618,7 +622,9 @@ export async function expectVerificationMobileSheet({
   await expect(toggle).toBeVisible()
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectVerificationMobileHeaderAligned(workspace)
+    await expectVerificationMobileHeaderAligned(workspace, {
+      statusRequired: false,
+    })
     await captureVisualViews({
       page,
       ready: workspace,

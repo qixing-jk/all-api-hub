@@ -136,7 +136,14 @@ const answerContextStopWords = new Set([
 
 /** Keep substantive wording available when numeric answers are compared. */
 function getAnswerContext(value: string): string {
-  const withoutUnits = value.replace(answerContextUnits, " ")
+  const normalizedTemperatureUnits = value.replace(
+    /\bdegrees?\s+(celsius|fahrenheit)\b/giu,
+    "$1",
+  )
+  const withoutUnits = normalizedTemperatureUnits.replace(
+    answerContextUnits,
+    " ",
+  )
   const withoutNumbers = withoutUnits.replace(/[+-]?\d+(?:\.\d+)?/gu, " ")
   const withoutAnswerFraming = withoutNumbers
     .replace(/(?:the\s+)?answer\s+(?:is|equals?)\b/giu, " ")

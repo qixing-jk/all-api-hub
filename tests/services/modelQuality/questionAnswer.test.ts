@@ -238,6 +238,85 @@ describe("question and answer testing", () => {
     })
   })
 
+  it("respects an explicit negative model judgement", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: 42")
+          : answer('{"correct":false}')
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "mismatched",
+      gradingSource: "model",
+    })
+  })
+
+  it("accepts a strict positive text model judgement", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: forty-two")
+          : answer("correct")
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      gradingSource: "model",
+    })
+  })
+
+  it("accepts a strict negative text model judgement", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: 42")
+          : answer("incorrect")
+      }),
+    )
+    await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "mismatched",
+      gradingSource: "model",
+    })
+  })
+
+  it("propagates cancellation while the model grading request is active", async () => {
+    const controller = new AbortController()
+    let signalGraderStarted!: () => void
+    const graderStarted = new Promise<void>((resolve) => {
+      signalGraderStarted = resolve
+    })
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, ({ request }) => {
+        requestCount += 1
+        if (requestCount === 1) return answer("FINAL_ANSWER: 42")
+        signalGraderStarted()
+        return new Promise((_, reject) => {
+          request.signal.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          )
+        })
+      }),
+    )
+
+    const run = runQuestionAnswerTest({
+      ...params,
+      abortSignal: controller.signal,
+    })
+    await graderStarted
+    controller.abort()
+    await expect(run).rejects.toThrow()
+  })
+
   it("falls back to local grading when the model judgement is ambiguous", async () => {
     let requestCount = 0
     server.use(
@@ -268,6 +347,30 @@ describe("question and answer testing", () => {
       }),
     )
     await expect(runQuestionAnswerTest(params)).resolves.toMatchObject({
+      outcome: "matched",
+      gradingSource: "heuristic",
+    })
+  })
+
+  it("treats equivalent Celsius wording as the same answer in local fallback", async () => {
+    let requestCount = 0
+    server.use(
+      http.post(`${baseUrl}/v1/chat/completions`, () => {
+        requestCount += 1
+        return requestCount === 1
+          ? answer("FINAL_ANSWER: The temperature is 42 degrees Celsius")
+          : HttpResponse.json(
+              { error: { message: "Grader unavailable" } },
+              { status: 503 },
+            )
+      }),
+    )
+    await expect(
+      runQuestionAnswerTest({
+        ...params,
+        referenceAnswer: "The temperature is 42 °C",
+      }),
+    ).resolves.toMatchObject({
       outcome: "matched",
       gradingSource: "heuristic",
     })
