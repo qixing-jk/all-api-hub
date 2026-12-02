@@ -253,8 +253,10 @@ describe("ModelSourceUrlActions", () => {
     })
 
     expect(screen.getByRole("dialog")).toBeVisible()
+    vi.useFakeTimers()
     fireEvent.mouseLeave(screen.getByRole("button", { name: "Reusable Key" }))
     fireEvent.mouseLeave(screen.getByRole("dialog"))
+    act(() => vi.advanceTimersByTime(120))
     expect(screen.getByRole("dialog")).toBeVisible()
     expect(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),

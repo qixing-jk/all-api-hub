@@ -248,7 +248,7 @@ export function ControlPanel({
                     variant="link"
                     size="sm"
                     onClick={onJumpToResults}
-                    aria-label={`${resultCount} ${filteredModels.length} ${t("jumpToSearchResults")}`}
+                    aria-label={`${resultCount} ${t("jumpToSearchResults")}`}
                     rightIcon={
                       <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
                     }

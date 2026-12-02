@@ -36,7 +36,18 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string) => key,
+      t: (key: string, options?: { count?: number }) => {
+        if (key === "showing") {
+          const count = options?.count ?? 0
+          return `Showing ${count} model${count === 1 ? "" : "s"}`
+        }
+        if (key === "showingGroupQuotes") {
+          const count = options?.count ?? 0
+          return `Showing ${count} offer${count === 1 ? "" : "s"}`
+        }
+        if (key === "jumpToSearchResults") return "Jump to search results"
+        return key
+      },
     }),
   }
 })
@@ -278,10 +289,10 @@ describe("ControlPanel", () => {
     const onJumpToResults = vi.fn()
     renderControlPanel({ searchTerm: "gpt", onJumpToResults })
     const jump = screen.getByRole("button", {
-      name: "showing 1 jumpToSearchResults",
+      name: "Showing 1 model Jump to search results",
     })
-    expect(jump).toHaveTextContent("showing")
-    expect(jump).toHaveAccessibleName(/showing/)
+    expect(jump).toHaveTextContent("Showing 1 model")
+    expect(jump).toHaveAccessibleName(/Showing 1 model/)
     await userEvent.setup().click(jump)
     expect(onJumpToResults).toHaveBeenCalledOnce()
   })
@@ -297,7 +308,7 @@ describe("ControlPanel", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "showingGroupQuotes 1 jumpToSearchResults",
+        name: "Showing 1 offer Jump to search results",
       }),
     ).toBeVisible()
   })
@@ -750,7 +761,7 @@ describe("ControlPanel", () => {
     expect(within(searchRegion).getByLabelText("searchModels")).toBeVisible()
     expect(within(searchRegion).getByTestId("field-sortBy")).toBeVisible()
     expect(within(searchRegion).getByText("totalModels")).toBeVisible()
-    expect(within(searchRegion).getByText("showing")).toBeVisible()
+    expect(within(searchRegion).getByText("Showing 1 model")).toBeVisible()
     expect(within(filterRegion).queryByTestId("field-sortBy")).toBeNull()
     expect(within(filterRegion).getByTestId("field-billingMode")).toBeVisible()
     expect(within(filterRegion).getByText("userGroup")).toBeVisible()
