@@ -9,6 +9,57 @@ import { VerificationSelectionContext } from "~/features/Verification/api/Verifi
 import en from "~/locales/en/aiApiVerification.json"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
+it("renders the current model as a closed selected row and available models as outline actions", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationModelContext.Provider
+        value={{ modelId: "current-model", onModelChange: vi.fn() }}
+      >
+        <ModelsProbeResult
+          result={{
+            id: "models",
+            status: "pass",
+            latencyMs: 15,
+            summary: "Fetched 2 models",
+            output: {
+              modelCount: 2,
+              suggestedModelId: "current-model",
+              modelIdsPreview: ["current-model", "available-model"],
+              models: [{ id: "current-model" }, { id: "available-model" }],
+            },
+          }}
+        />
+      </VerificationModelContext.Provider>
+    </I18nextProvider>,
+  )
+
+  const selectedRow = screen.getByLabelText("Current").closest("article")
+  expect(selectedRow).toHaveAttribute("data-selected", "true")
+  expect(selectedRow).toHaveClass(
+    "rounded-lg",
+    "ring-inset",
+    "ring-primary-soft-border",
+  )
+  expect(selectedRow).not.toHaveClass("border-l-2")
+  const currentStatus = screen.getByLabelText("Current")
+  expect(currentStatus).not.toHaveClass("rounded-full")
+  expect(currentStatus).not.toHaveClass("bg-primary-soft")
+  expect(currentStatus.tagName).not.toBe("BUTTON")
+  await user.click(selectedRow!.querySelector("button[aria-controls]")!)
+  expect(selectedRow).toHaveAttribute("data-expanded", "true")
+  expect(selectedRow).toHaveAttribute("data-selected", "true")
+
+  const availableRow = screen
+    .getByRole("button", { name: "Use for testing" })
+    .closest("article")
+  expect(availableRow).not.toHaveAttribute("data-selected")
+  expect(
+    screen.getByRole("button", { name: "Use for testing" }),
+  ).toHaveAttribute("data-variant", "outline")
+})
+
 beforeEach(() => {
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,

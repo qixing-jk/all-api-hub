@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Button } from "~/components/ui"
 import { ModelCapabilityBadges } from "~/features/ModelList/presentation/ModelItem/ModelCapabilityBadges"
 import { formatContextTokens } from "~/features/Verification/api/contextTokenDisplay"
+import { cn } from "~/lib/utils"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 import type { DiscoveredVerificationModel } from "~/services/verification/aiApiVerification/modelsProbeOutput"
 
@@ -46,7 +47,20 @@ export function ModelsProbeModelRow({
     <article
       ref={rowRef}
       data-model-id={model.id}
-      className={`${selected ? "border-l-2 border-primary bg-primary-soft/40 pl-2" : "px-2"} ${located ? "bg-primary-soft ring-2 ring-primary/50" : ""} transition-colors hover:bg-surface-subtle/80 motion-reduce:transition-none`}
+      data-selected={selected ? "true" : undefined}
+      data-expanded={expanded ? "true" : undefined}
+      data-located={located ? "true" : undefined}
+      className={cn(
+        "relative rounded-lg px-2 transition-colors motion-reduce:transition-none",
+        "not-last:after:pointer-events-none not-last:after:absolute not-last:after:inset-x-2 not-last:after:-bottom-px not-last:after:h-px not-last:after:bg-border-subtle",
+        selected
+          ? "bg-primary-soft ring-1 ring-primary-soft-border ring-inset after:hidden hover:bg-primary-soft-hover dark:bg-primary/15 dark:hover:bg-primary/20"
+          : expanded
+            ? "bg-surface-subtle/45 ring-1 ring-border-subtle ring-inset after:hidden dark:bg-muted/30"
+            : "hover:bg-surface-subtle hover:after:hidden dark:hover:bg-muted/65",
+        located &&
+          "bg-primary-soft-hover ring-2 ring-primary ring-inset after:hidden",
+      )}
     >
       <div className="@container/models-result grid min-w-0 grid-cols-[minmax(0,1fr)_2rem_minmax(4rem,auto)] items-center gap-x-1.5 py-1.5 @min-[24rem]/models-result:flex">
         <button
@@ -54,7 +68,7 @@ export function ModelsProbeModelRow({
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={onToggle}
-          className="inline-flex min-w-0 items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @min-[24rem]/models-result:flex-1"
+          className="-mx-1 inline-flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset @min-[24rem]/models-result:flex-1"
         >
           <ChevronDown
             aria-hidden="true"
@@ -107,7 +121,7 @@ export function ModelsProbeModelRow({
         {selected ? (
           <span
             aria-label={t("modelsResult.current")}
-            className="col-start-3 row-start-1 inline-flex min-w-0 items-center justify-center gap-1 rounded-full bg-primary-soft px-1 py-1 text-xs font-medium text-primary-soft-foreground @min-[24rem]/models-result:col-auto @min-[24rem]/models-result:row-auto @min-[24rem]/models-result:min-w-[6.5rem] @min-[24rem]/models-result:px-2"
+            className="col-start-3 row-start-1 inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary-soft-foreground @min-[24rem]/models-result:col-auto @min-[24rem]/models-result:row-auto @min-[24rem]/models-result:min-w-[6.5rem] @min-[24rem]/models-result:px-2"
           >
             <Check aria-hidden="true" className="size-3.5" />
             <span className="hidden @min-[24rem]/models-result:inline">
@@ -121,8 +135,8 @@ export function ModelsProbeModelRow({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="col-start-3 row-start-1 min-w-0 justify-center px-1 @min-[24rem]/models-result:col-auto @min-[24rem]/models-result:row-auto @min-[24rem]/models-result:min-w-[6.5rem] @min-[24rem]/models-result:px-2 [@media(pointer:coarse)]:min-h-11"
+            variant="outline"
+            className="col-start-3 row-start-1 min-w-0 justify-center bg-card/80 px-2 text-xs shadow-none hover:border-border-strong hover:bg-muted @min-[24rem]/models-result:col-auto @min-[24rem]/models-result:row-auto @min-[24rem]/models-result:min-w-[6.5rem] @min-[24rem]/models-result:px-2.5 dark:bg-background/40 [@media(pointer:coarse)]:min-h-11"
             aria-label={t("modelsResult.useModel")}
             onClick={onSelect}
           >
@@ -144,7 +158,12 @@ export function ModelsProbeModelRow({
       {expanded ? (
         <div
           id={detailsId}
-          className="space-y-2 border-t border-border-subtle bg-surface-subtle/50 px-3 py-2 text-xs"
+          className={cn(
+            "mx-0.5 mb-0.5 space-y-2 rounded-b-md border-t px-3 py-2 text-xs",
+            selected
+              ? "border-primary-soft-border/60 bg-card/55 dark:bg-background/35"
+              : "border-border-subtle bg-surface-subtle/60 dark:bg-background/40",
+          )}
         >
           <p className="font-medium">{t("modelsResult.upstreamFields")}</p>
           <dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
