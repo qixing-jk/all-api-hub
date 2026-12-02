@@ -38,23 +38,22 @@ export function AccountKeyScopeSelector({
 
   if (
     !shouldShowAccountKeyScopeSelector(siteType, scopes.length) &&
-    scopes.length === 1 &&
-    selectedScope &&
     !isLoading &&
     !isRetrying &&
-    !isPartial &&
-    !error
+    !isPartial
   )
     return null
 
   const messages = getAccountKeyScopeMessages(siteType, t)
+  const hasScopeError =
+    Boolean(error) && shouldShowAccountKeyScopeSelector(siteType, scopes.length)
   const options = scopes.map((scope) => ({
     value: scope.scopeKey,
     label: `${scope.displayName} (${scope.routeKey})`,
     ...(scope.secondaryLabel && scope.secondaryLabel !== scope.routeKey
       ? {
           suffix: (
-            <span className="text-muted-foreground ml-2 max-w-1/2 truncate text-xs">
+            <span className="ml-2 max-w-1/2 truncate text-xs text-muted-foreground">
               {scope.secondaryLabel}
             </span>
           ),
@@ -67,13 +66,13 @@ export function AccountKeyScopeSelector({
       <span role="status" aria-live="polite" className="sr-only">
         {isLoading ? messages.loading : ""}
       </span>
-      <div className="gap-y-density-2 flex flex-wrap items-baseline justify-between gap-x-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-density-2">
         <h2 id={headingId} className="text-sm font-medium">
           {messages.heading}
         </h2>
       </div>
       {isPartial ? (
-        <div className="gap-y-density-2 flex flex-wrap items-center gap-x-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
           <Alert
             variant="warning"
             compact
@@ -103,13 +102,13 @@ export function AccountKeyScopeSelector({
         value={selectedScope?.scopeKey ?? ""}
         placeholder={messages.placeholder}
         emptyMessage={messages.empty}
-        disabled={isLoading || Boolean(error)}
+        disabled={isLoading || hasScopeError}
         onChange={onSelectScope}
       />
       {!isLoading && !error && scopes.length === 0 ? (
-        <p className="text-muted-foreground text-xs">{messages.empty}</p>
+        <p className="text-xs text-muted-foreground">{messages.empty}</p>
       ) : null}
-      {error ? (
+      {hasScopeError ? (
         <Alert
           variant="destructive"
           compact

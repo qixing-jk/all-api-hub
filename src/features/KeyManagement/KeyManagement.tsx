@@ -261,13 +261,16 @@ export default function KeyManagement(props: {
             }
             isPartial={nativeKeys.scopeInventoryFailure !== null}
             error={
+              nativeKeys.scopeResolutionFailed &&
               nativeKeys.failures[selectedAccount]?.code ===
-              ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied
+                ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied
                 ? ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied
-                : nativeKeys.failures[selectedAccount]?.code ===
-                    ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed
+                : nativeKeys.scopeResolutionFailed &&
+                    nativeKeys.failures[selectedAccount]?.code ===
+                      ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed
                   ? ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed
-                  : nativeKeys.failures[selectedAccount]
+                  : nativeKeys.scopeResolutionFailed &&
+                      nativeKeys.failures[selectedAccount]
                     ? ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable
                     : undefined
             }
@@ -336,8 +339,14 @@ export default function KeyManagement(props: {
         onRequestAccountSelection={handleRequestAccountSelection}
         selectedAccount={selectedAccount}
         displayData={displayData}
-        currentAccountLoadError={currentAccountLoadError}
-        nativeInventoryLoadError={nativeInventoryLoadError}
+        currentAccountLoadError={
+          nativeKeys.scopeResolutionFailed ? undefined : currentAccountLoadError
+        }
+        nativeInventoryLoadError={
+          nativeKeys.scopeResolutionFailed
+            ? undefined
+            : nativeInventoryLoadError
+        }
         authenticationFailedAccountIds={authenticationFailedAccountIds}
         currentAccountUnsupportedKeyManagement={
           currentAccountUnsupportedKeyManagement

@@ -328,9 +328,9 @@
     "retryDescription": "Unfinished cleanup is saved for retry. Cleanup only continues after the source key is confirmed deleted."
   },
   "loadError": {
-    "description": "The extension could not load keys for this account. The session may have expired, permissions may be insufficient, or the site may be temporarily unavailable. Sign in to the site again, then retry.\n\nError: {{error}}",
+    "description": "Keys could not be loaded. Check this account's access, then refresh the list or open the site to review your account.",
     "openSite": "Open site",
-    "title": "Failed to load keys"
+    "title": "Keys are temporarily unavailable"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "Configure self-hosted AI gateway",
@@ -412,7 +412,7 @@
     "keySiteTypeMismatch": "This site matches {{suggestedType}}, but the account is set to {{storedType}}. Set the Site Type to {{suggestedType}} in 'Edit Account' and try again.",
     "keyUpdated": "Key {{name}} updated",
     "keyUpdatedSimple": "Key updated",
-    "loadFailed": "Failed to load key list",
+    "loadFailed": "Keys could not be loaded. Check this account's access and try again.",
     "revealFailed": "Failed to reveal key",
     "savedToApiProfiles": "Saved {{name}} to API credential library",
     "savedToApiProfilesNeedsConfirmation": "Credential saved. Review its key association in the API credential library.",
@@ -786,8 +786,8 @@
     },
     "scope": {
       "empty": "No scopes available",
-      "error": "Could not load scopes",
-      "errorHelp": "Check account access and try again.",
+      "error": "Scopes are temporarily unavailable",
+      "errorHelp": "Make sure this account can view its scopes, then try again.",
       "fallback": "The requested scope is unavailable. The default scope is now shown.",
       "heading": "Scope",
       "label": "Select a scope",
@@ -795,7 +795,7 @@
       "nanoGptManagementOptional": "The management token is optional. You can still copy, export and verify your saved inference API key. To list or manage remote keys, add a management token in Edit account.",
       "partial": "Some scopes could not be loaded. Available scopes can still be used.",
       "placeholder": "Choose a scope",
-      "retry": "Retry loading scopes"
+      "retry": "Try again"
     },
     "status": {
       "all": "All",
@@ -950,15 +950,15 @@
     },
     "workspace": {
       "empty": "No workspaces are available for this account.",
-      "error": "Could not load workspaces",
-      "errorHelp": "Check your account access, then try again.",
+      "error": "Workspaces are temporarily unavailable",
+      "errorHelp": "Make sure this account can view its workspaces, then try again.",
       "fallback": "The requested workspace is unavailable; the default workspace is shown.",
       "heading": "Workspace",
       "label": "Workspace",
       "loading": "Loading workspaces...",
       "partial": "Some workspaces could not be loaded.",
       "placeholder": "Select a workspace",
-      "retry": "Retry loading workspaces"
+      "retry": "Try again"
     }
   },
   "pleaseAddAccount": "Please add an account first",

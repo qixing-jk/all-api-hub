@@ -338,9 +338,9 @@
     "retryDescription": "Las limpiezas incompletas se guardan. Solo se continúa tras confirmar que la clave de origen fue eliminada."
   },
   "loadError": {
-    "description": "La extensión no pudo cargar las claves de esta cuenta. Es posible que la sesión haya expirado, que los permisos sean insuficientes o que el sitio no esté disponible temporalmente. Inicia sesión de nuevo en el sitio y vuelve a intentar.\n\nError: {{error}}",
+    "description": "No se pudieron cargar las claves. Comprueba el acceso de esta cuenta y vuelve a intentarlo o abre el sitio para revisar su estado.",
     "openSite": "Abrir sitio",
-    "title": "No se pudieron cargar las claves"
+    "title": "Las claves no están disponibles temporalmente"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "Configurar AI gateway autohospedado",

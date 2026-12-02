@@ -1073,8 +1073,14 @@ it.each([
   undefined,
 ])("keeps scope visibility and terminology consistent for %s", (siteType) => {
   const workspace = siteType === SITE_TYPES.OPENROUTER
-  expect(shouldShowAccountKeyScopeSelector(siteType, 0)).toBe(workspace)
-  expect(shouldShowAccountKeyScopeSelector(siteType, 1)).toBe(workspace)
+  const hasDiscoveredScopes =
+    siteType === SITE_TYPES.OPENROUTER || siteType === SITE_TYPES.KIMI_GLOBAL
+  expect(shouldShowAccountKeyScopeSelector(siteType, 0)).toBe(
+    hasDiscoveredScopes,
+  )
+  expect(shouldShowAccountKeyScopeSelector(siteType, 1)).toBe(
+    hasDiscoveredScopes,
+  )
   expect(shouldShowAccountKeyScopeSelector(siteType, 2)).toBe(true)
   const messages = getAccountKeyScopeMessages(siteType, t)
   const prefix = workspace
