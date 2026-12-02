@@ -368,6 +368,36 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenCalledWith("")
   })
 
+  it("uses the ordinary placeholder for natural no-expiration feedback without expiry presets", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const labelsWithoutPresets = {
+      trigger: labels.trigger,
+      placeholder: labels.placeholder,
+      naturalInput: labels.naturalInput,
+    }
+
+    render(
+      <DatePicker
+        value=""
+        onChange={onChange}
+        labels={labelsWithoutPresets}
+        naturalInput
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const input = screen.getByLabelText(labels.naturalInput.label)
+    await user.type(input, "不过期")
+
+    expect(
+      screen.getByText(
+        labels.naturalInput.preview.replace("{{date}}", labels.placeholder),
+      ),
+    ).toBeVisible()
+    await user.keyboard("{Enter}")
+    expect(onChange).toHaveBeenCalledWith("")
+  })
+
   it("opens the calendar from a visible button alongside natural input", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

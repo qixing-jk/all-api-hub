@@ -1583,6 +1583,41 @@ describe("ModelItem", () => {
     expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
   })
 
+  it("shows the source host in compact labels when requested", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: {
+            ...props.source.account,
+            baseUrl: "https://api.example.com",
+          },
+        }}
+        showSourceHost
+      />,
+    )
+
+    expect(screen.getByText("Account One · api.example.com")).toBeVisible()
+  })
+
+  it("uses the account name as the accessible source title without a base URL", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: { ...props.source.account, baseUrl: "" },
+        }}
+      />,
+    )
+
+    const sourceBadge = screen.getByText("Account One").closest("[data-slot]")
+    expect(sourceBadge).toHaveAttribute("title", "Account One")
+  })
+
   it("does not expose representative-account controls for provider-wide catalogs", () => {
     const onFilterAccount = vi.fn()
 

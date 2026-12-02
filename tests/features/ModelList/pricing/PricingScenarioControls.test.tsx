@@ -1406,6 +1406,25 @@ it("does not reprice when the time picker closes without a change", async () => 
   expect(onChange).not.toHaveBeenCalled()
 })
 
+it("shows an empty time-picker value when saved pricing time is invalid", async () => {
+  const user = userEvent.setup()
+  render(
+    <PricingScenarioControls
+      settings={{ ...createDefaultPricingScenario(), at: "invalid-date" }}
+      onChange={vi.fn()}
+      plans={[timePlan]}
+    >
+      {(conditions) => conditions}
+    </PricingScenarioControls>,
+  )
+
+  await user.click(await screen.findByText("modelList:scenario.groups.other"))
+  const trigger = screen.getByRole("button", {
+    name: "modelList:scenario.pricingTime",
+  })
+  expect(trigger).toHaveTextContent("common:datePicker.placeholder")
+})
+
 it("navigates to missing image quality, highlights it and quotes the selected tier", async () => {
   const qualityPlan: PricingPlan = {
     rates: {},

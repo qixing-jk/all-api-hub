@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
+import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import zhModelList from "~/locales/zh-CN/modelList.json"
 
@@ -158,6 +159,90 @@ it("shows free token allowances in the compact tier table", () => {
   expect(
     screen.getAllByText('scenario.freeQuantity {"value":1000}'),
   ).toHaveLength(4)
+})
+
+it("labels unspecified rates and dims prices unavailable to the current user", () => {
+  const baseRate = {
+    amount: 0.1,
+    currency: "USD",
+    unit: "token",
+    per: 1_000_000,
+  } as const
+  render(
+    <ModelPricingTierComparison
+      meters={["input", "output"]}
+      isAvailableForUser={false}
+      baseRates={{ input: baseRate }}
+      rows={[
+        {
+          id: "base",
+          label: "Base tier",
+          conditions: "All requests",
+          rates: { input: { ...baseRate, amount: 0.2 } },
+        },
+      ]}
+    />,
+  )
+
+  expect(screen.getByText("scenario.unspecified")).toBeVisible()
+  expect(screen.getByText("$0.2000")).toHaveClass("text-muted-foreground")
+})
+
+it("uses muted compact rate text when published pricing is unavailable", () => {
+  render(
+    <ModelPricingSchedule
+      compact
+      isAvailableForUser={false}
+      source={{ kind: "catalog" }}
+      schedule={[
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: {
+              amount: 0.1,
+              currency: "USD",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+        {
+          id: "long",
+          conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+          rates: {
+            input: {
+              amount: 0.2,
+              currency: "USD",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+      ]}
+    />,
+  )
+
+  expect(screen.getAllByText("$0.1000")[0]).toHaveClass("text-muted-foreground")
+})
+
+it("renders an empty published schedule without inventing a first rate", () => {
+  const { container } = render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "conditional-empty",
+            conditions: [{ kind: "range", axis: "inputTokens", min: 100_000 }],
+            rates: {},
+          },
+        ],
+      }}
+    />,
+  )
+
+  expect(container).not.toHaveTextContent("scenario.referenceRate")
 })
 
 it.each([

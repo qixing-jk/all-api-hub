@@ -284,6 +284,22 @@ describe("ControlPanel", () => {
     expect(onJumpToResults).toHaveBeenCalledOnce()
   })
 
+  it("labels expanded all-account results as group quotes", () => {
+    renderControlPanel({
+      selectedSource: ALL_ACCOUNTS_SOURCE,
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+      expandGroups: true,
+      searchTerm: "gpt",
+      onJumpToResults: vi.fn(),
+    })
+
+    expect(
+      screen.getByRole("button", {
+        name: "showingGroupQuotes 1 jumpToSearchResults",
+      }),
+    ).toBeVisible()
+  })
+
   it("keeps the four options together as compact independent switches", async () => {
     const user = userEvent.setup()
     const props = renderControlPanel({

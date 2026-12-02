@@ -158,6 +158,30 @@ describe("ModelSourceUrlActions", () => {
     },
   )
 
+  it("leaves an account filter unchanged for unrelated keyboard input", async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <ModelSourceUrlActions
+        source={source}
+        accountFilter={{ label: "Example Account", active: true, onToggle }}
+      />,
+      renderOptions,
+    )
+
+    await user.tab()
+    await user.tab()
+    expect(
+      screen.getByRole("button", { name: "common:actions.clear" }),
+    ).toHaveFocus()
+    await user.keyboard("{ArrowDown}")
+
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
   it("opens a profile's source commands with the keyboard and returns focus on dismissal", async () => {
     const user = userEvent.setup()
     render(
@@ -189,5 +213,210 @@ describe("ModelSourceUrlActions", () => {
     await user.keyboard("{Escape}")
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it("opens profile source commands by pointer activation", () => {
+    render(
+      <ModelSourceUrlActions
+        source={profileSource}
+        sourceBadge={{ label: "Reusable Key" }}
+      />,
+      renderOptions,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Reusable Key" }), {
+      detail: 1,
+    })
+
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
+    ).toBeVisible()
+  })
+
+  it("exposes the copy and open actions when the source is not a compact badge", async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, "writeText")
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <ModelSourceUrlActions source={source} showOpenLabel />,
+      renderOptions,
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
+    )
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(source.account.baseUrl),
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:actions.openSite" }),
+    )
+    expect(createTab).toHaveBeenCalledWith(
+      "https://account.example.invalid/",
+      true,
+    )
+  })
+
+  it("renders a source label without a URL as a non-interactive badge", () => {
+    const source = createProfileSource({
+      ...profileSource.profile,
+      baseUrl: "",
+    })
+    render(
+      <ModelSourceUrlActions
+        source={source}
+        sourceBadge={{ label: "Reusable Key", title: "Saved credential" }}
+      />,
+      renderOptions,
+    )
+
+    expect(
+      screen.getByText("Reusable Key").closest('[data-slot="badge"]'),
+    ).toHaveAttribute("title", "Saved credential")
+    expect(screen.queryByRole("button")).not.toBeInTheDocument()
+  })
+
+  it.each(["{Enter}", " "])(
+    "toggles an active account filter from its keyboard-accessible clear control with %s",
+    async (key) => {
+      const user = userEvent.setup()
+      const onToggle = vi.fn()
+      const source = createAccountSource(
+        buildModelListAccountFixture(SITE_TYPES.NEW_API),
+      )
+      render(
+        <ModelSourceUrlActions
+          source={source}
+          accountFilter={{ label: "Example Account", active: true, onToggle }}
+        />,
+        renderOptions,
+      )
+
+      await user.tab()
+      await user.tab()
+      const clear = screen.getByRole("button", { name: "common:actions.clear" })
+      expect(clear).toHaveFocus()
+      await user.keyboard(key)
+      expect(onToggle).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("omits empty source actions when no label or filter is available", () => {
+    const source = createProfileSource({
+      ...profileSource.profile,
+      baseUrl: "",
+    })
+    const { container } = render(
+      <ModelSourceUrlActions source={source} />,
+      renderOptions,
+    )
+
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it("uses the filter label as a title when an account has no address", () => {
+    const source = createAccountSource({
+      ...buildModelListAccountFixture(SITE_TYPES.NEW_API),
+      baseUrl: "",
+    })
+    render(
+      <ModelSourceUrlActions
+        source={source}
+        accountFilter={{
+          label: "Address unavailable",
+          active: false,
+          onToggle: vi.fn(),
+        }}
+      />,
+      renderOptions,
+    )
+
+    expect(
+      screen.getByRole("button", { name: "Address unavailable" }),
+    ).toHaveAttribute("title", "Address unavailable")
+  })
+
+  it("cancels the delayed hover close when the pointer returns and clears it on unmount", () => {
+    vi.useFakeTimers()
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    const view = render(
+      <ModelSourceUrlActions
+        source={source}
+        sourceBadge={{ label: "Example Account" }}
+      />,
+      renderOptions,
+    )
+    const trigger = screen.getByRole("button", { name: "Example Account" })
+
+    fireEvent.mouseEnter(trigger)
+    expect(screen.getByRole("dialog")).toBeVisible()
+    fireEvent.mouseLeave(trigger)
+    fireEvent.mouseEnter(trigger)
+    act(() => vi.advanceTimersByTime(120))
+    expect(screen.getByRole("dialog")).toBeVisible()
+
+    fireEvent.mouseLeave(trigger)
+    view.unmount()
+    act(() => vi.advanceTimersByTime(120))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("closes a hover preview after leaving and removes its pending close on dismissal", () => {
+    vi.useFakeTimers()
+    const source = createProfileSource(profileSource.profile)
+    render(
+      <ModelSourceUrlActions
+        source={source}
+        sourceBadge={{ label: "Reusable Key" }}
+      />,
+      renderOptions,
+    )
+    const trigger = screen.getByRole("button", { name: "Reusable Key" })
+
+    fireEvent.mouseEnter(trigger)
+    fireEvent.mouseLeave(trigger)
+    act(() => vi.advanceTimersByTime(120))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    fireEvent.mouseEnter(trigger)
+    fireEvent.mouseLeave(trigger)
+    fireEvent.keyDown(trigger, { key: "Escape" })
+    act(() => vi.advanceTimersByTime(120))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("opens no site action for non-web URLs while keeping the URL copyable", () => {
+    const source = createProfileSource({
+      ...profileSource.profile,
+      baseUrl: "mailto:help@example.com",
+    })
+    render(
+      <ModelSourceUrlActions source={source} showOpenLabel />,
+      renderOptions,
+    )
+
+    expect(
+      screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "modelList:actions.openSite" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("renders compact icon actions when no source badge is needed", () => {
+    render(<ModelSourceUrlActions source={profileSource} />, renderOptions)
+
+    expect(
+      screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "modelList:actions.openSite" }),
+    ).toBeVisible()
   })
 })

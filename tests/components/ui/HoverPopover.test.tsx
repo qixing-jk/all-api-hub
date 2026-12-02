@@ -133,6 +133,124 @@ describe("HoverPopover", () => {
 
     expect(screen.getByText("Popover body")).toBeVisible()
   })
+
+  it("does not schedule closure when focus moves within the trigger", () => {
+    vi.useFakeTimers()
+
+    render(
+      <HoverPopover
+        closeDelayMs={120}
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            <span>Info</span>
+          </button>
+        )}
+      >
+        <div>Popover body</div>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    const label = screen.getByText("Info")
+    fireEvent.focus(trigger)
+    fireEvent.blur(trigger, { relatedTarget: label })
+    act(() => vi.advanceTimersByTime(120))
+
+    expect(screen.getByRole("dialog")).toBeVisible()
+  })
+
+  it("stays open while focus moves inside the content and closes after focus leaves it", () => {
+    vi.useFakeTimers()
+
+    render(
+      <HoverPopover
+        closeDelayMs={120}
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            Info
+          </button>
+        )}
+      >
+        <>
+          <button type="button">Open details</button>
+          <button type="button">More details</button>
+        </>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    fireEvent.focus(trigger)
+    const content = screen.getByRole("dialog")
+    const action = screen.getByRole("button", { name: "Open details" })
+    const nextAction = screen.getByRole("button", { name: "More details" })
+
+    fireEvent.focus(action)
+    fireEvent.blur(trigger, { relatedTarget: action })
+    fireEvent.blur(action, { relatedTarget: nextAction })
+    act(() => vi.advanceTimersByTime(120))
+    expect(content).toBeVisible()
+
+    fireEvent.focus(nextAction)
+    fireEvent.blur(nextAction, { relatedTarget: document.body })
+    act(() => vi.advanceTimersByTime(120))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps content open while pinned and prevents an outside dismissal on the trigger", () => {
+    vi.useFakeTimers()
+
+    render(
+      <HoverPopover
+        closeDelayMs={120}
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            Info
+          </button>
+        )}
+      >
+        <div>Popover body</div>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    const content = screen.getByRole("dialog")
+    fireEvent.blur(trigger, { relatedTarget: document.body })
+    fireEvent.pointerDown(trigger)
+    fireEvent.blur(content, { relatedTarget: document.body })
+    act(() => vi.advanceTimersByTime(120))
+
+    expect(content).toBeVisible()
+  })
+
+  it("closes through the popover dismissal path when Escape is pressed", async () => {
+    const user = userEvent.setup()
+
+    render(
+      <HoverPopover
+        contentAriaLabel="Details"
+        renderTrigger={(triggerProps) => (
+          <button type="button" {...triggerProps}>
+            Info
+          </button>
+        )}
+      >
+        <div>Popover body</div>
+      </HoverPopover>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "Info" })
+    fireEvent.focus(trigger)
+    expect(screen.getByRole("dialog")).toBeVisible()
+
+    await user.keyboard("{Escape}")
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
 })
 
 describe("FieldHelpPopover", () => {
