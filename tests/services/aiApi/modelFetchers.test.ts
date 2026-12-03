@@ -28,6 +28,44 @@ describe("AI API model fetchers", () => {
   })
 
   describe("fetchAnthropicModelIds", () => {
+    it("retains native metadata and earlier pages when a later page fails", async () => {
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [
+            {
+              id: "claude-3-7-sonnet",
+              display_name: "Sonnet",
+              created_at: "2025-01-02T00:00:00Z",
+            },
+          ],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockRejectedValueOnce(
+          new Error("later page failed: synthetic-anthropic-key"),
+        )
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [
+          {
+            id: "claude-3-7-sonnet",
+            displayName: "Sonnet",
+            created: Date.parse("2025-01-02T00:00:00Z"),
+          },
+        ],
+        pagesFetched: 1,
+        partialError: true,
+        failureReason: "later page failed: [REDACTED]",
+      })
+    })
+
     it("paginates, de-duplicates ids, and stops when pagination metadata ends", async () => {
       mocks.fetchApi
         .mockResolvedValueOnce({
@@ -81,23 +119,115 @@ describe("AI API model fetchers", () => {
     })
 
     it("stops when the next cursor repeats to avoid an infinite loop", async () => {
-      mocks.fetchApi.mockResolvedValueOnce({
-        data: [{ id: "claude-3-opus" }],
-        has_more: true,
-        last_id: "",
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-opus" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-sonnet" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [{ id: "claude-3-opus" }, { id: "claude-3-sonnet" }],
+        pagesFetched: 2,
+        truncated: true,
       })
 
-      const { fetchAnthropicModelIds } =
+      expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    })
+
+    it("marks a page-cap continuation as truncated", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("after_id")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          data: [{ id: `claude-${page}` }],
+          has_more: true,
+          last_id: `cursor-${page + 1}`,
+        }
+      })
+
+      const { discoverAnthropicModels } =
         await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: true })
+    })
+
+    it("rejects malformed responses and incomplete legacy model lists", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({ data: null })
+      const { discoverAnthropicModels, fetchAnthropicModelIds } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).rejects.toThrow("Upstream returned an invalid Anthropic model list")
+
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-page-1" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockRejectedValueOnce(new Error("later page failed"))
 
       await expect(
         fetchAnthropicModelIds({
           baseUrl: "https://anthropic.example.test",
           apiKey: "synthetic-anthropic-key",
         }),
-      ).resolves.toEqual(["claude-3-opus"])
+      ).rejects.toThrow("Failed to fetch the complete Anthropic model list")
+    })
 
-      expect(mocks.fetchApi).toHaveBeenCalledTimes(1)
+    it("propagates cancellation after a partial Anthropic page instead of returning incomplete success", async () => {
+      const abortController = new AbortController()
+      const abortError = new DOMException(
+        "The operation was aborted",
+        "AbortError",
+      )
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-3-opus" }],
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockImplementationOnce(async () => {
+          abortController.abort()
+          throw abortError
+        })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+          abortSignal: abortController.signal,
+        }),
+      ).rejects.toBe(abortError)
     })
 
     it("logs and rethrows API failures", async () => {
@@ -221,9 +351,142 @@ describe("AI API model fetchers", () => {
       expect(result[1999]).toBe("claude-1999")
       expect(mocks.fetchApi).toHaveBeenCalledTimes(1)
     })
+
+    it("marks rows omitted after the model cap as truncated", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({
+        data: [
+          ...Array.from({ length: 2000 }, (_, index) => ({
+            id: `claude-${index}`,
+          })),
+          { id: "claude-over-cap" },
+        ],
+        has_more: false,
+      })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
+    })
+
+    it("marks a unique row omitted on the final page as truncated", async () => {
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          data: Array.from({ length: 1999 }, (_, index) => ({
+            id: `claude-${index}`,
+          })),
+          has_more: true,
+          last_id: "cursor-1",
+        })
+        .mockResolvedValueOnce({
+          data: [{ id: "claude-final-1" }, { id: "claude-final-2" }],
+          has_more: false,
+        })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
+    })
+
+    it("does not mark a complete final page as truncated at the page cap", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("after_id")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          data: [{ id: `claude-${page}` }],
+          has_more: page < 20,
+          last_id: `cursor-${page + 1}`,
+        }
+      })
+
+      const { discoverAnthropicModels } =
+        await import("~/services/aiApi/anthropic")
+      await expect(
+        discoverAnthropicModels({
+          baseUrl: "https://anthropic.example.test",
+          apiKey: "synthetic-anthropic-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: false })
+    })
+
+    it("keeps a repeated continuation token marked as truncated at the model cap", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const token = new URLSearchParams(endpoint.split("?")[1]).get(
+          "pageToken",
+        )
+        const page = token ? Number(token.split("-")[1]) : 1
+        return page < 20
+          ? {
+              models: [{ name: `models/gemini-${page}` }],
+              nextPageToken: `page-${page + 1}`,
+            }
+          : {
+              models: Array.from({ length: 1981 }, (_, index) => ({
+                name: `models/gemini-last-${index}`,
+              })),
+              nextPageToken: "page-20",
+            }
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
+    })
   })
 
   describe("fetchGoogleModelIds", () => {
+    it("retains Google model details and reports the page that was fetched", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({
+        models: [
+          {
+            name: "models/gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            description: "A model description",
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedGenerationMethods: ["generateContent"],
+          },
+        ],
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [
+          {
+            id: "gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            description: "A model description",
+            inputTokenLimit: 1048576,
+            outputTokenLimit: 65536,
+            supportedMethods: ["generateContent"],
+          },
+        ],
+        pagesFetched: 1,
+        truncated: false,
+      })
+    })
+
     it("normalizes models/* names, de-duplicates results, and follows page tokens", async () => {
       mocks.fetchApi
         .mockResolvedValueOnce({
@@ -353,16 +616,96 @@ describe("AI API model fetchers", () => {
           nextPageToken: "same-token",
         })
 
-      const { fetchGoogleModelIds } = await import("~/services/aiApi/google")
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({
+        models: [{ id: "gemini-2.0-flash" }],
+        truncated: true,
+      })
+
+      expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    })
+
+    it("marks a page-cap continuation as truncated", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("pageToken")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          models: [{ name: `models/gemini-${page}` }],
+          nextPageToken: `page-${page + 1}`,
+        }
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: true })
+    })
+
+    it("rejects malformed responses and incomplete legacy model lists", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({ models: null })
+      const { discoverGoogleModels, fetchGoogleModelIds } =
+        await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).rejects.toThrow("Upstream returned an invalid Google model list")
+
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          models: [{ name: "models/gemini-page-1" }],
+          nextPageToken: "page-2",
+        })
+        .mockRejectedValueOnce(new Error("later page failed"))
 
       await expect(
         fetchGoogleModelIds({
           baseUrl: "https://google.example.test",
           apiKey: "synthetic-google-key",
         }),
-      ).resolves.toEqual(["gemini-2.0-flash"])
+      ).rejects.toThrow("Failed to fetch the complete Google model list")
+    })
 
-      expect(mocks.fetchApi).toHaveBeenCalledTimes(2)
+    it("propagates cancellation after a partial Google page instead of returning incomplete success", async () => {
+      const abortController = new AbortController()
+      const abortError = new DOMException(
+        "The operation was aborted",
+        "AbortError",
+      )
+      mocks.fetchApi
+        .mockResolvedValueOnce({
+          models: [{ name: "models/gemini-2.0-flash" }],
+          nextPageToken: "page-1",
+        })
+        .mockImplementationOnce(async () => {
+          abortController.abort()
+          throw abortError
+        })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+          abortSignal: abortController.signal,
+        }),
+      ).rejects.toBe(abortError)
     })
 
     it("logs and rethrows Google API failures", async () => {
@@ -406,6 +749,47 @@ describe("AI API model fetchers", () => {
       expect(result[0]).toBe("gemini-0")
       expect(result[1999]).toBe("gemini-1999")
       expect(mocks.fetchApi).toHaveBeenCalledTimes(1)
+    })
+
+    it("marks same-page rows omitted after the model cap as truncated", async () => {
+      mocks.fetchApi.mockResolvedValueOnce({
+        models: [
+          ...Array.from({ length: 2000 }, (_, index) => ({
+            name: `models/gemini-${index}`,
+          })),
+          { name: "models/gemini-over-cap" },
+        ],
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ models: expect.any(Array), truncated: true })
+    })
+
+    it("does not mark a complete final page as truncated at the page cap", async () => {
+      mocks.fetchApi.mockImplementation(async (_request, { endpoint }) => {
+        const page = Number(
+          new URLSearchParams(endpoint.split("?")[1])
+            .get("pageToken")
+            ?.split("-")[1] ?? 1,
+        )
+        return {
+          models: [{ name: `models/gemini-${page}` }],
+          ...(page < 20 ? { nextPageToken: `page-${page + 1}` } : {}),
+        }
+      })
+
+      const { discoverGoogleModels } = await import("~/services/aiApi/google")
+      await expect(
+        discoverGoogleModels({
+          baseUrl: "https://google.example.test",
+          apiKey: "synthetic-google-key",
+        }),
+      ).resolves.toMatchObject({ pagesFetched: 20, truncated: false })
     })
   })
 })

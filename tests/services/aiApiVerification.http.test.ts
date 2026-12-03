@@ -77,6 +77,32 @@ describe("AI API verification HTTP routing", () => {
     })
   })
 
+  it("classifies an HTTP 200 model list business error with network wording as upstream", async () => {
+    const message = "Failed to fetch model list from upstream: HTTP 503"
+    const baseUrl = "https://model-list.example.invalid"
+    server.use(
+      http.get(`${baseUrl}/v1/models`, () =>
+        HttpResponse.json(
+          { success: false, message, data: null },
+          { status: 200 },
+        ),
+      ),
+    )
+
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "test",
+      apiType: "openai-compatible",
+      probeId: "models",
+    })
+
+    expect(result).toMatchObject({
+      status: "fail",
+      summary: message,
+      output: { failureKind: "upstream" },
+    })
+  })
+
   it("uses streaming directly when a Chat Completions endpoint requires it", async () => {
     const requestBodies: unknown[] = []
     server.use(

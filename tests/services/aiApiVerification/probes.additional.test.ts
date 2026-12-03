@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   fetchOpenAICompatibleModelIds: vi.fn(),
   fetchAnthropicModelIds: vi.fn(),
   fetchGoogleModelIds: vi.fn(),
+  discoverOpenAICompatibleModels: vi.fn(),
+  discoverAnthropicModels: vi.fn(),
+  discoverGoogleModels: vi.fn(),
 }))
 
 vi.mock("ai", () => ({
@@ -29,14 +33,17 @@ vi.mock("~/services/verification/aiApiVerification/providers", () => ({
 
 vi.mock("~/services/aiApi/openaiCompatible", () => ({
   fetchOpenAICompatibleModelIds: mocks.fetchOpenAICompatibleModelIds,
+  discoverOpenAICompatibleModels: mocks.discoverOpenAICompatibleModels,
 }))
 
 vi.mock("~/services/aiApi/anthropic", () => ({
   fetchAnthropicModelIds: mocks.fetchAnthropicModelIds,
+  discoverAnthropicModels: mocks.discoverAnthropicModels,
 }))
 
 vi.mock("~/services/aiApi/google", () => ({
   fetchGoogleModelIds: mocks.fetchGoogleModelIds,
+  discoverGoogleModels: mocks.discoverGoogleModels,
 }))
 
 function createAbortedSignalFixture() {
@@ -57,6 +64,19 @@ describe("AI API verification probes", () => {
     mocks.fetchOpenAICompatibleModelIds.mockReset()
     mocks.fetchAnthropicModelIds.mockReset()
     mocks.fetchGoogleModelIds.mockReset()
+    mocks.discoverOpenAICompatibleModels.mockReset()
+    mocks.discoverAnthropicModels.mockReset()
+    mocks.discoverGoogleModels.mockReset()
+    mocks.discoverAnthropicModels.mockResolvedValue({
+      models: [],
+      pagesFetched: 1,
+      truncated: false,
+    })
+    mocks.discoverGoogleModels.mockResolvedValue({
+      models: [],
+      pagesFetched: 1,
+      truncated: false,
+    })
 
     mocks.createOpenAIProvider.mockImplementation(() => {
       const provider = ((modelId: string) => ({
@@ -84,13 +104,112 @@ describe("AI API verification probes", () => {
   })
 
   describe("runModelsProbe", () => {
+    it("returns every discovered model and endpoint fallback metadata", async () => {
+      const ids = Array.from({ length: 25 }, (_, index) => `model-${index}`)
+      mocks.discoverOpenAICompatibleModels.mockResolvedValueOnce({
+        models: [
+          ...ids.map((id) => ({ id, created: 123, owned_by: "vendor" })),
+          { id: "model-0", created: 123, owned_by: "vendor" },
+        ],
+        resolvedBaseUrl: "https://example.com/",
+        sanitization: { deduplicatedCount: 1 },
+      })
+
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+      const { result } = await runModelsProbe({
+        apiType: "openai-compatible",
+        baseUrl: "https://example.com/v1",
+        apiKey: "secret",
+      })
+
+      expect(result.output).toMatchObject({
+        modelCount: 25,
+        modelIdsPreview: ids.slice(0, 20),
+        models: expect.arrayContaining([
+          { id: "model-0", created: 123, ownedBy: "vendor" },
+        ]),
+        resolvedBaseUrl: "https://example.com/",
+        fallbackApplied: { pathFallback: true },
+      })
+    })
+
+    it("marks unsupported API types as unsupported instead of failed", async () => {
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+
+      await expect(
+        runModelsProbe({
+          apiType: "unsupported" as never,
+          baseUrl: "https://example.com",
+          apiKey: "secret",
+        }),
+      ).resolves.toMatchObject({
+        result: {
+          status: "unsupported",
+          summaryKey: "verifyDialog.summaries.modelsProbeUnsupportedForApiType",
+        },
+      })
+    })
+
+    it("preserves native Google metadata and partial pagination warnings", async () => {
+      mocks.discoverGoogleModels.mockResolvedValueOnce({
+        models: [
+          {
+            id: "gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            description: "Model description",
+            inputTokenLimit: 1048576,
+            supportedMethods: ["generateContent"],
+          },
+        ],
+        pagesFetched: 2,
+        truncated: false,
+        partialError: true,
+        failureReason: "Fixture page limit",
+        authFallback: true,
+        droppedInvalidCount: 1,
+        deduplicatedCount: 2,
+      })
+
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+      const { result } = await runModelsProbe({
+        apiType: "google",
+        baseUrl: "https://generativelanguage.googleapis.com",
+        apiKey: "secret",
+      })
+
+      expect(result).toMatchObject({
+        status: "pass",
+        output: {
+          models: [
+            {
+              id: "gemini-2.5-pro",
+              displayName: "Gemini 2.5 Pro",
+              description: "Model description",
+              inputTokenLimit: 1048576,
+              supportedMethods: ["generateContent"],
+            },
+          ],
+          pagination: {
+            pagesFetched: 2,
+            partialError: true,
+            failedPage: 3,
+            failureReason: "Fixture page limit",
+          },
+          sanitization: { droppedInvalidCount: 1, deduplicatedCount: 2 },
+          fallbackApplied: { authFallback: "bearer" },
+        },
+      })
+    })
+
     it("rethrows aborted model-list fetches", async () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
-      mocks.fetchOpenAICompatibleModelIds.mockRejectedValueOnce(abortError)
+      mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce(abortError)
 
-      const { runModelsProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/modelsProbe"
-      )
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
 
       await expect(
         runModelsProbe({
@@ -103,14 +222,13 @@ describe("AI API verification probes", () => {
     })
 
     it("preserves structured model-list failure status for analytics", async () => {
-      mocks.fetchOpenAICompatibleModelIds.mockRejectedValueOnce({
+      mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce({
         statusCode: 401,
         message: "private auth failure sk-secret",
       })
 
-      const { runModelsProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/modelsProbe"
-      )
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
 
       const { result } = await runModelsProbe({
         apiType: "openai-compatible",
@@ -127,13 +245,84 @@ describe("AI API verification probes", () => {
       })
       expect(result.summary).not.toContain("sk-secret")
     })
+
+    it.each([
+      ["Chinese JSON parsing errors", new Error("JSON解析失败"), "malformed"],
+      [
+        "HTML responses at a successful status",
+        new ApiError(
+          "Response content type mismatch: expected JSON but got text/html",
+          200,
+          "models",
+          API_ERROR_CODES.CONTENT_TYPE_MISMATCH,
+        ),
+        "malformed",
+      ],
+      [
+        "localized transport JSON parsing errors",
+        new ApiError(
+          "响应数据格式错误",
+          200,
+          "models",
+          API_ERROR_CODES.JSON_PARSE_ERROR,
+        ),
+        "malformed",
+      ],
+      [
+        "JSON syntax errors at position 500 without an HTTP status",
+        new SyntaxError(
+          "Expected ':' after property name in JSON at position 500",
+        ),
+        "malformed",
+      ],
+      ["WebKit Load failed errors", new TypeError("Load failed"), "network"],
+      [
+        "provider model load failures",
+        new ApiError(
+          "Model load failed: insufficient memory",
+          undefined,
+          "models",
+          API_ERROR_CODES.BUSINESS_ERROR,
+        ),
+        "upstream",
+      ],
+      [
+        "Google invalid model list responses",
+        new TypeError("Upstream returned an invalid Google model list"),
+        "malformed",
+      ],
+      [
+        "Anthropic invalid model list responses",
+        new TypeError("Upstream returned an invalid Anthropic model list"),
+        "malformed",
+      ],
+      [
+        "HTTP 500 responses with network-like text",
+        Object.assign(new Error("HTTP 500: Failed to fetch"), { status: 500 }),
+        "upstream",
+      ],
+    ] as const)(
+      "classifies %s correctly",
+      async (_name, error, failureKind) => {
+        mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce(error)
+        const { runModelsProbe } =
+          await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+
+        const { result } = await runModelsProbe({
+          apiType: "openai-compatible",
+          baseUrl: "https://example.com",
+          apiKey: "secret",
+        })
+
+        expect(result.output).toMatchObject({ failureKind })
+      },
+    )
   })
 
   describe("runWebSearchProbe", () => {
     it("returns unsupported for anthropic endpoints", async () => {
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -156,9 +345,8 @@ describe("AI API verification probes", () => {
         sources: [],
       })
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -185,9 +373,8 @@ describe("AI API verification probes", () => {
         sources: [],
       })
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -211,9 +398,8 @@ describe("AI API verification probes", () => {
         }),
       )
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       const result = await runWebSearchProbe({
         mode: "non-streaming",
@@ -237,9 +423,8 @@ describe("AI API verification probes", () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
       mocks.generateText.mockRejectedValueOnce(abortError)
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -259,9 +444,8 @@ describe("AI API verification probes", () => {
         sources: [],
       })
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -288,9 +472,8 @@ describe("AI API verification probes", () => {
         sources: [{ title: "AI SDK update" }],
       })
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -318,9 +501,8 @@ describe("AI API verification probes", () => {
         sources: [],
       })
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -345,9 +527,8 @@ describe("AI API verification probes", () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
       mocks.generateText.mockRejectedValueOnce(abortError)
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -364,9 +545,8 @@ describe("AI API verification probes", () => {
     it("treats omitted OpenAI tool-results and sources arrays as an empty-result failure", async () => {
       mocks.generateText.mockResolvedValueOnce({})
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -391,9 +571,8 @@ describe("AI API verification probes", () => {
     it("treats omitted Google grounding arrays as an empty-result failure", async () => {
       mocks.generateText.mockResolvedValueOnce({})
 
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -416,9 +595,8 @@ describe("AI API verification probes", () => {
     })
 
     it("returns unsupported for API types without a web-search implementation", async () => {
-      const { runWebSearchProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/webSearchProbe"
-      )
+      const { runWebSearchProbe } =
+        await import("~/services/verification/aiApiVerification/probes/webSearchProbe")
 
       await expect(
         runWebSearchProbe({
@@ -442,9 +620,8 @@ describe("AI API verification probes", () => {
         text: "  OK  ",
       })
 
-      const { runTextGenerationProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/textGenerationProbe"
-      )
+      const { runTextGenerationProbe } =
+        await import("~/services/verification/aiApiVerification/probes/textGenerationProbe")
 
       await expect(
         runTextGenerationProbe({
@@ -470,9 +647,8 @@ describe("AI API verification probes", () => {
         text: "No thanks",
       })
 
-      const { runTextGenerationProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/textGenerationProbe"
-      )
+      const { runTextGenerationProbe } =
+        await import("~/services/verification/aiApiVerification/probes/textGenerationProbe")
 
       await expect(
         runTextGenerationProbe({
@@ -502,9 +678,8 @@ describe("AI API verification probes", () => {
         }),
       )
 
-      const { runTextGenerationProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/textGenerationProbe"
-      )
+      const { runTextGenerationProbe } =
+        await import("~/services/verification/aiApiVerification/probes/textGenerationProbe")
 
       const result = await runTextGenerationProbe({
         mode: "non-streaming",
@@ -527,9 +702,8 @@ describe("AI API verification probes", () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
       mocks.generateText.mockRejectedValueOnce(abortError)
 
-      const { runTextGenerationProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/textGenerationProbe"
-      )
+      const { runTextGenerationProbe } =
+        await import("~/services/verification/aiApiVerification/probes/textGenerationProbe")
 
       await expect(
         runTextGenerationProbe({
@@ -550,9 +724,8 @@ describe("AI API verification probes", () => {
         output: { ok: true },
       })
 
-      const { runStructuredOutputProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/structuredOutputProbe"
-      )
+      const { runStructuredOutputProbe } =
+        await import("~/services/verification/aiApiVerification/probes/structuredOutputProbe")
 
       await expect(
         runStructuredOutputProbe({
@@ -577,9 +750,8 @@ describe("AI API verification probes", () => {
         output: null,
       })
 
-      const { runStructuredOutputProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/structuredOutputProbe"
-      )
+      const { runStructuredOutputProbe } =
+        await import("~/services/verification/aiApiVerification/probes/structuredOutputProbe")
 
       await expect(
         runStructuredOutputProbe({
@@ -606,9 +778,8 @@ describe("AI API verification probes", () => {
         }),
       )
 
-      const { runStructuredOutputProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/structuredOutputProbe"
-      )
+      const { runStructuredOutputProbe } =
+        await import("~/services/verification/aiApiVerification/probes/structuredOutputProbe")
 
       const result = await runStructuredOutputProbe({
         mode: "non-streaming",
@@ -631,9 +802,8 @@ describe("AI API verification probes", () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
       mocks.generateText.mockRejectedValueOnce(abortError)
 
-      const { runStructuredOutputProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/structuredOutputProbe"
-      )
+      const { runStructuredOutputProbe } =
+        await import("~/services/verification/aiApiVerification/probes/structuredOutputProbe")
 
       await expect(
         runStructuredOutputProbe({
@@ -656,9 +826,8 @@ describe("AI API verification probes", () => {
         toolResults: [],
       })
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       await expect(
         runToolCallingProbe({
@@ -680,9 +849,8 @@ describe("AI API verification probes", () => {
         toolResults: [{ toolName: "verify_tool", result: { now: "ok" } }],
       })
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       const result = await runToolCallingProbe({
         mode: "non-streaming",
@@ -710,9 +878,8 @@ describe("AI API verification probes", () => {
         toolResults: undefined,
       })
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       await expect(
         runToolCallingProbe({
@@ -740,9 +907,8 @@ describe("AI API verification probes", () => {
         toolResults: [],
       })
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       await runToolCallingProbe({
         mode: "non-streaming",
@@ -764,9 +930,8 @@ describe("AI API verification probes", () => {
         new Error("403 sk-secret forbidden"),
       )
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       const result = await runToolCallingProbe({
         mode: "non-streaming",
@@ -788,9 +953,8 @@ describe("AI API verification probes", () => {
         message: "",
       })
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       const result = await runToolCallingProbe({
         mode: "non-streaming",
@@ -811,9 +975,8 @@ describe("AI API verification probes", () => {
       const { abortError, abortSignal } = createAbortedSignalFixture()
       mocks.generateText.mockRejectedValueOnce(abortError)
 
-      const { runToolCallingProbe } = await import(
-        "~/services/verification/aiApiVerification/probes/toolCallingProbe"
-      )
+      const { runToolCallingProbe } =
+        await import("~/services/verification/aiApiVerification/probes/toolCallingProbe")
 
       await expect(
         runToolCallingProbe({

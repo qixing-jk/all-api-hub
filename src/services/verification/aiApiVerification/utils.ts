@@ -92,8 +92,8 @@ export function isRequestTimeoutError(error: unknown): boolean {
     [408, 504].includes(inferStructuredHttpStatus(error) ?? 0) ||
     Boolean(
       record?.cause &&
-        record.cause !== error &&
-        isRequestTimeoutError(record.cause),
+      record.cause !== error &&
+      isRequestTimeoutError(record.cause),
     )
   )
 }
@@ -119,7 +119,7 @@ export function buildSafeProbeFailureDiagnostics(
     summaryParams:
       typeof displayStatus === "number" ? { status: displayStatus } : undefined,
     output:
-      typeof analyticsStatus === "number"
+      typeof analyticsStatus === "number" && analyticsStatus !== 200
         ? { inferredHttpStatus: analyticsStatus }
         : undefined,
   }

@@ -2,6 +2,7 @@ import type { ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Badge } from "~/components/ui"
+import { ModelsProbeResult } from "~/features/Verification/api/ModelsProbeResult"
 import { ProbeStatusBadge } from "~/features/Verification/api/ProbeStatusBadge"
 import { VERIFICATION_RAIL_STATUS_VARIANTS } from "~/features/Verification/api/types"
 import type { VerificationToolsController } from "~/features/Verification/api/useVerificationTools"
@@ -35,6 +36,7 @@ export function VerificationProbeRow({
   progress,
   startedAt,
   historical = false,
+  onManageModelKey,
 }: {
   controller?: VerificationToolsController
   probeId: ApiVerificationProbeId
@@ -47,6 +49,7 @@ export function VerificationProbeRow({
   startedAt?: number
   isRunning?: boolean
   historical?: boolean
+  onManageModelKey?: () => void
 }) {
   const { t } = useTranslation("aiApiVerification")
   const label = getApiVerificationProbeLabel(t, probeId)
@@ -106,6 +109,23 @@ export function VerificationProbeRow({
       }
       label={label}
       result={isRunning ? null : result}
+      detailsContent={
+        probeId === API_VERIFICATION_PROBE_IDS.Models &&
+        result &&
+        !isRunning &&
+        !historical ? (
+          <ModelsProbeResult
+            key={startedAt}
+            result={result}
+            onRetry={
+              runButtonProps.disabled || runButtonProps.loading
+                ? undefined
+                : runButtonProps.onClick
+            }
+            onManageModelKey={onManageModelKey}
+          />
+        ) : undefined
+      }
       question={question}
       generation={
         isRunning || progress
@@ -127,7 +147,15 @@ export function VerificationProbeRow({
             onRun={runButtonProps.onClick}
             disabled={runButtonProps.disabled || runButtonProps.loading}
             note={
-              historical ? t("verifyDialog.history.storage.probe") : undefined
+              historical
+                ? probeId === API_VERIFICATION_PROBE_IDS.Models &&
+                  typeof result?.summaryParams?.count === "number"
+                  ? t("modelsResult.historical", {
+                      total: result.summaryParams.count,
+                      count: result.summaryParams.count,
+                    })
+                  : t("verifyDialog.history.storage.probe")
+                : undefined
             }
           />
         ) : undefined
@@ -143,7 +171,12 @@ export function VerificationProbeRow({
         !isRunning
           ? conciseSuccess
             ? ""
-            : (summary ?? result?.summary)
+            : probeId === API_VERIFICATION_PROBE_IDS.Models &&
+                result &&
+                !historical &&
+                result.status !== API_VERIFICATION_PROBE_STATUSES.Pass
+              ? ""
+              : (summary ?? result?.summary)
           : undefined
       }
       action={<VerificationRunButton {...runButtonProps} />}
@@ -168,7 +201,11 @@ export function VerificationProbeRow({
         !isRunning ? (
           <VerificationRunButton
             {...runButtonProps}
-            variant={isRunning ? "secondary" : "default"}
+            variant={
+              result?.status === API_VERIFICATION_PROBE_STATUSES.Unsupported
+                ? "outline"
+                : "default"
+            }
           />
         ) : null
       }
