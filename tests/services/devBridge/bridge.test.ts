@@ -12,7 +12,7 @@ function fixture() {
     resolveRawAccountId: vi.fn(
       async (accountRef: number) => `account-${accountRef}`,
     ),
-    readRawAccount: vi.fn(async (accountId: string) => ({
+    readRawAccount: vi.fn(async (accountId: string): Promise<unknown> => ({
       id: accountId,
       apiKey: "raw-secret",
     })),
@@ -74,6 +74,18 @@ describe("developer bridge authorization", () => {
     expect(deps.readDomain).not.toHaveBeenCalled()
   })
 
+  it("rejects snapshot reads when no access password is configured", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    deps.hasAccessCredential.mockResolvedValue(false)
+
+    expect(
+      await bridge.read({ scopes: ["accounts"], token: "test-token" }),
+    ).toEqual({ status: 403, error: "ACCESS_PASSWORD_NOT_CONFIGURED" })
+    expect(deps.readDomain).not.toHaveBeenCalled()
+  })
+
   it("invalidates an in-flight read before waiting for host deletion", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
@@ -111,6 +123,38 @@ describe("developer bridge authorization", () => {
     deps.isUnlocked.mockResolvedValue(false)
     await bridge.restore({ enabled: true, scopes: ["accounts"], generation: 8 })
     expect(bridge.getState().enabled).toBe(false)
+  })
+
+  it("restores only a current raw grant for an enabled accounts scope", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    const expiresAt = Date.now() + 60_000
+
+    await bridge.restoreRaw({ accountId: "account-1", expiresAt })
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toMatchObject({
+      status: 200,
+      snapshots: { accounts: [{ id: "account-1" }] },
+    })
+
+    await bridge.restoreRaw({ accountId: "", expiresAt })
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
   it("closes the bridge and clears session authorization when host setup fails", async () => {
@@ -186,6 +230,21 @@ describe("developer bridge authorization", () => {
     })
   })
 
+  it("rejects unsupported redaction modes in read requests", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        redaction: "raw" as "redacted",
+      }),
+    ).toEqual({ status: 403, error: "REDACTION_NOT_AUTHORIZED" })
+    expect(deps.readDomain).not.toHaveBeenCalled()
+  })
+
   it("denies a raw read when the selected account reference is invalid", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
@@ -246,6 +305,37 @@ describe("developer bridge authorization", () => {
       }),
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
     expect(deps.readRawAccount).toHaveBeenCalledOnce()
+  })
+
+  it("clears a raw grant when the access password or selected account is unavailable", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.unlockRaw("account-1")
+    deps.hasAccessCredential
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "ACCESS_PASSWORD_NOT_CONFIGURED" })
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+
+    await bridge.unlockRaw("account-1")
+    deps.readRawAccount.mockResolvedValueOnce(null)
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
   it("denies raw access when account-list changes make the selected reference point elsewhere", async () => {
@@ -333,6 +423,31 @@ describe("developer bridge authorization", () => {
     await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"))
     await bridge.revokeRaw()
     finishRead({ id: "account-1", apiKey: "raw-secret" })
+
+    await expect(unlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("does not keep an unlock active when it is revoked during audit", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let finishAudit!: () => void
+    deps.audit.mockImplementationOnce(
+      () => new Promise((resolve) => (finishAudit = resolve)),
+    )
+
+    const unlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+    await bridge.revokeRaw()
+    finishAudit()
 
     await expect(unlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
     expect(

@@ -88,6 +88,8 @@ describe("bridge data projection", () => {
     expect(projectDomain("configs", "https://example.test", "masked")).toBe(
       "[masked-url]",
     )
+    expect(projectDomain("configs", null, "redacted")).toBeNull()
+    expect(projectDomain("configs", 12, "redacted")).toBe(12)
   })
 
   it.each([
@@ -124,6 +126,37 @@ describe("bridge data projection", () => {
     )
   })
 
+  it("reads account snapshots from the account store", async () => {
+    getAllAccountsOrThrow.mockResolvedValueOnce([
+      {
+        site_type: "new-api",
+        site_url: "https://api.example.test/",
+        account_info: { today_requests_count: 4 },
+      },
+    ])
+
+    await expect(readBridgeDomain("accounts", "masked")).resolves.toEqual([
+      {
+        ref: 1,
+        siteType: "new-api",
+        disabled: false,
+        requestsToday: 4,
+        origin: "https://api.example.test",
+      },
+    ])
+  })
+
+  it("uses the Chromium runtime label when the manifest has no Gecko settings", async () => {
+    getManifest.mockReturnValue({})
+    getLocalStorageValues.mockResolvedValue({})
+
+    await expect(
+      readBridgeDomain("runtime", "redacted"),
+    ).resolves.toMatchObject({
+      browser: "chromium",
+    })
+  })
+
   it("lists only raw-access accounts with usable identifiers and origins", async () => {
     getAllAccountsOrThrow.mockResolvedValueOnce([
       {
@@ -156,6 +189,8 @@ describe("bridge data projection", () => {
     await expect(resolveRawBridgeAccountId(1)).resolves.toBeNull()
     await expect(readRawBridgeAccount("")).resolves.toBeNull()
     getAllAccountsOrThrow.mockResolvedValueOnce(null)
+    await expect(readRawBridgeAccount("missing")).resolves.toBeNull()
+    getAllAccountsOrThrow.mockResolvedValueOnce([{ id: "other" }])
     await expect(readRawBridgeAccount("missing")).resolves.toBeNull()
   })
 

@@ -284,6 +284,13 @@ describe("native bridge background service", () => {
     })
     await send({ action: "devBridge", operation: "enable", enabled: true })
     expect(
+      await send({
+        action: "devBridge",
+        operation: "unlockRaw",
+        accountId: "account-1",
+      }),
+    ).toMatchObject({ success: false, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+    expect(
       await send({ action: "devBridge", operation: "rawAccounts" }),
     ).toMatchObject({ success: false, error: "SCOPE_NOT_AUTHORIZED" })
     await send({
@@ -324,11 +331,29 @@ describe("native bridge background service", () => {
     })
     const message = mocks.port.onMessage.listeners[0]
     if (!message) throw new Error("native host message listener not registered")
+    message({ command: "auditEvent", entry: null })
+    message({ command: "auditEvent", entry: {} })
+    expect(mocks.appendLogHistory).not.toHaveBeenCalled()
     message({
       command: "auditEvent",
       entry: { at: 12, action: "read", scope: "accounts", status: 200 },
     })
     await vi.waitFor(() => expect(mocks.appendLogHistory).toHaveBeenCalled())
+    message({
+      command: "read",
+      reqId: "read-ok",
+      scopes: ["accounts"],
+      token: "long-enough-password",
+    })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "readResult",
+          reqId: "read-ok",
+          status: 200,
+        }),
+      ),
+    )
     message({
       command: "read",
       reqId: "read-1",
@@ -366,6 +391,50 @@ describe("native bridge background service", () => {
         }),
       ),
     )
+  })
+
+  it("maps missing permission during an enabled scope update", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    mocks.permission = false
+
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "scope",
+        scope: "accounts",
+        allowed: true,
+      }),
+    ).toMatchObject({ success: false, error: "NATIVE_PERMISSION_REQUIRED" })
+  })
+
+  it("returns runtime failures from the background message handler", async () => {
+    mocks.unlocked = true
+    await setup()
+    mocks.setLocalStorage.mockRejectedValueOnce(new Error("storage failed"))
+
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "setAccessPassword",
+        password: "long-enough-password",
+      }),
+    ).toMatchObject({ success: false, error: "Error: storage failed" })
+  })
+
+  it("updates redaction through the background host API", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "redaction",
+        redaction: "masked",
+      }),
+    ).toMatchObject({ success: true, state: { redaction: "masked" } })
   })
 
   it("reports unavailable Native Messaging and missing registered hosts", async () => {

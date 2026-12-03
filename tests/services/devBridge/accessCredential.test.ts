@@ -23,4 +23,17 @@ describe("developer bridge access credential", () => {
       false,
     )
   })
+
+  it("rejects malformed stored verifiers before deriving a password", async () => {
+    await expect(verifyAccessCredential("passphrase", undefined)).resolves.toBe(
+      false,
+    )
+    await expect(
+      verifyAccessCredential("passphrase", {
+        salt: "not-hex",
+        verifier: "not-a-verifier",
+        iterations: 210_000,
+      }),
+    ).resolves.toBe(false)
+  })
 })

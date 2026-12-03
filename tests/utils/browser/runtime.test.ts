@@ -35,4 +35,12 @@ describe("native messaging runtime adapters", () => {
     expect(connectNative).toHaveBeenCalledWith("bridge.host")
     expect(getRuntimeLastErrorMessage()).toBe("Native host not found")
   })
+
+  it("returns no host connection when neither runtime supports Native Messaging", () => {
+    vi.stubGlobal("browser", { runtime: {} })
+    vi.stubGlobal("chrome", { runtime: {} })
+
+    expect(connectNativeHost("bridge.host")).toBeUndefined()
+    expect(getRuntimeLastErrorMessage()).toBeUndefined()
+  })
 })
