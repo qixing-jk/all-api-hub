@@ -464,20 +464,20 @@ describe("native bridge background service", () => {
   it("ignores storage changes outside local storage and debounces local republishing", async () => {
     mocks.unlocked = true
     await setup()
-    const before = mocks.port.postMessage.mock.calls.length
-    mocks.storageChanged?.({ example: { newValue: true } }, "sync")
-    expect(mocks.port.postMessage).toHaveBeenCalledTimes(before)
-
     await send({ action: "devBridge", operation: "enable", enabled: true })
+    const publishCount = () =>
+      mocks.port.postMessage.mock.calls.filter(
+        ([message]) => message.command === "publish",
+      ).length
+    const beforeStorageChange = publishCount()
+    mocks.storageChanged?.({ example: { newValue: true } }, "sync")
+    expect(publishCount()).toBe(beforeStorageChange)
+
     vi.useFakeTimers()
     try {
       mocks.storageChanged?.({ example: { newValue: true } }, "local")
-      vi.advanceTimersByTime(2000)
-      await vi.waitFor(() =>
-        expect(mocks.port.postMessage.mock.calls.length).toBeGreaterThan(
-          before,
-        ),
-      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(publishCount()).toBeGreaterThan(beforeStorageChange)
     } finally {
       vi.useRealTimers()
     }
@@ -496,10 +496,16 @@ describe("native bridge background service", () => {
     await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
 
     await send({ action: "devBridge", operation: "enable", enabled: true })
+    const disconnectsBeforeUnlockRemoval =
+      mocks.port.disconnect.mock.calls.length
     mocks.storageChanged?.(
       { aah_dev_features_unlocked: { newValue: false } },
       "local",
     )
-    await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
+    await vi.waitFor(() =>
+      expect(mocks.port.disconnect.mock.calls.length).toBeGreaterThan(
+        disconnectsBeforeUnlockRemoval,
+      ),
+    )
   })
 })
