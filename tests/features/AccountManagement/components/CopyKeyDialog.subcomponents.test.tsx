@@ -193,6 +193,26 @@ describe("CopyKeyDialog subcomponents", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("lets the search field fill the available inventory toolbar width", () => {
+    render(
+      <KeyInventoryList
+        runtimeKeys={[buildNewApiRuntimeKey(ACCOUNT, TOKEN)]}
+        expandedRuntimeKeys={new Set()}
+        copiedRuntimeKeyId={null}
+        onToggleRuntimeKey={() => {}}
+        onCopyKey={() => {}}
+        account={ACCOUNT}
+      />,
+    )
+
+    const search = screen.getByRole("textbox", {
+      name: "keyManagement:searchPlaceholder",
+    })
+
+    expect(search.parentElement).toHaveClass("min-w-0", "flex-1")
+    expect(search).not.toHaveClass("flex-1")
+  })
+
   it("keeps copy and export action policies independent", async () => {
     const user = userEvent.setup()
     const runtimeKey = buildNewApiRuntimeKey(ACCOUNT, TOKEN)

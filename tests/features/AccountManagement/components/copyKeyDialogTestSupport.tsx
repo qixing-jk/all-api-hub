@@ -30,6 +30,7 @@ import {
   openAccountKeyResourcesMock,
   openInCherryStudioMock,
   openKeysPageMock,
+  openTargetedOptionsPageMock,
   openWithAccountMock,
   openWithCredentialsMock,
   resolveApiTokenKeyMock,
@@ -206,6 +207,7 @@ export function setupCopyKeyDialogTestDefaults() {
   listAccountKeyResourcesMock.mockReset()
   loggerErrorMock.mockReset()
   openKeysPageMock.mockReset()
+  openTargetedOptionsPageMock.mockReset()
   resolveApiTokenKeyMock.mockReset()
   openInCherryStudioMock.mockReset()
   kelivoExportDialogMock.mockReset()

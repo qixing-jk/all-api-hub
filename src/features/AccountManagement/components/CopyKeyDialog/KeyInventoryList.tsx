@@ -294,7 +294,7 @@ export function KeyInventoryList({
             onChange={(event) => setSearch(event.target.value)}
             onClear={() => setSearch("")}
             clearButtonLabel={t("common:actions.clear")}
-            className="flex-1"
+            containerClassName="min-w-0 flex-1"
           />
           <Select
             value={statusFilter}

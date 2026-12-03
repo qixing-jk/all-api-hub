@@ -3,8 +3,14 @@ import "./copyKeyDialogMocks"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import CopyKeyDialog from "~/features/AccountManagement/components/CopyKeyDialog"
+import {
+  ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
+  ACCOUNT_MANAGEMENT_ROUTE_PARAMS,
+} from "~/features/AccountManagement/routeParams"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { act, fireEvent, render, screen } from "~~/tests/test-utils/render"
 
@@ -12,6 +18,7 @@ import {
   fetchServiceCredentialMock,
   listAccountKeyResourcesMock,
   openAccountKeyResourcesMock,
+  openTargetedOptionsPageMock,
 } from "./copyKeyDialogMocks"
 import {
   ACCOUNT,
@@ -118,6 +125,40 @@ it("does not claim an empty site inventory when management configuration is miss
   expect(
     screen.queryByText("keyManagement:copyKeyDialog.noKeys"),
   ).not.toBeInTheDocument()
+})
+
+it("opens the account editor at credentials when management configuration is missing", async () => {
+  openAccountKeyResourcesMock.mockRejectedValue(
+    new AccountKeyResourceError({ code: "configuration_required" }),
+  )
+  fetchServiceCredentialMock.mockResolvedValue({ key: "" })
+  const onClose = vi.fn()
+  const user = userEvent.setup()
+
+  render(
+    <CopyKeyDialog
+      isOpen
+      onClose={onClose}
+      account={{ ...ACCOUNT, siteType: SITE_TYPES.NANOGPT }}
+    />,
+  )
+
+  await user.click(
+    await screen.findByRole("button", { name: "accountDialog:title.edit" }),
+  )
+
+  const accountEditSearchParams = {
+    [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.Action]:
+      ACCOUNT_MANAGEMENT_ROUTE_ACTIONS.Edit,
+    [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountId]: ACCOUNT.id,
+    [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.FocusSection]: ACCOUNT_FORM_SECTIONS.AUTH,
+  }
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(openTargetedOptionsPageMock).toHaveBeenCalledWith({
+    targetHash: `#${MENU_ITEM_IDS.ACCOUNT}`,
+    inPageSearchParams: accountEditSearchParams,
+    newTabSearchParams: accountEditSearchParams,
+  })
 })
 
 it("shows a failed inference read when management configuration is also missing", async () => {
