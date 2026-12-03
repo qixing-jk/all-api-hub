@@ -298,7 +298,7 @@ it("uses readable semantic warning colors for pending and failed badges", async 
   ).toHaveClass("bg-destructive-soft", "text-destructive-soft-foreground")
 })
 
-it("preserves confirmed zero counts alongside failed sites and opens the unknown group from the failure badge", async () => {
+it("preserves positive activity with failed costs and opens that reading from its failure badge", async () => {
   const user = userEvent.setup()
   render(
     <SiteDayUsagePanel
@@ -310,7 +310,7 @@ it("preserves confirmed zero counts alongside failed sites and opens the unknown
         reading({
           id: "failed",
           label: "Failed site",
-          requests: 0,
+          requests: 12,
           costUnavailable: true,
           unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
         }),
@@ -318,12 +318,7 @@ it("preserves confirmed zero counts alongside failed sites and opens the unknown
     />,
   )
 
-  expect(
-    await screen.findByText(
-      "optionsOverview:usage.hotspot.noUsageWithExceptions",
-    ),
-  ).toBeVisible()
-  const failureAction = screen.getByRole("button", {
+  const failureAction = await screen.findByRole("button", {
     name: "optionsOverview:usage.hotspot.requestFailed",
   })
   await user.click(failureAction)
@@ -332,11 +327,16 @@ it("preserves confirmed zero counts alongside failed sites and opens the unknown
   })
   expect(
     within(details).getByRole("button", {
-      name: "optionsOverview:usage.siteGroups.unknown",
+      name: "optionsOverview:usage.siteGroups.all",
     }),
   ).toHaveAttribute("aria-pressed", "true")
   expect(within(details).getByText("Failed site")).toBeVisible()
-  expect(within(details).queryByText("Zero site A")).not.toBeInTheDocument()
+  await user.click(
+    within(details).getByRole("button", {
+      name: "optionsOverview:usage.showZeroSites",
+    }),
+  )
+  expect(within(details).getByText("Zero site A")).toBeVisible()
 })
 
 it("closes site details before opening and interacting with the account editor", async () => {

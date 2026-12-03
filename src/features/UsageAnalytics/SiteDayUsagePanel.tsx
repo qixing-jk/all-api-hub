@@ -238,7 +238,7 @@ export function SiteDayUsagePanel({
               type="button"
               variant="ghost"
               className="min-h-8 min-w-0 grow basis-full justify-start gap-x-1.5 px-1.5 text-left text-xs @min-[22rem]:grow @min-[22rem]:basis-auto"
-              aria-expanded={isExpanded}
+              aria-expanded={isOpen}
               aria-haspopup="dialog"
               onClick={(event) => openDetails(event.currentTarget)}
             >
@@ -280,9 +280,7 @@ export function SiteDayUsagePanel({
                   number: pendingCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-2xs text-warning-soft-foreground hover:bg-warning-soft-hover"
-                onClick={(event) =>
-                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
-                }
+                onClick={(event) => openDetails(event.currentTarget)}
               >
                 {t("optionsOverview:usage.hotspot.pendingRefresh", {
                   number: pendingCount,
@@ -298,9 +296,7 @@ export function SiteDayUsagePanel({
                   number: failedCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-destructive-soft px-1.5 py-0.5 text-2xs text-destructive-soft-foreground hover:bg-destructive-soft-hover"
-                onClick={(event) =>
-                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
-                }
+                onClick={(event) => openDetails(event.currentTarget)}
               >
                 {t("optionsOverview:usage.hotspot.requestFailed", {
                   number: failedCount,
@@ -316,9 +312,7 @@ export function SiteDayUsagePanel({
                   number: otherUnknownCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground"
-                onClick={(event) =>
-                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
-                }
+                onClick={(event) => openDetails(event.currentTarget)}
               >
                 {t("optionsOverview:usage.siteGroups.unknown", {
                   number: otherUnknownCount,
@@ -333,7 +327,7 @@ export function SiteDayUsagePanel({
                 count: readings.length,
               })}
               className="ml-auto min-h-8 shrink-0 gap-1 px-1.5 text-xs text-primary"
-              aria-expanded={isExpanded}
+              aria-expanded={isOpen}
               aria-haspopup="dialog"
               onClick={(event) => openDetails(event.currentTarget)}
             >

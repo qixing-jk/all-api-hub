@@ -143,16 +143,13 @@ it("shows an unavailable provider-day amount as unavailable instead of zero", as
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
 
-  const summary = screen.getByRole("group", {
+  const summary = screen.getByRole("region", {
     name: "Usage by site day",
   })
-  await userEvent.click(
-    within(summary).getByRole("button", { name: /show all/i }),
-  )
-  const details = screen.getByRole("dialog")
-  expect(within(details).getByText("Unavailable")).toBeVisible()
+  const provider = within(summary).getByRole("listitem")
+  expect(within(provider).getByText("Unavailable")).toBeVisible()
   expect(
-    within(details).queryByText(/USD\s*0(?:\.00)?$/),
+    within(provider).queryByText(/USD\s*0(?:\.00)?$/),
   ).not.toBeInTheDocument()
 })
 
@@ -210,14 +207,11 @@ it("uses the same normalized unavailable reason and opens account editing in pla
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
 
-  const summary = screen.getByRole("group", { name: "Usage by site day" })
+  const summary = screen.getByRole("region", { name: "Usage by site day" })
+  const provider = within(summary).getByRole("listitem")
+  expect(within(provider).getByText("The data request failed")).toBeVisible()
   await userEvent.click(
-    within(summary).getByRole("button", { name: /show all/i }),
-  )
-  const details = screen.getByRole("dialog")
-  expect(within(details).getByText("The data request failed")).toBeVisible()
-  await userEvent.click(
-    within(details).getByRole("button", { name: "View and edit Provider A" }),
+    within(provider).getByRole("button", { name: "View and edit Provider A" }),
   )
   expect(openEditAccount).toHaveBeenCalledWith(site)
 })
