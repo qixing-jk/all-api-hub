@@ -166,7 +166,7 @@
     "selection": {
       "accountGroup": "Выберите видимые ключи для учётной записи {{name}}",
       "rowLabel": "Выберите {{name}} для пакетного импорта.",
-      "visible": "{{selected}}/{{total}} видимый выбранный"
+      "visible": "Выбрано подходящих ключей: {{selected}}/{{total}}"
     },
     "status": {
       "blocked": "Заблокировано",
@@ -193,6 +193,9 @@
     "helpLabel": "О групповом выборе",
     "unavailableReason": "Этот ключ не поддерживает пакетные действия."
   },
+  "clearAccountFilter": "Сбросить фильтр аккаунта",
+  "clearFilters": "Очистить фильтры",
+  "clearSearch": "Очистить поиск",
   "copyKeyDialog": {
     "copied": "Скопировано",
     "copy": "Копировать",
@@ -835,6 +838,11 @@
   "noAccountsSupportKeyCreation": "Ни одна из учётных записей в этом представлении не поддерживает создание ключей API. Выберите другую учётную запись или добавьте поддерживаемую учётную запись.",
   "noKeys": "Пока нет ключевых данных",
   "noMatchingKeys": "Подходящие ключи не найдены",
+  "noMatchingKeysAccountDescription": "Нет ключей, соответствующих выбранным аккаунтам.",
+  "noMatchingKeysAccountFilter": "Аккаунт",
+  "noMatchingKeysFilters": "Фильтры",
+  "noMatchingKeysSearchDescription": "Ищите по названию, полному ключу или видимому префиксу либо суффиксу, например первым или последним символам на карточке.",
+  "noMatchingKeysStatusDescription": "Нет ключей с выбранным статусом.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Вернуться к ключу",
@@ -1197,7 +1205,8 @@
       "label": "Просмотр результатов"
     }
   },
-  "searchPlaceholder": "Поиск по имени ключа…",
+  "resetStatusFilter": "Сбросить фильтр статуса",
+  "searchPlaceholder": "Поиск по названиям, полным ключам или видимым префиксам/суффиксам...",
   "selectAccount": "Выберите учётную запись",
   "selectAccountToContinue": "Прежде чем просматривать или создавать ключи, выберите учётную запись выше.",
   "serviceCredential": {

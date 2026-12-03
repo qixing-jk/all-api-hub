@@ -160,7 +160,7 @@
     "selection": {
       "accountGroup": "Seleccionar claves visibles para la cuenta {{name}}",
       "rowLabel": "Seleccionar {{name}} para importación por lote",
-      "visible": "{{selected}}/{{total}} visibles seleccionadas"
+      "visible": "{{selected}}/{{total}} claves aptas seleccionadas"
     },
     "status": {
       "blocked": "Bloqueado",
@@ -187,6 +187,9 @@
     "helpLabel": "Acerca de la selección por lotes",
     "unavailableReason": "Esta clave no admite acciones por lotes."
   },
+  "clearAccountFilter": "Borrar filtro de cuenta",
+  "clearFilters": "Borrar filtros",
+  "clearSearch": "Borrar búsqueda",
   "copyKeyDialog": {
     "copied": "Copiado",
     "copy": "Copiar",
@@ -823,6 +826,11 @@
   "noAccountsSupportKeyCreation": "Ninguna cuenta de esta vista permite crear claves de API. Selecciona otra cuenta o agrega una compatible.",
   "noKeys": "Aún no hay datos de claves",
   "noMatchingKeys": "No se encontraron claves coincidentes",
+  "noMatchingKeysAccountDescription": "No hay claves que coincidan con las cuentas seleccionadas.",
+  "noMatchingKeysAccountFilter": "Cuenta",
+  "noMatchingKeysFilters": "Filtros",
+  "noMatchingKeysSearchDescription": "Busca por nombre, clave completa o un prefijo o sufijo visible, como los primeros o últimos caracteres de la tarjeta.",
+  "noMatchingKeysStatusDescription": "No hay claves que coincidan con el estado seleccionado.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Volver a la clave",
@@ -1171,7 +1179,8 @@
       "label": "Vista de resultados"
     }
   },
-  "searchPlaceholder": "Buscar nombre de clave...",
+  "resetStatusFilter": "Restablecer filtro de estado",
+  "searchPlaceholder": "Buscar nombres, claves completas o prefijos/sufijos visibles...",
   "selectAccount": "Seleccionar cuenta",
   "selectAccountToContinue": "Selecciona una cuenta arriba antes de ver o crear claves.",
   "serviceCredential": {

@@ -148,7 +148,7 @@
     "selection": {
       "accountGroup": "Chọn khóa hiện đang hiển thị của tài khoản {{name}}",
       "rowLabel": "Chọn {{name}} để nhập hàng loạt",
-      "visible": "Đã chọn trong số hiển thị hiện tại {{selected}}/{{total}}"
+      "visible": "Đã chọn {{selected}}/{{total}} khóa đủ điều kiện"
     },
     "status": {
       "blocked": "Bị chặn",
@@ -175,6 +175,9 @@
     "helpLabel": "Về việc chọn hàng loạt",
     "unavailableReason": "Khóa này không hỗ trợ thao tác hàng loạt."
   },
+  "clearAccountFilter": "Xóa bộ lọc tài khoản",
+  "clearFilters": "Xóa bộ lọc",
+  "clearSearch": "Xóa tìm kiếm",
   "copyKeyDialog": {
     "copied": "Đã sao chép",
     "copy": "Sao chép",
@@ -799,6 +802,11 @@
   "noAccountsSupportKeyCreation": "Không có tài khoản nào trong chế độ xem này hỗ trợ tạo khóa API. Hãy chọn tài khoản khác hoặc thêm tài khoản được hỗ trợ.",
   "noKeys": "Chưa có dữ liệu khóa",
   "noMatchingKeys": "Không tìm thấy khóa khớp",
+  "noMatchingKeysAccountDescription": "Không có khóa nào khớp với các tài khoản đã chọn.",
+  "noMatchingKeysAccountFilter": "Tài khoản",
+  "noMatchingKeysFilters": "Bộ lọc",
+  "noMatchingKeysSearchDescription": "Tìm theo tên khóa, khóa đầy đủ hoặc tiền tố/hậu tố hiển thị, chẳng hạn các ký tự đầu hoặc cuối trên thẻ.",
+  "noMatchingKeysStatusDescription": "Không có khóa nào khớp với trạng thái đã chọn.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Quay lại xem khóa",
@@ -1119,7 +1127,8 @@
       "label": "Chế độ xem kết quả"
     }
   },
-  "searchPlaceholder": "Tìm kiếm tên khóa...",
+  "resetStatusFilter": "Đặt lại bộ lọc trạng thái",
+  "searchPlaceholder": "Tìm tên, khóa đầy đủ hoặc tiền tố/hậu tố hiển thị...",
   "selectAccount": "Chọn tài khoản",
   "selectAccountToContinue": "Vui lòng chọn một tài khoản ở trên trước, sau đó xem hoặc tạo khóa.",
   "serviceCredential": {

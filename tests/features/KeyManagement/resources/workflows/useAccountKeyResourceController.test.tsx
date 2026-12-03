@@ -199,6 +199,7 @@ describe("useAccountKeyResourceController", () => {
     expect(setSearchTerm).not.toHaveBeenCalled()
     act(() => result.current.handleSelectedAccountChange("other-account"))
     act(() => result.current.handleAccountSummaryClick("other-account"))
+    act(() => result.current.handleClearAccountSummaryFilters())
     expect(setSelectedAccount).not.toHaveBeenCalled()
     expect(setAllAccountsFilterAccountIds).not.toHaveBeenCalled()
     expect(window.location.href).toBe(protectedUrl)
@@ -218,7 +219,46 @@ describe("useAccountKeyResourceController", () => {
     expect(setSelectedAccount).toHaveBeenCalledWith("other-account")
     act(() => result.current.handleAccountSummaryClick("other-account"))
     expect(setAllAccountsFilterAccountIds).toHaveBeenCalledTimes(1)
+    act(() => result.current.handleClearAccountSummaryFilters())
+    expect(setAllAccountsFilterAccountIds).toHaveBeenLastCalledWith([])
   })
+
+  it.each([false, true])(
+    "clears account filters with no selected account (association: %s)",
+    (hasAssociation) => {
+      const originalUrl = hasAssociation
+        ? "/options.html?associationId=missing#keys"
+        : "/options.html#keys"
+      window.history.replaceState(null, "", originalUrl)
+      const setAllAccountsFilterAccountIds = vi.fn()
+      const { result } = renderHook(() =>
+        useKeyManagementRouteCoordinator({
+          routeParams: hasAssociation
+            ? { associationId: "missing" }
+            : undefined,
+          credentialProfileLinks: [],
+          inventory: {
+            displayData: [],
+            selectedAccount: "",
+            setSelectedAccount: vi.fn(),
+            searchTerm: "",
+            setSearchTerm: vi.fn(),
+            setAllAccountsFilterAccountIds,
+          },
+        }),
+      )
+
+      act(() => result.current.handleClearAccountSummaryFilters())
+
+      expect(setAllAccountsFilterAccountIds).toHaveBeenCalledWith([])
+      expect(
+        new URL(window.location.href).searchParams.has("associationId"),
+      ).toBe(false)
+      expect(new URL(window.location.href).searchParams.has("accountId")).toBe(
+        false,
+      )
+    },
+  )
 
   it.each(["secret", "no-secret", "failure"])(
     "protects pending scope/navigation changes and releases after %s completion",
@@ -4100,10 +4140,11 @@ describe("useAccountKeyResourceController", () => {
     },
   )
 
-  it("drains cursors and applies controlled search and status filters", async () => {
+  it("drains cursors and filters the accepted inventory without reloading", async () => {
     const first = createFacts("workspace-default-id", "key-first")
     const second = {
       ...createFacts("workspace-default-id", "key-second"),
+      runtimeSecret: "sk-second-private-key-1234",
       status: "disabled" as const,
     }
     const list = vi
@@ -4152,9 +4193,10 @@ describe("useAccountKeyResourceController", () => {
     expect(result.current.rows.map((row) => row.ref.resourceId)).toEqual([
       "key-second",
     ])
-    act(() => result.current.setSearch("does-not-match"))
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
-    expect(list.mock.calls[2]?.[0]).toEqual({ search: "does-not-match" })
+    act(() => result.current.setSearch("second-private-key"))
+    expect(result.current.rows).toEqual([second])
+    act(() => result.current.setSearch("••••"))
+    expect(list).toHaveBeenCalledTimes(2)
     expect(result.current.rows).toEqual([])
   })
 
@@ -6812,9 +6854,7 @@ describe("useAccountKeyResourceController", () => {
     act(() => result.current.closeCreatedSecret())
     act(() => result.current.setSearch("different"))
     await waitFor(() => expect(result.current.search).toBe("different"))
-    await waitFor(() =>
-      expect(list.mock.calls.length).toBeGreaterThan(callsWhileSecretIsOpen),
-    )
+    expect(list).toHaveBeenCalledTimes(callsWhileSecretIsOpen)
     const callsAfterClose = list.mock.calls.length
     await act(async () => result.current.refresh())
     expect(list.mock.calls.length).toBeGreaterThan(callsAfterClose)

@@ -30,6 +30,12 @@ export interface TokenListProps {
   isLoading: boolean
   entries: KeyManagementEntry[]
   filteredEntries: KeyManagementEntry[]
+  searchTerm?: string
+  onClearSearch?: () => void
+  onClearStatusFilter?: () => void
+  onClearAccountFilters?: () => void
+  statusFilterLabel?: string
+  accountFilterLabels?: string[]
   handleAddToken: () => void
   canCreateTokens?: boolean
   onAddAccount?: () => void

@@ -236,6 +236,16 @@ export function useKeyManagementRouteCoordinator({
         : [...currentAccountIds, accountId],
     )
   }
+  const handleClearAccountSummaryFilters = () => {
+    if (!canLeaveWorkflow()) return
+    associationNavigationActiveRef.current = false
+    if (routeAssociationId) {
+      replaceActiveKeysRoute(
+        selectedAccount ? { accountId: selectedAccount } : undefined,
+      )
+    }
+    setAllAccountsFilterAccountIds([])
+  }
 
   const handleSelectedAccountChange = useCallback(
     (accountId: string) => {
@@ -275,6 +285,7 @@ export function useKeyManagementRouteCoordinator({
     associationTargetStatus,
     setAssociationTargetStatus,
     handleAccountSummaryClick,
+    handleClearAccountSummaryFilters,
     handleSelectedAccountChange,
     clearAssociationTarget,
     handleSearchTermChange,

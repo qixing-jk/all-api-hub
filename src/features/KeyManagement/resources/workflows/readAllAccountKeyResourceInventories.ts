@@ -20,13 +20,11 @@ type AccountInventory = {
 /** Read default scopes with bounded origin concurrency, reporting each account independently. */
 export async function readAllAccountKeyResourceInventories({
   accounts,
-  search,
   signal,
   openSession,
   onSettled,
 }: {
   accounts: DisplaySiteData[]
-  search: string
   signal: AbortSignal
   openSession: OpenResourceSession
   onSettled: (
@@ -48,7 +46,6 @@ export async function readAllAccountKeyResourceInventories({
       signal,
     )
     const rows = await collectAccountKeyResourceInventory(collection, {
-      search,
       signal,
     })
     return { rows, scope }

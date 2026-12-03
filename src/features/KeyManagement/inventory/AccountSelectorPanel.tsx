@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next"
 import { Heading3, SearchableSelect } from "~/components/ui"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
-import type { KeyManagementAggregateCounts } from "~/features/KeyManagement/types"
 import type { DisplaySiteData } from "~/types"
 
 interface AccountSelectorPanelProps {
@@ -14,7 +13,6 @@ interface AccountSelectorPanelProps {
   selectorOpen?: boolean
   onSelectorOpenChange?: (open: boolean) => void
   selectorTriggerRef?: Ref<HTMLButtonElement>
-  aggregateCounts: KeyManagementAggregateCounts
 }
 
 /**
@@ -27,12 +25,11 @@ export function AccountSelectorPanel({
   selectorOpen,
   onSelectorOpenChange,
   selectorTriggerRef,
-  aggregateCounts: counts,
 }: AccountSelectorPanelProps) {
   const { t } = useTranslation("keyManagement")
 
   return (
-    <div className="mb-density-6 space-y-density-4">
+    <div className="mb-density-4 space-y-density-4">
       <div className="mb-density-2">
         <Heading3 className="mb-density-1">{t("selectAccount")}</Heading3>
         <SearchableSelect
@@ -64,26 +61,6 @@ export function AccountSelectorPanel({
           placeholder={t("pleaseSelectAccount")}
         />
       </div>
-
-      {selectedAccount && (
-        <div className="gap-y-density-2 flex flex-col gap-x-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="dark:text-secondary-foreground text-muted-foreground gap-y-density-2 flex flex-wrap items-center gap-x-6 text-sm">
-            {counts.total !== null ? (
-              <span>{t("totalKeys", { count: counts.total })}</span>
-            ) : counts.knownTotal > 0 ? (
-              <span>{t("knownTotalKeys", { count: counts.knownTotal })}</span>
-            ) : null}
-            {counts.enabled !== null ? (
-              <span>{t("enabledCount", { count: counts.enabled })}</span>
-            ) : null}
-            <span>
-              {t("showingCount", {
-                count: counts.showing ?? counts.knownShowing,
-              })}
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

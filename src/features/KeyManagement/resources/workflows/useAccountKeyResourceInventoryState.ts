@@ -5,6 +5,7 @@ import {
   ACCOUNT_KEY_RESOURCE_CONTROLLER_MODES as controllerModes,
   KEY_MANAGEMENT_ROUTE_PARAMS,
 } from "~/features/KeyManagement/constants"
+import { matchesKeyInventorySearch } from "~/features/KeyManagement/inventory/keyInventorySearch"
 import type {
   ActiveResourceBoundary,
   ControllerMode,
@@ -272,11 +273,12 @@ export function useAccountKeyResourceInventoryState({
         row.status === statusFilter
       if (!matchesStatus) return false
       if (!normalizedSearch) return true
-      return [
-        row.displayName,
-        row.maskedLabel,
-        ...(row.searchValues ?? []),
-      ].some((value) => value.toLowerCase().includes(normalizedSearch))
+      return matchesKeyInventorySearch(search, {
+        label: row.displayName,
+        secret: row.runtimeSecret,
+        maskedLabel: row.maskedLabel,
+        searchValues: row.searchValues,
+      })
     })
   }, [acceptedRows, search, statusFilter])
   const setSearch = useCallback(

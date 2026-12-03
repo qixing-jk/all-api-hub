@@ -139,6 +139,7 @@ export function useKeyManagementViewModel(
     associationTargetStatus,
     setAssociationTargetStatus,
     handleAccountSummaryClick,
+    handleClearAccountSummaryFilters,
     handleSelectedAccountChange,
     clearAssociationTarget,
     handleSearchTermChange,
@@ -294,14 +295,14 @@ export function useKeyManagementViewModel(
   const singleFilteredAllAccountsAccount =
     selectedAccount === KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE &&
     allAccountsFilterAccountIds.length === 1
-      ? displayData.find(
+      ? (displayData.find(
           (account) => account.id === allAccountsFilterAccountIds[0],
-        ) ?? null
+        ) ?? null)
       : null
 
   const selectedAddTokenScopeAccount =
     selectedAccount && selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE
-      ? displayData.find((account) => account.id === selectedAccount) ?? null
+      ? (displayData.find((account) => account.id === selectedAccount) ?? null)
       : singleFilteredAllAccountsAccount
 
   const canCreateTokensInCurrentScope = selectedAddTokenScopeAccount
@@ -314,13 +315,13 @@ export function useKeyManagementViewModel(
     selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE &&
     Boolean(
       selectedAddTokenScopeAccount &&
-        getSiteTypeCapabilities(selectedAddTokenScopeAccount.siteType).account
-          ?.keyResourceManagement,
+      getSiteTypeCapabilities(selectedAddTokenScopeAccount.siteType).account
+        ?.keyResourceManagement,
     )
   const canOpenSelectedAccountModels = Boolean(
     selectedAddTokenScopeAccount &&
-      resolveModelListAccountSourceReadiness(selectedAddTokenScopeAccount)
-        .route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
+    resolveModelListAccountSourceReadiness(selectedAddTokenScopeAccount)
+      .route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
   )
   const canCreateNativeKey =
     isSelectedNativeKeyAccount &&
@@ -337,10 +338,10 @@ export function useKeyManagementViewModel(
         addTokenAvailableAccounts.length === 0
       ? t("keyManagement:noAccountsSupportKeyCreation")
       : selectedAddTokenScopeAccount && !canCreateTokensInCurrentScope
-        ? getKeyResourcePresentationPolicy(
+        ? (getKeyResourcePresentationPolicy(
             selectedAddTokenScopeAccount.siteType,
           ).createUnavailableReason?.(t) ??
-          t("keyManagement:dialog.createNotSupported")
+          t("keyManagement:dialog.createNotSupported"))
         : undefined
 
   const handleRequestAddToken = useCallback(() => {
@@ -511,6 +512,7 @@ export function useKeyManagementViewModel(
     associationTarget,
     setAssociationTargetStatus,
     handleAccountSummaryClick,
+    handleClearAccountSummaryFilters,
     handleSelectedAccountChange,
     clearAssociationTarget,
     handleSearchTermChange,
