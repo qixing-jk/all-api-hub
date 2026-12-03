@@ -209,6 +209,7 @@
     "noKeyFoundAfterCreate": "No key was found after creating one. Please try again.",
     "noKeys": "No key data yet",
     "noKeysDescription": "Create a default key quickly, or create a custom key with advanced settings.",
+    "searchPlaceholderCompact": "Search keys",
     "serviceCredentialGroup": "Service Credential",
     "title": "Key List",
     "totalKeys_one": "Total {{count}} key",

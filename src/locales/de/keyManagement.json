@@ -209,6 +209,7 @@
     "noKeyFoundAfterCreate": "Nach der Erstellung wurde kein Schlüssel gefunden. Bitte versuchen Sie es erneut.",
     "noKeys": "Noch keine Schlüsseldaten",
     "noKeysDescription": "Erstellen Sie schnell einen Standardschlüssel oder einen benutzerdefinierten Schlüssel mit erweiterten Einstellungen.",
+    "searchPlaceholderCompact": "Schlüssel suchen",
     "serviceCredentialGroup": "Dienstanmeldedaten",
     "title": "Schlüsselliste",
     "totalKeys_one": "Gesamt {{count}} Schlüssel",

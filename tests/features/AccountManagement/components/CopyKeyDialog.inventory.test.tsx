@@ -223,9 +223,9 @@ describe("CopyKeyDialog inventory", () => {
     )
 
     expect(await screen.findByText("VIP Alpha")).toBeVisible()
-    const search = screen.getByPlaceholderText(
-      "keyManagement:searchPlaceholder",
-    )
+    const search = screen.getByRole("textbox", {
+      name: "keyManagement:searchPlaceholder",
+    })
     await user.type(search, "abcdef")
 
     expect(screen.getByText("VIP Alpha")).toBeVisible()

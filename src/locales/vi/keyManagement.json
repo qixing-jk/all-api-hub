@@ -203,6 +203,7 @@
     "noKeyFoundAfterCreate": "Tạo thành công nhưng không lấy được API Key, vui lòng thử lại.",
     "noKeys": "Chưa có dữ liệu API Key",
     "noKeysDescription": "Tài khoản này hiện không có API Key khả dụng, bạn có thể tạo nhanh API Key mặc định hoặc tạo tùy chỉnh rồi sao chép.",
+    "searchPlaceholderCompact": "Tìm kiếm khóa",
     "serviceCredentialGroup": "Thông tin xác thực dịch vụ",
     "title": "Danh sách API Key",
     "totalKeys_other": "Tổng cộng {{count}} API Key"

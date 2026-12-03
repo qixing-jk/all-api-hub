@@ -103,6 +103,7 @@ export type KeyResourceSecretDisplayProps = {
   secret?: ReactNode
   controls?: ReactNode
   message?: string
+  messageAction?: ReactNode
   layout?: KeyResourceContentLayout
 }
 
@@ -396,6 +397,7 @@ export function KeyResourceSecretDisplay({
   secret,
   controls,
   message,
+  messageAction,
   layout = KEY_RESOURCE_CONTENT_LAYOUTS.Default,
 }: KeyResourceSecretDisplayProps) {
   if (!secret && !controls && !message) {
@@ -419,19 +421,11 @@ export function KeyResourceSecretDisplay({
   ) : null
   const messageContent = message ? (
     <span className="inline-flex min-w-0 items-center gap-x-1.5 gap-y-density-1-5 text-xs text-muted-foreground">
-      <IconButton
-        type="button"
-        aria-label={message}
-        className="shrink-0 text-muted-foreground hover:bg-muted hover:text-secondary-foreground dark:hover:bg-secondary"
-        size="xs"
-        tooltip={message}
-        variant="ghost"
-      >
-        <Info aria-hidden="true" className="h-3.5 w-3.5" />
-      </IconButton>
+      <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       <span role="note" className="min-w-0 break-words">
         {message}
       </span>
+      {messageAction}
     </span>
   ) : null
 

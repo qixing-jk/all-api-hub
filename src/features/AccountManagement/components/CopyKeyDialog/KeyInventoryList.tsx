@@ -3,10 +3,18 @@ import { KeyRound, Pencil, Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Alert, EmptyState, Input } from "~/components/ui"
+import {
+  Alert,
+  EmptyState,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui"
 import type { DeeplinkExportTarget } from "~/features/CredentialExport/DeeplinkExportDialog"
 import { ACCOUNT_KEY_STATUS_FILTERS } from "~/features/KeyManagement/constants"
-import { KeyInventoryCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
 import { matchesKeyInventorySearch } from "~/features/KeyManagement/inventory/keyInventorySearch"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
@@ -275,33 +283,62 @@ export function KeyInventoryList({
         <Alert variant="destructive" description={createError} />
       ) : null}
       <div className="space-y-density-2 border-b border-border-subtle pb-density-3 dark:border-border">
-        <Input
-          type="text"
-          aria-label={t("keyManagement:searchPlaceholder")}
-          placeholder={t("keyManagement:searchPlaceholder")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onClear={() => setSearch("")}
-          clearButtonLabel={t("common:actions.clear")}
-        />
+        <div className="flex min-w-0 items-center gap-2">
+          <Input
+            type="text"
+            aria-label={t("keyManagement:searchPlaceholder")}
+            placeholder={t(
+              "keyManagement:copyKeyDialog.searchPlaceholderCompact",
+            )}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch("")}
+            clearButtonLabel={t("common:actions.clear")}
+            className="flex-1"
+          />
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => setStatusFilter(value as InventoryStatus)}
+          >
+            <SelectTrigger
+              className="w-32 shrink-0 sm:hidden"
+              aria-label={t("keyManagement:native.statusFilter.label")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {statusFilters.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {t(`keyManagement:native.status.${status}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div
-          className="flex flex-wrap gap-density-1"
+          className="hidden flex-wrap gap-density-1 sm:flex"
           role="group"
           aria-label={t("keyManagement:native.statusFilter.label")}
           data-testid="copy-key-dialog-status-filters"
         >
-          {statusFilters.map((status) => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={statusFilter === status}
-              className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-theme-600 aria-pressed:bg-theme-50 aria-pressed:text-theme-800 dark:border-border dark:hover:bg-secondary dark:aria-pressed:bg-theme-950 dark:aria-pressed:text-theme-200"
-              onClick={() => setStatusFilter(status)}
-            >
-              {t(`keyManagement:native.status.${status}`)}{" "}
-              {statusCounts.get(status)}
-            </button>
-          ))}
+          {statusFilters
+            .filter(
+              (status) =>
+                status !== ACCOUNT_KEY_STATUS_FILTERS.Unknown ||
+                statusCounts.get(status) !== 0,
+            )
+            .map((status) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={statusFilter === status}
+                className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-theme-600 aria-pressed:bg-theme-50 aria-pressed:text-theme-800 dark:border-border dark:hover:bg-secondary dark:aria-pressed:bg-theme-950 dark:aria-pressed:text-theme-200"
+                onClick={() => setStatusFilter(status)}
+              >
+                {t(`keyManagement:native.status.${status}`)}{" "}
+                {statusCounts.get(status)}
+              </button>
+            ))}
         </div>
         {groupOptions.length > 1 ? (
           <div
@@ -339,20 +376,11 @@ export function KeyInventoryList({
           </div>
         ) : null}
       </div>
-      <KeyInventoryCountSummary
-        counts={{
-          total: totalCount,
-          enabled: allItems.filter(
-            (item) => item.status === ACCOUNT_KEY_STATUS_FILTERS.Enabled,
-          ).length,
-          showing: visibleItems.length,
-          knownTotal: totalCount,
-          knownEnabled: allItems.filter(
-            (item) => item.status === ACCOUNT_KEY_STATUS_FILTERS.Enabled,
-          ).length,
-          knownShowing: visibleItems.length,
-        }}
-      />
+      {hasActiveFilters ? (
+        <div className="text-xs text-muted-foreground">
+          {t("keyManagement:showingCount", { count: visibleItems.length })}
+        </div>
+      ) : null}
       {visibleItems.length === 0 && hasActiveFilters ? (
         <TokenEmptyState
           selectedAccount={account.id}

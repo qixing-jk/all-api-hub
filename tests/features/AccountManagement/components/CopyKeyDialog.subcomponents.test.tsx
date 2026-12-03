@@ -125,6 +125,74 @@ describe("CopyKeyDialog subcomponents", () => {
     ).toBeVisible()
   })
 
+  it("keeps unavailable-secret guidance passive and exposes its recovery action", () => {
+    const message = "Visit the site to view this key again."
+    render(
+      <QuickKeyResourceCard
+        presentation={{
+          id: "unavailable-secret",
+          title: "Managed key",
+          accountLabel: "Example account",
+          status: "active",
+          statusLabel: "Enabled",
+          secretAvailability: "website-verification",
+          secretAvailabilityMessage: message,
+          summaryFacts: [],
+          detailFacts: [],
+          actions: {
+            copySecret: false,
+            revealSecret: false,
+            verifySecret: false,
+            exportSecret: false,
+            edit: false,
+            delete: false,
+            batchSelect: false,
+          },
+        }}
+        isExpanded={false}
+        onExpandedChange={() => {}}
+        messageAction={<button type="button">Open key page</button>}
+      />,
+    )
+
+    expect(screen.getByRole("note")).toHaveTextContent(message)
+    expect(screen.getByRole("button", { name: "Open key page" })).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: message }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("uses a compact status select on narrow layouts and omits zero-count chips", () => {
+    render(
+      <KeyInventoryList
+        runtimeKeys={[buildNewApiRuntimeKey(ACCOUNT, TOKEN)]}
+        expandedRuntimeKeys={new Set()}
+        copiedRuntimeKeyId={null}
+        onToggleRuntimeKey={() => {}}
+        onCopyKey={() => {}}
+        account={ACCOUNT}
+      />,
+    )
+
+    expect(
+      screen.getByRole("combobox", {
+        name: "keyManagement:native.statusFilter.label",
+      }),
+    ).toHaveClass("sm:hidden")
+    expect(screen.getByTestId("copy-key-dialog-status-filters")).toHaveClass(
+      "hidden",
+      "sm:flex",
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: "keyManagement:native.status.unknown 0",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId("key-management-inventory-counts"),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps copy and export action policies independent", async () => {
     const user = userEvent.setup()
     const runtimeKey = buildNewApiRuntimeKey(ACCOUNT, TOKEN)

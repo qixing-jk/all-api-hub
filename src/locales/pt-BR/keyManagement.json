@@ -215,6 +215,7 @@
     "noKeyFoundAfterCreate": "Nenhuma chave foi encontrada após a criação de uma. Por favor, tente novamente.",
     "noKeys": "Ainda não há chaves",
     "noKeysDescription": "Crie uma chave padrão rapidamente ou crie uma chave personalizada com configurações avançadas.",
+    "searchPlaceholderCompact": "Buscar chaves",
     "serviceCredentialGroup": "Credencial de serviço",
     "title": "Lista de chaves",
     "totalKeys_one": "{{count}} chave no total",

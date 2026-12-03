@@ -203,6 +203,7 @@
     "noKeyFoundAfterCreate": "作成後にキーが見つかりませんでした。再試行してください。",
     "noKeys": "まだキーデータがありません",
     "noKeysDescription": "既定キーをすばやく作成するか、詳細設定付きのカスタムキーを作成してください。",
+    "searchPlaceholderCompact": "キーを検索",
     "serviceCredentialGroup": "サービス認証情報",
     "title": "キー一覧",
     "totalKeys_other": "合計 {{count}} キー"

@@ -203,6 +203,7 @@
     "noKeyFoundAfterCreate": "创建成功但未获取到密钥，请重试。",
     "noKeys": "暂无密钥数据",
     "noKeysDescription": "该账号暂无可用密钥，可快速创建默认密钥或自定义创建后再复制。",
+    "searchPlaceholderCompact": "搜索密钥",
     "serviceCredentialGroup": "服务凭据",
     "title": "密钥列表",
     "totalKeys": "共 {{count}} 个密钥"

@@ -15,6 +15,7 @@ type QuickKeyResourceCardProps = {
   presentation: KeyResourceCardPresentation
   secret?: ReactNode
   secretControls?: ReactNode
+  messageAction?: ReactNode
   isExpanded: boolean
   onExpandedChange: (isExpanded: boolean) => void
   testId?: string
@@ -41,6 +42,7 @@ export function QuickKeyResourceCard({
   presentation,
   secret,
   secretControls,
+  messageAction,
   isExpanded,
   onExpandedChange,
   testId,
@@ -131,6 +133,7 @@ export function QuickKeyResourceCard({
               ? presentation.secretAvailabilityMessage
               : undefined
           }
+          messageAction={messageAction}
           layout={KEY_RESOURCE_CONTENT_LAYOUTS.Adaptive}
         />
       </div>
