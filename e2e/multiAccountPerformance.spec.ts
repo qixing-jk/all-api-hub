@@ -184,7 +184,7 @@ for (const count of [10, 100]) {
           })
           .check()
         await expect(
-          page.getByText("1/100 visible selected", { exact: true }),
+          page.getByText("1/100 eligible keys selected", { exact: true }),
         ).toBeVisible()
         const lastGroup = page.getByRole("group", {
           name: "Performance Account 99",
@@ -203,18 +203,20 @@ for (const count of [10, 100]) {
         ).toBeVisible()
         await page.evaluate(() => window.scrollTo(0, 0))
         await expect(
-          page.getByText("1/100 visible selected", { exact: true }),
+          page.getByText("1/100 eligible keys selected", { exact: true }),
         ).toBeVisible()
-        const search = page.getByPlaceholder("Search key name...")
+        const search = page.getByPlaceholder(
+          "Search names, full keys, or visible key prefixes/suffixes...",
+        )
         await search.fill("does-not-exist")
         await expect(
           page.getByRole("group", { name: /^Performance Account / }),
         ).toHaveCount(0)
         await search.fill("")
         await waitForKeyAccountSummaries(page, count)
-        // Native search reloads inventory; selection is pruned while its key is absent.
+        // Local search hides selected keys temporarily, and clearing it restores them.
         await expect(
-          page.getByText("0/100 visible selected", { exact: true }),
+          page.getByText("1/100 eligible keys selected", { exact: true }),
         ).toBeVisible()
         await page
           .getByRole("button", { name: "Collapse all", exact: true })

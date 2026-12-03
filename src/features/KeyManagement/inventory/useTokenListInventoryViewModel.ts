@@ -186,6 +186,18 @@ export function useTokenListInventoryViewModel({
   const hasInitializedCollapseRef = useRef(isAllAccountsMode)
 
   useEffect(() => {
+    if (!isAllAccountsMode) {
+      hasInitializedCollapseRef.current = false
+      setCollapsedAccountIds(new Set())
+      return
+    }
+
+    if (hasInitializedCollapseRef.current) return
+    hasInitializedCollapseRef.current = true
+    setCollapsedAccountIds(new Set(displayData.map((account) => account.id)))
+  }, [displayData, isAllAccountsMode])
+
+  useEffect(() => {
     if (!isAllAccountsMode || !searchTerm.trim()) return
     setCollapsedAccountIds((previous) => {
       const next = new Set(previous)
@@ -199,18 +211,6 @@ export function useTokenListInventoryViewModel({
       return next.size === previous.size ? previous : next
     })
   }, [filteredDisplayRows, isAllAccountsMode, searchTerm])
-
-  useEffect(() => {
-    if (!isAllAccountsMode) {
-      hasInitializedCollapseRef.current = false
-      setCollapsedAccountIds(new Set())
-      return
-    }
-
-    if (hasInitializedCollapseRef.current) return
-    hasInitializedCollapseRef.current = true
-    setCollapsedAccountIds(new Set(displayData.map((account) => account.id)))
-  }, [displayData, isAllAccountsMode])
 
   useEffect(() => {
     if (!isAllAccountsMode) return

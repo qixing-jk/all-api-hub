@@ -199,6 +199,7 @@ describe("useAccountKeyResourceController", () => {
     expect(setSearchTerm).not.toHaveBeenCalled()
     act(() => result.current.handleSelectedAccountChange("other-account"))
     act(() => result.current.handleAccountSummaryClick("other-account"))
+    act(() => result.current.handleClearAccountSummaryFilters())
     expect(setSelectedAccount).not.toHaveBeenCalled()
     expect(setAllAccountsFilterAccountIds).not.toHaveBeenCalled()
     expect(window.location.href).toBe(protectedUrl)
@@ -218,6 +219,8 @@ describe("useAccountKeyResourceController", () => {
     expect(setSelectedAccount).toHaveBeenCalledWith("other-account")
     act(() => result.current.handleAccountSummaryClick("other-account"))
     expect(setAllAccountsFilterAccountIds).toHaveBeenCalledTimes(1)
+    act(() => result.current.handleClearAccountSummaryFilters())
+    expect(setAllAccountsFilterAccountIds).toHaveBeenLastCalledWith([])
   })
 
   it.each(["secret", "no-secret", "failure"])(

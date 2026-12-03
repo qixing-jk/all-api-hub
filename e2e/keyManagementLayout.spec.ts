@@ -66,10 +66,10 @@ for (const width of [1280, 390, 320]) {
       const isAllAccounts =
         selectedAccount === KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE
       const visibleSelection = page.getByRole("checkbox", {
-        name: /visible selected/,
+        name: /eligible keys selected/,
       })
       await expect(visibleSelection).toHaveAccessibleName(
-        `0/${isAllAccounts ? 8 : 4} visible selected`,
+        `0/${isAllAccounts ? 8 : 4} eligible keys selected`,
       )
       if (isAllAccounts) {
         await page.getByTestId(KEY_MANAGEMENT_TEST_IDS.expandAllButton).click()

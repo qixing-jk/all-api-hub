@@ -80,6 +80,8 @@ const {
   accountKeyResourceEditorDialogPropsSpy,
   accountSelectorPanelPropsSpy,
   accountSummaryBarPropsSpy,
+  countSummaryPropsSpy,
+  tokenListPropsSpy,
   addTokenDialogPropsSpy,
   createDisplayAccountApiContextMock,
   captureProfileFromAccountTokenMock,
@@ -104,6 +106,8 @@ const {
   accountKeyResourceEditorDialogPropsSpy: vi.fn(),
   accountSelectorPanelPropsSpy: vi.fn(),
   accountSummaryBarPropsSpy: vi.fn(),
+  countSummaryPropsSpy: vi.fn(),
+  tokenListPropsSpy: vi.fn(),
   addTokenDialogPropsSpy: vi.fn(),
   createDisplayAccountApiContextMock: vi.fn(),
   captureProfileFromAccountTokenMock: vi.fn(),
@@ -184,6 +188,45 @@ vi.mock(
       AccountSummaryBar: (props: unknown) => {
         accountSummaryBarPropsSpy(props)
         return React.createElement(actual.AccountSummaryBar, props as never)
+      },
+    }
+  },
+)
+
+vi.mock(
+  "~/features/KeyManagement/inventory/TokenList",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/features/KeyManagement/inventory/TokenList")
+      >()
+    const React = await import("react")
+    return {
+      ...actual,
+      TokenList: (props: unknown) => {
+        tokenListPropsSpy(props)
+        return React.createElement(actual.TokenList, props as never)
+      },
+    }
+  },
+)
+
+vi.mock(
+  "~/features/KeyManagement/inventory/KeyInventoryCountSummary",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/features/KeyManagement/inventory/KeyInventoryCountSummary")
+      >()
+    const React = await import("react")
+    return {
+      ...actual,
+      KeyInventoryCountSummary: (props: unknown) => {
+        countSummaryPropsSpy(props)
+        return React.createElement(
+          actual.KeyInventoryCountSummary,
+          props as never,
+        )
       },
     }
   },
@@ -778,7 +821,25 @@ describe("KeyManagement native page integration", () => {
       accounts: [account],
       initialSelectedAccount: account.id,
     }
-    render(
+    const view = render(
+      <KeyManagement
+        routeParams={{
+          accountId: account.id,
+          workspace: first.routeKey,
+        }}
+      />,
+    )
+    const status = await screen.findByTestId(
+      KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
+    )
+    await user.click(status)
+    await user.click(
+      await screen.findByRole("option", {
+        name: "keyManagement:native.status.enabled",
+      }),
+    )
+    expect(status).toHaveTextContent("keyManagement:native.status.enabled")
+    view.rerender(
       <KeyManagement
         routeParams={{
           accountId: account.id,
@@ -800,24 +861,29 @@ describe("KeyManagement native page integration", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
     replaceWithinOptionsPageMock.mockClear()
     const scope = screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeScopeSelect)
-    const status = screen.getByTestId(
+    const currentStatus = screen.getByTestId(
       KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
     )
     const initialScope = scope.textContent
-    const initialStatus = status.textContent
+    const initialStatus = currentStatus.textContent
     // Component-level event wiring complements Chromium's real keyboard reproduction.
     await user.click(scope)
     await user.click(
       await screen.findByRole("option", { name: /Second workspace/ }),
     )
-    await user.click(status)
+    await user.click(currentStatus)
     await user.click(
       await screen.findByRole("option", {
         name: "keyManagement:native.status.enabled",
       }),
     )
     expect(scope).toHaveTextContent(initialScope!)
-    expect(status).toHaveTextContent(initialStatus!)
+    expect(currentStatus).toHaveTextContent(initialStatus!)
+    expect(replaceWithinOptionsPageMock).not.toHaveBeenCalled()
+    act(() => {
+      tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
+    })
+    expect(currentStatus).toHaveTextContent(initialStatus!)
     expect(replaceWithinOptionsPageMock).not.toHaveBeenCalled()
     await act(async () =>
       submitted.reject(
@@ -836,17 +902,23 @@ describe("KeyManagement native page integration", () => {
         name: "common:actions.cancel",
       }),
     )
-    await user.click(status)
+    await user.click(currentStatus)
     await user.click(
       await screen.findByRole("option", {
         name: "keyManagement:native.status.enabled",
       }),
     )
-    expect(status).toHaveTextContent("keyManagement:native.status.enabled")
+    expect(currentStatus).toHaveTextContent(
+      "keyManagement:native.status.enabled",
+    )
     expect(replaceWithinOptionsPageMock).toHaveBeenCalledWith("#keys", {
       accountId: account.id,
     })
     expect(submit).toHaveBeenCalledTimes(1)
+    act(() => {
+      tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
+    })
+    expect(currentStatus).toHaveTextContent("keyManagement:native.status.all")
   })
 
   afterEach(() => vi.restoreAllMocks())
@@ -944,6 +1016,8 @@ describe("KeyManagement native page integration", () => {
     accountKeyResourceEditorDialogPropsSpy.mockReset()
     accountSelectorPanelPropsSpy.mockReset()
     accountSummaryBarPropsSpy.mockReset()
+    countSummaryPropsSpy.mockReset()
+    tokenListPropsSpy.mockReset()
     addTokenDialogPropsSpy.mockReset()
     createDisplayAccountApiContextMock.mockReset()
     captureProfileFromAccountTokenMock.mockReset()
@@ -2513,6 +2587,16 @@ describe("KeyManagement native page integration", () => {
     const countSummary = screen.getByTestId("key-management-inventory-counts")
     expect(countSummary).toHaveTextContent("keyManagement:knownTotalKeys")
     expect(countSummary).toHaveTextContent("keyManagement:showingCount")
+    expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      counts: {
+        total: null,
+        enabled: null,
+        showing: null,
+        knownTotal: 3,
+        knownEnabled: 3,
+        knownShowing: 3,
+      },
+    })
 
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(

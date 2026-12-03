@@ -52,6 +52,51 @@ it("reveals matching all-account rows when the search changes", async () => {
   ).toBeVisible()
 })
 
+it("expands matching groups when switching to all accounts with an active search", async () => {
+  const secondAccount = createAccount({ id: "account-2", name: "Account Two" })
+  const firstRow = createRow("Production key one")
+  const secondRow = nativeRowFromSeed(
+    secondAccount,
+    createToken({ name: "Production key two", accountId: secondAccount.id }),
+  )
+  const props = {
+    isLoading: false,
+    entries: [],
+    filteredEntries: [],
+    nativeRows: [firstRow],
+    nativeUnfilteredRows: [firstRow],
+    displayData: [account],
+    handleAddToken: vi.fn(),
+  }
+  const { rerender } = render(
+    <TokenList
+      {...props}
+      selectedAccount={account.id}
+      searchTerm="Production"
+    />,
+  )
+
+  rerender(
+    <TokenList
+      {...props}
+      nativeRows={[firstRow, secondRow]}
+      nativeUnfilteredRows={[firstRow, secondRow]}
+      displayData={[account, secondAccount]}
+      selectedAccount="all"
+      searchTerm="Production"
+    />,
+  )
+
+  expect(await screen.findByText("Production key one")).toBeVisible()
+  expect(await screen.findByText("Production key two")).toBeVisible()
+  expect(
+    screen.getByRole("button", { name: /Account One/, expanded: true }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole("button", { name: /Account Two/, expanded: true }),
+  ).toBeVisible()
+})
+
 describe("TokenList secondary reloading state", () => {
   it("keeps a single-account service credential visible while inventory reloads", async () => {
     const entry = buildServiceCredentialKeyManagementEntry({

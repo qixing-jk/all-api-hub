@@ -960,7 +960,9 @@ test("filters keys by search query and shows the no-results state", async ({
   await waitForExtensionRoot(page)
   await expectPermissionOnboardingHidden(page)
 
-  const searchInput = page.getByPlaceholder("Search key name...")
+  const searchInput = page.getByPlaceholder(
+    "Search names, full keys, or visible key prefixes/suffixes...",
+  )
   await expect(searchInput).toBeVisible()
 
   await searchInput.fill("Alpha")

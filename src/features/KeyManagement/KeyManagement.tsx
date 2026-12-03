@@ -367,9 +367,10 @@ export default function KeyManagement(props: {
         isLoading={isLoading}
         searchTerm={searchTerm}
         onClearSearch={() => handleSearchTermChange("")}
-        onClearStatusFilter={() =>
+        onClearStatusFilter={() => {
+          if (routeAssociationId && !clearAssociationTarget()) return
           nativeKeys.setStatusFilter(ACCOUNT_KEY_STATUS_FILTERS.All)
-        }
+        }}
         accountFilterLabels={displayData
           .filter((account) => allAccountsFilterAccountIds.includes(account.id))
           .map((account) => account.name)}

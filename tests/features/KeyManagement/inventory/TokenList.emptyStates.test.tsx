@@ -125,6 +125,39 @@ describe("TokenList empty states", () => {
     expect(onClearStatusFilter).toHaveBeenCalledOnce()
   })
 
+  it("labels and invokes the reset for search-only empty results", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "search-filtered-account" })
+    const onClearSearch = vi.fn()
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Available key", accountId: account.id }),
+          ),
+        ]}
+        searchTerm="missing"
+        onClearSearch={onClearSearch}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeysSearchDescription"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:clearSearch" }),
+    )
+    expect(onClearSearch).toHaveBeenCalledOnce()
+  })
+
   it("shows and clears All-Accounts chip filters in the empty state", async () => {
     const user = userEvent.setup()
     const account = createAccount({ id: "account-filtered-account" })

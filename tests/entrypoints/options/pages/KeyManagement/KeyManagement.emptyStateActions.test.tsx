@@ -877,6 +877,45 @@ describe("KeyManagement empty-state actions", () => {
     })
   })
 
+  it("does not preselect a removed account from a stale all-account filter", async () => {
+    const account = createAccount({ id: "existing-account" })
+    useKeyManagementMock.mockReturnValue(
+      createHookResult({
+        displayData: [account],
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+        allAccountsFilterAccountIds: ["removed-account"],
+        isAddTokenOpen: true,
+      }),
+    )
+
+    render(<KeyManagement />)
+    await userEvent
+      .setup()
+      .click(await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.addTokenButton))
+
+    expect(addTokenDialogPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      preSelectedAccountId: null,
+    })
+  })
+
+  it("does not resolve add-token scope from an account missing from inventory", async () => {
+    useKeyManagementMock.mockReturnValue(
+      createHookResult({
+        selectedAccount: "removed-account",
+        isAddTokenOpen: true,
+      }),
+    )
+
+    render(<KeyManagement />)
+    await userEvent
+      .setup()
+      .click(await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.addTokenButton))
+
+    expect(addTokenDialogPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      preSelectedAccountId: null,
+    })
+  })
+
   it("disables token creation for a selected account without key-management capability", async () => {
     const user = userEvent.setup()
     const handleAddToken = vi.fn()
