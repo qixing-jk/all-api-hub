@@ -1,5 +1,6 @@
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
+import { I18nextProvider } from "react-i18next"
 import { expect, it } from "vitest"
 
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog"
@@ -7,8 +8,13 @@ import {
   SiteDayUsagePanel,
   type SiteDayUsagePanelReading,
 } from "~/features/UsageAnalytics/SiteDayUsagePanel"
-import { ASSET_KINDS } from "~/services/amounts/financialConstants"
+import enOverview from "~/locales/en/optionsOverview.json"
+import {
+  ASSET_KINDS,
+  FINANCIAL_COVERAGE,
+} from "~/services/amounts/financialConstants"
 import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
 const asOf = Date.now()
@@ -81,7 +87,7 @@ it("shows the leading site and data coverage in one popup hotspot row", async ()
   expect(trigger).toHaveTextContent("optionsOverview:usage.siteGroups.active")
   expect(
     screen.getByRole("button", {
-      name: "optionsOverview:usage.hotspot.requestFailed",
+      name: /optionsOverview:usage.hotspot.requestFailed/,
     }),
   ).toBeVisible()
   expect(screen.queryByText("Another site")).not.toBeInTheDocument()
@@ -93,6 +99,141 @@ it("shows the leading site and data coverage in one popup hotspot row", async ()
   expect(within(details).getByText("Leading site")).toBeVisible()
   expect(within(details).getByText("Another site")).toBeVisible()
   expect(within(details).getByText("Failed site")).toBeVisible()
+})
+
+it("keeps request activity visible when site cost collection fails", async () => {
+  render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({
+          id: "active-but-unavailable",
+          label: "Active site",
+          requests: 12,
+          costUnavailable: true,
+          unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
+        }),
+        reading({ id: "zero", label: "Zero site", requests: 0 }),
+      ]}
+    />,
+  )
+
+  const hotspot = await screen.findByRole("button", { name: /Active site/ })
+  expect(hotspot).toHaveTextContent("Active site")
+  expect(hotspot).toHaveTextContent("12")
+  expect(
+    screen.getByRole("button", {
+      name: "optionsOverview:usage.hotspot.requestFailed",
+    }),
+  ).toBeVisible()
+})
+
+it("uses singular site labels for one site", async () => {
+  const i18n = await createResourceTestI18n({
+    en: { optionsOverview: enOverview },
+  })
+  const { rerender } = render(
+    <I18nextProvider i18n={i18n}>
+      <SiteDayUsagePanel
+        mode="inline"
+        focusLimit={0}
+        readings={[reading({ id: "zero", requests: 0 })]}
+      />
+    </I18nextProvider>,
+  )
+  expect(
+    await screen.findByRole("button", {
+      name: "One site has no reported usage. View details",
+    }),
+  ).toBeVisible()
+
+  rerender(
+    <I18nextProvider i18n={i18n}>
+      <SiteDayUsagePanel
+        mode="inline"
+        focusLimit={0}
+        readings={[reading({ id: "active", requests: 1 })]}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    await screen.findByRole("button", { name: "Show 1 site" }),
+  ).toBeVisible()
+})
+
+it("shows partial usage coverage in the compact hotspot", async () => {
+  render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({
+          id: "partial",
+          label: "Partial site",
+          costCoverage: FINANCIAL_COVERAGE.Partial,
+        }),
+      ]}
+    />,
+  )
+
+  expect(
+    await screen.findByText("account:todayMetricAvailability.partial"),
+  ).toBeVisible()
+})
+
+it("returns focus to the hotspot control when details close", async () => {
+  const user = userEvent.setup()
+  render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[reading({ id: "active", label: "Active site" })]}
+    />,
+  )
+
+  const opener = await screen.findByRole("button", { name: /Active site/ })
+  await user.click(opener)
+  await screen.findByRole("dialog", { name: "optionsOverview:usage.siteDay" })
+  await user.keyboard("{Escape}")
+
+  expect(opener).toHaveFocus()
+})
+
+it("collapses inline details when readings shrink below the focus limit", async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(
+    <SiteDayUsagePanel
+      mode="inline"
+      focusLimit={1}
+      readings={[
+        reading({ id: "one", label: "One site" }),
+        reading({ id: "two", label: "Two site" }),
+      ]}
+    />,
+  )
+  await user.click(
+    await screen.findByRole("button", {
+      name: /optionsOverview:usage.showAllSites/,
+    }),
+  )
+  expect(screen.getByText("Two site")).toBeVisible()
+
+  rerender(
+    <SiteDayUsagePanel
+      mode="inline"
+      focusLimit={1}
+      readings={[reading({ id: "one", label: "One site" })]}
+    />,
+  )
+
+  expect(screen.getByText("One site")).toBeVisible()
+  expect(
+    screen.queryByRole("button", {
+      name: "optionsOverview:usage.hideAllSites",
+    }),
+  ).not.toBeInTheDocument()
 })
 
 it("gives the leading-site action a full row in narrow hotspot layouts", async () => {
@@ -112,6 +253,7 @@ it("gives the leading-site action a full row in narrow hotspot layouts", async (
         reading({
           id: "failed",
           label: "Failed site",
+          requests: 0,
           costUnavailable: true,
           unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
         }),
@@ -133,12 +275,14 @@ it("uses readable semantic warning colors for pending and failed badges", async 
         reading({
           id: "pending",
           label: "Pending site",
+          requests: 0,
           costUnavailable: true,
           unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified,
         }),
         reading({
           id: "failed",
           label: "Failed site",
+          requests: 0,
           costUnavailable: true,
           unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
         }),

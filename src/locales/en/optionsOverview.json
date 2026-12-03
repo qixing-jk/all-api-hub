@@ -379,17 +379,20 @@
   },
   "usage": {
     "activityMix": "Recent trend",
-    "allSitesNoUsage": "All {{total}} sites have no reported usage. View details",
+    "allSitesNoUsage_one": "One site has no reported usage. View details",
+    "allSitesNoUsage_other": "All {{count}} sites have no reported usage. View details",
     "empty": {
       "description": "After you send a request or sync usage history, this card will summarize today's requests, tokens, cost, and the latest 7-day trend.",
       "title": "No usage recorded yet"
     },
     "hideAllSites": "Hide site details",
     "hotspot": {
-      "details": "{{number}} sites",
+      "details_one": "{{count}} site",
+      "details_other": "{{count}} sites",
       "leader": "Top",
       "noUsage": "No reported usage",
-      "noUsageWithExceptions": "{{total}} sites report no usage",
+      "noUsageWithExceptions_one": "{{count}} site reports no usage",
+      "noUsageWithExceptions_other": "{{count}} sites report no usage",
       "pendingRefresh": "Refresh needed {{number}}",
       "requestFailed": "Failed {{number}}"
     },
@@ -402,8 +405,10 @@
     "searchSites": "Search sites or accounts",
     "sevenDayRequests": "7-day requests",
     "sevenDayTokens": "7-day tokens",
-    "showAllSites": "Show all {{number}} sites",
-    "showZeroSites": "Show zero-usage sites ({{number}})",
+    "showAllSites_one": "Show {{count}} site",
+    "showAllSites_other": "Show all {{count}} sites",
+    "showZeroSites_one": "Show zero-usage site ({{count}})",
+    "showZeroSites_other": "Show zero-usage sites ({{count}})",
     "siteDay": "Usage by site day",
     "siteDayFocus": "Usage focus",
     "siteGroups": {

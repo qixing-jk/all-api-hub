@@ -370,17 +370,20 @@
   },
   "usage": {
     "activityMix": "Xu hướng gần đây",
-    "allSitesNoUsage": "{{total}} trang chưa có dữ liệu sử dụng. Xem chi tiết",
+    "allSitesNoUsage_one": "{{count}} trang không ghi nhận lượt sử dụng. Xem chi tiết",
+    "allSitesNoUsage_other": "{{count}} trang không ghi nhận lượt sử dụng. Xem chi tiết",
     "empty": {
       "description": "Sau khi bạn gửi một yêu cầu hoặc đồng bộ lịch sử sử dụng, thẻ này sẽ tự tóm tắt yêu cầu, Token, chi phí hôm nay và xu hướng 7 ngày gần nhất.",
       "title": "Chưa có bản ghi sử dụng"
     },
     "hideAllSites": "Ẩn chi tiết",
     "hotspot": {
-      "details": "{{number}} trang",
+      "details_one": "{{count}} trang",
+      "details_other": "{{count}} trang",
       "leader": "Nổi bật",
-      "noUsage": "Chưa có dữ liệu sử dụng",
-      "noUsageWithExceptions": "{{total}} trang chưa có dữ liệu sử dụng",
+      "noUsage": "Chưa có lượt sử dụng",
+      "noUsageWithExceptions_one": "{{count}} trang không phát sinh lượt sử dụng",
+      "noUsageWithExceptions_other": "{{count}} trang không phát sinh lượt sử dụng",
       "pendingRefresh": "Cần làm mới {{number}}",
       "requestFailed": "Lỗi tải dữ liệu {{number}}"
     },
@@ -393,8 +396,10 @@
     "searchSites": "Tìm trang hoặc tài khoản",
     "sevenDayRequests": "Yêu cầu 7 ngày",
     "sevenDayTokens": "Token 7 ngày",
-    "showAllSites": "Xem tất cả {{number}} trang",
-    "showZeroSites": "Hiện các trang không có lượt dùng ({{number}})",
+    "showAllSites_one": "Xem {{count}} trang",
+    "showAllSites_other": "Xem tất cả {{count}} trang",
+    "showZeroSites_one": "Hiện trang không phát sinh lượt dùng ({{count}})",
+    "showZeroSites_other": "Hiện các trang không phát sinh lượt dùng ({{count}})",
     "siteDay": "Mức sử dụng theo ngày của trang web",
     "siteDayFocus": "Mức dùng trang nổi bật",
     "siteGroups": {
@@ -404,8 +409,8 @@
       "label": "Nhóm trang",
       "unknown": "Không có dữ liệu {{number}}",
       "unknownHeading": "Không có dữ liệu khả dụng",
-      "zero": "Không sử dụng {{number}}",
-      "zeroHeading": "Không sử dụng"
+      "zero": "Không phát sinh lượt sử dụng {{number}}",
+      "zeroHeading": "Không có lượt sử dụng"
     },
     "todayCost": "Chi phí hôm nay",
     "todayRequests": "Yêu cầu hôm nay",

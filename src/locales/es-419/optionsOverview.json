@@ -388,17 +388,23 @@
   },
   "usage": {
     "activityMix": "Tendencia reciente",
-    "allSitesNoUsage": "Los {{total}} sitios no tienen uso. Ver detalles",
+    "allSitesNoUsage_one": "El sitio no tiene uso registrado. Ver detalles",
+    "allSitesNoUsage_many": "Los {{count}} sitios no tienen uso registrado. Ver detalles",
+    "allSitesNoUsage_other": "Los {{count}} sitios no tienen uso registrado. Ver detalles",
     "empty": {
       "description": "Después de enviar una solicitud o sincronizar el historial de uso, esta tarjeta resumirá las solicitudes, tokens, costo de hoy y la tendencia más reciente de 7 días.",
       "title": "Aún no hay uso registrado"
     },
     "hideAllSites": "Ocultar detalles",
     "hotspot": {
-      "details": "{{number}} sitios",
+      "details_one": "{{count}} sitio",
+      "details_many": "{{count}} sitios",
+      "details_other": "{{count}} sitios",
       "leader": "Principal",
       "noUsage": "Sin uso registrado",
-      "noUsageWithExceptions": "{{total}} sitios no tienen uso",
+      "noUsageWithExceptions_one": "{{count}} sitio no tiene uso",
+      "noUsageWithExceptions_many": "{{count}} sitios no tienen uso",
+      "noUsageWithExceptions_other": "{{count}} sitios no tienen uso",
       "pendingRefresh": "Requieren actualización {{number}}",
       "requestFailed": "Fallaron {{number}}"
     },
@@ -411,9 +417,12 @@
     "searchSites": "Buscar sitios o cuentas",
     "sevenDayRequests": "Solicitudes de 7 días",
     "sevenDayTokens": "Tokens de 7 días",
-    "showAllSites": "Ver los {{number}} sitios",
-    "showAllSites_many": "optionsOverview:usage.showAllSites",
-    "showZeroSites": "Mostrar sitios sin uso ({{number}})",
+    "showAllSites_one": "Ver {{count}} sitio",
+    "showAllSites_many": "Ver los {{count}} sitios",
+    "showAllSites_other": "Ver los {{count}} sitios",
+    "showZeroSites_one": "Mostrar sitio sin uso ({{count}})",
+    "showZeroSites_many": "Mostrar sitios sin uso ({{count}})",
+    "showZeroSites_other": "Mostrar sitios sin uso ({{count}})",
     "siteDay": "Uso según el día del sitio",
     "siteDayFocus": "Uso de sitios destacados",
     "siteGroups": {

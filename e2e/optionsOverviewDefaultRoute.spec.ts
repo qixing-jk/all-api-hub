@@ -53,9 +53,9 @@ const testInUtc = test.extend({ timezoneId: "UTC" })
 testInUtc(
   "overview visibly marks partial native costs and opens coverage on focus",
   async ({ context, page, extensionId, extensionDir }) => {
+    await stubLlmMetadataIndex(context)
     await forceExtensionLanguage(page, "en")
     await page.emulateMedia({ reducedMotion: "reduce" })
-    await stubLlmMetadataIndex(context)
     const worker = await getServiceWorker(context)
     const date = new Date()
     const dayStart = date.setUTCHours(0, 0, 0, 0)
@@ -156,7 +156,7 @@ testInUtc(
       name: "Usage by site day",
       exact: true,
     })
-    await expect(providerDay).toContainText("USD 3.5")
+    await expect(providerDay).toContainText("$3.50")
     await expect(
       providerDay.getByText("Partial daily statistic", { exact: true }),
     ).toBeVisible()
@@ -180,7 +180,7 @@ testInUtc(
         name: "Usage by site day",
         exact: true,
       })
-    await expect(providerSummary).toContainText("USD 3.5")
+    await expect(providerSummary).toContainText("$3.50")
     await expect(
       providerSummary.getByText("Partial daily statistic", { exact: true }),
     ).toBeVisible()
@@ -242,9 +242,10 @@ test("overview shows site-day usage with no usage history", async ({
   await waitForExtensionRoot(page)
   const usage = page.getByRole("region", { name: "Usage by site day" })
   await expect(usage.getByText("Example API", { exact: true })).toBeVisible()
-  await expect(usage.getByText(/USD\s*1.25/)).toBeVisible()
-  await expect(usage.getByText("15", { exact: true })).toBeVisible()
-  await expect(usage.getByText("230", { exact: true })).toBeVisible()
+  await expect(usage.getByText(/\$1\.25/)).toBeVisible()
+  const site = usage.getByRole("listitem").filter({ hasText: "Example API" })
+  await expect(site).toContainText("15")
+  await expect(site).toContainText("230")
   await captureVisualViews({
     page,
     extensionDir,

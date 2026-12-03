@@ -84,7 +84,7 @@ export default function AccountBalanceSummary({
           group.coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial,
       ),
     ) ||
-    stats.todayStatsCoverage.tokens.status ===
+    stats?.todayStatsCoverage?.tokens?.status ===
       ACCOUNT_TODAY_METRIC_STATUSES.Partial
   return (
     <div
@@ -177,7 +177,6 @@ export default function AccountBalanceSummary({
                 ),
               ]}
               tone={tone}
-              showQualifiers={siteDaySummaryMode !== "hotspot"}
               emptyLabel={t(
                 projection.nativeCoverage.legacyUnclassifiedCount
                   ? "account:todayMetricAvailability.pendingRefresh"

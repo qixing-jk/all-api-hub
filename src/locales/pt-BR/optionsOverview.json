@@ -388,17 +388,23 @@
   },
   "usage": {
     "activityMix": "Tendência recente",
-    "allSitesNoUsage": "Os {{total}} sites não têm uso registrado. Ver detalhes",
+    "allSitesNoUsage_one": "O site não tem uso registrado. Ver detalhes",
+    "allSitesNoUsage_many": "Os {{count}} sites não têm uso registrado. Ver detalhes",
+    "allSitesNoUsage_other": "Os {{count}} sites não têm uso registrado. Ver detalhes",
     "empty": {
       "description": "Depois que você enviar uma solicitação ou sincronizar o histórico de uso, este cartão resumirá as solicitações, tokens, custo de hoje e a tendência mais recente dos últimos 7 dias.",
       "title": "Nenhum uso registrado ainda"
     },
     "hideAllSites": "Ocultar detalhes",
     "hotspot": {
-      "details": "{{number}} sites",
+      "details_one": "{{count}} site",
+      "details_many": "{{count}} sites",
+      "details_other": "{{count}} sites",
       "leader": "Principal",
       "noUsage": "Sem uso informado",
-      "noUsageWithExceptions": "{{total}} sites não têm uso informado",
+      "noUsageWithExceptions_one": "{{count}} site não tem uso informado",
+      "noUsageWithExceptions_many": "{{count}} sites não têm uso informado",
+      "noUsageWithExceptions_other": "{{count}} sites não têm uso informado",
       "pendingRefresh": "Precisam atualizar {{number}}",
       "requestFailed": "Falharam {{number}}"
     },
@@ -411,9 +417,12 @@
     "searchSites": "Buscar sites ou contas",
     "sevenDayRequests": "Solicitações em 7 dias",
     "sevenDayTokens": "Tokens em 7 dias",
-    "showAllSites": "Ver todos os {{number}} sites",
-    "showAllSites_many": "optionsOverview:usage.showAllSites",
-    "showZeroSites": "Mostrar sites sem uso ({{number}})",
+    "showAllSites_one": "Ver {{count}} site",
+    "showAllSites_many": "Ver todos os {{count}} sites",
+    "showAllSites_other": "Ver todos os {{count}} sites",
+    "showZeroSites_one": "Mostrar site sem uso ({{count}})",
+    "showZeroSites_many": "Mostrar sites sem uso ({{count}})",
+    "showZeroSites_other": "Mostrar sites sem uso ({{count}})",
     "siteDay": "Uso pelo dia do site",
     "siteDayFocus": "Uso dos sites em destaque",
     "siteGroups": {

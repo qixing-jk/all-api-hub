@@ -1,6 +1,13 @@
 import type { TFunction } from "i18next"
 import { ChevronRight, X } from "lucide-react"
-import { useId, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -26,7 +33,10 @@ import {
   type SiteDayUsagePanelReading,
 } from "~/features/UsageAnalytics/siteDayUsageModel"
 import { SiteDayUsageRow } from "~/features/UsageAnalytics/SiteDayUsageRow"
-import { ASSET_KINDS } from "~/services/amounts/financialConstants"
+import {
+  ASSET_KINDS,
+  FINANCIAL_COVERAGE,
+} from "~/services/amounts/financialConstants"
 import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
 import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
 import { formatTokenCount } from "~/utils/core/formatters"
@@ -76,6 +86,7 @@ export function SiteDayUsagePanel({
   const [search, setSearch] = useState("")
   const [group, setGroup] = useState<SiteDayGroup>(SITE_DAY_GROUPS.All)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const openerRef = useRef<HTMLButtonElement | null>(null)
   const pendingAccountActionRef = useRef<string | null>(null)
   const detailsId = useId()
   const buckets = useMemo(() => groupSiteDayReadings(readings), [readings])
@@ -84,13 +95,14 @@ export function SiteDayUsagePanel({
   const query = canSearch ? search.trim().toLocaleLowerCase(i18n.language) : ""
   const hasDetails =
     readings.length > Math.min(focusLimit, buckets.active.length)
+  const isExpanded = hasDetails && isOpen
   const allZero = readings.length > 0 && buckets.zero.length === readings.length
   const detailsLabel = t("optionsOverview:usage.siteDay")
-  const triggerLabel = isOpen
+  const triggerLabel = isExpanded
     ? t("optionsOverview:usage.hideAllSites")
     : allZero
-      ? t("optionsOverview:usage.allSitesNoUsage", { total: readings.length })
-      : t("optionsOverview:usage.showAllSites", { number: readings.length })
+      ? t("optionsOverview:usage.allSitesNoUsage", { count: readings.length })
+      : t("optionsOverview:usage.showAllSites", { count: readings.length })
 
   /** Updates disclosure state and clears search after closing the details. */
   function changeOpen(open: boolean) {
@@ -115,10 +127,16 @@ export function SiteDayUsagePanel({
   /** Opens the queued account editor after Radix releases the detail modal. */
   function handleDetailsCloseAutoFocus(event: Event) {
     const accountId = pendingAccountActionRef.current
-    if (!accountId) return
+    if (accountId) {
+      event.preventDefault()
+      pendingAccountActionRef.current = null
+      openerRef.current = null
+      onAccountAction?.(accountId)
+      return
+    }
     event.preventDefault()
-    pendingAccountActionRef.current = null
-    onAccountAction?.(accountId)
+    openerRef.current?.focus()
+    openerRef.current = null
   }
 
   const renderRow = (reading: SiteDayUsagePanelReading) => (
@@ -136,6 +154,10 @@ export function SiteDayUsagePanel({
       }
     />
   )
+
+  useEffect(() => {
+    if (!hasDetails) setIsOpen(false)
+  }, [hasDetails])
 
   const details = (
     <SiteDayDetails
@@ -155,7 +177,11 @@ export function SiteDayUsagePanel({
   )
 
   /** Opens the details popover with the requested group already selected. */
-  function openDetails(selectedGroup: SiteDayGroup = SITE_DAY_GROUPS.All) {
+  function openDetails(
+    opener: HTMLButtonElement,
+    selectedGroup: SiteDayGroup = SITE_DAY_GROUPS.All,
+  ) {
+    openerRef.current = opener
     setGroup(selectedGroup)
     setIsOpen(true)
   }
@@ -164,18 +190,26 @@ export function SiteDayUsagePanel({
     const leader = buckets.active[0]
     const hasConfirmedZeroWithoutActiveUsage =
       buckets.active.length === 0 && buckets.zero.length > 0
-    const pendingCount = buckets.unknown.filter(
+    const pendingCount = readings.filter(
       (reading) =>
         reading.unavailableReason ===
         ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified,
     ).length
-    const failedCount = buckets.unknown.filter(
+    const failedCount = readings.filter(
       (reading) =>
         reading.unavailableReason ===
         ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
     ).length
-    const otherUnknownCount =
-      buckets.unknown.length - pendingCount - failedCount
+    const otherUnknownCount = buckets.unknown.filter(
+      (reading) =>
+        reading.unavailableReason !==
+          ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified &&
+        reading.unavailableReason !==
+          ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
+    ).length
+    const hasPartialCost = readings.some(
+      (reading) => reading.costCoverage === FINANCIAL_COVERAGE.Partial,
+    )
     const leaderValue = leader?.cost
       ? leader.cost.asset.kind === ASSET_KINDS.Currency
         ? formatBalanceAmount(
@@ -204,16 +238,16 @@ export function SiteDayUsagePanel({
               type="button"
               variant="ghost"
               className="min-h-8 min-w-0 grow basis-full justify-start gap-x-1.5 px-1.5 text-left text-xs @min-[22rem]:grow @min-[22rem]:basis-auto"
-              aria-expanded={isOpen}
+              aria-expanded={isExpanded}
               aria-haspopup="dialog"
-              onClick={() => openDetails()}
+              onClick={(event) => openDetails(event.currentTarget)}
             >
               <span className="min-w-0 truncate text-muted-foreground">
                 {allZero
                   ? t("optionsOverview:usage.hotspot.noUsage")
                   : hasConfirmedZeroWithoutActiveUsage
                     ? t("optionsOverview:usage.hotspot.noUsageWithExceptions", {
-                        total: buckets.zero.length,
+                        count: buckets.zero.length,
                       })
                     : leader
                       ? `${t("optionsOverview:usage.hotspot.leader")} ${leader.label}`
@@ -231,6 +265,11 @@ export function SiteDayUsagePanel({
                   })}
                 </span>
               )}
+              {hasPartialCost && (
+                <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-2xs text-warning-soft-foreground">
+                  {t("account:todayMetricAvailability.partial")}
+                </span>
+              )}
             </Button>
             {pendingCount > 0 && (
               <Button
@@ -241,7 +280,9 @@ export function SiteDayUsagePanel({
                   number: pendingCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-2xs text-warning-soft-foreground hover:bg-warning-soft-hover"
-                onClick={() => openDetails(SITE_DAY_GROUPS.Unknown)}
+                onClick={(event) =>
+                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
+                }
               >
                 {t("optionsOverview:usage.hotspot.pendingRefresh", {
                   number: pendingCount,
@@ -257,7 +298,9 @@ export function SiteDayUsagePanel({
                   number: failedCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-destructive-soft px-1.5 py-0.5 text-2xs text-destructive-soft-foreground hover:bg-destructive-soft-hover"
-                onClick={() => openDetails(SITE_DAY_GROUPS.Unknown)}
+                onClick={(event) =>
+                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
+                }
               >
                 {t("optionsOverview:usage.hotspot.requestFailed", {
                   number: failedCount,
@@ -273,7 +316,9 @@ export function SiteDayUsagePanel({
                   number: otherUnknownCount,
                 })}
                 className="h-auto min-h-7 shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground"
-                onClick={() => openDetails(SITE_DAY_GROUPS.Unknown)}
+                onClick={(event) =>
+                  openDetails(event.currentTarget, SITE_DAY_GROUPS.Unknown)
+                }
               >
                 {t("optionsOverview:usage.siteGroups.unknown", {
                   number: otherUnknownCount,
@@ -285,31 +330,28 @@ export function SiteDayUsagePanel({
               size="xs"
               variant="ghost"
               aria-label={t("optionsOverview:usage.hotspot.details", {
-                number: readings.length,
+                count: readings.length,
               })}
               className="ml-auto min-h-8 shrink-0 gap-1 px-1.5 text-xs text-primary"
-              aria-expanded={isOpen}
+              aria-expanded={isExpanded}
               aria-haspopup="dialog"
-              onClick={() => openDetails()}
+              onClick={(event) => openDetails(event.currentTarget)}
             >
               {t("optionsOverview:usage.hotspot.details", {
-                number: readings.length,
+                count: readings.length,
               })}
               <ChevronRight aria-hidden="true" className="size-3" />
             </Button>
           </div>
           <DialogContent
             showCloseButton={false}
-            aria-labelledby={detailsId}
             aria-describedby={undefined}
             className="flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none flex-col gap-2 overflow-hidden p-3 sm:max-w-none"
             onEscapeKeyDown={clearSearchOnEscape}
             onCloseAutoFocus={handleDetailsCloseAutoFocus}
           >
             <div className="flex shrink-0 items-center justify-between gap-2">
-              <DialogTitle id={detailsId} className="text-sm">
-                {detailsLabel}
-              </DialogTitle>
+              <DialogTitle className="text-sm">{detailsLabel}</DialogTitle>
               <Button
                 type="button"
                 size="icon"
@@ -579,7 +621,7 @@ function SiteDayDetails({
                     className={showZero ? "size-3 rotate-90" : "size-3"}
                   />
                   {t("optionsOverview:usage.showZeroSites", {
-                    number: section.rows.length,
+                    count: section.rows.length,
                   })}
                 </button>
               ) : (

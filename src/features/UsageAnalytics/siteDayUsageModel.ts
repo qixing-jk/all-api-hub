@@ -71,11 +71,15 @@ export function groupSiteDayReadings(
 
 /** Classifies one reading without treating unavailable amounts as zero. */
 function getSiteDayGroup(reading: SiteDayUsagePanelReading): SiteDayGroup {
+  const activityValues = [reading.requests, reading.tokens]
+    .filter((value): value is number => value !== undefined)
+    .map(Number)
+  if (activityValues.some((value) => value > 0)) return SITE_DAY_GROUPS.Active
   if (reading.costUnavailable) return SITE_DAY_GROUPS.Unknown
   const values = [reading.cost?.value, reading.requests, reading.tokens]
     .filter((value): value is string | number => value !== undefined)
     .map(Number)
-  if (values.some((value) => value > 0)) return SITE_DAY_GROUPS.Active
+  if (values.some((value) => Number(value) > 0)) return SITE_DAY_GROUPS.Active
   if (values.length > 0 && values.every((value) => value === 0))
     return SITE_DAY_GROUPS.Zero
   return SITE_DAY_GROUPS.Unknown

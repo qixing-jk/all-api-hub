@@ -370,17 +370,20 @@
   },
   "usage": {
     "activityMix": "最近の傾向",
-    "allSitesNoUsage": "{{total}} 件のサイトで使用量がありません。詳細を表示",
+    "allSitesNoUsage_one": "{{count}} 件のサイトで使用量がありません。詳細を表示",
+    "allSitesNoUsage_other": "{{count}} 件のサイトで使用量がありません。詳細を表示",
     "empty": {
       "description": "リクエストを送信するか利用履歴を同期すると、今日のリクエスト、Token、消費量、直近 7 日間の傾向がここに自動でまとまります。",
       "title": "利用記録はまだありません"
     },
     "hideAllSites": "サイトの詳細を閉じる",
     "hotspot": {
-      "details": "{{number}} 件のサイト",
+      "details_one": "{{count}} 件のサイト",
+      "details_other": "{{count}} 件のサイト",
       "leader": "最多",
       "noUsage": "使用量の報告はありません",
-      "noUsageWithExceptions": "{{total}} 件のサイトで使用量がありません",
+      "noUsageWithExceptions_one": "{{count}} 件のサイトで使用量がありません",
+      "noUsageWithExceptions_other": "{{count}} 件のサイトで使用量がありません",
       "pendingRefresh": "更新待ち {{number}} 件",
       "requestFailed": "取得失敗 {{number}} 件"
     },
@@ -393,8 +396,10 @@
     "searchSites": "サイトまたはアカウントを検索",
     "sevenDayRequests": "7日間のリクエスト",
     "sevenDayTokens": "7日間のトークン",
-    "showAllSites": "すべての{{number}}サイトを表示",
-    "showZeroSites": "使用量ゼロのサイトを表示（{{number}}）",
+    "showAllSites_one": "{{count}} 件のサイトを表示",
+    "showAllSites_other": "{{count}} 件のサイトをすべて表示",
+    "showZeroSites_one": "使用量がゼロのサイトを表示（{{count}}）",
+    "showZeroSites_other": "使用量がゼロのサイトを表示（{{count}}）",
     "siteDay": "サイト基準日の使用量",
     "siteDayFocus": "注目サイトの使用量",
     "siteGroups": {

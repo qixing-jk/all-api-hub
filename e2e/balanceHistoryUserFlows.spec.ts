@@ -1009,7 +1009,7 @@ test("keeps native asset history independent from legacy reference currency", as
   await page.getByRole("menuitemradio", { name: "Net change · CNY" }).click()
   await expect(
     summary.getByRole("button", {
-      name: "View account Peer History in manager",
+      name: "View and edit Peer History",
     }),
   ).toBeVisible()
   await expect(

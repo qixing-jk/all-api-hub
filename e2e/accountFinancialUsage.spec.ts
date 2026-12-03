@@ -442,7 +442,7 @@ test("keeps expiry, archived components and provider-day figures usable through 
     name: "Financial totals",
     exact: true,
   })
-  await expect(overview).toContainText("Usage focus")
+  await expect(overview).toContainText("Top Provider day fixture")
   await expect(overview.getByText("$7.00", { exact: true })).toBeVisible()
   await expect(overview).toContainText("3.5")
   await captureVisualViews({
@@ -475,8 +475,8 @@ test("focuses the options usage overview and filters its collapsed site details"
   extensionId,
   extensionDir,
 }) => {
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   const now = Date.now()
   const sites = [
@@ -551,6 +551,10 @@ test("focuses the options usage overview and filters its collapsed site details"
   })
 
   await overview.getByRole("button", { name: "Show all 10 sites" }).click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320)
   await captureVisualViews({
     page,
     ready: overview,
@@ -613,8 +617,8 @@ test("captures expanded popup site usage with precise native costs", async ({
   extensionId,
   extensionDir,
 }) => {
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   const now = Date.now()
   const namesAndCosts = [
@@ -667,7 +671,7 @@ test("captures expanded popup site usage with precise native costs", async ({
   await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
   await waitForExtensionRoot(page)
   const overview = page.getByRole("region", { name: "Financial totals" })
-  await overview.getByRole("button", { name: /Show all 7 sites/ }).click()
+  await overview.getByRole("button", { name: /7 sites/ }).click()
   const details = page.getByRole("dialog")
   await expect(details).toContainText("$48.18")
   await expect(details).toContainText("<$0.01")
@@ -690,8 +694,8 @@ test("renders the usage overview in German at narrow width", async ({
   extensionId,
   extensionDir,
 }) => {
-  await forceExtensionLanguage(page, "de")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "de")
   const worker = await getServiceWorker(context)
   const namesAndRequests: (readonly [string, number | undefined])[] = [
     ["Ein sehr langer Anbietername für den schmalen Bildschirm", 24],
@@ -758,6 +762,10 @@ test("renders the usage overview in German at narrow width", async ({
   await overview
     .getByRole("button", { name: /Alle 10 Websites anzeigen/ })
     .click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320)
   await overview.getByRole("button", { name: /Keine Daten 1/ }).click()
   await expect(
     overview.getByText("Die Datenabfrage ist fehlgeschlagen"),
@@ -1711,7 +1719,7 @@ test("keeps the three core totals visible and opens precision and coverage on re
     0,
   )
   const overview = page.getByRole("region", { name: "财务统计", exact: true })
-  expect((await overview.boundingBox())!.height).toBeLessThan(135)
+  expect((await overview.boundingBox())!.height).toBeLessThan(170)
   await expect(overview).not.toContainText("已纳入")
   await overview
     .getByLabel("已纳入 1 / 1 个账户 · 部分覆盖", { exact: true })

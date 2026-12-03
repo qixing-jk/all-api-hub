@@ -370,17 +370,20 @@
   },
   "usage": {
     "activityMix": "近期趨勢",
-    "allSitesNoUsage": "全部 {{total}} 個站點暫無用量，查看明細",
+    "allSitesNoUsage_one": "1 個站點暫無用量，查看明細",
+    "allSitesNoUsage_other": "{{count}} 個站點暫無用量，查看明細",
     "empty": {
       "description": "發起一次請求或完成用量歷史同步後，這裡會自動彙總今日請求、Token、消耗和近 7 日趨勢。",
       "title": "還沒有用量記錄"
     },
     "hideAllSites": "收起站點明細",
     "hotspot": {
-      "details": "{{number}} 站明細",
+      "details_one": "{{count}} 個站點",
+      "details_other": "{{count}} 個站點",
       "leader": "主力",
       "noUsage": "今日暫無用量",
-      "noUsageWithExceptions": "{{total}} 個站點今日暫無用量",
+      "noUsageWithExceptions_one": "{{count}} 個站點沒有用量",
+      "noUsageWithExceptions_other": "{{count}} 個站點沒有用量",
       "pendingRefresh": "待重新整理 {{number}}",
       "requestFailed": "取得失敗 {{number}}"
     },
@@ -393,19 +396,21 @@
     "searchSites": "搜尋站點或帳號",
     "sevenDayRequests": "近 7 日請求",
     "sevenDayTokens": "近 7 日 Token",
-    "showAllSites": "查看全部 {{number}} 個站點",
-    "showZeroSites": "顯示無用量網站（{{number}}）",
+    "showAllSites_one": "查看 {{count}} 個站點",
+    "showAllSites_other": "查看全部 {{count}} 個站點",
+    "showZeroSites_one": "查看零用量站點（{{count}}）",
+    "showZeroSites_other": "查看零用量站點（{{count}}）",
     "siteDay": "按站點統計日的用量",
     "siteDayFocus": "重點站點用量",
     "siteGroups": {
       "active": "有用量 {{number}}",
-      "activeHeading": "有使用量的网站",
+      "activeHeading": "有使用量的站點",
       "all": "全部 {{number}}",
       "label": "站點分組",
       "unknown": "無資料 {{number}}",
-      "unknownHeading": "没有可用资料",
+      "unknownHeading": "沒有可用資料",
       "zero": "零用量 {{number}}",
-      "zeroHeading": "无用量"
+      "zeroHeading": "無用量"
     },
     "todayCost": "今日消耗",
     "todayRequests": "今日請求",

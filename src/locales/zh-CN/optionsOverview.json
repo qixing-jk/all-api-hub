@@ -370,17 +370,17 @@
   },
   "usage": {
     "activityMix": "近期趋势",
-    "allSitesNoUsage": "全部 {{total}} 个站点暂无用量，查看明细",
+    "allSitesNoUsage": "{{count}} 个站点暂无用量，查看明细",
     "empty": {
       "description": "发起一次请求或完成用量历史同步后，这里会自动汇总今日请求、Token、消耗和近 7 日趋势。",
       "title": "还没有用量记录"
     },
     "hideAllSites": "收起站点明细",
     "hotspot": {
-      "details": "{{number}} 站明细",
+      "details": "{{count}} 个站点",
       "leader": "主力",
       "noUsage": "今日暂无用量",
-      "noUsageWithExceptions": "{{total}} 个站点今日暂无用量",
+      "noUsageWithExceptions": "{{count}} 个站点没有用量",
       "pendingRefresh": "待刷新 {{number}}",
       "requestFailed": "获取失败 {{number}}"
     },
@@ -393,8 +393,8 @@
     "searchSites": "搜索站点或账号",
     "sevenDayRequests": "近 7 日请求",
     "sevenDayTokens": "近 7 日 Token",
-    "showAllSites": "查看全部 {{number}} 个站点",
-    "showZeroSites": "显示无用量站点（{{number}}）",
+    "showAllSites": "查看全部 {{count}} 个站点",
+    "showZeroSites": "查看零用量站点（{{count}}）",
     "siteDay": "按站点统计日的用量",
     "siteDayFocus": "重点站点用量",
     "siteGroups": {
