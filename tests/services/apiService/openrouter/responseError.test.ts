@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { decodeOpenRouterResponseError } from "~/services/apiService/openrouter/responseError"
+import {
+  createOpenRouterHttpError,
+  decodeOpenRouterResponseError,
+} from "~/services/apiService/openrouter/responseError"
+import { isAuthenticationRequiredError } from "~/services/apiTransport/errors"
 
 const response = (body: unknown, status: number) => ({
   ok: status >= 200 && status < 300,
@@ -64,5 +68,27 @@ describe("decodeOpenRouterResponseError", () => {
         { endpoint: "/credits" },
       ),
     ).toBeNull()
+  })
+
+  it("does not classify an undocumented 401 fallback as a site rejection", () => {
+    const error = createOpenRouterHttpError(
+      response({ proxy: "upstream unavailable" }, 401),
+      "/key",
+      "OpenRouter request failed",
+    )
+
+    expect(isAuthenticationRequiredError(error)).toBe(false)
+    expect(error.unattributedMessage).toBe(true)
+  })
+
+  it("keeps a documented 401 error attributable to OpenRouter", () => {
+    const error = createOpenRouterHttpError(
+      response({ error: { code: 401, message: "Invalid API key" } }, 401),
+      "/key",
+      "OpenRouter request failed",
+    )
+
+    expect(isAuthenticationRequiredError(error)).toBe(true)
+    expect(error.unattributedMessage).toBeUndefined()
   })
 })
