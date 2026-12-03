@@ -7,7 +7,9 @@ import { ACCOUNT_COOKIE_VALIDATION_STATUS } from "~/constants/accountCookieValid
 import { ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
-import AccountForm from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
+import AccountForm, {
+  type AccountFormHandle,
+} from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
 import { getAccountDialogSitePolicy } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
 import { ACCOUNT_CREDENTIAL_OPERATIONS } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
