@@ -264,6 +264,91 @@ describe("DevBridgeSettings", () => {
     ).toBe(true)
   })
 
+  it("resets the active bridge before clearing its stored password", async () => {
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: false,
+          scopes: [],
+          redaction: "redacted",
+          generation: 2,
+        },
+      })
+      .mockResolvedValueOnce({ success: true, hasAccessPassword: false })
+
+    render(<DevBridgeSettings />)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:actions.reset" }),
+    )
+    const confirmButtons = await screen.findAllByRole("button", {
+      name: "common:actions.reset",
+    })
+    fireEvent.click(confirmButtons.at(-1)!)
+
+    await waitFor(() => {
+      expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(2, {
+        action: "devBridge",
+        operation: "enable",
+        enabled: false,
+      })
+      expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(3, {
+        action: "devBridge",
+        operation: "clearAccessPassword",
+      })
+    })
+  })
+
+  it("does not clear the stored password when bridge reset fails", async () => {
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+      })
+      .mockResolvedValueOnce({
+        success: false,
+        error: "HOST_DISCONNECTED",
+        state: {
+          enabled: false,
+          scopes: [],
+          redaction: "redacted",
+          generation: 2,
+        },
+      })
+
+    render(<DevBridgeSettings />)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:actions.reset" }),
+    )
+    const confirmButtons = await screen.findAllByRole("button", {
+      name: "common:actions.reset",
+    })
+    fireEvent.click(confirmButtons.at(-1)!)
+
+    await waitFor(() => {
+      expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(2)
+    })
+    expect(sendRuntimeMessageMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "clearAccessPassword" }),
+    )
+  })
+
   it("reconciles failed scope changes with the closed host state and shows recovery beside the controls", async () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({

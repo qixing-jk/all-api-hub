@@ -140,7 +140,7 @@ test("Firefox grants all onboarding permissions after denial and retry", async (
   const grantAll = `button:has(+ [data-testid="${OPTIONS_OVERVIEW_TEST_IDS.permissionOnboardingDeferButton}"])`
   const granted = () =>
     options.evaluateAsync<boolean>(
-      "browser.permissions.contains({permissions: browser.runtime.getManifest().optional_permissions})",
+      "browser.permissions.contains({permissions: browser.runtime.getManifest().optional_permissions.filter((permission) => permission !== 'nativeMessaging')})",
     )
 
   expect(await granted()).toBe(false)

@@ -129,6 +129,80 @@ describe("developer bridge authorization", () => {
     expect(deps.close).toHaveBeenCalledOnce()
   })
 
+  it("closes restored consent when host publication fails", async () => {
+    const { bridge, deps } = fixture()
+    deps.publish.mockRejectedValueOnce(new Error("HOST_NOT_FOUND"))
+
+    await expect(
+      bridge.restore({ enabled: true, scopes: ["accounts"], generation: 2 }),
+    ).rejects.toThrow("HOST_NOT_FOUND")
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.close).toHaveBeenCalledOnce()
+    expect(deps.saveSession).toHaveBeenLastCalledWith(bridge.getState())
+  })
+
+  it("rejects invalid scope changes and reports malformed read requests", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+
+    await expect(
+      bridge.configure({ scope: "unknown" as "accounts", allowed: true }),
+    ).rejects.toThrow("BRIDGE_DISABLED")
+    expect(await bridge.read({ scopes: [], token: "test-token" })).toEqual({
+      status: 400,
+      error: "INVALID_SCOPES",
+    })
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        redaction: "masked",
+      }),
+    ).toEqual({ status: 403, error: "SCOPE_NOT_AUTHORIZED" })
+    expect(deps.readDomain).not.toHaveBeenCalled()
+  })
+
+  it("accepts masked snapshots only after the user selects masked redaction", async () => {
+    const { bridge } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        redaction: "masked",
+      }),
+    ).toEqual({ status: 403, error: "REDACTION_NOT_AUTHORIZED" })
+    await bridge.configure({ redaction: "masked" })
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        redaction: "masked",
+      }),
+    ).toMatchObject({
+      status: 200,
+      snapshots: { accounts: { scope: "accounts" } },
+    })
+  })
+
+  it("denies a raw read when the selected account reference is invalid", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.unlockRaw("account-1")
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: Number.NaN,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+    expect(deps.resolveRawAccountId).not.toHaveBeenCalled()
+  })
+
   it("returns one raw account only during its explicit short-lived grant", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })

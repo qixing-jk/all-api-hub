@@ -3,16 +3,25 @@ import { describe, expect, it, vi } from "vitest"
 import {
   ensureDevBridgeInstallationId,
   projectDomain,
+  readBridgeDomain,
   readRawBridgeAccount,
+  readRawBridgeAccounts,
   resolveRawBridgeAccountId,
 } from "~/services/devBridge/data"
 
-const { getAllAccountsOrThrow, getLocalStorageValues, setLocalStorage } =
-  vi.hoisted(() => ({
-    getAllAccountsOrThrow: vi.fn(),
-    getLocalStorageValues: vi.fn(),
-    setLocalStorage: vi.fn(),
-  }))
+const {
+  getAllAccountsOrThrow,
+  getLocalStorageValues,
+  setLocalStorage,
+  getManifest,
+  sanitizeLogDetails,
+} = vi.hoisted(() => ({
+  getAllAccountsOrThrow: vi.fn(),
+  getLocalStorageValues: vi.fn(),
+  setLocalStorage: vi.fn(),
+  getManifest: vi.fn(() => ({})),
+  sanitizeLogDetails: vi.fn((value: unknown) => value),
+}))
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: { getAllAccountsOrThrow },
@@ -23,7 +32,143 @@ vi.mock("~/utils/browser/storage", () => ({
   setLocalStorage,
 }))
 
+vi.mock("~/utils/browser/runtime", () => ({ getManifest }))
+
+vi.mock("~/utils/core/logger", () => ({ sanitizeLogDetails }))
+
 describe("bridge data projection", () => {
+  it("projects masked accounts defensively when URLs and fields are malformed", () => {
+    expect(
+      projectDomain(
+        "accounts",
+        [
+          { site_type: "new-api", site_url: "not a URL" },
+          { site_url: "ftp://example.test/path", disabled: true },
+        ],
+        "masked",
+      ),
+    ).toEqual([
+      {
+        ref: 1,
+        siteType: "new-api",
+        disabled: false,
+        requestsToday: 0,
+        origin: null,
+      },
+      {
+        ref: 2,
+        siteType: undefined,
+        disabled: true,
+        requestsToday: 0,
+        origin: "ftp://example.test",
+      },
+    ])
+    expect(projectDomain("accounts", { id: "unexpected" }, "redacted")).toEqual(
+      [],
+    )
+  })
+
+  it("recursively redacts object and array values without altering non-web strings", () => {
+    expect(
+      projectDomain(
+        "configs",
+        {
+          apiKey: "secret",
+          nested: [
+            { password: "private", safe: "visible" },
+            "https://user:pass@example.test/path",
+            "data:text/plain,visible",
+          ],
+        },
+        "redacted",
+      ),
+    ).toEqual({
+      nested: [{ safe: "visible" }, "[masked-url]", "data:text/plain,visible"],
+    })
+    expect(projectDomain("configs", "https://example.test", "masked")).toBe(
+      "[masked-url]",
+    )
+  })
+
+  it.each([
+    ["configs", { channel: { apiKey: "hidden", name: "safe" } }],
+    [
+      "preferences",
+      { user_preferences: { theme: "dark", password: "hidden" } },
+    ],
+    [
+      "diagnostics",
+      { logHistory_v1: [{ message: "safe", authorization: "hidden" }] },
+    ],
+  ] as const)(
+    "reads the %s domain through its owning store",
+    async (scope, value) => {
+      getLocalStorageValues.mockResolvedValue(value)
+      sanitizeLogDetails.mockImplementation((input) => input)
+      const result = await readBridgeDomain(scope, "redacted")
+      expect(result).toBeDefined()
+      expect(JSON.stringify(result)).not.toContain("hidden")
+      expect(getLocalStorageValues).toHaveBeenCalled()
+    },
+  )
+
+  it("reads runtime details using a shared installation id and browser manifest", async () => {
+    getManifest.mockReturnValue({ browser_specific_settings: { gecko: {} } })
+    getLocalStorageValues.mockResolvedValue({})
+
+    const runtime = await readBridgeDomain("runtime", "redacted")
+
+    expect(runtime).toMatchObject({ browser: "firefox" })
+    expect(typeof (runtime as { installationId: string }).installationId).toBe(
+      "string",
+    )
+  })
+
+  it("lists only raw-access accounts with usable identifiers and origins", async () => {
+    getAllAccountsOrThrow.mockResolvedValueOnce([
+      {
+        id: "one",
+        site_type: "new-api",
+        site_url: "https://api.example.test/x",
+      },
+      { id: "two", site_url: "not a URL" },
+      { id: "", site_url: "https://ignored.test" },
+      { site_url: "https://ignored.test" },
+    ])
+
+    expect(await readRawBridgeAccounts()).toEqual([
+      {
+        ref: 1,
+        accountId: "one",
+        siteType: "new-api",
+        origin: "https://api.example.test",
+      },
+      { ref: 2, accountId: "two" },
+    ])
+    getAllAccountsOrThrow.mockResolvedValueOnce(null)
+    await expect(readRawBridgeAccounts()).resolves.toEqual([])
+  })
+
+  it("rejects invalid account references and absent raw account identities", async () => {
+    await expect(resolveRawBridgeAccountId(0)).resolves.toBeNull()
+    await expect(resolveRawBridgeAccountId(Number.NaN)).resolves.toBeNull()
+    getAllAccountsOrThrow.mockResolvedValueOnce([{ id: "" }])
+    await expect(resolveRawBridgeAccountId(1)).resolves.toBeNull()
+    await expect(readRawBridgeAccount("")).resolves.toBeNull()
+    getAllAccountsOrThrow.mockResolvedValueOnce(null)
+    await expect(readRawBridgeAccount("missing")).resolves.toBeNull()
+  })
+
+  it("reuses a valid installation ID without writing", async () => {
+    const existing = "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6"
+    getLocalStorageValues.mockResolvedValue({
+      devBridge_installation_v1: existing,
+    })
+
+    await expect(ensureDevBridgeInstallationId()).resolves.toBe(existing)
+    expect(setLocalStorage).not.toHaveBeenCalled()
+  })
+
   it("shares one locked installation ID across concurrent initializers", async () => {
     let stored: Record<string, unknown> = {}
     getLocalStorageValues.mockImplementation(async () => stored)

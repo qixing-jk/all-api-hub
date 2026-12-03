@@ -1,0 +1,505 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const mocks = vi.hoisted(() => {
+  const port = {
+    onMessage: {
+      listeners: [] as Array<(message: unknown) => void>,
+      addListener(listener: (message: unknown) => void) {
+        this.listeners.push(listener)
+      },
+      removeListener(listener: (message: unknown) => void) {
+        this.listeners = this.listeners.filter(
+          (candidate) => candidate !== listener,
+        )
+      },
+    },
+    onDisconnect: {
+      listeners: [] as Array<() => void>,
+      addListener(listener: () => void) {
+        this.listeners.push(listener)
+      },
+    },
+    postMessage: vi.fn((message: { command?: string; reqId?: string }) => {
+      queueMicrotask(() => {
+        for (const listener of port.onMessage.listeners) {
+          if (message.command === "publish")
+            listener(
+              mocks.publishError
+                ? { command: "hostError", error: mocks.publishError }
+                : { command: "published", directory: "bridge/live" },
+            )
+          if (message.command === "revoke") {
+            listener({ command: "other" })
+            listener({ command: "revoked" })
+          }
+        }
+      })
+    }),
+    disconnect: vi.fn(),
+  }
+  return {
+    port,
+    runtimeMessage: undefined as
+      | ((
+          message: any,
+          sender: { id: string },
+          sendResponse: (value: any) => void,
+        ) => unknown)
+      | undefined,
+    permissionsRemoved: undefined as
+      ((permissions: { permissions?: string[] }) => void) | undefined,
+    storageChanged: undefined as
+      | ((
+          changes: Record<string, { newValue?: unknown }>,
+          area: string,
+        ) => void)
+      | undefined,
+    localValues: {} as Record<string, unknown>,
+    sessionValues: {} as Record<string, unknown>,
+    unlocked: false,
+    permission: true,
+    publishError: undefined as string | undefined,
+    getLocalStorageValues: vi.fn(async () => mocks.localValues),
+    getSessionStorageValues: vi.fn(async () => mocks.sessionValues),
+    setLocalStorage: vi.fn(async (values) =>
+      Object.assign(mocks.localValues, values),
+    ),
+    removeLocalStorage: vi.fn(
+      async (key: string) => delete mocks.localValues[key],
+    ),
+    setSessionStorageValues: vi.fn(async (values) => {
+      Object.assign(mocks.sessionValues, values)
+      return true
+    }),
+    removeSessionStorageValues: vi.fn(
+      async (key: string) => delete mocks.sessionValues[key],
+    ),
+    containsPermissions: vi.fn(async () => mocks.permission),
+    onRuntimeMessage: vi.fn((listener) => {
+      mocks.runtimeMessage = listener
+    }),
+    onPermissionsRemoved: vi.fn((listener) => {
+      mocks.permissionsRemoved = listener
+      return () => {}
+    }),
+    onStorageChanged: vi.fn((listener) => {
+      mocks.storageChanged = listener
+      return () => {}
+    }),
+    connectNativeHost: vi.fn<() => typeof port | undefined>(() => port),
+    isDevUnlocked: vi.fn(() => mocks.unlocked),
+    ensureDevBridgeInstallationId: vi.fn(
+      async () => "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6",
+    ),
+    readBridgeDomain: vi.fn(async (scope: string) => ({ scope })),
+    readRawBridgeAccount: vi.fn(async () => ({ id: "account-1" })),
+    resolveRawBridgeAccountId: vi.fn(async () => "account-1"),
+    readRawBridgeAccounts: vi.fn(async () => [
+      { ref: 1, accountId: "account-1" },
+    ]),
+    appendLogHistory: vi.fn(async () => {}),
+  }
+})
+
+vi.mock("~/utils/browser/permissions", () => ({
+  containsPermissions: mocks.containsPermissions,
+  onPermissionsRemoved: mocks.onPermissionsRemoved,
+}))
+
+vi.mock("~/utils/browser/runtime", () => ({
+  connectNativeHost: mocks.connectNativeHost,
+  getRuntimeId: () => "test-extension-id",
+  getRuntimeLastErrorMessage: () => undefined,
+  onRuntimeMessage: mocks.onRuntimeMessage,
+}))
+
+vi.mock("~/utils/browser/storage", () => ({
+  getLocalStorageValues: mocks.getLocalStorageValues,
+  getSessionStorageValues: mocks.getSessionStorageValues,
+  onStorageChanged: mocks.onStorageChanged,
+  removeLocalStorage: mocks.removeLocalStorage,
+  removeSessionStorageValues: mocks.removeSessionStorageValues,
+  setLocalStorage: mocks.setLocalStorage,
+  setSessionStorageValues: mocks.setSessionStorageValues,
+}))
+
+vi.mock("~/utils/core/devMode", () => ({ isDevUnlocked: mocks.isDevUnlocked }))
+
+vi.mock("~/services/devBridge/data", () => ({
+  ensureDevBridgeInstallationId: mocks.ensureDevBridgeInstallationId,
+  readBridgeDomain: mocks.readBridgeDomain,
+  readRawBridgeAccount: mocks.readRawBridgeAccount,
+  resolveRawBridgeAccountId: mocks.resolveRawBridgeAccountId,
+  readRawBridgeAccounts: mocks.readRawBridgeAccounts,
+}))
+
+vi.mock("~/services/logging/logHistory", () => ({
+  appendLogHistory: mocks.appendLogHistory,
+}))
+
+describe("native bridge background service", () => {
+  let service: typeof import("~/services/devBridge/nativeHost")
+
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.port.onMessage.listeners = []
+    mocks.port.onDisconnect.listeners = []
+    mocks.port.postMessage.mockClear()
+    mocks.port.postMessage.mockImplementation((message) => {
+      queueMicrotask(() => {
+        for (const listener of mocks.port.onMessage.listeners) {
+          if (message.command === "publish")
+            listener(
+              mocks.publishError
+                ? { command: "hostError", error: mocks.publishError }
+                : { command: "published", directory: "bridge/live" },
+            )
+          if (message.command === "revoke") {
+            listener({ command: "other" })
+            listener({ command: "revoked" })
+          }
+        }
+      })
+    })
+    mocks.port.disconnect.mockClear()
+    mocks.localValues = {}
+    mocks.sessionValues = {}
+    mocks.unlocked = false
+    mocks.permission = true
+    mocks.publishError = undefined
+    service = await import("~/services/devBridge/nativeHost")
+  })
+
+  async function setup() {
+    await service.setupDevBridge()
+    if (!mocks.runtimeMessage)
+      throw new Error("runtime listener not registered")
+  }
+
+  async function send(message: Record<string, unknown>) {
+    const listener = mocks.runtimeMessage
+    if (!listener) throw new Error("runtime listener not registered")
+    let response: unknown
+    listener(message, { id: "test-extension-id" }, (value) => {
+      response = value
+    })
+    await vi.waitFor(() => expect(response).toBeDefined())
+    return response as Record<string, any>
+  }
+
+  it("rejects messages from another extension and answers own state requests", async () => {
+    await setup()
+    expect(
+      mocks.runtimeMessage?.({ action: "devBridge" }, { id: "other" }, vi.fn()),
+    ).toBeUndefined()
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({
+      success: true,
+      hostConnected: false,
+      hasAccessPassword: false,
+    })
+  })
+
+  it("requires developer unlock and the optional native messaging permission", async () => {
+    await setup()
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: "DEV_MODE_LOCKED" })
+    mocks.localValues.aah_dev_features_unlocked = true
+    mocks.permission = false
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: "NATIVE_PERMISSION_REQUIRED" })
+  })
+
+  it("connects, encrypts selected snapshots, and closes after revoke", async () => {
+    mocks.unlocked = true
+    await setup()
+    const enabled = await send({
+      action: "devBridge",
+      operation: "enable",
+      enabled: true,
+    })
+    expect(enabled).toMatchObject({ success: true, hostConnected: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    expect(mocks.connectNativeHost).toHaveBeenCalledWith(
+      "io.github.all_api_hub.dev_bridge",
+    )
+    const publishCall = mocks.port.postMessage.mock.calls
+      .filter(([message]) => message.command === "publish")
+      .pop()
+    const publish = publishCall?.[0]
+    expect(publish).toMatchObject({
+      command: "publish",
+      state: { enabled: true },
+      snapshots: { accounts: { encrypted: true, scope: "accounts" } },
+    })
+    const revoked = await send({ action: "devBridge", operation: "revoke" })
+    expect(revoked).toMatchObject({ success: true, state: { enabled: false } })
+    expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+  })
+
+  it("handles password, raw-account, and invalid-operation requests", async () => {
+    mocks.unlocked = true
+    await setup()
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "setAccessPassword",
+        password: "short",
+      }),
+    ).toMatchObject({ success: false, error: "ACCESS_PASSWORD_LENGTH" })
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "setAccessPassword",
+        password: "long-enough-password",
+      }),
+    ).toMatchObject({ success: true, hasAccessPassword: true })
+    expect(
+      await send({ action: "devBridge", operation: "clearAccessPassword" }),
+    ).toMatchObject({ success: true, hasAccessPassword: false })
+    expect(
+      await send({ action: "devBridge", operation: "rawAccounts" }),
+    ).toMatchObject({ success: false, error: "SCOPE_NOT_AUTHORIZED" })
+    expect(
+      await send({ action: "devBridge", operation: "unknown" }),
+    ).toMatchObject({ success: false, error: "INVALID_OPERATION" })
+  })
+
+  it("lists and grants account access only after explicit domain consent", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({
+      action: "devBridge",
+      operation: "setAccessPassword",
+      password: "long-enough-password",
+    })
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    expect(
+      await send({ action: "devBridge", operation: "rawAccounts" }),
+    ).toMatchObject({ success: false, error: "SCOPE_NOT_AUTHORIZED" })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    expect(
+      await send({ action: "devBridge", operation: "rawAccounts" }),
+    ).toMatchObject({ success: true, accounts: [{ ref: 1 }] })
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "unlockRaw",
+        accountId: "account-1",
+      }),
+    ).toMatchObject({ success: true, rawAccess: { accountId: "account-1" } })
+    expect(
+      await send({ action: "devBridge", operation: "revokeRaw" }),
+    ).toMatchObject({ success: true })
+  })
+
+  it("publishes audit events and answers authorized host reads", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({
+      action: "devBridge",
+      operation: "setAccessPassword",
+      password: "long-enough-password",
+    })
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    const message = mocks.port.onMessage.listeners[0]
+    if (!message) throw new Error("native host message listener not registered")
+    message({
+      command: "auditEvent",
+      entry: { at: 12, action: "read", scope: "accounts", status: 200 },
+    })
+    await vi.waitFor(() => expect(mocks.appendLogHistory).toHaveBeenCalled())
+    message({
+      command: "read",
+      reqId: "read-1",
+      scopes: ["accounts"],
+      token: "wrong",
+    })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "readResult",
+          reqId: "read-1",
+          status: 401,
+        }),
+      ),
+    )
+    await send({
+      action: "devBridge",
+      operation: "unlockRaw",
+      accountId: "account-1",
+    })
+    message({
+      command: "read",
+      reqId: "read-2",
+      scopes: ["accounts"],
+      token: "long-enough-password",
+      raw: true,
+      accountRef: 1,
+    })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "readResult",
+          reqId: "read-2",
+          status: 200,
+        }),
+      ),
+    )
+  })
+
+  it("reports unavailable Native Messaging and missing registered hosts", async () => {
+    mocks.unlocked = true
+    await setup()
+    mocks.connectNativeHost.mockReturnValueOnce(undefined)
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: "NATIVE_UNAVAILABLE" })
+
+    mocks.publishError = "Specified native messaging host not found"
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: "HOST_NOT_FOUND" })
+  })
+
+  it("removes snapshot encryption state when the bridge closes before connecting", async () => {
+    await setup()
+    await service.publishBridgeState({
+      enabled: false,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+    expect(mocks.removeSessionStorageValues).toHaveBeenCalledWith(
+      "devBridge_snapshot_key_v1",
+    )
+    expect(mocks.port.disconnect).not.toHaveBeenCalled()
+  })
+
+  it("times out a host connection that never publishes its directory", async () => {
+    await setup()
+    vi.useFakeTimers()
+    mocks.port.postMessage.mockImplementation(() => {})
+    const published = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+    const rejection = expect(published).rejects.toThrow(
+      "Native messaging host did not respond",
+    )
+    try {
+      await vi.advanceTimersByTimeAsync(3000)
+      await rejection
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("fails closed when the session cannot store the snapshot encryption key", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    mocks.setSessionStorageValues
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "scope",
+        scope: "accounts",
+        allowed: true,
+      }),
+    ).toMatchObject({ success: false, error: "HOST_CONNECT_FAILED" })
+    expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ["permission denied", "NATIVE_PERMISSION_REQUIRED"],
+    ["native host did not respond", "HOST_START_TIMEOUT"],
+    ["native host disconnected", "HOST_DISCONNECTED"],
+    ["unexpected host failure", "HOST_CONNECT_FAILED"],
+  ])("maps host startup failures for %s", async (error, expected) => {
+    mocks.unlocked = true
+    mocks.publishError = error
+    await setup()
+
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: expected })
+  })
+
+  it("clears the active host connection after a native disconnect", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    for (const listener of mocks.port.onDisconnect.listeners) listener()
+
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({ success: true, hostConnected: false })
+  })
+
+  it("ignores storage changes outside local storage and debounces local republishing", async () => {
+    mocks.unlocked = true
+    await setup()
+    const before = mocks.port.postMessage.mock.calls.length
+    mocks.storageChanged?.({ example: { newValue: true } }, "sync")
+    expect(mocks.port.postMessage).toHaveBeenCalledTimes(before)
+
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    vi.useFakeTimers()
+    try {
+      mocks.storageChanged?.({ example: { newValue: true } }, "local")
+      vi.advanceTimersByTime(2000)
+      await vi.waitFor(() =>
+        expect(mocks.port.postMessage.mock.calls.length).toBeGreaterThan(
+          before,
+        ),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("revokes the bridge when its native permission or developer unlock is removed", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    mocks.permissionsRemoved?.({ permissions: ["nativeMessaging"] })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ command: "revoke" }),
+      ),
+    )
+    await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
+
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    mocks.storageChanged?.(
+      { aah_dev_features_unlocked: { newValue: false } },
+      "local",
+    )
+    await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
+  })
+})
