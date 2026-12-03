@@ -839,6 +839,11 @@ describe("KeyManagement native page integration", () => {
       }),
     )
     expect(status).toHaveTextContent("keyManagement:native.status.enabled")
+    const search = screen.getByPlaceholderText(
+      "keyManagement:searchPlaceholder",
+    )
+    fireEvent.change(search, { target: { value: "pending search" } })
+    expect(search).toHaveValue("pending search")
     view.rerender(
       <KeyManagement
         routeParams={{
@@ -884,6 +889,10 @@ describe("KeyManagement native page integration", () => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
     })
     expect(currentStatus).toHaveTextContent(initialStatus!)
+    act(() => {
+      tokenListPropsSpy.mock.lastCall?.[0].onClearSearch()
+    })
+    expect(search).toHaveValue("pending search")
     expect(replaceWithinOptionsPageMock).not.toHaveBeenCalled()
     await act(async () =>
       submitted.reject(
@@ -2608,6 +2617,9 @@ describe("KeyManagement native page integration", () => {
         screen.getByTestId("key-management-inventory-counts"),
       ).toHaveTextContent("keyManagement:totalKeys"),
     )
+    expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      counts: { total: 2, enabled: 2, showing: 2 },
+    })
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(
         nativeAccount.id,
@@ -2905,6 +2917,9 @@ describe("KeyManagement native page integration", () => {
     const countSummary = screen.getByTestId("key-management-inventory-counts")
     expect(countSummary).toHaveTextContent("keyManagement:totalKeys")
     expect(countSummary).toHaveTextContent("keyManagement:enabledCount")
+    expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      counts: { total: 0, enabled: 0, showing: 0 },
+    })
   })
 
   it("refreshes both legacy and native inventories in all-account mode and stays busy until both settle", async () => {

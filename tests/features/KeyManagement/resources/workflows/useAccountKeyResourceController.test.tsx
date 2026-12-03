@@ -223,6 +223,43 @@ describe("useAccountKeyResourceController", () => {
     expect(setAllAccountsFilterAccountIds).toHaveBeenLastCalledWith([])
   })
 
+  it.each([false, true])(
+    "clears account filters with no selected account (association: %s)",
+    (hasAssociation) => {
+      const originalUrl = hasAssociation
+        ? "/options.html?associationId=missing#keys"
+        : "/options.html#keys"
+      window.history.replaceState(null, "", originalUrl)
+      const setAllAccountsFilterAccountIds = vi.fn()
+      const { result } = renderHook(() =>
+        useKeyManagementRouteCoordinator({
+          routeParams: hasAssociation
+            ? { associationId: "missing" }
+            : undefined,
+          credentialProfileLinks: [],
+          inventory: {
+            displayData: [],
+            selectedAccount: "",
+            setSelectedAccount: vi.fn(),
+            searchTerm: "",
+            setSearchTerm: vi.fn(),
+            setAllAccountsFilterAccountIds,
+          },
+        }),
+      )
+
+      act(() => result.current.handleClearAccountSummaryFilters())
+
+      expect(setAllAccountsFilterAccountIds).toHaveBeenCalledWith([])
+      expect(
+        new URL(window.location.href).searchParams.has("associationId"),
+      ).toBe(false)
+      expect(new URL(window.location.href).searchParams.has("accountId")).toBe(
+        false,
+      )
+    },
+  )
+
   it.each(["secret", "no-secret", "failure"])(
     "protects pending scope/navigation changes and releases after %s completion",
     async (outcome) => {
