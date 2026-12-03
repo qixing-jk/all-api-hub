@@ -26,6 +26,23 @@ describe("AccountKeyScopeSelector", () => {
     )
     expect(container).toBeEmptyDOMElement()
   })
+
+  it("does not present a scope failure for a provider with account-only scopes", () => {
+    render(
+      <AccountKeyScopeSelector
+        siteType={SITE_TYPES.NEW_API}
+        scopes={[]}
+        selectedScope={null}
+        error="unavailable"
+        onRetry={vi.fn()}
+        onSelectScope={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByRole("combobox")).toBeNull()
+  })
   it("announces loading without focusing the selector and clears the status when ready", () => {
     const props = {
       siteType: SITE_TYPES.OPENROUTER,
@@ -205,11 +222,13 @@ describe("AccountKeyScopeSelector", () => {
           onSelectScope={() => undefined}
         />,
       )
-      expect(
-        screen.getByText(
-          `keyManagement:${siteType === "openrouter" ? "openRouter.workspace" : "native.scope"}.empty`,
-        ),
-      ).toBeVisible()
+      if (siteType === "openrouter") {
+        expect(
+          screen.getByText("keyManagement:openRouter.workspace.empty"),
+        ).toBeVisible()
+      } else {
+        expect(screen.queryByRole("combobox")).toBeNull()
+      }
       rerender(
         <AccountKeyScopeSelector
           siteType={siteType}
@@ -220,15 +239,19 @@ describe("AccountKeyScopeSelector", () => {
           onSelectScope={() => undefined}
         />,
       )
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        `keyManagement:${siteType === "openrouter" ? "openRouter.workspace" : "native.scope"}.error`,
-      )
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: `keyManagement:${siteType === "openrouter" ? "openRouter.workspace" : "native.scope"}.retry`,
-        }),
-      )
-      expect(onRetry).toHaveBeenCalledTimes(2)
+      if (siteType === "openrouter") {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "keyManagement:openRouter.workspace.error",
+        )
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "keyManagement:openRouter.workspace.retry",
+          }),
+        )
+        expect(onRetry).toHaveBeenCalledTimes(2)
+      } else {
+        expect(screen.queryByRole("alert")).toBeNull()
+      }
       expect(screen.queryByRole("textbox")).toBeNull()
     },
   )

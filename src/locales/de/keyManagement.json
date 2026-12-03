@@ -328,9 +328,9 @@
     "retryDescription": "Unvollständige Bereinigungen werden gespeichert. Fortsetzung erst nach bestätigter Löschung des Quellschlüssels."
   },
   "loadError": {
-    "description": "Die Erweiterung konnte keine Schlüssel für dieses Konto laden. Möglicherweise ist die Sitzung abgelaufen, die Berechtigungen reichen möglicherweise nicht aus oder die Website ist möglicherweise vorübergehend nicht verfügbar. Melden Sie sich erneut auf der Website an und versuchen Sie es erneut.\n\nFehler: {{error}}",
+    "description": "Schlüssel konnten nicht geladen werden. Prüfen Sie den Kontozugriff und versuchen Sie es erneut oder öffnen Sie die Website, um den Kontostatus zu prüfen.",
     "openSite": "Website öffnen",
-    "title": "Fehler beim Laden der Schlüssel"
+    "title": "Schlüssel sind vorübergehend nicht verfügbar"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "Selbstgehostetes KI-Gateway konfigurieren",
@@ -412,7 +412,7 @@
     "keySiteTypeMismatch": "Diese Website entspricht {{suggestedType}}, das Konto ist jedoch auf {{storedType}} eingestellt. Stellen Sie den Website-Typ unter „Konto bearbeiten“ auf {{suggestedType}} um und versuchen Sie es erneut.",
     "keyUpdated": "Schlüssel {{name}} aktualisiert",
     "keyUpdatedSimple": "Schlüssel aktualisiert",
-    "loadFailed": "Schlüsselliste konnte nicht geladen werden",
+    "loadFailed": "Schlüssel konnten nicht geladen werden. Prüfen Sie den Kontozugriff und versuchen Sie es erneut.",
     "revealFailed": "Schlüssel konnte nicht angezeigt werden",
     "savedToApiProfiles": "{{name}} in der API-Anmeldeinformationsbibliothek gespeichert",
     "savedToApiProfilesNeedsConfirmation": "Anmeldeinformation gespeichert. Prüfen Sie die Schlüsselverknüpfung in der API-Anmeldeinformationsbibliothek.",
@@ -786,8 +786,8 @@
     },
     "scope": {
       "empty": "Keine Bereiche verfügbar",
-      "error": "Bereiche konnten nicht geladen werden",
-      "errorHelp": "Prüfe den Kontozugriff und versuche es erneut.",
+      "error": "Bereiche sind vorübergehend nicht verfügbar",
+      "errorHelp": "Stellen Sie sicher, dass dieses Konto Bereiche anzeigen darf, und versuchen Sie es erneut.",
       "fallback": "Der angeforderte Bereich ist nicht verfügbar. Der Standardbereich wird angezeigt.",
       "heading": "Bereich",
       "label": "Bereich auswählen",
@@ -795,7 +795,7 @@
       "nanoGptManagementOptional": "Das Verwaltungstoken ist optional. Der gespeicherte Inferenz-API-Schlüssel kann weiterhin kopiert, exportiert und geprüft werden. Für die Liste und Verwaltung entfernter Schlüssel ergänzen Sie ein Verwaltungstoken unter Konto bearbeiten.",
       "partial": "Einige Bereiche konnten nicht geladen werden. Verfügbare Bereiche können weiterhin verwendet werden.",
       "placeholder": "Bereich wählen",
-      "retry": "Bereiche erneut laden"
+      "retry": "Erneut versuchen"
     },
     "status": {
       "all": "Alle",
@@ -950,15 +950,15 @@
     },
     "workspace": {
       "empty": "Für dieses Konto sind keine Arbeitsbereiche verfügbar.",
-      "error": "Arbeitsbereiche konnten nicht geladen werden",
-      "errorHelp": "Überprüfen Sie Ihren Kontozugriff und versuchen Sie es dann erneut.",
+      "error": "Arbeitsbereiche sind vorübergehend nicht verfügbar",
+      "errorHelp": "Stellen Sie sicher, dass dieses Konto Arbeitsbereiche anzeigen darf, und versuchen Sie es erneut.",
       "fallback": "Der angeforderte Arbeitsbereich ist nicht verfügbar; Der Standardarbeitsbereich wird angezeigt.",
       "heading": "Arbeitsbereich",
       "label": "Arbeitsbereich",
       "loading": "Arbeitsbereiche werden geladen...",
       "partial": "Einige Arbeitsbereiche konnten nicht geladen werden.",
       "placeholder": "Wählen Sie einen Arbeitsbereich aus",
-      "retry": "Versuchen Sie erneut, Arbeitsbereiche zu laden"
+      "retry": "Erneut versuchen"
     }
   },
   "pleaseAddAccount": "Bitte fügen Sie zuerst ein Konto hinzu",

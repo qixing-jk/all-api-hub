@@ -52,7 +52,7 @@ export function TokenEmptyState({
   const { t } = useTranslation(["keyManagement", "account"])
   const currentAccount =
     selectedAccount && selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE
-      ? displayData.find((account) => account.id === selectedAccount) ?? null
+      ? (displayData.find((account) => account.id === selectedAccount) ?? null)
       : null
 
   const handleOpenCurrentAccountSite = () => {
@@ -125,9 +125,7 @@ export function TokenEmptyState({
         variant="destructive"
         icon={<TriangleAlert className="h-12 w-12" />}
         title={t("loadError.title")}
-        description={t("loadError.description", {
-          error: currentAccountLoadError,
-        })}
+        description={t("loadError.description")}
         descriptionClassName="max-w-xl whitespace-pre-line"
         className="mt-density-4"
         actions={[

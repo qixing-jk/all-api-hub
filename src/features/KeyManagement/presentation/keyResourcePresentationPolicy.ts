@@ -64,6 +64,7 @@ type PresentationPolicy = {
   readonly editor: (typeof KEY_RESOURCE_EDITOR_KINDS)[keyof typeof KEY_RESOURCE_EDITOR_KINDS]
   readonly card: (typeof KEY_RESOURCE_CARD_KINDS)[keyof typeof KEY_RESOURCE_CARD_KINDS]
   readonly scope: (typeof KEY_RESOURCE_SCOPE_KINDS)[keyof typeof KEY_RESOURCE_SCOPE_KINDS]
+  readonly supportsScopeDiscovery: boolean
   readonly createdKey?: {
     description: (t: TFunction, name: string) => string
     continueLabel: (t: TFunction) => string
@@ -86,10 +87,12 @@ const generic: PresentationPolicy = {
   editor: KEY_RESOURCE_EDITOR_KINDS.Empty,
   card: KEY_RESOURCE_CARD_KINDS.Generic,
   scope: KEY_RESOURCE_SCOPE_KINDS.Account,
+  supportsScopeDiscovery: false,
 }
 const native = {
   card: KEY_RESOURCE_CARD_KINDS.Native,
   scope: KEY_RESOURCE_SCOPE_KINDS.Account,
+  supportsScopeDiscovery: false,
 } as const
 
 const compatibleEditorPolicy = {
@@ -145,6 +148,7 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.OpenRouter,
     card: KEY_RESOURCE_CARD_KINDS.OpenRouter,
     scope: KEY_RESOURCE_SCOPE_KINDS.Workspace,
+    supportsScopeDiscovery: true,
   },
   [families.FreeModel]: {
     ...generic,
@@ -186,6 +190,7 @@ const policies = {
   [families.KimiOpenPlatform]: {
     ...generic,
     editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
+    supportsScopeDiscovery: true,
   },
   [families.SharedChat]: generic,
   [families.TeamRouter]: {
@@ -242,4 +247,11 @@ export function getKeyResourcePresentationPolicy(
 ): PresentationPolicy {
   const family = getAccountSiteDefinition(siteType ?? "")?.adapterFamily
   return family ? policies[family] : generic
+}
+
+/** These providers load selectable workspaces or projects from their APIs. */
+export function supportsKeyResourceScopeDiscovery(
+  siteType: string | undefined,
+) {
+  return getKeyResourcePresentationPolicy(siteType).supportsScopeDiscovery
 }

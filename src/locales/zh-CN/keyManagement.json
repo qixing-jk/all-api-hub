@@ -318,9 +318,9 @@
     "retryDescription": "未完成的清理会保留以供重试。只有确认源密钥已删除后，才会继续清理。"
   },
   "loadError": {
-    "description": "未能读取当前账号的密钥列表。可能是登录已失效、权限不足，或站点暂时不可访问。请先重新登录站点后再重试。\n\n错误信息：{{error}}",
+    "description": "密钥暂时无法加载。请确认此账户有访问权限，然后重试或前往站点检查账户状态。",
     "openSite": "打开站点",
-    "title": "密钥列表加载失败"
+    "title": "暂时无法加载密钥"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "配置自建 AI 网关",
@@ -401,7 +401,7 @@
     "keySiteTypeMismatch": "该站点本身对应「{{suggestedType}}」，而账号当前是「{{storedType}}」。请在「编辑账号」把站点类型改为「{{suggestedType}}」后重试。",
     "keyUpdated": "密钥 {{name}} 已更新",
     "keyUpdatedSimple": "密钥已更新",
-    "loadFailed": "加载密钥列表失败",
+    "loadFailed": "密钥暂时无法加载，请确认此账户有访问权限后重试。",
     "revealFailed": "显示密钥失败",
     "savedToApiProfiles": "已保存 {{name}} 到 API 凭据库",
     "savedToApiProfilesNeedsConfirmation": "凭据已保存，请在 API 凭据库中检查其密钥关联。",
@@ -774,8 +774,8 @@
     },
     "scope": {
       "empty": "暂无可用作用域",
-      "error": "无法加载作用域",
-      "errorHelp": "请检查账户访问权限后重试。",
+      "error": "作用域暂时无法加载",
+      "errorHelp": "请确认当前账户有权查看作用域，然后重试。",
       "fallback": "请求的作用域不可用，现已显示默认作用域。",
       "heading": "作用域",
       "label": "选择作用域",
@@ -783,7 +783,7 @@
       "nanoGptManagementOptional": "管理令牌为可选项。已有推理 API 密钥仍可复制、导出和验证；如需查看或管理远端密钥，请在编辑账户中补充管理令牌。",
       "partial": "部分作用域未能加载，已加载的作用域仍可使用。",
       "placeholder": "请选择作用域",
-      "retry": "重新加载作用域"
+      "retry": "重试加载"
     },
     "status": {
       "all": "全部",
@@ -938,15 +938,15 @@
     },
     "workspace": {
       "empty": "此账号没有可用的工作区。",
-      "error": "无法加载工作区",
-      "errorHelp": "请检查账号访问权限后重试。",
+      "error": "工作区暂时无法加载",
+      "errorHelp": "请确认当前账户有权查看工作区，然后重试。",
       "fallback": "请求的工作区不可用，现已显示默认工作区。",
       "heading": "工作区",
       "label": "工作区",
       "loading": "正在加载工作区...",
       "partial": "部分工作区未能加载。",
       "placeholder": "选择工作区",
-      "retry": "重试加载工作区"
+      "retry": "重试加载"
     }
   },
   "pleaseAddAccount": "请先添加账号",

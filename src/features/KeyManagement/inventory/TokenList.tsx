@@ -9,7 +9,9 @@ import {
   CardList,
   Checkbox,
   IconButton,
+  InlineMessage,
   Notice,
+  NoticeActionButton,
   Spinner,
 } from "~/components/ui"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -58,9 +60,9 @@ function LoadingSkeleton() {
     <div className="space-y-density-3" data-options-page-pending>
       {[...Array(3)].map((_, i) => (
         <Card key={i} padding="sm" className="animate-pulse">
-          <div className="bg-secondary mb-density-2 h-4 w-1/4 rounded"></div>
-          <div className="bg-secondary mb-density-2 h-3 w-1/2 rounded"></div>
-          <div className="bg-secondary h-3 w-3/4 rounded"></div>
+          <div className="mb-density-2 h-4 w-1/4 rounded bg-secondary"></div>
+          <div className="mb-density-2 h-3 w-1/2 rounded bg-secondary"></div>
+          <div className="h-3 w-3/4 rounded bg-secondary"></div>
         </Card>
       ))}
     </div>
@@ -81,6 +83,7 @@ export function TokenList(props: TokenListProps) {
     displayData,
     currentAccountLoadError,
     nativeInventoryLoadError,
+    inventoryUnavailable = false,
     authenticationFailedAccountIds = [],
     currentAccountUnsupportedKeyManagement,
     onRetryCurrentAccount,
@@ -305,7 +308,7 @@ export function TokenList(props: TokenListProps) {
         : selectedAccount === account.id),
   )
   const recoveryGuidance = recoveryAccounts.length > 0 && (
-    <div className="space-y-density-2 mb-density-4">
+    <div className="mb-density-4 space-y-density-2">
       {recoveryAccounts.map((account) => (
         <Notice key={account.id} tone="warning" title={account.name}>
           <AccountCredentialRecoveryGuidance account={account} failure />
@@ -313,7 +316,28 @@ export function TokenList(props: TokenListProps) {
       ))}
     </div>
   )
+  const hasInventoryFailure = Boolean(
+    currentAccountLoadError ?? nativeInventoryLoadError,
+  )
+  const isInventoryLoading = isLoading || nativeLoading
+  const inventoryFailureNotice =
+    hasInventoryFailure && displayRows.length > 0 ? (
+      <InlineMessage tone="destructive" role="alert" className="mb-density-4">
+        {t("loadError.description")}{" "}
+        {onRetryCurrentAccount ? (
+          <NoticeActionButton
+            onClick={onRetryCurrentAccount}
+            disabled={isInventoryLoading}
+            className="disabled:pointer-events-none disabled:opacity-50"
+          >
+            {t("refreshTokenList")}
+          </NoticeActionButton>
+        ) : null}
+      </InlineMessage>
+    ) : null
   if (filteredDisplayRows.length === 0) {
+    if (inventoryUnavailable) return recoveryGuidance
+
     return (
       <>
         <TokenEmptyState
@@ -339,11 +363,12 @@ export function TokenList(props: TokenListProps) {
 
   return (
     <>
+      {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
-        <div className="gap-density-2 py-density-3 mb-density-4 flex flex-wrap items-center justify-between rounded-md border px-3">
-          <div className="gap-density-1 flex items-center">
-            <label className="gap-density-2 flex items-center text-sm">
+        <div className="mb-density-4 flex flex-wrap items-center justify-between gap-density-2 rounded-md border px-3 py-density-3">
+          <div className="flex items-center gap-density-1">
+            <label className="flex items-center gap-density-2 text-sm">
               <Checkbox
                 checked={visibleSelectionChecked}
                 onCheckedChange={toggleFilteredSelection}
@@ -362,13 +387,13 @@ export function TokenList(props: TokenListProps) {
                 tooltip={t("batchSelection.eligibilityHint")}
               >
                 <Info
-                  className="text-muted-foreground h-4 w-4"
+                  className="h-4 w-4 text-muted-foreground"
                   aria-hidden="true"
                 />
               </IconButton>
             ) : null}
           </div>
-          <div className="gap-density-2 flex flex-wrap items-center">
+          <div className="flex flex-wrap items-center gap-density-2">
             <Button
               size="sm"
               variant="outline"
@@ -406,7 +431,7 @@ export function TokenList(props: TokenListProps) {
                 </span>
               }
             >
-              <span className="gap-density-1 inline-flex items-center">
+              <span className="inline-flex items-center gap-density-1">
                 {t("batchManagedSiteExport.actions.open", {
                   site: managedSiteLabel,
                   selectedCount: selectedManagedSiteBatchItems.length,
@@ -420,9 +445,9 @@ export function TokenList(props: TokenListProps) {
       {isReloading && (
         <div
           aria-live="polite"
-          className="border-border bg-surface-subtle/70 text-muted-foreground gap-density-2 py-density-2 mb-density-3 animate-in fade-in flex items-center justify-center rounded-lg border text-xs duration-150"
+          className="mb-density-3 flex animate-in items-center justify-center gap-density-2 rounded-lg border border-border bg-surface-subtle/70 py-density-2 text-xs text-muted-foreground duration-150 fade-in"
         >
-          <Spinner size="sm" className="text-primary h-3.5 w-3.5" />
+          <Spinner size="sm" className="h-3.5 w-3.5 text-primary" />
           <span>{t("common:status.refreshing")}</span>
         </div>
       )}
@@ -438,7 +463,7 @@ export function TokenList(props: TokenListProps) {
 
         {isAllAccountsMode && groupedRows && groupedRows.length > 0 ? (
           <>
-            <div className="gap-density-2 mb-density-4 flex flex-wrap items-center justify-end">
+            <div className="mb-density-4 flex flex-wrap items-center justify-end gap-density-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -493,8 +518,8 @@ export function TokenList(props: TokenListProps) {
                   >
                     <div
                       className={cn(
-                        "dark:hover:bg-secondary hover:bg-surface-subtle gap-density-3 py-density-2 flex w-full items-center justify-between px-3 text-left",
-                        isCollapsed ? "rounded-lg" : "border-border border-b",
+                        "flex w-full items-center justify-between gap-density-3 px-3 py-density-2 text-left hover:bg-surface-subtle dark:hover:bg-secondary",
+                        isCollapsed ? "rounded-lg" : "border-b border-border",
                       )}
                     >
                       <BatchSelectionControl
@@ -522,11 +547,11 @@ export function TokenList(props: TokenListProps) {
                       />
                       <button
                         type="button"
-                        className="gap-density-3 flex min-w-0 flex-1 items-center justify-between text-left"
+                        className="flex min-w-0 flex-1 items-center justify-between gap-density-3 text-left"
                         onClick={() => toggleGroup(account.id)}
                         aria-expanded={!isCollapsed}
                       >
-                        <div className="gap-density-2 flex min-w-0 flex-1 items-center">
+                        <div className="flex min-w-0 flex-1 items-center gap-density-2">
                           <span className="truncate font-medium">
                             {account.name}
                           </span>
@@ -558,7 +583,7 @@ export function TokenList(props: TokenListProps) {
                         </div>
                         <ChevronDown
                           className={cn(
-                            "text-muted-foreground h-4 w-4 shrink-0 transition-transform",
+                            "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
                             isCollapsed ? "rotate-0" : "rotate-180",
                           )}
                         />

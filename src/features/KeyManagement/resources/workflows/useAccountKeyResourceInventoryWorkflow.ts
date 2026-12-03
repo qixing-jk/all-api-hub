@@ -6,6 +6,7 @@ import {
   KEY_MANAGEMENT_ROUTE_PARAMS,
   ACCOUNT_KEY_RESOURCE_REQUEST_SLOTS as requestSlots,
 } from "~/features/KeyManagement/constants"
+import { supportsKeyResourceScopeDiscovery } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import type {
   ActiveResourceBoundary,
   ControllerMode,
@@ -100,6 +101,7 @@ export function useAccountKeyResourceInventoryWorkflow({
     setLoadingResourceBoundary,
     setFailures,
     setScopeInventoryFailure,
+    setScopeResolutionFailed,
     setNotice,
     setIsLoading,
     setSettledAccountIds,
@@ -162,6 +164,7 @@ export function useAccountKeyResourceInventoryWorkflow({
         preserveRows: options.preserveRows ?? false,
         idle: mode === controllerModes.Idle,
       })
+      let scopeResolutionPending = false
 
       if (mode === controllerModes.Idle) {
         setSettledAccountIds([])
@@ -304,6 +307,9 @@ export function useAccountKeyResourceInventoryWorkflow({
           setSettledAccountIds([account.id])
           return true
         }
+        scopeResolutionPending = supportsKeyResourceScopeDiscovery(
+          account.siteType,
+        )
         const scopeInventory = await awaitAbortable(
           readScopeInventory(session, { signal: controller.signal }),
           controller.signal,
@@ -312,6 +318,7 @@ export function useAccountKeyResourceInventoryWorkflow({
           session.resolveDefaultScope({ signal: controller.signal }),
           controller.signal,
         )
+        scopeResolutionPending = false
         const listedScopes = scopeInventory.scopes
         if (current !== requests.version()) return false
         const availableScopes = listedScopes.some(
@@ -436,6 +443,7 @@ export function useAccountKeyResourceInventoryWorkflow({
       } catch (error) {
         const failure = toFailure(error)
         if (current === requests.version() && !isAborted(failure)) {
+          if (scopeResolutionPending) setScopeResolutionFailed(true)
           clearTerminalResourceState({
             preserveCreatedSecret: options.preserveCreatedSecret,
           })
@@ -473,6 +481,7 @@ export function useAccountKeyResourceInventoryWorkflow({
       transitionCreatedSecret,
       requests,
       setIsScopeInventoryLoading,
+      setScopeResolutionFailed,
       clearDeferredContextReload,
       setDetail,
       setDeleteState,

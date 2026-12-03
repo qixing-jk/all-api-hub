@@ -318,9 +318,9 @@
     "retryDescription": "Các tác vụ chưa hoàn tất được lưu. Chỉ tiếp tục dọn sau khi xác nhận khóa nguồn đã bị xóa."
   },
   "loadError": {
-    "description": "Không thể đọc danh sách khóa của tài khoản hiện tại. Có thể phiên đăng nhập đã hết hạn, không đủ quyền hoặc trang web tạm thời không thể truy cập. Vui lòng đăng nhập lại vào trang web trước khi thử lại.\n\nThông báo lỗi: {{error}}",
+    "description": "Không thể tải khóa. Hãy kiểm tra quyền truy cập của tài khoản rồi thử lại hoặc mở trang web để kiểm tra trạng thái tài khoản.",
     "openSite": "Mở trang web",
-    "title": "Tải danh sách khóa thất bại"
+    "title": "Khóa tạm thời không khả dụng"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "Cấu hình AI gateway tự triển khai",
@@ -401,7 +401,7 @@
     "keySiteTypeMismatch": "Trang này tương ứng với {{suggestedType}}, nhưng tài khoản đang đặt là {{storedType}}. Hãy đổi Loại trang web thành {{suggestedType}} trong \"Chỉnh sửa tài khoản\" rồi thử lại.",
     "keyUpdated": "Đã cập nhật khóa {{name}}",
     "keyUpdatedSimple": "Đã cập nhật khóa",
-    "loadFailed": "Tải danh sách khóa thất bại",
+    "loadFailed": "Không thể tải khóa. Hãy kiểm tra quyền truy cập của tài khoản rồi thử lại.",
     "revealFailed": "Hiển thị khóa thất bại",
     "savedToApiProfiles": "Đã lưu {{name}} vào thư viện thông tin xác thực API",
     "savedToApiProfilesNeedsConfirmation": "Đã lưu thông tin xác thực. Hãy kiểm tra liên kết khóa trong thư viện thông tin xác thực API.",
@@ -774,8 +774,8 @@
     },
     "scope": {
       "empty": "Không có phạm vi khả dụng",
-      "error": "Không thể tải phạm vi",
-      "errorHelp": "Kiểm tra quyền truy cập tài khoản rồi thử lại.",
+      "error": "Phạm vi tạm thời không khả dụng",
+      "errorHelp": "Hãy đảm bảo tài khoản này có quyền xem phạm vi rồi thử lại.",
       "fallback": "Phạm vi yêu cầu không khả dụng. Phạm vi mặc định đang được hiển thị.",
       "heading": "Phạm vi",
       "label": "Chọn phạm vi",
@@ -783,7 +783,7 @@
       "nanoGptManagementOptional": "Token quản lý là tùy chọn. Bạn vẫn có thể sao chép, xuất và xác minh khóa API suy luận đã lưu. Để liệt kê hoặc quản lý khóa từ xa, hãy thêm token quản lý trong phần chỉnh sửa tài khoản.",
       "partial": "Không thể tải một số phạm vi. Bạn vẫn có thể dùng các phạm vi đã tải.",
       "placeholder": "Chọn một phạm vi",
-      "retry": "Tải lại phạm vi"
+      "retry": "Thử lại"
     },
     "status": {
       "all": "Tất cả",
@@ -938,15 +938,15 @@
     },
     "workspace": {
       "empty": "Không có không gian làm việc nào cho tài khoản này.",
-      "error": "Không thể tải không gian làm việc",
-      "errorHelp": "Kiểm tra quyền truy cập tài khoản rồi thử lại.",
+      "error": "Không gian làm việc tạm thời không khả dụng",
+      "errorHelp": "Hãy đảm bảo tài khoản này có quyền xem không gian làm việc rồi thử lại.",
       "fallback": "Không có không gian làm việc được yêu cầu; đang hiển thị không gian mặc định.",
       "heading": "Không gian làm việc",
       "label": "Không gian làm việc",
       "loading": "Đang tải không gian làm việc...",
       "partial": "Không thể tải một số không gian làm việc.",
       "placeholder": "Chọn không gian làm việc",
-      "retry": "Tải lại không gian làm việc"
+      "retry": "Thử lại"
     }
   },
   "pleaseAddAccount": "Vui lòng thêm tài khoản trước",

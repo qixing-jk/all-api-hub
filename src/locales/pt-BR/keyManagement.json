@@ -338,9 +338,9 @@
     "retryDescription": "As limpezas incompletas são salvas. A limpeza só continua após confirmar a exclusão da chave de origem."
   },
   "loadError": {
-    "description": "A extensão não conseguiu carregar as chaves desta conta. A sessão pode ter expirado, as permissões podem ser insuficientes ou o site pode estar temporariamente indisponível. Entre novamente no site e tente de novo.\n\nErro: {{error}}",
+    "description": "Não foi possível carregar as chaves. Confira o acesso desta conta e tente novamente ou abra o site para verificar o estado da conta.",
     "openSite": "Abrir site",
-    "title": "Falha ao carregar as chaves"
+    "title": "As chaves estão temporariamente indisponíveis"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "Configurar gateway de IA auto-hospedado",
@@ -423,7 +423,7 @@
     "keySiteTypeMismatch": "Este site corresponde a {{suggestedType}}, mas a conta está definida como {{storedType}}. Altere o Tipo de site para {{suggestedType}} em “Editar conta” e tente novamente.",
     "keyUpdated": "Chave {{name}} atualizada",
     "keyUpdatedSimple": "Chave atualizada",
-    "loadFailed": "Falha ao carregar a lista de chaves",
+    "loadFailed": "Não foi possível carregar as chaves. Confira o acesso da conta e tente novamente.",
     "revealFailed": "Falha ao revelar a chave",
     "savedToApiProfiles": "{{name}} foi salva na biblioteca de credenciais de API",
     "savedToApiProfilesNeedsConfirmation": "A credencial foi salva. Revise a associação da chave na biblioteca de credenciais de API.",
@@ -798,8 +798,8 @@
     },
     "scope": {
       "empty": "Nenhum escopo disponível",
-      "error": "Não foi possível carregar os escopos",
-      "errorHelp": "Verifique o acesso à conta e tente novamente.",
+      "error": "Os escopos estão temporariamente indisponíveis",
+      "errorHelp": "Confirme se esta conta pode visualizar os escopos e tente novamente.",
       "fallback": "O escopo solicitado está indisponível. O escopo padrão está sendo exibido.",
       "heading": "Escopo",
       "label": "Selecionar um escopo",
@@ -807,7 +807,7 @@
       "nanoGptManagementOptional": "O token de gerenciamento é opcional. Você pode copiar, exportar e verificar sua chave API de inferência salva. Para listar ou gerenciar chaves remotas, adicione um token de gerenciamento em Editar conta.",
       "partial": "Alguns escopos não puderam ser carregados. Os escopos disponíveis ainda podem ser usados.",
       "placeholder": "Escolha um escopo",
-      "retry": "Recarregar escopos"
+      "retry": "Tentar novamente"
     },
     "status": {
       "all": "Todas",
@@ -962,15 +962,15 @@
     },
     "workspace": {
       "empty": "Não há espaços de trabalho disponíveis para esta conta.",
-      "error": "Não foi possível carregar os espaços de trabalho",
-      "errorHelp": "Verifique o acesso à sua conta e tente novamente.",
+      "error": "Os espaços de trabalho estão temporariamente indisponíveis",
+      "errorHelp": "Confirme se esta conta pode visualizar os espaços de trabalho e tente novamente.",
       "fallback": "O espaço de trabalho solicitado não está disponível; o espaço padrão é exibido.",
       "heading": "Espaço de trabalho",
       "label": "Espaço de trabalho",
       "loading": "Carregando espaços de trabalho...",
       "partial": "Não foi possível carregar alguns espaços de trabalho.",
       "placeholder": "Selecione um espaço de trabalho",
-      "retry": "Tentar carregar os espaços de trabalho novamente"
+      "retry": "Tentar novamente"
     }
   },
   "pleaseAddAccount": "Adicione uma conta primeiro",

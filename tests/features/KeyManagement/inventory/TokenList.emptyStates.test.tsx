@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
 import { createTab } from "~/utils/browser/tabs"
@@ -62,6 +63,48 @@ describe("TokenList empty states", () => {
     expect(createTab).toHaveBeenCalledWith("https://site.example.invalid", true)
     expect(
       screen.getByRole("button", { name: "keyManagement:refreshTokenList" }),
+    ).toBeDisabled()
+  })
+
+  it("does not offer to open a single site for all-account load failures", async () => {
+    const account = createAccount({
+      baseUrl: "https://site.example.invalid",
+    })
+    render(
+      <TokenEmptyState
+        selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
+        totalCount={0}
+        displayData={[account]}
+        handleAddToken={vi.fn()}
+        currentAccountLoadError="unavailable"
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:loadError.title"),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:loadError.openSite" }),
+    ).toBeDisabled()
+  })
+
+  it("keeps site recovery unavailable when the selected account is missing", async () => {
+    const account = createAccount({ baseUrl: "https://site.example.invalid" })
+    render(
+      <TokenEmptyState
+        selectedAccount="missing-account"
+        totalCount={0}
+        displayData={[account]}
+        handleAddToken={vi.fn()}
+        currentAccountLoadError="unavailable"
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:loadError.title"),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:loadError.openSite" }),
     ).toBeDisabled()
   })
 
@@ -307,6 +350,67 @@ describe("TokenList empty states", () => {
     )
 
     expect(await screen.findByText("Existing Token")).toBeInTheDocument()
+  })
+
+  it("shows the refresh failure beside cached rows when retry is unavailable", async () => {
+    const account = createAccount({ id: "acc-1", name: "Account 1" })
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        nativeRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Cached Token", accountId: account.id }),
+          ),
+        ]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        currentAccountLoadError="keyManagement:messages.loadFailed"
+      />,
+    )
+
+    expect(await screen.findByText("Cached Token")).toBeVisible()
+    expect(
+      screen
+        .getByText("keyManagement:loadError.description")
+        .closest('[role="alert"]'),
+    ).not.toBeNull()
+    expect(
+      screen.queryByRole("button", {
+        name: "keyManagement:refreshTokenList",
+      }),
+    ).toBeNull()
+  })
+
+  it("disables the cached-row retry while another inventory is loading", async () => {
+    const account = createAccount({ id: "acc-1", name: "Account 1" })
+    render(
+      <TokenList
+        isLoading={false}
+        nativeLoading
+        entries={[]}
+        filteredEntries={[]}
+        nativeRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Cached Token", accountId: account.id }),
+          ),
+        ]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        currentAccountLoadError="keyManagement:messages.loadFailed"
+        onRetryCurrentAccount={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText("Cached Token")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:refreshTokenList" }),
+    ).toBeDisabled()
   })
 
   it("uses the combined native count instead of showing a legacy empty state", async () => {

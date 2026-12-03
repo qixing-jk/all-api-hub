@@ -35,6 +35,7 @@ import {
   KEY_RESOURCE_CARD_KINDS as cardKinds,
   getKeyResourcePresentationPolicy,
   KEY_RESOURCE_SCOPE_KINDS as scopeKinds,
+  supportsKeyResourceScopeDiscovery,
 } from "./keyResourcePresentationPolicy"
 import { openRouterKeyResourceCardAdapter } from "./openRouterKeyResourceCard"
 
@@ -382,10 +383,7 @@ export function shouldShowAccountKeyScopeSelector(
   siteType: string | undefined,
   scopeCount: number,
 ) {
-  return (
-    getKeyResourcePresentationPolicy(siteType).scope === scopeKinds.Workspace ||
-    scopeCount > 1
-  )
+  return supportsKeyResourceScopeDiscovery(siteType) || scopeCount > 1
 }
 
 /** Workspace terminology belongs to OpenRouter; other scopes use neutral copy. */

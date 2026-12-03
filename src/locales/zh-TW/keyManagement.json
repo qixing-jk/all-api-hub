@@ -318,9 +318,9 @@
     "retryDescription": "未完成的清理會保留以供重試。只有確認來源金鑰已刪除後，才會繼續清理。"
   },
   "loadError": {
-    "description": "無法讀取目前帳號的金鑰列表。可能是登入已失效、權限不足，或站點暫時無法連線。請先重新登入站點後再重試。\n\n錯誤資訊：{{error}}",
+    "description": "暫時無法載入金鑰。請確認此帳號有存取權限後重試，或前往站點檢查帳號狀態。",
     "openSite": "開啟站點",
-    "title": "金鑰列表載入失敗"
+    "title": "暫時無法載入金鑰"
   },
   "managedSiteSetupRecovery": {
     "configureManagedSite": "設定自建 AI 閘道",
@@ -401,7 +401,7 @@
     "keySiteTypeMismatch": "該站點本身對應「{{suggestedType}}」，而帳號目前是「{{storedType}}」。請在「編輯帳號」把站點型別改為「{{suggestedType}}」後重試。",
     "keyUpdated": "金鑰 {{name}} 已更新",
     "keyUpdatedSimple": "金鑰已更新",
-    "loadFailed": "載入金鑰列表失敗",
+    "loadFailed": "暫時無法載入金鑰，請確認此帳號有存取權限後重試。",
     "revealFailed": "顯示金鑰失敗",
     "savedToApiProfiles": "已儲存 {{name}} 到 API 憑據庫",
     "savedToApiProfilesNeedsConfirmation": "憑據已儲存，請在 API 憑據庫中檢查其金鑰關聯。",
@@ -774,8 +774,8 @@
     },
     "scope": {
       "empty": "暫無可用作用域",
-      "error": "無法載入作用域",
-      "errorHelp": "請檢查帳戶存取權限後重試。",
+      "error": "作用域暫時無法載入",
+      "errorHelp": "請確認此帳號有權檢視作用域後重試。",
       "fallback": "請求的作用域無法使用，現已顯示預設作用域。",
       "heading": "作用域",
       "label": "選擇作用域",
@@ -783,7 +783,7 @@
       "nanoGptManagementOptional": "管理權杖為選填。已有推論 API 金鑰仍可複製、匯出和驗證；如需查看或管理遠端金鑰，請在編輯帳戶中補充管理權杖。",
       "partial": "部分作用域未能載入，已載入的作用域仍可使用。",
       "placeholder": "請選擇作用域",
-      "retry": "重新載入作用域"
+      "retry": "重試"
     },
     "status": {
       "all": "全部",
@@ -938,15 +938,15 @@
     },
     "workspace": {
       "empty": "此帳號沒有可用的工作區。",
-      "error": "無法載入工作區",
-      "errorHelp": "請檢查帳號存取權限後重試。",
+      "error": "工作區暫時無法載入",
+      "errorHelp": "請確認此帳號有權檢視工作區後重試。",
       "fallback": "要求的工作區無法使用，現已顯示預設工作區。",
       "heading": "工作區",
       "label": "工作區",
       "loading": "正在載入工作區...",
       "partial": "部分工作區未能載入。",
       "placeholder": "選擇工作區",
-      "retry": "重試載入工作區"
+      "retry": "重試"
     }
   },
   "pleaseAddAccount": "請先新增帳號",
