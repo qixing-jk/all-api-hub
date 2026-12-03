@@ -228,6 +228,10 @@ describe("Sub2API token refresh", () => {
     { name: "empty JSON", body: {} },
     { name: "proxy JSON", body: { error: "proxy authorization required" } },
     {
+      name: "access JWT rejection",
+      body: { code: "TOKEN_EXPIRED", message: "Token has expired" },
+    },
+    {
       name: "malformed envelope",
       body: { code: "401", message: "Unauthorized" },
     },

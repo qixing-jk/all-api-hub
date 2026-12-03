@@ -5,7 +5,10 @@ import {
   probeSub2ApiBrowserPanelMiddleware,
   SUB2API_PANEL_MIDDLEWARE_OUTCOMES,
 } from "~/services/apiService/sub2api/auth/browserPanelProof"
-import { SUB2API_AUTH_STORAGE_KEYS } from "~/services/apiService/sub2api/auth/browserSession"
+import {
+  readSub2ApiBrowserToken,
+  SUB2API_AUTH_STORAGE_KEYS,
+} from "~/services/apiService/sub2api/auth/browserSession"
 import { readSub2ApiPanelTokenBinding } from "~/services/apiService/sub2api/auth/panelProofProtocol"
 import { parseSub2ApiUserIdentity } from "~/services/apiService/sub2api/parsing"
 import { SUB2API_AUTH_REFRESH_ENDPOINT } from "~/services/apiService/sub2api/type"
@@ -51,21 +54,17 @@ export class Sub2ApiContentSessionLoginRequiredError extends ContentSessionProto
   }
 }
 
-const tryParseTimestamp = (value: string | null): number | null => {
-  if (!value) return null
-  const parsed = Number.parseInt(value, 10)
-  return Number.isFinite(parsed) ? parsed : null
-}
+const readStoredTokenState = () => {
+  const { token: accessToken, expiresAt } = readSub2ApiBrowserToken()
 
-const readStoredTokenState = () => ({
-  accessToken:
-    localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.accessToken)?.trim() ?? "",
-  refreshToken:
-    localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.refreshToken)?.trim() ?? "",
-  tokenExpiresAt: tryParseTimestamp(
-    localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.tokenExpiresAt),
-  ),
-})
+  return {
+    accessToken,
+    refreshToken:
+      localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.refreshToken)?.trim() ??
+      "",
+    tokenExpiresAt: expiresAt ?? null,
+  }
+}
 
 /** Token rotation may overlap a website account switch; keep identity bound. */
 const assertStoredUserUnchanged = (authUserRaw: string) => {
@@ -185,8 +184,8 @@ export const sub2ApiContentSessionExtractor: ContentSessionExtractor = {
     if (!accessToken || !authUserRaw) return null
 
     // Generic storage keys are not a protocol signature. Confirm the logged-in
-    // identity through Sub2API's read-only auth/me contract before extraction
-    // is allowed to rotate a near-expiry token. Resolve only the live page origin
+    // identity through Sub2API's read-only auth/me contract before extraction is
+    // allowed to rotate a near-expiry token. Resolve only the live page origin
     // through the registered deployment map; never guess another credential host.
     // https://github.com/Wei-Shaw/sub2api: GET /api/v1/auth/me, bearer auth, code=0.
     const origin = location.origin
