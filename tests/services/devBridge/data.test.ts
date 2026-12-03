@@ -185,6 +185,8 @@ describe("bridge data projection", () => {
   it("rejects invalid account references and absent raw account identities", async () => {
     await expect(resolveRawBridgeAccountId(0)).resolves.toBeNull()
     await expect(resolveRawBridgeAccountId(Number.NaN)).resolves.toBeNull()
+    getAllAccountsOrThrow.mockResolvedValueOnce({ malformed: true })
+    await expect(resolveRawBridgeAccountId(1)).resolves.toBeNull()
     getAllAccountsOrThrow.mockResolvedValueOnce([{ id: "" }])
     await expect(resolveRawBridgeAccountId(1)).resolves.toBeNull()
     await expect(readRawBridgeAccount("")).resolves.toBeNull()

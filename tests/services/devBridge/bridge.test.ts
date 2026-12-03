@@ -125,6 +125,41 @@ describe("developer bridge authorization", () => {
     expect(bridge.getState().enabled).toBe(false)
   })
 
+  it("defaults malformed saved consent fields to an empty redacted session", async () => {
+    const { bridge } = fixture()
+    await bridge.restore({
+      enabled: true,
+      scopes: "accounts",
+      redaction: "raw",
+      generation: Number.NaN,
+    })
+
+    expect(bridge.getState()).toEqual({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+  })
+
+  it("does not publish restored consent after a newer revoke during session save", async () => {
+    const { bridge, deps } = fixture()
+    let finishSave!: () => void
+    deps.saveSession.mockImplementationOnce(
+      () => new Promise((resolve) => (finishSave = resolve)),
+    )
+
+    const restore = bridge.restore({ enabled: true, scopes: ["accounts"] })
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
+    const revoke = bridge.configure({ enabled: false })
+    finishSave()
+
+    await Promise.all([restore, revoke])
+
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
   it("restores only a current raw grant for an enabled accounts scope", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })

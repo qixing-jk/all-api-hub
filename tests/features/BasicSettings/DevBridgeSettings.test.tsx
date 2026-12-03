@@ -103,6 +103,41 @@ describe("DevBridgeSettings", () => {
     expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ["HOST_START_TIMEOUT", "settings:devBridge.hostStartTimeout", true],
+    ["DEV_MODE_LOCKED", "settings:devBridge.devModeRequired", false],
+  ])(
+    "shows recovery appropriate to %s from the host",
+    async (error, message, retryAvailable) => {
+      sendRuntimeMessageMock
+        .mockResolvedValueOnce({
+          success: true,
+          state: {
+            enabled: false,
+            scopes: [],
+            redaction: "redacted",
+            generation: 0,
+          },
+        })
+        .mockResolvedValueOnce({ success: false, error })
+
+      render(<DevBridgeSettings />)
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole("switch"))
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(message)
+      if (retryAvailable) {
+        expect(
+          screen.getByRole("button", { name: "settings:devBridge.retry" }),
+        ).toBeInTheDocument()
+      } else {
+        expect(
+          screen.queryByRole("button", { name: "settings:devBridge.retry" }),
+        ).not.toBeInTheDocument()
+      }
+    },
+  )
+
   it("shows the host registration command and retries connection", async () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({
@@ -562,6 +597,41 @@ describe("DevBridgeSettings", () => {
       operation: "setAccessPassword",
       password: "correct horse battery staple",
     })
+  })
+
+  it("retains the password when the host rejects the password update", async () => {
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: false,
+      })
+      .mockResolvedValueOnce({
+        success: false,
+        error: "ACCESS_PASSWORD_LENGTH",
+      })
+
+    render(<DevBridgeSettings />)
+    const user = userEvent.setup()
+    const password = await screen.findByLabelText(
+      "settings:devBridge.accessPassword",
+    )
+    await user.type(password, "a sufficiently long password")
+    await user.click(
+      screen.getByRole("button", { name: "settings:devBridge.setPassword" }),
+    )
+
+    expect(
+      (await screen.findByText("settings:devBridge.passwordLength")).closest(
+        '[role="alert"]',
+      ),
+    ).toBeInTheDocument()
+    expect(password).toHaveValue("a sufficiently long password")
   })
 
   it("lists account details, grants and revokes raw access, and changes redaction", async () => {
