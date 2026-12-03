@@ -183,6 +183,75 @@ it("shows partial usage coverage in the compact hotspot", async () => {
   ).toBeVisible()
 })
 
+it("shows token or request activity when the hotspot leader has no cost", async () => {
+  const { rerender } = render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({
+          id: "tokens",
+          label: "Token provider",
+          tokens: 100,
+          requests: 0,
+        }),
+      ]}
+    />,
+  )
+
+  expect(
+    await screen.findByRole("button", { name: /Token provider/ }),
+  ).toHaveTextContent("100 usageAnalytics:summary.totalTokens")
+
+  rerender(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({
+          id: "requests",
+          label: "Request provider",
+          tokens: 0,
+          requests: 4,
+        }),
+      ]}
+    />,
+  )
+  expect(
+    await screen.findByRole("button", { name: /Request provider/ }),
+  ).toHaveTextContent("4 usageAnalytics:summary.requests")
+})
+
+it("formats crypto usage in the hotspot leader", async () => {
+  render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({
+          id: "crypto",
+          label: "Crypto provider",
+          cost: {
+            asset: { kind: ASSET_KINDS.Crypto, id: "XNO" },
+            value: "0.5",
+          },
+        }),
+      ]}
+    />,
+  )
+
+  const leader = await screen.findByRole("button", { name: /Crypto provider/ })
+  expect(leader).toHaveTextContent("0.5 XNO")
+})
+
+it("shows an empty inline state when no site-day readings are available", async () => {
+  render(<SiteDayUsagePanel readings={[]} mode="inline" focusLimit={3} />)
+
+  expect(
+    await screen.findByText("optionsOverview:usage.noSiteDayUsage"),
+  ).toBeVisible()
+})
+
 it("returns focus to the hotspot control when details close", async () => {
   const user = userEvent.setup()
   render(
@@ -298,6 +367,54 @@ it("uses readable semantic warning colors for pending and failed badges", async 
   ).toHaveClass("bg-destructive-soft", "text-destructive-soft-foreground")
 })
 
+it("opens pending and other unavailable readings from their hotspot badges", async () => {
+  const user = userEvent.setup()
+  render(
+    <SiteDayUsagePanel
+      mode="hotspot"
+      focusLimit={3}
+      readings={[
+        reading({ id: "zero", label: "Zero site", requests: 0 }),
+        reading({
+          id: "pending",
+          label: "Pending site",
+          unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified,
+        }),
+        reading({
+          id: "unavailable",
+          label: "Unavailable site",
+          requests: 0,
+          tokens: 0,
+          costUnavailable: true,
+          unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.Unsupported,
+        }),
+      ]}
+    />,
+  )
+
+  await user.click(
+    await screen.findByRole("button", {
+      name: "optionsOverview:usage.hotspot.pendingRefresh",
+    }),
+  )
+  const dialog = screen.getByRole("dialog")
+  expect(within(dialog).getByText("Pending site")).toBeVisible()
+  expect(within(dialog).getByText("Unavailable site")).toBeVisible()
+  await user.click(
+    within(dialog).getByRole("button", { name: "common:actions.close" }),
+  )
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+  await user.click(
+    await screen.findByRole("button", {
+      name: "optionsOverview:usage.siteGroups.unknown",
+    }),
+  )
+  expect(screen.getByRole("dialog")).toContainElement(
+    screen.getByText("Unavailable site"),
+  )
+})
+
 it("preserves positive activity with failed costs and opens that reading from its failure badge", async () => {
   const user = userEvent.setup()
   render(
@@ -411,9 +528,21 @@ it("keeps provider reporting context visible in popup site details", async () =>
           id: "reported",
           label: "Reported site",
           reportedDay: "2026-12-03",
+          observedAt: asOf,
           window: {
             start: new Date("2026-12-03T00:00:00Z").getTime(),
             end: new Date("2026-12-04T00:00:00Z").getTime(),
+            timeZone: "UTC",
+          },
+        }),
+        reading({
+          id: "older-context",
+          label: "Older reporting context",
+          reportedDay: "2026-12-02",
+          observedAt: asOf + 120_000,
+          window: {
+            start: new Date("2026-12-02T00:00:00Z").getTime(),
+            end: new Date("2026-12-02T01:00:00Z").getTime(),
             timeZone: "UTC",
           },
         }),
@@ -430,8 +559,10 @@ it("keeps provider reporting context visible in popup site details", async () =>
   expect(details).toHaveTextContent(
     "optionsOverview:usage.providerReportingDay 2026-12-03",
   )
+  expect(details).toHaveTextContent("2026-12-02")
   expect(details).toHaveTextContent("12/3/2026")
   expect(details.querySelectorAll(".overflow-y-auto")).toHaveLength(1)
+  expect(details.querySelectorAll("time")).toHaveLength(2)
 })
 
 it("keeps all-zero and unavailable site-day states distinct in the hotspot", async () => {
@@ -451,6 +582,7 @@ it("keeps all-zero and unavailable site-day states distinct in the hotspot", asy
       mode="hotspot"
       focusLimit={3}
       readings={[
+        reading({ id: "zero", label: "Zero site", requests: 0 }),
         reading({
           id: "pending",
           label: "Pending site",
@@ -462,15 +594,15 @@ it("keeps all-zero and unavailable site-day states distinct in the hotspot", asy
     />,
   )
   const pending = await screen.findByRole("button", {
-    name: /siteGroups.unknownHeading/,
+    name: /hotspot.noUsageWithExceptions/,
   })
-  expect(pending).toHaveTextContent(
-    "optionsOverview:usage.siteGroups.unknownHeading",
-  )
+  expect(pending).toBeVisible()
   expect(
     await screen.findByRole("button", { name: /pendingRefresh/ }),
   ).toBeVisible()
-  expect(pending).not.toHaveTextContent("optionsOverview:usage.hotspot.noUsage")
+  expect(pending).toHaveTextContent(
+    "optionsOverview:usage.hotspot.noUsageWithExceptions",
+  )
 })
 
 it("shows only active rows, orders them by exact reference-currency cost, and shares the time baseline", async () => {
@@ -495,6 +627,15 @@ it("shows only active rows, orders them by exact reference-currency cost, and sh
         value: "1.00",
       },
     }),
+    reading({
+      id: "crypto-cost",
+      label: "Crypto site",
+      requests: 1,
+      cost: {
+        asset: { kind: ASSET_KINDS.Crypto, id: "XNO" },
+        value: "0.5",
+      },
+    }),
     reading({ id: "zero", label: "Zero site", requests: 0 }),
   ]
   render(<SiteDayUsagePanel readings={readings} mode="inline" focusLimit={1} />)
@@ -512,9 +653,68 @@ it("shows only active rows, orders them by exact reference-currency cost, and sh
       name: "optionsOverview:usage.showAllSites",
     }),
   )
+  expect(within(panel).getByText("Crypto site")).toBeVisible()
   expect(within(panel).queryByText("Zero site")).not.toBeInTheDocument()
   await user.click(within(panel).getByRole("button", { name: /showZeroSites/ }))
   expect(within(panel).getByText("Zero site")).toBeVisible()
+})
+
+it("orders equal-cost activity by token count, requests, and freshness", async () => {
+  const user = userEvent.setup()
+  render(
+    <SiteDayUsagePanel
+      readings={[
+        reading({
+          id: "last-known",
+          label: "Last known",
+          requests: 1,
+          tokens: 10,
+          lastKnown: true,
+          observedAt: asOf + 2_000,
+        }),
+        reading({ id: "older", label: "Older", requests: 1, tokens: 10 }),
+        reading({
+          id: "more-requests",
+          label: "More requests",
+          requests: 2,
+          tokens: 10,
+        }),
+        reading({
+          id: "more-tokens",
+          label: "More tokens",
+          requests: 1,
+          tokens: 20,
+        }),
+        reading({
+          id: "recent",
+          label: "Recent",
+          requests: 1,
+          tokens: 10,
+          observedAt: asOf + 1_000,
+        }),
+      ]}
+      mode="inline"
+      focusLimit={1}
+    />,
+  )
+
+  const panel = await screen.findByRole("region", {
+    name: "optionsOverview:usage.siteDay",
+  })
+  expect(within(panel).getByText("More tokens")).toBeVisible()
+  await user.click(
+    within(panel).getByRole("button", {
+      name: "optionsOverview:usage.showAllSites",
+    }),
+  )
+  const labels = within(panel)
+    .getAllByRole("listitem")
+    .map((row) => row.textContent)
+  expect(labels[0]).toContain("More tokens")
+  expect(labels[1]).toContain("More requests")
+  expect(labels[2]).toContain("Recent")
+  expect(labels[3]).toContain("Older")
+  expect(labels[4]).toContain("Last known")
 })
 
 it("supports filtered popover details and Escape-to-clear-then-close", async () => {
@@ -555,6 +755,26 @@ it("supports filtered popover details and Escape-to-clear-then-close", async () 
   expect(search).toBeVisible()
   await user.keyboard("{Escape}")
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+  await user.click(trigger)
+  await user.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "common:actions.close",
+    }),
+  )
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+  await user.click(trigger)
+  const reopened = screen.getByRole("dialog")
+  await user.type(
+    within(reopened).getByRole("searchbox", {
+      name: "optionsOverview:usage.searchSites",
+    }),
+    "no matching site",
+  )
+  expect(
+    within(reopened).getByText("optionsOverview:usage.noSiteSearchResults"),
+  ).toBeVisible()
 })
 
 it("keeps unavailable costs with zero counters in the no-data group", async () => {

@@ -216,6 +216,64 @@ it("uses the same normalized unavailable reason and opens account editing in pla
   expect(openEditAccount).toHaveBeenCalledWith(site)
 })
 
+it("keeps sites without site-day readings available in the popup hotspot", async () => {
+  const i18n = await createResourceTestI18n({
+    en: {
+      account: enAccount,
+      optionsOverview: enOverview,
+      usageAnalytics: enUsage,
+    },
+  })
+  const site = buildDisplaySiteData({
+    id: "no-history-provider",
+    name: "No history provider",
+    todayStatsAvailability: {
+      consumption: {
+        status: "unavailable",
+        reason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
+      },
+      requests: { status: "unavailable" },
+      tokens: { status: "unavailable" },
+      income: { status: "unavailable" },
+    },
+  })
+  const activeSite = buildDisplaySiteData({
+    id: "active-provider",
+    name: "Active provider",
+    usage: {
+      scope: ACCOUNT_USAGE_SCOPES.SiteToday,
+      totalRequests: 4,
+    },
+  })
+  const openEditAccount = vi.fn()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <DialogActionsContext.Provider
+        value={{
+          openAccountDialog: vi.fn(),
+          openAddAccount: vi.fn(),
+          closeAddAccount: vi.fn(),
+          openEditAccount,
+          closeEditAccount: vi.fn(),
+        }}
+      >
+        <ProviderDayUsageSummary sites={[activeSite, site]} mode="hotspot" />
+      </DialogActionsContext.Provider>
+    </I18nextProvider>,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+
+  await userEvent.click(await screen.findByRole("button", { name: "Failed 1" }))
+  const details = screen.getByRole("dialog")
+  expect(within(details).getByText("No history provider")).toBeVisible()
+  await userEvent.click(
+    within(details).getByRole("button", {
+      name: "View and edit No history provider",
+    }),
+  )
+  expect(openEditAccount).toHaveBeenCalledWith(site)
+})
+
 it("uses the normalized unavailable reason when counters exist without a cost", async () => {
   const i18n = await createResourceTestI18n({
     en: {
