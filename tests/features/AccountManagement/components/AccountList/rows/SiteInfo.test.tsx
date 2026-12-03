@@ -552,12 +552,23 @@ describe("SiteInfo", () => {
     },
     {
       scenario: "disabled check-in with a not-checked status",
-      expectedLabel: "account:list.site.notCheckedInToday",
+      expectedLabel: "account:list.site.checkInSiteDisabled",
       supported: true,
       status: {
         outcome: "known",
         availability: "disabled",
         today: "not_checked",
+        evidence: { source: "probe", observedAt: Date.now() },
+      },
+    },
+    {
+      scenario: "disabled check-in after checking in today",
+      expectedLabel: "account:list.site.checkedInToday",
+      supported: true,
+      status: {
+        outcome: "known",
+        availability: "disabled",
+        today: "checked",
         evidence: { source: "probe", observedAt: Date.now() },
       },
     },
