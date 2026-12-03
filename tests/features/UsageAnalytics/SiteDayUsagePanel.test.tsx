@@ -9,6 +9,7 @@ import {
   type SiteDayUsagePanelReading,
 } from "~/features/UsageAnalytics/SiteDayUsagePanel"
 import enOverview from "~/locales/en/optionsOverview.json"
+import ruOverview from "~/locales/ru/optionsOverview.json"
 import {
   ASSET_KINDS,
   FINANCIAL_COVERAGE,
@@ -249,6 +250,34 @@ it("shows an empty inline state when no site-day readings are available", async 
 
   expect(
     await screen.findByText("optionsOverview:usage.noSiteDayUsage"),
+  ).toBeVisible()
+})
+
+it("uses the numeric count in Russian one-category site plurals", async () => {
+  const i18n = await createResourceTestI18n(
+    { ru: { optionsOverview: ruOverview } },
+    "ru",
+  )
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SiteDayUsagePanel
+        mode="inline"
+        focusLimit={3}
+        readings={Array.from({ length: 21 }, (_, index) =>
+          reading({
+            id: `zero-${index}`,
+            label: `Site ${index + 1}`,
+            requests: 0,
+          }),
+        )}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(
+    await screen.findByRole("button", {
+      name: "На 21 сайте нет использования. Подробнее",
+    }),
   ).toBeVisible()
 })
 
