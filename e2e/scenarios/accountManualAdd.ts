@@ -110,6 +110,7 @@ export async function refreshAccountRowsAndReadStorage(params: {
   serviceWorker: Worker
   accountIds: string[]
   expectedBalances: { value: string; asset: Partial<Asset> }[]
+  beforeRefresh?: () => void | Promise<void>
 }) {
   expect(params.accountIds.length).toBe(params.expectedBalances.length)
 
@@ -129,6 +130,7 @@ export async function refreshAccountRowsAndReadStorage(params: {
       getAccountManagementListItemTestId(accountId),
     )
     await openAccountRowActionsMenu(row)
+    await params.beforeRefresh?.()
     await params.page
       .locator(
         `[role="menu"][data-state="open"] [data-testid="${ACCOUNT_MANAGEMENT_TEST_IDS.rowRefreshMenuItem}"]:not([aria-disabled="true"])`,

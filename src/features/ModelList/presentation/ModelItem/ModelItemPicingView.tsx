@@ -119,11 +119,13 @@ export function PriceRateView({
             {item.label}
           </span>
           <span
-            className={`text-sm ${item.suffix ? "whitespace-nowrap" : ""} ${isAvailableForUser ? item.className : "text-muted-foreground"}`}
+            className={`text-sm font-medium ${item.suffix ? "whitespace-nowrap" : ""} ${isAvailableForUser ? item.className : "text-muted-foreground"}`}
           >
             {item.value}
             {item.suffix && (
-              <span className="text-muted-foreground">{item.suffix}</span>
+              <span className="text-muted-foreground dark:text-secondary-foreground">
+                {item.suffix}
+              </span>
             )}
           </span>
         </div>

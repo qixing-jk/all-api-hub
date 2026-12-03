@@ -6,6 +6,10 @@ import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelIte
 import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import zhModelList from "~/locales/zh-CN/modelList.json"
+import {
+  PRICE_RATE_UNITS,
+  PRICING_METERS,
+} from "~/services/modelPricing/pricingConstants"
 
 const locale = vi.hoisted(() => ({ language: "en" }))
 vi.mock("react-i18next", async (original) => ({
@@ -64,6 +68,48 @@ it("shows structured channel minima with a concise badge and keeps the explanati
   ).not.toBeInTheDocument()
   rerender(<ModelPublishedPricing {...props} details />)
   expect(screen.getByText("pricingNotes.accountChannelMinimum")).toBeVisible()
+})
+
+it("omits a zero request fee when published token rates define the model price", () => {
+  const { container } = render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              input: {
+                amount: 2,
+                currency: "USD",
+                unit: "token",
+                per: 1_000_000,
+              },
+              output: {
+                amount: 8,
+                currency: "USD",
+                unit: "token",
+                per: 1_000_000,
+              },
+              [PRICING_METERS.REQUEST]: {
+                amount: 0,
+                currency: "USD",
+                unit: PRICE_RATE_UNITS.REQUEST,
+                per: 1,
+              },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+
+  expect(container).toHaveTextContent("$2.00/M")
+  expect(container).toHaveTextContent("$8.00/M")
+  expect(
+    screen.queryByText("scenario.rateItems.request", { exact: true }),
+  ).toBeNull()
 })
 
 it.each([false, true])(

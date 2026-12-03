@@ -60,6 +60,42 @@ describe("model offer selection", () => {
     expect(offer.scope).toEqual({ kind: "group", id: "vip", label: "vip" })
   })
 
+  it("projects native unit prices from the selected published offer", () => {
+    const prices = [
+      {
+        asset: {
+          kind: "quota" as const,
+          id: "points",
+          label: "Points",
+          displayScale: 1,
+          displayLabel: "points",
+        },
+        meter: "image" as const,
+        unit: "image" as const,
+        amount: 12,
+        per: 1,
+      },
+    ]
+    const offer = resolveModelOffer(
+      {
+        model: {
+          model_name: "model",
+          quota_type: 1,
+          model_ratio: 0,
+          model_price: 0,
+          completion_ratio: 1,
+          enable_groups: ["vip"],
+          supported_endpoint_types: [],
+          publishedOffers: [{ ...route("vip"), publishedUnitPrices: prices }],
+        },
+        groupRatios: {},
+      },
+      "vip",
+    )
+
+    expect(offer.model.publishedUnitPrices).toEqual(prices)
+  })
+
   it("uses native browse priority and breaks ties in publication order", () => {
     const groups = ["fallback", "later", "second", "first", "excluded"]
     const publishedOffers: PublishedModelOffer[] = [

@@ -491,7 +491,8 @@
     "results": {
       "comparable": "可比較報價",
       "notCompared": "未參與目前條件比較",
-      "notComparedHint": "目前條件下，部分價格或適用條件尚不完整，以下報價未參與比較。具體原因請見各筆報價說明。"
+      "notComparedHint": "目前條件下，部分價格或適用條件尚不完整，以下報價未參與比較。具體原因請見各筆報價說明。",
+      "publishedUnitPricesHint": "每項報價都會顯示已發布的計量單價，無法與 Token 或按次報價進行比較。"
     },
     "sectionDescription": "設定各類用量占比，讓模型價格比較更符合你的使用方式。選擇情境會自動填入，也可以手動調整。",
     "sectionTitle": "價格比較條件",
@@ -732,6 +733,7 @@
     "totalTokens": "輸入與輸出總 Token",
     "unavailable": "暫無報價",
     "unknownFees": "僅為 Token 小計，其他請求費用尚未核驗。",
+    "unrecognizedRateUnit": "無法辨識計費單位",
     "unspecified": "未指定",
     "unsupportedRule": "部分計費規則暫時無法計算，請查看站點價格說明。",
     "unverifiedCacheBasis": "站點未說明階梯輸入長度是否包含快取，暫時無法確認目前情境的級距。可將快取讀取與寫入權重設為 0，改為不含快取的比較；這會改變比較用量。也可查看計算明細中的價格表或定價來源。",

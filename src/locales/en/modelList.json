@@ -501,7 +501,8 @@
     "results": {
       "comparable": "Comparable offers",
       "notCompared": "Not compared under current conditions",
-      "notComparedHint": "Some prices or applicability conditions are incomplete for the current scenario. The offers below are excluded from comparison; see each offer for the reason."
+      "notComparedHint": "Some prices or applicability conditions are incomplete for the current scenario. The offers below are excluded from comparison; see each offer for the reason.",
+      "publishedUnitPricesHint": "Each offer displays its published unit prices, which are not comparable as token or request quotes."
     },
     "sectionDescription": "Start with a use case close to yours. The list will compare models using that use case.",
     "sectionTitle": "Compare model prices",
@@ -742,6 +743,7 @@
     "totalTokens": "Total reference input and output length",
     "unavailable": "Quote unavailable",
     "unknownFees": "Token subtotal only; other request fees have not been verified.",
+    "unrecognizedRateUnit": "Unrecognized pricing unit",
     "unspecified": "Unspecified",
     "unsupportedRule": "Some billing rules cannot currently be calculated. Check the site’s pricing details.",
     "unverifiedCacheBasis": "The site does not specify whether tier input length includes cached tokens. Set both cache read and write weights to 0 to compare without cache; this changes the compared workload. You can also inspect the price table in the calculation details or open the pricing source.",

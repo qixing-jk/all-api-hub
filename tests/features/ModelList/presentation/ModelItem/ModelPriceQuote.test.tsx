@@ -16,6 +16,7 @@ import {
   PRICING_SELECTION_AXES,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
+  QUOTE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
@@ -61,6 +62,57 @@ const plan: PricingPlan = {
   source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
   issues: [],
 }
+
+it("uses the compact per-million format for the blended token price", async () => {
+  const quote = quoteModelPrice(
+    plan,
+    {
+      purpose: PRICING_PURPOSES.REQUEST,
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      usage: { input: 1_000_000, output: 1_000_000 },
+    },
+    { currency: "CNY", cnyPerUsd: 7 },
+  )
+  quote.unit = "million-selected-tokens"
+  render(<ModelPriceQuote quote={quote} />)
+
+  expect(await screen.findByText("¥35.00")).toBeVisible()
+  expect(screen.getByText("¥35.00").parentElement).toHaveTextContent("¥35.00/M")
+})
+
+it("keeps tiny positive per-million token prices visible", async () => {
+  const quote = quoteModelPrice(plan, {
+    purpose: PRICING_PURPOSES.REQUEST,
+    inputTokens: 1_000_000,
+    outputTokens: 1_000_000,
+    usage: { input: 1_000_000, output: 1_000_000 },
+  })
+  quote.unit = QUOTE_UNITS.MILLION_SELECTED_TOKENS
+  quote.amount = 0.0000001
+  render(<ModelPriceQuote quote={quote} />)
+
+  expect(await screen.findByText("$1.00e-7")).toBeVisible()
+  expect(screen.getByText("$1.00e-7").parentElement).toHaveTextContent("/M")
+})
+
+it("shows the compact per-second unit for a priced video quote", async () => {
+  const quote = quoteModelPrice(plan, {
+    purpose: PRICING_PURPOSES.REQUEST,
+    inputTokens: 1_000_000,
+    outputTokens: 1_000_000,
+    usage: { input: 1_000_000, output: 1_000_000 },
+  })
+  quote.unit = QUOTE_UNITS.VIDEO_SECOND
+  expect(quote.status).toBe("complete")
+  expect(quote.amount).toBe(5)
+  render(<ModelPriceQuote quote={quote} />)
+
+  const price = await screen.findByText("$5.000000")
+  expect(price.parentElement).toHaveTextContent(
+    "$5.000000/ modelList:scenario.compactRateUnits.second",
+  )
+})
 
 it.each(["account", "catalog"] as const)(
   "retains the %s minimum-reference label when calculating a usage estimate",

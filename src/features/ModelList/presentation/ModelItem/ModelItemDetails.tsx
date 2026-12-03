@@ -20,7 +20,7 @@ import {
 import { ModelItemTokenPricingDetails } from "~/features/ModelList/presentation/ModelItem/ModelItemTokenPricingDetails"
 import { ModelPriceQuote } from "~/features/ModelList/presentation/ModelItem/ModelPriceQuote"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
-import type { ModelPricing } from "~/services/modelList/pricingModel"
+import { type ModelPricing } from "~/services/modelList/pricingModel"
 import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
 import {
   getEndpointTypesText,
@@ -230,6 +230,9 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
           (!calculatedPrice.publishedPricing ||
             calculatedPrice.isComparisonActive !== false) &&
           (!calculatedPrice.quote || showsPublishedTokenRates) &&
+          (unavailableReason ||
+            calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN ||
+            calculatedPrice.perMillionTokens) &&
           isTokenBillingType(model.quota_type) && (
             <div className="md:col-span-2">
               <div className="mb-density-2 flex items-center space-x-2">

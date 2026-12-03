@@ -108,6 +108,7 @@ export async function captureVisualViews({
   extensionDir,
   directory = process.env.AAH_VISUAL_CAPTURE_DIR,
   views,
+  useConfiguredViews = true,
   beforeCapture,
   animations = "disabled",
   waitForAnimationFrames = true,
@@ -120,6 +121,8 @@ export async function captureVisualViews({
   extensionDir: string
   directory?: string
   views?: VisualView[]
+  /** Allow a checkpoint to use its own viewport while a capture run has global views. */
+  useConfiguredViews?: boolean
   beforeCapture?: () => Promise<void>
   animations?: "disabled" | "allow"
   /** Skip the frame wait when the test is holding the page clock paused. */
@@ -133,7 +136,7 @@ export async function captureVisualViews({
   const originalTheme = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
   )
-  const selected = configured ?? views
+  const selected = useConfiguredViews ? (configured ?? views) : views
   if (!selected) {
     await beforeCapture?.()
     await captureVisualCheckpoint({

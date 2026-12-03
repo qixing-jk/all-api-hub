@@ -572,7 +572,7 @@ it("recovers a protocol-dependent cache quote by focusing and selecting its resp
   expect(format).toHaveFocus()
   await user.click(format)
   await user.click(await screen.findByRole("option", { name: "OpenAI" }))
-  expect(screen.getByText("$1.000000")).toBeVisible()
+  expect(screen.getByText("$1.00")).toBeVisible()
   expect(
     screen.queryByRole("button", { name: /modelList:scenario.configure/ }),
   ).not.toBeInTheDocument()
@@ -1245,7 +1245,7 @@ function Comparison() {
 it("starts with a usable comparison and reveals only the selected condition group", async () => {
   const user = userEvent.setup()
   render(<Comparison />)
-  expect(await screen.findByText("$1.500000")).toBeVisible()
+  expect(await screen.findByText("$1.50")).toBeVisible()
   expect(
     screen.getByRole("heading", { name: "modelList:scenario.tokenIndex" }),
   ).toBeVisible()
@@ -1277,7 +1277,7 @@ it("updates the same comparison and active tier when the representative length c
   await user.clear(input)
   await user.type(input, "100001")
   await user.tab()
-  expect(screen.getByText("$2.500000")).toBeVisible()
+  expect(screen.getByText("$2.50")).toBeVisible()
   expect(screen.getByText(/modelList:scenario.currentTier/)).toBeVisible()
   expect(screen.getAllByText("50%")).toHaveLength(2)
 })
@@ -1290,7 +1290,7 @@ it("keeps available output costs and source prices when a tier length is missing
   await user.click(screen.getByText("modelList:scenario.groups.tiers"))
   await user.clear(screen.getByLabelText("modelList:scenario.input"))
   await user.tab()
-  expect(screen.getByText("$1.000000")).toBeVisible()
+  expect(screen.getByText("$1.00")).toBeVisible()
   expect(screen.getByText("modelList:scenario.knownPrice")).toBeVisible()
   expect(screen.getByText("modelList:scenario.publishedPrices")).toBeVisible()
 })

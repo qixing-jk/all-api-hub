@@ -512,7 +512,8 @@
     "results": {
       "comparable": "Ofertas comparables",
       "notCompared": "No se comparó con las condiciones actuales",
-      "notComparedHint": "Faltan precios o condiciones de aplicación para el escenario actual. Las siguientes ofertas no se incluyen en la comparación; consulta el motivo en cada oferta."
+      "notComparedHint": "Faltan precios o condiciones de aplicación para el escenario actual. Las siguientes ofertas no se incluyen en la comparación; consulta el motivo en cada oferta.",
+      "publishedUnitPricesHint": "Cada oferta muestra sus precios unitarios publicados, que no se pueden comparar con tarifas por token o solicitud."
     },
     "sectionDescription": "Define la proporción de uso para que la comparación de precios refleje cómo usas los modelos. Elige un caso de uso para completarla o ajústala manualmente.",
     "sectionTitle": "Comparación de precios",
@@ -753,6 +754,7 @@
     "totalTokens": "Total de tokens de entrada y salida",
     "unavailable": "Cotización no disponible",
     "unknownFees": "Solo subtotal de tokens; otros cargos por solicitud no están verificados.",
+    "unrecognizedRateUnit": "Unidad de precio no reconocida",
     "unspecified": "Sin especificar",
     "unsupportedRule": "Algunas reglas de cobro no se pueden calcular por ahora. Consulta los detalles de precios del sitio.",
     "unverifiedCacheBasis": "El sitio no aclara si la longitud de entrada de cada nivel incluye tokens en caché. Establece ambos pesos de lectura y escritura de caché en 0 para comparar sin caché; esto cambia el consumo comparado. También puedes consultar la tabla en el detalle del cálculo o abrir la fuente de precios.",

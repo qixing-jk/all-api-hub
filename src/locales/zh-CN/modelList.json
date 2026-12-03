@@ -489,7 +489,8 @@
     "results": {
       "comparable": "可比较报价",
       "notCompared": "未参与当前条件比较",
-      "notComparedHint": "当前条件下，部分价格或适用条件尚不完整，以下报价未参与比较。具体原因见各条报价说明。"
+      "notComparedHint": "当前条件下，部分价格或适用条件尚不完整，以下报价未参与比较。具体原因见各条报价说明。",
+      "publishedUnitPricesHint": "每项报价都会显示已发布的计量单价，无法与 Token 或按次报价进行比较。"
     },
     "sectionDescription": "先选一个接近你用法的场景；列表会按这个场景重新比较。",
     "sectionTitle": "比较模型价格",
@@ -730,6 +731,7 @@
     "totalTokens": "参考输入与输出总长度",
     "unavailable": "暂无报价",
     "unknownFees": "仅为 Token 小计，其他请求费用尚未核验。",
+    "unrecognizedRateUnit": "计费单位未识别",
     "unspecified": "未指定",
     "unsupportedRule": "部分计费规则暂无法计算，请查看站点价格说明。",
     "unverifiedCacheBasis": "站点未说明阶梯输入长度是否包含缓存，暂无法确认当前场景的档位。可将缓存读取和写入权重设为 0，改为不含缓存的比较；这会改变比较用量。也可查看计算明细中的价格表或定价来源。",

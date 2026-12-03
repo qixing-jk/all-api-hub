@@ -19,6 +19,7 @@ import {
 } from "~/features/ModelList/presentation/ModelItem/ModelPriceEvidenceBadge"
 import { ModelPriceQuote } from "~/features/ModelList/presentation/ModelItem/ModelPriceQuote"
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
+import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import { ModelQuotaPricing } from "~/features/ModelList/presentation/ModelItem/ModelQuotaPricing"
 import {
   isModelPriceUnavailable,
@@ -141,6 +142,14 @@ export function resolveUnavailablePriceReason(
         calculatedPrice.isComparisonActive === false))
   ) {
     if (calculatedPrice.perMillionTokens) return undefined
+    // Published unit rates have their own presentation, including unknown units.
+    if (
+      model.publishedUnitPrices?.length &&
+      (sourceUnavailableReason === undefined ||
+        sourceUnavailableReason ===
+          MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE)
+    )
+      return undefined
     return (
       sourceUnavailableReason ??
       MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE
@@ -198,7 +207,7 @@ function resolvePriceMetaBadge(params: {
   }
 }
 
-export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
+const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   model,
   calculatedPrice,
   exchangeRate,
@@ -456,3 +465,18 @@ export const ModelItemPricing: React.FC<ModelItemPricingProps> = ({
     </div>
   )
 }
+
+/** Keeps native-asset prices visible beside the existing currency pricing path. */
+export const ModelItemPricing: React.FC<ModelItemPricingProps> = (props) => (
+  <>
+    {props.showPricing && props.model.publishedUnitPrices?.length ? (
+      <ModelPublishedUnitPrices
+        prices={props.model.publishedUnitPrices}
+        isAvailableForUser={props.isAvailableForUser}
+        showRealPrice={props.showRealPrice}
+        exchangeRate={props.exchangeRate}
+      />
+    ) : null}
+    <ModelItemPricingContent {...props} />
+  </>
+)

@@ -30,6 +30,7 @@ import {
 } from "~/features/ModelList/presentation/modelListItems"
 import {
   createPriceComparisonDisplayGroups,
+  getPriceComparisonGroupBillingLabel,
   MODEL_DISPLAY_ENTRY_KINDS,
   type ModelDisplayEntry,
 } from "~/features/ModelList/presentation/priceComparisonDisplayGroups"
@@ -37,8 +38,6 @@ import { useModelListHeight } from "~/features/ModelList/presentation/useModelLi
 import { resolveAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { cn } from "~/lib/utils"
-import { QUOTE_UNITS } from "~/services/modelPricing/pricingConstants"
-import { getBillingModeText } from "~/services/models/utils/modelPricing"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 import {
   createAccountModelVerificationHistoryTarget,
@@ -396,26 +395,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
               </h2>
               <Badge variant="secondary" size="sm" className="shrink-0">
                 <span id={billingModeId}>
-                  {group.quotaAssetLabel ??
-                    (group.unit === QUOTE_UNITS.PAGE
-                      ? t("scenario.page")
-                      : group.unit === QUOTE_UNITS.MEGAPIXEL
-                        ? t("scenario.megapixel")
-                        : group.unit === QUOTE_UNITS.VIDEO_SECOND ||
-                            group.unit === QUOTE_UNITS.AUDIO_SECOND
-                          ? t("scenario.second")
-                          : group.unit === QUOTE_UNITS.THOUSAND_CHARACTERS
-                            ? t("scenario.thousandCharacters")
-                            : group.unit === QUOTE_UNITS.SEARCH_UNIT
-                              ? t("scenario.searchUnit")
-                              : group.unit === QUOTE_UNITS.IMAGE
-                                ? t("scenario.image")
-                                : group.unit ===
-                                    QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS
-                                  ? t("scenario.perMillionVideoTokens")
-                                  : group.unit === QUOTE_UNITS.UNRESOLVED
-                                    ? t("scenario.sitePricingDescription")
-                                    : getBillingModeText(group.quotaType))}
+                  {getPriceComparisonGroupBillingLabel(t, group)}
                 </span>
               </Badge>
             </div>
@@ -471,7 +451,9 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
                     {t("priceComparison.results.notCompared")}
                   </p>
                   <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                    {t("priceComparison.results.notComparedHint")}
+                    {group.hasPublishedUnitPrices
+                      ? t("priceComparison.results.publishedUnitPricesHint")
+                      : t("priceComparison.results.notComparedHint")}
                   </p>
                 </div>
               </div>

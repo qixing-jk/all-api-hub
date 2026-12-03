@@ -173,6 +173,10 @@ function applyPublishedOffer(
   return {
     ...model,
     pricingPlan: plan,
+    publishedUnitPrices:
+      offer.scope.kind === "reference"
+        ? offer.publishedUnitPrices
+        : (offer.publishedUnitPrices ?? model.publishedUnitPrices),
     presentation: offer.presentation ?? model.presentation,
     supported_endpoint_types:
       offer.supportedEndpointTypes ?? model.supported_endpoint_types,

@@ -264,6 +264,40 @@ describe("ModelItemDetails", () => {
     expect(formatPriceMock).toHaveBeenCalledTimes(4)
   })
 
+  it("keeps token price details visible when standalone unit prices are also published", () => {
+    renderDetails({
+      model: {
+        ...baseProps.model,
+        quota_type: 0,
+        publishedUnitPrices: [
+          {
+            asset: {
+              kind: "quota",
+              id: "points",
+              label: "Points",
+              displayScale: 1,
+              displayLabel: "points",
+            },
+            meter: "image",
+            unit: "image",
+            amount: 12,
+            per: 1,
+          },
+        ],
+      } as any,
+      calculatedPrice: {
+        kind: CALCULATED_PRICE_KINDS.TOKEN,
+        usdPerMillionTokens: { input: 1.25, output: 2.5, cacheRead: 0.25 },
+      } as any,
+      showGroupDetails: false,
+      showPricingDetails: true,
+    })
+
+    expect(screen.getByText("detailedPricing")).toBeVisible()
+    expect(screen.getByText("USD: USD:1.25")).toBeVisible()
+    expect(screen.getByText("cacheRead1MTokens")).toBeVisible()
+  })
+
   it("renders supplied cache rates and marks missing rates as not provided", () => {
     renderDetails({
       model: { ...baseProps.model, quota_type: 0 },

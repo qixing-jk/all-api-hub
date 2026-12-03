@@ -260,13 +260,16 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
       false,
     )
 
-    const callsBeforeRefresh = refreshCalls
-    balance = "15.000000"
-    todayCost = "2.000000"
+    let callsBeforeRefresh = refreshCalls
     await refreshAccountRowsAndReadStorage({
       page,
       serviceWorker: worker,
       accountIds: [saved.id],
+      beforeRefresh: () => {
+        callsBeforeRefresh = refreshCalls
+        balance = "15.000000"
+        todayCost = "2.000000"
+      },
       expectedBalances: [
         { value: "15", asset: { kind: "currency", code: "USD" } },
       ],

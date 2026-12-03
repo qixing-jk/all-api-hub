@@ -17,11 +17,15 @@ import {
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
-import type { ModelPricing } from "~/services/modelList/pricingModel"
+import type {
+  ModelPricing,
+  PublishedUnitPrice,
+} from "~/services/modelList/pricingModel"
 import {
   CALCULATED_PRICE_KINDS,
   PRICE_RATE_UNITS,
   PRICING_GROUP_MULTIPLIERS,
+  PRICING_METERS,
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
@@ -368,6 +372,56 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ModelDisplay", () => {
+  it.each([
+    [PRICING_METERS.INPUT, PRICE_RATE_UNITS.TOKEN, "perMillionTokens"],
+    [PRICING_METERS.REQUEST, PRICE_RATE_UNITS.REQUEST, "requestUnit"],
+    [PRICING_METERS.IMAGE, PRICE_RATE_UNITS.IMAGE, "image"],
+    [PRICING_METERS.VIDEO_SECONDS, PRICE_RATE_UNITS.SECOND, "second"],
+    [PRICING_METERS.CHARACTERS, PRICE_RATE_UNITS.CHARACTER, "character"],
+    [PRICING_METERS.PAGES, PRICE_RATE_UNITS.PAGE, "page"],
+    [PRICING_METERS.OUTPUT_MEGAPIXELS, PRICE_RATE_UNITS.MEGAPIXEL, "megapixel"],
+    [PRICING_METERS.SEARCH_UNITS, PRICE_RATE_UNITS.SEARCH_UNIT, "searchUnit"],
+    [PRICING_METERS.SEARCH, PRICE_RATE_UNITS.SEARCH, "searchRateUnit"],
+    [PRICING_METERS.IMAGE, PRICE_RATE_UNITS.TOKEN, "unrecognizedRateUnit"],
+    [PRICING_METERS.IMAGE, "fortnight", "unrecognizedRateUnit"],
+  ])(
+    "labels a published-only comparison group for the %s meter and %s unit",
+    (meter, unit, label) => {
+      const item = createCalculatedModel({
+        model: {
+          publishedUnitPrices: [
+            {
+              asset: { kind: "currency", code: "USD" },
+              meter,
+              unit,
+              amount: 1,
+              per: 1,
+            } as PublishedUnitPrice,
+          ],
+        },
+      })
+      item.calculatedPrice = { kind: "unavailable", billingMode: "token" }
+      render(
+        <ModelDisplay
+          models={[item]}
+          verificationSummariesByKey={{}}
+          showRealPrice={false}
+          showEndpointTypes={false}
+          showPriceComparisonGroups
+          handleGroupClick={vi.fn()}
+        />,
+      )
+
+      const region = screen.getByRole("region", {
+        name: `gpt-4o-mini modelList:scenario.${label}`,
+      })
+      expect(within(region).getByRole("note")).toHaveTextContent(
+        "modelList:priceComparison.results.publishedUnitPricesHint",
+      )
+      expect(within(region).queryByText("ui:billing.tokenBased")).toBeNull()
+    },
+  )
+
   it("marks the selected account row while leaving other accounts unselected", () => {
     const model = createCalculatedModel({})
     render(
