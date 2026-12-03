@@ -420,6 +420,34 @@ describe("popup BalanceSection components", () => {
     expect(screen.queryByText("700")).not.toBeInTheDocument()
   })
 
+  it("shows one consistently styled coverage note in the popup summary", () => {
+    const data = createAccountDataContextValue()
+    mockUseAccountDataContext.mockReturnValue({
+      ...data,
+      stats: buildAccountStats({
+        todayStatsCoverage: {
+          ...data.stats.todayStatsCoverage,
+          tokens: {
+            status: ACCOUNT_TODAY_METRIC_STATUSES.Partial,
+            completeCount: 1,
+            partialCount: 1,
+            eligibleCount: 2,
+            legacyUnclassifiedCount: 0,
+          },
+        },
+      }),
+    })
+
+    render(<BalanceSection />)
+
+    expect(
+      screen.getAllByText("account:todayMetricAvailability.partial"),
+    ).toHaveLength(1)
+    expect(
+      screen.getByText("account:todayMetricAvailability.partial"),
+    ).toHaveClass("text-xs")
+  })
+
   it.each([0, 1])(
     "explains unavailable token data with %s accounts pending refresh",
     (pending) => {
@@ -513,6 +541,35 @@ describe("popup BalanceSection components", () => {
     expect(income).toHaveTextContent(/USD\s*1\.25/)
     expect(net).toHaveTextContent(/CNY\s*-5|-[^0-9]*CNY\s*5/)
     expect(net).not.toHaveTextContent(/USD\s*1\.25/)
+  })
+
+  it("keeps estimated net inflow with the financial metrics ahead of the site hotspot", () => {
+    mockUseUserPreferencesContext.mockReturnValue({
+      currencyType: CURRENCIES.USD,
+      showTodayCashflow: true,
+      updateCurrencyType: vi.fn(),
+      preferences: {
+        balanceHistory: { estimatedTodayIncome: { enabled: true } },
+      },
+    })
+    const value = createAccountDataContextValue()
+    value.displayData[0]!.netInflowEstimate = {
+      status: "available",
+      estimates: [buildNetInflowItem(buildNetInflow("5"))],
+    }
+    mockUseAccountDataContext.mockReturnValue(value)
+    render(<AccountBalanceSummary siteDaySummaryMode="hotspot" />)
+
+    const net = screen.getByRole("region", {
+      name: "account:stats.estimatedNetInflow",
+    })
+    const siteDay = screen.getByRole("region", {
+      name: "optionsOverview:usage.siteDay",
+    })
+    expect(net.parentElement).toHaveClass("col-span-full")
+    expect(
+      net.compareDocumentPosition(siteDay) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it("shows unavailable net inflow with its history-read reason and no synthetic zero", () => {
@@ -820,6 +877,41 @@ describe("popup BalanceSection components", () => {
     expect(onFilterCurrentSiteAccounts).toHaveBeenCalledWith(
       "login.example.com",
     )
+  })
+
+  it("keeps an unavailable token metric visible instead of removing the third summary column", () => {
+    const data = createAccountDataContextValue()
+    mockUseAccountDataContext.mockReturnValue({
+      ...data,
+      stats: buildAccountStats({
+        todayStatsCoverage: {
+          consumption: data.stats.todayStatsCoverage.consumption,
+          requests: data.stats.todayStatsCoverage.requests,
+          income: data.stats.todayStatsCoverage.income,
+          tokens: {
+            status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+            completeCount: 0,
+            partialCount: 0,
+            eligibleCount: 2,
+            legacyUnclassifiedCount: 2,
+          },
+        },
+      }),
+    })
+
+    render(<BalanceSection />)
+
+    const tokens = screen.getByRole("region", {
+      name: "account:stats.todayTokens",
+    })
+    expect(tokens).toHaveTextContent(
+      "account:todayMetricAvailability.pendingRefresh",
+    )
+    expect(
+      screen.getByRole("button", {
+        name: "optionsOverview:usage.hotspot.details",
+      }),
+    ).toBeInTheDocument()
   })
 
   it("renders the detected-accounts badge as a static hint when the site origin cannot be resolved", () => {

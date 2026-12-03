@@ -72,10 +72,18 @@ describe("Russian locale resources", () => {
       for (const [key, translation] of Object.entries(russian)) {
         const source =
           english[key] ?? english[key.replace(/_(few|many)$/, "_other")]
+        const expectedTokens: string[] = source ? tokens(source) : []
+        if (
+          file === "optionsOverview.json" &&
+          key === "usage.allSitesNoUsage_one"
+        ) {
+          expectedTokens.push("{{count}}")
+          expectedTokens.sort()
+        }
         if (
           !translation.trim() ||
           source === undefined ||
-          JSON.stringify(tokens(translation)) !== JSON.stringify(tokens(source))
+          JSON.stringify(tokens(translation)) !== JSON.stringify(expectedTokens)
         ) {
           failures.push(`${file}:${key}`)
         }

@@ -16,11 +16,13 @@ export function FinancialAmountSummary({
   amounts,
   emptyLabel,
   tone,
+  showQualifiers = true,
 }: {
   label: string
   amounts: Array<Amount & { qualifier?: string }>
   emptyLabel: string
   tone?: (typeof FINANCIAL_AMOUNT_TONES)[keyof typeof FINANCIAL_AMOUNT_TONES]
+  showQualifiers?: boolean
 }) {
   const { i18n } = useTranslation("account")
   return (
@@ -53,7 +55,9 @@ export function FinancialAmountSummary({
               >
                 {formatCompactAssetAmount(amount, i18n.language)}
               </p>
-              {amount.qualifier && <Caption as="p">{amount.qualifier}</Caption>}
+              {showQualifiers && amount.qualifier && (
+                <Caption as="p">{amount.qualifier}</Caption>
+              )}
             </div>
           )
         })

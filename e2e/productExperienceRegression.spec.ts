@@ -165,8 +165,8 @@ for (const { path, width } of [
       {
         mode: "original",
         total: "$2.00",
-        dayFourteen: /^CNY\s*140(?:\.00)?$/u,
-        daySeven: /^CNY\s*140(?:\.00)?$/u,
+        dayFourteen: "¥140.00",
+        daySeven: "¥140.00",
         net: undefined,
         cost: undefined,
         income: undefined,
@@ -174,8 +174,8 @@ for (const { path, width } of [
       {
         mode: "USD",
         total: "$12.00",
-        dayFourteen: /^USD\s*10(?:\.00)?$/u,
-        daySeven: /^USD\s*20(?:\.00)?$/u,
+        dayFourteen: "$10.00",
+        daySeven: "$20.00",
         net: /Net\s+USD\s*2(?:\.00)?\b/,
         cost: /^USD\s*2(?:\.00)?$/,
         income: /^USD\s*4(?:\.00)?$/,
@@ -183,8 +183,8 @@ for (const { path, width } of [
       {
         mode: "CNY",
         total: "¥154.00",
-        dayFourteen: /^CNY\s*140(?:\.00)?$/u,
-        daySeven: /^CNY\s*140(?:\.00)?$/u,
+        dayFourteen: "¥140.00",
+        daySeven: "¥140.00",
         net: /Net\s+CNY\s*21(?:\.00)?\b/,
         cost: /^CNY\s*21(?:\.00)?$/,
         income: /^CNY\s*42(?:\.00)?$/,
@@ -206,7 +206,8 @@ for (const { path, width } of [
       await expect(
         summary.getByText(total, { exact: true }).first(),
       ).toBeVisible()
-      const day = summary.getByRole("group", {
+      await summary.getByRole("button", { name: /2 sites/ }).click()
+      const day = page.getByRole("dialog", {
         name: "Usage by site day",
         exact: true,
       })
@@ -214,13 +215,14 @@ for (const { path, width } of [
         ["rate-fourteen", dayFourteen],
         ["rate-seven", daySeven],
       ] as const) {
-        const reportedDay = day
-          .getByText(name, { exact: true })
-          .locator("..")
-          .filter({ hasText: "Requests" })
-        await expect(reportedDay.getByText(amount)).toBeVisible()
+        const reportedDay = day.getByRole("listitem").filter({ hasText: name })
+        await expect(
+          reportedDay.getByText(amount, { exact: true }),
+        ).toBeVisible()
       }
       await expect(day).toContainText("2026-11-17")
+      await day.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(day).toBeHidden()
       if (cost && income) {
         const consumption = summary.getByRole("region", {
           name: "Today's Consumption",
@@ -243,13 +245,13 @@ for (const { path, width } of [
           exact: true,
         })
         await expect(assets).toContainText("Assets · 2")
-        await assets.press("Enter")
+        await assets.click()
         const detail = page.getByRole("dialog", {
           name: "Balance details",
           exact: true,
         })
         await expect(detail).toContainText(/CNY\s*140/)
-        await detail.screenshot({
+        await page.screenshot({
           path: testInfo.outputPath("original-extra-assets.png"),
           animations: "disabled",
         })
@@ -455,11 +457,11 @@ for (const { path, width } of [
       exact: true,
     })
     await expect(
-      overviewDay.getByText("rate-fourteen", { exact: true }).locator(".."),
-    ).toContainText(/USD\s*10(?:\.00)?/)
+      overviewDay.getByRole("listitem").filter({ hasText: "rate-fourteen" }),
+    ).toContainText(/\$\s*10(?:\.00)?/)
     await expect(
-      overviewDay.getByText("rate-seven", { exact: true }).locator(".."),
-    ).toContainText(/USD\s*20(?:\.00)?/)
+      overviewDay.getByRole("listitem").filter({ hasText: "rate-seven" }),
+    ).toContainText(/\$\s*20(?:\.00)?/)
     await expect(overviewDay).toContainText("2026-11-17")
     await expect(overviewDay).toContainText("Requests")
     await overviewDay.screenshot({

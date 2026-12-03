@@ -75,6 +75,47 @@ vi.mock("~/contexts/UserPreferencesContext", () => ({
 }))
 
 describe("AccountBalanceSummary", () => {
+  it("labels reference totals when rendered as the compact hotspot", () => {
+    netEnabled.value = true
+    displayCurrency.mode = CURRENCIES.CNY
+    const sites = [
+      buildDisplaySiteData({
+        id: "reference",
+        referenceConsumption: {
+          amount: { USD: 1, CNY: 7 },
+          lastKnown: false,
+          observedAt: Date.now(),
+        },
+      }),
+    ]
+    context.mockReturnValue({ displayData: sites })
+
+    render(<AccountBalanceSummary siteDaySummaryMode="hotspot" />)
+
+    expect(
+      screen.getByRole("region", { name: "account:financial.summary" }),
+    ).toHaveTextContent("balanceHistory:breakdown.controls.reference")
+  })
+
+  it("keeps rendering when the daily coverage summary is unavailable", async () => {
+    const sites = [buildDisplaySiteData({ id: "without-stats" })]
+    context.mockReturnValue({ displayData: sites })
+    netEnabled.value = true
+    const i18n = await createResourceTestI18n({ en: { account: enAccount } })
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AccountBalanceSummary />
+      </I18nextProvider>,
+    )
+
+    expect(
+      screen.getByRole("region", {
+        name: enAccount.stats.todayConsumption,
+      }),
+    ).toBeVisible()
+  })
+
   it("keeps the inline balance breakdown named and expandable", async () => {
     const scope = accountBalanceScope({
       baseUrl: "https://inline.example",

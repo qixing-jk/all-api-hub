@@ -16,29 +16,47 @@ import {
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
 import { SiteHealthStatus } from "~/types"
+import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
-it("keeps unavailable provider cost without counters out of statistic readings", () => {
-  const site = buildSiteAccount()
-  site.account_info.usage = {
-    scope: "site_today",
-    cost: {
-      asset: { kind: "currency", code: "USD" },
-      amount: observeAmount(
-        undefined,
-        {
-          adapter: "fixture",
-          operation: "cost",
-          contractVersion: "1",
-          kind: "reported",
-        },
-        Date.now(),
-      ),
-    },
-  }
-  expect(calculateAccountStats([site]).siteDayUsage).toBeUndefined()
-})
+it.each([undefined, 0])(
+  "keeps unavailable provider cost with %s requests in site-day details",
+  (totalRequests) => {
+    const site = buildSiteAccount()
+    site.account_info.todayStatsAvailability = {
+      ...buildCompleteTodayStatsAvailability(),
+      consumption: {
+        status: "unavailable",
+        reason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
+      },
+    }
+    site.account_info.usage = {
+      scope: "site_today",
+      totalRequests,
+      cost: {
+        asset: { kind: "currency", code: "USD" },
+        amount: observeAmount(
+          undefined,
+          {
+            adapter: "fixture",
+            operation: "cost",
+            contractVersion: "1",
+            kind: "reported",
+          },
+          Date.now(),
+        ),
+      },
+    }
+    expect(calculateAccountStats([site]).siteDayUsage).toEqual([
+      expect.objectContaining({
+        costUnavailable: true,
+        unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
+        requests: totalRequests,
+      }),
+    ])
+  },
+)
 
 /** Provider facts remain independent of the deliberately misleading quota DTO. */
 function account(

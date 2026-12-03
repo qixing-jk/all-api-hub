@@ -1,102 +1,108 @@
+import { useContext } from "react"
 import { useTranslation } from "react-i18next"
 
-import { DateTime } from "~/components/DateTime"
-import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
+import { DialogActionsContext } from "~/features/AccountManagement/dialogs/useDialogStateContext"
+import type { SiteDayUsagePanelReading } from "~/features/UsageAnalytics/siteDayUsageModel"
+import { SiteDayUsagePanel } from "~/features/UsageAnalytics/SiteDayUsagePanel"
 import { getSiteDayReadings } from "~/services/accounts/metrics/accountTodayStats"
 import { isKnownOrStaleObservation } from "~/services/amounts/balance"
-import {
-  ASSET_KINDS,
-  FINANCIAL_COVERAGE,
-} from "~/services/amounts/financialConstants"
-import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
+import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import type { DisplaySiteData } from "~/types"
-import { formatCurrencyDisplayAmount } from "~/utils/core/money"
-import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
+import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
 
-import { ObservationWindow } from "./ObservationWindow"
-
-/** Keep provider-day readings separate while honoring the selected monetary display currency. */
+/** Renders site-day usage in a compact popup or filtered-account summary. */
 export function ProviderDayUsageSummary({
   sites,
+  mode = "popover",
 }: {
   sites: readonly DisplaySiteData[]
+  mode?: "popover" | "hotspot"
 }) {
-  const { t, i18n } = useTranslation("account")
-  const { currencyType, currencyDisplay = currencyType } =
-    useUserPreferencesContext()
-  const displayCurrency = getDisplayCurrency(currencyDisplay, currencyType)
+  const { t } = useTranslation("optionsOverview")
+  const dialogActions = useContext(DialogActionsContext)
   const asOf = useBalanceAsOf(sites)
-  const formatCount = (value: number) =>
-    new Intl.NumberFormat(i18n.language === "cimode" ? "en" : i18n.language, {
-      notation: "compact",
-    }).format(value)
-  const readings = sites
+  const readings: SiteDayUsagePanelReading[] = sites
     .filter((site) => !site.disabled)
-    .flatMap((site) => {
-      return getSiteDayReadings(site, asOf).map((reading, index) => ({
-        site,
-        ...reading,
-        index,
-      }))
-    })
-  if (!readings.length) return null
+    .flatMap((site) =>
+      getSiteDayReadings(site, asOf).map(({ usage, ...reading }, index) => {
+        const usageCost = usage.cost
+        const cost =
+          usageCost &&
+          usageCost.asset.kind !== ASSET_KINDS.Unknown &&
+          isKnownOrStaleObservation(usageCost.amount)
+            ? {
+                asset: usageCost.asset,
+                value: usageCost.amount.value,
+              }
+            : undefined
+        const costUnavailable = Boolean(
+          usageCost &&
+          usageCost.asset.kind !== ASSET_KINDS.Unknown &&
+          !isKnownOrStaleObservation(usageCost.amount),
+        )
+        return {
+          id: `${site.id}:${index}`,
+          accountId: site.id,
+          label: site.name,
+          exchangeRate: site.exchangeRate,
+          lastKnown: reading.lastKnown,
+          reportedDay: usage.reportedDay,
+          observedAt: reading.observedAt,
+          window: usageCost?.window,
+          cost,
+          costUnavailable,
+          ...(!cost && site.todayStatsAvailability.consumption.reason
+            ? {
+                unavailableReason:
+                  site.todayStatsAvailability.consumption.reason,
+              }
+            : {}),
+          costCoverage: usageCost?.coverage,
+          requests: usage.totalRequests,
+          tokens: usage.totalTokens,
+        }
+      }),
+    )
+  if (mode === "hotspot") {
+    const representedAccounts = new Set(
+      readings.map(({ accountId }) => accountId),
+    )
+    for (const site of sites) {
+      if (site.disabled || representedAccounts.has(site.id)) continue
+      readings.push({
+        id: `${site.id}:unavailable`,
+        accountId: site.id,
+        label: site.name,
+        exchangeRate: site.exchangeRate,
+        lastKnown: false,
+        unavailableReason:
+          site.todayStatsAvailability.consumption.reason ??
+          ACCOUNT_TODAY_METRIC_REASONS.LegacyUnclassified,
+      })
+    }
+  }
+  if (readings.length === 0) return null
+
   return (
     <div
       role="group"
-      aria-label={t("optionsOverview:usage.siteDay")}
-      className="col-span-full min-w-0 space-y-1 text-xs text-muted-foreground"
+      aria-label={t("usage.siteDay")}
+      className="col-span-full min-w-0 text-xs text-muted-foreground"
     >
-      <p className="font-medium">{t("optionsOverview:usage.siteDay")}</p>
-      {readings.map(({ site, usage, observedAt, lastKnown, index }) => (
-        <div
-          key={`${site.id}:${index}`}
-          className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5"
-        >
-          <span className="min-w-0 break-words">{site.name}</span>
-          {usage.cost &&
-            usage.cost.asset.kind !== ASSET_KINDS.Unknown &&
-            isKnownOrStaleObservation(usage.cost.amount) && (
-              <>
-                <span className="font-medium tabular-nums">
-                  {formatCurrencyDisplayAmount(
-                    { asset: usage.cost.asset, value: usage.cost.amount.value },
-                    i18n.language,
-                    displayCurrency,
-                    site.exchangeRate,
-                  )}
-                </span>
-              </>
-            )}
-          {usage.totalRequests !== undefined && (
-            <span>
-              {t("usageAnalytics:summary.requests")}:{" "}
-              {formatCount(usage.totalRequests)}
-            </span>
-          )}
-          {usage.cost?.coverage === FINANCIAL_COVERAGE.Partial && (
-            <span>{t("todayMetricAvailability.partial")}</span>
-          )}
-          {usage.totalTokens !== undefined && (
-            <span>
-              {t("usageAnalytics:summary.totalTokens")}:{" "}
-              {formatCount(usage.totalTokens)}
-            </span>
-          )}
-          {lastKnown && <span>{t("financial.lastKnown")}</span>}
-          {usage.reportedDay ? (
-            <span>{usage.reportedDay}</span>
-          ) : observedAt !== undefined ? (
-            <DateTime
-              value={new Date(observedAt)}
-              mode={TIME_DISPLAY_MODES.Relative}
-            />
-          ) : null}
-          {usage.cost?.window && (
-            <ObservationWindow window={usage.cost.window} />
-          )}
-        </div>
-      ))}
+      <SiteDayUsagePanel
+        readings={readings}
+        mode={mode}
+        focusLimit={3}
+        onAccountAction={
+          dialogActions
+            ? (accountId) => {
+                const account = sites.find((site) => site.id === accountId)
+                if (account) dialogActions.openEditAccount(account)
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }

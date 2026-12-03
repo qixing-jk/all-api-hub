@@ -379,21 +379,52 @@
   },
   "usage": {
     "activityMix": "Aktueller Trend",
+    "allSitesNoUsage_one": "{{count}} Website meldet keine Nutzung. Details anzeigen",
+    "allSitesNoUsage_other": "Keine Nutzung auf {{count}} Websites. Details anzeigen",
     "empty": {
       "description": "Nachdem Sie eine Anfrage gesendet oder den Nutzungsverlauf synchronisiert haben, fasst diese Karte die heutigen Anfragen, Token, Kosten und den neuesten 7-Tage-Trend zusammen.",
       "title": "Noch keine Nutzung erfasst"
     },
+    "hideAllSites": "Details ausblenden",
+    "hotspot": {
+      "details_one": "{{count}} Website",
+      "details_other": "{{count}} Websites",
+      "leader": "Spitze",
+      "noUsage": "Keine Nutzung gemeldet",
+      "noUsageWithExceptions_one": "{{count}} Website meldet keine Nutzung",
+      "noUsageWithExceptions_other": "{{count}} Websites melden keine Nutzung",
+      "pendingRefresh": "Aktualisierung nötig {{number}}",
+      "requestFailed": "Fehlgeschlagen {{number}}"
+    },
     "noRecentActivity": "Keine aktuelle Nutzung aufgezeichnet.",
-    "requests": "Anfragen",
+    "noSiteDayUsage": "Keine standortbezogenen Tagesdaten verfügbar",
+    "noSiteSearchResults": "Keine passenden Websites",
+    "providerReportingDay": "Abrechnungstag des Anbieters",
+    "referenceCostExplanation": "Geschätzte Kosten auf Basis der Referenzwährung; gemeldete Anbieterkosten können abweichen.",
     "requestShare": "Anteil der Anfragen",
+    "searchSites": "Websites oder Konten suchen",
     "sevenDayRequests": "7-Tage-Anfragen",
     "sevenDayTokens": "7-Tage-Tokens",
+    "showAllSites_one": "{{count}} Website anzeigen",
+    "showAllSites_other": "Alle {{count}} Websites anzeigen",
+    "showZeroSites_one": "Website ohne Nutzung anzeigen ({{count}})",
+    "showZeroSites_other": "Websites ohne Nutzung anzeigen ({{count}})",
     "siteDay": "Nutzung nach Standortzeit",
+    "siteDayFocus": "Wichtige Websites",
+    "siteGroups": {
+      "active": "Aktiv {{number}}",
+      "activeHeading": "Aktive Websites",
+      "all": "Alle {{number}}",
+      "label": "Websitegruppen",
+      "unknown": "Keine Daten {{number}}",
+      "unknownHeading": "Keine nutzbaren Daten",
+      "zero": "Keine Nutzung {{number}}",
+      "zeroHeading": "Keine Nutzung"
+    },
     "todayCost": "Heutige Kosten",
     "todayRequests": "Heutige Anfragen",
     "todayShare": "Heutiger Anteil der letzten 7 Tage",
     "todayTokens": "Heutige Token",
-    "tokens": "Token",
     "tokenShare": "Token-Anteil"
   }
 }

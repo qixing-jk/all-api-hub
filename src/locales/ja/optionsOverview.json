@@ -370,21 +370,52 @@
   },
   "usage": {
     "activityMix": "最近の傾向",
+    "allSitesNoUsage_one": "{{count}} 件のサイトで使用量がありません。詳細を表示",
+    "allSitesNoUsage_other": "{{count}} 件のサイトで使用量がありません。詳細を表示",
     "empty": {
       "description": "リクエストを送信するか利用履歴を同期すると、今日のリクエスト、Token、消費量、直近 7 日間の傾向がここに自動でまとまります。",
       "title": "利用記録はまだありません"
     },
+    "hideAllSites": "サイトの詳細を閉じる",
+    "hotspot": {
+      "details_one": "{{count}} 件のサイト",
+      "details_other": "{{count}} 件のサイト",
+      "leader": "最多",
+      "noUsage": "使用量の報告はありません",
+      "noUsageWithExceptions_one": "{{count}} 件のサイトで使用量がありません",
+      "noUsageWithExceptions_other": "{{count}} 件のサイトで使用量がありません",
+      "pendingRefresh": "更新待ち {{number}} 件",
+      "requestFailed": "取得失敗 {{number}} 件"
+    },
     "noRecentActivity": "最近の利用記録はありません。",
-    "requests": "リクエスト",
+    "noSiteDayUsage": "サイト日次の使用量はありません",
+    "noSiteSearchResults": "一致するサイトはありません",
+    "providerReportingDay": "プロバイダーの集計日",
+    "referenceCostExplanation": "基準通貨での推定です。プロバイダーの報告額とは異なる場合があります。",
     "requestShare": "リクエスト比率",
+    "searchSites": "サイトまたはアカウントを検索",
     "sevenDayRequests": "7日間のリクエスト",
     "sevenDayTokens": "7日間のトークン",
+    "showAllSites_one": "{{count}} 件のサイトを表示",
+    "showAllSites_other": "{{count}} 件のサイトをすべて表示",
+    "showZeroSites_one": "使用量がゼロのサイトを表示（{{count}}）",
+    "showZeroSites_other": "使用量がゼロのサイトを表示（{{count}}）",
     "siteDay": "サイト基準日の使用量",
+    "siteDayFocus": "注目サイトの使用量",
+    "siteGroups": {
+      "active": "使用あり {{number}}",
+      "activeHeading": "利用のあるサイト",
+      "all": "すべて {{number}}",
+      "label": "サイトグループ",
+      "unknown": "データなし {{number}}",
+      "unknownHeading": "利用可能なデータなし",
+      "zero": "使用量ゼロ {{number}}",
+      "zeroHeading": "使用量ゼロ"
+    },
     "todayCost": "今日の消費",
     "todayRequests": "今日のリクエスト",
     "todayShare": "直近7日間に占める今日の割合",
     "todayTokens": "今日のトークン",
-    "tokens": "Token",
     "tokenShare": "トークン比率"
   }
 }

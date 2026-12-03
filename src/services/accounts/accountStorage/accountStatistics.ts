@@ -1,3 +1,4 @@
+import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
 import { CURRENCIES, QUOTA_PER_USD } from "~/constants/money"
 import {
   collectAccountMetricContributors,
@@ -67,21 +68,32 @@ export const calculateAccountStats = (
     return usages.flatMap(({ usage, observedAt, lastKnown }, index) => {
       const amount = usage.cost?.amount
       const hasObservedCost = isKnownOrStaleObservation(amount)
+      const consumptionAvailability = availabilityById.get(
+        account.id,
+      )!.consumption
       const cost =
         hasObservedCost &&
         usage.cost &&
         usage.cost.asset.kind !== ASSET_KINDS.Unknown
           ? { asset: usage.cost.asset, value: amount.value }
           : undefined
+      const costUnavailable = Boolean(
+        usage.cost &&
+        usage.cost.asset.kind !== ASSET_KINDS.Unknown &&
+        !hasObservedCost,
+      )
       if (
         usage.totalRequests === undefined &&
         usage.totalTokens === undefined &&
-        !cost
+        !cost &&
+        !costUnavailable &&
+        usage.scope !== ACCOUNT_USAGE_SCOPES.SiteToday
       )
         return []
       return [
         {
           id: usages.length > 1 ? `${account.id}:${index}` : account.id,
+          accountId: account.id,
           label: account.site_name,
           exchangeRate: account.exchange_rate,
           lastKnown,
@@ -91,6 +103,10 @@ export const calculateAccountStats = (
           requests: usage.totalRequests,
           tokens: usage.totalTokens,
           cost,
+          costUnavailable,
+          ...(!cost && consumptionAvailability.reason
+            ? { unavailableReason: consumptionAvailability.reason }
+            : {}),
           ...(usage.cost?.coverage
             ? { costCoverage: usage.cost.coverage }
             : {}),
