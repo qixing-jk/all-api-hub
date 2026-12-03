@@ -36,7 +36,7 @@ For a new provider-specific representation or capability, include the consumer t
 
 - [ ] **Type, family and domains**: discover official console/API/inference and alternate/regional domains; verify account/credential equivalence. Explain type/family choice and origin routing. Reuse registry/endpoint-role mechanisms; branding or inference-key sharing does not settle console identity.
 - [ ] **Authentication alternatives**: compare tokens/PATs, refreshable tokens, Cookie sessions and interactive login for scope, lifetime, rotation, background use and account isolation. For account sites, explicitly assess [coexisting console/API-key credentials](account-sites.md#consider-console-and-api-key-pairs), including whether either alone serves the promised operations. State the default and reasons for rejecting viable alternatives; provide acquisition/recovery guidance. Unknown expiry is not permanence.
-- [ ] **Capability discovery**: survey visible features, native forms and requests, current dispatch, operation policies and UI consumers. Record additional relevant features found during investigation.
+- [ ] **Capability discovery**: open the live native site UI (when accessible) and record a **page/navigation inventory** (visited routes, menus, modals, and visible feature entries) alongside native forms and requests, current dispatch, operation policies and UI consumers; an endpoint list or guessed 404s cannot substitute for inspecting the feature page before marking a capability unsupported. Mark uninspected live-UI capabilities `unverified` when access is unavailable. Record additional relevant features found during investigation.
 
 ## Account adaptation
 
@@ -72,7 +72,7 @@ For a new provider-specific representation or capability, include the consumer t
 - [ ] **Invitation/referral link**: inspect code/link, host, encoding and auth; wire retrieval/copy and visible feedback. Include this simple verified feature; link retrieval does not promise payout/withdrawal.
 - [ ] **Notices and announcements**: inspect site-wide/account-scoped sources separately; reuse notice/announcement and local read/deduplication owners. Check content, empty and refresh paths; popup metadata does not establish extension identity or upstream acknowledgement.
 - [ ] **Redemption**: distinguish console navigation from automated submission. Verify endpoint, scope and outcome before using redemption; inherited family objects are insufficient. Explain gaps/deferred flows without extra irreversible writes solely for evidence.
-- [ ] **Check-in availability**: inspect target feature/switch even when the family has candidates. Complete the check-in section if adapting it; otherwise state deployment/source limits or missing evidence.
+- [ ] **Check-in availability**: inspect the native UI's navigation, dashboard, profile, and activity/welfare/reward pages (recorded in the page inventory) as well as target feature/switch config even when the family has candidates; do not conclude upstream absence from endpoint probes alone. Complete the check-in section if adapting it; otherwise state deployment/source limits or missing evidence.
 
 ### Navigation and action availability
 
