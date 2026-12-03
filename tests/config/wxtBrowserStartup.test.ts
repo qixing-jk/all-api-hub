@@ -228,6 +228,10 @@ describe("development browser startup", () => {
         await server.restartBrowser()
         expect(runner.browserOpen).toBe(true)
 
+        // The first Vite listener replaces port 0 with its selected port.
+        // Pick another ephemeral port before WXT rebuilds the server so a
+        // concurrent CI test cannot claim the released port in between.
+        configuredWxt!.config.dev.server!.port = 0
         await server.restart()
         expect(runner.browserOpen).toBe(false)
         await server.restartBrowser()
