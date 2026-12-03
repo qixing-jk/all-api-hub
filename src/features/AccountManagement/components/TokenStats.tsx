@@ -13,7 +13,13 @@ import {
 import { formatAccountMetricCoverage } from "./accountMetricCoverage"
 
 /** Shows the token total in the overview and reliable counts and coverage in details. */
-export function TokenStats({ detailed = false }: { detailed?: boolean }) {
+export function TokenStats({
+  detailed = false,
+  showCoverage = true,
+}: {
+  detailed?: boolean
+  showCoverage?: boolean
+}) {
   const { t, i18n } = useTranslation("account")
   const { stats } = useAccountDataContext()
   const prompt = stats.today_total_prompt_tokens
@@ -98,6 +104,16 @@ export function TokenStats({ detailed = false }: { detailed?: boolean }) {
       ) : (
         <p className="text-base leading-snug font-semibold tracking-tight tabular-nums">
           {formatTokenCount(value)}
+          {showCoverage &&
+            coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
+              <Caption as="span" className="ml-1.5">
+                {t(
+                  coverage.legacyUnclassifiedCount > 0
+                    ? "todayMetricAvailability.includesPendingRefresh"
+                    : "todayMetricAvailability.partial",
+                )}
+              </Caption>
+            )}
         </p>
       )}
     </section>

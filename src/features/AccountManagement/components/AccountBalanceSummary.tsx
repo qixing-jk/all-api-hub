@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { Caption } from "~/components/ui"
 import { CURRENCIES } from "~/constants/money"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { BalancePortfolioSummary } from "~/features/AccountManagement/components/BalancePortfolioSummary"
@@ -31,13 +32,15 @@ export default function AccountBalanceSummary({
   additionalDetails,
   additionalSummary,
   shareAction,
+  siteDaySummaryMode = "popover",
 }: {
   additionalDetails?: ReactNode
   additionalSummary?: ReactNode
   shareAction?: ReactNode
+  siteDaySummaryMode?: "popover" | "hotspot"
 } = {}) {
   const { t, i18n } = useTranslation("account")
-  const { displayData, netInflowTotals } = useAccountDataContext()
+  const { displayData, netInflowTotals, stats } = useAccountDataContext()
   const asOf = useBalanceAsOf(displayData)
   const {
     showTodayCashflow,
@@ -74,11 +77,20 @@ export default function AccountBalanceSummary({
     },
   ]
   const showNetInflow = netInflowEnabled && netTotals.groups.length > 0
+  const hasPartialDayCoverage =
+    [consumption, income].some((projection) =>
+      selectDisplayCashflowGroups(projection, displayCurrency).some(
+        (group) =>
+          group.coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial,
+      ),
+    ) ||
+    stats.todayStatsCoverage.tokens.status ===
+      ACCOUNT_TODAY_METRIC_STATUSES.Partial
   return (
     <div
       role="region"
       aria-label={t("account:financial.summary")}
-      className="space-y-1.5"
+      className="@container space-y-1.5"
     >
       <BalancePortfolioSummary
         sites={displayData}
@@ -87,7 +99,7 @@ export default function AccountBalanceSummary({
           <div className="flex items-center gap-1">
             <FinancialTotalsPopover
               title={t("account:financial.summary")}
-              triggerLabel={t("account:financial.summaryDetails")}
+              triggerLabel={t("account:financial.financialDetails")}
               triggerAriaLabel={t("account:financial.summary")}
               sites={displayData}
               consumption={consumption}
@@ -110,7 +122,18 @@ export default function AccountBalanceSummary({
         }
       />
       {showTodayCashflow && (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-1">
+        <div
+          className={
+            siteDaySummaryMode === "hotspot"
+              ? "grid grid-cols-3 gap-x-2 gap-y-3 pt-1 @max-[22rem]:grid-cols-2"
+              : "grid grid-cols-2 gap-x-4 gap-y-3 pt-1"
+          }
+        >
+          {siteDaySummaryMode === "hotspot" && hasPartialDayCoverage && (
+            <Caption as="p" className="col-span-full -mb-2">
+              {t("todayMetricAvailability.partial")}
+            </Caption>
+          )}
           {summaries.map(({ label, projection, tone }) => (
             <FinancialAmountSummary
               key={label}
@@ -154,6 +177,7 @@ export default function AccountBalanceSummary({
                 ),
               ]}
               tone={tone}
+              showQualifiers={siteDaySummaryMode !== "hotspot"}
               emptyLabel={t(
                 projection.nativeCoverage.legacyUnclassifiedCount
                   ? "account:todayMetricAvailability.pendingRefresh"
@@ -162,14 +186,19 @@ export default function AccountBalanceSummary({
             />
           ))}
           {additionalSummary}
-          <ProviderDayUsageSummary sites={displayData} />
           {showNetInflow && (
-            <NetInflowTotalsDisplay
-              totals={netTotals}
-              sites={displayData}
-              compact
-            />
+            <div className="col-span-full">
+              <NetInflowTotalsDisplay
+                totals={netTotals}
+                sites={displayData}
+                compact
+              />
+            </div>
           )}
+          <ProviderDayUsageSummary
+            sites={displayData}
+            mode={siteDaySummaryMode}
+          />
         </div>
       )}
     </div>

@@ -397,21 +397,49 @@
   },
   "usage": {
     "activityMix": "Недавняя тенденция",
+    "allSitesNoUsage": "На {{total}} сайтах нет данных об использовании. Подробнее",
     "empty": {
       "description": "После того как вы отправите запрос или синхронизируете историю использования, на этой карточке будут представлены сегодняшние запросы, токены, стоимость и последние 7-дневные тенденции.",
       "title": "Использование еще не зарегистрировано"
     },
+    "hideAllSites": "Скрыть подробности",
+    "hotspot": {
+      "details": "Сайты: {{number}}",
+      "leader": "Лидер",
+      "noUsage": "Нет данных об использовании",
+      "noUsageWithExceptions": "На {{total}} сайтах нет данных об использовании",
+      "pendingRefresh": "Нужно обновить {{number}}",
+      "requestFailed": "С ошибкой {{number}}"
+    },
     "noRecentActivity": "Недавнее использование не зарегистрировано.",
-    "requests": "Запросы",
+    "noSiteDayUsage": "Нет данных об использовании сайтов за день",
+    "noSiteSearchResults": "Подходящие сайты не найдены",
+    "providerReportingDay": "Расчётный день провайдера",
+    "referenceCostExplanation": "Оценка в базовой валюте; расходы по данным провайдера могут отличаться.",
     "requestShare": "Запросить долю",
+    "searchSites": "Поиск сайтов или аккаунтов",
     "sevenDayRequests": "7-дневные запросы",
     "sevenDayTokens": "Токены за 7 дней",
+    "showAllSites": "Показать все сайты ({{number}})",
+    "showAllSites_few": "optionsOverview:usage.showAllSites",
+    "showAllSites_many": "optionsOverview:usage.showAllSites",
+    "showZeroSites": "Показать сайты без использования ({{number}})",
     "siteDay": "Использование сайта по дням",
+    "siteDayFocus": "Использование важных сайтов",
+    "siteGroups": {
+      "active": "Активные {{number}}",
+      "activeHeading": "Активные сайты",
+      "all": "Все {{number}}",
+      "label": "Группы сайтов",
+      "unknown": "Нет данных {{number}}",
+      "unknownHeading": "Нет доступных данных",
+      "zero": "Без использования {{number}}",
+      "zeroHeading": "Нет использования"
+    },
     "todayCost": "Стоимость сегодня",
     "todayRequests": "Сегодня запросы",
     "todayShare": "Сегодняшняя доля за последние 7 дней",
     "todayTokens": "Токены сегодня",
-    "tokens": "Токены",
     "tokenShare": "Доля токенов"
   }
 }

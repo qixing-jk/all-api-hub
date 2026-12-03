@@ -379,21 +379,47 @@
   },
   "usage": {
     "activityMix": "Recent trend",
+    "allSitesNoUsage": "All {{total}} sites have no reported usage. View details",
     "empty": {
       "description": "After you send a request or sync usage history, this card will summarize today's requests, tokens, cost, and the latest 7-day trend.",
       "title": "No usage recorded yet"
     },
+    "hideAllSites": "Hide site details",
+    "hotspot": {
+      "details": "{{number}} sites",
+      "leader": "Top",
+      "noUsage": "No reported usage",
+      "noUsageWithExceptions": "{{total}} sites report no usage",
+      "pendingRefresh": "Refresh needed {{number}}",
+      "requestFailed": "Failed {{number}}"
+    },
     "noRecentActivity": "No recent usage recorded.",
-    "requests": "Requests",
+    "noSiteDayUsage": "No site-day usage is available",
+    "noSiteSearchResults": "No matching sites",
+    "providerReportingDay": "Provider reporting day",
+    "referenceCostExplanation": "Estimated from reference-currency usage; provider-reported costs may differ.",
     "requestShare": "Request share",
+    "searchSites": "Search sites or accounts",
     "sevenDayRequests": "7-day requests",
     "sevenDayTokens": "7-day tokens",
+    "showAllSites": "Show all {{number}} sites",
+    "showZeroSites": "Show zero-usage sites ({{number}})",
     "siteDay": "Usage by site day",
+    "siteDayFocus": "Usage focus",
+    "siteGroups": {
+      "active": "Active {{number}}",
+      "activeHeading": "Active sites",
+      "all": "All {{number}}",
+      "label": "Site groups",
+      "unknown": "No data {{number}}",
+      "unknownHeading": "No usable data",
+      "zero": "Zero usage {{number}}",
+      "zeroHeading": "Zero usage"
+    },
     "todayCost": "Today cost",
     "todayRequests": "Today requests",
     "todayShare": "Today's share of the latest 7 days",
     "todayTokens": "Today tokens",
-    "tokens": "Tokens",
     "tokenShare": "Token share"
   }
 }

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test"
 
 import {
+  OPTIONS_PAGE_PATH,
   POPUP_PAGE_PATH,
   SIDEPANEL_PAGE_PATH,
 } from "~/constants/extensionPages"
@@ -411,7 +412,7 @@ test("keeps expiry, archived components and provider-day figures usable through 
     name: "1 account",
     exact: true,
   })
-  await expect(filtered).toContainText("Usage by site day")
+  await expect(filtered).toContainText("Usage focus")
   await expect(filtered).toContainText("3.5")
   await captureVisualViews({
     page,
@@ -441,13 +442,13 @@ test("keeps expiry, archived components and provider-day figures usable through 
     name: "Financial totals",
     exact: true,
   })
-  await expect(overview).toContainText("Usage by site day")
+  await expect(overview).toContainText("Usage focus")
   await expect(overview.getByText("$7.00", { exact: true })).toBeVisible()
   await expect(overview).toContainText("3.5")
   await captureVisualViews({
     page,
     ready: overview,
-    captureTarget: overview,
+    captureTarget: page.locator("body"),
     id: "provider-day-overview",
     extensionDir,
     views: [
@@ -466,6 +467,309 @@ test("keeps expiry, archived components and provider-day figures usable through 
   await expect(
     page.getByRole("region", { name: "Financial totals", exact: true }),
   ).toContainText("3.5")
+})
+
+test("focuses the options usage overview and filters its collapsed site details", async ({
+  page,
+  context,
+  extensionId,
+  extensionDir,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  const worker = await getServiceWorker(context)
+  const now = Date.now()
+  const sites = [
+    { name: "Active North", requests: 120 },
+    { name: "Active South", requests: 50 },
+    { name: "Active West", requests: 7 },
+    { name: "Active East", requests: 3 },
+    { name: "Active Central", requests: 1 },
+    { name: "Active Ridge", requests: 1 },
+    { name: "Active Coast", requests: 1 },
+    { name: "Zero North", requests: 0 },
+    { name: "Zero South", requests: 0 },
+    { name: "Unknown North", requests: undefined },
+  ].map(({ name, requests }, index) =>
+    createStoredAccount({
+      id: `usage-overview-${index}`,
+      site_name: name,
+      last_sync_time: now,
+      account_info: {
+        quota: undefined,
+        today_requests_count: requests ?? 0,
+        today_prompt_tokens: 2,
+        today_completion_tokens: 3,
+        todayStatsAvailability: {
+          consumption:
+            requests === undefined
+              ? { status: "unavailable", reason: "request_failed" }
+              : { status: "complete" },
+          requests: { status: "complete" },
+          tokens: { status: "complete" },
+          income: { status: "complete" },
+        },
+        usage:
+          requests === undefined
+            ? {
+                scope: "site_today",
+                cost: {
+                  asset: { kind: "currency", code: "USD" },
+                  amount: {
+                    status: "unavailable",
+                    reason: "fixture-observation-failure",
+                    source: {
+                      adapter: "fixture",
+                      operation: "daily",
+                      contractVersion: "1",
+                      kind: "reported",
+                    },
+                  },
+                },
+              }
+            : { scope: "site_today", totalRequests: requests },
+      },
+    }),
+  )
+  await seedStoredAccounts(worker, sites)
+  await seedUserPreferences(worker, { currencyType: "USD", themeMode: "light" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#overview`,
+  )
+  await waitForExtensionRoot(page)
+
+  const overview = page.getByRole("region", { name: "Usage by site day" })
+  await expect(overview.getByText("Active North")).toBeVisible()
+  await expect(overview.getByText("Zero North")).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: page.locator("body"),
+    id: "usage-overview-focused",
+    extensionDir,
+  })
+
+  await overview.getByRole("button", { name: "Show all 10 sites" }).click()
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: overview.locator("xpath=.."),
+    id: "usage-overview-all-groups-zero-collapsed",
+    extensionDir,
+    views: [
+      { id: "light-320", width: 320, height: 700, theme: "light" },
+      { id: "dark-320", width: 320, height: 700, theme: "dark" },
+    ],
+  })
+  await overview.getByRole("button", { name: "Active 7" }).click()
+  await expect(overview.getByText("Active South").last()).toBeVisible()
+  await expect(overview.getByText("Zero North")).toHaveCount(0)
+  await overview.getByRole("button", { name: "Zero usage 2" }).click()
+  await expect(overview.getByText("Zero North").last()).toBeVisible()
+  await expect(overview.getByText("Active North")).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: overview.locator("xpath=.."),
+    id: "usage-overview-zero-sites",
+    extensionDir,
+  })
+  await overview.getByRole("button", { name: "No data 1" }).click()
+  await expect(overview.getByText("Unknown North").last()).toBeVisible()
+  await expect(overview).toContainText("The data request failed")
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: overview.locator("xpath=.."),
+    id: "usage-overview-unknown-group",
+    extensionDir,
+    views: [{ id: "320", width: 320, height: 700, theme: "light" }],
+  })
+  await overview.getByRole("button", { name: "Active 7" }).click()
+  const search = overview.getByRole("searchbox", {
+    name: "Search sites or accounts",
+  })
+  await search.fill("West")
+  await expect(overview.getByText("Active West").last()).toBeVisible()
+  await expect(overview.getByText("Active North")).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: page.locator("body"),
+    id: "usage-overview-filtered-details",
+    extensionDir,
+  })
+  await search.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeVisible()
+  await search.press("Escape")
+  await expect(search).toHaveCount(0)
+})
+
+test("captures expanded popup site usage with precise native costs", async ({
+  page,
+  context,
+  extensionId,
+  extensionDir,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  const worker = await getServiceWorker(context)
+  const now = Date.now()
+  const namesAndCosts = [
+    ["Precise North", "48.1756334528"],
+    ["Tiny South", "0.00619"],
+    ["Provider West", "3.5"],
+    ["Provider East", "1.25"],
+    ["Provider Central", "0.75"],
+    ["Provider Ridge", "0.5"],
+    ["Provider Coast", "0.25"],
+  ] as const
+  const accounts = namesAndCosts.map(([name, value], index) => {
+    const accountId = `usage-popover-${index}`
+    const scope = accountBalanceScope({
+      baseUrl: `https://${accountId}.invalid`,
+      accountId,
+    })
+    return createStoredAccount({
+      id: accountId,
+      site_name: name,
+      site_url: scope.authority,
+      last_sync_time: now,
+      account_info: {
+        quota: undefined,
+        usage: {
+          scope: "site_today",
+          totalRequests: index + 1,
+          cost: {
+            asset: { kind: "currency", code: "USD" },
+            scope,
+            amount: {
+              status: "known",
+              value,
+              observedAt: now,
+              source: {
+                adapter: "fixture",
+                operation: "daily",
+                contractVersion: "1",
+                kind: "reported",
+              },
+            },
+          },
+        },
+      },
+    })
+  })
+  await seedStoredAccounts(worker, accounts)
+  await seedUserPreferences(worker, { currencyType: "USD", themeMode: "light" })
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
+  await waitForExtensionRoot(page)
+  const overview = page.getByRole("region", { name: "Financial totals" })
+  await overview.getByRole("button", { name: /Show all 7 sites/ }).click()
+  const details = page.getByRole("dialog")
+  await expect(details).toContainText("$48.18")
+  await expect(details).toContainText("<$0.01")
+  await captureVisualViews({
+    page,
+    ready: details,
+    captureTarget: details,
+    id: "provider-day-expanded-precise-costs",
+    extensionDir,
+    views: [
+      { id: "light", width: 320, height: 900, theme: "light" },
+      { id: "dark", width: 320, height: 900, theme: "dark" },
+    ],
+  })
+})
+
+test("renders the usage overview in German at narrow width", async ({
+  page,
+  context,
+  extensionId,
+  extensionDir,
+}) => {
+  await forceExtensionLanguage(page, "de")
+  await stubLlmMetadataIndex(context)
+  const worker = await getServiceWorker(context)
+  const namesAndRequests: (readonly [string, number | undefined])[] = [
+    ["Ein sehr langer Anbietername für den schmalen Bildschirm", 24],
+    ["Aktiver Standort Zwei", 12],
+    ["Aktiver Standort Drei", 8],
+    ["Aktiver Standort Vier", 6],
+    ["Aktiver Standort Fünf", 4],
+    ["Aktiver Standort Sechs", 3],
+    ["Aktiver Standort Sieben", 1],
+    ["Ohne Nutzung Nord", 0],
+    ["Ohne Nutzung Süd", 0],
+    ["Ohne Kostendaten", undefined],
+  ]
+  await seedStoredAccounts(
+    worker,
+    namesAndRequests.map(([site_name, requests], index) =>
+      createStoredAccount({
+        id: `usage-overview-german-${index}`,
+        site_name,
+        last_sync_time: Date.now(),
+        account_info: {
+          quota: undefined,
+          today_requests_count: requests,
+          todayStatsAvailability: {
+            consumption:
+              requests === undefined
+                ? { status: "unavailable", reason: "request_failed" }
+                : { status: "complete" },
+            requests: { status: "complete" },
+            tokens: { status: "complete" },
+            income: { status: "complete" },
+          },
+          usage:
+            requests === undefined
+              ? {
+                  scope: "site_today",
+                  cost: {
+                    asset: { kind: "currency", code: "EUR" },
+                    amount: {
+                      status: "unavailable",
+                      reason: "fixture-observation-failure",
+                      source: {
+                        adapter: "fixture",
+                        operation: "daily",
+                        contractVersion: "1",
+                        kind: "reported",
+                      },
+                    },
+                  },
+                }
+              : { scope: "site_today", totalRequests: requests },
+        },
+      }),
+    ),
+  )
+  await seedUserPreferences(worker, { currencyType: "EUR", themeMode: "dark" })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#overview`,
+  )
+  await waitForExtensionRoot(page)
+  const overview = page.getByRole("region").last()
+  await expect(overview).toBeVisible()
+  await overview
+    .getByRole("button", { name: /Alle 10 Websites anzeigen/ })
+    .click()
+  await overview.getByRole("button", { name: /Keine Daten 1/ }).click()
+  await expect(
+    overview.getByText("Die Datenabfrage ist fehlgeschlagen"),
+  ).toBeVisible()
+  await expect(overview).toContainText(/Zuletzt beobachtet: vor/)
+  await captureVisualViews({
+    page,
+    ready: overview,
+    captureTarget: overview,
+    id: "usage-overview-german-narrow",
+    extensionDir,
+  })
 })
 
 test("downloads an account share with purchased remaining allowance", async ({

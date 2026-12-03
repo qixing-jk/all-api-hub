@@ -370,21 +370,47 @@
   },
   "usage": {
     "activityMix": "Xu hướng gần đây",
+    "allSitesNoUsage": "{{total}} trang chưa có dữ liệu sử dụng. Xem chi tiết",
     "empty": {
       "description": "Sau khi bạn gửi một yêu cầu hoặc đồng bộ lịch sử sử dụng, thẻ này sẽ tự tóm tắt yêu cầu, Token, chi phí hôm nay và xu hướng 7 ngày gần nhất.",
       "title": "Chưa có bản ghi sử dụng"
     },
+    "hideAllSites": "Ẩn chi tiết",
+    "hotspot": {
+      "details": "{{number}} trang",
+      "leader": "Nổi bật",
+      "noUsage": "Chưa có dữ liệu sử dụng",
+      "noUsageWithExceptions": "{{total}} trang chưa có dữ liệu sử dụng",
+      "pendingRefresh": "Cần làm mới {{number}}",
+      "requestFailed": "Lỗi tải dữ liệu {{number}}"
+    },
     "noRecentActivity": "Chưa ghi nhận sử dụng gần đây.",
-    "requests": "Yêu cầu",
+    "noSiteDayUsage": "Chưa có dữ liệu sử dụng theo ngày của trang",
+    "noSiteSearchResults": "Không tìm thấy trang phù hợp",
+    "providerReportingDay": "Ngày tính cước của nhà cung cấp",
+    "referenceCostExplanation": "Ước tính theo tiền tệ tham chiếu; chi phí do nhà cung cấp báo cáo có thể khác.",
     "requestShare": "Tỷ trọng yêu cầu",
+    "searchSites": "Tìm trang hoặc tài khoản",
     "sevenDayRequests": "Yêu cầu 7 ngày",
     "sevenDayTokens": "Token 7 ngày",
+    "showAllSites": "Xem tất cả {{number}} trang",
+    "showZeroSites": "Hiện các trang không có lượt dùng ({{number}})",
     "siteDay": "Mức sử dụng theo ngày của trang web",
+    "siteDayFocus": "Mức dùng trang nổi bật",
+    "siteGroups": {
+      "active": "Đang dùng {{number}}",
+      "activeHeading": "Trang đang sử dụng",
+      "all": "Tất cả {{number}}",
+      "label": "Nhóm trang",
+      "unknown": "Không có dữ liệu {{number}}",
+      "unknownHeading": "Không có dữ liệu khả dụng",
+      "zero": "Không sử dụng {{number}}",
+      "zeroHeading": "Không sử dụng"
+    },
     "todayCost": "Chi phí hôm nay",
     "todayRequests": "Yêu cầu hôm nay",
     "todayShare": "Tỷ trọng hôm nay trong 7 ngày gần nhất",
     "todayTokens": "Token hôm nay",
-    "tokens": "Token",
     "tokenShare": "Tỷ trọng token"
   }
 }

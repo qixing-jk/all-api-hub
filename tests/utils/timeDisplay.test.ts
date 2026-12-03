@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import "dayjs/locale/zh-cn"
 import "dayjs/locale/ja"
+import "dayjs/locale/de"
 
 import { getTimeDisplay, TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
@@ -14,6 +15,12 @@ describe("timestamp presentation", () => {
     )
     expect(getTimeDisplay(now - 300_000, { now, locale: "ja" })?.text).toBe(
       "5分前",
+    )
+    expect(getTimeDisplay(now - 300_000, { now, locale: "en" })?.text).toBe(
+      "5 minutes ago",
+    )
+    expect(getTimeDisplay(now - 300_000, { now, locale: "de" })?.text).toBe(
+      "vor 5 Minuten",
     )
   })
 

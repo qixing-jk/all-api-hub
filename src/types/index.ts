@@ -21,6 +21,7 @@ import type { ReportedUsageCost } from "~/services/amounts/usage"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"
 import type {
   AccountMetricCoverage,
+  AccountTodayMetricReason,
   AccountTodayStatsAvailability,
   AccountTodayStatsCoverage,
 } from "~/types/accountTodayStats"
@@ -473,6 +474,9 @@ export interface AccountStats {
     requests?: number
     tokens?: number
     cost?: import("~/services/amounts/balance").Amount
+    costUnavailable?: boolean
+    unavailableReason?: AccountTodayMetricReason
+    accountId?: string
     costCoverage?: import("~/services/amounts/usage").FinancialConsumptionFact["coverage"]
   }[]
   referenceTodayConsumption?: { quota: number; coverage: AccountMetricCoverage }

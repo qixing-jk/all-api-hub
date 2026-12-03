@@ -388,21 +388,48 @@
   },
   "usage": {
     "activityMix": "Tendência recente",
+    "allSitesNoUsage": "Os {{total}} sites não têm uso registrado. Ver detalhes",
     "empty": {
       "description": "Depois que você enviar uma solicitação ou sincronizar o histórico de uso, este cartão resumirá as solicitações, tokens, custo de hoje e a tendência mais recente dos últimos 7 dias.",
       "title": "Nenhum uso registrado ainda"
     },
+    "hideAllSites": "Ocultar detalhes",
+    "hotspot": {
+      "details": "{{number}} sites",
+      "leader": "Principal",
+      "noUsage": "Sem uso informado",
+      "noUsageWithExceptions": "{{total}} sites não têm uso informado",
+      "pendingRefresh": "Precisam atualizar {{number}}",
+      "requestFailed": "Falharam {{number}}"
+    },
     "noRecentActivity": "Nenhum uso recente registrado.",
-    "requests": "Requisições",
+    "noSiteDayUsage": "Não há uso diário por site disponível",
+    "noSiteSearchResults": "Nenhum site correspondente",
+    "providerReportingDay": "Dia de cobrança do provedor",
+    "referenceCostExplanation": "Estimativa com a moeda de referência; os custos informados pelo provedor podem variar.",
     "requestShare": "Proporção de solicitações",
+    "searchSites": "Buscar sites ou contas",
     "sevenDayRequests": "Solicitações em 7 dias",
     "sevenDayTokens": "Tokens em 7 dias",
+    "showAllSites": "Ver todos os {{number}} sites",
+    "showAllSites_many": "optionsOverview:usage.showAllSites",
+    "showZeroSites": "Mostrar sites sem uso ({{number}})",
     "siteDay": "Uso pelo dia do site",
+    "siteDayFocus": "Uso dos sites em destaque",
+    "siteGroups": {
+      "active": "Ativos {{number}}",
+      "activeHeading": "Sites ativos",
+      "all": "Todos {{number}}",
+      "label": "Grupos de sites",
+      "unknown": "Sem dados {{number}}",
+      "unknownHeading": "Dados indisponíveis",
+      "zero": "Sem uso {{number}}",
+      "zeroHeading": "Sem uso"
+    },
     "todayCost": "Custo de hoje",
     "todayRequests": "Solicitações de hoje",
     "todayShare": "Proporção de hoje dos últimos 7 dias",
     "todayTokens": "Tokens de hoje",
-    "tokens": "Tokens",
     "tokenShare": "Proporção de tokens"
   }
 }

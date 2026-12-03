@@ -42,6 +42,74 @@ afterEach(() => {
   siteDayDisplay.mode = CURRENCY_DISPLAY_MODES.Original
 })
 
+it("keeps the overview focused and lets users search and filter site-day details", async () => {
+  const snapshot = buildUsageSnapshot(calculateAccountStats([]), {
+    schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+    accounts: {},
+  })
+  snapshot.siteDayUsage = [
+    { id: "active", label: "Active site", lastKnown: false, requests: 12 },
+    { id: "zero", label: "Zero site", lastKnown: false, requests: 0 },
+    { id: "empty", label: "No data site", lastKnown: true },
+    ...Array.from({ length: 7 }, (_, index) => ({
+      id: `extra-${index}`,
+      label: `Extra site ${index}`,
+      lastKnown: false,
+      requests: 1,
+    })),
+  ]
+  snapshot.hasUsageData = true
+  const user = userEvent.setup()
+  render(
+    <OverviewUsageSnapshot
+      snapshot={snapshot}
+      t={((key: string) => key) as TFunction}
+      onNavigate={vi.fn()}
+    />,
+  )
+  const siteDay = await screen.findByRole("region", {
+    name: "optionsOverview:usage.siteDay",
+  })
+  expect(within(siteDay).getByText("Active site")).toBeVisible()
+  expect(within(siteDay).queryByText("Zero site")).not.toBeInTheDocument()
+  await user.click(
+    within(siteDay).getByRole("button", {
+      name: "optionsOverview:usage.showAllSites",
+    }),
+  )
+  expect(within(siteDay).queryByText("Zero site")).not.toBeInTheDocument()
+  await user.click(
+    within(siteDay).getByRole("button", { name: /showZeroSites/ }),
+  )
+  expect(within(siteDay).getByText("Zero site")).toBeVisible()
+  await user.click(
+    within(siteDay).getByRole("button", {
+      name: "optionsOverview:usage.siteGroups.zero",
+    }),
+  )
+  expect(within(siteDay).getByText("Zero site")).toBeVisible()
+  expect(within(siteDay).queryByText("No data site")).not.toBeInTheDocument()
+  await user.click(
+    within(siteDay).getByRole("button", {
+      name: "optionsOverview:usage.siteGroups.unknown",
+    }),
+  )
+  expect(within(siteDay).getByText("No data site")).toBeVisible()
+  expect(
+    within(siteDay).getByText("account:financial.exclusions.noData"),
+  ).toBeVisible()
+  const search = within(siteDay).getByRole("searchbox", {
+    name: "optionsOverview:usage.searchSites",
+  })
+  await user.type(search, "No data")
+  expect(within(siteDay).getByText("No data site")).toBeVisible()
+  await user.keyboard("{Escape}")
+  expect(search).toHaveValue("")
+  expect(search).toBeVisible()
+  await user.keyboard("{Escape}")
+  expect(search).not.toBeInTheDocument()
+})
+
 it.each([
   [CURRENCIES.USD, /USD\s2\b/],
   [CURRENCIES.CNY, /CNY\s21\b/],
@@ -90,7 +158,7 @@ it.each([
     mode: CURRENCY_DISPLAY_MODES.Original,
     asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.CNY },
     value: "140.123456789",
-    expected: /CNY\s*140\.123456789/,
+    expected: /140\.12/,
   },
   {
     mode: CURRENCIES.USD,
@@ -145,18 +213,14 @@ it.each([
       name: "optionsOverview:usage.siteDay",
     })
     expect(within(siteDay).getByText(expected)).toBeVisible()
+    expect(within(siteDay).getByTitle(value)).toBeVisible()
   },
 )
 
 it.each([
-  [CURRENCIES.USD, CURRENCIES.CNY, "140", /USD\s*10(?:\.00)?/],
-  [CURRENCIES.CNY, CURRENCIES.USD, "10", /CNY\s*140(?:\.00)?/],
-  [
-    CURRENCY_DISPLAY_MODES.Original,
-    CURRENCIES.CNY,
-    "140",
-    /CNY\s*140(?:\.00)?/,
-  ],
+  [CURRENCIES.USD, CURRENCIES.CNY, "140", /10\.00/],
+  [CURRENCIES.CNY, CURRENCIES.USD, "10", /140\.00/],
+  [CURRENCY_DISPLAY_MODES.Original, CURRENCIES.CNY, "140", /140\.00/],
 ] as const)(
   "shows site-day %s costs with the persisted account rate through the overview",
   async (mode, code, value, expected) => {
@@ -200,12 +264,12 @@ it.each([
       name: "optionsOverview:usage.siteDay",
     })
     expect(within(siteDay).getByText(expected)).toBeVisible()
-    expect(within(siteDay).getByText("2026-11-17")).toBeVisible()
+    expect(siteDay).toHaveTextContent(
+      "optionsOverview:usage.providerReportingDay 2026-11-17",
+    )
     siteDayDisplay.mode = CURRENCY_DISPLAY_MODES.Original
     rerender(<OverviewUsageSnapshot {...props} />)
-    expect(
-      within(siteDay).getByText(new RegExp(`${code}\\s*${value}(?:\\.00)?`)),
-    ).toBeVisible()
+    expect(within(siteDay).getByTitle(value)).toBeVisible()
   },
 )
 
@@ -252,8 +316,8 @@ it("uses each site's own rate for provider-day costs instead of a shared convers
   const siteDay = await screen.findByRole("region", {
     name: "optionsOverview:usage.siteDay",
   })
-  expect(within(siteDay).getByText(/USD\s*10(?:\.00)?/)).toBeVisible()
-  expect(within(siteDay).getByText(/USD\s*20(?:\.00)?/)).toBeVisible()
+  expect(within(siteDay).getByText(/10\.00/)).toBeVisible()
+  expect(within(siteDay).getByText(/20\.00/)).toBeVisible()
 })
 
 it("keeps the site reporting day and window through statistics without calling old counts today's", async () => {
@@ -303,13 +367,12 @@ it("keeps the site reporting day and window through statistics without calling o
   const siteDay = await screen.findByRole("region", {
     name: "optionsOverview:usage.siteDay",
   })
-  expect(within(siteDay).getByText("2026-11-17")).toBeVisible()
-  expect(
-    within(siteDay).getByText("optionsOverview:usage.requests"),
-  ).toBeVisible()
-  expect(
-    within(siteDay).getByText("optionsOverview:usage.tokens"),
-  ).toBeVisible()
+  expect(siteDay).toHaveTextContent(
+    "optionsOverview:usage.providerReportingDay 2026-11-17",
+  )
+  const reading = within(siteDay).getByText("Previous day API").closest("li")
+  expect(reading).toHaveTextContent("15 usageAnalytics:summary.requests")
+  expect(reading).toHaveTextContent("230 usageAnalytics:summary.totalTokens")
   expect(
     within(siteDay).queryByText("optionsOverview:usage.todayRequests"),
   ).not.toBeInTheDocument()
@@ -400,9 +463,13 @@ it.each([false, true])(
     )
 
     expect(await screen.findByText("Example API")).toBeVisible()
-    expect(screen.getByText(/USD\s*1.25/)).toBeVisible()
-    expect(screen.getByText("15")).toBeVisible()
-    expect(screen.getByText("230")).toBeVisible()
+    expect(screen.getByText(/1\.25/)).toBeVisible()
+    const siteDay = screen.getByRole("region", {
+      name: "optionsOverview:usage.siteDay",
+    })
+    const reading = within(siteDay).getByText("Example API").closest("li")
+    expect(reading).toHaveTextContent("15")
+    expect(reading).toHaveTextContent("230")
     if (previousDay)
       expect(screen.getByText("account:financial.lastKnown")).toBeVisible()
   },
@@ -427,7 +494,10 @@ it("discloses partial account coverage beside a reference cost", async () => {
       snapshot={snapshot}
     />,
   )
-  expect(await screen.findByText(/USD\s*2.5/)).toBeVisible()
+  expect(await screen.findByText(/USD\s*2\.5/)).toBeVisible()
+  expect(
+    screen.getByText("optionsOverview:usage.referenceCostExplanation"),
+  ).toBeVisible()
   expect(
     screen.getByLabelText(/account:todayMetricAvailability.partial/),
   ).toBeVisible()
@@ -497,8 +567,8 @@ it.each([false, true])(
         }}
       />,
     )
-    expect(await screen.findByText(/CNY\s*1.23456789/)).toBeVisible()
-    expect(screen.getByText(/USD\s*2/)).toBeVisible()
+    expect(await screen.findByText(/CNY\s*1\.23/)).toBeVisible()
+    expect(screen.getByText(/USD\s*2\b/)).toBeVisible()
     expect(screen.getAllByText(/UTC/)).toHaveLength(2)
     expect(
       screen.getByLabelText(/account:todayMetricAvailability.partial/),
@@ -561,7 +631,7 @@ it("keeps partial provider-day costs visibly qualified in the overview", async (
       snapshot={snapshot}
     />,
   )
-  expect(await screen.findByText(/USD\s*3.5/)).toBeVisible()
+  expect(await screen.findByText(/\$3\.50/)).toBeVisible()
   expect(
     screen.getByText("account:todayMetricAvailability.partial"),
   ).toBeVisible()

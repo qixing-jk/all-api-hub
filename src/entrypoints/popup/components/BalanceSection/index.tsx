@@ -2,8 +2,6 @@ import type { ReactNode } from "react"
 
 import AccountBalanceSummary from "~/features/AccountManagement/components/AccountBalanceSummary"
 import { TokenStats } from "~/features/AccountManagement/components/TokenStats"
-import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
-import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
 
 import { UpdateTimeAndWarning } from "./UpdateTimeAndWarning"
 
@@ -21,17 +19,13 @@ const BalanceSection = ({
   shareAction,
   onFilterCurrentSiteAccounts,
 }: BalanceSectionProps) => {
-  const { stats } = useAccountDataContext()
-  const hasTokenData =
-    stats.todayStatsCoverage.tokens.status !==
-    ACCOUNT_TODAY_METRIC_STATUSES.Unavailable
-
   return (
     <>
       <AccountBalanceSummary
         shareAction={shareAction}
-        additionalSummary={hasTokenData ? <TokenStats /> : undefined}
+        additionalSummary={<TokenStats showCoverage={false} />}
         additionalDetails={<TokenStats detailed />}
+        siteDaySummaryMode="hotspot"
       />
       <UpdateTimeAndWarning
         onFilterCurrentSiteAccounts={onFilterCurrentSiteAccounts}

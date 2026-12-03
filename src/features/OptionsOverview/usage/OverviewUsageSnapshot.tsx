@@ -2,19 +2,17 @@ import type { TFunction } from "i18next"
 import { BarChart3 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { DateTime } from "~/components/DateTime"
 import Tooltip from "~/components/Tooltip"
 import { Card, WorkflowTransitionButton } from "~/components/ui"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
-import { ObservationWindow } from "~/features/AccountManagement/components/ObservationWindow"
 import type { OptionsOverviewUsageSnapshot } from "~/features/OptionsOverview/types"
 import { getUsagePercentShare } from "~/features/OptionsOverview/usage/usageSnapshotMath"
 import { OverviewMetricTile } from "~/features/OptionsOverview/workspace/OverviewMetricTile"
+import { SiteDayUsagePanel } from "~/features/UsageAnalytics/SiteDayUsagePanel"
 import {
   displayCashflowAmount,
   selectDisplayCashflowGroups,
 } from "~/services/accounts/metrics/consumptionProjection"
-import { FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
 import type { AccountMetricCoverage } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
@@ -23,11 +21,7 @@ import {
   formatTokenCount,
   getTodayMetricPresentation,
 } from "~/utils/core/formatters"
-import {
-  formatAssetAmount,
-  formatCurrencyDisplayAmount,
-} from "~/utils/core/money"
-import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
+import { formatAssetAmount } from "~/utils/core/money"
 
 interface OverviewUsageSnapshotProps {
   snapshot: OptionsOverviewUsageSnapshot
@@ -105,108 +99,9 @@ export function OverviewUsageSnapshot({
 
   return (
     <Card className="overflow-hidden border-theme-100 bg-gradient-to-br from-card via-card to-theme-50/70 shadow-sm shadow-theme-100/60 dark:border-foreground/10 dark:from-card dark:via-background/90 dark:to-theme-950/10 dark:shadow-shadow/20">
-      {snapshot.siteDayUsage?.length ? (
-        <section
-          className="space-y-2 px-5 py-density-5"
-          aria-label={t("optionsOverview:usage.siteDay")}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">
-              {t("optionsOverview:usage.siteDay")}
-            </h3>
-            {!snapshot.hasTodayUsageData && !snapshot.hasSevenDayUsageData && (
-              <WorkflowTransitionButton
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => onNavigate(snapshot.target)}
-              >
-                {t("optionsOverview:actions.open")}
-              </WorkflowTransitionButton>
-            )}
-          </div>
-          <ul className="divide-y divide-border">
-            {snapshot.siteDayUsage.map(
-              ({
-                id,
-                label,
-                exchangeRate,
-                lastKnown,
-                reportedDay,
-                observedAt,
-                window,
-                cost,
-                costCoverage,
-                requests,
-                tokens,
-              }) => (
-                <li
-                  key={id}
-                  className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-sm"
-                >
-                  <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                    {label}
-                  </span>
-                  {reportedDay && (
-                    <span className="text-xs text-muted-foreground">
-                      {reportedDay}
-                    </span>
-                  )}
-                  {window && <ObservationWindow window={window} />}
-                  {!reportedDay && !window && observedAt !== undefined && (
-                    <DateTime
-                      value={new Date(observedAt)}
-                      mode={TIME_DISPLAY_MODES.Relative}
-                      className="text-xs text-muted-foreground"
-                    />
-                  )}
-                  {lastKnown && (
-                    <span className="text-xs text-muted-foreground">
-                      {t("account:financial.lastKnown")}
-                    </span>
-                  )}
-                  {cost && (
-                    <span className="tabular-nums">
-                      {formatCurrencyDisplayAmount(
-                        cost,
-                        i18n.language,
-                        displayCurrency,
-                        exchangeRate,
-                      )}
-                    </span>
-                  )}
-                  {cost && costCoverage === FINANCIAL_COVERAGE.Partial && (
-                    <span className="text-xs text-muted-foreground">
-                      {t("account:todayMetricAvailability.partial")}
-                    </span>
-                  )}
-                  {requests !== undefined && (
-                    <span>
-                      <span className="text-muted-foreground">
-                        {t("optionsOverview:usage.requests")}
-                      </span>{" "}
-                      <span className="tabular-nums">
-                        {formatTokenCount(requests)}
-                      </span>
-                    </span>
-                  )}
-                  {tokens !== undefined && (
-                    <span>
-                      <span className="text-muted-foreground">
-                        {t("optionsOverview:usage.tokens")}
-                      </span>{" "}
-                      <span className="tabular-nums">
-                        {formatTokenCount(tokens)}
-                      </span>
-                    </span>
-                  )}
-                </li>
-              ),
-            )}
-          </ul>
-        </section>
-      ) : null}
-      {(snapshot.hasTodayUsageData || snapshot.hasSevenDayUsageData) && (
+      {(snapshot.hasTodayUsageData ||
+        snapshot.hasSevenDayUsageData ||
+        snapshot.siteDayUsage?.length) && (
         <div className="grid gap-x-5 gap-y-density-5 px-5 py-density-5 lg:grid-cols-[minmax(12rem,0.85fr)_minmax(0,1.5fr)_minmax(14rem,1fr)] lg:items-stretch">
           <div className="flex min-w-0 flex-col justify-between gap-x-5 gap-y-density-5">
             <div>
@@ -255,6 +150,9 @@ export function OverviewUsageSnapshot({
                         ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
                         <> · {t("account:todayMetricAvailability.partial")}</>
                       )}
+                    </div>
+                    <div className="mt-0.5 text-2xs font-normal text-muted-foreground">
+                      {t("optionsOverview:usage.referenceCostExplanation")}
                     </div>
                   </div>
                 )}
@@ -326,6 +224,20 @@ export function OverviewUsageSnapshot({
           </div>
         </div>
       )}
+      {snapshot.siteDayUsage?.length ? (
+        <div className="px-5 py-density-5">
+          <SiteDayUsagePanel
+            readings={snapshot.siteDayUsage.map((reading) => ({
+              ...reading,
+              cost: reading.cost
+                ? { asset: reading.cost.asset, value: reading.cost.value }
+                : undefined,
+            }))}
+            mode="inline"
+            focusLimit={5}
+          />
+        </div>
+      ) : null}
     </Card>
   )
 }
