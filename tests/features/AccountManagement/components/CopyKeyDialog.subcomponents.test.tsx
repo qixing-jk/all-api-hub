@@ -122,7 +122,7 @@ describe("CopyKeyDialog subcomponents", () => {
       screen.getByRole("region", {
         name: "keyManagement:actions.detailsFor",
       }),
-    ).toBeVisible()
+    ).toHaveClass("dark:border-border-strong")
   })
 
   it("keeps unavailable-secret guidance passive and exposes its recovery action", () => {
@@ -156,6 +156,10 @@ describe("CopyKeyDialog subcomponents", () => {
     )
 
     expect(screen.getByRole("note")).toHaveTextContent(message)
+    expect(screen.getByRole("note").parentElement?.parentElement).toHaveClass(
+      "flex-col",
+      "items-start",
+    )
     expect(screen.getByRole("button", { name: "Open key page" })).toBeVisible()
     expect(
       screen.queryByRole("button", { name: message }),

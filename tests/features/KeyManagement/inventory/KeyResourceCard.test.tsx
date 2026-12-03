@@ -701,6 +701,10 @@ describe("KeyResourceCard", () => {
       "The saved secret cannot be retrieved.",
     )
     expect(screen.getByRole("button", { name: "Open key page" })).toBeVisible()
+    expect(screen.getByRole("note").parentElement?.parentElement).toHaveClass(
+      "flex-col",
+      "items-start",
+    )
     expect(
       screen.queryByRole("button", {
         name: "The saved secret cannot be retrieved.",

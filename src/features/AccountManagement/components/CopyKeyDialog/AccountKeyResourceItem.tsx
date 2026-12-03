@@ -94,7 +94,7 @@ export function AccountKeyResourceItem({
               {t("accountDialog:accessTokenVerification.nanogpt.openPage")}
             </Button>
             {openKeyPageFailed ? (
-              <span role="alert" className="basis-full">
+              <span role="alert">
                 {t(
                   "accountDialog:accessTokenVerification.nanogpt.openPageFailed",
                 )}

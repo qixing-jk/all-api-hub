@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import CopyKeyDialog from "~/features/AccountManagement/components/CopyKeyDialog"
 import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
@@ -11,20 +12,17 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
-import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import { render, screen } from "~~/tests/test-utils/render"
 
-import { fetchAccountTokensMock } from "./copyKeyDialogMocks"
+import {
+  fetchAccountTokensMock,
+  openTargetedOptionsPageMock,
+} from "./copyKeyDialogMocks"
 import {
   ACCOUNT,
   setupCopyKeyDialogTestDefaults,
   TOKEN,
 } from "./copyKeyDialogTestSupport"
-
-vi.mock("~/utils/navigation/optionsPage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/utils/navigation/optionsPage")>()),
-  openTargetedOptionsPage: vi.fn().mockResolvedValue(undefined),
-}))
 
 const account = {
   ...ACCOUNT,
@@ -35,6 +33,35 @@ const account = {
 
 describe("copy key credential recovery guidance", () => {
   beforeEach(setupCopyKeyDialogTestDefaults)
+
+  it("offers credential editing when automatic login recovery is unavailable", async () => {
+    fetchAccountTokensMock.mockRejectedValueOnce(
+      new ApiError("login rejected", 401, "/api/token/"),
+    )
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<CopyKeyDialog isOpen account={ACCOUNT} onClose={onClose} />)
+
+    expect(
+      await screen.findByText(
+        "keyManagement:native.editor.feedback.authenticationFailed",
+      ),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "accountDialog:title.edit" }),
+    )
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(openTargetedOptionsPageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetHash: "#account",
+        inPageSearchParams: {
+          action: "edit",
+          accountId: ACCOUNT.id,
+          focusSection: ACCOUNT_FORM_SECTIONS.AUTH,
+        },
+      }),
+    )
+  })
 
   it.each([
     new ApiError("login rejected", 401, "/api/token/"),
@@ -61,7 +88,7 @@ describe("copy key credential recovery guidance", () => {
         }),
       )
       expect(onClose).toHaveBeenCalledTimes(1)
-      expect(openTargetedOptionsPage).toHaveBeenCalledWith(
+      expect(openTargetedOptionsPageMock).toHaveBeenCalledWith(
         expect.objectContaining({
           targetHash: "#account",
           inPageSearchParams: {

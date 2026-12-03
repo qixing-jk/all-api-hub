@@ -166,7 +166,7 @@ export function RuntimeKeyItem({
         <div
           role="region"
           aria-labelledby={`runtime-key-${runtimeKey.id}-details`}
-          className="mt-density-2 ml-4 border-l-2 border-border-subtle pl-density-3 dark:border-border"
+          className="mt-density-2 ml-4 border-l-2 border-border-subtle pl-density-3 dark:border-border-strong"
         >
           {details.length > 0 ? (
             <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-density-2 text-xs sm:grid-cols-2">

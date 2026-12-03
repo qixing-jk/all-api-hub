@@ -196,6 +196,7 @@ export default function CopyKeyDialog({
           account={account}
           authenticationFailed={authenticationFailed}
           onNavigate={onClose}
+          onEditCredentials={handleEditAccountCredentials}
         />
       )
     }
@@ -279,6 +280,7 @@ export default function CopyKeyDialog({
               account={account}
               authenticationFailed={authenticationFailed}
               onNavigate={onClose}
+              onEditCredentials={handleEditAccountCredentials}
             />
           ) : null}
           {showCreateResponseOnlyWarning ? (

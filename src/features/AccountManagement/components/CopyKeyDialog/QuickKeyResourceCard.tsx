@@ -143,7 +143,7 @@ export function QuickKeyResourceCard({
           id={detailsPanelId}
           role="region"
           aria-labelledby={detailsTriggerId}
-          className="mt-density-2 ml-4 border-l-2 border-border-subtle py-density-1 pl-density-3 dark:border-border"
+          className="mt-density-2 ml-4 border-l-2 border-border-subtle py-density-1 pl-density-3 dark:border-border-strong"
         >
           {expandedSummaryFacts.length > 0 ? (
             <KeyResourceFactList
@@ -152,7 +152,7 @@ export function QuickKeyResourceCard({
             />
           ) : null}
           {expandedDetailFacts.length > 0 ? (
-            <div className="border-t border-border pt-density-3">
+            <div className="border-t border-border pt-density-3 dark:border-border-strong">
               <KeyResourceFactList
                 facts={expandedDetailFacts}
                 layout={KEY_RESOURCE_CONTENT_LAYOUTS.Adaptive}

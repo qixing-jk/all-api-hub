@@ -420,13 +420,15 @@ export function KeyResourceSecretDisplay({
     </div>
   ) : null
   const messageContent = message ? (
-    <span className="inline-flex min-w-0 items-center gap-x-1.5 gap-y-density-1-5 text-xs text-muted-foreground">
-      <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-      <span role="note" className="min-w-0 break-words">
-        {message}
+    <div className="flex min-w-0 flex-col items-start gap-y-density-1-5 text-xs text-muted-foreground">
+      <span className="inline-flex min-w-0 items-start gap-x-1.5">
+        <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        <span role="note" className="min-w-0 break-words">
+          {message}
+        </span>
       </span>
       {messageAction}
-    </span>
+    </div>
   ) : null
 
   if (layout === KEY_RESOURCE_CONTENT_LAYOUTS.Adaptive) {
