@@ -40,7 +40,24 @@ test("Firefox answers a webpage verification message in the background", async (
     expect(response).toMatchObject({
       res: { success: true, result: { answer: "Paris", outcome: "matched" } },
     })
-    expect(fixture.requests).toHaveLength(1)
+    expect(fixture.requests).toHaveLength(2)
+    const generationRequest = fixture.requests[0]!
+    const gradingRequest = fixture.requests[1]!
+    const generationPrompt = String(
+      [...generationRequest.messages]
+        .reverse()
+        .find((item) => item.role === "user")?.content ?? "",
+    )
+    const gradingPrompt = String(
+      [...gradingRequest.messages]
+        .reverse()
+        .find((item) => item.role === "user")?.content ?? "",
+    )
+    expect(generationPrompt).toContain("What is the capital of France?")
+    expect(generationPrompt).not.toContain("CANDIDATE_ANSWER:")
+    expect(gradingPrompt).toContain("REFERENCE_ANSWER:")
+    expect(gradingPrompt).toContain("CANDIDATE_ANSWER:")
+    expect(gradingPrompt).toContain("Paris")
   } finally {
     fixture.server.closeAllConnections()
     await new Promise<void>((resolve) => fixture.server.close(() => resolve()))

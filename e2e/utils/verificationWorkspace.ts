@@ -4,72 +4,84 @@ import enVerification from "~/locales/en/aiApiVerification.json" with { type: "j
 
 import { captureVisualViews } from "./visualCapture"
 
-/** The mobile switcher, status and settings share one aligned toolbar row. */
+/** The switcher and settings stay aligned, and the selected status remains visible. */
 export async function expectVerificationMobileHeaderAligned(
   workspace: Locator,
+  { statusRequired = true }: { statusRequired?: boolean } = {},
 ) {
-  const header = workspace.getByTestId("verification-active-test")
-  const label = (await header.getAttribute("aria-label"))!
-  const switcher = workspace.locator(
-    ".verification-workspace-list-header button",
-  )
-  const title = switcher.getByText(label, { exact: true })
-  const status = header.locator("[data-verification-header-status]:visible")
-  await expect(title).toBeVisible()
-  await expect(status).toBeVisible()
-  const leftIcon = workspace.locator(
-    ".verification-workspace-list-header button svg:visible",
-  )
-  const rightIcon = workspace.locator(
-    ".verification-workspace-controls button svg:visible",
-  )
   await expect
-    .poll(async () => {
-      const titleBox = (await title.boundingBox())!
-      const icons = await Promise.all([
-        leftIcon.boundingBox(),
-        rightIcon.boundingBox(),
-      ])
-      return Math.max(
-        ...icons.map((box) =>
-          Math.abs(titleBox.y + titleBox.height / 2 - box!.y - box!.height / 2),
-        ),
-      )
-    })
-    .toBeLessThanOrEqual(1)
-  const leftControl = (await leftIcon.boundingBox())!
-  const rightControl = (await workspace
-    .locator(".verification-workspace-controls")
-    .boundingBox())!
-  await expect
-    .poll(async () => {
-      const titleBox = (await title.boundingBox())!
-      const statusBox = (await status.boundingBox())!
-      const actionBoxes = await header
-        .locator("[data-verification-header-actions]:visible")
-        .evaluateAll((elements) =>
-          elements.map((element) => element.getBoundingClientRect().toJSON()),
+    .poll(async () =>
+      workspace.evaluate((element, statusRequired) => {
+        const bar = element.querySelector("[data-verification-workspace-bar]")!
+        const header = bar.querySelector("[data-verification-active-test]")!
+        const switcher = bar.querySelector(
+          ".verification-workspace-list-header button",
+        )!
+        const title = switcher.querySelector("span")!
+        const controls = bar.querySelector(".verification-workspace-controls")!
+        const status = header.querySelector(
+          "[data-verification-header-status]:not([hidden])",
         )
-      const bar = (await workspace
-        .locator("[data-verification-workspace-bar]")
-        .boundingBox())!
-      expect(
-        Math.abs(
-          titleBox.y + titleBox.height / 2 - statusBox.y - statusBox.height / 2,
-        ),
-      ).toBeLessThanOrEqual(1)
-      expect(titleBox.x).toBeGreaterThanOrEqual(
-        leftControl.x + leftControl.width,
-      )
-      expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(rightControl.x)
-      // Actions occupy their own mobile row below the test identity.
-      for (const action of actionBoxes) {
-        expect(action.x).toBeGreaterThanOrEqual(bar.x)
-        expect(action.x + action.width).toBeLessThanOrEqual(bar.x + bar.width)
-      }
-      return Math.max(0, titleBox.x + titleBox.width - statusBox.x)
+        const visibleBoxes = (nodes: Iterable<Element>) =>
+          Array.from(nodes, (node) => node.getBoundingClientRect()).filter(
+            (box) => box.width > 0 && box.height > 0,
+          )
+        const [leftIcon] = visibleBoxes(switcher.querySelectorAll("svg"))
+        const [rightIcon] = visibleBoxes(controls.querySelectorAll("svg"))
+        const badges = visibleBoxes(status?.children ?? [])
+        const titleBox = title.getBoundingClientRect()
+        const controlsBox = controls.getBoundingClientRect()
+        const barBox = bar.getBoundingClientRect()
+        const center = (box: DOMRect) => box.y + box.height / 2
+        const inlineStatusFits =
+          badges.length > 0 &&
+          badges.every(
+            (badge) =>
+              Math.abs(center(titleBox) - center(badge)) <= 1 &&
+              badge.left >= titleBox.right - 1 &&
+              badge.right <= controlsBox.left + 1,
+          )
+        const secondRowStatusFits =
+          badges.length > 0 &&
+          badges.every(
+            (badge) =>
+              badge.top >= Math.max(titleBox.bottom, controlsBox.bottom) - 1 &&
+              badge.left >= barBox.left - 1 &&
+              badge.right <= barBox.right + 1,
+          )
+        const actions = visibleBoxes(
+          header.querySelectorAll("[data-verification-header-actions]"),
+        )
+        return {
+          activeTitleVisible:
+            titleBox.width > 0 &&
+            title.textContent === header.getAttribute("aria-label"),
+          controlsAligned:
+            !!leftIcon &&
+            !!rightIcon &&
+            titleBox.left >= leftIcon.right - 1 &&
+            titleBox.right <= controlsBox.left + 1 &&
+            [leftIcon, rightIcon].every(
+              (icon) => Math.abs(center(titleBox) - center(icon)) <= 1,
+            ),
+          statusFits:
+            inlineStatusFits ||
+            secondRowStatusFits ||
+            (!statusRequired && badges.length === 0),
+          actionsFit: actions.every(
+            (action) =>
+              action.left >= barBox.left - 1 &&
+              action.right <= barBox.right + 1,
+          ),
+        }
+      }, statusRequired),
+    )
+    .toEqual({
+      activeTitleVisible: true,
+      controlsAligned: true,
+      statusFits: true,
+      actionsFit: true,
     })
-    .toBeLessThanOrEqual(1)
 }
 
 /** Observe the actual exit animation before Radix removes its surface. */
@@ -610,7 +622,31 @@ export async function expectVerificationMobileSheet({
   await expect(toggle).toBeVisible()
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectVerificationMobileHeaderAligned(workspace)
+    const statusState = await workspace.evaluate((element) => {
+      const status = element.querySelector("[data-verification-header-status]")
+      if (!status) return null
+      const visible = Array.from(status.children).some((badge) => {
+        const box = badge.getBoundingClientRect()
+        return box.width > 0 && box.height > 0
+      })
+      const wasHidden = status.hasAttribute("hidden")
+      status.setAttribute("hidden", "")
+      return { wasHidden, visible }
+    })
+    try {
+      await expectVerificationMobileHeaderAligned(workspace, {
+        statusRequired: false,
+      })
+    } finally {
+      if (statusState && !statusState.wasHidden)
+        await workspace.evaluate((element) =>
+          element
+            .querySelector("[data-verification-header-status]")
+            ?.removeAttribute("hidden"),
+        )
+    }
+    if (statusState?.visible)
+      await expectVerificationMobileHeaderAligned(workspace)
     await captureVisualViews({
       page,
       ready: workspace,

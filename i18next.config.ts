@@ -42,6 +42,8 @@ export default defineConfig({
       "accountDialog:form.credentials.teamoRouter.*",
       "accountDialog:form.credentials.midcode.*",
       "productTour:search.keywords.*",
+      // Built-in Q&A examples are selected through i18n resource lookup.
+      "aiApiVerification:verifyDialog.tools.questionAnswer.default.*",
     ],
     primaryLanguage: DEFAULT_LANG,
     secondaryLanguages,

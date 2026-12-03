@@ -416,10 +416,20 @@
       "questionAnswer": {
         "comparison": "Antwortvergleich",
         "comparisonHint": "Nur der Text der endgültigen Antwort wird verglichen. Prüfe die vollständige Antwort, um die Begründung zu beurteilen.",
+        "default": {
+          "question": "In einem schwarzen Beutel liegen Bonbons mit drei Geschmacksrichtungen und jeweils zwei ertastbaren Formen: rund und fünfzackig. Die Tabelle zeigt die Anzahl der Bonbons. Vor der Aktivität soll festgelegt werden, wie viele Bonbons gezogen werden. Wie wenige müssen mindestens gezogen werden, damit garantiert je ein Bonbon mit Apfel- und Pfirsichgeschmack in unterschiedlichen Formen dabei ist? Sowohl ein rundes Apfelbonbon zusammen mit einem sternförmigen Pfirsichbonbon als auch umgekehrt zählt.\n\nApfel  Pfirsich  Wassermelone\nRund  7  9  8\nStern  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Du kannst die Form jedes Bonbons ertasten und gezielt eine Form wählen, statt blind zu greifen."
+        },
         "description": "Mit einer eigenen Frage die Antwort und Begründung des Modells ansehen. Eine Referenzantwort ermöglicht den Vergleich der endgültigen Antwort.",
         "draftChanged": "Frage oder Referenzantwort wurde geändert. Dieses Ergebnis stammt vom vorherigen Durchlauf. Starte den Test erneut, um die Änderungen zu vergleichen.",
         "editReference": "Referenzantwort bearbeiten",
         "finalAnswer": "Extrahierte endgültige Antwort",
+        "gradingSource": {
+          "fallbackHint": "Die KI konnte kein brauchbares Urteil liefern. Daher wurden lokale Textvergleichsregeln verwendet. Vergleichen Sie beide Antworten oder führen Sie den Test erneut aus.",
+          "heuristic": "Ersatzbewertung",
+          "model": "KI-Bewertung"
+        },
         "loadFailed": "Frageneinstellungen konnten nicht geladen werden. Versuchen Sie es erneut, um den gespeicherten Entwurf zu laden.",
         "notIdentified": "Nicht erkannt",
         "outcomes": {
@@ -437,11 +447,11 @@
         "reset": "Frage und Referenzantwort zurücksetzen",
         "response": "Modellantwort",
         "rules": {
-          "extraction": "Bei einer Referenz wird das Modell aufgefordert, seine Endantwort in der letzten Zeile mit FINAL_ANSWER: einzuleiten. Der Text nach dem Doppelpunkt wird extrahiert. Ohne Referenz wird die Antwort ohne Bewertung angezeigt.",
-          "matching": "Äußere Leerzeichen werden entfernt und Kompatibilitätszeichen, etwa vollbreite Zeichen, normalisiert. Danach muss der Text exakt übereinstimmen. Beispiel: ２１ entspricht 21, aber 21 Stück entspricht nicht 21. Großschreibung, Satzzeichen und innere Leerzeichen bleiben relevant.",
-          "privacy": "Die Referenz wird nur lokal verwendet und nicht an das Modell gesendet.",
+          "extraction": "Bei einer Referenz wird das Modell aufgefordert, seine Endantwort in der letzten Zeile mit FINAL_ANSWER: einzuleiten. Lokalisierte Antwortkennzeichnungen werden ebenfalls erkannt. Ohne erkannte Kennzeichnung wird nur bewertet, wenn die gesamte Antwort der Referenz entspricht. Ohne Referenz wird die Antwort ohne Bewertung angezeigt.",
+          "matching": "In einer zweiten Anfrage beurteilt das Modell anhand der Frage, ob die extrahierte Antwort der Referenz entspricht. Bei einem Fehler oder einer unklaren Beurteilung wird ein lokaler Textvergleich verwendet.",
+          "privacy": "Eine separate Bewertungsanfrage sendet die Frage, die Referenzantwort und die extrahierte Kandidatenantwort an das ausgewählte Modell. Die vollständige ursprüngliche Antwort wird nicht gesendet.",
           "title": "Vergleichsregeln",
-          "unavailable": "Ohne formatierte Endantwort gilt nur eine vollständig mit der Referenz übereinstimmende Antwort als Treffer. Andernfalls wird die Endantwort als unklar angezeigt. Leere oder unvollständige Antworten werden separat gemeldet."
+          "unavailable": "Wenn weder FINAL_ANSWER noch eine lokalisierte Antwortkennzeichnung erkannt wird, gilt nur eine vollständig mit der Referenz übereinstimmende Antwort als Treffer. Andernfalls wird die Endantwort als unklar angezeigt. Leere oder unvollständige Antworten werden separat gemeldet."
         },
         "run": "Fragentest starten",
         "runQuestion": "Frage dieses Testlaufs",

@@ -403,7 +403,8 @@ test("verification sidebars release their space and retain the selected test", a
   await expect(settings).toBeHidden()
   await expect(settingsToggle).toBeFocused()
 
-  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.setViewportSize({ width: 900, height: 900 })
+  await expect(workspace).toHaveAttribute("data-layout", "split")
   await settingsToggle.click()
   await expect(settings).toBeVisible()
   await captureVisualViews({

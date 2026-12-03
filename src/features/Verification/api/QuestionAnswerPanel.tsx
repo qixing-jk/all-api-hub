@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -46,6 +47,8 @@ export function QuestionAnswerPanel({
     result &&
     (controller.settings.question !== result.question ||
       controller.settings.referenceAnswer !== result.referenceAnswer)
+  const requestFailed = controller.status === VERIFICATION_TOOL_STATUSES.Error
+  const matched = result?.outcome === QUESTION_ANSWER_OUTCOMES.Matched
   const outcomes = {
     [QUESTION_ANSWER_OUTCOMES.Matched]: t(
       "verifyDialog.tools.questionAnswer.outcomes.matched",
@@ -75,6 +78,29 @@ export function QuestionAnswerPanel({
         : result
           ? outcomes[result.outcome]
           : t("verifyDialog.status.pending")
+  const ruleFallback = result?.gradingSource === "heuristic"
+  const verdict = (
+    <Badge
+      size="sm"
+      className="max-w-full gap-1.5"
+      variant={
+        requestFailed
+          ? "danger"
+          : matched
+            ? "success"
+            : result && result.outcome !== "manual"
+              ? "warning"
+              : "outline"
+      }
+    >
+      <span className="wrap-anywhere">{status}</span>
+      {result && (
+        <span className="shrink-0 font-normal">
+          {formatLatency(result.latencyMs)}
+        </span>
+      )}
+    </Badge>
+  )
 
   return (
     <section aria-label={t("verifyDialog.tools.questionAnswer.title")}>
@@ -87,9 +113,9 @@ export function QuestionAnswerPanel({
         statusVariant={
           controller.status === VERIFICATION_TOOL_STATUSES.Running
             ? VERIFICATION_RAIL_STATUS_VARIANTS.Running
-            : controller.status === VERIFICATION_TOOL_STATUSES.Error
+            : requestFailed
               ? VERIFICATION_RAIL_STATUS_VARIANTS.Danger
-              : result?.outcome === QUESTION_ANSWER_OUTCOMES.Matched
+              : matched
                 ? VERIFICATION_RAIL_STATUS_VARIANTS.Success
                 : result
                   ? VERIFICATION_RAIL_STATUS_VARIANTS.Warning
@@ -113,27 +139,35 @@ export function QuestionAnswerPanel({
             </VerificationTestLabel>
           </Heading6>
         }
+        summaryStatus={verdict}
         status={
-          <Badge
-            size="sm"
-            className="gap-1.5"
-            variant={
-              controller.status === VERIFICATION_TOOL_STATUSES.Error
-                ? "danger"
-                : result?.outcome === QUESTION_ANSWER_OUTCOMES.Matched
-                  ? "success"
-                  : result && result.outcome !== "manual"
-                    ? "warning"
-                    : "outline"
-            }
-          >
-            <span>{status}</span>
-            {result ? (
-              <span className="font-normal">
-                {formatLatency(result.latencyMs)}
-              </span>
-            ) : null}
-          </Badge>
+          <>
+            {verdict}
+            {result?.gradingSource && (
+              <Badge
+                data-verification-grading-source
+                size="sm"
+                variant="outline"
+                className="max-w-full border-border-subtle font-medium text-muted-foreground"
+              >
+                {ruleFallback && (
+                  <TriangleAlert
+                    aria-hidden="true"
+                    className="text-warning-indicator"
+                  />
+                )}
+                <span className="wrap-anywhere">
+                  {ruleFallback
+                    ? t(
+                        "verifyDialog.tools.questionAnswer.gradingSource.heuristic",
+                      )
+                    : t(
+                        "verifyDialog.tools.questionAnswer.gradingSource.model",
+                      )}
+                </span>
+              </Badge>
+            )}
+          </>
         }
         action={
           <VerificationRunAction
@@ -178,6 +212,13 @@ export function QuestionAnswerPanel({
                   aria-label={t("verifyDialog.tools.questionAnswer.comparison")}
                   className="space-y-2"
                 >
+                  {ruleFallback && (
+                    <InlineMessage tone="warning" role="note" size="sm">
+                      {t(
+                        "verifyDialog.tools.questionAnswer.gradingSource.fallbackHint",
+                      )}
+                    </InlineMessage>
+                  )}
                   <CollapsibleSection
                     title={t("verifyDialog.tools.questionAnswer.comparison")}
                     buttonClassName="px-0"

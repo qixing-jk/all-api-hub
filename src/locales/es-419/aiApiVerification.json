@@ -418,10 +418,20 @@
       "questionAnswer": {
         "comparison": "Comparación de respuestas",
         "comparisonHint": "Solo se compara el texto de la respuesta final. Revisa la respuesta completa para evaluar el razonamiento.",
+        "default": {
+          "question": "En una bolsa negra hay caramelos de tres sabores, cada uno con dos formas que se distinguen al tacto: redonda y estrella de cinco puntas. La tabla muestra cuántos hay de cada tipo. Antes de la actividad, se debe decidir cuántos caramelos sacar. ¿Cuál es la menor cantidad que se debe sacar para garantizar tener un caramelo de manzana y uno de durazno de formas distintas? Sirve tanto una manzana redonda con un durazno en forma de estrella como un durazno redondo con una manzana en forma de estrella.\n\nManzana  Durazno  Sandía\nRedonda  7  9  8\nEstrella  7  6  4",
+          "referenceAnswer": "21",
+          "selectionHint": "Puedes distinguir la forma de cada caramelo al tacto y elegir una forma, en vez de sacar caramelos a ciegas."
+        },
         "description": "Usa tu propia pregunta para revisar la respuesta y el razonamiento del modelo. Agrega una respuesta de referencia para comparar la respuesta final.",
         "draftChanged": "La pregunta o la respuesta de referencia cambió. Este resultado es de la ejecución anterior; vuelve a ejecutar la prueba para comparar los cambios.",
         "editReference": "Editar respuesta de referencia",
         "finalAnswer": "Respuesta final extraída",
+        "gradingSource": {
+          "fallbackHint": "La IA no pudo emitir un veredicto útil. Se usaron reglas locales de comparación de texto. Compara las dos respuestas o vuelve a ejecutar la prueba.",
+          "heuristic": "Reglas de respaldo",
+          "model": "Por IA"
+        },
         "loadFailed": "No se pudo cargar la configuración. Reintenta para recuperar el borrador guardado.",
         "notIdentified": "No identificada",
         "outcomes": {
@@ -439,11 +449,11 @@
         "reset": "Restablecer pregunta y respuesta de referencia",
         "response": "Respuesta del modelo",
         "rules": {
-          "extraction": "Si hay una referencia, se pide al modelo que escriba la respuesta final en la última línea empezando con FINAL_ANSWER:. Se extrae el texto después de los dos puntos. Sin una referencia, la respuesta se muestra sin calificar.",
-          "matching": "Se quitan los espacios al inicio y al final y se normalizan los caracteres de compatibilidad, como los de ancho completo. Luego se exige una coincidencia exacta: ２１ coincide con 21, pero 21 unidades no coincide con 21. Se distinguen mayúsculas, puntuación y espacios internos.",
-          "privacy": "La referencia solo se usa localmente y no se envía al modelo.",
+          "extraction": "Si hay una referencia, se pide al modelo que escriba la respuesta final en la última línea empezando con FINAL_ANSWER:. También se reconocen etiquetas de respuesta localizadas. Si no se reconoce ninguna, solo se califica cuando toda la respuesta coincide con la referencia. Sin referencia, la respuesta se muestra sin calificar.",
+          "matching": "Una segunda solicitud pide al modelo que determine, según la pregunta y la referencia, si la respuesta extraída es correcta. Si la evaluación falla o no es clara, se usa una comparación de texto local.",
+          "privacy": "Una solicitud de evaluación independiente envía la pregunta, la respuesta de referencia y la respuesta candidata extraída al modelo seleccionado. No se envía la respuesta original completa.",
           "title": "Reglas de comparación",
-          "unavailable": "Sin una respuesta final con ese formato, solo se acepta una coincidencia si toda la respuesta coincide con la referencia. De lo contrario, se indica que la respuesta final no está clara. Las respuestas vacías o incompletas se indican por separado."
+          "unavailable": "Si no se reconoce FINAL_ANSWER ni una etiqueta de respuesta localizada, solo se acepta una coincidencia si toda la respuesta coincide con la referencia. De lo contrario, se indica que la respuesta final no está clara. Las respuestas vacías o incompletas se indican por separado."
         },
         "run": "Ejecutar prueba de preguntas",
         "runQuestion": "Pregunta usada en esta ejecución",

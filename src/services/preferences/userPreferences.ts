@@ -75,6 +75,16 @@ class UserPreferencesService extends PreferencesStore {
     return this.savePreferencesWithResult({ questionAnswerTest: updates })
   }
 
+  /** Replace saved question overrides after restoring the active locale defaults. */
+  async resetQuestionAnswerTest(
+    overrides: Partial<QuestionAnswerSettings> = {},
+  ): Promise<PreferenceWriteResult> {
+    return this.savePreferencesWithResult(
+      { questionAnswerTest: overrides },
+      { replaceKeys: ["questionAnswerTest"] },
+    )
+  }
+
   /**
    * Update active tab preference.
    */

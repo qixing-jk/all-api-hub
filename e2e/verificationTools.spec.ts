@@ -9,6 +9,7 @@ import {
 } from "~/features/ApiCredentialProfiles/testIds"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import enVerification from "~/locales/en/aiApiVerification.json" with { type: "json" }
+import jaVerification from "~/locales/ja/aiApiVerification.json" with { type: "json" }
 import zhVerification from "~/locales/zh-CN/aiApiVerification.json" with { type: "json" }
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import {
@@ -57,6 +58,61 @@ const captureReviewScreenshots = Boolean(process.env.AAH_VISUAL_CAPTURE_DIR)
 // Each case owns its extension context and dynamic-port server. Keep this large
 // suite from occupying one worker after the other specs in its shard finish.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
+
+for (const { language, copy, questionStart } of [
+  { language: "en", copy: enVerification, questionStart: /black bag/i },
+  { language: "ja", copy: jaVerification, questionStart: /キャンディー/ },
+] as const) {
+  test(`shows the built-in Q&A example in ${language}`, async ({
+    context,
+    extensionId,
+    page,
+  }) => {
+    await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, language)
+    const worker = await getServiceWorker(context)
+    await seedApiCredentialProfiles(worker, [
+      createStoredApiCredentialProfile({
+        baseUrl: "https://qa-example.invalid",
+        apiKey: "synthetic-key",
+      }),
+    ])
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width: 1280, height: 960 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`,
+    )
+    await waitForExtensionRoot(page)
+    await page.getByTestId(IDS.verifyButton).first().click()
+    const qa = copy.verifyDialog.tools.questionAnswer
+    await page.getByRole("button", { name: qa.title, exact: true }).click()
+    const question = page.getByRole("textbox", {
+      name: qa.question,
+      exact: true,
+    })
+    await expect(question).toBeEnabled()
+    await page
+      .getByRole("button", { name: qa.editReference, exact: true })
+      .click()
+    const reference = page.getByRole("textbox", {
+      name: qa.reference,
+      exact: true,
+    })
+    await expect(reference).toBeFocused()
+    if (captureReviewScreenshots) {
+      await page.locator('[data-slot="modal-panel"]').screenshot({
+        path: test.info().outputPath(`qa-example-${language}.png`),
+        animations: "disabled",
+      })
+    }
+    await expect(question).toHaveValue(questionStart)
+    expect(await question.inputValue()).toContain(qa.default.selectionHint)
+    await expect(reference).toHaveValue("21")
+    expect(
+      (await getStoredUserPreferences(worker)).questionAnswerTest,
+    ).toBeUndefined()
+  })
+}
 
 for (const source of ["profile", "account"] as const) {
   test(`mobile ${source} toolbar titles and composer fit without wasted space`, async ({
@@ -1032,7 +1088,7 @@ for (const source of ["profile", "account"] as const) {
       }
       await expect(
         page.getByRole("textbox", { name: "Question", exact: true }),
-      ).toContainText("黑色")
+      ).toHaveValue(/black bag/i)
       await panel
         .getByRole("button", { name: "Run Q&A test", exact: true })
         .click()
@@ -1201,20 +1257,27 @@ for (const source of ["profile", "account"] as const) {
         exact: true,
       })
       await expect(
-        performance.getByText("Output speed", { exact: true }),
+        performance.getByText("Output speed", { exact: true }).first(),
       ).toBeVisible()
       await expect(
-        performance.getByText("First output", { exact: true }),
+        performance.getByText("First output", { exact: true }).first(),
       ).toBeVisible()
       await statisticsTrigger.click()
-      expect(fixture.requests).toHaveLength(1)
+      expect(fixture.requests).toHaveLength(2)
       expect(fixture.requests[0]!.stream).toBe(true)
+      expect(fixture.requests[1]!.stream).toBe(true)
+      expect(fixture.requests[1]!.messages.at(-1)?.content).toContain(
+        "CANDIDATE_ANSWER:",
+      )
       const comparison = page.getByRole("group", { name: "Answer comparison" })
       await comparison
         .getByRole("button", { name: "Answer comparison", exact: true })
         .click()
       await expect(comparison.getByRole("definition")).toHaveText(["21", "21"])
       expect(JSON.stringify(fixture.requests[0])).not.toContain('"21"')
+      expect(JSON.stringify(fixture.requests[1])).not.toContain(
+        "Check the question before answering.",
+      )
       await expect(
         page
           .getByTestId("verification-header")
@@ -1281,7 +1344,10 @@ for (const source of ["profile", "account"] as const) {
             .getByText("Does not match reference", { exact: true })
             .first(),
         ).toBeVisible()
-        expect(JSON.stringify(fixture.requests.at(-1))).not.toContain(
+        expect(JSON.stringify(fixture.requests.at(-2))).not.toContain(
+          "Private reference",
+        )
+        expect(JSON.stringify(fixture.requests.at(-1))).toContain(
           "Private reference",
         )
         await expect(
@@ -1345,7 +1411,7 @@ for (const source of ["profile", "account"] as const) {
             exact: true,
           })
           .click()
-        await expect(questionInput).toContainText("黑色")
+        await expect(questionInput).toHaveValue(/black bag/i)
         await showVerificationSettings(page)
         await expect(
           page.getByRole("textbox", { name: "Reference answer (optional)" }),
@@ -1355,10 +1421,7 @@ for (const source of ["profile", "account"] as const) {
             async () =>
               (await getStoredUserPreferences(worker)).questionAnswerTest,
           )
-          .toMatchObject({
-            referenceAnswer: "21",
-            question: expect.stringContaining("黑色"),
-          })
+          .toEqual({})
       }
     } finally {
       finishStream()
@@ -1601,12 +1664,10 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
       page.getByRole("textbox", { name: "问题", exact: true }),
     ).toHaveAccessibleDescription("Enter 运行 · Shift+Enter 换行")
     const rules = page.getByRole("button", { name: "比对规则", exact: true })
+    const copy = zhVerification.verifyDialog.tools.questionAnswer
     await expect(rules).toHaveAttribute("aria-expanded", "false")
     await expect(
-      panel.getByText(
-        zhVerification.verifyDialog.tools.questionAnswer.description,
-        { exact: true },
-      ),
+      panel.getByText(copy.description, { exact: true }),
     ).toBeVisible()
     await expect(panel.getByRole("list", { name: "测试步骤" })).toHaveCount(0)
     await expect(panel.getByRole("combobox")).toHaveCount(0)
@@ -1641,12 +1702,10 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
       await rules.click()
       await expect(rules).toHaveAttribute("aria-expanded", "true")
       await expect(
-        settings.getByText(/２１ 能匹配 21，21个 不能匹配 21/),
+        settings.getByText(copy.rules.matching, { exact: true }),
       ).toBeVisible()
       await expect(
-        settings.getByText("参考答案仅在本地使用，不发送给模型。", {
-          exact: true,
-        }),
+        settings.getByText(copy.rules.privacy, { exact: true }),
       ).toBeVisible()
       await settings.scrollIntoViewIfNeeded()
       if (captureReviewScreenshots) {
@@ -1696,7 +1755,13 @@ test("Q&A edits and hints follow the shared prompt flow in Chinese", async ({
         .getByTestId("verification-active-test")
         .getByText("与参考答案一致", { exact: true }),
     ).toBeVisible()
-    expect(fixture.requests).toHaveLength(1)
+    expect(fixture.requests).toHaveLength(2)
+    expect(fixture.requests[0]!.messages.at(-1)?.content).toBe(
+      "九乘九等于多少？",
+    )
+    expect(fixture.requests[1]!.messages.at(-1)?.content).toBe(
+      "QUESTION:\n\n九乘九等于多少？\n\nREFERENCE_ANSWER:\n\n81\n\nCANDIDATE_ANSWER:\n\n81",
+    )
     if (captureReviewScreenshots) {
       await page.locator('[data-slot="modal-panel"]').screenshot({
         path: test.info().outputPath("qa-zh-result.png"),

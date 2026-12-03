@@ -4,12 +4,14 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 
 import { VERIFICATION_SETTINGS_ERROR_PHASES } from "~/features/Verification/api/types"
 import { useQuestionAnswerTest as useController } from "~/features/Verification/api/useQuestionAnswerTest"
+import enVerification from "~/locales/en/aiApiVerification.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { runQuestionAnswerTest } from "~/services/verification/modelQuality/questionAnswer"
 import type {
   QuestionAnswerRequest,
   QuestionAnswerResult,
 } from "~/services/verification/modelQuality/questionAnswer"
+import { testI18n } from "~~/tests/test-utils/i18n"
 
 const request = {
   baseUrl: "https://qa.example.invalid",
@@ -37,6 +39,8 @@ const options = {
 }
 
 describe("question answer workspace", () => {
+  testI18n.addResourceBundle("en", "aiApiVerification", enVerification)
+
   it("rejects progress and a resolved answer after the workspace unmounts", async () => {
     let captured!: QuestionAnswerRequest
     let finish!: (result: QuestionAnswerResult) => void
@@ -318,6 +322,47 @@ describe("question answer workspace", () => {
     await act(async () => resolve(request))
     expect(runner).not.toHaveBeenCalled()
     expect(view.result.current.status).toBe("stopped")
+  })
+  it("keeps saved settings when reset is requested during an active run", async () => {
+    let resolveRun!: (result: QuestionAnswerResult) => void
+    const runner = vi.fn(
+      () =>
+        new Promise<QuestionAnswerResult>((resolve) => {
+          resolveRun = resolve
+        }),
+    )
+    const view = renderHook(() => useQuestionAnswerTest({ ...options, runner }))
+    await waitFor(() => expect(view.result.current.ready).toBe(true))
+    act(() => view.result.current.updateSettings({ question: "Keep this" }))
+    await act(() => view.result.current.saveSettings())
+
+    act(() => view.result.current.run())
+    await waitFor(() => expect(runner).toHaveBeenCalledOnce())
+    act(() => view.result.current.resetSettings())
+
+    expect(view.result.current.settings.question).toBe("Keep this")
+    expect(
+      (await userPreferences.getPreferencesStrict()).questionAnswerTest
+        ?.question,
+    ).toBe("Keep this")
+    await act(async () => resolveRun(resultValue))
+  })
+  it("resets saved settings when no run is active", async () => {
+    const view = renderHook(() => useQuestionAnswerTest(options))
+    await waitFor(() => expect(view.result.current.ready).toBe(true))
+    act(() =>
+      view.result.current.updateSettings({ question: "Custom question" }),
+    )
+    await act(() => view.result.current.saveSettings())
+
+    act(() => view.result.current.resetSettings())
+
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest
+          ?.question,
+      ).toBeUndefined(),
+    )
   })
   it("saves edited fields and restores them when another workspace opens", async () => {
     const first = renderHook(() => useQuestionAnswerTest(options))

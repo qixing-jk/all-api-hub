@@ -1,6 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createInstance } from "i18next"
 import { http, HttpResponse } from "msw"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 
@@ -13,6 +15,8 @@ import {
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import en from "~/locales/en/aiApiVerification.json"
 import enCommon from "~/locales/en/common.json"
+import ja from "~/locales/ja/aiApiVerification.json"
+import zhCN from "~/locales/zh-CN/aiApiVerification.json"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { VERIFICATION_GENERATION_PART_TYPES } from "~/services/verification/aiApiVerification/generationProgress"
 import { runQuestionAnswerTest } from "~/services/verification/modelQuality/questionAnswer"
@@ -23,6 +27,20 @@ import { render } from "~~/tests/test-utils/render"
 
 testI18n.addResourceBundle("en", "aiApiVerification", en)
 testI18n.addResourceBundle("en", "common", enCommon)
+testI18n.addResourceBundle("ja", "aiApiVerification", ja)
+testI18n.addResourceBundle("zh-CN", "aiApiVerification", zhCN)
+
+function completion(content: string) {
+  return HttpResponse.json({
+    choices: [
+      {
+        index: 0,
+        finish_reason: "stop",
+        message: { role: "assistant", content },
+      },
+    ],
+  })
+}
 
 function Workspace({
   inWorkspace = false,
@@ -60,6 +78,93 @@ function Workspace({
 }
 
 describe("question answer panel", () => {
+  afterEach(async () => {
+    await testI18n.changeLanguage("en")
+  })
+
+  it("can run the English example on a Japanese cold start with no English resources", async () => {
+    const japanese = structuredClone(ja)
+    Reflect.deleteProperty(
+      japanese.verifyDialog.tools.questionAnswer,
+      "default",
+    )
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "ja",
+      fallbackLng: "zh-CN",
+      resources: {
+        ja: { aiApiVerification: japanese },
+        "zh-CN": { aiApiVerification: zhCN },
+      },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Workspace />
+      </I18nextProvider>,
+    )
+    const question = await screen.findByRole("textbox", {
+      name: ja.verifyDialog.tools.questionAnswer.question,
+    })
+    await waitFor(() => expect(question).toBeEnabled())
+    expect(question).toHaveDisplayValue(/black bag/i)
+    expect(question).toHaveDisplayValue(
+      /choose a shape to draw instead of picking blindly/i,
+    )
+    expect(
+      screen.getByRole("textbox", {
+        name: ja.verifyDialog.tools.questionAnswer.reference,
+      }),
+    ).toHaveValue("21")
+    expect(
+      screen.getByRole("button", {
+        name: ja.verifyDialog.tools.questionAnswer.run,
+      }),
+    ).toBeEnabled()
+  })
+
+  it("uses the current language and falls back to English without saving the example", async () => {
+    await testI18n.changeLanguage("zh-CN")
+    render(<Workspace />)
+    const question = await screen.findByRole("textbox", {
+      name: zhCN.verifyDialog.tools.questionAnswer.question,
+    })
+    await waitFor(() => expect(question).toBeEnabled())
+    expect(question).toHaveDisplayValue(/糖果/)
+    expect(question).toHaveDisplayValue(/选择特定形状取糖，而不是盲目抽取/)
+    const reference = screen.getByRole("textbox", {
+      name: zhCN.verifyDialog.tools.questionAnswer.reference,
+    })
+    expect(reference).toHaveValue("21")
+
+    await act(() => testI18n.changeLanguage("en"))
+    expect(question).toHaveDisplayValue(/black bag/i)
+    expect(reference).toHaveValue("21")
+
+    await act(() => testI18n.changeLanguage("zh-CN"))
+    expect(question).toHaveDisplayValue(/糖果/)
+    await act(() => testI18n.changeLanguage("fr"))
+    expect(question).toHaveDisplayValue(/black bag/i)
+    expect(reference).toHaveValue("21")
+    expect(
+      (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+    ).toBeUndefined()
+
+    const user = userEvent.setup()
+    await user.clear(question)
+    await user.type(question, "My saved question")
+    await user.tab()
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toMatchObject({ question: "My saved question" }),
+    )
+    await act(() => testI18n.changeLanguage("en"))
+    expect(question).toHaveDisplayValue("My saved question")
+    expect(
+      (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+    ).toMatchObject({ question: "My saved question" })
+  })
+
   it.each([false, true])(
     "opens configuration and focuses the reference answer directly from the question with folded settings=%s",
     async (folded) => {
@@ -184,7 +289,9 @@ describe("question answer panel", () => {
     const user = userEvent.setup()
     const controller: QuestionAnswerController = {
       settings: { question: "Question", referenceAnswer: "21" },
+      hasOverrides: false,
       updateSettings: vi.fn(),
+      resetSettings: vi.fn(),
       saveSettings: vi.fn(),
       loadSettings: vi.fn(),
       ready: true,
@@ -339,7 +446,7 @@ describe("question answer panel", () => {
         within(screen.getByRole("log")).getByRole("region", {
           name: "Question used for this run",
         }),
-      ).toHaveTextContent("黑色")
+      ).toHaveTextContent("black bag")
       expect(screen.getByRole("button", { name: "Run Q&A test" })).toBeEnabled()
     } finally {
       release()
@@ -378,10 +485,90 @@ describe("question answer panel", () => {
     ).toBeVisible()
     expect(
       screen.getByText(
-        "The reference is used locally and is never sent to the model.",
+        "A separate grading request sends the question, reference answer, and extracted candidate answer to the selected model. The full original response is not sent.",
       ),
     ).toBeVisible()
   })
+
+  it.each([
+    {
+      gradingReply: '{"correct":true}',
+      answer: "22",
+      matched: true,
+      source: "Graded by AI",
+    },
+    {
+      gradingReply: null,
+      answer: "22",
+      matched: false,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: null,
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: "I'm not sure whether the answer is correct.",
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+    {
+      gradingReply: '{"correct":false',
+      answer: "21",
+      matched: true,
+      source: "Rule fallback",
+    },
+  ])(
+    "shows '$source' only in the detail header and explains fallback in the comparison (grading reply=$gradingReply, matched=$matched)",
+    async ({ gradingReply, answer, matched, source }) => {
+      const user = userEvent.setup()
+      const url = "https://qa-ui.invalid/v1/chat/completions"
+      server.use(
+        http.post(url, () => completion(`FINAL_ANSWER: ${answer}`), {
+          once: true,
+        }),
+        http.post(url, () =>
+          gradingReply === null
+            ? new HttpResponse(null, { status: 503 })
+            : completion(gradingReply),
+        ),
+      )
+      render(<Workspace inWorkspace withConfiguration />)
+      await user.click(await screen.findByRole("button", { name: "Q&A test" }))
+      const input = await screen.findByRole("textbox", { name: "Question" })
+      await waitFor(() => expect(input).toBeEnabled())
+      await user.click(input)
+      await user.keyboard("{Enter}")
+      const header = screen.getByTestId("verification-active-test")
+      const verdict = matched ? "Matches reference" : "Does not match reference"
+      expect(await within(header).findByText(verdict)).toBeVisible()
+      expect(within(header).getByText(source)).toBeVisible()
+      expect(screen.getAllByText(source)).toHaveLength(1)
+      const comparison = screen.getByRole("group", {
+        name: "Answer comparison",
+      })
+      expect(
+        within(comparison).getByRole("button", { name: "Answer comparison" }),
+      ).toHaveAttribute("aria-expanded", "false")
+      if (source === "Rule fallback") {
+        const note = within(comparison).getByRole("note")
+        expect(note).toBeVisible()
+        expect(note).toHaveTextContent(
+          "AI grading did not return a usable verdict, so local text comparison rules were used.",
+        )
+        expect(note).toHaveTextContent(/review.*run the test again/i)
+      } else {
+        expect(within(comparison).queryByRole("note")).not.toBeInTheDocument()
+      }
+      await user.click(screen.getByRole("button", { name: /Expand test list/ }))
+      const list = screen.getByRole("dialog", { name: "Tests" })
+      expect(within(list).getByText(verdict)).toBeVisible()
+      expect(within(list).queryByText(source)).not.toBeInTheDocument()
+    },
+  )
 
   it.each([
     ["FINAL_ANSWER: 21", "stop", "Matches reference", "21"],
@@ -466,7 +653,7 @@ describe("question answer panel", () => {
 
   it("edits the default question directly and resets the question and reference together", async () => {
     const user = userEvent.setup()
-    render(<Workspace />)
+    const { unmount } = render(<Workspace />)
     const question = await screen.findByRole("textbox", { name: "Question" })
     await waitFor(() => expect(question).toBeEnabled())
     expect(
@@ -486,8 +673,146 @@ describe("question answer panel", () => {
     await user.click(
       screen.getByRole("button", { name: "Reset question and answer" }),
     )
-    expect(question).toHaveDisplayValue(/黑色/)
+    expect(question).toHaveDisplayValue(/black bag/)
     expect(reference).toHaveValue("21")
+    await act(() => testI18n.changeLanguage("ja"))
+    expect(question).toHaveDisplayValue(/キャンディー/)
+    expect(reference).toHaveValue("21")
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest ?? {},
+      ).toEqual({}),
+    )
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", {
+      name: ja.verifyDialog.tools.questionAnswer.question,
+    })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveDisplayValue(/キャンディー/)
+    expect(
+      screen.getByRole("textbox", {
+        name: ja.verifyDialog.tools.questionAnswer.reference,
+      }),
+    ).toHaveValue("21")
+  })
+
+  it("persists edits made while the reset waits behind an earlier save", async () => {
+    const user = userEvent.setup()
+    let releaseSave!: () => void
+    const blockedSave = new Promise<void>((resolve) => {
+      releaseSave = resolve
+    })
+    const saveQuestion =
+      userPreferences.updateQuestionAnswerTest.bind(userPreferences)
+    const updateSpy = vi
+      .spyOn(userPreferences, "updateQuestionAnswerTest")
+      .mockImplementationOnce(async (updates) => {
+        await blockedSave
+        return saveQuestion(updates)
+      })
+    const { unmount } = render(<Workspace />)
+    const question = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(question).toBeEnabled())
+    await user.type(question, " Earlier edit")
+    await user.tab()
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1))
+
+    try {
+      await user.click(
+        screen.getByRole("button", { name: "Reset question and answer" }),
+      )
+      await user.clear(question)
+      await user.type(question, "Question edited after reset")
+      await user.tab()
+    } finally {
+      await act(async () => releaseSave())
+    }
+
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toEqual({ question: "Question edited after reset" }),
+    )
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveValue("Question edited after reset")
+  })
+
+  it("preserves edits made after a failed reset when retrying the save", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Workspace />)
+    const question = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(question).toBeEnabled())
+    await user.type(question, " Existing edit")
+    await user.tab()
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toMatchObject({ question: expect.stringContaining("Existing edit") }),
+    )
+
+    const resetSpy = vi
+      .spyOn(userPreferences, "resetQuestionAnswerTest")
+      .mockRejectedValueOnce(new Error("Unavailable"))
+    await user.click(
+      screen.getByRole("button", { name: "Reset question and answer" }),
+    )
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    await user.clear(question)
+    await user.type(question, "Question edited after failed reset")
+    await user.click(retry)
+
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toEqual({ question: "Question edited after failed reset" }),
+    )
+    expect(resetSpy).toHaveBeenCalledTimes(2)
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveValue("Question edited after failed reset")
+  })
+
+  it("keeps a blank reference override and localizes the untouched question before and after reopening", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Workspace />)
+    const question = await screen.findByRole("textbox", { name: "Question" })
+    await waitFor(() => expect(question).toBeEnabled())
+    const reference = screen.getByRole("textbox", {
+      name: "Reference answer (optional)",
+    })
+    await user.clear(reference)
+    await act(() => testI18n.changeLanguage("ja"))
+    expect(question).toHaveDisplayValue(/キャンディー/)
+    expect(reference).toHaveValue("")
+
+    await user.tab()
+    await waitFor(async () =>
+      expect(
+        (await userPreferences.getPreferencesStrict()).questionAnswerTest,
+      ).toEqual({ referenceAnswer: "" }),
+    )
+    unmount()
+
+    render(<Workspace />)
+    const reopened = await screen.findByRole("textbox", {
+      name: ja.verifyDialog.tools.questionAnswer.question,
+    })
+    await waitFor(() => expect(reopened).toBeEnabled())
+    expect(reopened).toHaveDisplayValue(/キャンディー/)
+    expect(
+      screen.getByRole("textbox", {
+        name: ja.verifyDialog.tools.questionAnswer.reference,
+      }),
+    ).toHaveValue("")
   })
 
   it("uses the optional reference to compare answers and keeps the run's question snapshot", async () => {
@@ -538,6 +863,9 @@ describe("question answer panel", () => {
     expect(
       await screen.findByText("Response received", { exact: true }),
     ).toBeVisible()
+    expect(
+      screen.queryByText(/Graded by AI|Rule fallback/),
+    ).not.toBeInTheDocument()
     expect(sent).toMatchObject({
       messages: [{ role: "user", content: "Explain the sky." }],
     })
