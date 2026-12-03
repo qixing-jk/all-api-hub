@@ -214,12 +214,7 @@ describe("development browser startup", () => {
         await vi.waitFor(() => {
           expect(changedFiles.map(path.normalize)).toContain(sourcePath)
         })
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-        try {
-          await vi.advanceTimersByTimeAsync(750)
-        } finally {
-          vi.useRealTimers()
-        }
+        await new Promise((resolve) => setTimeout(resolve, 750))
         expect(changedFiles.map(path.normalize)).not.toContain(
           browserConfigPath,
         )
