@@ -1,13 +1,10 @@
 export const DEV_UNLOCK_KEY = "aah_dev_features_unlocked"
 export const DEV_BRIDGE_SESSION_KEY = "devBridge_session_v1"
 export const DEV_BRIDGE_INSTALLATION_KEY = "devBridge_installation_v1"
-export const DEV_BRIDGE_AUDIT_KEY = "devBridge_audit_v1"
 export const DEV_BRIDGE_ACCESS_KEY = "devBridge_access_v1"
 export const DEV_BRIDGE_RAW_SESSION_KEY = "devBridge_raw_session_v1"
 export const DEV_BRIDGE_SNAPSHOT_KEY = "devBridge_snapshot_key_v1"
-export const DEV_BRIDGE_ACTION = "devBridge"
 export const DEV_BRIDGE_HOST = "io.github.all_api_hub.dev_bridge"
-export const DEV_BRIDGE_TARGET = "dev-bridge"
 export const BRIDGE_SCOPES = [
   "accounts",
   "configs",
