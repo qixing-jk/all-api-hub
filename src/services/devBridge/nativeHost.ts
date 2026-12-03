@@ -1,0 +1,515 @@
+import {
+  containsPermissions,
+  onPermissionsRemoved,
+} from "~/utils/browser/permissions"
+import {
+  connectNativeHost,
+  getRuntimeId,
+  getRuntimeLastErrorMessage,
+  onRuntimeMessage,
+} from "~/utils/browser/runtime"
+import {
+  getLocalStorageValues,
+  getSessionStorageValues,
+  onStorageChanged,
+  removeLocalStorage,
+  removeSessionStorageValues,
+  setLocalStorage,
+  setSessionStorageValues,
+} from "~/utils/browser/storage"
+import { isDevUnlocked } from "~/utils/core/devMode"
+
+import {
+  createAccessCredentialVerifier,
+  isAccessCredentialVerifier,
+  verifyAccessCredential,
+} from "./accessCredential"
+import { DevBridge } from "./bridge"
+import type { RawBridgeAccess } from "./bridge"
+import {
+  DEV_BRIDGE_ACCESS_KEY,
+  DEV_BRIDGE_HOST,
+  DEV_BRIDGE_INSTALLATION_KEY,
+  DEV_BRIDGE_RAW_SESSION_KEY,
+  DEV_BRIDGE_SESSION_KEY,
+  DEV_BRIDGE_SNAPSHOT_KEY,
+  type BridgeScope,
+  type BridgeState,
+} from "./contracts"
+
+interface NativeEnvelope {
+  command?: string
+  state?: BridgeState
+  installationId?: string
+  scope?: BridgeScope
+  snapshot?: unknown
+  snapshots?: Record<string, unknown>
+  reqId?: string
+  token?: string
+  raw?: boolean
+  accountRef?: number
+}
+
+let port: browser.runtime.Port | undefined
+let installationId: string | undefined
+let hostDisconnectReason: string | undefined
+let hostDirectory: string | undefined
+let publishTimer: ReturnType<typeof setTimeout> | undefined
+const bridge = new DevBridge({
+  isUnlocked: async () =>
+    isDevUnlocked() ||
+    (await getLocalStorageValues("aah_dev_features_unlocked"))
+      .aah_dev_features_unlocked === true,
+  hasPermission: () =>
+    containsPermissions({ permissions: ["nativeMessaging"] }),
+  hasAccessCredential: hasAccessPassword,
+  verifyAccessToken: async (token) => {
+    const values = await getLocalStorageValues(DEV_BRIDGE_ACCESS_KEY)
+    return verifyAccessCredential(token, values[DEV_BRIDGE_ACCESS_KEY])
+  },
+  readDomain: async (scope, redaction) =>
+    (await import("./data")).readBridgeDomain(scope, redaction),
+  readRawAccount: async (accountRef) =>
+    (await import("./data")).readRawBridgeAccount(accountRef),
+  resolveRawAccountId: async (accountRef) =>
+    (await import("./data")).resolveRawBridgeAccountId(accountRef),
+  saveSession: async (state) => {
+    await setSessionStorageValues({ [DEV_BRIDGE_SESSION_KEY]: state })
+  },
+  saveRawSession: async (value) => {
+    if (value)
+      await setSessionStorageValues({ [DEV_BRIDGE_RAW_SESSION_KEY]: value })
+    else await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+  },
+  audit: async (event) => {
+    const { appendLogHistory } = await import("~/services/logging/logHistory")
+    await appendLogHistory({
+      id: crypto.randomUUID(),
+      timestamp: Date.now(),
+      level: event.status >= 400 ? "warn" : "info",
+      context: "Unknown",
+      scope: "native_read",
+      message: `Native read ${event.status} for ${event.scopes.length} scopes`,
+    })
+  },
+  publish: async (state) => publishBridgeState(state),
+  close: closeNativeBridge,
+})
+
+/** Creates the host connection only while explicit bridge consent is active. */
+export async function publishBridgeState(state: BridgeState): Promise<void> {
+  if (!state.enabled) {
+    await closeNativeBridge()
+    return
+  }
+  const didConnect = !port
+  if (!port) {
+    installationId = await getInstallationId()
+    port = connectNativeHost(DEV_BRIDGE_HOST)
+    if (!port) throw new Error("Native messaging is unavailable")
+    port.onMessage.addListener(handleNativeMessage)
+    port.onDisconnect.addListener(() => {
+      hostDisconnectReason = getRuntimeLastErrorMessage()
+      port = undefined
+    })
+  }
+  const readBridgeDomain = (await import("./data")).readBridgeDomain
+  const snapshots = Object.fromEntries(
+    await Promise.all(
+      state.scopes.map(async (scope) => [
+        scope,
+        await encryptSnapshot(
+          scope,
+          await readBridgeDomain(scope, state.redaction),
+          state.generation,
+        ),
+      ]),
+    ),
+  )
+  const activePort = port
+  if (!activePort) throw new Error("Native messaging host disconnected")
+  activePort.postMessage({
+    command: "publish",
+    installationId,
+    state,
+    snapshots,
+  } satisfies NativeEnvelope)
+  if (didConnect) hostDirectory = await waitForHostConnection(activePort)
+}
+
+/** Waits for the host to publish its active snapshot directory. */
+function waitForHostConnection(
+  activePort: browser.runtime.Port,
+): Promise<string | undefined> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      activePort.onMessage.removeListener(onMessage)
+      reject(new Error("Native messaging host did not respond"))
+    }, 3000)
+    const onMessage = (message: unknown) => {
+      const response = message as {
+        command?: string
+        error?: string
+        directory?: string
+      }
+      if (response.command === "published") {
+        clearTimeout(timeout)
+        activePort.onMessage.removeListener(onMessage)
+        resolve(response.directory)
+      } else if (response.command === "hostError") {
+        clearTimeout(timeout)
+        activePort.onMessage.removeListener(onMessage)
+        reject(new Error(response.error ?? "Native messaging host failed"))
+      }
+    }
+    activePort.onMessage.addListener(onMessage)
+    activePort.onDisconnect.addListener(() => {
+      clearTimeout(timeout)
+      activePort.onMessage.removeListener(onMessage)
+      reject(
+        new Error(hostDisconnectReason ?? "Native messaging host disconnected"),
+      )
+    })
+  })
+}
+
+/** Reuses or creates the stable identifier for this extension installation. */
+async function getInstallationId(): Promise<string> {
+  const values = await getLocalStorageValues(DEV_BRIDGE_INSTALLATION_KEY)
+  const existing = values[DEV_BRIDGE_INSTALLATION_KEY]
+  if (typeof existing === "string" && /^[0-9a-f-]{36}$/i.test(existing))
+    return existing
+  const created = crypto.randomUUID()
+  await setLocalStorage({ [DEV_BRIDGE_INSTALLATION_KEY]: created })
+  return created
+}
+
+/** Removes snapshots and disconnects the browser-managed host process. */
+export async function closeNativeBridge(): Promise<void> {
+  const activePort = port
+  if (!activePort) {
+    await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+    return
+  }
+  await new Promise<void>((resolve) => {
+    const timeout = setTimeout(resolve, 1000)
+    const acknowledge = (message: unknown) => {
+      if ((message as { command?: string })?.command !== "revoked") return
+      clearTimeout(timeout)
+      activePort.onMessage.removeListener(acknowledge)
+      resolve()
+    }
+    activePort.onMessage.addListener(acknowledge)
+    activePort.postMessage({ command: "revoke", installationId })
+  })
+  activePort.disconnect()
+  port = undefined
+  hostDirectory = undefined
+  await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+}
+
+/** Handles host-side requests only after rechecking current consent in background. */
+function handleNativeMessage(message: unknown): void {
+  if (!message || typeof message !== "object") return
+  if ((message as { command?: string }).command === "auditEvent") {
+    void saveHostAudit((message as { entry?: unknown }).entry)
+    return
+  }
+  const request = message as {
+    command?: string
+    reqId?: string
+    scopes?: unknown
+    client?: unknown
+    token?: unknown
+    raw?: unknown
+    accountRef?: unknown
+  }
+  if (request.command === "read" && typeof request.reqId === "string")
+    void handleReadRequest(
+      request as {
+        reqId: string
+        scopes?: unknown
+        client?: unknown
+        token?: unknown
+        raw?: unknown
+        accountRef?: unknown
+      },
+    )
+}
+
+/** Returns a host read request after checking current bridge consent. */
+async function handleReadRequest(request: {
+  reqId: string
+  scopes?: unknown
+  client?: unknown
+  token?: unknown
+  raw?: unknown
+  accountRef?: unknown
+}): Promise<void> {
+  const result = await bridge.read(request)
+  port?.postMessage({ command: "readResult", reqId: request.reqId, ...result })
+}
+
+/** Adds a validated host audit event to the extension's local history. */
+async function saveHostAudit(value: unknown): Promise<void> {
+  if (!value || typeof value !== "object") return
+  const row = value as {
+    at?: unknown
+    action?: unknown
+    scope?: unknown
+    status?: unknown
+  }
+  if (
+    typeof row.at !== "number" ||
+    typeof row.action !== "string" ||
+    typeof row.status !== "number"
+  )
+    return
+  const { appendLogHistory } = await import("~/services/logging/logHistory")
+  await appendLogHistory({
+    id: crypto.randomUUID(),
+    timestamp: row.at,
+    level: row.status >= 400 ? "warn" : "info",
+    context: "Unknown",
+    scope: "native_bridge",
+    message: `${row.action} ${row.status} (${typeof row.scope === "string" ? row.scope : "unknown scope"})`,
+  })
+}
+
+/** Installs background-owned runtime handlers and resumes only the current browser session. */
+export async function setupDevBridge(): Promise<void> {
+  onRuntimeMessage((message, sender, sendResponse) => {
+    if (sender.id !== getRuntimeId() || message?.action !== "devBridge")
+      return undefined
+    void handleBridgeAction(message).then(sendResponse, (error) =>
+      sendResponse({ success: false, error: String(error) }),
+    )
+    return true
+  })
+  const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
+  await bridge.restore(session[DEV_BRIDGE_SESSION_KEY])
+  const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+  await bridge.restoreRaw(rawSession[DEV_BRIDGE_RAW_SESSION_KEY])
+  onPermissionsRemoved((permissions) => {
+    if (permissions.permissions?.includes("nativeMessaging"))
+      void bridge.configure({ enabled: false })
+  })
+  onStorageChanged((_changes, area) => {
+    if (area !== "local") return
+    if (_changes[DEV_BRIDGE_ACCESS_KEY]) void bridge.revokeRaw()
+    if (
+      _changes.aah_dev_features_unlocked &&
+      _changes.aah_dev_features_unlocked.newValue !== true
+    ) {
+      void bridge.configure({ enabled: false })
+      return
+    }
+    if (!bridge.getState().enabled) return
+    clearTimeout(publishTimer)
+    publishTimer = setTimeout(
+      () => void publishBridgeState(bridge.getState()),
+      2000,
+    )
+  })
+}
+
+/** Applies an authorized user action to the bridge session. */
+async function handleBridgeAction(message: Record<string, unknown>) {
+  if (message.operation === "state")
+    return {
+      success: true,
+      state: bridge.getState(),
+      hostConnected: Boolean(port && hostDirectory),
+      installationId,
+      directory: hostDirectory,
+      hasAccessPassword: await hasAccessPassword(),
+      rawAccess: await getRawAccessState(),
+    }
+  if (!isDevUnlocked()) return { success: false, error: "DEV_MODE_LOCKED" }
+  if (message.operation === "enable") {
+    if (
+      message.enabled === true &&
+      !(await containsPermissions({ permissions: ["nativeMessaging"] }))
+    )
+      return { success: false, error: "NATIVE_PERMISSION_REQUIRED" }
+    return configureBridge({ enabled: message.enabled === true })
+  }
+  if (
+    message.operation === "scope" &&
+    typeof message.scope === "string" &&
+    typeof message.allowed === "boolean"
+  ) {
+    return configureBridge({
+      scope: message.scope as BridgeScope,
+      allowed: message.allowed,
+    })
+  }
+  if (message.operation === "setAccessPassword") {
+    if (
+      typeof message.password !== "string" ||
+      message.password.length < 12 ||
+      message.password.length > 512
+    )
+      return { success: false, error: "ACCESS_PASSWORD_LENGTH" }
+    await bridge.revokeRaw()
+    await setLocalStorage({
+      [DEV_BRIDGE_ACCESS_KEY]: await createAccessCredentialVerifier(
+        message.password,
+      ),
+    })
+    return { success: true, hasAccessPassword: true }
+  }
+  if (message.operation === "clearAccessPassword") {
+    await bridge.revokeRaw()
+    await removeLocalStorage(DEV_BRIDGE_ACCESS_KEY)
+    return { success: true, hasAccessPassword: false }
+  }
+  if (message.operation === "rawAccounts") {
+    const state = bridge.getState()
+    if (!state.enabled || !state.scopes.includes("accounts"))
+      return { success: false, error: "SCOPE_NOT_AUTHORIZED" }
+    const { readRawBridgeAccounts } = await import("./data")
+    return {
+      success: true,
+      accounts: await readRawBridgeAccounts(),
+    }
+  }
+  if (message.operation === "unlockRaw") {
+    try {
+      const rawAccess = await bridge.unlockRaw(
+        typeof message.accountId === "string" ? message.accountId : "",
+      )
+      return { success: true, rawAccess }
+    } catch {
+      return { success: false, error: "RAW_ACCESS_NOT_AUTHORIZED" }
+    }
+  }
+  if (message.operation === "revokeRaw") {
+    await bridge.revokeRaw()
+    return { success: true }
+  }
+  if (
+    message.operation === "redaction" &&
+    (message.redaction === "redacted" || message.redaction === "masked")
+  ) {
+    return configureBridge({ redaction: message.redaction })
+  }
+  if (message.operation === "revoke") {
+    const state = await bridge.configure({ enabled: false })
+    await setSessionStorageValues({ [DEV_BRIDGE_SESSION_KEY]: state })
+    return { success: true, state }
+  }
+  return { success: false, error: "INVALID_OPERATION" }
+}
+
+/** Keeps settings state synchronized and classifies failures from bridge reconfiguration. */
+async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
+  try {
+    return {
+      success: true,
+      state: await bridge.configure(change),
+      hostConnected: Boolean(port && hostDirectory),
+      installationId,
+      directory: hostDirectory,
+    }
+  } catch (error) {
+    let reason = classifyNativeHostError(error)
+    if (!isDevUnlocked()) reason = "DEV_MODE_LOCKED"
+    else if (
+      !(await containsPermissions({ permissions: ["nativeMessaging"] }))
+    ) {
+      reason = "NATIVE_PERMISSION_REQUIRED"
+    }
+    if (bridge.getState().enabled) await bridge.configure({ enabled: false })
+    return {
+      success: false,
+      error: reason,
+      state: bridge.getState(),
+      hostConnected: Boolean(port && hostDirectory),
+      installationId,
+      directory: hostDirectory,
+    }
+  }
+}
+
+/** Checks whether a valid access-password verifier is configured. */
+async function hasAccessPassword(): Promise<boolean> {
+  const values = await getLocalStorageValues(DEV_BRIDGE_ACCESS_KEY)
+  return isAccessCredentialVerifier(values[DEV_BRIDGE_ACCESS_KEY])
+}
+
+/** Returns the current unexpired raw-access grant from session storage. */
+async function getRawAccessState(): Promise<RawBridgeAccess | undefined> {
+  const values = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+  const access = values[DEV_BRIDGE_RAW_SESSION_KEY] as
+    RawBridgeAccess | undefined
+  return access && access.expiresAt > Date.now() ? access : undefined
+}
+
+/** Encrypts a published domain snapshot with a browser-session key. */
+async function encryptSnapshot(
+  scope: BridgeScope,
+  data: unknown,
+  generation: number,
+) {
+  const keyValues = await getSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+  let encodedKey = keyValues[DEV_BRIDGE_SNAPSHOT_KEY]
+  if (typeof encodedKey !== "string") {
+    encodedKey = toBase64(crypto.getRandomValues(new Uint8Array(32)))
+    if (
+      !(await setSessionStorageValues({
+        [DEV_BRIDGE_SNAPSHOT_KEY]: encodedKey,
+      }))
+    )
+      throw new Error("SNAPSHOT_ENCRYPTION_UNAVAILABLE")
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new Uint8Array(fromBase64(String(encodedKey))).buffer as ArrayBuffer,
+    "AES-GCM",
+    false,
+    ["encrypt"],
+  )
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: new Uint8Array(iv).buffer as ArrayBuffer },
+    key,
+    new TextEncoder().encode(JSON.stringify(data)),
+  )
+  return {
+    schemaVersion: 1,
+    scope,
+    generation,
+    updatedAt: Date.now(),
+    encrypted: true,
+    iv: toBase64(iv),
+    ciphertext: toBase64(new Uint8Array(ciphertext)),
+  }
+}
+
+/** Encodes binary data for the JSON Native Messaging protocol. */
+function toBase64(value: Uint8Array): string {
+  return btoa(String.fromCharCode(...value))
+}
+
+/** Decodes binary data from the JSON Native Messaging protocol. */
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++)
+    bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
+
+/** Maps browser Native Messaging failures to actionable UI error identifiers. */
+function classifyNativeHostError(error: unknown): string {
+  const message = error instanceof Error ? error.message.toLowerCase() : ""
+  if (message.includes("native messaging is unavailable"))
+    return "NATIVE_UNAVAILABLE"
+  if (message.includes("host not found")) return "HOST_NOT_FOUND"
+  if (message.includes("permission") || message.includes("forbidden"))
+    return "NATIVE_PERMISSION_REQUIRED"
+  if (message.includes("did not respond")) return "HOST_START_TIMEOUT"
+  if (message.includes("disconnected")) return "HOST_DISCONNECTED"
+  return "HOST_CONNECT_FAILED"
+}

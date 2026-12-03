@@ -95,6 +95,9 @@ export default defineBackground(() => {
    */
   setupCheckInFeedbackTabHints()
   setupRuntimeMessageListeners()
+  void import("~/services/devBridge/nativeHost")
+    .then(({ setupDevBridge }) => setupDevBridge())
+    .catch((error) => logger.warn("Developer bridge setup failed", error))
   setupTempWindowListeners()
   // Registered before the first await so an alarm wake is handled in this
   // activation rather than the next one.

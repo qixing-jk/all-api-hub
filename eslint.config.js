@@ -249,6 +249,15 @@ const dynamicImportAllowlist = [
     ],
   },
   {
+    file: "src/entrypoints/background/index.ts",
+    imports: ["~/services/devBridge/nativeHost"],
+  },
+  {
+    // Keep snapshot projection and diagnostics storage off the bridge startup path.
+    file: "src/services/devBridge/nativeHost.ts",
+    imports: ["./data", "~/services/logging/logHistory"],
+  },
+  {
     file: "src/services/accountLogin/index.ts",
     imports: ["~/services/apiAdapters/registry"],
   },

@@ -1,6 +1,7 @@
 import ActionClickBehaviorSettings from "./ActionClickBehaviorSettings"
 import AppearanceSettings from "./AppearanceSettings"
 import ChangelogOnUpdateSettings from "./ChangelogOnUpdateSettings"
+import DevBridgeSettings from "./DevBridgeSettings"
 import DisplaySettings from "./DisplaySettings"
 import LoggingSettings from "./LoggingSettings"
 import ProductAnalyticsSettings from "./ProductAnalyticsSettings"
@@ -19,6 +20,7 @@ export default function GeneralTab() {
       <ChangelogOnUpdateSettings />
       <LoggingSettings />
       <ProductAnalyticsSettings />
+      <DevBridgeSettings />
       <section id="dangerous-zone">
         <ResetSettingsSection />
       </section>

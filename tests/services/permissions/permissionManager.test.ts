@@ -55,6 +55,7 @@ vi.mock("~/utils/browser/runtime", () => ({
       "clipboardRead",
       "notifications",
       "bookmarks",
+      "nativeMessaging",
     ],
   })),
 }))

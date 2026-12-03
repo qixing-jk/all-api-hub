@@ -125,7 +125,9 @@
     "e2e:cdp:teamorouter": "node scripts/test-teamorouter-e2e-live.mjs",
     "e2e:cdp:refable": "node scripts/test-refable-e2e-live.mjs",
     "e2e:cdp:routerpark": "node scripts/test-routerpark-e2e-live.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:bridge:register": "node scripts/dev-bridge/register.mjs",
+    "dev:bridge:read": "node scripts/dev-bridge/read.mjs"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
