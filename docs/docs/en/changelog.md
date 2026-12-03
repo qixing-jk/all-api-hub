@@ -8,6 +8,37 @@ This page records major updates for general users (feature changes / experience 
 - **Troubleshooting**: You can enable console logs in "Settings → General → Logs" and report reproduction steps to [Issues](https://github.com/qixing-jk/all-api-hub/issues).
 :::
 
+## 4.13.0
+This release brings major enhancements to the model catalog and price comparison: rates reflect actual site billing more accurately, a new "Free models only" filter makes finding free resources effortless, and browsing large catalogs is significantly smoother. The popup now features a quick site usage summary, Key Management supports full local key search, and API testing allows browsing discovered candidate models as well as automated AI question-and-answer evaluation. Account support expands to Refable AI, MidCode, and Router Park alongside 6 new daily check-in sites, with stability improvements for sign-in, check-in, and account recovery across AnyRouter, Firefox, Sub2API, and more.
+
+- **New Features:**
+  - **"Free models only" filter in Model List**: Added a one-click toggle beside billing methods to show only models priced at zero for the current account and group, making it easy to quickly spot available free options. See [Model List](./model-list.md).
+  - **Automated AI grading for custom Q&A tests**: When testing conversational models, you can now designate a model to evaluate generated answers against reference answers, with clear disclosure on whether ratings come from AI judgment or local rule fallbacks. See [Model List](./model-list.md) and [API Credential Profiles](./api-credential-profiles.md).
+  - **Compact site usage summary in the popup**: View today's top consuming sites and anomalous states right next to financial summaries in the popup, getting an instant overview of usage distribution without opening settings. See [Usage Analytics](./usage-analytics.md).
+  - **Full local key search in Key Management**: Instantly match by key name, complete secret key, or card-visible prefixes and suffixes using loaded local data, searching faster without triggering repeated network requests. See [Key Management](./key-management.md).
+  - **`Refable AI` account support**: View balances, usage breakdowns, model pricing, and site announcements, and manage API keys directly within the extension. See [Add Account](./add-account.md), [Key Management](./key-management.md), and [Supported Sites](./supported-sites.md).
+  - **`MidCode` account support**: Check CNY balances and daily usage, manage API keys, and use recharge redemption codes alongside site announcements. See [Add Account](./add-account.md), [Key Management](./key-management.md), and [Supported Sites](./supported-sites.md).
+  - **`Router Park` account support**: Check balances and usage, manage API keys, browse model offerings, and run daily check-ins. See [Add Account](./add-account.md) and [Supported Sites](./supported-sites.md).
+  - **6 new daily check-in sites**: Added daily check-in support for Loxo, VC, and 4 other sites, automatically claiming daily rewards and integrating with scheduled check-in runs. See [Automatic Check-in](./auto-checkin.md).
+
+- **Experience Improvements:**
+  - **Direct browsing and selection from "Model List" test results**: After probing models from endpoints, results are structured into a searchable, filterable catalog where you can inspect details and set chosen models as subsequent test targets directly. See [Model List](./model-list.md) and [API Credential Profiles](./api-credential-profiles.md).
+  - **More accurate pricing and multi-route comparison**: Displays independent offers across routes and groups, preserves native currencies and units for per-call billing, avoids showing missing prices as free, and refines billing presentation for RightCode, RelayFor, and other sites. See [Model List](./model-list.md).
+  - **Smoother browsing for massive model catalogs**: Optimized rendering performance across thousands of models and multiple accounts, making group filtering and expanding offers responsive. See [Model List](./model-list.md).
+  - **Unified date pickers and key editing layouts**: Aligned date picker interactions across balance history and usage analytics, and standardized section layouts in key editors for a more consistent workflow. See [Balance History](./balance-history.md), [Usage Analytics](./usage-analytics.md), and [Key Management](./key-management.md).
+  - **Unread announcement badges**: Clearly surfaces unread product updates across settings header bars and popups to keep you informed of site incidents and critical news. See [Site Announcements](./site-announcements.md).
+
+- **Bug Fixes:**
+  - **Fixed AnyRouter check-in and account recovery**: Adapted to redesigned AnyRouter check-in flows for reliable automated runs, allowing existing accounts to migrate smoothly after secure identity verification. See [Automatic Check-in](./auto-checkin.md) and [Auto-Detection Troubleshooting Guide](./auto-detect.md).
+  - **Fixed Firefox web check-in and third-party login**: Resolved intermittent sign-in interruptions during web check-ins and Linux DO / GitHub authorizations in Firefox, maintaining a consistent cross-browser experience. See [Automatic Check-in](./auto-checkin.md) and [Auto-Detection Troubleshooting Guide](./auto-detect.md).
+  - **Isolated third-party auto-login credentials**: Prevented third-party auto-login enabled on AgentRouter from interfering with other sites, keeping credentials strictly scoped per deployment. See [Add Account](./add-account.md).
+  - **Automatic session renewal for expired Sub2API accounts**: Optimized token expiration detection and automatic renewal to prevent sudden session invalidation when refreshing balances or managing keys. See [Add Account](./add-account.md) and [FAQ](./faq.md).
+  - **Clearer error handling in Key Management**: Reports accurate root-cause messages on failures and avoids misleading empty key lists when permission checks fail. See [Key Management](./key-management.md).
+  - **Accurate status for disabled check-in sites**: Sites with disabled check-in are clearly marked as "Site disabled" to avoid confusion with pending claims. See [Automatic Check-in](./auto-checkin.md).
+  - **Restored image previews in drawing tests**: Ensures drawing test previews render properly across all test entry points with sanitized content safety handling. See [Model List](./model-list.md) and [Web AI API Check](./web-ai-api-check.md).
+  - **Aligned notice layouts across viewports**: Fixed alignment issues between icons, text, and long button labels across desktop and narrow screens.
+  - **Discrete feedback for sequential key operations**: Ensures distinct, non-overlapping status feedback when toggling or removing multiple keys in succession. See [Key Management](./key-management.md).
+
 ## 4.12.0
 This release overhauls multi-currency and original-unit display with a global Original / USD / CNY display preference—preserving native currencies and breakdowns across balances, usage analytics, key budgets, and model pricing; adds in-extension management token creation for New API sites; introduces support for TeamoRouter, compatible Shell API sites, PM-Plan, and 6 new daily check-ins (with check-in page discovery); adds compatibility for Sub2API sites requiring signed panel requests and streamlines Sub2API session setup; brings full Russian language support; and refines tab site pickers, timestamp presentation, verification reminders, and background startup speed.
 
