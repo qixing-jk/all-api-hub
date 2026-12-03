@@ -586,6 +586,7 @@ describe("DevBridgeSettings", () => {
             siteType: "New API",
             origin: "https://api.example.test",
           },
+          { ref: 2, accountId: "account-2" },
         ],
       })
       .mockResolvedValueOnce({
@@ -613,6 +614,9 @@ describe("DevBridgeSettings", () => {
     const accountOption = await screen.findByRole("option", {
       name: "1. New API · https://api.example.test",
     })
+    expect(
+      screen.getByRole("option", { name: "2. Account" }),
+    ).toBeInTheDocument()
     await user.click(accountOption)
     await user.click(
       screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),

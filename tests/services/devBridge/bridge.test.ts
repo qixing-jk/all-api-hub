@@ -435,6 +435,33 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
+  it("keeps a grant revoked when its session save finishes late", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let finishSave!: () => void
+    deps.saveRawSession.mockImplementationOnce(
+      () => new Promise((resolve) => (finishSave = resolve)),
+    )
+
+    const unlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
+    const revoke = bridge.revokeRaw()
+    finishSave()
+
+    await revoke
+    await expect(unlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
   it("does not keep an unlock active when it is revoked during audit", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
