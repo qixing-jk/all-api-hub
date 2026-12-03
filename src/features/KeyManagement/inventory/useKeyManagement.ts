@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { useAccountData } from "~/features/AccountManagement/data/useAccountData"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
+import { matchesKeyInventorySearch } from "~/features/KeyManagement/inventory/keyInventorySearch"
 import { useServiceCredentialLifecycle } from "~/features/KeyManagement/inventory/serviceCredentials/useServiceCredentialLifecycle"
 import {
   KEY_MANAGEMENT_LOAD_STATUSES,
@@ -119,9 +120,10 @@ export function useKeyManagement(routeParams?: Record<string, string>) {
           (!isAllAccountsMode ||
             !allAccountsFilterAccountIds.length ||
             allAccountsFilterAccountIds.includes(entry.runtimeKey.accountId)) &&
-          entry.runtimeKey.label
-            .toLowerCase()
-            .includes(searchTerm.trim().toLowerCase()),
+          matchesKeyInventorySearch(searchTerm, {
+            label: entry.runtimeKey.label,
+            secret: entry.runtimeKey.secret,
+          }),
       ),
     [entries, searchTerm, isAllAccountsMode, allAccountsFilterAccountIds],
   )
@@ -152,9 +154,9 @@ export function useKeyManagement(routeParams?: Record<string, string>) {
     : undefined
   const currentAccountUnsupportedKeyManagement = Boolean(
     selectedAccount &&
-      !isAllAccountsMode &&
-      !selectedCapabilities?.serviceCredential &&
-      !selectedCapabilities?.keyResourceManagement,
+    !isAllAccountsMode &&
+    !selectedCapabilities?.serviceCredential &&
+    !selectedCapabilities?.keyResourceManagement,
   )
   const currentAccountLoadError =
     !isAllAccountsMode &&
@@ -209,15 +211,7 @@ export function useKeyManagement(routeParams?: Record<string, string>) {
             isLoading:
               supported &&
               (!state || state.status === KEY_MANAGEMENT_LOAD_STATUSES.Loading),
-            count: hasEntry
-              ? Number(
-                  state!
-                    .credential!.label.toLowerCase()
-                    .includes(searchTerm.trim().toLowerCase()),
-                )
-              : supported
-                ? null
-                : 0,
+            count: hasEntry ? 1 : supported ? null : 0,
             ...(!supported
               ? { errorType: "unsupported" as const }
               : state?.status === KEY_MANAGEMENT_LOAD_STATUSES.Error
@@ -225,7 +219,7 @@ export function useKeyManagement(routeParams?: Record<string, string>) {
                 : {}),
           }
         }),
-    [enabledDisplayData, searchTerm, serviceCredentials],
+    [enabledDisplayData, serviceCredentials],
   )
 
   return {

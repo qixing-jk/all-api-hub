@@ -154,7 +154,7 @@
     "selection": {
       "accountGroup": "Select visible keys for account {{name}}",
       "rowLabel": "Select {{name}} for batch import",
-      "visible": "{{selected}}/{{total}} visible selected"
+      "visible": "{{selected}}/{{total}} eligible keys selected"
     },
     "status": {
       "blocked": "Blocked",
@@ -181,6 +181,9 @@
     "helpLabel": "About batch selection",
     "unavailableReason": "This key does not support batch actions."
   },
+  "clearAccountFilter": "Clear account filter",
+  "clearFilters": "Clear filters",
+  "clearSearch": "Clear search",
   "copyKeyDialog": {
     "copied": "Copied",
     "copy": "Copy",
@@ -811,6 +814,11 @@
   "noAccountsSupportKeyCreation": "None of the accounts in this view support creating API keys. Select another account or add a supported account.",
   "noKeys": "No key data yet",
   "noMatchingKeys": "No matching keys found",
+  "noMatchingKeysAccountDescription": "No keys match the selected accounts.",
+  "noMatchingKeysAccountFilter": "Account",
+  "noMatchingKeysFilters": "Filters",
+  "noMatchingKeysSearchDescription": "Search the key name, full key, or a visible prefix or suffix such as the first or last characters on the card.",
+  "noMatchingKeysStatusDescription": "No keys match the selected key status.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Return to the key",
@@ -1145,7 +1153,8 @@
       "label": "Result view"
     }
   },
-  "searchPlaceholder": "Search key name...",
+  "resetStatusFilter": "Reset status filter",
+  "searchPlaceholder": "Search names, full keys, or visible key prefixes/suffixes...",
   "selectAccount": "Select Account",
   "selectAccountToContinue": "Select an account above before viewing or creating keys.",
   "serviceCredential": {

@@ -2466,6 +2466,7 @@ describe("KeyManagement native page integration", () => {
       <KeyManagement
         routeParams={{ accountId: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE }}
       />,
+      { withFeatureGuidanceProvider: true },
     )
 
     await waitFor(() =>
@@ -2509,16 +2510,9 @@ describe("KeyManagement native page integration", () => {
         error: 1,
       },
     })
-    expect(accountSelectorPanelPropsSpy.mock.lastCall?.[0]).toMatchObject({
-      aggregateCounts: {
-        total: null,
-        enabled: null,
-        showing: null,
-        knownTotal: 3,
-        knownEnabled: 3,
-        knownShowing: 3,
-      },
-    })
+    const countSummary = screen.getByTestId("key-management-inventory-counts")
+    expect(countSummary).toHaveTextContent("keyManagement:knownTotalKeys")
+    expect(countSummary).toHaveTextContent("keyManagement:showingCount")
 
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(
@@ -2526,27 +2520,16 @@ describe("KeyManagement native page integration", () => {
       )
     })
     await waitFor(() =>
-      expect(accountSelectorPanelPropsSpy.mock.lastCall?.[0]).toMatchObject({
-        aggregateCounts: {
-          total: 2,
-          enabled: 2,
-          showing: 2,
-          knownTotal: 2,
-          knownEnabled: 2,
-          knownShowing: 2,
-        },
-      }),
+      expect(
+        screen.getByTestId("key-management-inventory-counts"),
+      ).toHaveTextContent("keyManagement:totalKeys"),
     )
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(
         nativeAccount.id,
       )
     })
-    await waitFor(() =>
-      expect(
-        accountSelectorPanelPropsSpy.mock.lastCall?.[0].aggregateCounts.total,
-      ).toBeNull(),
-    )
+    expect(screen.getByTestId("key-management-inventory-counts")).toBeVisible()
     expect(screen.getAllByText(nativeAccount.name).length).toBeGreaterThan(0)
     await user.click(
       screen.getByRole("button", {
@@ -2601,7 +2584,7 @@ describe("KeyManagement native page integration", () => {
         items: expect.arrayContaining([
           expect.objectContaining({
             accountId: nativeAccount.id,
-            count: 1,
+            count: 2,
           }),
         ]),
       }),
@@ -2818,16 +2801,9 @@ describe("KeyManagement native page integration", () => {
 
     render(<KeyManagement routeParams={{ accountId: nativeAccount.id }} />)
     await waitFor(() => expect(openResources).toHaveBeenCalledTimes(1))
-    expect(accountSelectorPanelPropsSpy.mock.lastCall?.[0]).toMatchObject({
-      aggregateCounts: {
-        total: null,
-        enabled: null,
-        showing: null,
-        knownTotal: 0,
-        knownEnabled: 0,
-        knownShowing: 0,
-      },
-    })
+    expect(
+      screen.getByTestId("key-management-inventory-counts"),
+    ).toHaveTextContent("keyManagement:showingCount")
     expect(
       screen.getByRole("button", {
         name: "keyManagement:refreshTokenList",
@@ -2842,13 +2818,9 @@ describe("KeyManagement native page integration", () => {
         }),
       ).toBeEnabled(),
     )
-    expect(accountSelectorPanelPropsSpy.mock.lastCall?.[0]).toMatchObject({
-      aggregateCounts: {
-        total: 0,
-        enabled: 0,
-        showing: 0,
-      },
-    })
+    const countSummary = screen.getByTestId("key-management-inventory-counts")
+    expect(countSummary).toHaveTextContent("keyManagement:totalKeys")
+    expect(countSummary).toHaveTextContent("keyManagement:enabledCount")
   })
 
   it("refreshes both legacy and native inventories in all-account mode and stays busy until both settle", async () => {

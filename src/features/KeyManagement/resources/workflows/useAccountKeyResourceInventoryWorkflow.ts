@@ -106,7 +106,6 @@ export function useAccountKeyResourceInventoryWorkflow({
     setIsLoading,
     setSettledAccountIds,
     setProgress,
-    search,
     replaceAcceptedRows,
     rememberResourceScopes,
   } = inventoryState
@@ -277,7 +276,6 @@ export function useAccountKeyResourceInventoryWorkflow({
           }
           await readAllAccountKeyResourceInventories({
             accounts: loadingAccounts,
-            search: search.trim(),
             signal: controller.signal,
             openSession: (account, signal) =>
               openSession(account, signal, options.protectionBypassExecution),
@@ -402,7 +400,6 @@ export function useAccountKeyResourceInventoryWorkflow({
           controller.signal,
         )
         const rows = await collectAccountKeyResourceInventory(collection, {
-          search: search.trim(),
           signal: controller.signal,
         })
         if (current !== requests.version()) return false
@@ -476,7 +473,6 @@ export function useAccountKeyResourceInventoryWorkflow({
       openSession,
       replaceAcceptedRows,
       rememberResourceScopes,
-      search,
       selectedAccount,
       transitionCreatedSecret,
       requests,

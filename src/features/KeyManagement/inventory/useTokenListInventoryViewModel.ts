@@ -28,6 +28,7 @@ type TokenInventoryInputs = Pick<
   TokenListProps,
   | "entries"
   | "filteredEntries"
+  | "searchTerm"
   | "nativeRows"
   | "nativeUnfilteredRows"
   | "displayData"
@@ -45,6 +46,7 @@ type TokenInventoryInputs = Pick<
 export function useTokenListInventoryViewModel({
   entries,
   filteredEntries,
+  searchTerm = "",
   nativeRows = [],
   nativeUnfilteredRows = nativeRows,
   displayData,
@@ -182,6 +184,21 @@ export function useTokenListInventoryViewModel({
         : new Set(),
   )
   const hasInitializedCollapseRef = useRef(isAllAccountsMode)
+
+  useEffect(() => {
+    if (!isAllAccountsMode || !searchTerm.trim()) return
+    setCollapsedAccountIds((previous) => {
+      const next = new Set(previous)
+      for (const row of filteredDisplayRows) {
+        next.delete(
+          row.kind === KEY_MANAGEMENT_DISPLAY_ROW_KINDS.RuntimeKey
+            ? row.entry.runtimeKey.accountId
+            : row.accountId,
+        )
+      }
+      return next.size === previous.size ? previous : next
+    })
+  }, [filteredDisplayRows, isAllAccountsMode, searchTerm])
 
   useEffect(() => {
     if (!isAllAccountsMode) {

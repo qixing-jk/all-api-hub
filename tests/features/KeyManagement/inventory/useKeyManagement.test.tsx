@@ -128,13 +128,25 @@ describe("useKeyManagement singleton credentials and selection", () => {
     )
   })
 
-  it("filters by public label and never by the plaintext secret", async () => {
+  it("searches the service credential secret and keeps account-summary counts aligned", async () => {
     const { result } = renderSelected()
     await waitFor(() => expect(result.current.entries).toHaveLength(1))
     act(() => result.current.setSearchTerm("private-service"))
-    expect(result.current.filteredEntries).toEqual([])
+    expect(result.current.filteredEntries).toHaveLength(1)
+    expect(
+      result.current.accountSummaryItems.find(
+        (item) => item.accountId === account.id,
+      )?.count,
+    ).toBe(1)
     act(() => result.current.setSearchTerm(" cOdEx "))
     expect(result.current.filteredEntries).toHaveLength(1)
+    act(() => result.current.setSearchTerm("no matching credential"))
+    expect(result.current.filteredEntries).toHaveLength(0)
+    expect(
+      result.current.accountSummaryItems.find(
+        (item) => item.accountId === account.id,
+      )?.count,
+    ).toBe(1)
   })
 
   it("marks unsupported accounts explicitly", async () => {

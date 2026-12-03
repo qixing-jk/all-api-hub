@@ -154,7 +154,7 @@
     "selection": {
       "accountGroup": "Wählen Sie sichtbare Schlüssel für Konto {{name}}",
       "rowLabel": "Wählen Sie {{name}} für den Batch-Import",
-      "visible": "{{selected}}/{{total}} sichtbar ausgewählt"
+      "visible": "{{selected}}/{{total}} geeignete Schlüssel ausgewählt"
     },
     "status": {
       "blocked": "Blockiert",
@@ -181,6 +181,9 @@
     "helpLabel": "Hinweise zur Mehrfachauswahl",
     "unavailableReason": "Dieser Schlüssel unterstützt keine Batch-Aktionen."
   },
+  "clearAccountFilter": "Kontofilter löschen",
+  "clearFilters": "Filter löschen",
+  "clearSearch": "Suche löschen",
   "copyKeyDialog": {
     "copied": "Kopiert",
     "copy": "Kopieren",
@@ -811,6 +814,11 @@
   "noAccountsSupportKeyCreation": "Keines der Konten in dieser Ansicht unterstützt das Erstellen von API-Schlüsseln. Wählen Sie ein anderes Konto oder fügen Sie ein unterstütztes Konto hinzu.",
   "noKeys": "Noch keine Schlüsseldaten",
   "noMatchingKeys": "Keine passenden Schlüssel gefunden",
+  "noMatchingKeysAccountDescription": "Keine Schlüssel entsprechen den ausgewählten Konten.",
+  "noMatchingKeysAccountFilter": "Konto",
+  "noMatchingKeysFilters": "Filter",
+  "noMatchingKeysSearchDescription": "Suchen Sie nach dem Schlüsselnamen, dem vollständigen Schlüssel oder einem sichtbaren Präfix oder Suffix auf der Karte.",
+  "noMatchingKeysStatusDescription": "Keine Schlüssel entsprechen dem ausgewählten Schlüsselstatus.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Zurück zum Schlüssel",
@@ -1145,7 +1153,8 @@
       "label": "Ergebnisansicht"
     }
   },
-  "searchPlaceholder": "Schlüsselname suchen...",
+  "resetStatusFilter": "Statusfilter zurücksetzen",
+  "searchPlaceholder": "Namen, vollständige Schlüssel oder sichtbare Präfixe/Suffixe suchen...",
   "selectAccount": "Konto auswählen",
   "selectAccountToContinue": "Wählen Sie oben ein Konto aus, bevor Sie Schlüssel anzeigen oder erstellen.",
   "serviceCredential": {

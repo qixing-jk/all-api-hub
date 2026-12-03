@@ -75,6 +75,7 @@ export function TokenList(props: TokenListProps) {
     isLoading,
     entries,
     filteredEntries,
+    searchTerm = "",
     handleAddToken,
     canCreateTokens = true,
     onAddAccount,
@@ -97,6 +98,11 @@ export function TokenList(props: TokenListProps) {
     nativeRows = [],
     nativeUnfilteredRows = nativeRows,
     nativeLoading = false,
+    onClearSearch,
+    onClearStatusFilter,
+    onClearAccountFilters,
+    statusFilterLabel,
+    accountFilterLabels = [],
     nativeDetail,
     nativeDetailLoading = false,
     nativeDetailFailure,
@@ -137,6 +143,7 @@ export function TokenList(props: TokenListProps) {
   } = useTokenListInventoryViewModel({
     entries,
     filteredEntries,
+    searchTerm,
     nativeRows,
     nativeUnfilteredRows,
     displayData,
@@ -355,6 +362,14 @@ export function TokenList(props: TokenListProps) {
           onRetryCurrentAccount={onRetryCurrentAccount}
           onAddAccount={onAddAccount}
           onRequestAccountSelection={onRequestAccountSelection}
+          searchTerm={searchTerm}
+          statusFilterLabel={statusFilterLabel}
+          accountFilterLabels={accountFilterLabels}
+          onClearFilters={() => {
+            onClearSearch?.()
+            onClearStatusFilter?.()
+            onClearAccountFilters?.()
+          }}
         />
         {recoveryGuidance}
       </>

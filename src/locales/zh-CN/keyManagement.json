@@ -148,7 +148,7 @@
     "selection": {
       "accountGroup": "选择账号 {{name}} 当前可见密钥",
       "rowLabel": "选择 {{name}} 用于批量导入",
-      "visible": "当前可见已选 {{selected}}/{{total}}"
+      "visible": "已选 {{selected}}/{{total}} 个可批量操作的密钥"
     },
     "status": {
       "blocked": "已阻塞",
@@ -175,6 +175,9 @@
     "helpLabel": "批量选择说明",
     "unavailableReason": "此密钥不支持批量操作。"
   },
+  "clearAccountFilter": "清除账号筛选",
+  "clearFilters": "清除筛选",
+  "clearSearch": "清除搜索",
   "copyKeyDialog": {
     "copied": "已复制",
     "copy": "复制",
@@ -799,6 +802,11 @@
   "noAccountsSupportKeyCreation": "当前视图中的账号都不支持创建 API 密钥。请选择其他账号或添加受支持的账号。",
   "noKeys": "暂无密钥数据",
   "noMatchingKeys": "没有找到匹配的密钥",
+  "noMatchingKeysAccountDescription": "所选账号下没有匹配的密钥。",
+  "noMatchingKeysAccountFilter": "账号",
+  "noMatchingKeysFilters": "筛选条件",
+  "noMatchingKeysSearchDescription": "可搜索密钥名称、完整密钥，或卡片上可见的前缀和后缀（如首尾字符）。",
+  "noMatchingKeysStatusDescription": "当前账号下没有符合所选密钥状态的密钥。",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "返回查看密钥",
@@ -1119,7 +1127,8 @@
       "label": "结果视图"
     }
   },
-  "searchPlaceholder": "搜索密钥名称...",
+  "resetStatusFilter": "重置状态筛选",
+  "searchPlaceholder": "搜索名称、完整密钥或可见的密钥前后缀...",
   "selectAccount": "选择账号",
   "selectAccountToContinue": "请先在上方选择一个账号，然后查看或创建密钥。",
   "serviceCredential": {

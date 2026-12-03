@@ -160,7 +160,7 @@
     "selection": {
       "accountGroup": "Selecionar as chaves visíveis da conta {{name}}",
       "rowLabel": "Selecionar {{name}} para importação em lote",
-      "visible": "Seleção visível: {{selected}}/{{total}}"
+      "visible": "{{selected}}/{{total}} chaves elegíveis selecionadas"
     },
     "status": {
       "blocked": "Bloqueado",
@@ -187,6 +187,9 @@
     "helpLabel": "Sobre a seleção em lote",
     "unavailableReason": "Esta chave não é compatível com ações em lote."
   },
+  "clearAccountFilter": "Limpar filtro da conta",
+  "clearFilters": "Limpar filtros",
+  "clearSearch": "Limpar pesquisa",
   "copyKeyDialog": {
     "copied": "Copiado",
     "copy": "Copiar",
@@ -823,6 +826,11 @@
   "noAccountsSupportKeyCreation": "Nenhuma conta nesta visualização permite criar chaves de API. Selecione outra conta ou adicione uma conta compatível.",
   "noKeys": "Ainda não há dados de chaves",
   "noMatchingKeys": "Nenhuma chave correspondente encontrada",
+  "noMatchingKeysAccountDescription": "Nenhuma chave corresponde às contas selecionadas.",
+  "noMatchingKeysAccountFilter": "Conta",
+  "noMatchingKeysFilters": "Filtros",
+  "noMatchingKeysSearchDescription": "Pesquise pelo nome, pela chave completa ou por um prefixo ou sufixo visível, como os primeiros ou últimos caracteres do cartão.",
+  "noMatchingKeysStatusDescription": "Nenhuma chave corresponde ao status selecionado.",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "Voltar para a chave",
@@ -1171,7 +1179,8 @@
       "label": "Visualização dos resultados"
     }
   },
-  "searchPlaceholder": "Pesquisar nome da chave...",
+  "resetStatusFilter": "Redefinir filtro de status",
+  "searchPlaceholder": "Pesquisar nomes, chaves completas ou prefixos/sufixos visíveis...",
   "selectAccount": "Selecionar conta",
   "selectAccountToContinue": "Selecione uma conta acima antes de visualizar ou criar chaves.",
   "serviceCredential": {

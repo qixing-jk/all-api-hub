@@ -25,6 +25,10 @@ const logger = createLogger("TokenList")
  * @param props.onRetryCurrentAccount Optional callback to retry loading the selected account.
  * @param props.onAddAccount Optional callback to open the add-account flow.
  * @param props.onRequestAccountSelection Optional callback to focus the account selector.
+ * @param props.searchTerm Active search text, if any.
+ * @param props.statusFilterLabel Selected status filter label, if any.
+ * @param props.accountFilterLabels Selected account-chip filter labels, if any.
+ * @param props.onClearFilters Clears active search, status, and account filters.
  */
 export function TokenEmptyState({
   selectedAccount,
@@ -37,6 +41,10 @@ export function TokenEmptyState({
   onRetryCurrentAccount,
   onAddAccount,
   onRequestAccountSelection,
+  searchTerm = "",
+  statusFilterLabel,
+  accountFilterLabels = [],
+  onClearFilters,
 }: {
   selectedAccount: string
   totalCount: number
@@ -48,6 +56,10 @@ export function TokenEmptyState({
   onRetryCurrentAccount?: () => void
   onAddAccount?: () => void
   onRequestAccountSelection?: () => void
+  searchTerm?: string
+  statusFilterLabel?: string
+  accountFilterLabels?: string[]
+  onClearFilters?: () => void
 }) {
   const { t } = useTranslation(["keyManagement", "account"])
   const currentAccount =
@@ -163,8 +175,14 @@ export function TokenEmptyState({
     )
   }
 
-  // 如果没有密钥
-  if (totalCount === 0) {
+  const normalizedSearchTerm = searchTerm.trim()
+  const activeFilterCount =
+    Number(Boolean(normalizedSearchTerm)) +
+    Number(Boolean(statusFilterLabel)) +
+    accountFilterLabels.length
+
+  // 如果没有密钥，也没有活动筛选
+  if (totalCount === 0 && activeFilterCount === 0) {
     return (
       <EmptyState
         icon={<KeyRound className="h-12 w-12" />}
@@ -182,10 +200,55 @@ export function TokenEmptyState({
   }
 
   // 搜索无结果
+  const activeFilters = [
+    normalizedSearchTerm,
+    statusFilterLabel
+      ? `${t("native.statusFilter.label")}: ${statusFilterLabel}`
+      : "",
+    ...accountFilterLabels.map(
+      (label) => `${t("noMatchingKeysAccountFilter")}: ${label}`,
+    ),
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const clearActionLabel =
+    activeFilterCount > 1
+      ? t("clearFilters")
+      : normalizedSearchTerm
+        ? t("clearSearch")
+        : statusFilterLabel
+          ? t("resetStatusFilter")
+          : t("clearAccountFilter")
+  const hasSearchFilter = Boolean(normalizedSearchTerm)
   return (
     <EmptyState
       icon={<KeyRound className="h-12 w-12" />}
       title={t("noMatchingKeys")}
+      description={
+        <span className="space-y-density-2">
+          <span className="block">
+            {hasSearchFilter
+              ? t("noMatchingKeysSearchDescription")
+              : accountFilterLabels.length > 0
+                ? t("noMatchingKeysAccountDescription")
+                : t("noMatchingKeysStatusDescription")}
+          </span>
+          {activeFilters ? (
+            <span className="block text-xs text-muted-foreground">
+              {t("noMatchingKeysFilters")}: {activeFilters}
+            </span>
+          ) : null}
+        </span>
+      }
+      action={
+        onClearFilters && activeFilterCount > 0
+          ? {
+              label: clearActionLabel,
+              onClick: onClearFilters,
+              variant: "outline",
+            }
+          : undefined
+      }
     />
   )
 }

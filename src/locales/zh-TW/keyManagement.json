@@ -148,7 +148,7 @@
     "selection": {
       "accountGroup": "選擇帳號 {{name}} 目前可見密鑰",
       "rowLabel": "選擇 {{name}} 用於批次匯入",
-      "visible": "目前可見已選 {{selected}}/{{total}}"
+      "visible": "已選 {{selected}}/{{total}} 個可批次處理的金鑰"
     },
     "status": {
       "blocked": "已阻擋",
@@ -175,6 +175,9 @@
     "helpLabel": "批次選取說明",
     "unavailableReason": "此金鑰不支援批次操作。"
   },
+  "clearAccountFilter": "清除帳號篩選",
+  "clearFilters": "清除篩選",
+  "clearSearch": "清除搜尋",
   "copyKeyDialog": {
     "copied": "已複製",
     "copy": "複製",
@@ -799,6 +802,11 @@
   "noAccountsSupportKeyCreation": "目前檢視中的帳號都不支援建立 API 金鑰。請選擇其他帳號或新增受支援的帳號。",
   "noKeys": "暫無金鑰資料",
   "noMatchingKeys": "沒有找到匹配的金鑰",
+  "noMatchingKeysAccountDescription": "所選帳號中沒有符合條件的金鑰。",
+  "noMatchingKeysAccountFilter": "帳號",
+  "noMatchingKeysFilters": "篩選條件",
+  "noMatchingKeysSearchDescription": "可搜尋金鑰名稱、完整金鑰，或卡片上可見的前綴與後綴（例如首尾字元）。",
+  "noMatchingKeysStatusDescription": "目前帳號沒有符合所選金鑰狀態的金鑰。",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "返回查看金鑰",
@@ -1119,7 +1127,8 @@
       "label": "結果視圖"
     }
   },
-  "searchPlaceholder": "搜尋金鑰名稱...",
+  "resetStatusFilter": "重設狀態篩選",
+  "searchPlaceholder": "搜尋名稱、完整金鑰或可見的金鑰前後綴...",
   "selectAccount": "選擇帳號",
   "selectAccountToContinue": "請先在上方選擇一個帳號，然後查看或建立金鑰。",
   "serviceCredential": {

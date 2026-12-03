@@ -38,6 +38,155 @@ vi.mock("~/utils/navigation/feedbackPages", async (importOriginal) => {
 })
 
 describe("TokenList empty states", () => {
+  it("shows selected search and status filters with an explicit reset action", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "filtered-account" })
+    const onClearSearch = vi.fn()
+    const onClearStatusFilter = vi.fn()
+    const onClearAccountFilters = vi.fn()
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Visible key", accountId: account.id }),
+          ),
+        ]}
+        searchTerm="missing"
+        statusFilterLabel="keyManagement:native.status.disabled"
+        accountFilterLabels={["Account A"]}
+        onClearSearch={onClearSearch}
+        onClearStatusFilter={onClearStatusFilter}
+        onClearAccountFilters={onClearAccountFilters}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeys"),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        /missing · keyManagement:native.statusFilter.label: keyManagement:native.status.disabled · keyManagement:noMatchingKeysAccountFilter: Account A/,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText("keyManagement:noMatchingKeysSearchDescription"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:clearFilters" }),
+    )
+    expect(onClearSearch).toHaveBeenCalledOnce()
+    expect(onClearStatusFilter).toHaveBeenCalledOnce()
+    expect(onClearAccountFilters).toHaveBeenCalledOnce()
+  })
+
+  it("explains status-only empty results and labels the status reset action", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "status-filtered-account" })
+    const onClearStatusFilter = vi.fn()
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Enabled key", accountId: account.id }),
+          ),
+        ]}
+        statusFilterLabel="keyManagement:native.status.disabled"
+        onClearStatusFilter={onClearStatusFilter}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeysStatusDescription"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("keyManagement:noMatchingKeysSearchDescription"),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:resetStatusFilter",
+      }),
+    )
+    expect(onClearStatusFilter).toHaveBeenCalledOnce()
+  })
+
+  it("shows and clears All-Accounts chip filters in the empty state", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "account-filtered-account" })
+    const onClearFilters = vi.fn()
+    render(
+      <TokenEmptyState
+        selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
+        totalCount={1}
+        displayData={[account]}
+        handleAddToken={vi.fn()}
+        accountFilterLabels={["Account A"]}
+        onClearFilters={onClearFilters}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeysAccountDescription"),
+    ).toBeVisible()
+    expect(
+      screen.getByText(/keyManagement:noMatchingKeysAccountFilter: Account A/),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:clearAccountFilter",
+      }),
+    )
+    expect(onClearFilters).toHaveBeenCalledOnce()
+  })
+
+  it("keeps account-chip recovery when the selected account has no keys", async () => {
+    const user = userEvent.setup()
+    const onClearAccountFilters = vi.fn()
+    const account = createAccount({ id: "empty-account-filter" })
+
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[]}
+        allAccountsFilterAccountIds={[account.id]}
+        accountFilterLabels={[account.name]}
+        onClearAccountFilters={onClearAccountFilters}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeysAccountDescription"),
+    ).toBeVisible()
+    expect(screen.queryByText("keyManagement:noKeys")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:clearAccountFilter",
+      }),
+    )
+    expect(onClearAccountFilters).toHaveBeenCalledOnce()
+  })
+
   beforeEach(() => {
     openSiteSupportRequestPageMock.mockReset()
     openSiteSupportRequestPageMock.mockResolvedValue(undefined)

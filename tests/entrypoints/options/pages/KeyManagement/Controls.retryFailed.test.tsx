@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { AccountSelectorPanel } from "~/features/KeyManagement/inventory/AccountSelectorPanel"
 import { AccountSummaryBar } from "~/features/KeyManagement/inventory/AccountSummaryBar"
+import { KeyInventoryCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
 import { render, screen } from "~~/tests/test-utils/render"
 import { createAccount } from "~~/tests/utils/keyManagementFactories"
 
@@ -43,13 +44,22 @@ describe("KeyManagement account selection and summary", () => {
     expect(onRetryFailedAccounts).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps the visible count exact while describing known inventory once", async () => {
+  it("keeps inventory counts out of the account selector block", async () => {
     render(
       <AccountSelectorPanel
         selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
         setSelectedAccount={vi.fn()}
         displayData={[createAccount({ id: "acc-a", name: "Account A" })] as any}
-        aggregateCounts={{
+      />,
+    )
+
+    expect(screen.queryByText(/keyManagement:showingCount/)).toBeNull()
+  })
+
+  it("keeps the visible count exact while describing known inventory once", async () => {
+    render(
+      <KeyInventoryCountSummary
+        counts={{
           total: null,
           enabled: null,
           showing: null,
@@ -71,11 +81,8 @@ describe("KeyManagement account selection and summary", () => {
 
   it("omits unavailable inventory metrics when no rows are known", async () => {
     render(
-      <AccountSelectorPanel
-        selectedAccount={KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE}
-        setSelectedAccount={vi.fn()}
-        displayData={[createAccount({ id: "acc-a", name: "Account A" })] as any}
-        aggregateCounts={{
+      <KeyInventoryCountSummary
+        counts={{
           total: null,
           enabled: null,
           showing: null,

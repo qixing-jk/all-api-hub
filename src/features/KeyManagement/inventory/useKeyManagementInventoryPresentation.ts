@@ -188,7 +188,7 @@ export function useKeyManagementInventoryPresentation({
   )
   const combinedAccountSummaryItems = useMemo(() => {
     const nativeCountByAccount = new Map<string, number>()
-    for (const facts of nativeKeys.rows) {
+    for (const facts of nativeKeys.allRows) {
       nativeCountByAccount.set(
         facts.ref.accountId,
         (nativeCountByAccount.get(facts.ref.accountId) ?? 0) + 1,
@@ -232,7 +232,6 @@ export function useKeyManagementInventoryPresentation({
     nativeKeys.isLoading,
     nativeKeys.allRows,
     nativeKeys.settledAccountIds,
-    nativeKeys.rows,
   ])
   const combinedFailedAccounts = useMemo(() => {
     const merged = new Map(failedAccounts.map((item) => [item.accountId, item]))

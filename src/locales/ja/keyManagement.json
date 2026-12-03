@@ -148,7 +148,7 @@
     "selection": {
       "accountGroup": "アカウント {{name}} の表示中のキーを選択",
       "rowLabel": "一括インポート用に {{name}} を選択",
-      "visible": "表示中の選択: {{selected}}/{{total}}"
+      "visible": "対象キーの選択数: {{selected}}/{{total}}"
     },
     "status": {
       "blocked": "ブロック",
@@ -175,6 +175,9 @@
     "helpLabel": "一括選択について",
     "unavailableReason": "このキーは一括操作に対応していません。"
   },
+  "clearAccountFilter": "アカウントの絞り込みを解除",
+  "clearFilters": "絞り込みをクリア",
+  "clearSearch": "検索をクリア",
   "copyKeyDialog": {
     "copied": "コピー済み",
     "copy": "コピー",
@@ -799,6 +802,11 @@
   "noAccountsSupportKeyCreation": "このビューのアカウントはいずれも API キーの作成に対応していません。別のアカウントを選択するか、対応するアカウントを追加してください。",
   "noKeys": "まだキーデータがありません",
   "noMatchingKeys": "一致するキーが見つかりません",
+  "noMatchingKeysAccountDescription": "選択したアカウントに一致するキーはありません。",
+  "noMatchingKeysAccountFilter": "アカウント",
+  "noMatchingKeysFilters": "絞り込み",
+  "noMatchingKeysSearchDescription": "キー名、完全なキー、またはカードに表示される先頭・末尾などの見える部分で検索してください。",
+  "noMatchingKeysStatusDescription": "選択したステータスに一致するキーはありません。",
   "oneTimeKey": {
     "closeConfirm": {
       "cancel": "キーの確認に戻る",
@@ -1119,7 +1127,8 @@
       "label": "結果ビュー"
     }
   },
-  "searchPlaceholder": "キー名を検索...",
+  "resetStatusFilter": "ステータスをリセット",
+  "searchPlaceholder": "名前、完全なキー、見える前後の文字で検索...",
   "selectAccount": "アカウントを選択",
   "selectAccountToContinue": "上のアカウントを選択してから、キーの確認または作成を行ってください。",
   "serviceCredential": {

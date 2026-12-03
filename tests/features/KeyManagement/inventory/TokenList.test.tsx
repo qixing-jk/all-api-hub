@@ -28,6 +28,30 @@ const account = createAccount({
 const createRow = (name: string) =>
   nativeRowFromSeed(account, createToken({ name, accountId: account.id }))
 
+it("reveals matching all-account rows when the search changes", async () => {
+  const row = createRow("Production key")
+  const props = {
+    isLoading: false,
+    entries: [],
+    filteredEntries: [],
+    nativeRows: [row],
+    nativeUnfilteredRows: [row],
+    displayData: [account],
+    selectedAccount: "all",
+    handleAddToken: vi.fn(),
+  }
+  const { rerender } = render(<TokenList {...props} searchTerm="" />)
+  await screen.findByRole("button", { expanded: false, name: /Account One/ })
+  expect(screen.queryByText("Production key")).not.toBeInTheDocument()
+
+  rerender(<TokenList {...props} searchTerm="Production" />)
+
+  expect(await screen.findByText("Production key")).toBeVisible()
+  expect(
+    screen.getByRole("button", { name: /Account One/, expanded: true }),
+  ).toBeVisible()
+})
+
 describe("TokenList secondary reloading state", () => {
   it("keeps a single-account service credential visible while inventory reloads", async () => {
     const entry = buildServiceCredentialKeyManagementEntry({
