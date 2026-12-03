@@ -254,6 +254,34 @@ describe("sub2ApiContentSessionExtractor", () => {
       expect(localStorage.getItem("refresh_token")).toBe("next-refresh")
     })
 
+    it("does not rotate an expired unknown-site JWT after an unverified 401", async () => {
+      const expiredAccessToken = `header.${btoa(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1 }),
+      )}.signature`
+      localStorage.setItem("auth_token", expiredAccessToken)
+      localStorage.setItem("refresh_token", "refresh-before")
+      localStorage.setItem("token_expires_at", String(Date.now() + 3_600_000))
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: "UNAUTHORIZED" }), {
+          status: 401,
+        }),
+      )
+      vi.stubGlobal("fetch", fetchMock)
+      const setItem = vi.spyOn(localStorage, "setItem").mockClear()
+
+      await expect(
+        sub2ApiContentSessionExtractor.probe!({
+          url: "https://panel.example.invalid",
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).resolves.toBeNull()
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("GET")
+      expect(setItem).not.toHaveBeenCalled()
+      expect(localStorage.getItem("auth_token")).toBe(expiredAccessToken)
+      expect(localStorage.getItem("refresh_token")).toBe("refresh-before")
+    })
+
     it.each(["auth_token", "auth_user"])(
       "does not probe without the %s footprint",
       async (key) => {
@@ -486,6 +514,50 @@ describe("sub2ApiContentSessionExtractor", () => {
     expect(localStorage.getItem("token_expires_at")).toBe(
       String(now + 3600 * 1000),
     )
+  })
+
+  it("refreshes an expired JWT from its exp claim when token_expires_at is absent", async () => {
+    const now = 1_700_000_000_000
+    vi.spyOn(Date, "now").mockReturnValue(now)
+    const expiredAccessToken = `header.${btoa(
+      JSON.stringify({ exp: Math.floor((now - 1_000) / 1000) }),
+    )}.signature`
+
+    localStorage.setItem("auth_token", expiredAccessToken)
+    localStorage.setItem(
+      "auth_user",
+      JSON.stringify({ id: 123, username: "alice", balance: 1.5 }),
+    )
+    localStorage.setItem("refresh_token", "old-refresh")
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: {
+            access_token: "new-token",
+            refresh_token: "new-refresh",
+            expires_in: 3600,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(
+      sub2ApiContentSessionExtractor.extract({
+        url: "https://sub2.example.invalid",
+        siteTypeHint: SITE_TYPES.SUB2API,
+      }),
+    ).resolves.toMatchObject({ accessToken: "new-token" })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: "POST",
+      headers: { Authorization: `Bearer ${expiredAccessToken}` },
+      body: JSON.stringify({ refresh_token: "old-refresh" }),
+    })
+    expect(localStorage.getItem("refresh_token")).toBe("new-refresh")
   })
 
   it("throws login-required when refresh fails and the token is expired", async () => {

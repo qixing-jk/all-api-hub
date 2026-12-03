@@ -1,3 +1,4 @@
+import { readSub2ApiJwtAuthRejection } from "~/services/apiService/sub2api/responseError"
 import { SUB2API_SESSION_BINDING_MISMATCH_CODE } from "~/services/apiService/sub2api/type"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchApiResponse } from "~/services/apiTransport/request"
@@ -7,19 +8,6 @@ import type {
 } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
-// These codes abort before c.Next() in the native JWT middleware.
-// https://github.com/Wei-Shaw/sub2api/blob/b1748c4ea99ce2120401a269142aa071e18a84da/backend/internal/server/middleware/jwt_auth.go#L37-L100
-const jwtRejectionCodes = new Set([
-  "UNAUTHORIZED",
-  "INVALID_AUTH_HEADER",
-  "EMPTY_TOKEN",
-  "TOKEN_EXPIRED",
-  "INVALID_TOKEN",
-  "USER_NOT_FOUND",
-  "USER_INACTIVE",
-  "TOKEN_REVOKED",
-])
-
 /** Only the primary middleware code can authorize recovery; grant data makes the reply ambiguous. */
 function readAuthRejection(
   body: unknown,
@@ -27,6 +15,8 @@ function readAuthRejection(
 ) {
   if (!isRecord(body)) return
   const { code } = body
+  const jwtRejection = readSub2ApiJwtAuthRejection(body)
+  if (jwtRejection && Object.keys(body).length === 2) return jwtRejection
   const message =
     typeof body.message === "string" ? body.message.trim() : undefined
   if (
@@ -36,12 +26,7 @@ function readAuthRejection(
     )
   )
     return { code, message }
-  if (
-    typeof code === "string" &&
-    message &&
-    ((jwtRejectionCodes.has(code) && Object.keys(body).length === 2) ||
-      isNativeLoginRejection?.(body))
-  )
+  if (typeof code === "string" && message && isNativeLoginRejection?.(body))
     return { code, message }
 }
 

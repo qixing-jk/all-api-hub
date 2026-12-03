@@ -7,6 +7,19 @@
 
 export const SUB2API_SESSION_BINDING_MISMATCH_CODE = "SESSION_BINDING_MISMATCH"
 
+/** Native JWT middleware codes that identify an authentication rejection. */
+// https://github.com/Wei-Shaw/sub2api/blob/b1748c4ea99ce2120401a269142aa071e18a84da/backend/internal/server/middleware/jwt_auth.go#L37-L100
+export const SUB2API_JWT_AUTH_REJECTION_CODES: ReadonlySet<string> = new Set([
+  "UNAUTHORIZED",
+  "INVALID_AUTH_HEADER",
+  "EMPTY_TOKEN",
+  "TOKEN_EXPIRED",
+  "INVALID_TOKEN",
+  "USER_NOT_FOUND",
+  "USER_INACTIVE",
+  "TOKEN_REVOKED",
+])
+
 export const SUB2API_PANEL_KEY_ERRORS = {
   Mismatch: "PANEL_PROOF_KEY_MISMATCH",
   WebsiteKeyMissing: "PANEL_PROOF_BROWSER_KEY_MISSING",

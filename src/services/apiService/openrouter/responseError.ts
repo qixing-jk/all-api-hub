@@ -60,11 +60,13 @@ export function createOpenRouterHttpError(
   fixedFallback: string,
 ): ApiError {
   const providerError = decodeOpenRouterResponseError(response, { endpoint })
-  return new ApiError(
+  const error = new ApiError(
     getErrorMessage(providerError?.message, fixedFallback),
     response.status,
     endpoint,
     getOpenRouterHttpErrorCode(response.status),
     providerError?.upstreamCode,
   )
+  if (!providerError?.message) error.unattributedMessage = true
+  return error
 }

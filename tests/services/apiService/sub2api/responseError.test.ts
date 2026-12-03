@@ -1,8 +1,12 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession"
 import { fetchCurrentUser } from "~/services/apiService/sub2api/account/accountData"
-import { decodeSub2ApiResponseError } from "~/services/apiService/sub2api/responseError"
+import {
+  decodeSub2ApiResponseError,
+  readSub2ApiJwtAuthRejection,
+} from "~/services/apiService/sub2api/responseError"
 import { SUB2API_SESSION_BINDING_MISMATCH_CODE } from "~/services/apiService/sub2api/type"
 import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
 import {
@@ -14,6 +18,17 @@ import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ApiTransportResponse } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
+
+const { resolveAccountBrowserSession } = vi.hoisted(() => ({
+  resolveAccountBrowserSession: vi.fn(),
+}))
+
+vi.mock("~/services/accountBrowserSession", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("~/services/accountBrowserSession")
+  >()),
+  resolveAccountBrowserSession,
+}))
 
 const response = (
   body: unknown,
@@ -28,7 +43,70 @@ const response = (
 describe("decodeSub2ApiResponseError", () => {
   beforeEach(() => {
     server.resetHandlers()
+    resolveAccountBrowserSession.mockReset()
   })
+
+  it("recognizes only documented native JWT rejection codes", () => {
+    expect(
+      readSub2ApiJwtAuthRejection({
+        code: "TOKEN_EXPIRED",
+        message: "Token has expired",
+      }),
+    ).toEqual({ code: "TOKEN_EXPIRED", message: "Token has expired" })
+    expect(
+      readSub2ApiJwtAuthRejection({
+        code: "PROXY_AUTH_REQUIRED",
+        message: "Proxy login required",
+      }),
+    ).toBeNull()
+  })
+
+  it.each([
+    ["INVALID_TOKEN", "Invalid token"],
+    ["TOKEN_EXPIRED", "Token has expired"],
+  ])(
+    "retries auth/me with website credentials after %s",
+    async (code, message) => {
+      const origin = "https://sub2.example.invalid"
+      const attemptedBearers: (string | null)[] = []
+      resolveAccountBrowserSession.mockResolvedValue({
+        accessToken: "new-website-jwt",
+        userId: "17",
+        source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
+      })
+      server.use(
+        http.get(origin + "/api/v1/auth/me", ({ request }) => {
+          const bearer = request.headers.get("authorization")
+          attemptedBearers.push(bearer)
+          return bearer === "Bearer new-website-jwt"
+            ? HttpResponse.json({
+                code: 0,
+                message: "success",
+                data: { id: 17, username: "member", balance: 10 },
+              })
+            : HttpResponse.json({ code, message }, { status: 401 })
+        }),
+      )
+
+      await expect(
+        fetchCurrentUser({
+          baseUrl: origin,
+          allowAccountCredentialRecovery: true,
+          directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId: "17",
+            accessToken: "expired-jwt",
+          },
+        }),
+      ).resolves.toMatchObject({ userId: 17, username: "member" })
+      expect(attemptedBearers).toEqual([
+        "Bearer expired-jwt",
+        "Bearer new-website-jwt",
+      ])
+      expect(resolveAccountBrowserSession).toHaveBeenCalledOnce()
+    },
+  )
 
   it.each([
     {
@@ -36,6 +114,24 @@ describe("decodeSub2ApiResponseError", () => {
       body: { code: 401, message: "JWT expired" },
       contentType: "application/json",
       expected: true,
+    },
+    {
+      name: "string JWT rejection code",
+      body: { code: "INVALID_TOKEN", message: "Invalid token" },
+      contentType: "application/json",
+      expected: true,
+    },
+    {
+      name: "string expired-token code",
+      body: { code: "TOKEN_EXPIRED", message: "Token has expired" },
+      contentType: "application/json",
+      expected: true,
+    },
+    {
+      name: "string JWT rejection code without a message",
+      body: { code: "INVALID_TOKEN", message: " " },
+      contentType: "application/json",
+      expected: false,
     },
     {
       name: "session binding without a message",
@@ -52,6 +148,12 @@ describe("decodeSub2ApiResponseError", () => {
     {
       name: "unknown proxy JSON",
       body: { error: "proxy authorization required" },
+      contentType: "application/json",
+      expected: false,
+    },
+    {
+      name: "unverified string error code",
+      body: { code: "PROXY_AUTH_REQUIRED", message: "Proxy login required" },
       contentType: "application/json",
       expected: false,
     },
@@ -162,6 +264,26 @@ describe("decodeSub2ApiResponseError", () => {
       kind: "business",
       message: "Session network fingerprint changed",
       upstreamCode: SUB2API_SESSION_BINDING_MISMATCH_CODE,
+    })
+  })
+
+  it("preserves the primary JWT rejection code when a deployment adds a reason", () => {
+    expect(
+      decodeSub2ApiResponseError(
+        response(
+          {
+            code: "TOKEN_EXPIRED",
+            message: "Token has expired",
+            reason: "ACCESS_TOKEN_EXPIRED",
+          },
+          401,
+        ),
+        { endpoint: "/api/v1/auth/me" },
+      ),
+    ).toEqual({
+      kind: "business",
+      message: "Token has expired",
+      upstreamCode: "TOKEN_EXPIRED",
     })
   })
 
