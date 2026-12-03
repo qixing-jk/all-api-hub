@@ -111,9 +111,10 @@ test("keeps bulk selection review and actions usable across widths and themes", 
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true)
-      await toolbar.screenshot({
-        path: testInfo.outputPath(`bulk-${theme}-${width}.png`),
-      })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        await toolbar.screenshot({
+          path: testInfo.outputPath(`bulk-${theme}-${width}.png`),
+        })
     }
   }
   await toolbar.getByRole("button", { name: "Review selection" }).click()
@@ -123,9 +124,10 @@ test("keeps bulk selection review and actions usable across widths and themes", 
   await expect(review.getByText("Alpha account", { exact: true })).toHaveCount(
     0,
   )
-  await review.screenshot({
-    path: testInfo.outputPath("bulk-review-dark-320.png"),
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await review.screenshot({
+      path: testInfo.outputPath("bulk-review-dark-320.png"),
+    })
   await page.keyboard.press("Escape")
   await expect(
     toolbar.getByRole("button", { name: "Review selection" }),
@@ -177,9 +179,10 @@ test("keeps bulk selection review and actions usable across widths and themes", 
       ).toBeVisible()
     }
     await page.mouse.move(0, 0)
-    await page
-      .getByTestId(ids.accountListView)
-      .screenshot({ path: testInfo.outputPath(`bulk-zh-${width}.png`) })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR)
+      await page
+        .getByTestId(ids.accountListView)
+        .screenshot({ path: testInfo.outputPath(`bulk-zh-${width}.png`) })
   }
 })
 
@@ -332,9 +335,10 @@ test("keeps sorting compact on the left and clears it without opening a menu", a
     expect(
       await header.evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true)
-    await header.screenshot({
-      path: testInfo.outputPath(`sorting-${width}.png`),
-    })
+    if (process.env.AAH_VISUAL_CAPTURE_DIR)
+      await header.screenshot({
+        path: testInfo.outputPath(`sorting-${width}.png`),
+      })
   }
   await menu.click()
   const sortMenu = page.getByRole("menu")
@@ -342,10 +346,11 @@ test("keeps sorting compact on the left and clears it without opening a menu", a
   await expect(
     page.getByRole("menuitemradio", { name: "Balance", exact: true }),
   ).toBeChecked()
-  await page.screenshot({
-    path: testInfo.outputPath("sorting-menu-narrow.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: testInfo.outputPath("sorting-menu-narrow.png"),
+      animations: "disabled",
+    })
   await page.keyboard.press("Escape")
   await expect(menu).toBeFocused()
   await clear.click()

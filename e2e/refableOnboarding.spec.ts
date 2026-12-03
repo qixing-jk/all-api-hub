@@ -45,8 +45,9 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
 
   let balance = "12.500000"
   let todayCost = "1.250000"
-  let refreshCalls = 0
+  const issuedBearers: string[] = []
   const bearerTokens: string[] = []
+  const balanceReads: { balance: string; authorization: string }[] = []
   await context.addCookies([
     {
       name: "tg_refable_refresh",
@@ -73,7 +74,9 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
       return
     }
     if (pathname === "/api/auth/refresh") {
-      refreshCalls += 1
+      const issuance = issuedBearers.length + 1
+      const accessToken = `fixture-access-${issuance}`
+      issuedBearers.push(`Bearer ${accessToken}`)
       // Observe the extension-origin lease from its worker while the UI's
       // detection or saved-account request is in flight.
       const heldLocks = await worker.evaluate(async () =>
@@ -91,8 +94,8 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
           code: 1,
           message: "ok",
           data: {
-            access_token: `fixture-access-${refreshCalls}`,
-            refresh_token: `fixture-rotated-${refreshCalls}`,
+            access_token: accessToken,
+            refresh_token: `fixture-rotated-${issuance}`,
           },
         },
       })
@@ -102,6 +105,7 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
     bearerTokens.push(authorization)
     expect(authorization).toMatch(/^Bearer fixture-access-\d+$/)
     if (pathname === "/api/auth/me") {
+      balanceReads.push({ balance, authorization })
       await route.fulfill({
         json: {
           code: 1,
@@ -254,29 +258,35 @@ test("Refable defaults to Cookie, mints access tokens per operation and refreshe
     )
     expect(saved.account_info.today_prompt_tokens).toBe(700)
     expect(saved.account_info.today_completion_tokens).toBe(534)
-    expect(refreshCalls).toBeGreaterThan(0)
+    expect(issuedBearers.length).toBeGreaterThan(0)
     expect(bearerTokens.length).toBeGreaterThan(0)
     expect(context.pages().some((tab) => tab.url().startsWith(origin))).toBe(
       false,
     )
 
-    let callsBeforeRefresh = refreshCalls
+    const issuedBeforeRefresh = issuedBearers.length
+    const updatedBalance = "15.000000"
     await refreshAccountRowsAndReadStorage({
       page,
       serviceWorker: worker,
       accountIds: [saved.id],
       beforeRefresh: () => {
-        callsBeforeRefresh = refreshCalls
-        balance = "15.000000"
+        balance = updatedBalance
         todayCost = "2.000000"
       },
       expectedBalances: [
         { value: "15", asset: { kind: "currency", code: "USD" } },
       ],
     })
-    // Each operation mints exactly one access token, so a second read refreshes
-    // the console session instead of trusting a stale cached bearer.
-    expect(refreshCalls).toBe(callsBeforeRefresh + 1)
+    // Onboarding and account refresh can overlap. Match the updated balance
+    // read to a bearer minted after the refresh boundary.
+    expect(issuedBearers.length).toBeGreaterThan(issuedBeforeRefresh)
+    const latestBearer = issuedBearers.at(-1)
+    expect(latestBearer).toBeDefined()
+    expect(balanceReads).toContainEqual({
+      balance: updatedBalance,
+      authorization: latestBearer,
+    })
   } finally {
     await fixture.cleanup()
   }

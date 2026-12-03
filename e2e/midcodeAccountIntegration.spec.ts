@@ -364,10 +364,11 @@ test("re-detects an expired console account and saves the new session", async ({
 
   await openEditor()
   await expect(credential).toHaveValue(`midcode-console:${CONSOLE_JWT}`)
-  await page.screenshot({
-    path: testInfo.outputPath("recovered-console-session.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: testInfo.outputPath("recovered-console-session.png"),
+      animations: "disabled",
+    })
   await nativePage.close()
 })
 
@@ -637,10 +638,11 @@ test("renders native CNY prices and creates a recoverable key with ordered group
     extensionDir,
   })
   await referenceOffers.click()
-  await page.screenshot({
-    path: testInfo.outputPath("midcode-pricing-zh.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: testInfo.outputPath("midcode-pricing-zh.png"),
+      animations: "disabled",
+    })
   await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   const priceTable = display.getByRole("table", { name: "分组价格" })
   await expect(priceTable).toContainText("gpt-pro")
@@ -668,14 +670,16 @@ test("renders native CNY prices and creates a recoverable key with ordered group
       .getByRole("cell", { name: "¥0.4080", exact: true }),
   ).toBeVisible()
   await priceTable.scrollIntoViewIfNeeded()
-  await page.screenshot({
-    path: testInfo.outputPath("midcode-pricing-details-zh.png"),
-    animations: "disabled",
-  })
-  await priceTable.screenshot({
-    path: testInfo.outputPath("midcode-group-prices-zh.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: testInfo.outputPath("midcode-pricing-details-zh.png"),
+      animations: "disabled",
+    })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await priceTable.screenshot({
+      path: testInfo.outputPath("midcode-group-prices-zh.png"),
+      animations: "disabled",
+    })
 
   await search.fill("image-model")
   await expect(
@@ -707,14 +711,16 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await expect(imageTable).toContainText("image-pro · 4k")
   await expect(imageTable).toContainText("¥0.4000")
   await imageTable.scrollIntoViewIfNeeded()
-  await page.screenshot({
-    path: testInfo.outputPath("midcode-image-prices-zh.png"),
-    animations: "disabled",
-  })
-  await imageTable.screenshot({
-    path: testInfo.outputPath("midcode-image-price-table-zh.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: testInfo.outputPath("midcode-image-prices-zh.png"),
+      animations: "disabled",
+    })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await imageTable.screenshot({
+      path: testInfo.outputPath("midcode-image-price-table-zh.png"),
+      animations: "disabled",
+    })
 
   // Key inventory stays reachable for the same account (empty state).
   await page.goto(
@@ -792,18 +798,20 @@ test("renders native CNY prices and creates a recoverable key with ordered group
     "aria-label",
     "GPT 标准组",
   )
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-key-groups.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-key-groups.png"),
+      animations: "disabled",
+    })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(
     editor.getByRole("button", { name: "取消", exact: true }),
   ).toBeHidden()
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-key-groups-narrow.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-key-groups-narrow.png"),
+      animations: "disabled",
+    })
   await page.setViewportSize({ width: 1440, height: 1100 })
   let created: { name: string; group_ids: number[] } | undefined
   let disabledBinding = false
@@ -900,10 +908,11 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await expect(retained).toBeChecked()
   await expect(retained).toBeDisabled()
   await expect(editor).toContainText("已有绑定将保留")
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-key-groups-retained.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-key-groups-retained.png"),
+      animations: "disabled",
+    })
   await editor.getByRole("tab", { name: /OpenAI/ }).click()
   const retired = editor.getByRole("checkbox", {
     name: "GPT 旧线路",
@@ -1009,15 +1018,17 @@ test("adapts routing controls to single-provider catalog size", async ({
     editor.getByRole("button", { name: "拖动排序", exact: true }),
   ).toHaveCount(0)
   await expect(editor.getByRole("button", { name: /上移|下移/ })).toHaveCount(0)
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-simple-groups.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-simple-groups.png"),
+      animations: "disabled",
+    })
   await page.setViewportSize({ width: 390, height: 844 })
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-simple-groups-narrow.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-simple-groups-narrow.png"),
+      animations: "disabled",
+    })
   await page.setViewportSize({ width: 1440, height: 1100 })
   await editor.getByRole("checkbox", { name: "gpt-pro", exact: true }).check()
   await expect(
@@ -1052,10 +1063,11 @@ test("adapts routing controls to single-provider catalog size", async ({
   await search.clear()
   await expect(search).toBeFocused()
   await expect(editor.getByRole("checkbox")).toHaveCount(6)
-  await editor.screenshot({
-    path: testInfo.outputPath("midcode-searchable-groups.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await editor.screenshot({
+      path: testInfo.outputPath("midcode-searchable-groups.png"),
+      animations: "disabled",
+    })
 })
 
 test("renders native CNY usage and guards deletion of the MidCode account access key", async ({
@@ -1126,10 +1138,11 @@ test("renders native CNY usage and guards deletion of the MidCode account access
   await expect(row).toContainText(/CNY\s*2\.000001/)
   await expect(row).not.toContainText("usage (credits)")
   await page.evaluate(() => document.fonts.ready)
-  await row.screenshot({
-    path: testInfo.outputPath("midcode-native-key-cny.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await row.screenshot({
+      path: testInfo.outputPath("midcode-native-key-cny.png"),
+      animations: "disabled",
+    })
   await row.getByRole("button", { name: /^Delete key$/i }).click()
   const dialog = page.getByRole("dialog")
   const confirm = dialog.getByTestId(
@@ -1139,10 +1152,11 @@ test("renders native CNY usage and guards deletion of the MidCode account access
     dialog.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeDeleteCredentialWarning),
   ).toBeVisible()
   await expect(confirm).toBeDisabled()
-  await dialog.screenshot({
-    path: testInfo.outputPath("midcode-access-key-delete-warning.png"),
-    animations: "disabled",
-  })
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await dialog.screenshot({
+      path: testInfo.outputPath("midcode-access-key-delete-warning.png"),
+      animations: "disabled",
+    })
   await dialog
     .getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeDeleteCredentialAcknowledge)
     .click()
