@@ -28,6 +28,7 @@ const logger = createLogger("TokenList")
  * @param props.searchTerm Active search text, if any.
  * @param props.statusFilterLabel Selected status filter label, if any.
  * @param props.accountFilterLabels Selected account-chip filter labels, if any.
+ * @param props.otherFilterLabels Other active filter labels, if any.
  * @param props.onClearFilters Clears active search, status, and account filters.
  */
 export function TokenEmptyState({
@@ -44,6 +45,7 @@ export function TokenEmptyState({
   searchTerm = "",
   statusFilterLabel,
   accountFilterLabels = [],
+  otherFilterLabels = [],
   onClearFilters,
 }: {
   selectedAccount: string
@@ -59,6 +61,7 @@ export function TokenEmptyState({
   searchTerm?: string
   statusFilterLabel?: string
   accountFilterLabels?: string[]
+  otherFilterLabels?: string[]
   onClearFilters?: () => void
 }) {
   const { t } = useTranslation(["keyManagement", "account"])
@@ -179,7 +182,8 @@ export function TokenEmptyState({
   const activeFilterCount =
     Number(Boolean(normalizedSearchTerm)) +
     Number(Boolean(statusFilterLabel)) +
-    accountFilterLabels.length
+    accountFilterLabels.length +
+    otherFilterLabels.length
 
   // 如果没有密钥，也没有活动筛选
   if (totalCount === 0 && activeFilterCount === 0) {
@@ -208,11 +212,14 @@ export function TokenEmptyState({
     ...accountFilterLabels.map(
       (label) => `${t("noMatchingKeysAccountFilter")}: ${label}`,
     ),
+    ...otherFilterLabels.map(
+      (label) => `${t("native.groupFilter.label")}: ${label}`,
+    ),
   ]
     .filter(Boolean)
     .join(" · ")
   const clearActionLabel =
-    activeFilterCount > 1
+    activeFilterCount > 1 || otherFilterLabels.length > 0
       ? t("clearFilters")
       : normalizedSearchTerm
         ? t("clearSearch")
