@@ -11,9 +11,7 @@ import {
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
-import {
-  supportsCheckInStatusReadback,
-} from "~/services/checkin/autoCheckin/providers/registry"
+import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
 import type { DisplaySiteData } from "~/types"
 import type {
   CheckInExecutionSkipReason,
@@ -126,7 +124,7 @@ export function getSiteCheckInDisplayState(
   if (
     status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     status.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
-    !(status.today !== undefined && current)
+    !(status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked && current)
   )
     return { kind: SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled }
   const readable = supportsCheckInStatusReadback(methodId)
