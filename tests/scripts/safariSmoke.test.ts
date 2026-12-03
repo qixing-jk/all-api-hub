@@ -525,6 +525,11 @@ it.each(
         )
           throw new Error("Registered trial has not loaded yet")
         if (args[0] === "press" && args[3] === "toolbar") {
+          if (args[2] === "Extensions") {
+            if (!settingsOpen)
+              throw new Error("Safari settings toolbar is unavailable")
+            return "true"
+          }
           if (settingsOpen) throw new Error("Safari settings hides the toolbar")
           if (args[2] !== "All API Hub")
             throw new Error("Toolbar uses the action title, not the trial name")
@@ -936,6 +941,7 @@ it("authenticates the unsigned-extension prompt before retrying its enable contr
 
 it("requires activation of the compiled trial extension", async () => {
   vi.useFakeTimers()
+  const extensionNavigationCalls: string[][] = []
   const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
   const projectRoot = path.join(output, "project")
   mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
@@ -950,6 +956,12 @@ it("requires activation of the compiled trial extension", async () => {
     platform: "darwin",
     output,
     command: withUsableDriver((file, args) => {
+      if (
+        file.endsWith("accessibility") &&
+        args[0] === "press" &&
+        args[2] === "Extensions"
+      )
+        extensionNavigationCalls.push(args)
       if (file === process.execPath)
         return `Prepared independent trial: ${output}`
       if (file === "xcodebuild" && args.includes("-list"))
@@ -962,5 +974,9 @@ it("requires activation of the compiled trial extension", async () => {
   await Promise.all([
     expect(result).rejects.toThrow("Trial extension unavailable"),
     vi.runAllTimersAsync(),
+  ])
+  expect(extensionNavigationCalls).toEqual([
+    ["press", "Safari", "Extensions", "toolbar"],
+    ["press", "Safari", "Extensions", "toolbar"],
   ])
 })

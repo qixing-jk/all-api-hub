@@ -289,6 +289,7 @@ export async function runSafariSmoke({
         "press",
         "Safari",
         "Extensions",
+        "toolbar",
       ])
       assert(appName, "Missing trial extension name")
       const statePath = path.join(
@@ -322,7 +323,7 @@ export async function runSafariSmoke({
           "com.apple.Safari.web-extension",
         ]),
       )
-      command(driver, ["press", "Safari", "Extensions"])
+      command(driver, ["press", "Safari", "Extensions", "toolbar"])
       fs.writeFileSync(
         path.join(output, "extension-state-after.xml"),
         command("plutil", ["-convert", "xml1", "-o", "-", statePath]),
