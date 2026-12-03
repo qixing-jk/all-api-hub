@@ -671,8 +671,19 @@ test("captures expanded popup site usage with precise native costs", async ({
   await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
   await waitForExtensionRoot(page)
   const overview = page.getByRole("region", { name: "Financial totals" })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320)
+  const overviewBounds = await overview.boundingBox()
+  expect(overviewBounds).not.toBeNull()
+  expect(overviewBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(overviewBounds!.x + overviewBounds!.width).toBeLessThanOrEqual(320)
   await overview.getByRole("button", { name: /7 sites/ }).click()
   const details = page.getByRole("dialog")
+  const detailsBounds = await details.boundingBox()
+  expect(detailsBounds).not.toBeNull()
+  expect(detailsBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(detailsBounds!.x + detailsBounds!.width).toBeLessThanOrEqual(320)
   await expect(details).toContainText("$48.18")
   await expect(details).toContainText("<$0.01")
   await captureVisualViews({
