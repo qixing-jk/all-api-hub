@@ -41,6 +41,26 @@ const rawAccessDurationMs = 5 * 60 * 1000
 export class DevBridge {
   private state = closedBridgeState()
   private rawAccess: RawBridgeAccess | undefined
+  private stateVersion = 0
+  private rawAccessVersion = 0
+  private rawSessionWrite: Promise<void> = Promise.resolve()
+  private bridgeSessionWrite: Promise<void> = Promise.resolve()
+
+  private saveBridgeSession(state: BridgeState): Promise<void> {
+    const write = this.bridgeSessionWrite.then(() =>
+      this.deps.saveSession(state),
+    )
+    this.bridgeSessionWrite = write.catch(() => {})
+    return write
+  }
+
+  private saveRawSession(value: RawBridgeAccess | undefined): Promise<void> {
+    const write = this.rawSessionWrite.then(() =>
+      this.deps.saveRawSession(value),
+    )
+    this.rawSessionWrite = write.catch(() => {})
+    return write
+  }
 
   constructor(private readonly deps: BridgeDependencies) {}
 
@@ -51,6 +71,7 @@ export class DevBridge {
 
   /** Resumes worker state only from the browser's memory-only session store. */
   async restore(value: unknown): Promise<void> {
+    const stateVersion = ++this.stateVersion
     this.state = closedBridgeState()
     if (!value || typeof value !== "object") return
     const stored = value as Partial<BridgeState>
@@ -60,6 +81,7 @@ export class DevBridge {
       !(await this.deps.hasPermission())
     )
       return
+    if (stateVersion !== this.stateVersion) return
     this.state = {
       enabled: true,
       scopes: Array.isArray(stored.scopes)
@@ -67,17 +89,23 @@ export class DevBridge {
         : [],
       redaction: stored.redaction === "masked" ? "masked" : "redacted",
       generation:
-        (Number.isSafeInteger(stored.generation) ? stored.generation! : 0) + 1,
+        Math.max(
+          this.state.generation,
+          Number.isSafeInteger(stored.generation) ? stored.generation! : 0,
+        ) + 1,
     }
-    await this.deps.saveSession(this.getState())
+    const restoredState = this.getState()
+    await this.saveBridgeSession(restoredState)
     try {
-      await this.deps.publish(this.getState())
+      if (stateVersion === this.stateVersion)
+        await this.deps.publish(restoredState)
     } catch (error) {
+      if (stateVersion !== this.stateVersion) throw error
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
-      await this.deps.saveSession(this.getState())
+      await this.saveBridgeSession(this.getState())
       await this.deps.close()
       throw error
     }
@@ -85,6 +113,7 @@ export class DevBridge {
 
   /** Restores a short-lived raw grant only while its account scope remains authorized. */
   async restoreRaw(value: unknown): Promise<void> {
+    const accessVersion = ++this.rawAccessVersion
     const candidate = value as Partial<RawBridgeAccess> | null
     if (
       this.state.enabled &&
@@ -101,11 +130,13 @@ export class DevBridge {
       return
     }
     this.rawAccess = undefined
-    await this.deps.saveRawSession(undefined)
+    await this.saveRawSession(undefined)
+    if (accessVersion !== this.rawAccessVersion) return
   }
 
   /** Grants raw access to one selected account for five minutes. */
   async unlockRaw(accountId: string): Promise<RawBridgeAccess> {
+    const accessVersion = ++this.rawAccessVersion
     if (
       !this.state.enabled ||
       !this.state.scopes.includes("accounts") ||
@@ -118,24 +149,48 @@ export class DevBridge {
       !(await this.deps.readRawAccount(accountId))
     )
       throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
-    this.rawAccess = {
+    if (
+      accessVersion !== this.rawAccessVersion ||
+      !this.state.enabled ||
+      !this.state.scopes.includes("accounts")
+    )
+      throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+    const access: RawBridgeAccess = {
       accountId,
       expiresAt: Date.now() + rawAccessDurationMs,
     }
-    await this.deps.saveRawSession(this.rawAccess)
-    await this.deps.audit({
-      action: "raw_unlock",
-      scopes: ["accounts"],
-      status: 200,
-    })
-    return { ...this.rawAccess }
+    try {
+      await this.saveRawSession(access)
+      if (
+        accessVersion !== this.rawAccessVersion ||
+        !this.state.enabled ||
+        !this.state.scopes.includes("accounts")
+      )
+        throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+      this.rawAccess = access
+      await this.deps.audit({
+        action: "raw_unlock",
+        scopes: ["accounts"],
+        status: 200,
+      })
+      if (accessVersion !== this.rawAccessVersion)
+        throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+      return { ...access }
+    } catch (error) {
+      if (accessVersion === this.rawAccessVersion) {
+        this.rawAccess = undefined
+        await this.saveRawSession(undefined)
+      }
+      throw error
+    }
   }
 
   /** Revokes the current session's raw account grant. */
   async revokeRaw(): Promise<void> {
     const hadGrant = this.rawAccess !== undefined
+    this.rawAccessVersion += 1
     this.rawAccess = undefined
-    await this.deps.saveRawSession(undefined)
+    await this.saveRawSession(undefined)
     if (hadGrant)
       await this.deps.audit({
         action: "raw_revoke",
@@ -151,14 +206,20 @@ export class DevBridge {
     allowed?: boolean
     redaction?: BridgeRedaction
   }): Promise<BridgeState> {
+    const stateVersion = ++this.stateVersion
     if (change.enabled === false) {
-      await this.revokeRaw()
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
-      await this.deps.saveSession(this.getState())
-      await this.deps.close()
+      const nextState = this.getState()
+      const cleanup = await Promise.allSettled([
+        this.revokeRaw(),
+        this.saveBridgeSession(nextState),
+        this.deps.close(),
+      ])
+      const failure = cleanup.find((result) => result.status === "rejected")
+      if (failure?.status === "rejected") throw failure.reason
       return this.getState()
     }
     if (!(await this.deps.isUnlocked()) || !(await this.deps.hasPermission())) {
@@ -170,7 +231,6 @@ export class DevBridge {
         throw new Error("BRIDGE_DISABLED")
       if (change.allowed) scopes.add(change.scope)
       else scopes.delete(change.scope)
-      if (change.scope === "accounts" && !change.allowed) await this.revokeRaw()
     }
     this.state = {
       enabled: change.enabled ?? this.state.enabled,
@@ -178,16 +238,31 @@ export class DevBridge {
       redaction: change.redaction ?? this.state.redaction,
       generation: this.state.generation + 1,
     }
-    await this.deps.saveSession(this.getState())
+    const nextState = this.getState()
     try {
-      await this.deps.publish(this.getState())
+      const cleanup =
+        change.scope === "accounts" && !change.allowed
+          ? this.revokeRaw()
+          : Promise.resolve()
+      await cleanup
+      if (stateVersion !== this.stateVersion) return this.getState()
+      await this.saveBridgeSession(nextState)
+      if (stateVersion === this.stateVersion) await this.deps.publish(nextState)
     } catch (error) {
+      if (stateVersion !== this.stateVersion) throw error
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
-      await this.deps.saveSession(this.getState())
-      await this.deps.close()
+      this.rawAccessVersion += 1
+      this.rawAccess = undefined
+      const cleanup = await Promise.allSettled([
+        this.saveRawSession(undefined),
+        this.saveBridgeSession(this.getState()),
+        this.deps.close(),
+      ])
+      const failure = cleanup.find((result) => result.status === "rejected")
+      if (failure?.status === "rejected") throw failure.reason
       throw error
     }
     return this.getState()
@@ -249,6 +324,15 @@ export class DevBridge {
       return { status: 403, error: "CONSENT_CHANGED" }
     }
     await this.deps.audit({ action: "read", scopes, status: 200 })
+    if (
+      generation !== this.state.generation ||
+      !this.state.enabled ||
+      !scopes.every((scope) => this.state.scopes.includes(scope)) ||
+      !(await this.deps.isUnlocked()) ||
+      !(await this.deps.hasPermission()) ||
+      !(await this.deps.verifyAccessToken(request.token))
+    )
+      return { status: 403, error: "CONSENT_CHANGED" }
     return { status: 200, snapshots }
   }
 
@@ -265,6 +349,7 @@ export class DevBridge {
     const requestedAccountId = Number.isSafeInteger(request.accountRef)
       ? await this.deps.resolveRawAccountId(request.accountRef as number)
       : null
+    const accessVersion = this.rawAccessVersion
     if (
       scopes.length !== 1 ||
       scopes[0] !== "accounts" ||
@@ -295,6 +380,17 @@ export class DevBridge {
       scopes: ["accounts"],
       status: 200,
     })
+    if (
+      accessVersion !== this.rawAccessVersion ||
+      this.rawAccess !== access ||
+      access.expiresAt <= Date.now() ||
+      !this.state.enabled ||
+      !this.state.scopes.includes("accounts") ||
+      !(await this.deps.isUnlocked()) ||
+      !(await this.deps.hasPermission()) ||
+      !(await this.deps.verifyAccessToken(token))
+    )
+      return { status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" }
     return { status: 200, snapshots: { accounts: [account] } }
   }
 }

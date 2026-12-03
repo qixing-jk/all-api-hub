@@ -2,8 +2,10 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import {
   CHANNEL_CONFIG_STORAGE_KEYS,
   STORAGE_KEYS,
+  STORAGE_LOCKS,
   USER_PREFERENCES_STORAGE_KEYS,
 } from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import type { SiteAccount } from "~/types"
 import { getManifest } from "~/utils/browser/runtime"
 import { getLocalStorageValues, setLocalStorage } from "~/utils/browser/storage"
@@ -108,7 +110,7 @@ export async function readBridgeDomain(
       return projectDomain(
         scope,
         {
-          installationId: await getInstallationId(),
+          installationId: await ensureDevBridgeInstallationId(),
           browser: getManifest().browser_specific_settings?.gecko
             ? "firefox"
             : "chromium",
@@ -172,12 +174,17 @@ export async function readRawBridgeAccount(
 }
 
 /** Keeps snapshots separated across extension installations and browser profiles. */
-async function getInstallationId(): Promise<string> {
-  const values = await getLocalStorageValues(DEV_BRIDGE_INSTALLATION_KEY)
-  const current = values[DEV_BRIDGE_INSTALLATION_KEY]
-  if (typeof current === "string" && /^[0-9a-f-]{36}$/i.test(current))
-    return current
-  const created = crypto.randomUUID()
-  await setLocalStorage({ [DEV_BRIDGE_INSTALLATION_KEY]: created })
-  return created
+export async function ensureDevBridgeInstallationId(): Promise<string> {
+  return withExtensionStorageWriteLock(
+    STORAGE_LOCKS.DEV_BRIDGE_INSTALLATION,
+    async () => {
+      const values = await getLocalStorageValues(DEV_BRIDGE_INSTALLATION_KEY)
+      const current = values[DEV_BRIDGE_INSTALLATION_KEY]
+      if (typeof current === "string" && /^[0-9a-f-]{36}$/i.test(current))
+        return current
+      const created = crypto.randomUUID()
+      await setLocalStorage({ [DEV_BRIDGE_INSTALLATION_KEY]: created })
+      return created
+    },
+  )
 }

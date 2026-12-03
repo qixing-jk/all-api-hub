@@ -228,4 +228,201 @@ describe("developer bridge authorization", () => {
       vi.useRealTimers()
     }
   })
+
+  it("does not restore consent after a newer revoke", async () => {
+    const { bridge, deps } = fixture()
+    let finishUnlockCheck!: (value: boolean) => void
+    deps.isUnlocked.mockImplementationOnce(
+      () => new Promise((resolve) => (finishUnlockCheck = resolve)),
+    )
+
+    const restore = bridge.restore({ enabled: true, scopes: ["accounts"] })
+    await vi.waitFor(() => expect(finishUnlockCheck).toBeTypeOf("function"))
+    await bridge.configure({ enabled: false })
+    finishUnlockCheck(true)
+    await restore
+
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
+  it("does not install a raw grant when a pending unlock is revoked", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let finishRead!: (value: { id: string; apiKey: string }) => void
+    deps.readRawAccount.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRead = resolve)),
+    )
+
+    const unlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"))
+    await bridge.revokeRaw()
+    finishRead({ id: "account-1", apiKey: "raw-secret" })
+
+    await expect(unlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("does not retain a raw grant when session persistence fails", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    deps.saveRawSession.mockRejectedValueOnce(new Error("SESSION_WRITE_FAILED"))
+
+    await expect(bridge.unlockRaw("account-1")).rejects.toThrow(
+      "SESSION_WRITE_FAILED",
+    )
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("disables reads immediately when revoke cleanup fails", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    deps.saveRawSession.mockRejectedValueOnce(
+      new Error("SESSION_REMOVE_FAILED"),
+    )
+
+    await expect(bridge.configure({ enabled: false })).rejects.toThrow(
+      "SESSION_REMOVE_FAILED",
+    )
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.close).toHaveBeenCalledOnce()
+    expect(
+      await bridge.read({ scopes: ["accounts"], token: "test-token" }),
+    ).toEqual({ status: 403, error: "BRIDGE_DISABLED" })
+  })
+
+  it("applies concurrent scope changes to the latest consent", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.configure({ scope: "preferences", allowed: true })
+    let finishRemoval!: () => void
+    deps.saveRawSession.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRemoval = resolve)),
+    )
+
+    const removeAccounts = bridge.configure({
+      scope: "accounts",
+      allowed: false,
+    })
+    await vi.waitFor(() => expect(finishRemoval).toBeTypeOf("function"))
+    await bridge.configure({ scope: "preferences", allowed: false })
+    finishRemoval()
+    await removeAccounts
+
+    expect(bridge.getState().scopes).toEqual([])
+  })
+
+  it("rechecks consent after auditing a completed snapshot read", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let finishAudit!: () => void
+    deps.audit.mockImplementationOnce(
+      () => new Promise((resolve) => (finishAudit = resolve)),
+    )
+
+    const read = bridge.read({ scopes: ["accounts"], token: "test-token" })
+    await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+    await bridge.configure({ scope: "accounts", allowed: false })
+    finishAudit()
+
+    expect(await read).toEqual({ status: 403, error: "CONSENT_CHANGED" })
+  })
+
+  it("rechecks raw access after auditing the account read", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.unlockRaw("account-1")
+    let finishAudit!: () => void
+    deps.audit.mockImplementationOnce(
+      () => new Promise((resolve) => (finishAudit = resolve)),
+    )
+
+    const read = bridge.read({
+      scopes: ["accounts"],
+      token: "test-token",
+      raw: true,
+      accountRef: 1,
+    })
+    await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+    await bridge.revokeRaw()
+    finishAudit()
+
+    expect(await read).toEqual({
+      status: 403,
+      error: "RAW_ACCESS_NOT_AUTHORIZED",
+    })
+  })
+
+  it("clears the raw grant when publishing a redaction change fails", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.unlockRaw("account-1")
+    deps.publish.mockRejectedValueOnce(new Error("HOST_PUBLISH_FAILED"))
+
+    await expect(bridge.configure({ redaction: "masked" })).rejects.toThrow(
+      "HOST_PUBLISH_FAILED",
+    )
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "BRIDGE_DISABLED" })
+  })
+
+  it("denies a raw read whose grant expires during the audit", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-04T00:00:00.000Z"))
+    try {
+      const { bridge, deps } = fixture()
+      await bridge.configure({ enabled: true })
+      await bridge.configure({ scope: "accounts", allowed: true })
+      await bridge.unlockRaw("account-1")
+      let finishAudit!: () => void
+      deps.audit.mockImplementationOnce(
+        () => new Promise((resolve) => (finishAudit = resolve)),
+      )
+
+      const read = bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      })
+      await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      finishAudit()
+
+      expect(await read).toEqual({
+        status: 403,
+        error: "RAW_ACCESS_NOT_AUTHORIZED",
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

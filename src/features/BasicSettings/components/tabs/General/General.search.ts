@@ -16,17 +16,6 @@ const PRODUCT_ANALYTICS_BREADCRUMBS = [
 
 export const generalSearchSections: OptionsSearchItemDefinition[] = [
   buildSectionDefinition(
-    "section:developer-data-bridge",
-    "general",
-    SETTINGS_ANCHORS.DEV_BRIDGE,
-    "settings:devBridge.title",
-    207,
-    {
-      descriptionKey: "settings:devBridge.description",
-      keywords: ["native host", "snapshot", "external tools", "developer"],
-    },
-  ),
-  buildSectionDefinition(
     "section:display",
     "general",
     "general-display",
@@ -75,6 +64,17 @@ export const generalSearchSections: OptionsSearchItemDefinition[] = [
     {
       descriptionKey: "settings:productAnalytics.description",
       keywords: ["analytics", "posthog", "privacy", "anonymous", "opt out"],
+    },
+  ),
+  buildSectionDefinition(
+    "section:developer-data-bridge",
+    "general",
+    SETTINGS_ANCHORS.DEV_BRIDGE,
+    "settings:devBridge.title",
+    207,
+    {
+      descriptionKey: "settings:devBridge.description",
+      keywords: ["native host", "snapshot", "external tools", "developer"],
     },
   ),
   buildSectionDefinition(

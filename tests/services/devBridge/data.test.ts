@@ -1,20 +1,45 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  ensureDevBridgeInstallationId,
   projectDomain,
   readRawBridgeAccount,
   resolveRawBridgeAccountId,
 } from "~/services/devBridge/data"
 
-const { getAllAccountsOrThrow } = vi.hoisted(() => ({
-  getAllAccountsOrThrow: vi.fn(),
-}))
+const { getAllAccountsOrThrow, getLocalStorageValues, setLocalStorage } =
+  vi.hoisted(() => ({
+    getAllAccountsOrThrow: vi.fn(),
+    getLocalStorageValues: vi.fn(),
+    setLocalStorage: vi.fn(),
+  }))
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: { getAllAccountsOrThrow },
 }))
 
+vi.mock("~/utils/browser/storage", () => ({
+  getLocalStorageValues,
+  setLocalStorage,
+}))
+
 describe("bridge data projection", () => {
+  it("shares one locked installation ID across concurrent initializers", async () => {
+    let stored: Record<string, unknown> = {}
+    getLocalStorageValues.mockImplementation(async () => stored)
+    setLocalStorage.mockImplementation(async (values) => {
+      stored = { ...stored, ...values }
+    })
+
+    const [first, second] = await Promise.all([
+      ensureDevBridgeInstallationId(),
+      ensureDevBridgeInstallationId(),
+    ])
+
+    expect(first).toBe(second)
+    expect(stored).toMatchObject({ devBridge_installation_v1: first })
+  })
+
   it("exports only allowlisted account fields and removes credentials and identity by default", () => {
     const accounts = [
       {

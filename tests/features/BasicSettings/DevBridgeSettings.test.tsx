@@ -228,6 +228,42 @@ describe("DevBridgeSettings", () => {
     ).toHaveLength(1)
   })
 
+  it("keeps the raw grant visible when revocation fails", async () => {
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: ["accounts"],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+        rawAccess: { accountId: "account-1", expiresAt: Date.now() + 60_000 },
+      })
+      .mockResolvedValueOnce({ success: false, error: "SESSION_REMOVE_FAILED" })
+
+    render(<DevBridgeSettings />)
+    const revokeButton = await screen.findByRole("button", {
+      name: "settings:devBridge.revokeRaw",
+    })
+    fireEvent.click(revokeButton)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.connectionFailed",
+    )
+    expect(
+      screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
+    ).toBeInTheDocument()
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((status) =>
+          status.textContent?.includes("settings:devBridge.rawAccessActive"),
+        ),
+    ).toBe(true)
+  })
+
   it("reconciles failed scope changes with the closed host state and shows recovery beside the controls", async () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({

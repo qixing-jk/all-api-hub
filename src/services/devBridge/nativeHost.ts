@@ -29,10 +29,10 @@ import type { RawBridgeAccess } from "./bridge"
 import {
   DEV_BRIDGE_ACCESS_KEY,
   DEV_BRIDGE_HOST,
-  DEV_BRIDGE_INSTALLATION_KEY,
   DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_SESSION_KEY,
   DEV_BRIDGE_SNAPSHOT_KEY,
+  DEV_UNLOCK_KEY,
   type BridgeScope,
   type BridgeState,
 } from "./contracts"
@@ -104,7 +104,9 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
   }
   const didConnect = !port
   if (!port) {
-    installationId = await getInstallationId()
+    installationId = await (
+      await import("./data")
+    ).ensureDevBridgeInstallationId()
     port = connectNativeHost(DEV_BRIDGE_HOST)
     if (!port) throw new Error("Native messaging is unavailable")
     port.onMessage.addListener(handleNativeMessage)
@@ -135,6 +137,14 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
     snapshots,
   } satisfies NativeEnvelope)
   if (didConnect) hostDirectory = await waitForHostConnection(activePort)
+}
+
+/** Reads the persisted developer unlock flag in worker contexts without `window`. */
+async function isBridgeDeveloperUnlocked(): Promise<boolean> {
+  return (
+    isDevUnlocked() ||
+    (await getLocalStorageValues(DEV_UNLOCK_KEY))[DEV_UNLOCK_KEY] === true
+  )
 }
 
 /** Waits for the host to publish its active snapshot directory. */
@@ -171,17 +181,6 @@ function waitForHostConnection(
       )
     })
   })
-}
-
-/** Reuses or creates the stable identifier for this extension installation. */
-async function getInstallationId(): Promise<string> {
-  const values = await getLocalStorageValues(DEV_BRIDGE_INSTALLATION_KEY)
-  const existing = values[DEV_BRIDGE_INSTALLATION_KEY]
-  if (typeof existing === "string" && /^[0-9a-f-]{36}$/i.test(existing))
-    return existing
-  const created = crypto.randomUUID()
-  await setLocalStorage({ [DEV_BRIDGE_INSTALLATION_KEY]: created })
-  return created
 }
 
 /** Removes snapshots and disconnects the browser-managed host process. */
@@ -325,7 +324,8 @@ async function handleBridgeAction(message: Record<string, unknown>) {
       hasAccessPassword: await hasAccessPassword(),
       rawAccess: await getRawAccessState(),
     }
-  if (!isDevUnlocked()) return { success: false, error: "DEV_MODE_LOCKED" }
+  if (!(await isBridgeDeveloperUnlocked()))
+    return { success: false, error: "DEV_MODE_LOCKED" }
   if (message.operation === "enable") {
     if (
       message.enabled === true &&
@@ -414,7 +414,7 @@ async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
     }
   } catch (error) {
     let reason = classifyNativeHostError(error)
-    if (!isDevUnlocked()) reason = "DEV_MODE_LOCKED"
+    if (!(await isBridgeDeveloperUnlocked())) reason = "DEV_MODE_LOCKED"
     else if (
       !(await containsPermissions({ permissions: ["nativeMessaging"] }))
     ) {

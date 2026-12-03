@@ -96,7 +96,11 @@ test("lets first-use users defer recommended permissions and continue into overv
 
   await expect
     .poll(() => getLastSeenOptionalPermissions(serviceWorker))
-    .toEqual((await getManifestOptionalPermissions(page)).sort())
+    .toEqual(
+      (await getManifestOptionalPermissions(page))
+        .filter((permission: string) => permission !== "nativeMessaging")
+        .sort(),
+    )
 })
 
 test("lets users grant and revoke the cookies permission from settings", async ({

@@ -132,6 +132,33 @@ describe("native bridge host snapshots", () => {
         ])
       expect(authorizedA.status).toBe(200)
       expect(authorizedB.status).toBe(200)
+      const abandoned = net.createConnection(published.pipe)
+      abandoned.on("connect", () => {
+        abandoned.write(
+          `${JSON.stringify({
+            scopes: ["accounts"],
+            client: "native-host-test",
+            token: "test-token",
+          })}\n`,
+        )
+        abandoned.destroy()
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect((await read(["accounts"])).status).toBe(200)
+      send({
+        command: "publish",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: ["accounts"],
+          redaction: "redacted",
+          generation: 4,
+        },
+        snapshots: { accounts: [{ ref: 1, generation: 4 }] },
+      })
+      const republished = await waitFor("published")
+      expect(republished.pipe).toBe(published.pipe)
+      expect((await read(["accounts"])).status).toBe(200)
       expect(unauthorized).toEqual({
         status: 403,
         error: "SCOPE_NOT_AUTHORIZED",

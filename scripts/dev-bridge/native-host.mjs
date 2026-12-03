@@ -76,7 +76,7 @@ function getPipePath(id) {
 
 async function startPipe(id) {
   const nextPath = getPipePath(id)
-  if (pipeServer && pipePath === nextPath) return
+  if ((windowsPipeHost || pipeServer) && pipePath === nextPath) return
   await stopPipe()
   pipePath = nextPath
   if (process.platform === "win32") {
@@ -159,6 +159,7 @@ async function startPipe(id) {
   pipeServer = net.createServer((socket) => {
     let input = ""
     socket.setEncoding("utf8")
+    socket.on("error", () => {})
     socket.on("data", (chunk) => {
       input += chunk
       if (input.length > 16_384) {

@@ -2,7 +2,6 @@ import { Copy, CopyCheck, Database, KeyRound, ShieldAlert } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { SettingSection } from "~/components/SettingSection"
 import {
   Button,
   InlineMessage,
@@ -13,6 +12,7 @@ import {
   SelectValue,
   Switch,
 } from "~/components/ui"
+import { PreferenceSettingSection as SettingSection } from "~/features/BasicSettings/components/shared/PreferenceSettingSection"
 import { BRIDGE_SCOPES, type BridgeState } from "~/services/devBridge/contracts"
 import { requestPermissionsDetailed } from "~/utils/browser/permissions"
 import { getRuntimeId } from "~/utils/browser/runtime"
@@ -82,6 +82,18 @@ export default function DevBridgeSettings() {
   }, [isUnlocked])
 
   if (!isUnlocked) return null
+
+  const resetBridge = async () => {
+    if (state.enabled) {
+      const result = await update("enable", { enabled: false })
+      if (!result?.success) return { ok: false as const }
+    }
+    if (hasAccessPassword) {
+      const result = await update("clearAccessPassword")
+      if (!result?.success) return { ok: false as const }
+    }
+    return { ok: true as const }
+  }
 
   const update = async (
     operation: string,
@@ -190,6 +202,9 @@ export default function DevBridgeSettings() {
       id="developer-data-bridge"
       title={t("devBridge.title")}
       description={t("devBridge.description")}
+      onReset={resetBridge}
+      resetDisabled={!state.enabled && !hasAccessPassword}
+      resetRequiresConfirmation={true}
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4 border-b border-border pb-3">
@@ -402,8 +417,8 @@ export default function DevBridgeSettings() {
                         rawAccess ? "revokeRaw" : "unlockRaw",
                         { accountId: rawAccountId },
                       )
-                      if (!rawAccess) setRawAccess(result?.rawAccess)
-                      else setRawAccess(undefined)
+                      if (!result?.success) return
+                      setRawAccess(rawAccess ? undefined : result.rawAccess)
                     }}
                   >
                     {rawAccess
