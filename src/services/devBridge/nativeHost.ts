@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import {
   containsPermissions,
   onPermissionsRemoved,
@@ -54,6 +55,7 @@ let port: browser.runtime.Port | undefined
 let installationId: string | undefined
 let hostDisconnectReason: string | undefined
 let hostDirectory: string | undefined
+let hostGeneration = 0
 let publishTimer: ReturnType<typeof setTimeout> | undefined
 const bridge = new DevBridge({
   isUnlocked: async () =>
@@ -77,9 +79,12 @@ const bridge = new DevBridge({
     await setSessionStorageValues({ [DEV_BRIDGE_SESSION_KEY]: state })
   },
   saveRawSession: async (value) => {
-    if (value)
-      await setSessionStorageValues({ [DEV_BRIDGE_RAW_SESSION_KEY]: value })
-    else await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+    if (value) {
+      const saved = await setSessionStorageValues({
+        [DEV_BRIDGE_RAW_SESSION_KEY]: value,
+      })
+      if (!saved) throw new Error("RAW_ACCESS_SESSION_SAVE_FAILED")
+    } else await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   },
   audit: async (event) => {
     const { appendLogHistory } = await import("~/services/logging/logHistory")
@@ -98,15 +103,16 @@ const bridge = new DevBridge({
 
 /** Creates the host connection only while explicit bridge consent is active. */
 export async function publishBridgeState(state: BridgeState): Promise<void> {
+  const generation = ++hostGeneration
   if (!state.enabled) {
     await closeNativeBridge()
     return
   }
-  const didConnect = !port
   if (!port) {
     installationId = await (
       await import("./data")
     ).ensureDevBridgeInstallationId()
+    if (generation !== hostGeneration) return
     port = connectNativeHost(DEV_BRIDGE_HOST)
     if (!port) throw new Error("Native messaging is unavailable")
     port.onMessage.addListener(handleNativeMessage)
@@ -128,6 +134,7 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
       ]),
     ),
   )
+  if (generation !== hostGeneration) return
   const activePort = port
   if (!activePort) throw new Error("Native messaging host disconnected")
   activePort.postMessage({
@@ -136,7 +143,8 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
     state,
     snapshots,
   } satisfies NativeEnvelope)
-  if (didConnect) hostDirectory = await waitForHostConnection(activePort)
+  hostDirectory = await waitForHostConnection(activePort)
+  if (generation !== hostGeneration) return
 }
 
 /** Reads the persisted developer unlock flag in worker contexts without `window`. */
@@ -155,7 +163,7 @@ function waitForHostConnection(
     const timeout = setTimeout(() => {
       activePort.onMessage.removeListener(onMessage)
       reject(new Error("Native messaging host did not respond"))
-    }, 3000)
+    }, 10_000)
     const onMessage = (message: unknown) => {
       const response = message as {
         command?: string
@@ -185,6 +193,7 @@ function waitForHostConnection(
 
 /** Removes snapshots and disconnects the browser-managed host process. */
 export async function closeNativeBridge(): Promise<void> {
+  hostGeneration += 1
   const activePort = port
   if (!activePort) {
     await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
@@ -285,10 +294,6 @@ export async function setupDevBridge(): Promise<void> {
     )
     return true
   })
-  const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
-  await bridge.restore(session[DEV_BRIDGE_SESSION_KEY])
-  const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
-  await bridge.restoreRaw(rawSession[DEV_BRIDGE_RAW_SESSION_KEY])
   onPermissionsRemoved((permissions) => {
     if (permissions.permissions?.includes("nativeMessaging"))
       void bridge.configure({ enabled: false })
@@ -303,6 +308,8 @@ export async function setupDevBridge(): Promise<void> {
       void bridge.configure({ enabled: false })
       return
     }
+    if (Object.keys(_changes).every((key) => key === STORAGE_KEYS.LOG_HISTORY))
+      return
     if (!bridge.getState().enabled) return
     clearTimeout(publishTimer)
     publishTimer = setTimeout(
@@ -310,6 +317,14 @@ export async function setupDevBridge(): Promise<void> {
       2000,
     )
   })
+  const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
+  await bridge.restore(session[DEV_BRIDGE_SESSION_KEY])
+  const rawAccessVersion = bridge.getRawAccessVersion()
+  const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+  await bridge.restoreRaw(
+    rawSession[DEV_BRIDGE_RAW_SESSION_KEY],
+    rawAccessVersion,
+  )
 }
 
 /** Applies an authorized user action to the bridge session. */

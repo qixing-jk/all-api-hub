@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process"
-import { createHash, randomUUID } from "node:crypto"
-import { mkdir, open, rename, rm, stat } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { chmod, mkdir, open, rename, rm, stat } from "node:fs/promises"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
+
+import { getPipePath as getInstallationPipePath } from "./pipe-path.mjs"
 
 const maximumMessageBytes = 8 * 1024 * 1024
 const scopes = new Set([
@@ -25,6 +27,7 @@ let pipePath
 let windowsPipeHost
 let auditSequence = 0
 const pendingPipeReads = new Map()
+const activeSockets = new Set()
 
 function writeMessage(message) {
   const body = Buffer.from(JSON.stringify(message))
@@ -67,11 +70,7 @@ function recordAudit(action, scope, status) {
 }
 
 function getPipePath(id) {
-  if (process.platform === "win32") {
-    const suffix = createHash("sha256").update(id).digest("hex").slice(0, 12)
-    return `\\\\.\\pipe\\aah-dev-bridge-${suffix}`
-  }
-  return path.join(rootDirectory(), id, "bridge.sock")
+  return getInstallationPipePath(id)
 }
 
 async function startPipe(id) {
@@ -155,8 +154,12 @@ async function startPipe(id) {
     })
     return
   }
+  await mkdir(path.dirname(nextPath), { recursive: true, mode: 0o700 })
+  if (process.platform !== "win32") await chmod(path.dirname(nextPath), 0o700)
   await rm(nextPath, { force: true })
   pipeServer = net.createServer((socket) => {
+    activeSockets.add(socket)
+    socket.once("close", () => activeSockets.delete(socket))
     let input = ""
     socket.setEncoding("utf8")
     socket.on("error", () => {})
@@ -268,6 +271,7 @@ async function stopPipe() {
       await new Promise((resolve) => helper.once("exit", resolve))
   }
   if (pipeServer) {
+    for (const socket of activeSockets) socket.destroy()
     await new Promise((resolve) => pipeServer.close(resolve))
     pipeServer = undefined
   }

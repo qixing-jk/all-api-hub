@@ -192,6 +192,30 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
+  it("does not restore a raw grant captured before a newer revoke", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    const restoreVersion = bridge.getRawAccessVersion()
+    const expiresAt = Date.now() + 60_000
+    await bridge.revokeRaw()
+
+    await bridge.restoreRaw(
+      { accountId: "account-1", expiresAt },
+      restoreVersion,
+    )
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+  })
+
   it("closes the bridge and clears session authorization when host setup fails", async () => {
     const { bridge, deps } = fixture()
     deps.publish.mockRejectedValueOnce(new Error("HOST_NOT_FOUND"))
@@ -218,6 +242,37 @@ describe("developer bridge authorization", () => {
     expect(bridge.getState().enabled).toBe(false)
     expect(deps.close).toHaveBeenCalledOnce()
     expect(deps.saveSession).toHaveBeenLastCalledWith(bridge.getState())
+  })
+
+  it("closes the bridge when restored consent cannot be saved", async () => {
+    const { bridge, deps } = fixture()
+    deps.saveSession.mockRejectedValueOnce(new Error("SESSION_SAVE_FAILED"))
+
+    await expect(
+      bridge.restore({ enabled: true, scopes: ["accounts"] }),
+    ).rejects.toThrow("SESSION_SAVE_FAILED")
+
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+    expect(deps.close).toHaveBeenCalledOnce()
+    expect(deps.saveSession).toHaveBeenLastCalledWith(bridge.getState())
+  })
+
+  it("rejects an enable that resumes after a newer revoke", async () => {
+    const { bridge, deps } = fixture()
+    let finishUnlockCheck!: (value: boolean) => void
+    deps.isUnlocked.mockImplementationOnce(
+      () => new Promise((resolve) => (finishUnlockCheck = resolve)),
+    )
+
+    const enable = bridge.configure({ enabled: true })
+    await vi.waitFor(() => expect(finishUnlockCheck).toBeTypeOf("function"))
+    await bridge.configure({ enabled: false })
+    finishUnlockCheck(true)
+
+    await expect(enable).rejects.toThrow("BRIDGE_DISABLED")
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
   })
 
   it("rejects invalid scope changes and reports malformed read requests", async () => {

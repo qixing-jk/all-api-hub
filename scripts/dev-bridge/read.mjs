@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto"
 import { mkdir } from "node:fs/promises"
 import net from "node:net"
-import os from "node:os"
 import path from "node:path"
 import process from "node:process"
 
 import { readOption } from "./arguments.mjs"
+import { getPipePath } from "./pipe-path.mjs"
 
 const args = process.argv.slice(2)
 const installationId = readOption(args, "--installation-id")
@@ -24,8 +23,6 @@ if (
   throw new Error(
     "Usage: pnpm dev:bridge:read -- --installation-id <id> --scope accounts [--scope configs]",
   )
-const root =
-  process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "share")
 if (
   scopes.some(
     (scope) =>
@@ -53,16 +50,7 @@ if (!process.env.AAH_DEV_BRIDGE_TOKEN)
   throw new Error(
     "Set AAH_DEV_BRIDGE_TOKEN in this agent or MCP server environment before reading bridge data",
   )
-const pipePath =
-  process.platform === "win32"
-    ? `\\\\.\\pipe\\aah-dev-bridge-${createHash("sha256").update(installationId).digest("hex").slice(0, 12)}`
-    : path.join(
-        root,
-        "all-api-hub",
-        "dev-bridge",
-        installationId,
-        "bridge.sock",
-      )
+const pipePath = getPipePath(installationId)
 if (process.platform !== "win32")
   await mkdir(path.dirname(pipePath), { recursive: true, mode: 0o700 })
 let response

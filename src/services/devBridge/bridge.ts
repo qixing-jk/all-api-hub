@@ -95,24 +95,33 @@ export class DevBridge {
         ) + 1,
     }
     const restoredState = this.getState()
-    await this.saveBridgeSession(restoredState)
     try {
+      await this.saveBridgeSession(restoredState)
       if (stateVersion === this.stateVersion)
         await this.deps.publish(restoredState)
     } catch (error) {
-      if (stateVersion !== this.stateVersion) throw error
+      if (stateVersion !== this.stateVersion) return
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
-      await this.saveBridgeSession(this.getState())
-      await this.deps.close()
+      const cleanup = await Promise.allSettled([
+        this.saveRawSession(undefined),
+        this.saveBridgeSession(this.getState()),
+        this.deps.close(),
+      ])
+      const failure = cleanup.find((result) => result.status === "rejected")
+      if (failure?.status === "rejected") throw failure.reason
       throw error
     }
   }
 
   /** Restores a short-lived raw grant only while its account scope remains authorized. */
-  async restoreRaw(value: unknown): Promise<void> {
+  async restoreRaw(
+    value: unknown,
+    expectedVersion = this.rawAccessVersion,
+  ): Promise<void> {
+    if (expectedVersion !== this.rawAccessVersion) return
     const accessVersion = ++this.rawAccessVersion
     const candidate = value as Partial<RawBridgeAccess> | null
     if (
@@ -132,6 +141,11 @@ export class DevBridge {
     this.rawAccess = undefined
     await this.saveRawSession(undefined)
     if (accessVersion !== this.rawAccessVersion) return
+  }
+
+  /** Captures the raw-grant version before an asynchronous session read. */
+  getRawAccessVersion(): number {
+    return this.rawAccessVersion
   }
 
   /** Grants raw access to one selected account for five minutes. */
@@ -225,6 +239,7 @@ export class DevBridge {
     if (!(await this.deps.isUnlocked()) || !(await this.deps.hasPermission())) {
       throw new Error("BRIDGE_NOT_AUTHORIZED")
     }
+    if (stateVersion !== this.stateVersion) throw new Error("BRIDGE_DISABLED")
     const scopes = new Set(this.state.scopes)
     if (change.scope) {
       if (!this.state.enabled || !isBridgeScope(change.scope))
@@ -247,9 +262,10 @@ export class DevBridge {
       await cleanup
       if (stateVersion !== this.stateVersion) return this.getState()
       await this.saveBridgeSession(nextState)
-      if (stateVersion === this.stateVersion) await this.deps.publish(nextState)
+      if (stateVersion !== this.stateVersion) return this.getState()
+      await this.deps.publish(nextState)
     } catch (error) {
-      if (stateVersion !== this.stateVersion) throw error
+      if (stateVersion !== this.stateVersion) return this.getState()
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,

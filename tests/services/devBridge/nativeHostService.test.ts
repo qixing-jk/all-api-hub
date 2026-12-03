@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { DEV_BRIDGE_SESSION_KEY } from "~/services/devBridge/contracts"
+
 const mocks = vi.hoisted(() => {
   const port = {
     onMessage: {
@@ -59,6 +62,7 @@ const mocks = vi.hoisted(() => {
     unlocked: false,
     permission: true,
     publishError: undefined as string | undefined,
+    sessionWriteResult: true,
     getLocalStorageValues: vi.fn(async () => mocks.localValues),
     getSessionStorageValues: vi.fn(async () => mocks.sessionValues),
     setLocalStorage: vi.fn(async (values) =>
@@ -68,8 +72,8 @@ const mocks = vi.hoisted(() => {
       async (key: string) => delete mocks.localValues[key],
     ),
     setSessionStorageValues: vi.fn(async (values) => {
-      Object.assign(mocks.sessionValues, values)
-      return true
+      if (mocks.sessionWriteResult) Object.assign(mocks.sessionValues, values)
+      return mocks.sessionWriteResult
     }),
     removeSessionStorageValues: vi.fn(
       async (key: string) => delete mocks.sessionValues[key],
@@ -168,6 +172,7 @@ describe("native bridge background service", () => {
     mocks.unlocked = false
     mocks.permission = true
     mocks.publishError = undefined
+    mocks.sessionWriteResult = true
     service = await import("~/services/devBridge/nativeHost")
   })
 
@@ -187,6 +192,28 @@ describe("native bridge background service", () => {
     await vi.waitFor(() => expect(response).toBeDefined())
     return response as Record<string, any>
   }
+
+  function publishCount() {
+    return mocks.port.postMessage.mock.calls.filter(
+      ([message]) => message.command === "publish",
+    ).length
+  }
+
+  it("registers revocation observers when restoring the bridge fails", async () => {
+    mocks.sessionValues[DEV_BRIDGE_SESSION_KEY] = {
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    mocks.unlocked = true
+    mocks.publishError = "HOST_START_FAILED"
+
+    await expect(service.setupDevBridge()).rejects.toThrow("HOST_START_FAILED")
+
+    expect(mocks.permissionsRemoved).toBeTypeOf("function")
+    expect(mocks.storageChanged).toBeTypeOf("function")
+  })
 
   it("rejects messages from another extension and answers own state requests", async () => {
     await setup()
@@ -312,6 +339,35 @@ describe("native bridge background service", () => {
     expect(
       await send({ action: "devBridge", operation: "revokeRaw" }),
     ).toMatchObject({ success: true })
+  })
+
+  it("does not grant raw access when session storage rejects the grant", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({
+      action: "devBridge",
+      operation: "setAccessPassword",
+      password: "long-enough-password",
+    })
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    mocks.sessionWriteResult = false
+
+    expect(
+      await send({
+        action: "devBridge",
+        operation: "unlockRaw",
+        accountId: "account-1",
+      }),
+    ).toMatchObject({ success: false, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+    expect(
+      await send({ action: "devBridge", operation: "state" }),
+    ).toMatchObject({ rawAccess: undefined })
   })
 
   it("publishes audit events and answers authorized host reads", async () => {
@@ -479,7 +535,7 @@ describe("native bridge background service", () => {
       "Native messaging host did not respond",
     )
     try {
-      await vi.advanceTimersByTimeAsync(3000)
+      await vi.advanceTimersByTimeAsync(10_000)
       await rejection
     } finally {
       vi.useRealTimers()
@@ -534,10 +590,6 @@ describe("native bridge background service", () => {
     mocks.unlocked = true
     await setup()
     await send({ action: "devBridge", operation: "enable", enabled: true })
-    const publishCount = () =>
-      mocks.port.postMessage.mock.calls.filter(
-        ([message]) => message.command === "publish",
-      ).length
     const beforeStorageChange = publishCount()
     mocks.storageChanged?.({ example: { newValue: true } }, "sync")
     expect(publishCount()).toBe(beforeStorageChange)
@@ -547,6 +599,25 @@ describe("native bridge background service", () => {
       mocks.storageChanged?.({ example: { newValue: true } }, "local")
       await vi.advanceTimersByTimeAsync(2000)
       expect(publishCount()).toBeGreaterThan(beforeStorageChange)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not republish snapshots when bridge audit logs change", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const beforeAuditChange = publishCount()
+
+    vi.useFakeTimers()
+    try {
+      mocks.storageChanged?.(
+        { [STORAGE_KEYS.LOG_HISTORY]: { newValue: { entries: [] } } },
+        "local",
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(publishCount()).toBe(beforeAuditChange)
     } finally {
       vi.useRealTimers()
     }
