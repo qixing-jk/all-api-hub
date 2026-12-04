@@ -35,6 +35,7 @@ import {
   resolveCdpPort,
   resolveDevProfileDir,
 } from "./cdp/dev-profile.mjs"
+import { findReadyFallbackDevServer } from "./cdp/dev-server-fallback.mjs"
 import { reloadRunningExtension } from "./cdp/reload.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 import { launchWindowsHelper } from "./windows-wxt-launch.mjs"
@@ -261,15 +262,13 @@ async function ensureDevServerRunning(root, customPort) {
 
   // 备用端口快速扫描 (3000..3005)
   if (!customPort) {
-    for (let p = 3000; p <= 3005; p++) {
-      if (await isDevServerAlive(`http://127.0.0.1:${p}`)) {
-        const info = {
-          url: `http://127.0.0.1:${p}`,
-          port: p,
-          origin: `http://127.0.0.1:${p}`,
-        }
-        return { ok: true, info, newlySpawned: false }
-      }
+    const info = await findReadyFallbackDevServer({
+      ports: [3000, 3001, 3002, 3003, 3004, 3005],
+      isAlive: isDevServerAlive,
+      isOutputReady: (url) => isDevExtensionOutputReady(devExtDir, url),
+    })
+    if (info) {
+      return { ok: true, info, newlySpawned: false }
     }
   }
 
@@ -354,23 +353,15 @@ async function ensureDevServerRunning(root, customPort) {
 
     // 备用端口扫描
     if (!customPort) {
-      for (let p = 3000; p <= 3005; p++) {
-        const serverUrl = `http://127.0.0.1:${p}`
-        if (
-          (await isDevServerAlive(serverUrl)) &&
-          isDevExtensionOutputReady(devExtDir, serverUrl)
-        ) {
-          const info = {
-            url: serverUrl,
-            port: p,
-            origin: serverUrl,
-          }
-          const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
-          console.log(
-            `✅ WXT 开发服务器已就绪 (${info.url})，耗时 ${elapsed} 秒`,
-          )
-          return { ok: true, info, newlySpawned: true }
-        }
+      const info = await findReadyFallbackDevServer({
+        ports: [3000, 3001, 3002, 3003, 3004, 3005],
+        isAlive: isDevServerAlive,
+        isOutputReady: (url) => isDevExtensionOutputReady(devExtDir, url),
+      })
+      if (info) {
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
+        console.log(`✅ WXT 开发服务器已就绪 (${info.url})，耗时 ${elapsed} 秒`)
+        return { ok: true, info, newlySpawned: true }
       }
     }
   }
