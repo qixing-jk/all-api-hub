@@ -41,7 +41,7 @@ loadLocalEnv()
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
 
-// `--isolate` must seed the environment before the module-level profile/port
+// Profile-mode flags seed the environment before module-level profile/port
 // constants below are evaluated, because they are baked at import time.
 applyIsolateFlag(process.argv)
 
@@ -106,7 +106,7 @@ function findBrowserExecutable() {
 /**
  * 2. 跨平台解析开发 Profile 目录（共享或按 worktree 隔离）
  */
-function resolveSharedDevProfile() {
+function resolveSelectedDevProfile() {
   return resolveDevProfileDir()
 }
 
@@ -264,7 +264,7 @@ async function ensureDevServerRunning(root, customPort) {
   // 2. 没有活跃 dev server，自动在后台静默启动
   console.log(`\n⚡ 未检测到运行中的 WXT 开发服务器，正在自动于后台静默启动...`)
   console.log(
-    `🔇 已主动禁用 WXT 默认 Chrome 弹窗，日志将静默记录至 .scratch/wxt-dev.log`,
+    `🔇 已主动禁用 WXT 默认 Chrome 弹窗，日志记录至 .scratch/wxt-dev.log，错误输出至 .scratch/wxt-dev.stderr.log`,
   )
 
   process.env.WXT_OPEN_BROWSER = "0"
@@ -283,27 +283,52 @@ async function ensureDevServerRunning(root, customPort) {
       command: process.execPath,
       args: wxtArgs,
       stdoutFile: logFile,
+      stderrFile: path.join(scratchDir, "wxt-dev.stderr.log"),
       cwd: root,
+      hidden: true,
       env: {
         WXT_OPEN_BROWSER: "0",
         AAH_NO_BROWSER: "1",
       },
     })
-    try {
-      const out = execFileSync(
-        "pwsh",
-        ["-NoProfile", "-File", helperScript, "-ConfigJson", payload],
-        { encoding: "utf8" },
-      )
-      spawnedPid = Number(out.trim()) || null
-    } catch {
-      const out = execFileSync(
-        "powershell",
-        ["-NoProfile", "-File", helperScript, "-ConfigJson", payload],
-        { encoding: "utf8" },
-      )
-      spawnedPid = Number(out.trim()) || null
+    const helperArgs = [
+      "-NoProfile",
+      "-File",
+      helperScript,
+      "-ConfigJson",
+      payload,
+    ]
+    const launchHelper = (executable) => {
+      const helper = spawn(executable, helperArgs, {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+      let output = ""
+      helper.stdout.setEncoding("utf8")
+      helper.stdout.on("data", (chunk) => {
+        output += chunk
+      })
+      helper.stderr.on("data", (chunk) => {
+        console.error(chunk.toString())
+      })
+      helper.on("error", (error) => {
+        if (executable === "pwsh" && error.code === "ENOENT") {
+          launchHelper("powershell")
+        } else {
+          console.error(`启动隐藏 WXT 进程失败: ${error.message}`)
+        }
+      })
+      helper.on("close", (code) => {
+        if (code === 0) {
+          spawnedPid = Number(output.trim()) || null
+          if (spawnedPid) {
+            fs.writeFileSync(pidFile, String(spawnedPid), "utf8")
+          }
+        }
+      })
+      helper.unref()
     }
+    launchHelper("pwsh")
   } else {
     const logFd = fs.openSync(logFile, "a")
     const child = spawn(process.execPath, wxtArgs, {
@@ -574,6 +599,7 @@ async function runProfileMaintenance({ clean, pruneProfiles }) {
   )
   const profiles = classifyDevProfiles({
     profilesBaseDir,
+    additionalProfileDirs: [resolveDevProfileDir()],
     runningUserDataDirs: processes.map((process) => process.userDataDir),
   })
   console.log(formatDebugBrowserReport({ processes, profiles }))
@@ -711,12 +737,12 @@ async function main() {
   console.log(`当前 Worktree: ${WORKTREE_NAME} (${rootDir})`)
   if (isIsolatedDevProfile()) {
     console.log(
-      `🧪 隔离 Profile 模式：独占 user-data-dir 与 CDP 端口，不影响其它 worktree`,
+      `🧪 Worktree Profile 模式：独占 user-data-dir 与 CDP 端口，不影响其它 worktree`,
     )
   }
 
   const cliArgs = process.argv.slice(2)
-  // `--isolate` 由模块顶部在常量求值前解析；此处仅记录命中，避免重复 seed。
+  // Profile mode was resolved before module-level constants were evaluated.
   const forceDev = cliArgs.includes("--dev")
   const forceProd = cliArgs.includes("--prod")
   const forceBuild = cliArgs.includes("--build")
@@ -853,12 +879,14 @@ async function main() {
     process.exit(1)
   }
 
-  // 3. 共享 Profile 目录
-  const devProfileDir = resolveSharedDevProfile()
+  // 3. Profile data directory
+  const devProfileDir = resolveSelectedDevProfile()
   fs.mkdirSync(devProfileDir, { recursive: true })
 
   console.log(`浏览器内核: ${path.basename(browserPath)}`)
-  console.log(`共享数据目录: ${devProfileDir}`)
+  console.log(
+    `${isIsolatedDevProfile() ? "Worktree" : "Global shared"} profile: ${devProfileDir}`,
+  )
   console.log(`加载扩展目录: ${extDir}`)
 
   // 4. 检查调试浏览器是否已经在运行

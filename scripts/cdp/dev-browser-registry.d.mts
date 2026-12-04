@@ -13,6 +13,7 @@ export interface DevProfileEntry {
   sizeBytes: number
   inUse: boolean
   shared: boolean
+  selected: boolean
   generated: boolean
   orphan: boolean
 }
@@ -41,6 +42,7 @@ export function listDebugBrowserProcesses(deps?: {
 export function collectProfileWorktrees(profileDir: string): string[]
 export function classifyDevProfiles(options?: {
   profilesBaseDir: string
+  additionalProfileDirs?: string[]
   runningUserDataDirs?: string[]
   exists?: (target: string) => boolean
 }): DevProfileEntry[]

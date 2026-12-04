@@ -324,52 +324,77 @@ function readProfileOwnership(profileDir) {
 }
 
 /**
- * Every debug profile on this machine with what it costs and whether anything
- * still owns it, largest first.
+ * Every global debug profile and the explicitly selected worktree profile,
+ * with its size and whether anything still owns it, largest first.
  *
- * `orphan` means this tooling generated the profile's name, nothing is using it,
+ * `orphan` means this tooling generated the global profile's name, nothing is using it,
  * and every checkout it recorded mounting is gone. A profile that is running
  * right now, the shared profile, a hand-named profile, and a profile whose
  * contents could not be read are never reported as orphaned.
  */
 export function classifyDevProfiles({
   profilesBaseDir,
+  additionalProfileDirs = [],
   runningUserDataDirs = [],
   exists = (target) => fs.existsSync(target),
 } = {}) {
   const resolvedRunning = new Set(
     runningUserDataDirs.map((dir) => samePath(dir)),
   )
-  const profiles = []
+  const candidates = new Map()
   for (const entry of readDirectory(profilesBaseDir)) {
-    if (
-      !entry.isDirectory() ||
-      !entry.name.startsWith(DEV_PROFILE_DIR_PREFIX)
-    ) {
+    if (!entry.isDirectory() || !entry.name.startsWith(DEV_PROFILE_DIR_PREFIX))
       continue
-    }
     const profileDir = path.join(profilesBaseDir, entry.name)
+    candidates.set(samePath(profileDir), {
+      name: entry.name,
+      profileDir,
+      selected: false,
+      eligibleForOrphanCleanup: true,
+    })
+  }
+  for (const profileDir of additionalProfileDirs) {
+    if (!safeStat(profileDir)?.isDirectory()) continue
+    candidates.set(samePath(profileDir), {
+      name: path.basename(profileDir),
+      profileDir,
+      selected: true,
+      eligibleForOrphanCleanup: false,
+    })
+  }
+
+  const profiles = []
+  for (const {
+    name,
+    profileDir,
+    selected,
+    eligibleForOrphanCleanup,
+  } of candidates.values()) {
     const { worktrees, complete } = readProfileOwnership(profileDir)
     const inUse =
       resolvedRunning.has(samePath(profileDir)) ||
       isUserDataDirInUse(profileDir)
-    const shared = entry.name === DEV_PROFILE_DIR_PREFIX
-    const generated = GENERATED_PROFILE_NAME.test(entry.name)
+    const shared =
+      samePath(profileDir) ===
+      samePath(path.join(profilesBaseDir, DEV_PROFILE_DIR_PREFIX))
+    const generated = GENERATED_PROFILE_NAME.test(name)
     const missing = worktrees.filter((worktree) => !exists(worktree))
     profiles.push({
-      name: entry.name,
+      name,
       dir: profileDir,
       worktrees,
       missingWorktrees: missing,
       sizeBytes: measureDirectory(profileDir),
       inUse,
       shared,
+      selected,
       generated,
       // Three conditions, all required before anything may be deleted: this
       // tooling named it, nothing is using it, and it recorded checkouts that
       // have all since disappeared. An unreadable or unrecorded profile is
       // unknown, not dead.
       orphan:
+        eligibleForOrphanCleanup &&
         complete &&
         !inUse &&
         !shared &&
@@ -421,7 +446,8 @@ export function formatDebugBrowserReport({ processes, profiles }) {
     if (profile.orphan) notes.push("⚠️ orphan")
     else if (profile.missingWorktrees?.length > 0)
       notes.push("⚠️ 部分 worktree 已删除")
-    if (!profile.generated && !profile.shared)
+    if (profile.selected) notes.push("当前选择")
+    else if (!profile.generated && !profile.shared)
       notes.push("手工命名，不自动清理")
     lines.push(
       `   ${describeBytes(profile.sizeBytes).padStart(9)}  ${profile.name}${

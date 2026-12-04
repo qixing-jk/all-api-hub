@@ -357,6 +357,44 @@ describe("debug profile inventory", () => {
       "dev-browser-small-0011223344556677",
     ])
   })
+
+  it("includes an explicitly selected worktree profile outside the global base", () => {
+    const profilesBaseDir = fixtureRoot()
+    const checkout = path.join(fixtureRoot(), "current-worktree")
+    fs.mkdirSync(checkout, { recursive: true })
+    const profileDir = path.join(checkout, ".browser-data", "dev-browser")
+    writeProfile(path.dirname(profileDir), "dev-browser", [checkout])
+
+    expect(
+      classifyDevProfiles({
+        profilesBaseDir,
+        additionalProfileDirs: [profileDir],
+      }),
+    ).toMatchObject([
+      {
+        name: "dev-browser",
+        dir: profileDir,
+        shared: false,
+        selected: true,
+        orphan: false,
+      },
+    ])
+  })
+
+  it("never treats an explicitly selected profile as an orphan", () => {
+    const profilesBaseDir = fixtureRoot()
+    const selectedProfile = writeProfile(
+      profilesBaseDir,
+      "dev-browser-custom-0123456789abcdef",
+      [path.join(profilesBaseDir, "removed-worktree")],
+    )
+    expect(
+      classifyDevProfiles({
+        profilesBaseDir,
+        additionalProfileDirs: [selectedProfile],
+      })[0],
+    ).toMatchObject({ selected: true, orphan: false })
+  })
 })
 
 describe("debug profile cleanup", () => {
@@ -518,6 +556,7 @@ describe("cleanup plan", () => {
     sizeBytes: 1024,
     inUse: false,
     shared: false,
+    selected: false,
     generated: true,
     orphan: false,
     ...extra,

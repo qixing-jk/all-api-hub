@@ -10,17 +10,15 @@ import { expect } from "@playwright/test"
 import { createExtensionWorkerEvaluator } from "../e2e/utils/extensionWorkerEvaluator.ts"
 import { getAccountManagementListItemTestId } from "../src/features/AccountManagement/testIds.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
-import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
+import { applyIsolateFlag, isIsolatedDevProfile } from "./cdp/dev-profile.mjs"
 import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 
 loadLocalEnv()
-assert.ok(
-  applyIsolateFlag(process.argv),
-  "Use --isolate for the owned test profile",
-)
+applyIsolateFlag(process.argv)
+assert.ok(isIsolatedDevProfile(), "Use a worktree-local profile")
 const evidenceDir = await createCdpRunDirectory(
   "xingya-checkin",
   "cdp-login-guidance",

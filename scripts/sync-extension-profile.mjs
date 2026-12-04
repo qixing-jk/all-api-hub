@@ -19,10 +19,9 @@ const KNOWN_STORE_IDS = [
 ]
 
 /**
- * 跨平台解析开发 Profile 路径（与人浏览器 launcher 共用同一解析，
- * 隔离模式时同步目标即隔离 profile）
+ * Resolve the selected development profile using the launcher's resolver.
  */
-function resolveSharedDevProfile() {
+function resolveSelectedDevProfile() {
   return resolveDevProfileDir()
 }
 
@@ -275,7 +274,7 @@ export function assertBrowsersClosed(processes) {
 
 async function main() {
   const args = process.argv.slice(2)
-  // `--isolate` 与 launcher 保持一致：同步目标即隔离 profile。
+  // Profile mode matches the launcher: sync targets the selected profile.
   applyIsolateFlag(args)
   const sourceProfileFlagIndex = args.indexOf("--source-profile")
   const preferredProfile =
@@ -289,12 +288,12 @@ async function main() {
   console.log("   All API Hub 账户与登录态通用同步工具   ")
   console.log("==========================================")
 
-  const devBaseDir = resolveSharedDevProfile()
+  const devBaseDir = resolveSelectedDevProfile()
   const devProfileDir = path.join(devBaseDir, "Default")
 
   console.log(
-    `目标开发 Profile: ${devProfileDir}${
-      isIsolatedDevProfile() ? " [隔离模式]" : ""
+    `目标开发 Profile: ${devProfileDir} ${
+      isIsolatedDevProfile() ? "[Worktree]" : "[全局共享]"
     }`,
   )
   console.log("正在全自动探测宿主浏览器中的 All API Hub 数据...")

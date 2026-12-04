@@ -96,13 +96,13 @@ Reuse a running current-worktree browser and select the task to inspect instead 
 
 ```bash
 pnpm e2e:cdp -- --list
-pnpm e2e:cdp -- --isolate --scenario=options
-pnpm e2e:cdp -- --isolate --scenario=all --account-id=<saved-account-id> --field="Token Name"
-pnpm e2e:cdp -- --isolate --scenario=account --account-id=<saved-account-id>
-pnpm e2e:cdp -- --isolate --scenario=key-editor --account-id=<saved-account-id> --field="Token Name" --field="Monthly limit (USD)"
+pnpm e2e:cdp -- --scenario=options
+pnpm e2e:cdp -- --scenario=all --account-id=<saved-account-id> --field="Token Name"
+pnpm e2e:cdp -- --scenario=account --account-id=<saved-account-id>
+pnpm e2e:cdp -- --scenario=key-editor --account-id=<saved-account-id> --field="Token Name" --field="Monthly limit (USD)"
 ```
 
-The default build is `.output/chrome-mv3-dev`; add `--prod` when the browser mounts `.output/chrome-mv3`. Use the same `--isolate` choice as the launcher. `--scenario` is repeatable (`options`, `account`, `models`, `key-editor`); the default is `options`. `--scenario=all` selects every registered read-only check and requires the account and native-field prerequisites; missing prerequisites remain incomplete. Account IDs belong to the selected extension's saved accounts. Expected field labels must match the current UI language. The key-editor scenario opens the native create form and checks the requested fields, then closes its own page without saving; it does not validate create/edit writes. The models scenario checks catalog rendering, not pricing correctness. A selected subset is a focused check rather than full site acceptance.
+The default profile is local to this worktree; use `--shared` only when the launcher selected the global profile. `AAH_DEV_PROFILE_PER_WORKTREE=0` selects that global profile for other CDP runners. The default build is `.output/chrome-mv3-dev`; add `--prod` when the browser mounts `.output/chrome-mv3`. `--scenario` is repeatable (`options`, `account`, `models`, `key-editor`); the default is `options`. `--scenario=all` selects every registered read-only check and requires the account and native-field prerequisites; missing prerequisites remain incomplete. Account IDs belong to the selected extension's saved accounts. Expected field labels must match the current UI language. The key-editor scenario opens the native create form and checks the requested fields, then closes its own page without saving; it does not validate create/edit writes. The models scenario checks catalog rendering, not pricing correctness. A selected subset is a focused check rather than full site acceptance.
 
 The command prints the report path under `.scratch/e2e-cdp/artifacts/<UTC timestamp>-cdp-ui/`, which holds both screenshots and `report.json`. The report includes the worktree/revision, dirty state, exact build path/extension ID, per-scenario coverage and duration, and passed/failed/blocked/not-selected/not-run outcomes. Exit codes are `0` when selected scenarios pass, `1` on failure, and `2` when prerequisites block completion. Raw local evidence stays outside Git.
 
@@ -130,9 +130,10 @@ For model catalogs, `readModelCatalog` in `scripts/flows/model-catalog.mjs` chec
 
 `pnpm e2e:cdp:shell` checks APIYI and LaoZhang using the current worktree's exact
 production extension path. Launch it with `pnpm browser:cdp -- --prod` first.
-Use `--site=apiyi` or `--site=laozhang` to select one site, `--isolate` for the
-matching isolated browser, or `--extension-path=.output/chrome-mv3-dev` for an
-already mounted development build.
+Use `--site=apiyi` or `--site=laozhang` to select one site. The default browser
+profile is local to this worktree; use `AAH_DEV_PROFILE_PER_WORKTREE=0` when the
+launcher selected the global shared profile, or `--extension-path=.output/chrome-mv3-dev`
+for an already mounted development build.
 
 The runner uses the shared [local env loader](../docs/development/setup.md#local-tooling-environment-configuration),
 including `--env-file=<path>`. Put these Node-only credentials in the primary
@@ -172,8 +173,8 @@ separate older protocol/native-editor diagnostic runner.
 ## Extension-led check-in acceptance
 
 ```bash
-pnpm browser:cdp -- --isolate --dev
-pnpm e2e:cdp:checkin-ui -- --isolate --check-in --site=all
+pnpm browser:cdp -- --dev
+pnpm e2e:cdp:checkin-ui -- --check-in --site=all
 ```
 
 This runner starts fresh Add Account dialogs for Xingya and Runanytime, uses the default authentication and automatic site/account detection, follows native token/security UI when required, detects the check-in method, and saves, refreshes and reopens the account. It then follows the offered account login guidance, saves and reopens that configuration, invokes the account's row check-in action and repeats it. Expected site types and check-in methods are assertions; they are never assigned to the draft. The runner does not seed accounts, edit storage/Cookies, send runtime commands or call provider APIs. Native website requests are observed passively. Existing authenticated browser sessions are reused; use English or Chinese UI. Shared `.env.local` inputs `XINGYA_USERNAME`/`XINGYA_PASSWORD` fill the normal account login controls and website verification. Optional `XINGYA_USER_ID` and `RUNANYTIME_USERNAME`/`RUNANYTIME_USER_ID` assert detected identity; they do not populate it. Identity correctness is compared with env expectations and/or a passively observed normal `/api/user/self` response; lacking an independent identity leaves the stage blocked. Runanytime configures the offered Linux DO login and uses its existing browser session, with no password input required.

@@ -15,4 +15,5 @@ it("tells contributors where to find the CDP report within their worktree", () =
   )
 
   expect(help).toContain(".scratch/e2e-cdp/artifacts/")
+  expect(help).toContain("--shared selects the global profile")
 })

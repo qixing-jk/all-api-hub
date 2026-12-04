@@ -31,6 +31,12 @@ it("rejects an empty field label before opening an editor", () => {
   expect(result.stderr).toContain("field labels must not be empty")
 })
 
+it("accepts the explicit global-profile option", () => {
+  const result = run("--shared", "--help")
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stdout).toContain("--shared selects the global profile")
+})
+
 it("writes an incomplete report when browser connection fails", () => {
   const result = run("--scenario=options")
   expect(result.status).toBe(1)
