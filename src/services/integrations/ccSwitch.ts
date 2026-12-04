@@ -1,5 +1,6 @@
 import toast from "~/lib/notify"
 import {
+  CCSWITCH_FORMAT_DEFAULTS,
   ccSwitchFormatRequiresModel,
   isCCSwitchFormatSupported,
   type CCSwitchFormat,
@@ -52,20 +53,12 @@ export const CCSWITCH_APPS = [
 ] as const
 export type CCSwitchApp = (typeof CCSWITCH_APPS)[number]
 
-const appsRequiringModel = new Set<CCSwitchApp>([
-  CCSWITCH_APP_IDS.Pi,
-  CCSWITCH_APP_IDS.MiniMaxCode,
-  CCSWITCH_APP_IDS.KimiCode,
-  CCSWITCH_APP_IDS.DeepSeekHarness,
-  CCSWITCH_APP_IDS.OhMyPi,
-])
-
 /**
  * These importers reject links without a model.
  * @see https://github.com/farion1231/cc-switch/blob/v4.0.26/src-tauri/src/deeplink/parser.rs
  */
 export const ccSwitchRequiresModel = (app: CCSwitchApp) =>
-  appsRequiringModel.has(app)
+  ccSwitchFormatRequiresModel(app, CCSWITCH_FORMAT_DEFAULTS[app])
 
 // CC Switch's Hermes importer fixes api_mode to chat_completions and derives
 // the provider ID from name, while ProviderForm requires ^[a-z0-9]+(-[a-z0-9]+)*$.
