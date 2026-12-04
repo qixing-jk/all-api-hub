@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import {
+  DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_REVOCATION_KEY,
   DEV_BRIDGE_SESSION_KEY,
 } from "~/services/devBridge/contracts"
@@ -346,6 +347,63 @@ describe("native bridge background service", () => {
     })
     expect(mocks.localValues[DEV_BRIDGE_REVOCATION_KEY]).toBe(true)
     expect(publishCount()).toBe(publicationCountBeforeRestore)
+  })
+
+  it("does not let startup restoration invalidate a live raw unlock", async () => {
+    mocks.unlocked = true
+    mocks.sessionValues[DEV_BRIDGE_SESSION_KEY] = {
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    let finishMarkerRead!: (values: Record<string, unknown>) => void
+    let finishAudit!: () => void
+    mocks.getLocalStorageValues.mockImplementationOnce(() =>
+      new Promise((resolve) => (finishMarkerRead = resolve)).then(() => ({})),
+    )
+    mocks.appendLogHistory.mockImplementationOnce(
+      async (_entry: unknown) =>
+        new Promise<void>((resolve) => (finishAudit = resolve)),
+    )
+
+    const startup = service.setupDevBridge()
+    await vi.waitFor(() => expect(finishMarkerRead).toBeTypeOf("function"))
+    await send({
+      action: "devBridge",
+      operation: "setAccessPassword",
+      password: "long-enough-password",
+    })
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    const unlock = send({
+      action: "devBridge",
+      operation: "unlockRaw",
+      accountId: "account-1",
+    })
+    await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+    expect(mocks.sessionValues[DEV_BRIDGE_RAW_SESSION_KEY]).toMatchObject({
+      accountId: "account-1",
+    })
+
+    finishMarkerRead({})
+    await startup
+    finishAudit()
+
+    await expect(unlock).resolves.toMatchObject({
+      success: true,
+      rawAccess: { accountId: "account-1" },
+    })
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({
+      rawAccess: { accountId: "account-1" },
+    })
   })
 
   it("rejects messages from another extension and answers own state requests", async () => {

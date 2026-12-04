@@ -442,11 +442,11 @@ export async function setupDevBridge(): Promise<void> {
     }, 2000)
   })
   const restoreVersion = bridge.getStateVersion()
+  const rawAccessVersion = bridge.getRawAccessVersion()
   const revocation = await getLocalStorageValues(DEV_BRIDGE_REVOCATION_KEY)
   if (revocation[DEV_BRIDGE_REVOCATION_KEY] === true) return
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
   await bridge.restore(session[DEV_BRIDGE_SESSION_KEY], restoreVersion)
-  const rawAccessVersion = bridge.getRawAccessVersion()
   const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   await bridge.restoreRaw(
     rawSession[DEV_BRIDGE_RAW_SESSION_KEY],

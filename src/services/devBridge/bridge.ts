@@ -211,7 +211,8 @@ export class DevBridge {
         throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
       return { accountId: access.accountId, expiresAt: access.expiresAt }
     } catch (error) {
-      if (accessVersion === this.rawAccessVersion) this.rawAccess = undefined
+      if (this.rawAccess?.rawGrantId === access.rawGrantId)
+        this.rawAccess = undefined
       await this.deps.clearRawSessionIfMatches(access)
       throw error
     }

@@ -716,25 +716,80 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
+  it("clears the failed grant from memory when a newer unlock fails", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let persisted: Record<string, unknown> | undefined
+    let finishAudit!: () => void
+    deps.saveRawSession.mockImplementationOnce(async (value) => {
+      persisted = value as unknown as Record<string, unknown>
+    })
+    deps.audit.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishAudit = resolve)),
+    )
+    deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
+      if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
+    })
+
+    const olderUnlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
+    deps.hasAccessCredential.mockResolvedValueOnce(false)
+    await expect(bridge.unlockRaw("account-2")).rejects.toThrow(
+      "RAW_ACCESS_NOT_AUTHORIZED",
+    )
+    finishAudit()
+
+    await expect(olderUnlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
+    expect(persisted).toBeUndefined()
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
   it("preserves a newer raw grant when cleaning an older failed save", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
     let persisted: Record<string, unknown> | undefined
     let failOlderSave!: (error: Error) => void
+    let olderGrantId: string | undefined
+    let finishNewerSave!: () => void
+    const newerSaveFinished = new Promise<void>(
+      (resolve) => (finishNewerSave = resolve),
+    )
+    let markOlderCleanupStarted!: () => void
+    const olderCleanupStarted = new Promise<void>(
+      (resolve) => (markOlderCleanupStarted = resolve),
+    )
+    let finishOlderCleanup!: () => void
+    const olderCleanupRelease = new Promise<void>(
+      (resolve) => (finishOlderCleanup = resolve),
+    )
     let saves = 0
     deps.saveRawSession.mockImplementation(async (value) => {
       saves += 1
       if (saves === 1) {
         persisted = value as unknown as Record<string, unknown>
+        olderGrantId = persisted.rawGrantId as string
         await new Promise<void>((_resolve, reject) => {
           failOlderSave = reject
         })
         return
       }
       persisted = value as unknown as Record<string, unknown> | undefined
+      finishNewerSave()
     })
     deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
+      if (expected.rawGrantId === olderGrantId) {
+        markOlderCleanupStarted()
+        await olderCleanupRelease
+      }
       if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
@@ -742,6 +797,9 @@ describe("developer bridge authorization", () => {
     await vi.waitFor(() => expect(failOlderSave).toBeTypeOf("function"))
     const newerUnlock = bridge.unlockRaw("account-2")
     failOlderSave(new Error("OLDER_SESSION_SAVE_FAILED"))
+    await olderCleanupStarted
+    await newerSaveFinished
+    finishOlderCleanup()
 
     await expect(olderUnlock).rejects.toThrow("OLDER_SESSION_SAVE_FAILED")
     await expect(newerUnlock).resolves.toMatchObject({ accountId: "account-2" })
