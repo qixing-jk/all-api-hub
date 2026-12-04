@@ -9,6 +9,7 @@ import { DialogFooter } from "~/features/AccountManagement/components/CopyKeyDia
 import { KeyInventoryList } from "~/features/AccountManagement/components/CopyKeyDialog/KeyInventoryList"
 import { QuickKeyResourceCard } from "~/features/AccountManagement/components/CopyKeyDialog/QuickKeyResourceCard"
 import { RuntimeKeyActionControls } from "~/features/AccountManagement/components/CopyKeyDialog/RuntimeKeyActionControls"
+import { RuntimeKeyItem } from "~/features/AccountManagement/components/CopyKeyDialog/RuntimeKeyItem"
 import type { KeyResourceCardPresentation } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { PRODUCT_ANALYTICS_ACTION_IDS } from "~/services/productAnalytics/contracts"
@@ -195,6 +196,67 @@ describe("CopyKeyDialog subcomponents", () => {
     expect(
       screen.queryByTestId("key-management-inventory-counts"),
     ).not.toBeInTheDocument()
+  })
+
+  it("applies the compact status selection to the visible runtime keys", async () => {
+    const user = userEvent.setup()
+    render(
+      <KeyInventoryList
+        runtimeKeys={[buildNewApiRuntimeKey(ACCOUNT, { ...TOKEN, status: 2 })]}
+        expandedRuntimeKeys={new Set()}
+        copiedRuntimeKeyId={null}
+        onToggleRuntimeKey={() => {}}
+        onCopyKey={() => {}}
+        account={ACCOUNT}
+      />,
+    )
+
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "keyManagement:native.statusFilter.label",
+      }),
+    )
+    await user.click(
+      screen.getByRole("option", {
+        name: "keyManagement:native.status.disabled",
+      }),
+    )
+
+    expect(screen.getByText("default")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:actions.detailsFor" }),
+    ).toBeVisible()
+  })
+
+  it("shows an unknown key's model access and notes in expanded details", () => {
+    const runtimeKey = {
+      ...buildNewApiRuntimeKey(ACCOUNT, { ...TOKEN, status: 0 }),
+      modelAccess: {
+        groups: ["vip"],
+        allowedModelIds: [],
+        deniedModelIds: ["restricted-model"],
+        suggestedModelIds: [],
+      },
+      notes: "Only use for scheduled requests",
+    }
+    render(
+      <RuntimeKeyItem
+        runtimeKey={runtimeKey}
+        isExpanded
+        copiedRuntimeKeyId={null}
+        onToggle={() => {}}
+        onCopyKey={() => {}}
+        account={ACCOUNT}
+      />,
+    )
+
+    expect(
+      screen.getByText("keyManagement:native.status.unknown"),
+    ).toBeVisible()
+    const details = screen.getByRole("region")
+    expect(details).toHaveTextContent("vip")
+    expect(details).toHaveTextContent("restricted-model")
+    expect(details).toHaveTextContent("Only use for scheduled requests")
   })
 
   it("lets the search field fill the available inventory toolbar width", () => {

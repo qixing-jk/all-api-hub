@@ -105,6 +105,40 @@ it("keeps the saved NanoGPT inference key usable without a management token", as
   expect(await navigator.clipboard.readText()).toBe("sk-nano-saved-fixture")
 })
 
+it("reports when NanoGPT's key page cannot be opened", async () => {
+  listAccountKeyResourcesMock.mockResolvedValueOnce({
+    items: [
+      {
+        ...OPENROUTER_KEY_FACTS,
+        ref: { ...OPENROUTER_KEY_FACTS.ref, siteType: SITE_TYPES.NANOGPT },
+      },
+    ],
+  })
+  vi.spyOn(browser.tabs, "create").mockRejectedValueOnce(
+    new Error("Cannot open tab"),
+  )
+  const user = userEvent.setup()
+  render(
+    <CopyKeyDialog
+      isOpen
+      onClose={() => {}}
+      account={{ ...ACCOUNT, siteType: SITE_TYPES.NANOGPT }}
+    />,
+  )
+
+  await user.click(
+    await screen.findByRole("button", {
+      name: "accountDialog:accessTokenVerification.nanogpt.openPage",
+    }),
+  )
+
+  expect(
+    await screen.findByText(
+      "accountDialog:accessTokenVerification.nanogpt.openPageFailed",
+    ),
+  ).toBeVisible()
+})
+
 it("does not claim an empty site inventory when management configuration is missing", async () => {
   openAccountKeyResourcesMock.mockRejectedValue(
     new AccountKeyResourceError({ code: "configuration_required" }),

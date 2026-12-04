@@ -1293,6 +1293,7 @@ test("exports an account key from the copy-key dialog to CC Switch", async ({
     .click()
   await page
     .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.copyKeyDialogExportMenuButton)
+    .first()
     .click()
   await page
     .getByTestId(

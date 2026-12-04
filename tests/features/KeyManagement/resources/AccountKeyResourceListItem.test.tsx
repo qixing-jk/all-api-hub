@@ -679,18 +679,15 @@ describe("AccountKeyResourceListItem", () => {
       screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.keyResourceSummaryFacts),
     ).toBeVisible()
     expect(screen.getByText("keyManagement:keyDetails.key")).toBeVisible()
-    const secretAvailabilityButton = screen.getByRole("button", {
-      name: "keyManagement:keyDetails.createResponseOnlySecret",
-    })
-    expect(secretAvailabilityButton).toBeVisible()
-    expect(secretAvailabilityButton).toHaveAttribute("type", "button")
     expect(screen.getByRole("note")).toHaveTextContent(
       "keyManagement:keyDetails.createResponseOnlySecret",
     )
-    await user.hover(secretAvailabilityButton)
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "keyManagement:keyDetails.createResponseOnlySecret",
-    )
+    expect(screen.getByRole("note")).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "keyManagement:keyDetails.createResponseOnlySecret",
+      }),
+    ).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", {
         name: "keyManagement:native.actions.edit",
