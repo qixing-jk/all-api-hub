@@ -237,7 +237,9 @@ async function ensureDevServerRunning(root, customPort) {
       }
       await new Promise((resolve) => setTimeout(resolve, 600))
     }
-    if (!canStartDevServerAfterCandidate(customPort, candidateInfo.port)) {
+    if (
+      !(await canStartDevServerAfterCandidate(customPort, candidateInfo.port))
+    ) {
       return { ok: false, info: null, newlySpawned: false }
     }
   }
