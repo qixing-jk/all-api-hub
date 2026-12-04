@@ -263,10 +263,20 @@ describe("native bridge background service", () => {
       .filter(([message]) => message.command === "publish")
       .pop()
     const publish = publishCall?.[0]
+    const encryptedSnapshot = (
+      publish as { snapshots?: Record<string, unknown> } | undefined
+    )?.snapshots?.accounts
+    expect(encryptedSnapshot).toMatchObject({
+      schemaVersion: 1,
+      encrypted: true,
+      scope: "accounts",
+      iv: expect.any(String),
+      ciphertext: expect.any(String),
+    })
+    expect(encryptedSnapshot).not.toHaveProperty("apiKey")
     expect(publish).toMatchObject({
       command: "publish",
       state: { enabled: true },
-      snapshots: { accounts: { encrypted: true, scope: "accounts" } },
     })
     const revoked = await send({ action: "devBridge", operation: "revoke" })
     expect(revoked).toMatchObject({ success: true, state: { enabled: false } })
