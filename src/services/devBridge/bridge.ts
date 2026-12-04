@@ -236,10 +236,12 @@ export class DevBridge {
       if (failure?.status === "rejected") throw failure.reason
       return this.getState()
     }
-    if (!(await this.deps.isUnlocked()) || !(await this.deps.hasPermission())) {
+    const isUnlocked = await this.deps.isUnlocked()
+    const hasPermission = await this.deps.hasPermission()
+    if (stateVersion !== this.stateVersion) return this.getState()
+    if (!isUnlocked || !hasPermission) {
       throw new Error("BRIDGE_NOT_AUTHORIZED")
     }
-    if (stateVersion !== this.stateVersion) throw new Error("BRIDGE_DISABLED")
     const scopes = new Set(this.state.scopes)
     if (change.scope) {
       if (!this.state.enabled || !isBridgeScope(change.scope))

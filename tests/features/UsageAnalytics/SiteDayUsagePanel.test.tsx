@@ -548,6 +548,7 @@ it("closes site details before opening and interacting with the account editor",
 
 it("keeps provider reporting context visible in popup site details", async () => {
   const user = userEvent.setup()
+  const observedAt = new Date("2026-12-03T12:00:00Z").getTime()
   render(
     <SiteDayUsagePanel
       mode="hotspot"
@@ -557,7 +558,7 @@ it("keeps provider reporting context visible in popup site details", async () =>
           id: "reported",
           label: "Reported site",
           reportedDay: "2026-12-03",
-          observedAt: asOf,
+          observedAt,
           window: {
             start: new Date("2026-12-03T00:00:00Z").getTime(),
             end: new Date("2026-12-04T00:00:00Z").getTime(),
@@ -568,7 +569,7 @@ it("keeps provider reporting context visible in popup site details", async () =>
           id: "older-context",
           label: "Older reporting context",
           reportedDay: "2026-12-02",
-          observedAt: asOf + 120_000,
+          observedAt: observedAt + 120_000,
           window: {
             start: new Date("2026-12-02T00:00:00Z").getTime(),
             end: new Date("2026-12-02T01:00:00Z").getTime(),

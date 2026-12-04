@@ -76,7 +76,15 @@ const bridge = new DevBridge({
   resolveRawAccountId: async (accountRef) =>
     (await import("./data")).resolveRawBridgeAccountId(accountRef),
   saveSession: async (state) => {
-    await setSessionStorageValues({ [DEV_BRIDGE_SESSION_KEY]: state })
+    const saved = await setSessionStorageValues({
+      [DEV_BRIDGE_SESSION_KEY]: state,
+    })
+    if (saved) return
+    if (!state.enabled) {
+      await removeSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
+      return
+    }
+    throw new Error("BRIDGE_SESSION_SAVE_FAILED")
   },
   saveRawSession: async (value) => {
     if (value) {

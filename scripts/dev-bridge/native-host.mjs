@@ -7,7 +7,11 @@ import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
 
-import { getPipePath as getInstallationPipePath } from "./pipe-path.mjs"
+import {
+  ensurePrivatePipeDirectory,
+  getPipePath as getInstallationPipePath,
+  verifyPrivatePipePath,
+} from "./pipe-path.mjs"
 
 const maximumMessageBytes = 8 * 1024 * 1024
 const scopes = new Set([
@@ -154,8 +158,7 @@ async function startPipe(id) {
     })
     return
   }
-  await mkdir(path.dirname(nextPath), { recursive: true, mode: 0o700 })
-  if (process.platform !== "win32") await chmod(path.dirname(nextPath), 0o700)
+  await ensurePrivatePipeDirectory(nextPath)
   await rm(nextPath, { force: true })
   pipeServer = net.createServer((socket) => {
     activeSockets.add(socket)
@@ -188,8 +191,10 @@ async function startPipe(id) {
     pipeServer.once("error", reject)
     pipeServer.listen(nextPath, resolve)
   })
-  if (process.platform !== "win32")
+  if (process.platform !== "win32") {
     await (await import("node:fs/promises")).chmod(nextPath, 0o600)
+    await verifyPrivatePipePath(nextPath)
+  }
 }
 
 async function readPipeRequest(line) {

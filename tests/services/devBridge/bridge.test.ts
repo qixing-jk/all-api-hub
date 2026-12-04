@@ -270,7 +270,7 @@ describe("developer bridge authorization", () => {
     await bridge.configure({ enabled: false })
     finishUnlockCheck(true)
 
-    await expect(enable).rejects.toThrow("BRIDGE_DISABLED")
+    await expect(enable).resolves.toMatchObject({ enabled: false, scopes: [] })
     expect(bridge.getState().enabled).toBe(false)
     expect(deps.publish).not.toHaveBeenCalled()
   })

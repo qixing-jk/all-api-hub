@@ -370,6 +370,21 @@ describe("native bridge background service", () => {
     ).toMatchObject({ rawAccess: undefined })
   })
 
+  it("removes persisted consent when saving the closed session fails", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toMatchObject({
+      enabled: true,
+    })
+    mocks.sessionWriteResult = false
+
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: false }),
+    ).toMatchObject({ success: true, state: { enabled: false } })
+    expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toBeUndefined()
+  })
+
   it("publishes audit events and answers authorized host reads", async () => {
     mocks.unlocked = true
     await setup()
