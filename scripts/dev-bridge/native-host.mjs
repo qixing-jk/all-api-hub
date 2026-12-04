@@ -338,6 +338,7 @@ async function handle(message) {
     await startPipe(id)
     writeMessage({
       command: "published",
+      publicationId: message.publicationId,
       generation: active.generation,
       directory: snapshotsDirectory,
       pipe: pipePath,
@@ -441,7 +442,17 @@ process.stdin.on("data", (chunk) => {
       const message = JSON.parse(frame.toString("utf8"))
       processing = processing
         .then(() => handle(message))
-        .catch((error) => process.stderr.write(`${error.message}\n`))
+        .catch((error) => {
+          if (message.command === "publish") {
+            writeMessage({
+              command: "hostError",
+              publicationId: message.publicationId,
+              error: error instanceof Error ? error.message : String(error),
+            })
+            return
+          }
+          process.stderr.write(`${error.message}\n`)
+        })
     } catch {
       process.stderr.write("Native bridge received invalid JSON\n")
     }

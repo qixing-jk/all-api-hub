@@ -31,6 +31,7 @@ import {
   DEV_BRIDGE_ACCESS_KEY,
   DEV_BRIDGE_HOST,
   DEV_BRIDGE_RAW_SESSION_KEY,
+  DEV_BRIDGE_REVOCATION_KEY,
   DEV_BRIDGE_SESSION_KEY,
   DEV_BRIDGE_SNAPSHOT_KEY,
   DEV_UNLOCK_KEY,
@@ -46,6 +47,7 @@ interface NativeEnvelope {
   snapshot?: unknown
   snapshots?: Record<string, unknown>
   reqId?: string
+  publicationId?: string
   token?: string
   raw?: boolean
   accountRef?: number
@@ -57,6 +59,7 @@ let hostDisconnectReason: string | undefined
 let hostDirectory: string | undefined
 let hostGeneration = 0
 let publishTimer: ReturnType<typeof setTimeout> | undefined
+let configurationOperation = 0
 const pendingPublicationCancellations = new Set<() => void>()
 const bridge = new DevBridge({
   isUnlocked: async () =>
@@ -80,9 +83,17 @@ const bridge = new DevBridge({
     const saved = await setSessionStorageValues({
       [DEV_BRIDGE_SESSION_KEY]: state,
     })
-    if (saved) return
+    if (saved) {
+      await removeLocalStorage(DEV_BRIDGE_REVOCATION_KEY)
+      return
+    }
     if (!state.enabled) {
-      await removeSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
+      try {
+        await removeSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
+      } catch (error) {
+        await setLocalStorage({ [DEV_BRIDGE_REVOCATION_KEY]: true })
+        throw error
+      }
       return
     }
     throw new Error("BRIDGE_SESSION_SAVE_FAILED")
@@ -146,13 +157,16 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
   if (generation !== hostGeneration) return
   const activePort = port
   if (!activePort) throw new Error("Native messaging host disconnected")
+  const publicationId = crypto.randomUUID()
+  const published = waitForHostConnection(activePort, publicationId)
   activePort.postMessage({
     command: "publish",
+    publicationId,
     installationId,
     state,
     snapshots,
   } satisfies NativeEnvelope)
-  hostDirectory = await waitForHostConnection(activePort)
+  hostDirectory = await published
   if (generation !== hostGeneration) return
 }
 
@@ -167,6 +181,7 @@ async function isBridgeDeveloperUnlocked(): Promise<boolean> {
 /** Waits for the host to publish its active snapshot directory. */
 function waitForHostConnection(
   activePort: browser.runtime.Port,
+  publicationId: string,
 ): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -190,9 +205,11 @@ function waitForHostConnection(
     const onMessage = (message: unknown) => {
       const response = message as {
         command?: string
+        publicationId?: string
         error?: string
         directory?: string
       }
+      if (response.publicationId !== publicationId) return
       if (response.command === "published") {
         if (settled) return
         settled = true
@@ -317,7 +334,7 @@ export async function setupDevBridge(): Promise<void> {
   })
   onPermissionsRemoved((permissions) => {
     if (permissions.permissions?.includes("nativeMessaging"))
-      void bridge.configure({ enabled: false })
+      void configureBridge({ enabled: false })
   })
   onStorageChanged((_changes, area) => {
     if (area !== "local") return
@@ -326,10 +343,20 @@ export async function setupDevBridge(): Promise<void> {
       _changes.aah_dev_features_unlocked &&
       _changes.aah_dev_features_unlocked.newValue !== true
     ) {
-      void bridge.configure({ enabled: false })
+      void configureBridge({ enabled: false })
       return
     }
-    if (Object.keys(_changes).every((key) => key === STORAGE_KEYS.LOG_HISTORY))
+    const changedKeys = Object.keys(_changes)
+    if (
+      changedKeys.length === 1 &&
+      changedKeys[0] === STORAGE_KEYS.LOG_HISTORY &&
+      isNativeBridgeAuditOnlyChange(
+        _changes[STORAGE_KEYS.LOG_HISTORY] as {
+          oldValue?: unknown
+          newValue?: unknown
+        },
+      )
+    )
       return
     if (!bridge.getState().enabled) return
     clearTimeout(publishTimer)
@@ -338,6 +365,8 @@ export async function setupDevBridge(): Promise<void> {
       2000,
     )
   })
+  const revocation = await getLocalStorageValues(DEV_BRIDGE_REVOCATION_KEY)
+  if (revocation[DEV_BRIDGE_REVOCATION_KEY] === true) return
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
   await bridge.restore(session[DEV_BRIDGE_SESSION_KEY])
   const rawAccessVersion = bridge.getRawAccessVersion()
@@ -345,6 +374,35 @@ export async function setupDevBridge(): Promise<void> {
   await bridge.restoreRaw(
     rawSession[DEV_BRIDGE_RAW_SESSION_KEY],
     rawAccessVersion,
+  )
+}
+
+/** Detects audit-only history appends so they do not trigger another publication. */
+function isNativeBridgeAuditOnlyChange(change: {
+  oldValue?: unknown
+  newValue?: unknown
+}): boolean {
+  const oldEntries = (change.oldValue as { entries?: unknown[] } | undefined)
+    ?.entries
+  const newEntries = (change.newValue as { entries?: unknown[] } | undefined)
+    ?.entries
+  if (!Array.isArray(oldEntries) || !Array.isArray(newEntries)) return false
+  const oldIds = new Set<string>()
+  for (const entry of oldEntries) {
+    if (!entry || typeof entry !== "object") continue
+    const id = (entry as { id?: unknown }).id
+    if (typeof id === "string") oldIds.add(id)
+  }
+  const addedEntries = newEntries.filter(
+    (entry): entry is Record<string, unknown> => {
+      if (!entry || typeof entry !== "object") return false
+      const id = (entry as { id?: unknown }).id
+      return typeof id === "string" && !oldIds.has(id)
+    },
+  )
+  return (
+    addedEntries.length > 0 &&
+    addedEntries.every((entry) => entry.scope === "native_bridge")
   )
 }
 
@@ -431,7 +489,9 @@ async function handleBridgeAction(message: Record<string, unknown>) {
     return configureBridge({ redaction: message.redaction })
   }
   if (message.operation === "revoke") {
-    const state = await bridge.configure({ enabled: false })
+    const configured = await configureBridge({ enabled: false })
+    if (!configured.success) return configured
+    const state = configured.state
     await setSessionStorageValues({ [DEV_BRIDGE_SESSION_KEY]: state })
     return { success: true, state }
   }
@@ -440,6 +500,7 @@ async function handleBridgeAction(message: Record<string, unknown>) {
 
 /** Keeps settings state synchronized and classifies failures from bridge reconfiguration. */
 async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
+  const operation = ++configurationOperation
   try {
     return {
       success: true,
@@ -456,7 +517,8 @@ async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
     ) {
       reason = "NATIVE_PERMISSION_REQUIRED"
     }
-    if (bridge.getState().enabled) await bridge.configure({ enabled: false })
+    if (operation === configurationOperation && bridge.getState().enabled)
+      await bridge.configure({ enabled: false })
     return {
       success: false,
       error: reason,

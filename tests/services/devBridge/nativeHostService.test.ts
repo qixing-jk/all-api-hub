@@ -1,3 +1,9 @@
+import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -27,24 +33,38 @@ const mocks = vi.hoisted(() => {
         )
       },
     },
-    postMessage: vi.fn((message: { command?: string; reqId?: string }) => {
-      queueMicrotask(() => {
-        for (const listener of port.onMessage.listeners) {
-          if (message.command === "publish" && mocks.holdPublishResponse)
-            continue
-          if (message.command === "publish")
-            listener(
-              mocks.publishError
-                ? { command: "hostError", error: mocks.publishError }
-                : { command: "published", directory: "bridge/live" },
-            )
-          if (message.command === "revoke") {
-            listener({ command: "other" })
-            listener({ command: "revoked" })
+    postMessage: vi.fn(
+      (message: {
+        command?: string
+        reqId?: string
+        publicationId?: string
+      }) => {
+        queueMicrotask(() => {
+          for (const listener of port.onMessage.listeners) {
+            if (message.command === "publish" && mocks.holdPublishResponse)
+              continue
+            if (message.command === "publish")
+              listener(
+                mocks.publishError
+                  ? {
+                      command: "hostError",
+                      publicationId: message.publicationId,
+                      error: mocks.publishError,
+                    }
+                  : {
+                      command: "published",
+                      publicationId: message.publicationId,
+                      directory: "bridge/live",
+                    },
+              )
+            if (message.command === "revoke") {
+              listener({ command: "other" })
+              listener({ command: "revoked" })
+            }
           }
-        }
-      })
-    }),
+        })
+      },
+    ),
     disconnect: vi.fn(),
   }
   return {
@@ -60,7 +80,7 @@ const mocks = vi.hoisted(() => {
       ((permissions: { permissions?: string[] }) => void) | undefined,
     storageChanged: undefined as
       | ((
-          changes: Record<string, { newValue?: unknown }>,
+          changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,
           area: string,
         ) => void)
       | undefined,
@@ -112,6 +132,10 @@ const mocks = vi.hoisted(() => {
     appendLogHistory: vi.fn(async () => {}),
   }
 })
+
+const nativeHostFile = fileURLToPath(
+  new URL("../../../scripts/dev-bridge/native-host.mjs", import.meta.url),
+)
 
 vi.mock("~/utils/browser/permissions", () => ({
   containsPermissions: mocks.containsPermissions,
@@ -166,8 +190,16 @@ describe("native bridge background service", () => {
           if (message.command === "publish")
             listener(
               mocks.publishError
-                ? { command: "hostError", error: mocks.publishError }
-                : { command: "published", directory: "bridge/live" },
+                ? {
+                    command: "hostError",
+                    publicationId: message.publicationId,
+                    error: mocks.publishError,
+                  }
+                : {
+                    command: "published",
+                    publicationId: message.publicationId,
+                    directory: "bridge/live",
+                  },
             )
           if (message.command === "revoke") {
             listener({ command: "other" })
@@ -208,6 +240,10 @@ describe("native bridge background service", () => {
     return mocks.port.postMessage.mock.calls.filter(
       ([message]) => message.command === "publish",
     ).length
+  }
+
+  function emitHostMessage(message: unknown) {
+    for (const listener of mocks.port.onMessage.listeners) listener(message)
   }
 
   it("registers revocation observers when restoring the bridge fails", async () => {
@@ -292,6 +328,100 @@ describe("native bridge background service", () => {
     const revoked = await send({ action: "devBridge", operation: "revoke" })
     expect(revoked).toMatchObject({ success: true, state: { enabled: false } })
     expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+  })
+
+  it("persists producer-encrypted snapshot data through the native host", async () => {
+    const localData = await mkdtemp(path.join(os.tmpdir(), "aah-dev-bridge-"))
+    const child = spawn(process.execPath, [nativeHostFile], {
+      env: { ...process.env, LOCALAPPDATA: localData },
+      stdio: ["pipe", "pipe", "pipe"],
+    })
+    let responseBuffer = Buffer.alloc(0)
+    let hostStderr = ""
+    let directory: string | undefined
+    child.stdout.on("data", (chunk) => {
+      responseBuffer = Buffer.concat([responseBuffer, chunk])
+      while (responseBuffer.length >= 4) {
+        const length = responseBuffer.readUInt32LE(0)
+        if (responseBuffer.length < length + 4) return
+        const message = JSON.parse(
+          responseBuffer.subarray(4, length + 4).toString("utf8"),
+        )
+        responseBuffer = responseBuffer.subarray(length + 4)
+        if (message.command === "published") directory = message.directory
+        for (const listener of mocks.port.onMessage.listeners) listener(message)
+      }
+    })
+    child.stderr.on("data", (chunk) => {
+      hostStderr += chunk.toString("utf8")
+    })
+    const sendToHost = async (message: Record<string, unknown>) => {
+      try {
+        let response: unknown
+        mocks.runtimeMessage?.(
+          { action: "devBridge", ...message },
+          { id: "test-extension-id" },
+          (value) => (response = value),
+        )
+        await vi.waitFor(() => expect(response).toBeDefined(), {
+          timeout: 15_000,
+        })
+        return response as Record<string, any>
+      } catch (error) {
+        throw new Error(`${String(error)}\n${hostStderr}`, { cause: error })
+      }
+    }
+    mocks.port.postMessage.mockImplementation((message) => {
+      const body = Buffer.from(JSON.stringify(message))
+      const header = Buffer.alloc(4)
+      header.writeUInt32LE(body.length)
+      child.stdin.write(Buffer.concat([header, body]))
+    })
+
+    try {
+      mocks.unlocked = true
+      mocks.ensureDevBridgeInstallationId.mockResolvedValueOnce(randomUUID())
+      mocks.readBridgeDomain.mockImplementation(async (scope) => ({
+        scope,
+        accountId: "account-1",
+        apiKey: "producer-to-disk-plaintext-fixture",
+      }))
+      await setup()
+      await sendToHost({
+        action: "devBridge",
+        operation: "enable",
+        enabled: true,
+      })
+      await sendToHost({
+        action: "devBridge",
+        operation: "scope",
+        scope: "accounts",
+        allowed: true,
+      })
+      await vi.waitFor(() => expect(directory).toBeTypeOf("string"))
+
+      const persisted = await readFile(
+        path.join(directory!, "accounts.json"),
+        "utf8",
+      )
+      expect(JSON.parse(persisted)).toMatchObject({
+        data: {
+          schemaVersion: 1,
+          encrypted: true,
+          scope: "accounts",
+          iv: expect.any(String),
+          ciphertext: expect.any(String),
+        },
+      })
+      expect(persisted).not.toContain("producer-to-disk-plaintext-fixture")
+    } finally {
+      child.kill()
+      if (child.exitCode === null)
+        await new Promise<void>((resolve) =>
+          child.once("exit", () => resolve()),
+        )
+      await rm(localData, { recursive: true, force: true })
+    }
   })
 
   it("handles password, raw-account, and invalid-operation requests", async () => {
@@ -419,6 +549,38 @@ describe("native bridge background service", () => {
       expect.objectContaining({ command: "publish" }),
     )
     expect(mocks.port.disconnect).not.toHaveBeenCalled()
+  })
+
+  it("keeps consent revoked after failed session cleanup and a worker restart", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    mocks.sessionWriteResult = false
+    mocks.removeSessionStorageValues.mockImplementation(async (key) => {
+      if (key === DEV_BRIDGE_SESSION_KEY) throw new Error("session unavailable")
+      return delete mocks.sessionValues[key]
+    })
+
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: false }),
+    ).toMatchObject({ success: false })
+    expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toMatchObject({
+      enabled: true,
+    })
+
+    mocks.sessionWriteResult = true
+    mocks.removeSessionStorageValues.mockImplementation(
+      async (key) => delete mocks.sessionValues[key],
+    )
+    mocks.port.onMessage.listeners = []
+    mocks.port.onDisconnect.listeners = []
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+
+    expect(
+      await send({ action: "devBridge", operation: "state" }),
+    ).toMatchObject({ state: { enabled: false }, hostConnected: false })
   })
 
   it("publishes audit events and answers authorized host reads", async () => {
@@ -558,6 +720,44 @@ describe("native bridge background service", () => {
     ).toMatchObject({ success: false, error: "HOST_NOT_FOUND" })
   })
 
+  it("does not let an older failed configuration revoke a newer enable", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    let finishPermissionCheck!: (allowed: boolean) => void
+    mocks.containsPermissions
+      .mockImplementationOnce(async () => true)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finishPermissionCheck = resolve)),
+      )
+    mocks.publishError = "HOST_START_FAILED"
+
+    const olderConfiguration = send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    await vi.waitFor(() => expect(finishPermissionCheck).toBeTypeOf("function"))
+    mocks.publishError = undefined
+    const newerEnable = await send({
+      action: "devBridge",
+      operation: "enable",
+      enabled: true,
+    })
+    finishPermissionCheck(true)
+
+    await expect(olderConfiguration).resolves.toMatchObject({
+      success: false,
+      state: { enabled: true },
+    })
+    expect(newerEnable).toMatchObject({
+      success: true,
+      state: { enabled: true },
+    })
+    expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+  })
+
   it("removes snapshot encryption state when the bridge closes before connecting", async () => {
     await setup()
     await service.publishBridgeState({
@@ -617,6 +817,51 @@ describe("native bridge background service", () => {
       await published.catch(() => {})
       vi.useRealTimers()
     }
+  })
+
+  it("correlates concurrent publication acknowledgements and failures", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const publications: Array<Record<string, unknown>> = []
+    mocks.port.postMessage.mockImplementation((message) => {
+      if (message.command === "publish") publications.push(message)
+      if (message.command === "revoke") emitHostMessage({ command: "revoked" })
+    })
+    const previousCount = publishCount()
+    const earlier = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 2,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
+    const later = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 3,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2))
+    let laterSettled = false
+    void later.then(
+      () => (laterSettled = true),
+      () => (laterSettled = true),
+    )
+
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[0]?.publicationId,
+      directory: "bridge/older",
+    })
+    await expect(earlier).resolves.toBeUndefined()
+    expect(laterSettled).toBe(false)
+    emitHostMessage({
+      command: "hostError",
+      publicationId: publications[1]?.publicationId,
+      error: "SNAPSHOT_WRITE_FAILED",
+    })
+    await expect(later).rejects.toThrow("SNAPSHOT_WRITE_FAILED")
   })
 
   it("fails closed when the session cannot store the snapshot encryption key", async () => {
@@ -690,11 +935,71 @@ describe("native bridge background service", () => {
     vi.useFakeTimers()
     try {
       mocks.storageChanged?.(
-        { [STORAGE_KEYS.LOG_HISTORY]: { newValue: { entries: [] } } },
+        {
+          [STORAGE_KEYS.LOG_HISTORY]: {
+            oldValue: {
+              entries: [{ id: "previous", scope: "native_bridge" }],
+            },
+            newValue: {
+              entries: [
+                { id: "audit", scope: "native_bridge" },
+                { id: "previous", scope: "native_bridge" },
+              ],
+            },
+          },
+        },
         "local",
       )
       await vi.advanceTimersByTimeAsync(2000)
       expect(publishCount()).toBe(beforeAuditChange)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("publishes diagnostics changes for ordinary and mixed log updates", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const beforeLogChange = publishCount()
+
+    vi.useFakeTimers()
+    try {
+      mocks.storageChanged?.(
+        {
+          [STORAGE_KEYS.LOG_HISTORY]: {
+            oldValue: { entries: [{ id: "previous", scope: "native_bridge" }] },
+            newValue: {
+              entries: [
+                { id: "ordinary", scope: "settings" },
+                { id: "previous", scope: "native_bridge" },
+              ],
+            },
+          },
+        },
+        "local",
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(publishCount()).toBeGreaterThan(beforeLogChange)
+
+      const beforeMixedChange = publishCount()
+      mocks.storageChanged?.(
+        {
+          [STORAGE_KEYS.LOG_HISTORY]: {
+            oldValue: { entries: [{ id: "ordinary", scope: "settings" }] },
+            newValue: {
+              entries: [
+                { id: "audit", scope: "native_bridge" },
+                { id: "ordinary", scope: "settings" },
+              ],
+            },
+          },
+          channelConfig: { newValue: true },
+        },
+        "local",
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(publishCount()).toBeGreaterThan(beforeMixedChange)
     } finally {
       vi.useRealTimers()
     }

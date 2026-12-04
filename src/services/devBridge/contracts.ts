@@ -1,5 +1,6 @@
 export const DEV_UNLOCK_KEY = "aah_dev_features_unlocked"
 export const DEV_BRIDGE_SESSION_KEY = "devBridge_session_v1"
+export const DEV_BRIDGE_REVOCATION_KEY = "devBridge_revoked_v1"
 export const DEV_BRIDGE_INSTALLATION_KEY = "devBridge_installation_v1"
 export const DEV_BRIDGE_ACCESS_KEY = "devBridge_access_v1"
 export const DEV_BRIDGE_RAW_SESSION_KEY = "devBridge_raw_session_v1"

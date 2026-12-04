@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -75,6 +75,7 @@ describe("native bridge host snapshots", () => {
     try {
       send({
         command: "publish",
+        publicationId: "publication-initial",
         installationId: id,
         state: {
           enabled: true,
@@ -147,6 +148,7 @@ describe("native bridge host snapshots", () => {
       expect((await read(["accounts"])).status).toBe(200)
       send({
         command: "publish",
+        publicationId: "publication-republish",
         installationId: id,
         state: {
           enabled: true,
@@ -177,6 +179,26 @@ describe("native bridge host snapshots", () => {
         }),
       )
       expect(JSON.stringify(auditResponse.entries)).not.toContain("test-token")
+      await mkdir(path.join(published.directory, "configs.json"))
+      send({
+        command: "publish",
+        publicationId: "publication-that-fails",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: ["accounts", "configs"],
+          redaction: "redacted",
+          generation: 4,
+        },
+        snapshots: { accounts: [], configs: [] },
+      })
+      await expect(waitFor("hostError")).resolves.toMatchObject({
+        publicationId: "publication-that-fails",
+      })
+      await rm(path.join(published.directory, "configs.json"), {
+        recursive: true,
+        force: true,
+      })
       send({ command: "revoke", installationId: id })
       await waitFor("revoked")
       await expect(stat(published.directory)).rejects.toThrow()
