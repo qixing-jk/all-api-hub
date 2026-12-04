@@ -925,6 +925,11 @@ describe("native bridge background service", () => {
       redaction: "redacted",
       generation: 1,
     })
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
     await vi.waitFor(() => expect(finishInstallationId).toBeTypeOf("function"))
     const replacement = service.publishBridgeState({
       enabled: true,
@@ -934,12 +939,7 @@ describe("native bridge background service", () => {
     })
     await vi.waitFor(() => expect(publishCount()).toBe(1))
     finishInstallationId("a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6")
-    let earlierSettled = false
-    void earlier.then(
-      () => (earlierSettled = true),
-      () => (earlierSettled = true),
-    )
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(earlierSettled).toBe(false)
 
     const publication = mocks.port.postMessage.mock.calls.find(
@@ -967,6 +967,11 @@ describe("native bridge background service", () => {
       redaction: "redacted",
       generation: 1,
     })
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
     await vi.waitFor(() => expect(finishInstallationId).toBeTypeOf("function"))
     const replacement = service.publishBridgeState({
       enabled: true,
@@ -977,11 +982,6 @@ describe("native bridge background service", () => {
     await vi.waitFor(() => expect(publishCount()).toBe(1))
     finishInstallationId("a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6")
     await new Promise((resolve) => setTimeout(resolve, 0))
-    let earlierSettled = false
-    void earlier.then(
-      () => (earlierSettled = true),
-      () => (earlierSettled = true),
-    )
     expect(earlierSettled).toBe(false)
 
     const publication = mocks.port.postMessage.mock.calls.find(
@@ -1002,11 +1002,15 @@ describe("native bridge background service", () => {
     mocks.readBridgeDomain.mockImplementationOnce(
       () => new Promise((resolve) => (finishRead = resolve)),
     )
-    const encryptionStarted = vi.fn()
+    let encryptionCalls = 0
+    const completedEncryptions = new Set<number>()
     const originalEncrypt = crypto.subtle.encrypt.bind(crypto.subtle)
-    vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce((...args) => {
-      encryptionStarted()
-      return originalEncrypt(...args)
+    vi.spyOn(crypto.subtle, "encrypt").mockImplementation((...args) => {
+      const call = ++encryptionCalls
+      return originalEncrypt(...args).then((result) => {
+        completedEncryptions.add(call)
+        return result
+      })
     })
     mocks.holdPublishResponse = true
     const earlier = service.publishBridgeState({
@@ -1015,6 +1019,11 @@ describe("native bridge background service", () => {
       redaction: "redacted",
       generation: 1,
     })
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
     await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"))
     const replacement = service.publishBridgeState({
       enabled: true,
@@ -1024,14 +1033,9 @@ describe("native bridge background service", () => {
     })
     await vi.waitFor(() => expect(publishCount()).toBe(1))
     finishRead({ scope: "accounts" })
-    await vi.waitFor(() => expect(encryptionStarted).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(encryptionCalls).toBe(2))
+    await vi.waitFor(() => expect(completedEncryptions.has(2)).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    let earlierSettled = false
-    void earlier.then(
-      () => (earlierSettled = true),
-      () => (earlierSettled = true),
-    )
-    await Promise.resolve()
     expect(earlierSettled).toBe(false)
 
     const publication = mocks.port.postMessage.mock.calls.find(
