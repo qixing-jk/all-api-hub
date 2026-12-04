@@ -11,6 +11,7 @@ import {
   DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_REVOCATION_KEY,
   DEV_BRIDGE_SESSION_KEY,
+  DEV_BRIDGE_SNAPSHOT_KEY,
 } from "~/services/devBridge/contracts"
 
 const mocks = vi.hoisted(() => {
@@ -1468,6 +1469,37 @@ describe("native bridge background service", () => {
       }
       return { scope }
     })
+    const readPublishedDiagnostics = async () => {
+      const publish = mocks.port.postMessage.mock.calls
+        .filter(([message]) => message.command === "publish")
+        .map(([message]) => message)
+        .at(-1) as { snapshots?: Record<string, unknown> } | undefined
+      const encrypted = publish?.snapshots?.diagnostics as
+        { iv?: unknown; ciphertext?: unknown } | undefined
+      const encodedKey = mocks.sessionValues[DEV_BRIDGE_SNAPSHOT_KEY]
+      if (
+        typeof encodedKey !== "string" ||
+        typeof encrypted?.iv !== "string" ||
+        typeof encrypted.ciphertext !== "string"
+      )
+        throw new Error("Published diagnostics snapshot is unavailable")
+      const decodeBase64 = (value: string) =>
+        Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+          .buffer as ArrayBuffer
+      const key = await crypto.subtle.importKey(
+        "raw",
+        decodeBase64(encodedKey),
+        "AES-GCM",
+        false,
+        ["decrypt"],
+      )
+      const plaintext = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: decodeBase64(encrypted.iv) },
+        key,
+        decodeBase64(encrypted.ciphertext),
+      )
+      return JSON.parse(new TextDecoder().decode(plaintext)) as unknown
+    }
     const beforeLogChange = publishCount()
 
     vi.useFakeTimers()
@@ -1492,6 +1524,9 @@ describe("native bridge background service", () => {
         expect(publishCount()).toBeGreaterThan(beforeLogChange),
       )
       expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
+      expect(await readPublishedDiagnostics()).toEqual({
+        entries: diagnosticEntries,
+      })
 
       const beforeMixedChange = publishCount()
       diagnosticEntries = [
@@ -1517,6 +1552,9 @@ describe("native bridge background service", () => {
         expect(publishCount()).toBeGreaterThan(beforeMixedChange),
       )
       expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
+      expect(await readPublishedDiagnostics()).toEqual({
+        entries: diagnosticEntries,
+      })
 
       const beforeEviction = publishCount()
       const fullLogHistory = Array.from({ length: 1000 }, (_, index) => ({
