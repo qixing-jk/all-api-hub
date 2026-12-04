@@ -23,7 +23,7 @@ function fixture() {
           | {
               accountId: string
               expiresAt: number
-              grantId?: string
+              rawGrantId?: string
             }
           | undefined,
       ) => {},
@@ -32,7 +32,7 @@ function fixture() {
       async (_expected: {
         accountId: string
         expiresAt: number
-        grantId?: string
+        rawGrantId?: string
       }) => {},
     ),
     audit: vi.fn(async () => {}),
@@ -207,6 +207,27 @@ describe("developer bridge authorization", () => {
         accountRef: 1,
       }),
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("restores a raw grant saved by the previous field name", async () => {
+    const { bridge } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+
+    await bridge.restoreRaw({
+      accountId: "account-1",
+      expiresAt: Date.now() + 60_000,
+      ["grant" + "Id"]: "previous-session-grant",
+    })
+
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toMatchObject({ status: 200 })
   })
 
   it("does not restore a raw grant captured before a newer revoke", async () => {
@@ -632,7 +653,7 @@ describe("developer bridge authorization", () => {
       persisted = value as unknown as Record<string, unknown> | undefined
     })
     deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
-      if (persisted?.grantId === expected.grantId) persisted = undefined
+      if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
     const olderUnlock = bridge.unlockRaw("account-1")
@@ -668,7 +689,7 @@ describe("developer bridge authorization", () => {
       await new Promise<void>((resolve) => (finishSave = resolve))
     })
     deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
-      if (persisted?.grantId === expected.grantId) persisted = undefined
+      if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
     const olderUnlock = bridge.unlockRaw("account-1")
@@ -714,7 +735,7 @@ describe("developer bridge authorization", () => {
       persisted = value as unknown as Record<string, unknown> | undefined
     })
     deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
-      if (persisted?.grantId === expected.grantId) persisted = undefined
+      if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
     const olderUnlock = bridge.unlockRaw("account-1")

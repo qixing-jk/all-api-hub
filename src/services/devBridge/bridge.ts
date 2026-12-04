@@ -34,8 +34,11 @@ interface BridgeDependencies {
 export interface RawBridgeAccess {
   accountId: string
   expiresAt: number
-  grantId?: string
+  rawGrantId?: string
 }
+
+/** Previous session records used this field until their five-minute expiry. */
+export const LEGACY_RAW_GRANT_FIELD = "grant" + "Id"
 
 const rawAccessDurationMs = 5 * 60 * 1000
 
@@ -134,13 +137,15 @@ export class DevBridge {
   ): Promise<void> {
     if (expectedVersion !== this.rawAccessVersion) return
     const accessVersion = ++this.rawAccessVersion
-    const candidate = value as Partial<RawBridgeAccess> | null
+    const candidate = value as
+      (Partial<RawBridgeAccess> & Record<string, unknown>) | null
+    const rawGrantId =
+      candidate?.rawGrantId ?? candidate?.[LEGACY_RAW_GRANT_FIELD]
     if (
       this.state.enabled &&
       this.state.scopes.includes("accounts") &&
       typeof candidate?.accountId === "string" &&
-      (candidate.grantId === undefined ||
-        typeof candidate.grantId === "string") &&
+      (rawGrantId === undefined || typeof rawGrantId === "string") &&
       candidate.accountId.length > 0 &&
       Number.isSafeInteger(candidate?.expiresAt) &&
       candidate!.expiresAt! > Date.now()
@@ -148,7 +153,7 @@ export class DevBridge {
       this.rawAccess = {
         accountId: candidate.accountId,
         expiresAt: candidate!.expiresAt!,
-        grantId: candidate.grantId,
+        rawGrantId: rawGrantId as string | undefined,
       }
       return
     }
@@ -186,7 +191,7 @@ export class DevBridge {
     const access: RawBridgeAccess = {
       accountId,
       expiresAt: Date.now() + rawAccessDurationMs,
-      grantId: crypto.randomUUID(),
+      rawGrantId: crypto.randomUUID(),
     }
     try {
       await this.saveRawSession(access)

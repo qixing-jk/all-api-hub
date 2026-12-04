@@ -26,7 +26,7 @@ import {
   isAccessCredentialVerifier,
   verifyAccessCredential,
 } from "./accessCredential"
-import { DevBridge } from "./bridge"
+import { DevBridge, LEGACY_RAW_GRANT_FIELD } from "./bridge"
 import type { RawBridgeAccess } from "./bridge"
 import {
   DEV_BRIDGE_ACCESS_KEY,
@@ -115,14 +115,16 @@ const bridge = new DevBridge({
     )
   },
   clearRawSessionIfMatches: async (expected) => {
-    if (typeof expected.grantId !== "string") return
+    if (typeof expected.rawGrantId !== "string") return
     await withExtensionStorageWriteLock(
       STORAGE_LOCKS.DEV_BRIDGE_RAW_SESSION,
       async () => {
         const values = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
         const current = values[DEV_BRIDGE_RAW_SESSION_KEY] as
-          RawBridgeAccess | undefined
-        if (current?.grantId === expected.grantId)
+          (RawBridgeAccess & Record<string, unknown>) | undefined
+        const currentRawGrantId =
+          current?.rawGrantId ?? current?.[LEGACY_RAW_GRANT_FIELD]
+        if (currentRawGrantId === expected.rawGrantId)
           await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
       },
     )
