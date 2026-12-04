@@ -57,7 +57,7 @@ export type CCSwitchApp = (typeof CCSWITCH_APPS)[number]
  * These importers reject links without a model.
  * @see https://github.com/farion1231/cc-switch/blob/v4.0.26/src-tauri/src/deeplink/parser.rs
  */
-export const ccSwitchRequiresModel = (app: CCSwitchApp) =>
+const ccSwitchRequiresModel = (app: CCSwitchApp) =>
   ccSwitchFormatRequiresModel(app, CCSWITCH_FORMAT_DEFAULTS[app])
 
 // CC Switch's Hermes importer fixes api_mode to chat_completions and derives
