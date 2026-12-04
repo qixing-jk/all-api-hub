@@ -189,8 +189,12 @@
     "createSuccess": "密钥已创建",
     "creatingKey": "正在快速创建默认密钥...",
     "defaultGroup": "默认组",
-    "disabled": "禁用",
-    "enabled": "启用",
+    "details": {
+      "allowedModels": "允许的模型",
+      "excludedModels": "排除的模型",
+      "groups": "模型分组",
+      "notes": "备注"
+    },
     "getFailed": "获取失败",
     "keyCopied": "密钥已复制到剪贴板",
     "loadFailed": "加载密钥列表失败: {{error}}",
@@ -199,6 +203,8 @@
     "noKeyFoundAfterCreate": "创建成功但未获取到密钥，请重试。",
     "noKeys": "暂无密钥数据",
     "noKeysDescription": "该账号暂无可用密钥，可快速创建默认密钥或自定义创建后再复制。",
+    "searchPlaceholderCompact": "搜索密钥",
+    "serviceCredentialGroup": "服务凭据",
     "title": "密钥列表",
     "totalKeys": "共 {{count}} 个密钥"
   },
@@ -749,6 +755,10 @@
         "spendAttribution": "消费归属",
         "spendAttributionHelp": "选择此密钥计入谁的预算。只有团队所有者和 AI Gateway 预算管理员可以修改。"
       }
+    },
+    "groupFilter": {
+      "all": "全部分组",
+      "label": "密钥分组"
     },
     "heading": "API 密钥",
     "lifecycle": {

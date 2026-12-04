@@ -189,8 +189,12 @@
     "createSuccess": "キーを作成しました",
     "creatingKey": "既定キーを作成中...",
     "defaultGroup": "既定グループ",
-    "disabled": "無効",
-    "enabled": "有効",
+    "details": {
+      "allowedModels": "許可されたモデル",
+      "excludedModels": "除外されたモデル",
+      "groups": "モデルグループ",
+      "notes": "メモ"
+    },
     "getFailed": "取得に失敗しました",
     "keyCopied": "キーをクリップボードにコピーしました",
     "loadFailed": "キー一覧の読み込みに失敗しました: {{error}}",
@@ -199,6 +203,8 @@
     "noKeyFoundAfterCreate": "作成後にキーが見つかりませんでした。再試行してください。",
     "noKeys": "まだキーデータがありません",
     "noKeysDescription": "既定キーをすばやく作成するか、詳細設定付きのカスタムキーを作成してください。",
+    "searchPlaceholderCompact": "キーを検索",
+    "serviceCredentialGroup": "サービス認証情報",
     "title": "キー一覧",
     "totalKeys_other": "合計 {{count}} キー"
   },
@@ -749,6 +755,10 @@
         "spendAttribution": "利用額の帰属先",
         "spendAttributionHelp": "このキーの利用額を計上する予算を選択します。変更できるのはチーム所有者と AI Gateway 予算管理者のみです。"
       }
+    },
+    "groupFilter": {
+      "all": "すべてのグループ",
+      "label": "キーグループ"
     },
     "heading": "API キー",
     "lifecycle": {

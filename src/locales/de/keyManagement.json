@@ -195,8 +195,12 @@
     "createSuccess": "Schlüssel erstellt",
     "creatingKey": "Standardschlüssel wird erstellt...",
     "defaultGroup": "Standardgruppe",
-    "disabled": "Deaktiviert",
-    "enabled": "Aktiviert",
+    "details": {
+      "allowedModels": "Erlaubte Modelle",
+      "excludedModels": "Ausgeschlossene Modelle",
+      "groups": "Modellgruppen",
+      "notes": "Notizen"
+    },
     "getFailed": "Schlüssel konnten nicht abgerufen werden",
     "keyCopied": "Schlüssel in Zwischenablage kopiert",
     "loadFailed": "Schlüsselliste konnte nicht geladen werden: {{error}}",
@@ -205,6 +209,8 @@
     "noKeyFoundAfterCreate": "Nach der Erstellung wurde kein Schlüssel gefunden. Bitte versuchen Sie es erneut.",
     "noKeys": "Noch keine Schlüsseldaten",
     "noKeysDescription": "Erstellen Sie schnell einen Standardschlüssel oder einen benutzerdefinierten Schlüssel mit erweiterten Einstellungen.",
+    "searchPlaceholderCompact": "Schlüssel suchen",
+    "serviceCredentialGroup": "Dienstanmeldedaten",
     "title": "Schlüsselliste",
     "totalKeys_one": "Gesamt {{count}} Schlüssel",
     "totalKeys_other": "Insgesamt {{count}} Schlüssel"
@@ -761,6 +767,10 @@
         "spendAttribution": "Ausgabenzuordnung",
         "spendAttributionHelp": "Wessen Budget dieser Schlüssel belastet. Nur Teambesitzer und AI Gateway Budget Managers können die Zuordnung ändern."
       }
+    },
+    "groupFilter": {
+      "all": "Alle Gruppen",
+      "label": "Schlüsselgruppe"
     },
     "heading": "API-Schlüssel",
     "lifecycle": {

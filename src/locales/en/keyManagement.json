@@ -195,8 +195,12 @@
     "createSuccess": "Key created",
     "creatingKey": "Creating default key...",
     "defaultGroup": "Default Group",
-    "disabled": "Disabled",
-    "enabled": "Enabled",
+    "details": {
+      "allowedModels": "Allowed models",
+      "excludedModels": "Excluded models",
+      "groups": "Model groups",
+      "notes": "Notes"
+    },
     "getFailed": "Failed to get",
     "keyCopied": "Key copied to clipboard",
     "loadFailed": "Failed to load key list: {{error}}",
@@ -205,6 +209,8 @@
     "noKeyFoundAfterCreate": "No key was found after creating one. Please try again.",
     "noKeys": "No key data yet",
     "noKeysDescription": "Create a default key quickly, or create a custom key with advanced settings.",
+    "searchPlaceholderCompact": "Search keys",
+    "serviceCredentialGroup": "Service Credential",
     "title": "Key List",
     "totalKeys_one": "Total {{count}} key",
     "totalKeys_other": "Total {{count}} keys"
@@ -761,6 +767,10 @@
         "spendAttribution": "Spend attribution",
         "spendAttributionHelp": "Choose whose budget this key counts against. Only team Owners and AI Gateway Budget Managers can change attribution."
       }
+    },
+    "groupFilter": {
+      "all": "All groups",
+      "label": "Key group"
     },
     "heading": "API keys",
     "lifecycle": {

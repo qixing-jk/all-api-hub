@@ -189,8 +189,12 @@
     "createSuccess": "金鑰已建立",
     "creatingKey": "正在快速建立預設金鑰...",
     "defaultGroup": "預設組",
-    "disabled": "禁用",
-    "enabled": "啟用",
+    "details": {
+      "allowedModels": "允許的模型",
+      "excludedModels": "排除的模型",
+      "groups": "模型分組",
+      "notes": "備註"
+    },
     "getFailed": "獲取失敗",
     "keyCopied": "金鑰已複製到剪貼簿",
     "loadFailed": "載入金鑰列表失敗: {{error}}",
@@ -199,6 +203,8 @@
     "noKeyFoundAfterCreate": "建立成功但未獲取到金鑰，請重試。",
     "noKeys": "暫無金鑰資料",
     "noKeysDescription": "該帳號暫無可用金鑰，可快速建立預設金鑰或自定義建立後再複製。",
+    "searchPlaceholderCompact": "搜尋金鑰",
+    "serviceCredentialGroup": "服務憑據",
     "title": "金鑰列表",
     "totalKeys_other": "共 {{count}} 個金鑰"
   },
@@ -749,6 +755,10 @@
         "spendAttribution": "消費歸屬",
         "spendAttributionHelp": "選擇此金鑰計入誰的預算。只有團隊擁有者和 AI Gateway 預算管理員可以修改。"
       }
+    },
+    "groupFilter": {
+      "all": "全部分組",
+      "label": "金鑰分組"
     },
     "heading": "API 金鑰",
     "lifecycle": {

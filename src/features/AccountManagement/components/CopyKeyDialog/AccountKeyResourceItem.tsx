@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { Button } from "~/components/ui"
 import type { DeeplinkExportTarget } from "~/features/CredentialExport/DeeplinkExportDialog"
 import { LinkedCredentialProfileActions } from "~/features/KeyManagement/associations/LinkedCredentialProfileActions"
 import { getAccountKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/accountKeyResourcePresentation"
@@ -11,10 +12,12 @@ import {
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
+import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import type { CredentialExportSource } from "~/services/integrations/credentialExport"
 import { PRODUCT_ANALYTICS_SURFACE_IDS } from "~/services/productAnalytics/contracts"
 import type { DisplaySiteData } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
+import { createTab } from "~/utils/browser/tabs"
 
 import { QuickKeyResourceCard } from "./QuickKeyResourceCard"
 import { RuntimeKeyActionControls } from "./RuntimeKeyActionControls"
@@ -38,8 +41,9 @@ export function AccountKeyResourceItem({
     source: CredentialExportSource,
   ) => void
 }) {
-  const { t } = useTranslation(["keyManagement", "common"])
+  const { t } = useTranslation(["keyManagement", "common", "accountDialog"])
   const [isExpanded, setIsExpanded] = useState(false)
+  const [openKeyPageFailed, setOpenKeyPageFailed] = useState(false)
   const adapter = getAccountKeyResourceCardAdapter(row.facts.ref.siteType)
   const runtimeKey = useMemo(
     () => buildAccountKeyResourceRuntimeKeyFromFacts(account, row.facts),
@@ -60,11 +64,45 @@ export function AccountKeyResourceItem({
     ...base,
     detailFacts: adapter.buildDetailFacts(row.facts, t),
   }
+  const canOpenKeyPage =
+    presentation.secretAvailability ===
+    INVENTORY_SECRET_AVAILABILITIES.WebsiteVerification
+
+  const openKeyPage = async () => {
+    setOpenKeyPageFailed(false)
+    try {
+      await createTab("https://nano-gpt.com/api", true)
+    } catch {
+      setOpenKeyPageFailed(true)
+    }
+  }
 
   return (
     <QuickKeyResourceCard
       presentation={presentation}
       secret={disclosure.secret}
+      messageAction={
+        canOpenKeyPage ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="link"
+              className="h-auto min-h-0 px-0 py-0 text-xs whitespace-nowrap"
+              onClick={() => void openKeyPage()}
+            >
+              {t("accountDialog:accessTokenVerification.nanogpt.openPage")}
+            </Button>
+            {openKeyPageFailed ? (
+              <span role="alert">
+                {t(
+                  "accountDialog:accessTokenVerification.nanogpt.openPageFailed",
+                )}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
+      }
       secretControls={
         <>
           {disclosure.secretControls}

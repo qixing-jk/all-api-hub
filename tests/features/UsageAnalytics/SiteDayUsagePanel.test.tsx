@@ -548,7 +548,7 @@ it("closes site details before opening and interacting with the account editor",
 
 it("keeps provider reporting context visible in popup site details", async () => {
   const user = userEvent.setup()
-  const observedAt = new Date("2026-12-03T12:00:00Z").getTime()
+  const observedAt = new Date("2026-12-03T12:34:56Z").getTime()
   render(
     <SiteDayUsagePanel
       mode="hotspot"
@@ -590,7 +590,10 @@ it("keeps provider reporting context visible in popup site details", async () =>
     "optionsOverview:usage.providerReportingDay 2026-12-03",
   )
   expect(details).toHaveTextContent("2026-12-02")
-  expect(details).toHaveTextContent("12/3/2026")
+  expect(details.querySelector("time")).toHaveAttribute(
+    "dateTime",
+    "2026-12-03T12:34:56.000Z",
+  )
   expect(details.querySelectorAll(".overflow-y-auto")).toHaveLength(1)
   expect(details.querySelectorAll("time")).toHaveLength(2)
 })

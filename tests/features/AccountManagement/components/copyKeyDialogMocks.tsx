@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   openAccountKeyCollectionMock: vi.fn(),
   listAccountKeyResourcesMock: vi.fn(),
   openKeysPageMock: vi.fn(),
+  openTargetedOptionsPageMock: vi.fn(),
   loggerErrorMock: vi.fn(),
   userPreferencesContextMock: {
     claudeCodeRouterApiKey: "ccr-management-key",
@@ -74,6 +75,7 @@ export const {
   openAccountKeyCollectionMock,
   listAccountKeyResourcesMock,
   openKeysPageMock,
+  openTargetedOptionsPageMock,
   loggerErrorMock,
   userPreferencesContextMock,
 } = mocks
@@ -137,9 +139,8 @@ vi.mock(
       await importOriginal<
         typeof import("~/services/accounts/keys/accountKeyResourceInventory")
       >()
-    const { buildNewApiKeyFacts } = await import(
-      "~~/tests/test-utils/accountKeyFixtures"
-    )
+    const { buildNewApiKeyFacts } =
+      await import("~~/tests/test-utils/accountKeyFixtures")
     return {
       ...actual,
       fetchDisplayAccountKeyResourceInventory: async (
@@ -181,9 +182,8 @@ vi.mock(
       await importOriginal<
         typeof import("~/services/accounts/utils/apiServiceRequest")
       >()
-    const { formatAccountRuntimeKeySecretForSite } = await import(
-      "~/services/accounts/keys/accountRuntimeKeys"
-    )
+    const { formatAccountRuntimeKeySecretForSite } =
+      await import("~/services/accounts/keys/accountRuntimeKeys")
     return {
       ...actual,
       resolveDisplayAccountRuntimeKeySecret: async (
@@ -224,6 +224,17 @@ vi.mock("~/utils/navigation", async (importOriginal) => {
   return {
     ...actual,
     openKeysPage: (...args: unknown[]) => openKeysPageMock(...args),
+  }
+})
+
+vi.mock("~/utils/navigation/optionsPage", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("~/utils/navigation/optionsPage")>()
+
+  return {
+    ...actual,
+    openTargetedOptionsPage: (...args: unknown[]) =>
+      openTargetedOptionsPageMock(...args),
   }
 })
 

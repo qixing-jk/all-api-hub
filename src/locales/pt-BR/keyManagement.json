@@ -201,8 +201,12 @@
     "createSuccess": "Chave criada",
     "creatingKey": "Criando chave padrão...",
     "defaultGroup": "Grupo padrão",
-    "disabled": "Desativado",
-    "enabled": "Ativado",
+    "details": {
+      "allowedModels": "Modelos permitidos",
+      "excludedModels": "Modelos excluídos",
+      "groups": "Grupos de modelos",
+      "notes": "Observações"
+    },
     "getFailed": "Falha ao obter",
     "keyCopied": "Chave copiada para a área de transferência",
     "loadFailed": "Falha ao carregar lista de chaves: {{error}}",
@@ -211,6 +215,8 @@
     "noKeyFoundAfterCreate": "Nenhuma chave foi encontrada após a criação de uma. Por favor, tente novamente.",
     "noKeys": "Ainda não há chaves",
     "noKeysDescription": "Crie uma chave padrão rapidamente ou crie uma chave personalizada com configurações avançadas.",
+    "searchPlaceholderCompact": "Buscar chaves",
+    "serviceCredentialGroup": "Credencial de serviço",
     "title": "Lista de chaves",
     "totalKeys_one": "{{count}} chave no total",
     "totalKeys_many": "{{count}} chaves no total",
@@ -773,6 +779,10 @@
         "spendAttribution": "Atribuição dos gastos",
         "spendAttributionHelp": "Escolha qual orçamento recebe os gastos desta chave. Somente proprietários da equipe e administradores de orçamento do AI Gateway podem alterar."
       }
+    },
+    "groupFilter": {
+      "all": "Todos os grupos",
+      "label": "Grupo de chaves"
     },
     "heading": "Chaves de API",
     "lifecycle": {

@@ -688,27 +688,28 @@ describe("KeyResourceCard", () => {
     )
   })
 
-  it("renders adaptive availability guidance without requiring a secret label", async () => {
-    const user = userEvent.setup()
+  it("renders passive adaptive availability guidance with an optional action", async () => {
     renderKeyResourceCard(
       <KeyResourceSecretDisplay
         message="The saved secret cannot be retrieved."
+        messageAction={<button type="button">Open key page</button>}
         layout={KEY_RESOURCE_CONTENT_LAYOUTS.Adaptive}
       />,
     )
 
-    const availabilityButton = screen.getByRole("button", {
-      name: "The saved secret cannot be retrieved.",
-    })
-    expect(availabilityButton).toBeVisible()
-    expect(availabilityButton).toHaveAttribute("type", "button")
     expect(screen.getByRole("note")).toHaveTextContent(
       "The saved secret cannot be retrieved.",
     )
-    await user.hover(availabilityButton)
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "The saved secret cannot be retrieved.",
+    expect(screen.getByRole("button", { name: "Open key page" })).toBeVisible()
+    expect(screen.getByRole("note").parentElement?.parentElement).toHaveClass(
+      "flex-col",
+      "items-start",
     )
+    expect(
+      screen.queryByRole("button", {
+        name: "The saved secret cannot be retrieved.",
+      }),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText("Key")).not.toBeInTheDocument()
   })
 

@@ -201,8 +201,12 @@
     "createSuccess": "Clave creada",
     "creatingKey": "Creando clave predeterminada...",
     "defaultGroup": "Grupo predeterminado",
-    "disabled": "Deshabilitado",
-    "enabled": "Habilitado",
+    "details": {
+      "allowedModels": "Modelos permitidos",
+      "excludedModels": "Modelos excluidos",
+      "groups": "Grupos de modelos",
+      "notes": "Notas"
+    },
     "getFailed": "No se pudo obtener",
     "keyCopied": "Clave copiada al portapapeles",
     "loadFailed": "No se pudo cargar la lista de claves: {{error}}",
@@ -211,6 +215,8 @@
     "noKeyFoundAfterCreate": "No se encontró ninguna clave después de crear una. Inténtalo de nuevo.",
     "noKeys": "Aún no hay datos de claves",
     "noKeysDescription": "Crea rápidamente una clave predeterminada o crea una clave personalizada con ajustes avanzados.",
+    "searchPlaceholderCompact": "Buscar claves",
+    "serviceCredentialGroup": "Credencial de servicio",
     "title": "Lista de claves",
     "totalKeys_one": "Total {{count}} clave",
     "totalKeys_many": "Total {{count}} claves",
@@ -773,6 +779,10 @@
         "spendAttribution": "Atribución del gasto",
         "spendAttributionHelp": "Elige a qué presupuesto se carga esta clave. Solo los propietarios del equipo y los administradores de presupuesto de AI Gateway pueden cambiarlo."
       }
+    },
+    "groupFilter": {
+      "all": "Todos los grupos",
+      "label": "Grupo de claves"
     },
     "heading": "Claves API",
     "lifecycle": {

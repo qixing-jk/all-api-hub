@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Alert, Modal } from "~/components/ui"
+import { Alert, Button, Modal } from "~/components/ui"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { useCopyKeyDialog } from "~/features/AccountManagement/components/CopyKeyDialog/hooks/useCopyKeyDialog"
+import {
+  ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
+  ACCOUNT_MANAGEMENT_ROUTE_PARAMS,
+} from "~/features/AccountManagement/routeParams"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { useApiCredentialProfileLinks } from "~/features/ApiCredentialProfiles/associations/useApiCredentialProfileLinks"
 import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
@@ -27,6 +33,7 @@ import type { CredentialExportSource } from "~/services/integrations/credentialE
 import type { DisplaySiteData } from "~/types"
 import { createLogger } from "~/utils/core/logger"
 import { openKeysPage } from "~/utils/navigation"
+import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 
 import { DialogFooter } from "./DialogFooter"
 import { DialogHeader } from "./DialogHeader"
@@ -160,6 +167,23 @@ export default function CopyKeyDialog({
     void openKeysPage(account.id)
   }
 
+  const handleEditAccountCredentials = () => {
+    if (!account) return
+    const searchParams = {
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.Action]:
+        ACCOUNT_MANAGEMENT_ROUTE_ACTIONS.Edit,
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountId]: account.id,
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.FocusSection]:
+        ACCOUNT_FORM_SECTIONS.AUTH,
+    }
+    onClose()
+    void openTargetedOptionsPage({
+      targetHash: `#${MENU_ITEM_IDS.ACCOUNT}`,
+      inPageSearchParams: searchParams,
+      newTabSearchParams: searchParams,
+    })
+  }
+
   const renderContent = () => {
     if (isLoading) {
       return <LoadingIndicator />
@@ -172,6 +196,7 @@ export default function CopyKeyDialog({
           account={account}
           authenticationFailed={authenticationFailed}
           onNavigate={onClose}
+          onEditCredentials={handleEditAccountCredentials}
         />
       )
     }
@@ -237,6 +262,15 @@ export default function CopyKeyDialog({
               description={t(
                 "keyManagement:copyKeyDialog.managementConfigurationRequired",
               )}
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleEditAccountCredentials}
+                >
+                  {t("accountDialog:title.edit")}
+                </Button>
+              }
             />
           ) : null}
           {error && (runtimeKeys.length > 0 || nativeKeyRows.length > 0) ? (
@@ -246,6 +280,7 @@ export default function CopyKeyDialog({
               account={account}
               authenticationFailed={authenticationFailed}
               onNavigate={onClose}
+              onEditCredentials={handleEditAccountCredentials}
             />
           ) : null}
           {showCreateResponseOnlyWarning ? (

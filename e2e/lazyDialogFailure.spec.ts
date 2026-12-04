@@ -76,6 +76,7 @@ test("contains a canceled Kilo export chunk failure and recovers after an explic
   const openKilo = async () => {
     await page
       .getByTestId(IDS.copyKeyDialogExportMenuButton)
+      .first()
       .click({ timeout: 10_000 })
     await page
       .getByRole("menuitem", { name: /Kilo Code/ })
@@ -93,7 +94,7 @@ test("contains a canceled Kilo export chunk failure and recovers after an explic
       page.getByRole("dialog", { name: "Loading...", exact: true }),
     ).toHaveCount(0)
     await expect(
-      page.getByTestId(IDS.copyKeyDialogExportMenuButton),
+      page.getByTestId(IDS.copyKeyDialogExportMenuButton).first(),
     ).toBeFocused()
     const keyList = page.getByRole("dialog").filter({
       has: page.getByTestId(IDS.copyKeyDialogFooter),
@@ -130,7 +131,7 @@ test("contains a canceled Kilo export chunk failure and recovers after an explic
       .getByRole("button", { name: "Close", exact: true })
       .click()
     await expect(
-      page.getByTestId(IDS.copyKeyDialogExportMenuButton),
+      page.getByTestId(IDS.copyKeyDialogExportMenuButton).first(),
     ).toBeFocused()
     await openKilo()
     await context.unroute(chunkPattern)
@@ -147,7 +148,7 @@ test("contains a canceled Kilo export chunk failure and recovers after an explic
     ).toBeEnabled()
     await page.getByRole("button", { name: "Cancel", exact: true }).click()
     await expect(
-      page.getByTestId(IDS.copyKeyDialogExportMenuButton),
+      page.getByTestId(IDS.copyKeyDialogExportMenuButton).first(),
     ).toBeFocused()
   } finally {
     releaseChunk()
