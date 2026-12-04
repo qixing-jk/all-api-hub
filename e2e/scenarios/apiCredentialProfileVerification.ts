@@ -6,6 +6,7 @@ import {
   API_CREDENTIAL_PROFILES_TEST_IDS,
   getApiCredentialProfileVerifyProbeTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
+import type { CCSwitchFormat } from "~/services/integrations/ccSwitchFormats"
 import { expect } from "~~/e2e/fixtures/extensionTest"
 import {
   verifyCcSwitchModelExportDeepLink,
@@ -139,7 +140,7 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
   profileName: string
   modelName?: string
   apiFormat?: string
-  initialApiFormat?: string
+  initialApiFormat?: CCSwitchFormat
   onFormatSelected?: () => Promise<void>
   expectedApiKey?: string
   expectedBaseUrl?: string

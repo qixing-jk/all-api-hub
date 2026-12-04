@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test"
 
 import { CC_SWITCH_EXPORT_TEST_IDS } from "~/features/CredentialExport/CCSwitchExportDialog.testIds"
+import type { CCSwitchFormat } from "~/services/integrations/ccSwitchFormats"
 import { expect } from "~~/e2e/fixtures/extensionTest"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -116,7 +117,7 @@ export async function verifyCcSwitchModelExportDeepLink(params: {
   page: Page
   modelName: string
   expected: CcSwitchDeepLinkExpectation
-  initialApiFormat?: string
+  initialApiFormat?: CCSwitchFormat
   onFormatSelected?: () => Promise<void>
 }) {
   await installCcSwitchWindowOpenRecorder(params.page)
@@ -127,13 +128,13 @@ export async function verifyCcSwitchModelExportDeepLink(params: {
   const modelPicker = dialog.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.modelPicker)
   await expect(modelPicker).toBeVisible({ timeout: 30_000 })
   await expect(modelPicker).toBeEnabled({ timeout: 30_000 })
-  const formatTestIds: Record<string, string> = {
+  const formatTestIds: Record<CCSwitchFormat, string> = {
     anthropic: CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
     openai_chat: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat,
     openai_responses: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
     gemini_native: CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative,
   }
-  const formatIconTestIds: Record<string, string> = {
+  const formatIconTestIds: Record<CCSwitchFormat, string> = {
     anthropic: CC_SWITCH_EXPORT_TEST_IDS.formatAnthropicIcon,
     openai_chat: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChatIcon,
     openai_responses: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponsesIcon,
