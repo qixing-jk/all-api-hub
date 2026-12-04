@@ -1,3 +1,5 @@
+const HELPER_CLOSE_TIMEOUT_MS = 1000
+
 /** Start a PowerShell helper and return its child process ID. */
 export function launchWindowsHelper(executable, args, spawnProcess) {
   return new Promise((resolve, reject) => {
@@ -8,6 +10,22 @@ export function launchWindowsHelper(executable, args, spawnProcess) {
     let output = ""
     let errorOutput = ""
     let fallbackStarted = false
+    let finished = false
+    let closeTimer
+    const finish = (code) => {
+      if (finished) return
+      finished = true
+      clearTimeout(closeTimer)
+      const childPid = Number(output.trim()) || null
+      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
+      helper.stdout.destroy()
+      helper.stderr.destroy()
+      if (code === 0 && childPid) {
+        resolve(childPid)
+        return
+      }
+      reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
+    }
     helper.stdout.setEncoding("utf8")
     helper.stdout.on("data", (chunk) => {
       output += chunk
@@ -31,21 +49,17 @@ export function launchWindowsHelper(executable, args, spawnProcess) {
         reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
       }
     })
+    helper.on("exit", (code) => {
+      if (fallbackStarted || finished) return
+      closeTimer = setTimeout(() => finish(code), HELPER_CLOSE_TIMEOUT_MS)
+    })
     helper.on("close", (code) => {
       if (fallbackStarted) {
         helper.stdout.destroy()
         helper.stderr.destroy()
         return
       }
-      const childPid = Number(output.trim()) || null
-      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
-      helper.stdout.destroy()
-      helper.stderr.destroy()
-      if (code === 0 && childPid) {
-        resolve(childPid)
-        return
-      }
-      reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
+      finish(code)
     })
     helper.unref()
   })

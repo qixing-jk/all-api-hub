@@ -1,9 +1,11 @@
 import { type spawn } from "node:child_process"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { launchWindowsHelper } from "../../scripts/windows-wxt-launch.mjs"
+
+afterEach(() => vi.useRealTimers())
 
 describe("Windows WXT helper launch", () => {
   it("waits for helper output to close after exit before reading the PID", async () => {
@@ -30,6 +32,31 @@ describe("Windows WXT helper launch", () => {
 
     await expect(launch).resolves.toBe(12345)
     expect(closeEmitted).toBe(true)
+    expect(stdout.destroyed).toBe(true)
+    expect(stderr.destroyed).toBe(true)
+  })
+
+  it("bounds the wait when helper output never closes", async () => {
+    vi.useFakeTimers()
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const helper = Object.assign(new EventEmitter(), {
+      stdout,
+      stderr,
+      unref: () => {},
+    })
+    const fakeSpawn = (() => helper) as unknown as typeof spawn
+    const launch = launchWindowsHelper(
+      "pwsh",
+      ["-NoProfile", "-Command", "Start-Process"],
+      fakeSpawn,
+    )
+
+    helper.emit("exit", 0)
+    stdout.write("12345\n")
+    await vi.advanceTimersByTimeAsync(1000)
+
+    await expect(launch).resolves.toBe(12345)
     expect(stdout.destroyed).toBe(true)
     expect(stderr.destroyed).toBe(true)
   })

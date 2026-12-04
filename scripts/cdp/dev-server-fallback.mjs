@@ -1,9 +1,31 @@
+import net from "node:net"
+
 /**
- * A custom port can be started again after its previous server exits, but not
- * while an unready server still occupies that port.
+ * Check whether a local TCP port accepts a connection.
  */
-export function canStartDevServerAfterCandidate(customPort, candidateAlive) {
-  return !customPort || !candidateAlive
+export function isTcpPortOpen(port) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket()
+    socket.setTimeout(400)
+    socket.on("connect", () => {
+      socket.destroy()
+      resolve(true)
+    })
+    socket.on("timeout", () => {
+      socket.destroy()
+      resolve(false)
+    })
+    socket.on("error", () => {
+      socket.destroy()
+      resolve(false)
+    })
+    socket.connect(port, "127.0.0.1")
+  })
+}
+
+/** A custom port is available for restart only after its listener exits. */
+export async function canStartDevServerAfterCandidate(customPort, port) {
+  return !customPort || !(await isTcpPortOpen(port))
 }
 
 /** Find a fallback WXT server whose emitted extension output targets it. */

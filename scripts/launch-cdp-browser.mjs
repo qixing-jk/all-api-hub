@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, execSync, spawn } from "node:child_process"
 import fs from "node:fs"
-import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -38,6 +37,7 @@ import {
 import {
   canStartDevServerAfterCandidate,
   findReadyFallbackDevServer,
+  isTcpPortOpen,
 } from "./cdp/dev-server-fallback.mjs"
 import { reloadRunningExtension } from "./cdp/reload.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -116,29 +116,6 @@ function findBrowserExecutable() {
  */
 function resolveSelectedDevProfile() {
   return resolveDevProfileDir()
-}
-
-/**
- * 3. 检查 TCP 端口是否正在监听
- */
-function checkPortOpen(port) {
-  return new Promise((resolve) => {
-    const socket = new net.Socket()
-    socket.setTimeout(400)
-    socket.on("connect", () => {
-      socket.destroy()
-      resolve(true)
-    })
-    socket.on("timeout", () => {
-      socket.destroy()
-      resolve(false)
-    })
-    socket.on("error", () => {
-      socket.destroy()
-      resolve(false)
-    })
-    socket.connect(port, "127.0.0.1")
-  })
 }
 
 /**
@@ -260,12 +237,7 @@ async function ensureDevServerRunning(root, customPort) {
       }
       await new Promise((resolve) => setTimeout(resolve, 600))
     }
-    if (
-      !canStartDevServerAfterCandidate(
-        customPort,
-        customPort && (await isDevServerAlive(candidateInfo.url)),
-      )
-    ) {
+    if (!canStartDevServerAfterCandidate(customPort, candidateInfo.port)) {
       return { ok: false, info: null, newlySpawned: false }
     }
   }
@@ -775,7 +747,7 @@ async function main() {
 
   // 若只是纯触发刷新
   if (forceReloadOnly) {
-    const isRunning = await checkPortOpen(CDP_PORT)
+    const isRunning = await isTcpPortOpen(CDP_PORT)
     if (isRunning) {
       await verifyRunningProfile()
       console.log(`正在向 127.0.0.1:${CDP_PORT} 发送扩展热重载信号...`)
@@ -875,7 +847,7 @@ async function main() {
   console.log(`加载扩展目录: ${extDir}`)
 
   // 4. 检查调试浏览器是否已经在运行
-  const isRunning = await checkPortOpen(CDP_PORT)
+  const isRunning = await isTcpPortOpen(CDP_PORT)
   if (isRunning) {
     await verifyRunningProfile()
     if (forceRestart) {
@@ -975,7 +947,7 @@ async function main() {
   let ready = false
   for (let i = 0; i < 20; i++) {
     await new Promise((r) => setTimeout(r, 500))
-    if (await checkPortOpen(CDP_PORT)) {
+    if (await isTcpPortOpen(CDP_PORT)) {
       ready = true
       break
     }
