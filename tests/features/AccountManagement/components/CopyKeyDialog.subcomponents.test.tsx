@@ -3,7 +3,7 @@ import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import "./copyKeyDialogMocks"
 
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DialogFooter } from "~/features/AccountManagement/components/CopyKeyDialog/DialogFooter"
 import { KeyInventoryList } from "~/features/AccountManagement/components/CopyKeyDialog/KeyInventoryList"
@@ -23,6 +23,7 @@ import {
 } from "./copyKeyDialogMocks"
 import {
   ACCOUNT,
+  OPENROUTER_KEY_FACTS,
   selectExportAction,
   setupCopyKeyDialogTestDefaults,
   SHAREDCHAT_ACCOUNT,
@@ -82,7 +83,8 @@ describe("CopyKeyDialog subcomponents", () => {
     expect(screen.getByRole("group")).toHaveClass("flex-wrap", "justify-end")
   })
 
-  it("renders unknown quick-key status without duplicating its header fact", () => {
+  it("renders unknown quick-key status without duplicating its header fact", async () => {
+    const onExpandedChange = vi.fn()
     const contextFact = {
       id: "workspace",
       label: "Workspace",
@@ -113,7 +115,7 @@ describe("CopyKeyDialog subcomponents", () => {
       <QuickKeyResourceCard
         presentation={quickPresentation}
         isExpanded
-        onExpandedChange={() => {}}
+        onExpandedChange={onExpandedChange}
       />,
     )
 
@@ -124,6 +126,10 @@ describe("CopyKeyDialog subcomponents", () => {
         name: "keyManagement:actions.detailsFor",
       }),
     ).toHaveClass("dark:border-border-strong")
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "ui:dialog.collapse" }))
+    expect(onExpandedChange).toHaveBeenCalledWith(false)
   })
 
   it("keeps unavailable-secret guidance passive and exposes its recovery action", () => {
@@ -228,7 +234,98 @@ describe("CopyKeyDialog subcomponents", () => {
     ).toBeVisible()
   })
 
-  it("shows an unknown key's model access and notes in expanded details", () => {
+  it("clears account-key group and search filters without losing native keys", async () => {
+    const user = userEvent.setup()
+    const onToggleRuntimeKey = vi.fn()
+    const nativeRow = (resourceId: string, group: string | string[]) => ({
+      kind: "account-key-resource",
+      rowKey: resourceId,
+      accountId: ACCOUNT.id,
+      accountName: ACCOUNT.name,
+      scopeName: "Default workspace",
+      facts: {
+        ...OPENROUTER_KEY_FACTS,
+        ref: { ...OPENROUTER_KEY_FACTS.ref, resourceId },
+        displayName: `Native ${resourceId}`,
+        displayFacts: [
+          {
+            fieldId: "group",
+            kind: "group",
+            value: group,
+            emptyValue: "account-group",
+          },
+        ],
+      },
+    })
+
+    render(
+      <KeyInventoryList
+        runtimeKeys={[
+          buildNewApiRuntimeKey(ACCOUNT, {
+            ...TOKEN,
+            id: 2,
+            name: "Unknown key",
+            status: 0,
+          }),
+        ]}
+        nativeKeyRows={
+          [nativeRow("inherited", []), nativeRow("team", "team")] as any
+        }
+        expandedRuntimeKeys={new Set()}
+        copiedRuntimeKeyId={null}
+        onToggleRuntimeKey={onToggleRuntimeKey}
+        onCopyKey={() => {}}
+        account={ACCOUNT}
+      />,
+    )
+
+    const inheritedGroup = "keyManagement:keyDetails.followsAccountGroup"
+    await user.click(screen.getByRole("button", { name: inheritedGroup }))
+    expect(screen.getByText("Native inherited")).toBeVisible()
+    expect(screen.queryByText("Native team")).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:native.groupFilter.all",
+      }),
+    )
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "keyManagement:searchPlaceholder",
+      }),
+      "no matching native key",
+    )
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeys"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.clear" }),
+    )
+    expect(screen.getByText("Native inherited")).toBeVisible()
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "keyManagement:searchPlaceholder",
+      }),
+      "no matching native key",
+    )
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeys"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:clearSearch" }),
+    )
+
+    expect(screen.getByText("Native inherited")).toBeVisible()
+    expect(screen.getByText("Native team")).toBeVisible()
+    expect(screen.getByText("Unknown key")).toBeVisible()
+    await user.click(screen.getByText("Unknown key").closest("button")!)
+    expect(onToggleRuntimeKey).toHaveBeenCalledWith(
+      "account_key_resource:acc-1:new-api:account:2",
+    )
+  })
+
+  it("shows an unknown key's model access and notes in expanded details", async () => {
+    const onToggle = vi.fn()
     const runtimeKey = {
       ...buildNewApiRuntimeKey(ACCOUNT, { ...TOKEN, status: 0 }),
       modelAccess: {
@@ -244,7 +341,7 @@ describe("CopyKeyDialog subcomponents", () => {
         runtimeKey={runtimeKey}
         isExpanded
         copiedRuntimeKeyId={null}
-        onToggle={() => {}}
+        onToggle={onToggle}
         onCopyKey={() => {}}
         account={ACCOUNT}
       />,
@@ -257,6 +354,16 @@ describe("CopyKeyDialog subcomponents", () => {
     expect(details).toHaveTextContent("vip")
     expect(details).toHaveTextContent("restricted-model")
     expect(details).toHaveTextContent("Only use for scheduled requests")
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: "keyManagement:actions.showKey" }),
+      )
+    expect(screen.getByText("sk-test")).toBeVisible()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "ui:dialog.collapse" }))
+    expect(onToggle).toHaveBeenCalledOnce()
   })
 
   it("lets the search field fill the available inventory toolbar width", () => {
