@@ -216,9 +216,9 @@ export function useAccountKeyResourceDeletionWorkflow({
             typeof deleteWithLinkedChannelCleanup
           >[0] = null
           if (cleanup) {
-            const runtimeKey = readAcceptedRows().find(
+            const facts = readAcceptedRows().find(
               (row) => refIdentity(row.ref) === refIdentity(ref),
-            )?.runtimeKey
+            )
             if (!account)
               throw new AccountKeyResourceError({
                 code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
@@ -226,8 +226,9 @@ export function useAccountKeyResourceDeletionWorkflow({
             cleanupInput = await buildAccountKeyResourceLinkedCleanupInput({
               account,
               ref,
-              runtimeKeyBaseUrl: runtimeKey?.baseUrl,
-              secretAvailable: runtimeKey?.secretAvailable,
+              runtimeKeyBaseUrl: facts?.runtimeKey?.baseUrl,
+              keyEvidence: facts,
+              secretAvailable: facts?.runtimeKey?.secretAvailable,
               resolveProvider: () =>
                 actionContext.session.runtimeKey?.resolve(ref, {
                   signal: controller.signal,

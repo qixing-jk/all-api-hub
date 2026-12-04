@@ -18,6 +18,7 @@ import {
 } from "~/types/apiCredentialProfiles"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import {
+  buildApiCredentialProfile,
   buildDisplaySiteData,
   buildNewApiToken,
 } from "~~/tests/test-utils/factories"
@@ -163,6 +164,35 @@ describe("useTokenCredentialAssociations", () => {
     const linked = result.current.getAssociationPresentation(locator)
     expect(linked?.onAssociate).toBeUndefined()
     expect(linked?.onUnlink).toBeUndefined()
+  })
+
+  it("offers reassociation instead of opening a profile contradicted by the current key", () => {
+    const onAssociateAssociation = vi.fn()
+    const onUnlinkAssociation = vi.fn()
+    const { result } = renderAssociations({
+      credentialProfileLinks: [activeLink],
+      getCredentialProfileForLocator: () =>
+        buildApiCredentialProfile({ apiKey: "sk-example-old" }),
+      onAssociateAssociation,
+      onUnlinkAssociation,
+    })
+
+    const association = result.current.getAssociationPresentation(
+      locator,
+      "Example key",
+      "example-***new",
+      { keyMask: { prefix: "example-", suffix: "new" } },
+    )
+    expect(association?.status).toBe("needs-confirmation")
+    expect(association?.onOpen).toBeUndefined()
+    act(() => association?.onAssociate?.())
+    expect(onAssociateAssociation).toHaveBeenCalledWith(
+      locator,
+      "Example key",
+      "example-***new",
+    )
+    act(() => association?.onUnlink?.())
+    expect(onUnlinkAssociation).toHaveBeenCalledWith(activeLink.id)
   })
 
   it("marks only exact runtime and native locator matches as navigation targets", () => {

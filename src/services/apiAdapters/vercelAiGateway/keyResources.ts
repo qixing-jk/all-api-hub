@@ -183,6 +183,9 @@ const facts = (
     // Vercel only ever exposes the last six characters of the secret, so the
     // masked label is built from that suffix rather than from a full key.
     maskedLabel: `vck_${"•".repeat(8)}${key.partialKey}`,
+    keyMask: key.partialKey
+      ? { prefix: "", suffix: key.partialKey }
+      : undefined,
     runtimeSecret: undefined,
     status: keyStatus(key),
     runtimeKey: {

@@ -4,15 +4,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   buildAccountKeyResourceRuntimeKeyFromFacts,
+  getAccountRuntimeKeyLocator,
   isAccountRuntimeKeyCompatibleWithModel,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { GPTGOD_KEY_FIELD_IDS as field } from "~/services/apiAdapters/gptgod/keyResourceEditor"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { apiCredentialProfileLinks } from "~/services/apiCredentialProfiles/links"
 import { fetchGptGodUserFacts } from "~/services/apiService/gptgod"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 const origin = "https://gptgod.online"
 const request = {
@@ -261,6 +265,86 @@ it("lists metadata-only keys without publishing a hint as a runtime secret", asy
   expect(row.runtimeSecret).toBeUndefined()
   expect(row.maskedLabel).toBe("sk-ab…yz")
   expect(row.actions).toMatchObject({ canUpdate: true, canDelete: true })
+})
+
+it("stops using a locally associated GPTGod key after the website rotates it under the same ID", async () => {
+  const account = buildDisplaySiteData({
+    id: request.accountId,
+    siteType: SITE_TYPES.GPTGOD,
+    baseUrl: origin,
+    authType: AuthTypeEnum.Cookie,
+    userId: request.auth.userId,
+  })
+  let hint = "sk-demo...end1"
+  server.use(
+    http.get(`${origin}/api/user/info`, () => respond(userFacts)),
+    http.post(`${origin}/api/user/api/list`, () =>
+      respond({
+        rows: [{ ...baseKey, secret: undefined, secret_hint: hint }],
+        total: 1,
+      }),
+    ),
+  )
+  const collection = await (await session()).openCollection("account")
+  const readKey = async () =>
+    buildAccountKeyResourceRuntimeKeyFromFacts(
+      account,
+      (await collection.list()).items[0]!,
+    )
+  const original = await readKey()
+  const locator = getAccountRuntimeKeyLocator(original)
+  const profile = {
+    name: "Synthetic GPTGod key",
+    apiType: "openai-compatible" as const,
+    baseUrl: "https://api.gptgod.online/v1",
+    apiKey: "sk-demo-fixture-end1",
+  }
+  const previous = await apiCredentialProfileLinks.capture({
+    profile,
+    locator,
+    linkedBy: "creation-response",
+  })
+  await expect(
+    resolveDisplayAccountRuntimeKeySecret(account, original),
+  ).resolves.toMatchObject({
+    secret: profile.apiKey,
+  })
+
+  hint = "Opaque inventory label"
+  await expect(
+    resolveDisplayAccountRuntimeKeySecret(account, await readKey()),
+  ).resolves.toMatchObject({ secret: profile.apiKey })
+
+  hint = "sk-demo...end2"
+  const rotated = await readKey()
+  expect(getAccountRuntimeKeyLocator(rotated)).toEqual(locator)
+  const usingOldSecret = await resolveDisplayAccountRuntimeKeySecret(
+    account,
+    rotated,
+  ).then(
+    () => "resolved",
+    (error: { reason?: string }) => error.reason,
+  )
+  expect(usingOldSecret).toBe("needs-confirmation")
+
+  const replacement = await apiCredentialProfileLinks.capture({
+    profile: { ...profile, apiKey: "sk-demo-fixture-end2" },
+    linkedBy: "creation-response",
+  })
+  const [link] = await apiCredentialProfileLinks.listForProfile(
+    previous.profile.id,
+  )
+  await apiCredentialProfileLinks.relink({
+    id: link!.id,
+    profileId: replacement.profile.id,
+    locator,
+    linkedBy: "user",
+  })
+  await expect(
+    resolveDisplayAccountRuntimeKeySecret(account, rotated),
+  ).resolves.toMatchObject({
+    secret: replacement.profile.apiKey,
+  })
 })
 
 it("keeps native model and group restrictions in runtime key selection", async () => {

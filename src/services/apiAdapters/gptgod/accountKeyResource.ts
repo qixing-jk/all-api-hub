@@ -7,6 +7,7 @@ import {
   GPTGOD_API_BASE_URL,
   GPTGOD_CREDIT_ASSET,
 } from "~/services/accountSiteDefinitions/identifiers"
+import { readEdgeKeyMask } from "~/services/accountTokens/keyMaskEvidence"
 import {
   ASSET_KINDS,
   BUDGET_AMOUNT_FIELDS,
@@ -105,6 +106,7 @@ const toFacts = (
     displayName: snapshot.name || `Key ${key.id}`,
     maskedLabel: key.secret_hint || "",
     runtimeSecret: undefined,
+    keyMask: readEdgeKeyMask(key.secret_hint),
     status:
       key.state === "active"
         ? "enabled"

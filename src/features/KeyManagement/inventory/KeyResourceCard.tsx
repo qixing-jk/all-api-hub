@@ -40,6 +40,7 @@ export type KeyResourceCredentialAssociation = {
   status: KeyCredentialAssociationStatus
   label: string
   actionLabel: string
+  triggerAriaLabel?: string
   saveAndAssociateLabel?: string
   associateLabel?: string
   onSaveAndAssociate?: () => void | Promise<void>
@@ -226,7 +227,10 @@ export function KeyResourceCredentialAssociationControl({
         open: association.actionLabel,
         unlink: association.unlinkLabel,
       }}
-      triggerAriaLabel={t("keyManagement:actionToolbar.apiCredential")}
+      triggerAriaLabel={
+        association.triggerAriaLabel ??
+        t("keyManagement:actionToolbar.apiCredential")
+      }
       testId={KEY_MANAGEMENT_TEST_IDS.apiCredentialAssociationButton}
     />
   )

@@ -122,10 +122,13 @@ function AccountKeyResourceDeleteSession({
     ) {
       return true
     }
-    const profile = getProfileForLocator({
-      source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-      ref: nativeDeleteFacts?.ref ?? nativeKeys.deleteState.ref,
-    })
+    const profile = getProfileForLocator(
+      {
+        source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+        ref: nativeDeleteFacts?.ref ?? nativeKeys.deleteState.ref,
+      },
+      nativeDeleteFacts ?? undefined,
+    )
     return hasLinkedRuntimeKeySecret(
       profile?.apiKey,
       nativeDeleteFacts?.runtimeKey?.secretAvailable,
@@ -134,8 +137,7 @@ function AccountKeyResourceDeleteSession({
     deleteAccount,
     isRevoke,
     getProfileForLocator,
-    nativeDeleteFacts?.ref,
-    nativeDeleteFacts?.runtimeKey?.secretAvailable,
+    nativeDeleteFacts,
     nativeKeys.deleteState.ref,
   ])
   const nativeDeleteIsUncertain =
@@ -144,10 +146,13 @@ function AccountKeyResourceDeleteSession({
   // Deleting or revoking the account's own credential cuts it off from every
   // management endpoint; losing other manage keys only affects their users.
   const linkedDeleteProfile = nativeDeleteFacts
-    ? getProfileForLocator({
-        source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-        ref: nativeDeleteFacts.ref,
-      })
+    ? getProfileForLocator(
+        {
+          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+          ref: nativeDeleteFacts.ref,
+        },
+        nativeDeleteFacts,
+      )
     : undefined
   const deleteCredentialIdentity = resolveAccountCredentialIdentity({
     provider: nativeDeleteFacts?.accountCredentialIdentity,

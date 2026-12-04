@@ -38,6 +38,7 @@ import type { ServiceCredentialCapability } from "~/services/apiAdapters/contrac
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import type { AccountRuntimeKeySecretEvidence } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import {
   ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES,
   getLinkedProfileSnapshot,
@@ -405,8 +406,11 @@ export function createDisplayAccountKeyReadContext(
 
 const resolveRequiredAssociatedProfileSecret = async (
   locator: ReturnType<typeof getAccountRuntimeKeyLocator>,
+  evidence?: AccountRuntimeKeySecretEvidence,
 ) => {
-  const resolution = await resolveAssociatedProfileSecret(locator)
+  const resolution = evidence
+    ? await resolveAssociatedProfileSecret(locator, evidence)
+    : await resolveAssociatedProfileSecret(locator)
   if (
     resolution.status !== ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.Resolved
   ) {
@@ -614,6 +618,9 @@ export async function resolveDisplayAccountRuntimeKeySecret<
     const resolveAssociated = async () => {
       const associated = await resolveRequiredAssociatedProfileSecret(
         getAccountRuntimeKeyLocator(runtimeKey),
+        runtimeKey.keyMask || runtimeKey.secret
+          ? { keyMask: runtimeKey.keyMask, runtimeSecret: runtimeKey.secret }
+          : undefined,
       )
       if (
         !hasLinkedRuntimeKeySecret(

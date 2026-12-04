@@ -1,4 +1,8 @@
 import { type AccountRuntimeKeyLocator } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  hasAssociatedProfileKeyMismatch,
+  type AccountRuntimeKeySecretEvidence,
+} from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES as states } from "~/services/apiCredentialProfiles/links/contracts"
 import {
   findCredentialProfileLink,
@@ -50,7 +54,15 @@ export const getCredentialProfileForLocator = (
   links: readonly ApiCredentialProfileLink[],
   profiles: readonly ApiCredentialProfile[],
   locator: AccountRuntimeKeyLocator,
+  evidence?: AccountRuntimeKeySecretEvidence,
 ): ApiCredentialProfile | undefined => {
   const result = resolveCredentialProfileLink(links, profiles, locator)
-  return result.status === states.Resolved ? result.profile : undefined
+  if (result.status !== states.Resolved) return undefined
+  return hasAssociatedProfileKeyMismatch(
+    locator,
+    evidence,
+    result.profile.apiKey,
+  )
+    ? undefined
+    : result.profile
 }

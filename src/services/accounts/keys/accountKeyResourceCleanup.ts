@@ -10,6 +10,7 @@ import {
   type AccountKeyResourceRef,
   type AccountRuntimeKeyResolution,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import type { AccountRuntimeKeySecretEvidence } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import {
   ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES,
   resolveAssociatedProfileSecret,
@@ -22,12 +23,14 @@ export async function buildAccountKeyResourceLinkedCleanupInput({
   ref,
   runtimeKeyBaseUrl,
   secretAvailable,
+  keyEvidence,
   resolveProvider,
 }: {
   account: Pick<DisplaySiteData, "id" | "siteType" | "baseUrl">
   ref: AccountKeyResourceRef
   runtimeKeyBaseUrl?: string
   secretAvailable?: boolean
+  keyEvidence?: AccountRuntimeKeySecretEvidence
   resolveProvider: () => Promise<AccountRuntimeKeyResolution | undefined>
 }) {
   let secret = ""
@@ -37,10 +40,10 @@ export async function buildAccountKeyResourceLinkedCleanupInput({
     : undefined
   if (provider?.kind === "resolved") secret = provider.secret.trim()
   if (!secret) {
-    const associated = await resolveAssociatedProfileSecret({
-      source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-      ref,
-    })
+    const associated = await resolveAssociatedProfileSecret(
+      { source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource, ref },
+      keyEvidence,
+    )
     if (
       associated.status ===
         ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.Resolved &&

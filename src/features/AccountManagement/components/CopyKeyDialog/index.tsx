@@ -114,10 +114,15 @@ export default function CopyKeyDialog({
       : undefined
   const getCredentialProfile = (row: NativeKeyManagementRow) => {
     if (profilesLoading || linksLoading || linksError) return undefined
-    return getCredentialProfileForLocator(links, profiles, {
-      source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-      ref: row.facts.ref,
-    })
+    return getCredentialProfileForLocator(
+      links,
+      profiles,
+      {
+        source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+        ref: row.facts.ref,
+      },
+      row.facts,
+    )
   }
   const showCreateResponseOnlyWarning =
     account !== null &&

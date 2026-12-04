@@ -163,6 +163,7 @@ export function TokenList(props: TokenListProps) {
     canAssociateExistingCredential,
     canManageCredentialAssociations,
     credentialProfileLinks,
+    getCredentialProfileForLocator,
     filteredDisplayRows,
     isLoading,
     nativeLoading,
@@ -265,13 +266,17 @@ export function TokenList(props: TokenListProps) {
           },
           row.facts.displayName,
           row.facts.maskedLabel,
+          row.facts,
         )
       }
       getCredentialProfile={(row) =>
-        getCredentialProfileForLocator?.({
-          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-          ref: row.facts.ref,
-        })
+        getCredentialProfileForLocator?.(
+          {
+            source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+            ref: row.facts.ref,
+          },
+          row.facts,
+        )
       }
       getNavigationTarget={getNativeNavigationProps}
       getActions={(row) => {

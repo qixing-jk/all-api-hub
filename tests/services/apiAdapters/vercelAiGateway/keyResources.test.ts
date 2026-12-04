@@ -293,7 +293,7 @@ describe("Vercel AI Gateway key resources", () => {
   )
 
   it("recovers a team's one-time key through its exact credential-library association", async () => {
-    server.use(listHandler([keyRow]))
+    server.use(listHandler([{ ...keyRow, partialKey: "key" }]))
     const account = buildDisplaySiteData({
       id: "acc-vercel",
       siteType: SITE_TYPES.VERCEL_AI_GATEWAY,
@@ -327,6 +327,13 @@ describe("Vercel AI Gateway key resources", () => {
       expect(resolved.secret).toBe("vck_complete-inference-key")
       expect(resolved.baseUrl).toBe("https://ai-gateway.vercel.sh")
       expect(resolved.secret).not.toBe(account.token)
+
+      server.use(listHandler([{ ...keyRow, partialKey: "new" }]))
+      const [changedKey] = await fetchDisplayAccountRuntimeKeys(account)
+      await expect(
+        resolveDisplayAccountRuntimeKeySecret(account, changedKey!),
+      ).rejects.toMatchObject({ reason: "needs-confirmation" })
+
       const otherAccount = buildDisplaySiteData({
         ...account,
         id: "other-team-account",

@@ -43,6 +43,7 @@ import {
 import { isQulinkSiteType } from "~/services/accountSiteDefinitions/deployments"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { hasAssociatedProfileKeyMismatch } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { normalizeGroupNames } from "~/services/modelCatalog/groupFacts"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -135,7 +136,12 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     modelEnableGroups,
     groupDisplayNames,
   } = props
-  const { t } = useTranslation(["modelList", "common", "keyManagement"])
+  const { t } = useTranslation([
+    "modelList",
+    "common",
+    "keyManagement",
+    "apiCredentialProfiles",
+  ])
   const { profiles, isLoading: profilesLoading } = useApiCredentialProfiles()
   const {
     links,
@@ -241,7 +247,15 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
           getAccountRuntimeKeyLocator(selectedRuntimeKey),
         )
       : undefined
-  const missingSavedSecret = needsSavedSecret && !linkedProfile?.apiKey.trim()
+  const mismatchedSavedSecret =
+    selectedRuntimeKey &&
+    hasAssociatedProfileKeyMismatch(
+      getAccountRuntimeKeyLocator(selectedRuntimeKey),
+      selectedRuntimeKey,
+      linkedProfile?.apiKey,
+    )
+  const missingSavedSecret =
+    needsSavedSecret && (mismatchedSavedSecret || !linkedProfile?.apiKey.trim())
   const canCopy = Boolean(selectedRuntimeKey && !missingSavedSecret)
 
   const handleOpenAddTokenDialog = () => {
@@ -556,10 +570,12 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
 
               {missingSavedSecret && !checkingSavedSecret && (
                 <Alert
-                  variant="default"
-                  description={t(
-                    "keyManagement:keyDetails.createResponseOnlySecret",
-                  )}
+                  variant={mismatchedSavedSecret ? "warning" : "default"}
+                  description={
+                    mismatchedSavedSecret
+                      ? t("apiCredentialProfiles:association.needsConfirmation")
+                      : t("keyManagement:keyDetails.createResponseOnlySecret")
+                  }
                 />
               )}
               <ActionGroup className="items-stretch justify-start">

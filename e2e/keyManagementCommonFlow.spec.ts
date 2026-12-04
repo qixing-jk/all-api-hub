@@ -1450,7 +1450,7 @@ test("saves a key to API credential profiles and opens the profiles page", async
   ).toBeVisible()
 })
 
-test("links an existing API credential to an existing key and preserves the association", async ({
+test("links an existing API credential and recovers the association after key rotation", async ({
   context,
   extensionId,
   extensionDir,
@@ -1465,6 +1465,17 @@ test("links an existing API credential to an existing key and preserves the asso
     baseUrl,
     apiKey: "sk-manual-association",
   })
+  const replacement = createStoredApiCredentialProfile({
+    id: "replacement-association-profile",
+    name: "Replacement Association Profile",
+    baseUrl,
+    apiKey: "sk-manual-new-secret",
+  })
+  const token = createStubApiToken({
+    id: 9,
+    name: "Manual Association Key",
+    key: profile.apiKey,
+  })
 
   await seedStoredAccounts(serviceWorker, [
     createStoredAccount({
@@ -1478,16 +1489,10 @@ test("links an existing API credential to an existing key and preserves the asso
       },
     }),
   ])
-  await seedApiCredentialProfiles(serviceWorker, [profile])
+  await seedApiCredentialProfiles(serviceWorker, [profile, replacement])
   await stubNewApiSiteRoutes(context, {
     baseUrl,
-    initialTokens: [
-      createStubApiToken({
-        id: 9,
-        name: "Manual Association Key",
-        key: profile.apiKey,
-      }),
-    ],
+    initialTokens: [token],
   })
 
   await page.goto(
@@ -1591,6 +1596,56 @@ test("links an existing API credential to an existing key and preserves the asso
   await expect(
     getAccountKeyResourceRow(page, "Manual Association Key"),
   ).toBeVisible()
+
+  token.key = "manual-****cret"
+  await page.reload()
+  await waitForExtensionRoot(page)
+  const associationButton = keyRow.getByTestId(
+    KEY_MANAGEMENT_TEST_IDS.apiCredentialAssociationButton,
+  )
+  await expect(associationButton).toHaveAccessibleName("Key differs")
+  await associationButton.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Key differs")
+  await captureVisualViews({
+    page,
+    ready: keyRow,
+    extensionDir,
+    id: "credential-association-mismatch",
+  })
+  await associationButton.click()
+  await expect(
+    page.getByRole("menuitem", { name: "View linked API credential" }),
+  ).toHaveCount(0)
+  await page
+    .getByRole("menuitem", {
+      name: "Associate a saved API credential with this key",
+    })
+    .click()
+  await profileSelect.click()
+  await page
+    .getByRole("option", { name: /Replacement Association Profile/ })
+    .click()
+  await associationDialog
+    .getByTestId(KEY_MANAGEMENT_TEST_IDS.associateCredentialConfirmButton)
+    .click()
+  await expect(associationDialog).toHaveCount(0)
+  await expect(associationButton).toHaveAccessibleName("API credential")
+  await captureVisualViews({
+    page,
+    ready: keyRow,
+    extensionDir,
+    id: "credential-association-recovered",
+  })
+  await expect
+    .poll(async () => {
+      const config =
+        await getPlasmoStorageJsonValue<ApiCredentialProfilesConfig>(
+          serviceWorker,
+          STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+        )
+      return config?.links.map(({ profileId }) => profileId)
+    })
+    .toEqual([replacement.id])
 })
 
 test("checks listed keys without reloading the source inventory per key", async ({

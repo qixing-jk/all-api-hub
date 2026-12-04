@@ -7,6 +7,7 @@ import {
   isAccountRuntimeKeyLocatorEqual,
   type AccountRuntimeKeyLocator,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import type { AccountRuntimeKeySecretEvidence } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { apiCredentialProfileLinks } from "~/services/apiCredentialProfiles/links"
 import type {
   ApiCredentialProfile,
@@ -121,8 +122,10 @@ export function useKeyCredentialAssociations({
   )
 
   const getProfileForLocator = useCallback(
-    (locator: AccountRuntimeKeyLocator) =>
-      getCredentialProfileForLocator(links, profiles, locator),
+    (
+      locator: AccountRuntimeKeyLocator,
+      evidence?: AccountRuntimeKeySecretEvidence,
+    ) => getCredentialProfileForLocator(links, profiles, locator, evidence),
     [links, profiles],
   )
 

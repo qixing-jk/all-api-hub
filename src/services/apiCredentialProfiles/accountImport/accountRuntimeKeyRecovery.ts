@@ -21,6 +21,11 @@ import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/s
 import { hashProviderCatalogValue } from "~/services/integrations/providerCatalogExport"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 
+import {
+  hasAssociatedProfileKeyMismatch,
+  type AccountRuntimeKeySecretEvidence,
+} from "./accountRuntimeKeyEvidence"
+
 export const ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES = {
   ...API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES,
   EmptySecret: "empty-secret",
@@ -42,6 +47,7 @@ type AssociatedProfileSecretResolution =
 /** Resolves one exact runtime-key association into its locally stored secret. */
 export async function resolveAssociatedProfileSecret(
   locator: AccountRuntimeKeyLocator,
+  evidence?: AccountRuntimeKeySecretEvidence,
 ): Promise<AssociatedProfileSecretResolution> {
   const resolution = await apiCredentialProfileLinks.resolve(locator)
 
@@ -56,6 +62,11 @@ export async function resolveAssociatedProfileSecret(
   if (!secret) {
     return {
       status: ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.EmptySecret,
+    }
+  }
+  if (hasAssociatedProfileKeyMismatch(locator, evidence, secret)) {
+    return {
+      status: ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.NeedsConfirmation,
     }
   }
 
