@@ -13,7 +13,7 @@ export type CcSwitchDeepLinkExpectation = {
   homepage?: string
   endpoint?: string
   apiKey?: string
-  apiFormat?: string
+  apiFormat?: CCSwitchFormat
   model?: string
 }
 
