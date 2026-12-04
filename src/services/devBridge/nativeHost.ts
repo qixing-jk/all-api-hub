@@ -171,7 +171,7 @@ function waitForHostConnection(
     const timeout = setTimeout(() => {
       activePort.onMessage.removeListener(onMessage)
       reject(new Error("Native messaging host did not respond"))
-    }, 10_000)
+    }, 15_000)
     const onMessage = (message: unknown) => {
       const response = message as {
         command?: string

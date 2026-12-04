@@ -560,7 +560,7 @@ describe("native bridge background service", () => {
       "Native messaging host did not respond",
     )
     try {
-      await vi.advanceTimersByTimeAsync(10_000)
+      await vi.advanceTimersByTimeAsync(15_000)
       await rejection
     } finally {
       vi.useRealTimers()
