@@ -22,6 +22,7 @@ async function main() {
       "account-id": { type: "string" },
       field: { type: "string", multiple: true, default: [] },
       prod: { type: "boolean" },
+      shared: { type: "boolean" },
       isolate: { type: "boolean" },
       list: { type: "boolean" },
       help: { type: "boolean" },
@@ -50,11 +51,12 @@ async function main() {
     ),
   ]
   if (values.help) {
-    console.log(`Usage: pnpm e2e:cdp -- [--prod] [--isolate] [--list]
+    console.log(`Usage: pnpm e2e:cdp -- [--prod] [--shared|--isolate] [--list]
   --scenario=all|options|account|models|key-editor (repeatable; default: options)
   --account-id=<saved-account-id>   Required except for options
   --field="Monthly limit (USD)"   Required for key-editor; repeat for each expected field
 
+Uses this worktree's browser profile by default; --shared selects the global profile.
 Uses the current-worktree dev build by default; --prod selects chrome-mv3.
 Read-only inspection: key-editor opens the create form and closes it without saving.
 Reports and screenshots are stored under .scratch/e2e-cdp/artifacts/<UTC timestamp>-cdp-ui/.

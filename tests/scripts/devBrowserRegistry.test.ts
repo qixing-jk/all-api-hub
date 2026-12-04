@@ -11,6 +11,7 @@ import {
   formatDebugBrowserReport,
   listDebugBrowserProcesses,
   parseDebugBrowserProcessCommandLine,
+  partitionDevBrowserProcesses,
   planProfileCleanup,
   pruneProfileCaches,
   removeProfileDir,
@@ -191,6 +192,57 @@ describe("debug browser discovery", () => {
 })
 
 describe("debug profile inventory", () => {
+  it("reports worktree profiles without letting them block global cleanup", () => {
+    const profilesBaseDir = path.join(fixtureRoot(), "global-profiles")
+    const globalProfile = path.join(profilesBaseDir, "dev-browser-temp-a")
+    const worktreeProfile = path.join(
+      fixtureRoot(),
+      "checkout",
+      ".browser-data",
+      "dev-browser",
+    )
+    const worktreeRoot = path.resolve(worktreeProfile, "..", "..")
+    writeProfile(path.dirname(worktreeProfile), "dev-browser", [worktreeRoot])
+    const foreignProfile = path.join(fixtureRoot(), "other-profile")
+    const processes = [globalProfile, worktreeProfile, foreignProfile].map(
+      (userDataDir, index) => ({
+        pid: 100 + index,
+        port: 9222 + index,
+        userDataDir,
+        extensionDirs: [],
+      }),
+    )
+
+    const inventory = partitionDevBrowserProcesses({
+      profilesBaseDir,
+      selectedProfileDirs: [worktreeProfile],
+      processes,
+    })
+
+    expect(inventory).toEqual({
+      reportProcesses: [processes[0], processes[1]],
+      inventoryProfileDirs: [worktreeProfile],
+    })
+    expect(
+      classifyDevProfiles({
+        profilesBaseDir,
+        inventoryProfileDirs: inventory.inventoryProfileDirs,
+        runningUserDataDirs: inventory.reportProcesses.map(
+          (process) => process.userDataDir,
+        ),
+      }),
+    ).toMatchObject([
+      {
+        name: "dev-browser",
+        dir: worktreeProfile,
+        worktrees: [worktreeRoot],
+        inUse: true,
+        selected: false,
+        orphan: false,
+      },
+    ])
+  })
+
   it("protects a locked profile even when no CDP process was discovered", () => {
     const profilesBaseDir = fixtureRoot()
     const profileDir = writeProfile(
@@ -357,6 +409,44 @@ describe("debug profile inventory", () => {
       "dev-browser-small-0011223344556677",
     ])
   })
+
+  it("includes an explicitly selected worktree profile outside the global base", () => {
+    const profilesBaseDir = fixtureRoot()
+    const checkout = path.join(fixtureRoot(), "current-worktree")
+    fs.mkdirSync(checkout, { recursive: true })
+    const profileDir = path.join(checkout, ".browser-data", "dev-browser")
+    writeProfile(path.dirname(profileDir), "dev-browser", [checkout])
+
+    expect(
+      classifyDevProfiles({
+        profilesBaseDir,
+        additionalProfileDirs: [profileDir],
+      }),
+    ).toMatchObject([
+      {
+        name: "dev-browser",
+        dir: profileDir,
+        shared: false,
+        selected: true,
+        orphan: false,
+      },
+    ])
+  })
+
+  it("never treats an explicitly selected profile as an orphan", () => {
+    const profilesBaseDir = fixtureRoot()
+    const selectedProfile = writeProfile(
+      profilesBaseDir,
+      "dev-browser-custom-0123456789abcdef",
+      [path.join(profilesBaseDir, "removed-worktree")],
+    )
+    expect(
+      classifyDevProfiles({
+        profilesBaseDir,
+        additionalProfileDirs: [selectedProfile],
+      })[0],
+    ).toMatchObject({ selected: true, orphan: false })
+  })
 })
 
 describe("debug profile cleanup", () => {
@@ -518,6 +608,7 @@ describe("cleanup plan", () => {
     sizeBytes: 1024,
     inUse: false,
     shared: false,
+    selected: false,
     generated: true,
     orphan: false,
     ...extra,

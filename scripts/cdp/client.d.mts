@@ -13,7 +13,7 @@ export interface DevExtensionConnection extends DevBrowserConnection {
 }
 
 /**
- * Resolve the CDP URL at call time (honors `--isolate`).
+ * Resolve the CDP URL at call time (honors `--shared` and `--isolate`).
  * @returns The configured browser debugging endpoint.
  */
 export function defaultCdpUrl(): string

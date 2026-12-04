@@ -38,7 +38,7 @@ Grsai 现场端到端测试运行器 (CDP & Protocol Probe)
   --url=<url>        目标 Grsai 控制台地址 (默认: https://grsai.com)
   --token=<token>    控制台会话 token (默认读 GRSAI_SESSION_TOKEN)
   --suite=<type>     运行套件: 'all' (默认), 'probe' (纯协议), 'ui' (纯界面)
-  --cdp=<url>        CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>        CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --help, -h         显示帮助说明
 
 注意: UI 套件需要 GRSAI_SESSION_TOKEN；缺失时记录受阻并以非零状态退出。密钥创建/重命名/删除走控制台 xtx 签名写路径，套件结束后应无残留。

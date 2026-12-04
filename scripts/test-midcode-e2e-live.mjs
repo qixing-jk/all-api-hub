@@ -69,7 +69,15 @@ export function parseArgs(args) {
         `Unsupported legacy option ${arg}; use --suite=onboarding for checks without key writes`,
       )
     if (
-      !["--", "--isolate", "--prod", "--dev", "--help", "-h"].includes(arg) &&
+      ![
+        "--",
+        "--isolate",
+        "--shared",
+        "--prod",
+        "--dev",
+        "--help",
+        "-h",
+      ].includes(arg) &&
       !Object.values(VALUE_OPTION_PREFIXES).some(
         (prefix) => arg.startsWith(prefix) && arg.length > prefix.length,
       )
@@ -95,12 +103,14 @@ export function parseArgs(args) {
       console.log(`
 MidCode (midcode.cc) live CDP acceptance
 
-  pnpm e2e:cdp:midcode -- [--isolate] [--prod|--dev] [--suite=<id>]
+  pnpm e2e:cdp:midcode -- [--isolate|--shared] [--prod|--dev] [--suite=<id>]
 
   --suite=<id>   all (default) or ${Object.keys(SUITE_RUNNERS).join(", ")}
   --prod         mount .output/chrome-mv3 (default)
   --dev          mount .output/chrome-mv3-dev
-  --cdp=<url>    CDP endpoint (default: shared 9222, isolated per worktree)
+  --isolate      use this worktree's isolated debug profile
+  --shared       use the shared debug profile
+  --cdp=<url>    CDP endpoint (default: isolated per worktree)
   --extension-path=<dir>  exact build directory
 
 Exit codes: 0 all selected suites passed, 1 an assertion failed,

@@ -5,7 +5,7 @@
 Chromium 137+ ignores `--load-extension` unless the `DisableLoadExtensionCommandLineSwitch`
 feature is turned off. A long-lived profile hides this: the extension stays installed from
 an earlier launch, so the shared `dev-browser` looks healthy while every fresh profile —
-notably a new `--isolate` profile — comes up with no extension at all. The launcher passes
+notably a new worktree-local profile — comes up with no extension at all. The launcher passes
 the kill switch; a hand-rolled launch must add it too, or `Extensions.loadUnpacked` /
 `Extensions.getExtensions` will report nothing installed. Symptom: the CDP port listens,
 `chrome://extensions` is empty, and the `chrome.developerPrivate` list is empty even with
@@ -37,7 +37,7 @@ Preserve other worktrees' processes. `--stop-dev` can fall back to stopping a li
 
 ## Reload the selected background
 
-After WXT has compiled a background change, first check whether its automatic reload already delivered the new behavior. If an explicit reload is needed, use `pnpm browser:cdp -- --dev --reload` (or `browser:cdp:isolate` with the existing isolated profile configuration). For a verified, installed production build use `--prod --reload`. The launcher resolves the chosen output path to an enabled extension ID, waits for any active old worker to close, and verifies a replacement worker answers with that runtime ID and handles the existing read-only `getInternalTabIds` message with an empty list. It refreshes only the selected extension's pages, restoring their URLs if the browser closed them. If the old background is dormant, it invokes reload from that extension's temporary Options page; opening Options alone need not start a worker. Temporary pages are cleaned up before completion. A missing installation or a failed replacement startup returns an error instead of reporting success or reloading another extension. This confirms the root message listener can respond; validate the affected background feature separately, since later service initialization can still fail.
+After WXT has compiled a background change, first check whether its automatic reload already delivered the new behavior. If an explicit reload is needed, use `pnpm browser:cdp -- --dev --reload` (or `pnpm browser:cdp:isolate -- --dev --reload` to make worktree mode explicit). For a verified, installed production build use `--prod --reload`. The launcher resolves the chosen output path to an enabled extension ID, waits for any active old worker to close, and verifies a replacement worker answers with that runtime ID and handles the existing read-only `getInternalTabIds` message with an empty list. It refreshes only the selected extension's pages, restoring their URLs if the browser closed them. If the old background is dormant, it invokes reload from that extension's temporary Options page; opening Options alone need not start a worker. Temporary pages are cleaned up before completion. A missing installation or a failed replacement startup returns an error instead of reporting success or reloading another extension. This confirms the root message listener can respond; validate the affected background feature separately, since later service initialization can still fail.
 
 For custom CDP orchestration or diagnosis of a reload failure:
 

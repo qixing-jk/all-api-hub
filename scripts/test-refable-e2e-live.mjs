@@ -82,7 +82,7 @@ export function parseArgs(args) {
       options.mutate = true
     } else if (arg === "--preflight-only") {
       preflightOnly = true
-    } else if (arg === "--isolate" || arg === "--") {
+    } else if (arg === "--isolate" || arg === "--shared" || arg === "--") {
       continue
     } else if (arg === "--help" || arg === "-h") {
       console.log(`
@@ -96,11 +96,12 @@ Refable 现场端到端测试运行器 (CDP & Protocol Probe)
   --suite=<type>           probe (默认), read-only, keys, all
   --preflight-only         仅运行只读协议预检（优先于单独的 --mutate）
   --mutate                 显式允许密钥写入；未指定套件时运行 all
-  --cdp=<url>              CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>              CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --extension-path=<path>  CDP 套件精确构建路径；默认 .output/chrome-mv3-dev
   --evidence-dir=<path>    运行目录的父路径（默认 .scratch/refable-adaptation/artifacts/）
   --group-id=<id>          创建临时密钥时选择的计费分组
   --isolate                使用当前 worktree 的隔离调试 profile
+  --shared                 使用共享调试 profile
   --help, -h               显示帮助说明
 
 说明: probe 与 read-only 套件不会写入站点；keys 套件只操作本次运行创建的一次性

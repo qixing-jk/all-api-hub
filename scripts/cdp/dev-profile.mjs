@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -7,33 +6,30 @@ import { fileURLToPath } from "node:url"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, "..", "..")
 
-/** Name of the current worktree (the last path segment of the checkout). */
-export const WORKTREE_NAME = path.basename(repoRoot)
-
 const SHARED_PROFILE_NAME = "dev-browser"
 const DEFAULT_CDP_PORT = 9222
 
 /**
- * Whether the caller requested an isolated, per-worktree dev profile.
+ * Worktree isolation is the default. An explicit false value selects the
+ * global shared profile for callers that need cross-worktree state.
  *
- * Accepted sources, in order: the `AAH_DEV_PROFILE_PER_WORKTREE` environment
- * variable (values `1`, `true`, or any truthy value) or the `AAH_ISOLATE_PROFILE`
- * variable (`1`/`true`). A dedicated `--isolate` CLI flag in the launcher sets
- * the environment variable before calling into this module.
+ * `AAH_DEV_PROFILE_PER_WORKTREE=0` selects the global profile. The legacy
+ * `AAH_ISOLATE_PROFILE` and `--isolate` flag can explicitly select worktree mode.
  */
 export function isIsolatedDevProfile() {
   const flag = process.env.AAH_DEV_PROFILE_PER_WORKTREE
-  if (flag !== undefined) {
-    return flag !== "" && flag !== "0" && flag.toLowerCase() !== "false"
+  if (flag !== undefined && flag !== "") {
+    return flag !== "0" && flag.toLowerCase() !== "false"
   }
   const legacy = process.env.AAH_ISOLATE_PROFILE
-  return legacy === "1" || legacy === "true"
+  return (
+    legacy === undefined || legacy === "" || legacy === "1" || legacy === "true"
+  )
 }
 
 /**
  * Cross-platform base directory that holds all All API Hub dev profiles.
- * `${base}/dev-browser` is the shared profile; an isolated profile is named
- * `${base}/dev-browser-<worktree>-<path-hash>` to distinguish checkout paths.
+ * `${base}/dev-browser` is the optional shared profile.
  */
 function devProfilesBaseDir() {
   const home = os.homedir()
@@ -52,8 +48,8 @@ function devProfilesBaseDir() {
  * Resolve the dev browser user-data directory.
  *
  * `AAH_DEV_PROFILE_DIR` always wins (explicit override). Otherwise the return
- * is the shared profile by default, or a per-worktree isolated profile when
- * `AAH_DEV_PROFILE_PER_WORKTREE` is enabled. This is the canonical resolver:
+ * is local to the worktree by default, or global when isolation is disabled.
+ * This is the canonical resolver:
  * launcher and sync both read the same directory so a synced profile is the
  * one the isolated browser actually uses.
  */
@@ -61,24 +57,14 @@ export function resolveDevProfileDir(checkoutRoot = repoRoot) {
   if (process.env.AAH_DEV_PROFILE_DIR) {
     return path.resolve(process.env.AAH_DEV_PROFILE_DIR)
   }
-  const base = devProfilesBaseDir()
   if (!isIsolatedDevProfile()) {
-    return path.join(base, SHARED_PROFILE_NAME)
+    return path.join(devProfilesBaseDir(), SHARED_PROFILE_NAME)
   }
   const absoluteRoot = path.resolve(checkoutRoot)
   const canonicalRoot = fs.existsSync(absoluteRoot)
     ? fs.realpathSync.native(absoluteRoot)
     : absoluteRoot
-  const identity = createHash("sha256")
-    .update(
-      os.platform() === "win32" ? canonicalRoot.toLowerCase() : canonicalRoot,
-    )
-    .digest("hex")
-    .slice(0, 16)
-  return path.join(
-    base,
-    `${SHARED_PROFILE_NAME}-${path.basename(absoluteRoot)}-${identity}`,
-  )
+  return path.join(canonicalRoot, ".browser-data", SHARED_PROFILE_NAME)
 }
 
 /**
@@ -87,7 +73,15 @@ export function resolveDevProfileDir(checkoutRoot = repoRoot) {
  * Returns whether the flag was present.
  */
 export function applyIsolateFlag(args) {
-  if (Array.isArray(args) && args.includes("--isolate")) {
+  if (!Array.isArray(args)) return false
+  if (args.includes("--shared")) {
+    if (args.includes("--isolate")) {
+      throw new Error("Choose either --shared or --isolate")
+    }
+    process.env.AAH_DEV_PROFILE_PER_WORKTREE = "0"
+    return false
+  }
+  if (args.includes("--isolate")) {
     process.env.AAH_DEV_PROFILE_PER_WORKTREE = "1"
     return true
   }

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, execSync, spawn } from "node:child_process"
 import fs from "node:fs"
-import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -23,30 +22,39 @@ import {
   devProfilesBaseDir,
   formatDebugBrowserReport,
   listDebugBrowserProcesses,
+  partitionDevBrowserProcesses,
   planProfileCleanup,
   pruneProfileCaches,
   removeProfileDir,
 } from "./cdp/dev-browser-registry.mjs"
+import { isDevExtensionOutputReady } from "./cdp/dev-extension-output.mjs"
 import {
   applyIsolateFlag,
   isIsolatedDevProfile,
   resolveCdpPort,
   resolveDevProfileDir,
 } from "./cdp/dev-profile.mjs"
+import {
+  canStartDevServerAfterCandidate,
+  findReadyFallbackDevServer,
+  isTcpPortOpen,
+} from "./cdp/dev-server-fallback.mjs"
 import { reloadRunningExtension } from "./cdp/reload.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
+import { launchWindowsHelper } from "./windows-wxt-launch.mjs"
 
 loadLocalEnv()
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
 
-// `--isolate` must seed the environment before the module-level profile/port
+// Profile-mode flags seed the environment before module-level profile/port
 // constants below are evaluated, because they are baked at import time.
 applyIsolateFlag(process.argv)
 
 const CDP_PORT = resolveCdpPort()
 const WORKTREE_NAME = path.basename(rootDir)
+const DEV_EXTENSION_OUTPUT_TIMEOUT_MS = 120_000
 
 /**
  * 1. 跨平台解析浏览器可执行文件路径
@@ -106,31 +114,8 @@ function findBrowserExecutable() {
 /**
  * 2. 跨平台解析开发 Profile 目录（共享或按 worktree 隔离）
  */
-function resolveSharedDevProfile() {
+function resolveSelectedDevProfile() {
   return resolveDevProfileDir()
-}
-
-/**
- * 3. 检查 TCP 端口是否正在监听
- */
-function checkPortOpen(port) {
-  return new Promise((resolve) => {
-    const socket = new net.Socket()
-    socket.setTimeout(400)
-    socket.on("connect", () => {
-      socket.destroy()
-      resolve(true)
-    })
-    socket.on("timeout", () => {
-      socket.destroy()
-      resolve(false)
-    })
-    socket.on("error", () => {
-      socket.destroy()
-      resolve(false)
-    })
-    socket.connect(port, "127.0.0.1")
-  })
 }
 
 /**
@@ -244,27 +229,37 @@ async function ensureDevServerRunning(root, customPort) {
   // 1. 先探测是否已有活跃的开发服务器
   let candidateInfo = detectDevServerInfo(devExtDir, customPort)
   if (await isDevServerAlive(candidateInfo.url)) {
-    return { ok: true, info: candidateInfo, newlySpawned: false }
+    const startTime = Date.now()
+    while (Date.now() - startTime < DEV_EXTENSION_OUTPUT_TIMEOUT_MS) {
+      if (!(await isDevServerAlive(candidateInfo.url))) break
+      if (isDevExtensionOutputReady(devExtDir, candidateInfo.url)) {
+        return { ok: true, info: candidateInfo, newlySpawned: false }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    }
+    if (
+      !(await canStartDevServerAfterCandidate(customPort, candidateInfo.port))
+    ) {
+      return { ok: false, info: null, newlySpawned: false }
+    }
   }
 
   // 备用端口快速扫描 (3000..3005)
   if (!customPort) {
-    for (let p = 3000; p <= 3005; p++) {
-      if (await isDevServerAlive(`http://127.0.0.1:${p}`)) {
-        const info = {
-          url: `http://127.0.0.1:${p}`,
-          port: p,
-          origin: `http://127.0.0.1:${p}`,
-        }
-        return { ok: true, info, newlySpawned: false }
-      }
+    const info = await findReadyFallbackDevServer({
+      ports: [3000, 3001, 3002, 3003, 3004, 3005],
+      isAlive: isDevServerAlive,
+      isOutputReady: (url) => isDevExtensionOutputReady(devExtDir, url),
+    })
+    if (info) {
+      return { ok: true, info, newlySpawned: false }
     }
   }
 
   // 2. 没有活跃 dev server，自动在后台静默启动
   console.log(`\n⚡ 未检测到运行中的 WXT 开发服务器，正在自动于后台静默启动...`)
   console.log(
-    `🔇 已主动禁用 WXT 默认 Chrome 弹窗，日志将静默记录至 .scratch/wxt-dev.log`,
+    `🔇 已主动禁用 WXT 默认 Chrome 弹窗，日志记录至 .scratch/wxt-dev.log，错误输出至 .scratch/wxt-dev.stderr.log`,
   )
 
   process.env.WXT_OPEN_BROWSER = "0"
@@ -283,27 +278,23 @@ async function ensureDevServerRunning(root, customPort) {
       command: process.execPath,
       args: wxtArgs,
       stdoutFile: logFile,
+      stderrFile: path.join(scratchDir, "wxt-dev.stderr.log"),
       cwd: root,
+      hidden: true,
       env: {
         WXT_OPEN_BROWSER: "0",
         AAH_NO_BROWSER: "1",
       },
     })
-    try {
-      const out = execFileSync(
-        "pwsh",
-        ["-NoProfile", "-File", helperScript, "-ConfigJson", payload],
-        { encoding: "utf8" },
-      )
-      spawnedPid = Number(out.trim()) || null
-    } catch {
-      const out = execFileSync(
-        "powershell",
-        ["-NoProfile", "-File", helperScript, "-ConfigJson", payload],
-        { encoding: "utf8" },
-      )
-      spawnedPid = Number(out.trim()) || null
-    }
+    const helperArgs = [
+      "-NoProfile",
+      "-File",
+      helperScript,
+      "-ConfigJson",
+      payload,
+    ]
+    spawnedPid = await launchWindowsHelper("pwsh", helperArgs, spawn)
+    fs.writeFileSync(pidFile, String(spawnedPid), "utf8")
   } else {
     const logFd = fs.openSync(logFile, "a")
     const child = spawn(process.execPath, wxtArgs, {
@@ -328,41 +319,39 @@ async function ensureDevServerRunning(root, customPort) {
 
   // 3. 轮询等待 dev server 就绪
   const startTime = Date.now()
-  const timeoutMs = 25000
-  while (Date.now() - startTime < timeoutMs) {
+  while (Date.now() - startTime < DEV_EXTENSION_OUTPUT_TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, 600))
 
     // 检查 options.html / manifest.json 写入
     candidateInfo = detectDevServerInfo(devExtDir, customPort)
-    if (await isDevServerAlive(candidateInfo.url)) {
+    if (
+      (await isDevServerAlive(candidateInfo.url)) &&
+      isDevExtensionOutputReady(devExtDir, candidateInfo.url)
+    ) {
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
       console.log(
-        `✅ WXT 开发服务器已就绪 (${candidateInfo.url})，耗时 ${elapsed} 秒`,
+        `✅ WXT 开发服务器与扩展产物已就绪 (${candidateInfo.url})，耗时 ${elapsed} 秒`,
       )
       return { ok: true, info: candidateInfo, newlySpawned: true }
     }
 
     // 备用端口扫描
     if (!customPort) {
-      for (let p = 3000; p <= 3005; p++) {
-        if (await isDevServerAlive(`http://127.0.0.1:${p}`)) {
-          const info = {
-            url: `http://127.0.0.1:${p}`,
-            port: p,
-            origin: `http://127.0.0.1:${p}`,
-          }
-          const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
-          console.log(
-            `✅ WXT 开发服务器已就绪 (${info.url})，耗时 ${elapsed} 秒`,
-          )
-          return { ok: true, info, newlySpawned: true }
-        }
+      const info = await findReadyFallbackDevServer({
+        ports: [3000, 3001, 3002, 3003, 3004, 3005],
+        isAlive: isDevServerAlive,
+        isOutputReady: (url) => isDevExtensionOutputReady(devExtDir, url),
+      })
+      if (info) {
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
+        console.log(`✅ WXT 开发服务器已就绪 (${info.url})，耗时 ${elapsed} 秒`)
+        return { ok: true, info, newlySpawned: true }
       }
     }
   }
 
   console.warn(
-    `⚠️ 等待 WXT 开发服务器就绪超时（详情可查看 .scratch/wxt-dev.log）。`,
+    `⚠️ 等待 WXT 开发服务器和完整扩展产物就绪超时（详情可查看 .scratch/wxt-dev.log）。`,
   )
   return { ok: false, info: null, newlySpawned: false }
 }
@@ -567,20 +556,26 @@ async function verifyExtensionReady(extensionDir) {
  */
 async function runProfileMaintenance({ clean, pruneProfiles }) {
   const profilesBaseDir = devProfilesBaseDir()
-  // Only browsers reading this base directory hold profiles here; an instance of
-  // another base (a scratch directory) is reported but does not block cleanup.
-  const processes = (await listDebugBrowserProcesses()).filter((process) =>
-    isInside(profilesBaseDir, process.userDataDir),
-  )
+  const selectedProfileDirs = [resolveDevProfileDir()]
+  const { reportProcesses, inventoryProfileDirs } =
+    partitionDevBrowserProcesses({
+      profilesBaseDir,
+      selectedProfileDirs,
+      processes: await listDebugBrowserProcesses(),
+    })
   const profiles = classifyDevProfiles({
     profilesBaseDir,
-    runningUserDataDirs: processes.map((process) => process.userDataDir),
+    additionalProfileDirs: selectedProfileDirs,
+    inventoryProfileDirs,
+    runningUserDataDirs: reportProcesses.map((process) => process.userDataDir),
   })
-  console.log(formatDebugBrowserReport({ processes, profiles }))
+  console.log(
+    formatDebugBrowserReport({ processes: reportProcesses, profiles }),
+  )
 
-  if (processes.length > 0) {
+  if (reportProcesses.length > 0) {
     console.log(
-      `\n🛑 ${processes.length} 个调试浏览器仍在运行；关闭后再清理（或先 pnpm browser:cdp -- --stop-browsers）。`,
+      `\n🛑 检测到 ${reportProcesses.length} 个运行中的调试浏览器；占用中的 profile 会跳过清理。`,
     )
   }
 
@@ -656,16 +651,6 @@ async function stopRunningDebugBrowsers(processes) {
   return allStopped
 }
 
-/** Whether `child` sits below `parent`, used to scope processes to a base. */
-function isInside(parent, child) {
-  const relative = path.relative(path.resolve(parent), path.resolve(child))
-  return (
-    Boolean(relative) &&
-    !relative.startsWith("..") &&
-    !path.isAbsolute(relative)
-  )
-}
-
 /**
  * Report what the window will look like, so the operator can tell this browser
  * apart from the daily one — and from other worktrees' debug browsers — without
@@ -711,12 +696,12 @@ async function main() {
   console.log(`当前 Worktree: ${WORKTREE_NAME} (${rootDir})`)
   if (isIsolatedDevProfile()) {
     console.log(
-      `🧪 隔离 Profile 模式：独占 user-data-dir 与 CDP 端口，不影响其它 worktree`,
+      `🧪 Worktree Profile 模式：独占 user-data-dir 与 CDP 端口，不影响其它 worktree`,
     )
   }
 
   const cliArgs = process.argv.slice(2)
-  // `--isolate` 由模块顶部在常量求值前解析；此处仅记录命中，避免重复 seed。
+  // Profile mode was resolved before module-level constants were evaluated.
   const forceDev = cliArgs.includes("--dev")
   const forceProd = cliArgs.includes("--prod")
   const forceBuild = cliArgs.includes("--build")
@@ -764,7 +749,7 @@ async function main() {
 
   // 若只是纯触发刷新
   if (forceReloadOnly) {
-    const isRunning = await checkPortOpen(CDP_PORT)
+    const isRunning = await isTcpPortOpen(CDP_PORT)
     if (isRunning) {
       await verifyRunningProfile()
       console.log(`正在向 127.0.0.1:${CDP_PORT} 发送扩展热重载信号...`)
@@ -853,16 +838,18 @@ async function main() {
     process.exit(1)
   }
 
-  // 3. 共享 Profile 目录
-  const devProfileDir = resolveSharedDevProfile()
+  // 3. Profile data directory
+  const devProfileDir = resolveSelectedDevProfile()
   fs.mkdirSync(devProfileDir, { recursive: true })
 
   console.log(`浏览器内核: ${path.basename(browserPath)}`)
-  console.log(`共享数据目录: ${devProfileDir}`)
+  console.log(
+    `${isIsolatedDevProfile() ? "Worktree" : "Global shared"} profile: ${devProfileDir}`,
+  )
   console.log(`加载扩展目录: ${extDir}`)
 
   // 4. 检查调试浏览器是否已经在运行
-  const isRunning = await checkPortOpen(CDP_PORT)
+  const isRunning = await isTcpPortOpen(CDP_PORT)
   if (isRunning) {
     await verifyRunningProfile()
     if (forceRestart) {
@@ -962,7 +949,7 @@ async function main() {
   let ready = false
   for (let i = 0; i < 20; i++) {
     await new Promise((r) => setTimeout(r, 500))
-    if (await checkPortOpen(CDP_PORT)) {
+    if (await isTcpPortOpen(CDP_PORT)) {
       ready = true
       break
     }

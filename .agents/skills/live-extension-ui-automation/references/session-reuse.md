@@ -48,7 +48,7 @@ Leave `sourceDiscoveryComplete` false while any authorized source remains uninsp
 Cubence has a concrete read-only entrypoint:
 
 ```bash
-pnpm e2e:cdp:cubence -- --isolate --preflight-only
+pnpm e2e:cdp:cubence -- --preflight-only
 ```
 
 It uses the shared environment loader, checks `CUBENCE_USER_ID` when configured, reports JSON and detaches without running account/key flows. `connectDevBrowser` verifies the selected profile without requiring an active extension worker. The Node runner exits 0 when ready, 2 when further session assessment is needed, and 1 for setup/connection failures; package managers may wrap nonzero codes as lifecycle failures. It does not automatically attach to the daily Edge bridge, so an unauthenticated target remains `source-check-required`. Runners with authorized source access can supply source callbacks to the shared helper. Other runners should use the same helper with their own identity parser.
@@ -77,14 +77,14 @@ If the site uses localStorage or another session mechanism, Cookie access alone 
 
 ### Offline profile synchronization
 
-`scripts/sync-extension-profile.mjs` copies whole profile databases. Its open-browser guard must remain enabled. Do not close the daily browser merely to seed a test. Preserve other worktrees' profiles and use matching `--isolate`/profile settings on sync, launch and test commands.
+`scripts/sync-extension-profile.mjs` copies whole profile databases. Its open-browser guard must remain enabled. Do not close the daily browser merely to seed a test. Sync, launch and test commands use the current worktree profile by default. Use `--shared` or `AAH_DEV_PROFILE_PER_WORKTREE=0` only when deliberately selecting the global profile.
 
 ```bash
 # Read-only discovery; safe while browsers are running.
 pnpm browser:sync -- --list
 
 # Only when browsers are already closed and this complete seed is appropriate.
-pnpm browser:sync:isolate -- --source-profile "Profile 2" --source-ext <observed-id> --cookies
+pnpm browser:sync -- --source-profile "Profile 2" --source-ext <observed-id> --cookies
 ```
 
 Discovery scans Edge, Chrome and Brave profiles and ranks All API Hub extension data by size. Pin the observed source when multiple candidates exist. Without `--cookies`, the default copies extension account storage only. `--cookies` also copies Cookie databases, encryption metadata and Local Storage; it is not an origin-scoped operation. Backups and database consistency guards do not prove the copied website session is still valid. Launch the target and verify the expected live account identity afterward.

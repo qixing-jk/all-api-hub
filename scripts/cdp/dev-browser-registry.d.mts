@@ -13,6 +13,7 @@ export interface DevProfileEntry {
   sizeBytes: number
   inUse: boolean
   shared: boolean
+  selected: boolean
   generated: boolean
   orphan: boolean
 }
@@ -38,9 +39,19 @@ export function listDebugBrowserProcesses(deps?: {
   readProcesses?: () => Promise<{ pid: number; commandLine: string }[]>
   exists?: (target: string) => boolean
 }): Promise<DebugBrowserProcess[]>
+export function partitionDevBrowserProcesses(options: {
+  profilesBaseDir: string
+  selectedProfileDirs?: string[]
+  processes?: DebugBrowserProcess[]
+}): {
+  reportProcesses: DebugBrowserProcess[]
+  inventoryProfileDirs: string[]
+}
 export function collectProfileWorktrees(profileDir: string): string[]
 export function classifyDevProfiles(options?: {
   profilesBaseDir: string
+  additionalProfileDirs?: string[]
+  inventoryProfileDirs?: string[]
   runningUserDataDirs?: string[]
   exists?: (target: string) => boolean
 }): DevProfileEntry[]

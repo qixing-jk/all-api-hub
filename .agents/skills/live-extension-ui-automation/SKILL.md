@@ -32,7 +32,7 @@ When a user requests complete before/after evidence, capture a matched state mat
 
 ## Desktop Chromium
 
-Chromium blocks `--remote-debugging-port` on the system default user data directory. To preserve daily browser workflows while enabling CDP automation, tests run in a dedicated dev profile (`AllApiHub/dev-browser`) that shares accounts and sessions across all Git worktrees.
+Chromium blocks `--remote-debugging-port` on the system default user data directory. CDP automation uses a separate profile under the current worktree's `.browser-data/dev-browser`, keeping unrelated tasks' browser state independent. The optional global profile remains at `AllApiHub/dev-browser` for deliberate cross-worktree reuse.
 
 ## Window identity
 
@@ -40,25 +40,28 @@ Several debug browsers can be open at once, so the launcher brands the window it
 
 Chromium reads these files only while starting and rewrites them on exit, so the launcher writes them while the profile is free and pins `--profile-directory` to the profile it branded. Reusing a running browser keeps its existing identity, `--restart` re-applies it, and `--no-identity` skips the branding entirely.
 
-## Shared vs isolated dev profiles
+## Worktree and shared dev profiles
 
-By default every worktree mounts the single shared profile (`AllApiHub/dev-browser`) on CDP port 9222. This reuses one account login across worktrees but couples their browser instances: a `--restart` mounts a different worktree's build and closes another session's tabs, and discovery by title can target the wrong extension.
+By default each worktree uses `.browser-data/dev-browser` with a stable CDP port derived from its path. A temporary worktree carries its browser data with it, and removing the worktree removes that profile. This profile is reused by tasks in the same worktree, so concurrent independent CDP tasks should use distinct worktrees or an explicit `AAH_DEV_PROFILE_DIR`.
 
-When concurrent worktrees must not interfere (multi-agent runs), mount a **per-worktree profile** with `--isolate`. The profile resolves to `AllApiHub/dev-browser-<worktree>-<path-hash>`, using the canonical checkout path to distinguish same-named worktrees. Its default CDP port is a stable offset from 9222 based on the resolved profile path. Hash collisions remain possible; isolated clients and the launcher verify the listening browser uses the expected profile before reuse, reload or restart. On a collision, choose a free explicit `CDP_PORT`. Assess existing sessions before seeding an isolated profile:
+Use `pnpm browser:cdp:shared` to select the global `AllApiHub/dev-browser` profile on port 9222 when cross-worktree browser state is needed. Its tabs, installed extensions and cookies are shared; restart or reload can affect another worktree's session. `AAH_DEV_PROFILE_PER_WORKTREE=0` selects the same mode for a CDP runner. `AAH_DEV_PROFILE_DIR` and `CDP_PORT` continue to override the resolved profile and port.
 
 | Goal | Command |
 | :--- | :--- |
-| Isolated browser (own profile + port) | `pnpm browser:cdp:isolate` |
-| Offline sync when both browsers are already closed | `pnpm browser:sync:isolate -- --cookies` |
-| Env-var equivalents | `AAH_DEV_PROFILE_PER_WORKTREE=1` (or `--isolate`); explicit `AAH_DEV_PROFILE_DIR` / `CDP_PORT` still win. |
+| Worktree browser (default) | `pnpm browser:cdp` |
+| Worktree browser (explicit) | `pnpm browser:cdp:isolate` |
+| Shared global browser | `pnpm browser:cdp:shared` |
+| Sync into the selected worktree profile | `pnpm browser:sync -- --cookies` |
+| Sync into the global profile | `pnpm browser:sync:shared -- --cookies` |
+| Env-var equivalents | `AAH_DEV_PROFILE_PER_WORKTREE=0` selects global shared state; explicit `AAH_DEV_PROFILE_DIR` / `CDP_PORT` still win. |
 
-Live suites (`e2e:cdp:*`) compute their default CDP URL from the same resolver, so launching and driving under `--isolate` need no extra flags. The trade-off: each isolated profile needs its own first login or sync, and each buys an extra resident browser process. The shared-profile default is unchanged.
+Live suites (`e2e:cdp:*`) compute their default CDP URL from the same resolver. Their default matches `pnpm browser:cdp`; pass `--isolate` only to make that choice explicit. Each worktree profile needs its own login or sync when a live site requires authentication. Existing global profile data remains available through the shared command and is not copied or removed automatically.
 
 ### Reclaiming debug profiles
 
-Each isolated profile keeps a full Chromium user data directory — on this machine 12 of them held about 10.7 GB, over 4 GB of it rebuildable caches — and a forgotten browser keeps its port, window and memory. `pnpm browser:cdp -- --list` shows what exists; the maintenance commands above reclaim it.
+Each worktree profile keeps a full Chromium user data directory, including site data and regenerable caches. `pnpm browser:cdp -- --list` inventories the current worktree profile and global profiles; the maintenance commands above reclaim eligible data.
 
-Nothing is ever chosen for deletion by heuristics alone. A profile is reported as an orphan only when all three hold: this tooling generated its name (`dev-browser-<worktree>-<16 hex>`), no browser is using it, and every checkout it recorded mounting no longer exists. Deleting a profile also discards the site logins and extension data inside it, so that step needs `--prune-profiles`; cache pruning is automatic for closed profiles under `--clean` because the browser rebuilds those entries on its next start, and entries younger than a day are left alone.
+Deleting a profile also discards its site logins and extension data, so global orphan deletion needs `--prune-profiles`. Cache pruning under `--clean` applies only to closed profiles and skips entries younger than a day. Worktree-local profile data naturally leaves with its checkout; the cleanup command can still prune eligible caches while the checkout exists.
 
 A deleted profile is partly recoverable: account data comes back from `pnpm browser:sync`, and website sessions plus Local Storage from adding `--cookies`, because both copy out of a still-logged-in daily browser. What does not come back is that profile's browsing history, its installed extensions, and any data that was never synced out of it.
 
@@ -69,7 +72,8 @@ All commands are cross-platform (Windows, macOS, Linux) and runnable directly vi
 | Command | Script | Description |
 | :--- | :--- | :--- |
 | `pnpm browser:sync` | `scripts/sync-extension-profile.mjs` | Discovers extension storage sources (`--list`); copies databases only with browsers closed. Website sessions require `--cookies`. |
-| `pnpm browser:cdp` | `scripts/launch-cdp-browser.mjs` | Launches (or connects to) the dedicated debug browser on port `9222` with the current worktree extension mounted. |
+| `pnpm browser:cdp` | `scripts/launch-cdp-browser.mjs` | Launches (or connects to) this worktree's dedicated debug browser with the current worktree extension mounted. |
+| `pnpm browser:cdp:shared` | `scripts/launch-cdp-browser.mjs` | Selects the optional global shared profile on port `9222`. |
 | `pnpm browser:cdp -- --list` | `scripts/launch-cdp-browser.mjs` | Inventories every running debug browser (port, profile, PID, mounted worktrees) and every dev profile with its size and whether its checkout still exists. |
 | `pnpm browser:cdp -- --stop-browsers` | `scripts/launch-cdp-browser.mjs` | Asks every running debug browser to exit through CDP and waits for it to release its profile. |
 | `pnpm browser:cdp -- --clean` | `scripts/launch-cdp-browser.mjs` | Reports the same inventory, then deletes only regenerable caches (`component_crx_cache`, `ProvenanceData`, shader caches) from profiles that are closed. |
@@ -89,7 +93,7 @@ Use **production for final release-like acceptance, production-only failures, or
 ```bash
 pnpm browser:cdp -- --dev
 ```
-For concurrent worktrees use `pnpm browser:cdp:isolate -- --dev`, and pass `--isolate` to the CDP runner as well.
+The default `pnpm browser:cdp -- --dev` already uses this worktree's profile and port. Use `pnpm browser:cdp:shared -- --dev` only for intentional global profile reuse. CDP runners share the same resolver; use `AAH_DEV_PROFILE_PER_WORKTREE=0` when selecting the global profile for runners without a `--shared` option.
 
 - **Prioritize Dev Mode (Auto-Spawn)**: By default, the launcher prioritizes the HMR dev mode (`.output/chrome-mv3-dev`). If WXT dev server is not running, it launches it in the background and waits for a server response before loading the extension. Require the rendered Options app separately before driving UI.
 - **Actively Suppress Duplicate Browser Windows**: The launcher passes `WXT_OPEN_BROWSER=0` to skip WXT's automatic browser opening on server startup and config restarts. Browser config edits apply on the next manual opening. The built-in runner remains available for `o + Enter` in interactive terminals; see [development commands](../../../docs/development/setup.md#running-the-extension). Dev server logs stream silently to `.scratch/wxt-dev.log`.
@@ -118,7 +122,7 @@ If no reusable target or transferable source session is available, automate the 
 Use [session assessment and reuse](references/session-reuse.md) for the shared preflight helper, origin-scoped live transfer and offline sync commands. Request manual login only after authorized sources and applicable transfer methods have been checked and found unusable. Report missing evidence as uninspected, not unavailable, and do not replace an authenticated but mismatched account silently.
 
 ### 4. Automate and Verify the Extension UI
-For an optional general connectivity check, run the default smoke runner (include `-- --isolate` when launched with an isolated profile):
+For an optional general connectivity check, run the smoke runner with its default worktree profile:
 ```bash
 pnpm e2e:cdp
 ```
@@ -232,5 +236,6 @@ For branch-wide or multi-turn visual review, follow the [maintained reviewer ent
 
 ## Multi-Worktree Conventions
 
-1. **Shared Profile**: All worktrees resolve to the same OS-level data folder (`%LOCALAPPDATA%\AllApiHub\dev-browser` on Windows, `~/Library/Application Support/AllApiHub/dev-browser` on macOS). Accounts and cookies persist across branch switches.
-2. **Current Branch Targeting**: The default smoke runner's title matching is a best-effort discovery heuristic. Exact-path discovery followed by ID-pinned connection establishes the selected worktree and mode when multiple extensions are mounted.
+1. **Worktree Profile**: CDP stores the default profile under `.browser-data/dev-browser` in the current checkout and derives a stable port from that path. Tasks within the worktree reuse its account and site state.
+2. **Optional Shared Profile**: `pnpm browser:cdp:shared` selects `%LOCALAPPDATA%\AllApiHub\dev-browser` on Windows or `~/Library/Application Support/AllApiHub/dev-browser` on macOS. Use `AAH_DEV_PROFILE_PER_WORKTREE=0` for compatible runners without a `--shared` flag.
+3. **Current Branch Targeting**: The smoke runner's title matching is a best-effort discovery heuristic. Exact-path discovery followed by ID-pinned connection establishes the selected worktree and mode when multiple extensions are mounted.

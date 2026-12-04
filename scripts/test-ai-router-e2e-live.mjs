@@ -34,7 +34,7 @@ AI-Router 现场端到端测试运行器 (CDP & Protocol Probe)
 选项:
   --token=<token>    AI-Router 访问会话令牌 (默认读取 AI_ROUTER_ACCESS_TOKEN 环境变量)
   --suite=<type>     运行套件: 'all' (默认), 'probe' (纯后端协议), 'ui' (纯界面)
-  --cdp=<url>        CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>        CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --help, -h         显示帮助说明
 `)
       process.exit(0)

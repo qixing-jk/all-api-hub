@@ -54,7 +54,7 @@ Kimi 开放平台现场端到端测试运行器 (CDP & Protocol Probe)
   --site=<cn|global>        选择站点环境 (默认: global)
   --cn                      测试国内版 (https://platform.kimi.com)
   --global                  测试国际版 (https://platform.kimi.ai)
-  --cdp=<url>               CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>               CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --help, -h                显示帮助说明
 `)
       process.exit(0)

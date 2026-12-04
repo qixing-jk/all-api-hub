@@ -68,7 +68,14 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await fs.rm(evidenceDir, { recursive: true, force: true })
+})
+
+it("accepts the shared-profile option", () => {
+  vi.stubEnv("AAH_DEV_PROFILE_PER_WORKTREE", "1")
+  expect(() => parseArgs(["--shared"])).not.toThrow()
+  expect(process.env.AAH_DEV_PROFILE_PER_WORKTREE).toBe("0")
 })
 
 it("all runs every registered suite and closes each connection once", async () => {

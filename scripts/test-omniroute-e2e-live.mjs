@@ -58,7 +58,7 @@ OmniRoute 现场端到端测试运行器 (CDP & Protocol Probe)
   --base-url=<url>  覆盖部署地址 (默认读 AAH_E2E_OMNIROUTE_BASE_URL)
   --token=<token>   覆盖 admin 作用域令牌 (默认读 AAH_E2E_OMNIROUTE_ADMIN_TOKEN)
   --suite=<type>    运行套件: 'all' (默认), 'probe' (纯协议), 'ui' (纯界面)
-  --cdp=<url>       CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>       CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --extension-id=<id> 指定要驱动的扩展 ID (默认按当前 worktree 自动发现)
   --write           协议探测额外执行 创建→回读→删除 的写入轮 (默认只读)
   --help, -h        显示帮助说明

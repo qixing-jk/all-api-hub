@@ -50,7 +50,7 @@ AI/ML API 现场端到端测试运行器 (CDP & Protocol Probe)
   AIMLAPI_USER_ID          可选的账号身份，用于带真实管理密钥的临时 UI 夹具
   --suite=<type>           all (默认，包含以下全部套件), probe, ui, auth, keys (密钥编辑/重开/清理), automatic (会创建并清理连接密钥)
   --extension-path=<path>  CDP 套件精确构建路径；默认 .output/chrome-mv3-dev
-  --cdp=<url>              CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>              CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --help, -h               显示帮助说明
 
 说明: all 包含 automatic，会创建并清理专用连接密钥，需要已登录控制台。
