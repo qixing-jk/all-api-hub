@@ -36,6 +36,7 @@ import {
 } from "./cdp/dev-profile.mjs"
 import { reloadRunningExtension } from "./cdp/reload.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
+import { launchWindowsHelper } from "./windows-wxt-launch.mjs"
 
 loadLocalEnv()
 
@@ -299,44 +300,7 @@ async function ensureDevServerRunning(root, customPort) {
       "-ConfigJson",
       payload,
     ]
-    const launchHelper = (executable) =>
-      new Promise((resolve, reject) => {
-        const helper = spawn(executable, helperArgs, {
-          windowsHide: true,
-          stdio: ["ignore", "pipe", "pipe"],
-        })
-        let output = ""
-        let errorOutput = ""
-        let fallbackStarted = false
-        helper.stdout.setEncoding("utf8")
-        helper.stdout.on("data", (chunk) => {
-          output += chunk
-        })
-        helper.stderr.setEncoding("utf8")
-        helper.stderr.on("data", (chunk) => {
-          errorOutput += chunk
-        })
-        helper.on("error", (error) => {
-          if (executable === "pwsh" && error.code === "ENOENT") {
-            fallbackStarted = true
-            launchHelper("powershell").then(resolve, reject)
-          } else {
-            reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
-          }
-        })
-        helper.on("close", (code) => {
-          if (fallbackStarted) return
-          const childPid = Number(output.trim()) || null
-          if (code === 0 && childPid) {
-            resolve(childPid)
-            return
-          }
-          const detail = errorOutput.trim() || `PowerShell exit code ${code}`
-          reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
-        })
-        helper.unref()
-      })
-    spawnedPid = await launchHelper("pwsh")
+    spawnedPid = await launchWindowsHelper("pwsh", helperArgs, spawn)
     fs.writeFileSync(pidFile, String(spawnedPid), "utf8")
   } else {
     const logFd = fs.openSync(logFile, "a")

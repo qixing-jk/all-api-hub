@@ -1,0 +1,42 @@
+/** Start a PowerShell helper and return its child process ID. */
+export function launchWindowsHelper(executable, args, spawnProcess) {
+  return new Promise((resolve, reject) => {
+    const helper = spawnProcess(executable, args, {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    let output = ""
+    let errorOutput = ""
+    let fallbackStarted = false
+    helper.stdout.setEncoding("utf8")
+    helper.stdout.on("data", (chunk) => {
+      output += chunk
+    })
+    helper.stderr.setEncoding("utf8")
+    helper.stderr.on("data", (chunk) => {
+      errorOutput += chunk
+    })
+    helper.on("error", (error) => {
+      if (executable === "pwsh" && error.code === "ENOENT") {
+        fallbackStarted = true
+        launchWindowsHelper("powershell", args, spawnProcess).then(
+          resolve,
+          reject,
+        )
+      } else {
+        reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
+      }
+    })
+    helper.on("exit", (code) => {
+      if (fallbackStarted) return
+      const childPid = Number(output.trim()) || null
+      if (code === 0 && childPid) {
+        resolve(childPid)
+        return
+      }
+      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
+      reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
+    })
+    helper.unref()
+  })
+}
