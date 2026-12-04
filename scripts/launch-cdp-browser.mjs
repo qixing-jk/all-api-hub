@@ -257,7 +257,9 @@ async function ensureDevServerRunning(root, customPort) {
       }
       await new Promise((resolve) => setTimeout(resolve, 600))
     }
-    return { ok: false, info: null, newlySpawned: false }
+    if (customPort) {
+      return { ok: false, info: null, newlySpawned: false }
+    }
   }
 
   // 备用端口快速扫描 (3000..3005)

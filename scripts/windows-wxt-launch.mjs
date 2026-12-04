@@ -31,7 +31,7 @@ export function launchWindowsHelper(executable, args, spawnProcess) {
         reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
       }
     })
-    helper.on("exit", (code) => {
+    helper.on("close", (code) => {
       if (fallbackStarted) {
         helper.stdout.destroy()
         helper.stderr.destroy()

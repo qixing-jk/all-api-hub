@@ -82,7 +82,7 @@ export function parseArgs(args) {
       options.mutate = true
     } else if (arg === "--preflight-only") {
       preflightOnly = true
-    } else if (arg === "--isolate" || arg === "--") {
+    } else if (arg === "--isolate" || arg === "--shared" || arg === "--") {
       continue
     } else if (arg === "--help" || arg === "-h") {
       console.log(`
@@ -101,6 +101,7 @@ Refable 现场端到端测试运行器 (CDP & Protocol Probe)
   --evidence-dir=<path>    运行目录的父路径（默认 .scratch/refable-adaptation/artifacts/）
   --group-id=<id>          创建临时密钥时选择的计费分组
   --isolate                使用当前 worktree 的隔离调试 profile
+  --shared                 使用共享调试 profile
   --help, -h               显示帮助说明
 
 说明: probe 与 read-only 套件不会写入站点；keys 套件只操作本次运行创建的一次性

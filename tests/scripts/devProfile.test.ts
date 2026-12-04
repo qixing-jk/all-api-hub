@@ -29,6 +29,7 @@ describe("development browser profile", () => {
 
   it("keeps the worktree profile distinct from the global profile", () => {
     vi.stubEnv("AAH_DEV_PROFILE_PER_WORKTREE", undefined)
+    vi.stubEnv("AAH_ISOLATE_PROFILE", "1")
     vi.stubEnv("AAH_DEV_PROFILE_DIR", "")
     const worktreeProfile = resolveDevProfileDir()
     vi.stubEnv("AAH_DEV_PROFILE_PER_WORKTREE", "0")
@@ -112,12 +113,15 @@ describe("development browser profile", () => {
   })
 
   it("resolves the worktree profile through a checkout symlink", () => {
+    vi.stubEnv("AAH_DEV_PROFILE_PER_WORKTREE", "1")
+    vi.stubEnv("AAH_ISOLATE_PROFILE", "")
+    vi.stubEnv("AAH_DEV_PROFILE_DIR", "")
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aah-worktree-profile-"))
     const alias = `${root}-alias`
     try {
       fs.symlinkSync(root, alias, "junction")
       expect(resolveDevProfileDir(alias)).toBe(
-        path.join(root, ".browser-data", "dev-browser"),
+        path.join(fs.realpathSync.native(root), ".browser-data", "dev-browser"),
       )
     } finally {
       fs.rmSync(alias, { recursive: true, force: true })
