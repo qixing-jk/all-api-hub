@@ -104,6 +104,15 @@ describe("favicon permission", () => {
     },
   )
 
+  it.each(["chrome", "edge", "firefox"])(
+    "declares native messaging as optional for %s",
+    async (browser) => {
+      const manifest = await permissionsFor(browser)
+      expect(manifest.permissions).not.toContain("nativeMessaging")
+      expect(manifest.optional_permissions).toContain("nativeMessaging")
+    },
+  )
+
   it.each(["firefox", "safari"])(
     "omits Chromium favicon access on %s",
     async (browser) => {

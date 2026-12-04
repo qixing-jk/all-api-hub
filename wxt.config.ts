@@ -409,6 +409,7 @@ function getManifestOptionalPermissions(browser: BrowserTarget) {
     ...browserOptionalPermissions,
     ...COMMON_OPTIONAL_PERMISSIONS,
     ...BOOKMARK_IMPORT_OPTIONAL_PERMISSIONS,
+    "nativeMessaging",
   ].filter((permission) => !requiredPermissions.includes(permission))
 }
 

@@ -39,7 +39,9 @@ export interface EnsurePermissionsResult {
  */
 function readOptionalPermissions(): ManifestOptionalPermissions[] {
   const manifest = getManifest()
-  return (manifest.optional_permissions ?? []) as ManifestOptionalPermissions[]
+  return (manifest.optional_permissions ?? []).filter(
+    (permission) => permission !== "nativeMessaging",
+  ) as ManifestOptionalPermissions[]
 }
 
 /**

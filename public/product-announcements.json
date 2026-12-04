@@ -162,83 +162,175 @@
     },
     {
       "id": "anyrouter-automatic-checkin-site-changes",
-      "revision": 1,
+      "revision": 2,
       "severity": "warning",
       "priority": 80,
-      "affectedVersions": "*",
+      "affectedVersions": "<4.13.0",
       "startsAt": "2026-12-01T00:00:00.000Z",
       "expiresAt": "2027-01-01T00:00:00.000Z",
       "content": {
         "zh-CN": {
-          "title": "AnyRouter 自动签到暂时异常",
-          "message": "AnyRouter 近期改版后，扩展自动签到可能失败。我们正在跟进，会尽快恢复自动签到。由于站点的签到流程仍在调整，适配和验证还需要一些时间。恢复前，你可以先到 AnyRouter 官网手动签到。",
+          "title": "AnyRouter 自动签到在当前版本无法使用",
+          "message": "AnyRouter 改版后，当前扩展版本的自动签到已无法使用。该问题已在 4.13.0 及更新版本中完成适配修复，升级扩展即可恢复自动签到与账号迁移；升级前，你需要到 AnyRouter 官网手动签到。",
           "cta": {
             "label": "查看处理进展",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "zh-TW": {
-          "title": "AnyRouter 自動簽到暫時異常",
-          "message": "AnyRouter 近期改版後，擴充功能的自動簽到可能失敗。我們正在跟進，會盡快恢復自動簽到。由於網站的簽到流程仍在調整，適配和驗證還需要一些時間。恢復前，你可以先到 AnyRouter 官網手動簽到。",
+          "title": "AnyRouter 自動簽到在目前版本無法使用",
+          "message": "AnyRouter 改版後，目前擴充功能版本的自動簽到已無法使用。此問題已在 4.13.0 及更新版本中完成適配修正，更新擴充功能即可恢復自動簽到與帳號遷移；更新前，你需要到 AnyRouter 官網手動簽到。",
           "cta": {
             "label": "查看處理進度",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "en": {
-          "title": "AnyRouter automatic check-in may fail",
-          "message": "Automatic check-in may fail after recent changes on AnyRouter. We’re working to restore it as soon as possible. The site’s check-in flow is still changing, so adapting and testing the fix will take some time. For now, you can check in manually on the AnyRouter website.",
+          "title": "AnyRouter automatic check-in fails in this version",
+          "message": "Following changes on AnyRouter, automatic check-in no longer works in this extension version. This is resolved in version 4.13.0—please update the extension to restore automatic check-in and account migration. In the meantime, you need to check in manually on the AnyRouter website.",
           "cta": {
             "label": "See progress",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "ja": {
-          "title": "AnyRouter 自動チェックインの不具合について",
-          "message": "AnyRouter (anyrouter.top) の最近の仕様変更に伴い、拡張機能の自動チェックインが失敗する場合があります（4.11.0 および 4.12.0 で報告あり）。できるだけ早く復旧できるよう対応を進めていますが、サイト側の変更が続いているため、動作が安定した段階で検証を行う必要があり、具体的な復旧バージョンや時期は未定です。それまでは AnyRouter 公式サイトから手動でチェックインしてください。",
+          "title": "このバージョンでは AnyRouter 自動チェックインを利用できません",
+          "message": "AnyRouter の仕様変更に伴い、現在の拡張機能バージョンでは自動チェックインが失敗します。本件はバージョン 4.13.0 で修正されました。拡張機能を最新版にアップデートすることで自動チェックインとアカウント移行が復旧します。更新までは AnyRouter 公式サイトから手動でチェックインしてください。",
           "cta": {
             "label": "対応状況を見る",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "vi": {
-          "title": "Sự cố tự động điểm danh AnyRouter",
-          "message": "Sau đợt thay đổi gần đây của AnyRouter (anyrouter.top), tính năng tự động điểm danh có thể bị lỗi (đã ghi nhận trên 4.11.0 và 4.12.0). Chúng tôi đang theo dõi và sẽ khôi phục hỗ trợ sớm nhất có thể. Do trang web vẫn đang thay đổi nên cần chờ quy trình ổn định để xác minh, hiện chưa có phiên bản hay ngày khôi phục cụ thể. Tạm thời bạn có thể điểm danh thủ công trên trang chủ AnyRouter.",
+          "title": "Tự động điểm danh AnyRouter không thể hoạt động ở phiên bản này",
+          "message": "Do thay đổi từ AnyRouter, tính năng tự động điểm danh trên phiên bản hiện tại đã không còn hoạt động. Sự cố đã được khắc phục trong bản 4.13.0—vui lòng cập nhật tiện ích để khôi phục tự động điểm danh và chuyển đổi tài khoản. Tạm thời bạn cần điểm danh thủ công trên trang AnyRouter.",
           "cta": {
             "label": "Xem tiến độ",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "es-419": {
-          "title": "Problema con el check-in automático de AnyRouter",
-          "message": "Tras los cambios recientes en AnyRouter (anyrouter.top), el check-in automático puede fallar (reportado en 4.11.0 y 4.12.0). Estamos trabajando para restablecerlo lo antes posible. Como el sitio sigue cambiando, la adaptación debe validarse cuando su flujo sea más estable, por lo que aún no hay fecha ni versión confirmada. Mientras tanto, puedes hacer el check-in manualmente en el sitio oficial de AnyRouter.",
+          "title": "El check-in automático de AnyRouter no funciona en esta versión",
+          "message": "Debido a cambios en AnyRouter, el check-in automático ya no funciona en esta versión de la extensión. El problema se corrigió en la versión 4.13.0; actualiza la extensión para restablecer el check-in automático y la migración de cuenta. Mientras tanto, debes hacer el check-in manualmente en AnyRouter.",
           "cta": {
             "label": "Ver el progreso",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "pt-BR": {
-          "title": "Instabilidade no check-in automático do AnyRouter",
-          "message": "Após mudanças recentes no AnyRouter (anyrouter.top), o check-in automático pode falhar (relatado nas versões 4.11.0 e 4.12.0). Estamos acompanhando e vamos restaurar o suporte o mais rápido possível. Como o site segue em alteração, a validação depende da estabilização do fluxo, sem data ou versão confirmada no momento. Enquanto isso, faça o check-in manualmente no site oficial do AnyRouter.",
+          "title": "O check-in automático do AnyRouter não funciona nesta versão",
+          "message": "Após mudanças no AnyRouter, o check-in automático não funciona na versão atual da extensão. Isso foi corrigido na versão 4.13.0—atualize a extensão para restabelecer o check-in automático e a migração de conta. Enquanto isso, faça o check-in manualmente no site do AnyRouter.",
           "cta": {
             "label": "Ver o progresso",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "ru": {
-          "title": "Проблема с авто-отметкой AnyRouter",
-          "message": "После недавнего обновления AnyRouter (anyrouter.top) автоматическая отметка может не срабатывать (есть отчёты для 4.11.0 и 4.12.0). Мы следим за ситуацией и постараемся восстановить работу как можно скорее. Так как сайт всё ещё меняется, для проверки нужно дождаться стабилизации его работы, поэтому точная дата или версия пока не определены. Пока что отмечайтесь вручную на сайте AnyRouter.",
+          "title": "Авто-отметка AnyRouter не работает в этой версии",
+          "message": "Из-за изменений на AnyRouter автоматическая отметка в текущей версии расширения не работает. Проблема решена в версии 4.13.0—обновите расширение для восстановления авто-отметки и переноса аккаунта. До обновления отмечайтесь вручную на сайте AnyRouter.",
           "cta": {
             "label": "Посмотреть статус",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
           }
         },
         "de": {
-          "title": "Problem beim automatischen Check-in für AnyRouter",
-          "message": "Nach den jüngsten Änderungen bei AnyRouter kann der automatische Check-in fehlschlagen. Wir arbeiten daran, ihn so schnell wie möglich wiederherzustellen. Da sich der Ablauf auf der Website weiterhin ändert, brauchen Anpassung und Prüfung noch etwas Zeit. Bis dahin können Sie den Check-in manuell auf der AnyRouter-Website durchführen.",
+          "title": "Automatischer AnyRouter-Check-in funktioniert in dieser Version nicht",
+          "message": "Nach Änderungen bei AnyRouter funktioniert der automatische Check-in in dieser Version nicht mehr. Dies wurde in Version 4.13.0 behoben—bitte aktualisieren Sie die Erweiterung, um automatischen Check-in und Kontomigration wiederherzustellen. Bis dahin müssen Sie manuell auf der Website einchecken.",
           "cta": {
             "label": "Fortschritt ansehen",
             "url": "https://github.com/qixing-jk/all-api-hub/issues/1990"
+          }
+        }
+      }
+    },
+    {
+      "id": "anyrouter-migration-to-new-api-4-13",
+      "revision": 1,
+      "severity": "info",
+      "priority": 70,
+      "affectedVersions": ">=4.13.0",
+      "startsAt": "2026-12-04T00:00:00.000Z",
+      "expiresAt": "2027-03-01T00:00:00.000Z",
+      "content": {
+        "zh-CN": {
+          "title": "AnyRouter 站点升级与账号迁移指引",
+          "message": "AnyRouter 已转向 New API 架构，4.13.0 版本已全面适配：自动签到将自动识别新方式；已保存的 AnyRouter 账号，可在「账号管理 → 编辑账号」中点击「重新识别」，核对同一身份后即可原地平滑迁移为 New API，确认变更后再保存应用。",
+          "cta": {
+            "kind": "extension",
+            "label": "前往账号管理",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "zh-TW": {
+          "title": "AnyRouter 站點升級與帳號遷移指引",
+          "message": "AnyRouter 已轉向 New API 架構，4.13.0 版本已全面適配：自動簽到將自動識別新方式；已儲存的 AnyRouter 帳號，可在「帳號管理 → 編輯帳號」中點選「重新識別」，核對同一身分後即可原地平滑遷移為 New API，確認變更後再儲存套用。",
+          "cta": {
+            "kind": "extension",
+            "label": "前往帳號管理",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "en": {
+          "title": "AnyRouter upgrade and account migration guide",
+          "message": "AnyRouter has transitioned to the New API architecture, and version 4.13.0 adds full support: automatic check-in detects the new method automatically. For existing AnyRouter accounts, open “Account Management → Edit Account” and click “Re-detect”. Once identity is verified, you can migrate to New API in place and review changes before saving.",
+          "cta": {
+            "kind": "extension",
+            "label": "Open Account Management",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "ja": {
+          "title": "AnyRouter の仕様変更とアカウント移行のご案内",
+          "message": "AnyRouter が New API 体系へ移行したことに伴い、バージョン 4.13.0 で正式対応しました。自動チェックインは新しい方式を自動認識します。保存済み AnyRouter アカウントは「アカウント管理 → 編集」から「再認識」を実行し、同一アカウントの認証後に New API へそのまま移行できます。変更内容を確認してから保存してください。",
+          "cta": {
+            "kind": "extension",
+            "label": "アカウント管理を開く",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "vi": {
+          "title": "Hướng dẫn nâng cấp và chuyển đổi tài khoản AnyRouter",
+          "message": "AnyRouter đã chuyển sang kiến trúc New API và phiên bản 4.13.0 đã hỗ trợ toàn diện: tính năng tự động điểm danh sẽ tự nhận diện phương thức mới. Đối với tài khoản AnyRouter đã lưu, hãy vào “Quản lý tài khoản → Chỉnh sửa” và nhấn “Nhận diện lại”. Sau khi xác minh cùng danh tính, bạn có thể chuyển đổi mượt mà sang New API ngay tại chỗ và kiểm tra thay đổi trước khi lưu.",
+          "cta": {
+            "kind": "extension",
+            "label": "Đến Quản lý tài khoản",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "es-419": {
+          "title": "Guía de actualización y migración de cuentas de AnyRouter",
+          "message": "AnyRouter ha migrado a la arquitectura New API y la versión 4.13.0 es totalmente compatible: el check-in automático detectará el nuevo método. Para cuentas guardadas de AnyRouter, ve a «Gestión de cuentas → Editar» y pulsa «Volver a detectar». Tras verificar la identidad, podrás migrar a New API directamente y revisar los cambios antes de guardar.",
+          "cta": {
+            "kind": "extension",
+            "label": "Ir a gestión de cuentas",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "pt-BR": {
+          "title": "Guia de atualização e migração de conta do AnyRouter",
+          "message": "O AnyRouter migrou para a arquitetura New API, com suporte completo na versão 4.13.0: o check-in automático detecta o novo método. Para contas salvas do AnyRouter, acesse “Gerenciamento de contas → Editar conta” e clique em “Reidentificar”. Após verificar a identidade, você pode migrar diretamente para o New API e revisar as alterações antes de salvar.",
+          "cta": {
+            "kind": "extension",
+            "label": "Ir para contas",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "ru": {
+          "title": "Обновление AnyRouter и перенос аккаунта",
+          "message": "AnyRouter перешёл на архитектуру New API, и в версии 4.13.0 добавлена полная поддержка: авто-отметка автоматически распознает новый способ. Для сохранённых аккаунтов AnyRouter откройте «Управление аккаунтами → Редактировать» и нажмите «Определить заново». После подтверждения личности аккаунт будет обновлён до New API на месте с предварительным просмотром изменений.",
+          "cta": {
+            "kind": "extension",
+            "label": "Управление аккаунтами",
+            "url": "options.html?tab=accounts"
+          }
+        },
+        "de": {
+          "title": "AnyRouter-Aktualisierung und Konto-Migration",
+          "message": "AnyRouter wurde auf die New API-Architektur umgestellt und ab Version 4.13.0 vollständig unterstützt: Der automatische Check-in erkennt die neue Methode automatisch. Bei gespeicherten AnyRouter-Konten klicken Sie unter „Kontoverwaltung → Bearbeiten“ auf „Erneut erkennen“. Nach der Identitätsprüfung wird das Konto direkt auf New API migriert; Änderungen können vor dem Speichern überprüft werden.",
+          "cta": {
+            "kind": "extension",
+            "label": "Zur Kontoverwaltung",
+            "url": "options.html?tab=accounts"
           }
         }
       }
