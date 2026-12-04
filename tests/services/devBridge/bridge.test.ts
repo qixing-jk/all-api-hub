@@ -657,6 +657,44 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
+  it("clears an older grant when a newer unlock fails validation", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let persisted: Record<string, unknown> | undefined
+    let finishSave!: () => void
+    deps.saveRawSession.mockImplementationOnce(async (value) => {
+      persisted = value as unknown as Record<string, unknown>
+      await new Promise<void>((resolve) => (finishSave = resolve))
+    })
+    deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
+      if (persisted?.grantId === expected.grantId) persisted = undefined
+    })
+
+    const olderUnlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
+    deps.hasAccessCredential.mockResolvedValueOnce(false)
+    await expect(bridge.unlockRaw("account-2")).rejects.toThrow(
+      "RAW_ACCESS_NOT_AUTHORIZED",
+    )
+    finishSave()
+
+    await expect(olderUnlock).rejects.toThrow("RAW_ACCESS_NOT_AUTHORIZED")
+    expect(persisted).toBeUndefined()
+
+    const restarted = new DevBridge(deps)
+    await restarted.restore({ enabled: true, scopes: ["accounts"] })
+    await restarted.restoreRaw(persisted)
+    expect(
+      await restarted.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
   it("preserves a newer raw grant when cleaning an older failed save", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
