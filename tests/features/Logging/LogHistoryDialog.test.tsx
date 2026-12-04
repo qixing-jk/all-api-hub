@@ -495,6 +495,15 @@ describe("log history viewer", () => {
     act(() => changed())
     await screen.findByText("settings:logging.history.loadError")
     expect(retry).toBeDisabled()
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "settings:logging.history.search",
+      }),
+      "no matching logs",
+    )
+    expect(
+      screen.queryByText("settings:logging.history.empty"),
+    ).not.toBeInTheDocument()
     expect(mocks.download).toHaveBeenCalledTimes(1)
   })
 

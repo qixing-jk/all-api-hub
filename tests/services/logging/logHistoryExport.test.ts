@@ -70,4 +70,10 @@ describe("log history export serialization", () => {
     expect(csv).toContain('"逗号, localized 中文\nnext line"')
     expect(csv).toContain(`"${entry.details!.replaceAll('"', '""')}"`)
   })
+
+  it("writes an empty CSV field when an entry has no details", () => {
+    const csv = serializeLogHistoryCsv([{ ...entry, details: null }])
+
+    expect(csv).toContain('"Probe","Quoted, localized 中文\nnext line",""')
+  })
 })
