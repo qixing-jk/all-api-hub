@@ -19,6 +19,7 @@ import { getDahlKeyResourceEditorPresentation } from "./dahlKeyResourceEditorPre
 import { buildDayaFields } from "./dayaKeyResourceFieldPolicy"
 import { buildEmRankFields } from "./emrankKeyResourceFieldPolicy"
 import { buildFoxCodeFields } from "./foxCodeKeyResourceFieldPolicy"
+import { buildGptGodFields } from "./gptGodKeyResourceFieldPolicy"
 import { buildGrsaiFields } from "./grsaiKeyResourceFieldPolicy"
 import {
   KEY_RESOURCE_EDITOR_KINDS as editorKinds,
@@ -83,6 +84,7 @@ const resolveSiteFields = (
     [editorKinds.Midcode]: () => buildMidcodeFields(mode),
     [editorKinds.Cubence]: () => buildCubenceFields(mode),
     [editorKinds.AiHubMix]: buildAiHubMixFields,
+    [editorKinds.GptGod]: buildGptGodFields,
     [editorKinds.NewApi]: () => buildNewApiFamilyFields(descriptors ?? []),
     [editorKinds.Empty]: () => ({
       fields: [],

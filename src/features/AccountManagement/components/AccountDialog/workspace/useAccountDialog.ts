@@ -279,6 +279,15 @@ export function useAccountDialog({
     },
     [updateDraft],
   )
+  const setGptGodBackupKey = useCallback(
+    (value: string) =>
+      updateDraft((prev) => ({
+        ...prev,
+        gptGodBackupKey: value,
+        gptGodBackupKeyChanged: true,
+      })),
+    [updateDraft],
+  )
   const currentTab = useAccountCurrentTab({
     mode,
     accountId: account?.id,
@@ -973,6 +982,7 @@ export function useAccountDialog({
       setSub2apiRefreshToken,
       setSub2apiTokenExpiresAt,
       setAimlApiKey,
+      setGptGodBackupKey,
     },
     handlers: {
       handleVerifyNovitaCredential,

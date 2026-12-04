@@ -177,6 +177,7 @@ interface AccountFormProps {
   isRequestingCookieAuthPermissions?: boolean
   onRequestCookieAuthPermissions?: () => void
   onAimlApiKeyChange: (value: string) => void
+  gptGodBackupKey?: { value: string; onChange: (value: string) => void }
   onSub2apiUseRefreshTokenChange: (value: boolean) => void
   onSub2apiRefreshTokenChange: (value: string) => void
   onImportSub2apiSession: () => void
@@ -249,6 +250,7 @@ export default function AccountForm({
   isRequestingCookieAuthPermissions,
   onRequestCookieAuthPermissions,
   onAimlApiKeyChange,
+  gptGodBackupKey,
   onSub2apiUseRefreshTokenChange,
   onSub2apiRefreshTokenChange,
   onImportSub2apiSession,
@@ -645,6 +647,32 @@ export default function AccountForm({
               />
               <p className="text-xs text-muted-foreground">
                 {t("accountDialog:form.credentials.aimlApi.runtimeKey.help")}
+              </p>
+            </div>
+          </FormField>
+        )}
+
+        {authType === AuthTypeEnum.Cookie && gptGodBackupKey && (
+          <FormField
+            label={t("accountDialog:form.credentials.gptgod.backupKeyLabel")}
+          >
+            <div className="space-y-density-2">
+              <Input
+                type="password"
+                revealable
+                revealLabels={{
+                  show: t("accountDialog:form.credentials.accessToken.show"),
+                  hide: t("accountDialog:form.credentials.accessToken.hide"),
+                }}
+                value={gptGodBackupKey.value}
+                onChange={(event) =>
+                  gptGodBackupKey.onChange(event.target.value)
+                }
+                leftIcon={<KeyRound className="h-5 w-5" />}
+                data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.gptGodBackupKeyInput}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("accountDialog:form.credentials.gptgod.backupKeyHelp")}
               </p>
             </div>
           </FormField>

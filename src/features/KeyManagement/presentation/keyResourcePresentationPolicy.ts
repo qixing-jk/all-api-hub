@@ -42,6 +42,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
   Bananarouter: "bananarouter",
+  GptGod: "gptgod",
   Refable: "refable",
   Midcode: "midcode",
   NameOnly: "name-only",
@@ -230,6 +231,10 @@ const policies = {
   [families.RelayFor]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.RelayFor,
+  },
+  [families.GptGod]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.GptGod,
   },
   [families.Refable]: {
     ...native,

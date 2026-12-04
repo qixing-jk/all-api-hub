@@ -54,6 +54,10 @@ describe("account key resource failure mapping", () => {
 
   it.each([
     [
+      API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
+      ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed,
+    ],
+    [
       API_ERROR_CODES.HTTP_401,
       ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed,
     ],

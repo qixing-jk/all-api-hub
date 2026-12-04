@@ -178,6 +178,7 @@ describe("account site onboarding registry", () => {
       "relayfor",
       "routerpark",
       "grsai",
+      "gptgod",
       "vercel",
       "nanogpt",
       "v-api",

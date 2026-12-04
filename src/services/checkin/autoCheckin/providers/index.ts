@@ -21,6 +21,7 @@ import { freeApiProvider } from "./freeApi"
 import { freeggProvider } from "./freegg"
 import { geniusProgrammerProvider } from "./geniusProgrammer"
 import { gogogoProvider } from "./gogogo"
+import { gptGodProvider } from "./gptgod"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
@@ -90,6 +91,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: xingyaProvider,
+  [AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn]: gptGodProvider,
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: lunaAiProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>

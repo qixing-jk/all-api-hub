@@ -197,6 +197,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.NOVITA
   | typeof SITE_TYPES.NANOGPT
   | typeof SITE_TYPES.BANANAROUTER
+  | typeof SITE_TYPES.GPTGOD
   | typeof SITE_TYPES.TEAMO_ROUTER
   | typeof SITE_TYPES.REFABLE
   | typeof SITE_TYPES.MIDCODE
@@ -637,6 +638,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.REFABLE,
       SITE_TYPES.MIDCODE,
       SITE_TYPES.ROUTERPARK,
+      SITE_TYPES.GPTGOD,
       SITE_TYPES.UNKNOWN,
     ])
   })

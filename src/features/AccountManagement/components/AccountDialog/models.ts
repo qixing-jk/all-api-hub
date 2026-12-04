@@ -95,6 +95,8 @@ export interface AccountDialogDraft {
   kimiOpenPlatformAuth: KimiOpenPlatformAuthConfig | null
   /** Second static credential for sites whose console splits capabilities. */
   aimlApiKey: string
+  gptGodBackupKey: string
+  gptGodBackupKeyChanged: boolean
 }
 
 export const ACCOUNT_DIALOG_RECOVERY_ACTIONS = {
@@ -213,6 +215,8 @@ export function createEmptyAccountDialogDraft(
     sub2apiTokenExpiresAt: null,
     kimiOpenPlatformAuth: null,
     aimlApiKey: "",
+    gptGodBackupKey: "",
+    gptGodBackupKeyChanged: false,
   }
 }
 

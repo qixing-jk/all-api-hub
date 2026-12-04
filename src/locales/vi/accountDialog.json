@@ -342,6 +342,13 @@
         "label": "Tạo khóa quản lý giúp tôi",
         "unconfirmed": "Khóa có thể đã được tạo nhưng không đọc lại được. Hãy kiểm tra trang API Keys trước khi tạo thêm."
       },
+      "gptgod": {
+        "backupKeyHelp": "Bật quyền quản lý cho khóa rồi dán vào đây. Khóa có thể đọc số dư và liên kết mời khi phiên trình duyệt hết hạn. Xóa nội dung trường để hủy liên kết.",
+        "backupKeyInUse": "Đã cập nhật số dư bằng khóa dự phòng. Đăng nhập GPT-GOD để điểm danh và quản lý khóa.",
+        "backupKeyInvalid": "Không xác minh được khóa dự phòng. Hãy kiểm tra khóa và bật quyền quản lý.",
+        "backupKeyLabel": "Khóa quản lý dự phòng (không bắt buộc)",
+        "backupKeyMismatch": "Khóa dự phòng phải thuộc tài khoản GPT-GOD này."
+      },
       "midcode": {
         "guidance": "Khóa API đọc số dư, thống kê sử dụng, khóa và thông tin mời, đồng thời có thể tạo khóa, sắp xếp lại nhóm và xóa khóa; khóa có hiệu lực lâu dài. Thông tin đăng nhập bảng điều khiển của site cũng được lưu để đọc tài khoản trong phiên; thông tin này hết hạn khi phiên kết thúc, nên hãy đăng nhập lại và nhận diện lại để làm mới, còn khóa đã lưu vẫn hoạt động.",
         "guidanceTitle": "Phương thức thông tin xác thực",

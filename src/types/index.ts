@@ -344,6 +344,8 @@ export interface SiteAccount {
    * but report balance and usage as unavailable.
    */
   aimlApiAuth?: AimlApiAuthConfig
+  /** Optional GPT-GOD management Key for read-only gateway fallback. */
+  gptGodBackupKey?: string
   /**
    * 站点签到相关
    */

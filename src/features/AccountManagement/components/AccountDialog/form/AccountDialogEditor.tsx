@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode, RefObject } from "react"
 
-import type { DialogMode } from "~/constants/dialogModes"
+import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import { ACCOUNT_CREDENTIAL_OPERATIONS } from "~/features/AccountManagement/components/AccountDialog/models"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { isAccessTokenRecoveryError } from "~/services/accounts/utils/autoDetectUtils"
@@ -180,6 +180,14 @@ export function AccountDialogEditor({
           : undefined
       }
       onAimlApiKeyChange={setters.setAimlApiKey}
+      gptGodBackupKey={
+        mode === DIALOG_MODES.EDIT && sitePolicy.allowBackupManagementKey
+          ? {
+              value: state.draft.gptGodBackupKey,
+              onChange: setters.setGptGodBackupKey,
+            }
+          : undefined
+      }
       onSub2apiUseRefreshTokenChange={
         handlers.handleSub2apiUseRefreshTokenChange
       }

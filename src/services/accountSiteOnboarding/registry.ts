@@ -16,6 +16,7 @@ import { dayaBrowserIdentity } from "~/services/apiAdapters/daya/browserIdentity
 import { emRankBrowserIdentity } from "~/services/apiAdapters/emrank/browserIdentity"
 import { foxCodeBrowserIdentity } from "~/services/apiAdapters/foxcode/browserIdentity"
 import { freeModelBrowserIdentity } from "~/services/apiAdapters/freemodel/browserIdentity"
+import { gptGodBrowserIdentity } from "~/services/apiAdapters/gptgod/browserIdentity"
 import { kimiOpenPlatformBrowserIdentity } from "~/services/apiAdapters/kimiOpenPlatform/browserIdentity"
 import { krillBrowserIdentity } from "~/services/apiAdapters/krill/browserIdentity"
 import { midcodeBrowserIdentity } from "~/services/apiAdapters/midcode/browserIdentity"
@@ -51,6 +52,7 @@ import { dayaContentSessionExtractor } from "./contentSession/daya"
 import { emRankContentSessionExtractor } from "./contentSession/emrank"
 import { foxCodeContentSessionExtractor } from "./contentSession/foxcode"
 import { freeModelContentSessionExtractor } from "./contentSession/freemodel"
+import { gptGodContentSessionExtractor } from "./contentSession/gptgod"
 import { grsaiContentSessionExtractor } from "./contentSession/grsai"
 import { kimiOpenPlatformContentSessionExtractor } from "./contentSession/kimiOpenPlatform"
 import { krillContentSessionExtractor } from "./contentSession/krill"
@@ -166,6 +168,10 @@ const siteBrowserAdapters: readonly {
   },
   {
     sessionExtractor: grsaiContentSessionExtractor,
+  },
+  {
+    sessionExtractor: gptGodContentSessionExtractor,
+    identity: gptGodBrowserIdentity,
   },
   {
     sessionExtractor: vercelContentSessionExtractor,

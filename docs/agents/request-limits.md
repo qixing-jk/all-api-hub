@@ -46,6 +46,7 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `dahl` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `foxcode` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `xiaoen` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `gptgod` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `emrank` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `krill` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `cubence` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |

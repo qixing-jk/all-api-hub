@@ -342,6 +342,13 @@
         "label": "Criar uma chave de gerenciamento para mim",
         "unconfirmed": "A chave pode ter sido criada, mas não foi possível lê-la. Verifique a página API Keys antes de criar outra."
       },
+      "gptgod": {
+        "backupKeyHelp": "Ative a permissão de gerenciamento da chave e cole-a aqui. Ela poderá consultar o saldo e o link de convite se a sessão do navegador expirar. Limpe o campo para desvinculá-la.",
+        "backupKeyInUse": "Saldo atualizado com a chave de reserva. Entre no GPT-GOD para fazer check-in e gerenciar chaves.",
+        "backupKeyInvalid": "Não foi possível verificar a chave de reserva. Confira a chave e ative a permissão de gerenciamento.",
+        "backupKeyLabel": "Chave de gerenciamento de reserva (opcional)",
+        "backupKeyMismatch": "A chave de reserva deve pertencer a esta conta do GPT-GOD."
+      },
       "midcode": {
         "guidance": "Uma chave de API lê saldo, estatísticas de uso, chaves e dados de convite, e pode criar chaves, reordenar seus grupos e excluí-las; permanece válida por longo prazo. A credencial de sessão do console do site é salva junto para leituras de conta vinculadas à sessão; ela expira com a sessão, então entre novamente e detecte de novo para renová-la enquanto a chave salva continua funcionando.",
         "guidanceTitle": "Método de credencial",

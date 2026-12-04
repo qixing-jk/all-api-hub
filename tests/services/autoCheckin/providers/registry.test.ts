@@ -10,6 +10,7 @@ import { baiApiProvider } from "~/services/checkin/autoCheckin/providers/baiApi"
 import { dayaProvider } from "~/services/checkin/autoCheckin/providers/daya"
 import { denxioProvider } from "~/services/checkin/autoCheckin/providers/denxio"
 import { freeggProvider } from "~/services/checkin/autoCheckin/providers/freegg"
+import { gptGodProvider } from "~/services/checkin/autoCheckin/providers/gptgod"
 import { loxoProvider } from "~/services/checkin/autoCheckin/providers/loxo"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
 import { nexavlinksProvider } from "~/services/checkin/autoCheckin/providers/nexavlinks"
@@ -23,6 +24,7 @@ import {
   decodePersistedCheckInMethodId,
   getAutoCheckinCandidateMethodIds,
   getAutoCheckinMethodSource,
+  getCheckInResetTimeZone,
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
   supportsCheckInStatusReadback,
@@ -44,6 +46,12 @@ import type { CheckInMethodId } from "~/types/checkIn"
 const OFFICIAL_METHOD_SOURCE = {
   kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.Official,
 } as const
+
+it("uses GPT-GOD's server day rather than the device day", () => {
+  expect(
+    getCheckInResetTimeZone(AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn),
+  ).toBe("Asia/Shanghai")
+})
 
 const registrationFor = (
   id: CheckInMethodId,
@@ -223,6 +231,11 @@ describe("autoCheckinMethodRegistry", () => {
           id: "xingya:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.NEW_API],
           provider: xingyaProvider,
+        },
+        {
+          id: "gptgod:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.GPTGOD],
+          provider: gptGodProvider,
         },
       ]),
     )

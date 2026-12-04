@@ -1497,6 +1497,30 @@ it("passes both the opening baseline and one fresh detail to the update owner", 
   )
 })
 
+it("keeps a failed preflight read retryable and dispatches no update before access recovers", async () => {
+  const detail = { id: REF.resourceId, name: "Opening" }
+  const definition = createDefinition({
+    get: vi
+      .fn()
+      .mockResolvedValueOnce(detail)
+      .mockRejectedValueOnce(
+        new AccountKeyResourceError({ code: "authentication_failed" }),
+      )
+      .mockResolvedValue(detail),
+  })
+  const collection = await open(definition)
+  const editor = await collection.openEditEditor(REF)
+  await expect(editor.submit({ name: "Local edit" })).rejects.toMatchObject({
+    failure: { code: "authentication_failed" },
+    mutationCertainty: "not-applied",
+  })
+  expect(definition.update).not.toHaveBeenCalled()
+  await expect(editor.submit({ name: "Local edit" })).resolves.toMatchObject({
+    facts: { displayName: "Local edit" },
+  })
+  expect(definition.update).toHaveBeenCalledOnce()
+})
+
 it("does not reread details before a snapshot-based update", async () => {
   const definition = createDefinition({
     requiresFreshUpdateDetail: () => false,

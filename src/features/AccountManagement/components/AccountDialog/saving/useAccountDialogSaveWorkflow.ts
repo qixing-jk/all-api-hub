@@ -278,6 +278,9 @@ export function useAccountDialogSaveWorkflow({
           : validateAndUpdateAccount({
               accountId: account!.id,
               ...saveInput,
+              ...(draft.gptGodBackupKeyChanged
+                ? { gptGodBackupKey: draft.gptGodBackupKey }
+                : {}),
               options: {
                 deferDataRefresh: true,
                 protectionBypassExecution,

@@ -175,6 +175,33 @@ const compatibleQuotaFixture = {
 } satisfies ProducerFixture
 
 const producerFixturesByFamily = {
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod]: {
+    baseUrl: "https://gptgod.online",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://gptgod.online/api/user/info", () =>
+        HttpResponse.json({
+          code: 0,
+          msg: "ok",
+          data: {
+            uid: 66348,
+            email: "user@example.invalid",
+            tokens: 10000,
+            checkin: true,
+            checkin_credits: { web: 2000, god_agent: 5000 },
+            invite_code: "code",
+          },
+        }),
+      ),
+    ],
+    expectRequests: () => {},
+  },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan]: {
     baseUrl: "https://plan.pmcat.top",
     authType: AuthTypeEnum.Cookie,
@@ -1445,7 +1472,9 @@ const createRequest = (siteType: AccountSiteType) => {
                           ? "404"
                           : siteType === SITE_TYPES.ROUTERPARK
                             ? ROUTERPARK_CONFORMANCE_USER_ID
-                            : "user-1",
+                            : siteType === SITE_TYPES.GPTGOD
+                              ? "66348"
+                              : "user-1",
       accessToken:
         siteType === SITE_TYPES.TEAMO_ROUTER
           ? "sk-teamo-account-token"
@@ -1740,6 +1769,16 @@ describe("AccountData availability producer conformance", () => {
     "classifies both registered producer paths for %s",
     async (siteType) => {
       const capabilities = getSiteTypeCapabilities(siteType)
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod) {
+        const boundary = installCookieTransport("EGG_SESS", "gptgod.online")
+        boundary.cookies.mockResolvedValue([
+          {
+            ...(await browser.cookies.getAll({}))[0]!,
+            domain: "gptgod.online",
+            name: "EGG_SESS",
+          },
+        ])
+      }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan) {
         installCookieTransport("pmplan_session", "plan.pmcat.top")
       }

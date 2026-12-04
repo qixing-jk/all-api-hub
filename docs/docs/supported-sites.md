@@ -65,6 +65,7 @@
 | Refable AI | 托管式 AI 模型中转平台，提供多协议兼容接口、账号余额与原生密钥管理。 | — |
 | MidCode | 独立 AI API 聚合网关，提供多协议模型接口、积分计费、分组路由与密钥管理。 | [主站](https://midcode.cc/) |
 | Router Park | 提供 AI 模型接口和开发者论坛的独立中转平台。 | [官网](https://routerpark.com/) |
+| GPT-GOD | 提供多模型对话与 OpenAI/Anthropic 兼容 API 的独立平台，积分（credits）计价，支持密钥分组、额度与每日签到。 | [官网](https://gptgod.online/) |
 
 ## ❤️ 推荐赞助站点
 

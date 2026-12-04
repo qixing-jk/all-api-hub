@@ -71,6 +71,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.ROUTERPARK]: ["$30.00"],
   [SITE_TYPES.WEIWAN]: ["40 点"],
   [SITE_TYPES.NANOGPT]: ["$42.75", "1.25 XNO"],
+  [SITE_TYPES.GPTGOD]: ["10K Credit"],
   [SITE_TYPES.MIDCODE]: ["¥7.20"],
   [SITE_TYPES.FREEMODEL]: ["$17.34"],
   [SITE_TYPES.FOXCODE]: ["Daily"],

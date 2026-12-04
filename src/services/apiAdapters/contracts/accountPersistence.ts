@@ -22,6 +22,12 @@ export interface PreparedAccountPersistenceIdentity {
 
 /** Provider-owned admission, identity and disclosure rules for account persistence. */
 export interface AccountPersistenceCapability {
+  /** Presence allows an optional read-only management key on a saved account. */
+  validateBackupManagementKey?(input: {
+    baseUrl: string
+    userId: string
+    key: string
+  }): Promise<void>
   /** Requests to this provider are scoped by the credential's resolved identity. */
   usePreparedIdentityForRequests?: boolean
   /** Removes provider-owned local secrets after the account deletion commits. */

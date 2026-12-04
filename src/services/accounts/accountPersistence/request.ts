@@ -58,6 +58,8 @@ export interface AccountCreateRequest extends AccountSaveInput {
 
 export interface AccountUpdateRequest extends AccountSaveInput {
   accountId: string
+  /** Omission preserves the current backup credential. An empty value clears it. */
+  gptGodBackupKey?: string
   options?: AccountSaveOptions & {
     migrationConfirmation?: AccountMigrationConfirmation
     selectionChanged?: boolean

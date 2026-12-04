@@ -157,6 +157,23 @@ function mockCookieHistory(
 }
 
 describe("usageHistory sync (MSW)", () => {
+  it("marks GPT-GOD history unsupported without dispatching New API log requests", async () => {
+    const accountId = await createTestAccount(
+      "https://gptgod.online",
+      SITE_TYPES.GPTGOD,
+    )
+    const fetch = vi
+      .spyOn(newApiFamilyRequests, "data")
+      .mockResolvedValue({ items: [], total: 0 })
+    expect(
+      await syncUsageHistoryForAccount({
+        accountId,
+        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+        force: true,
+      }),
+    ).toMatchObject({ status: "unsupported", ingestedCount: 0 })
+    expect(fetch).not.toHaveBeenCalled()
+  })
   it.each([
     USAGE_HISTORY_SYNC_TRIGGERS.Manual,
     USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh,

@@ -70,6 +70,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   AiMlApi: "aimlapi",
   NanoGPT: "nanogpt",
   Bananarouter: "bananarouter",
+  GptGod: "gptgod",
   TeamRouter: "teamRouter",
   Refable: "refable",
   Midcode: "midcode",

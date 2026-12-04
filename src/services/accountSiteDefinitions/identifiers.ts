@@ -59,6 +59,7 @@ export const SITE_TYPES = {
   NOVITA: "novita",
   NANOGPT: "nanogpt",
   BANANAROUTER: "bananarouter",
+  GPTGOD: "gptgod",
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
   MIDCODE: "midcode",
@@ -230,6 +231,31 @@ export function isCanonicalNovitaUrl(value: string): boolean {
     return false
   }
 }
+
+/**
+ * GPT-GOD serves the UmiJS console and its `/api/*` account routes from
+ * `gptgod.online`. `api.gptgod.online` is the OpenAI/Anthropic-compatible
+ * inference gateway documented on the console's Coding Tools tab, and it never
+ * accepts the console session. Verified 2026-10-28 on https://gptgod.online.
+ */
+export const GPTGOD_HOSTNAMES = ["gptgod.online"] as const
+export const GPTGOD_DISPLAY_NAME = "GPT-GOD"
+export const GPTGOD_WEB_ORIGIN = "https://gptgod.online"
+export const GPTGOD_INFERENCE_ORIGIN = "https://api.gptgod.online"
+export const GPTGOD_API_BASE_URL = `${GPTGOD_INFERENCE_ORIGIN}/v1`
+
+/**
+ * GPT-GOD prices every model in its own credits; the recharge ladder has
+ * bonus tiers (10 CNY buys between 100,000 and 200,000 credits), so no fixed
+ * cash rate exists. Credits stay a provider-scoped native asset.
+ */
+export const GPTGOD_CREDIT_ASSET = {
+  // Stable asset identity, independent of a request URL or a display label.
+  id: "https://gptgod.online/credits",
+  label: "Credit",
+  displayScale: 1,
+  displayLabel: "credits",
+} as const
 
 export const KIMI_HOSTNAMES = ["platform.kimi.com"] as const
 export const KIMI_GLOBAL_HOSTNAMES = ["platform.kimi.ai"] as const
