@@ -76,6 +76,7 @@ import {
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
+import { resolveVerificationContinuation } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -521,7 +522,20 @@ async function checkinNewApi(
         return nativeFallback(responseMessage)
 
       if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
-        if (configuredLogin) return nativeFallback(responseMessage)
+        if (configuredLogin) {
+          if (await resolveVerificationContinuation(account.checkIn))
+            return nativeFallback(responseMessage)
+          const checkInUrl = await resolveCheckInUrl(account)
+          return {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey:
+              AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
+            messageParams: { checkInUrl: checkInUrl ?? account.site_url },
+            rawMessage: responseMessage,
+            data: checkinResponse,
+          }
+        }
         return await resolveTurnstileAssistedCheckinResult({
           account,
           responseMessage,

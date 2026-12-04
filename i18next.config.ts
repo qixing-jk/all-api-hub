@@ -22,6 +22,7 @@ export default defineConfig({
     preservePatterns: [
       // Check-in labels and localized source names are selected by the method registry.
       "autoCheckin:methods.*",
+      "autoCheckin:providerFallback.verificationAssistanceDisabled",
       // Skip-reason labels are resolved from the reason-code map, so the
       // extractor never sees them in a t() call.
       "autoCheckin:skipReasons.*",

@@ -252,7 +252,8 @@
     "relayForPartial": "已領取 {{completed}} / {{total}} 個活動，剩餘結果：{{error}}",
     "sessionBusy": "另一個登入流程正在進行中，請稍後重試。",
     "turnstileIncognitoAccessRequired": "該站點有其他帳號已登入，擴充套件需要用無痕視窗單獨開啟這個帳號的簽到頁面，但目前未獲准在無痕模式執行。請在瀏覽器擴充套件管理頁開啟「允許在無痕模式執行」後重試，或自行開啟簽到頁面完成驗證：{{checkInUrl}}",
-    "unknownError": "發生未知錯誤。可稍後重試。"
+    "unknownError": "發生未知錯誤。可稍後重試。",
+    "verificationAssistanceDisabled": "需要進行人機驗證。請開啟簽到頁面完成驗證：{{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "該站點未開啟簽到功能"

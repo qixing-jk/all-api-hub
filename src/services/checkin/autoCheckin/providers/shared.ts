@@ -101,6 +101,8 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
     "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
   nativePageVerificationRequired:
     "autoCheckin:providerFallback.nativePageVerificationRequired",
+  verificationAssistanceDisabled:
+    "autoCheckin:providerFallback.verificationAssistanceDisabled",
   unknownError: "autoCheckin:providerFallback.unknownError",
 } as const
 

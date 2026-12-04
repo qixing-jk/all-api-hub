@@ -4536,6 +4536,37 @@ describe("newApiProvider", () => {
       )
     })
 
+    it("reports a required verification without claiming an assistance wait when assistance is disabled", async () => {
+      vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+        autoCheckin: { continueWhenVerificationRequired: false },
+      } as never)
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile 校验失败，请刷新重试！",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+        stats: { checked_in_today: false },
+      } as any)
+
+      const account = {
+        ...mockAccount,
+        checkIn: {
+          ...mockAccount.checkIn,
+          continueWhenVerificationRequired: false,
+          customCheckIn: { url: "https://site.example.invalid/custom-checkin" },
+        },
+      }
+
+      await expect(checkInForTest(account)).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      })
+      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    })
+
     it("returns manual-required messaging with the site check-in URL when Turnstile token cannot be obtained", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,

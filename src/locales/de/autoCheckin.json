@@ -256,7 +256,8 @@
     "relayForPartial": "{{completed}} von {{total}} Aktionen erhalten. Rest: {{error}}",
     "sessionBusy": "Eine andere Anmeldung läuft bereits. Bitte später erneut versuchen.",
     "turnstileIncognitoAccessRequired": "Auf dieser Website ist bereits ein anderes Konto angemeldet. Die Erweiterung braucht ein Inkognito-Fenster, um die Check-in-Seite dieses Kontos zu öffnen, darf aber nicht im Inkognito-Modus laufen. Erlauben Sie die Erweiterung im Inkognito-Modus in den Erweiterungseinstellungen des Browsers und versuchen Sie es erneut, oder schließen Sie die Verifizierung selbst auf der Check-in-Seite ab: {{checkInUrl}}",
-    "unknownError": "Unbekannter Fehler. Versuchen Sie es später erneut."
+    "unknownError": "Unbekannter Fehler. Versuchen Sie es später erneut.",
+    "verificationAssistanceDisabled": "Eine menschliche Verifizierung ist erforderlich. Öffnen Sie die Check-in-Seite, um sie abzuschließen: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "Die Check-in-Funktion ist deaktiviert"

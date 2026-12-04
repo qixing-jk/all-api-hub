@@ -1,6 +1,3 @@
-import { mkdir } from "node:fs/promises"
-import path from "node:path"
-
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -26,17 +23,12 @@ import {
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 
-const artifactDirectory = path.resolve(
-  ".scratch/checkin-web-assist/artifacts/chromium-2026-12-04",
-)
-
 test("web-assist capability, preference, and verification recovery in Chromium", async ({
   page,
   context,
   extensionId,
   extensionDir,
-}) => {
-  await mkdir(artifactDirectory, { recursive: true })
+}, testInfo) => {
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -114,10 +106,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     }),
   ).toContainText("Use global (end attempt)")
   await supportedDialog.screenshot({
-    path: path.join(
-      artifactDirectory,
-      "01-supported-method-preference-off.png",
-    ),
+    path: testInfo.outputPath("01-supported-method-preference-off.png"),
     animations: "disabled",
   })
   await page.keyboard.press("Escape")
@@ -141,7 +130,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     }),
   ).toHaveCount(0)
   await unsupportedDialog.screenshot({
-    path: path.join(artifactDirectory, "02-api-only-method-no-preference.png"),
+    path: testInfo.outputPath("02-api-only-method-no-preference.png"),
     animations: "disabled",
   })
   await page.keyboard.press("Escape")
@@ -194,10 +183,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       .getByRole("button", { name: "Continue on check-in page" }),
   ).toHaveCount(0)
   await page.screenshot({
-    path: path.join(
-      artifactDirectory,
-      "03-verification-failure-recovery-off.png",
-    ),
+    path: testInfo.outputPath("03-verification-failure-recovery-off.png"),
     animations: "disabled",
   })
 
@@ -230,10 +216,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     enabledRow.getByRole("button", { name: "Change global default" }),
   ).toHaveCount(0)
   await page.screenshot({
-    path: path.join(
-      artifactDirectory,
-      "04-verification-failure-recovery-on.png",
-    ),
+    path: testInfo.outputPath("04-verification-failure-recovery-on.png"),
     animations: "disabled",
   })
 

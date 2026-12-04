@@ -252,7 +252,8 @@
     "relayForPartial": "{{completed}} / {{total}} 件受取済み。残りの結果：{{error}}",
     "sessionBusy": "別のログイン処理が進行中です。しばらくしてから再試行してください。",
     "turnstileIncognitoAccessRequired": "このサイトには別のアカウントがログイン済みのため、拡張機能はシークレットウィンドウでこのアカウントのチェックインページを開く必要がありますが、シークレットモードでの実行が許可されていません。ブラウザの拡張機能設定で「シークレットモードでの実行を許可」を有効にして再試行するか、ご自身でチェックインページを開いて認証を完了してください: {{checkInUrl}}",
-    "unknownError": "不明なエラーが発生しました。しばらくして再試行してください。"
+    "unknownError": "不明なエラーが発生しました。しばらくして再試行してください。",
+    "verificationAssistanceDisabled": "人間による認証が必要です。チェックインページを開いて認証を完了してください：{{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "チェックイン機能は無効です"

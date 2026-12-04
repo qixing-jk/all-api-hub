@@ -396,7 +396,7 @@ describe("NexaVlinks check-in integration", () => {
     ).resolves.toMatchObject({
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey: "autoCheckin:providerFallback.nativePageVerificationRequired",
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
       messageParams: { checkInUrl: CHECK_IN_URL },
     })
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()

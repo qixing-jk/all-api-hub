@@ -252,7 +252,8 @@
     "relayForPartial": "已领取 {{completed}} / {{total}} 个活动，剩余结果：{{error}}",
     "sessionBusy": "另一个登录流程正在进行中，请稍后重试。",
     "turnstileIncognitoAccessRequired": "该站点有其他账号已登录，扩展需要用无痕窗口单独打开这个账号的签到页面，但当前未获准在无痕模式运行。请在浏览器扩展管理页开启“允许在无痕模式运行”后重试，或自行打开签到页面完成验证：{{checkInUrl}}",
-    "unknownError": "发生未知错误。可稍后重试。"
+    "unknownError": "发生未知错误。可稍后重试。",
+    "verificationAssistanceDisabled": "需要进行人机验证。请打开签到页面完成验证：{{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "该站点未开启签到功能"

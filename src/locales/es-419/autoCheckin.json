@@ -260,7 +260,8 @@
     "relayForPartial": "Recibidas {{completed}} de {{total}} campañas. Resultado restante: {{error}}",
     "sessionBusy": "Ya hay otro inicio de sesión en curso. Vuelve a intentarlo más tarde.",
     "turnstileIncognitoAccessRequired": "Ya hay otra cuenta con sesión en este sitio, así que la extensión necesita una ventana de incógnito para abrir la página de check-in de esta cuenta, pero no tiene permiso para ejecutarse en incógnito. Permite la extensión en incógnito desde los ajustes de extensiones del navegador y vuelve a intentarlo, o completa tú la verificación en la página de check-in: {{checkInUrl}}",
-    "unknownError": "Ocurrió un error desconocido. Vuelve a intentarlo más tarde."
+    "unknownError": "Ocurrió un error desconocido. Vuelve a intentarlo más tarde.",
+    "verificationAssistanceDisabled": "Se requiere una verificación humana. Abre la página de check-in para completarla: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "La función de check-in está deshabilitada"

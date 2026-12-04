@@ -252,7 +252,8 @@
     "relayForPartial": "Đã nhận {{completed}} / {{total}} chương trình. Kết quả còn lại: {{error}}",
     "sessionBusy": "Một quy trình đăng nhập khác đang diễn ra. Vui lòng thử lại sau.",
     "turnstileIncognitoAccessRequired": "Site này đã có tài khoản khác đăng nhập, nên tiện ích cần cửa sổ ẩn danh để mở trang điểm danh của tài khoản này, nhưng tiện ích chưa được phép chạy ở chế độ ẩn danh. Hãy cho phép tiện ích chạy ẩn danh trong phần cài đặt tiện ích của trình duyệt rồi thử lại, hoặc tự mở trang điểm danh để hoàn tất xác minh: {{checkInUrl}}",
-    "unknownError": "Đã xảy ra lỗi không xác định. Hãy thử lại sau."
+    "unknownError": "Đã xảy ra lỗi không xác định. Hãy thử lại sau.",
+    "verificationAssistanceDisabled": "Cần xác minh con người. Hãy mở trang điểm danh để hoàn tất: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "Trang web này chưa bật chức năng điểm danh"
