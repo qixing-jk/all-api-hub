@@ -1,3 +1,11 @@
+/**
+ * A custom port can be started again after its previous server exits, but not
+ * while an unready server still occupies that port.
+ */
+export function canStartDevServerAfterCandidate(customPort, candidateAlive) {
+  return !customPort || !candidateAlive
+}
+
 /** Find a fallback WXT server whose emitted extension output targets it. */
 export async function findReadyFallbackDevServer({
   ports,

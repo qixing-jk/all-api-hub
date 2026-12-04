@@ -35,7 +35,10 @@ import {
   resolveCdpPort,
   resolveDevProfileDir,
 } from "./cdp/dev-profile.mjs"
-import { findReadyFallbackDevServer } from "./cdp/dev-server-fallback.mjs"
+import {
+  canStartDevServerAfterCandidate,
+  findReadyFallbackDevServer,
+} from "./cdp/dev-server-fallback.mjs"
 import { reloadRunningExtension } from "./cdp/reload.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 import { launchWindowsHelper } from "./windows-wxt-launch.mjs"
@@ -257,7 +260,12 @@ async function ensureDevServerRunning(root, customPort) {
       }
       await new Promise((resolve) => setTimeout(resolve, 600))
     }
-    if (customPort) {
+    if (
+      !canStartDevServerAfterCandidate(
+        customPort,
+        customPort && (await isDevServerAlive(candidateInfo.url)),
+      )
+    ) {
       return { ok: false, info: null, newlySpawned: false }
     }
   }

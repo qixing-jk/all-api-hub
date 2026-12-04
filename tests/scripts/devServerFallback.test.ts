@@ -1,8 +1,24 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { findReadyFallbackDevServer } from "../../scripts/cdp/dev-server-fallback.mjs"
+import {
+  canStartDevServerAfterCandidate,
+  findReadyFallbackDevServer,
+} from "../../scripts/cdp/dev-server-fallback.mjs"
 
 describe("WXT fallback dev-server selection", () => {
+  it.each([
+    [undefined, true, true],
+    [3000, false, true],
+    [3000, true, false],
+  ])(
+    "allows another startup only when the configured port is available",
+    (customPort, candidateAlive, expected) => {
+      expect(canStartDevServerAfterCandidate(customPort, candidateAlive)).toBe(
+        expected,
+      )
+    },
+  )
+
   it("skips responsive servers whose extension output targets another URL", async () => {
     const isAlive = vi.fn(async () => true)
     const isOutputReady = vi.fn(async (url: string) => url.endsWith(":3001"))

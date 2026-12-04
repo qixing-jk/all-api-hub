@@ -1,3 +1,8 @@
+export function canStartDevServerAfterCandidate(
+  customPort: number | undefined,
+  candidateAlive: boolean | undefined,
+): boolean
+
 export function findReadyFallbackDevServer(options: {
   ports: number[]
   isAlive: (url: string) => boolean | Promise<boolean>
