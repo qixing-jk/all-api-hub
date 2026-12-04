@@ -1,25 +1,20 @@
 import { useCallback, useMemo } from "react"
 
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import type { useModelListData } from "~/features/ModelList/catalog/useModelListData"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import {
   applyVerificationResultView,
+  getModelListVerificationHistoryTarget,
   type ModelListVerificationResultFilter,
 } from "~/features/ModelList/verification/verificationResultFilters"
 import { useVerificationResultHistorySummaries } from "~/hooks/verification/useVerificationResultHistorySummaries"
 import type { ApiVerificationHistoryTarget } from "~/services/verification/verificationResultHistory/types"
-import {
-  createAccountModelVerificationHistoryTarget,
-  createProfileModelVerificationHistoryTarget,
-} from "~/services/verification/verificationResultHistory/utils"
 
 type ModelListDisplayedResultCountBaseFilters = NonNullable<
   Parameters<ReturnType<typeof useModelListData>["getFilteredResultCount"]>[0]
 >
 
-interface ModelListDisplayedResultCountFilters
-  extends ModelListDisplayedResultCountBaseFilters {
+interface ModelListDisplayedResultCountFilters extends ModelListDisplayedResultCountBaseFilters {
   selectedVerificationResults?: ModelListVerificationResultFilter[]
 }
 
@@ -43,20 +38,7 @@ export function useModelListVerificationResults({
   const modelVerificationTargets = useMemo(() => {
     return filteredModels.reduce<ApiVerificationHistoryTarget[]>(
       (acc, item) => {
-        const source = item.source
-        const modelId = item.model.model_name?.trim()
-        if (!modelId) return acc
-
-        const historyTarget =
-          source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-            ? createProfileModelVerificationHistoryTarget(
-                source.profile.id,
-                modelId,
-              )
-            : createAccountModelVerificationHistoryTarget(
-                source.account.id,
-                modelId,
-              )
+        const historyTarget = getModelListVerificationHistoryTarget(item)
         if (historyTarget) {
           acc.push(historyTarget)
         }

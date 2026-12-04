@@ -590,10 +590,11 @@ it("keeps provider reporting context visible in popup site details", async () =>
     "optionsOverview:usage.providerReportingDay 2026-12-03",
   )
   expect(details).toHaveTextContent("2026-12-02")
-  expect(details.querySelector("time")).toHaveAttribute(
-    "dateTime",
-    "2026-12-03T12:34:56.000Z",
-  )
+  expect(
+    within(details).getByRole("button", {
+      name: /account:financial.window.*Dec 3, 2026/u,
+    }),
+  ).toBeVisible()
   expect(details.querySelectorAll(".overflow-y-auto")).toHaveLength(1)
   expect(details.querySelectorAll("time")).toHaveLength(2)
 })

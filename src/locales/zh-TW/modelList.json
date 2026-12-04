@@ -337,9 +337,11 @@
       "webSearch": "次網路搜尋"
     },
     "pricingConditions": "計價條件",
+    "pricingGroup": "分組",
     "promptAudit": "已啟用提示詞審計",
     "providerAvailable": "站點可用",
     "providerReferenceCatalog": "站點公共目錄",
+    "publishedGroupRates": "已公布的分組費率",
     "releaseDate": "發布日期",
     "requestPrice": "每次請求價格（僅按次計費群組）",
     "routingSuppliers": "上游供應商",
@@ -445,7 +447,7 @@
     "createdSecretUnavailable": "站點目前無法提供新金鑰的完整值，因此無法複製。可前往金鑰管理查看新金鑰。",
     "createErrorTitle": "建立金鑰失敗",
     "createFailed": "建立失敗：{{error}}",
-    "createGroupAutoSelectedHint": "該模型僅支援此分組，將自動使用它建立金鑰。",
+    "createGroupAutoSelectedHint": "建立金鑰時將自動使用此群組。",
     "createGroupHint": "請選擇分組（僅列出該模型可用分組）。",
     "createGroupLabel": "新金鑰分組",
     "createGroupPlaceholder": "請選擇分組",
@@ -655,6 +657,11 @@
     "scrollRight": "向右滾動廠商標籤",
     "unclassified": "未分類",
     "unclassifiedDescription": "無法識別模型供應商；這不表示該模型無法使用。"
+  },
+  "publishedGroupFilter": {
+    "expand": "展開公開群組",
+    "hint": "費率適用於所列群組。實際扣費取決於所用金鑰及計費條件。",
+    "label": "公開群組"
   },
   "quotaBilling": {
     "adjustments": "額外計費因素：{{names}}。",
@@ -887,6 +894,7 @@
     "profileBadge": "憑據：{{name}} · {{host}}",
     "profileOption": "API 憑據：{{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · 供應商模型目錄",
+    "publicCatalogBadge": "{{provider}} · 公開模型目錄",
     "siteAndGroup": "站點與分組",
     "siteAndRoute": "站點與線路"
   },

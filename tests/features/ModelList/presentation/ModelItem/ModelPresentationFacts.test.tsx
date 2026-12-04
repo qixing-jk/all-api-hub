@@ -116,6 +116,64 @@ afterAll(() => {
 })
 
 describe("generic model presentation facts", () => {
+  it("displays monetary and native group rates in one price table", () => {
+    const asset = {
+      id: "https://example.invalid/credits",
+      label: "Credit",
+      displayScale: 1,
+      displayLabel: "credits",
+    }
+    render(
+      <ModelPresentationDetails
+        presentation={{
+          sections: [
+            {
+              id: "pricing",
+              label: { fallback: "Published prices" },
+              facts: [
+                {
+                  type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+                  label: { fallback: "Group" },
+                  entries: [
+                    {
+                      label: { fallback: "Token group" },
+                      rates: {
+                        input: {
+                          amount: 5,
+                          currency: "USD",
+                          unit: "token",
+                          per: 1_000_000,
+                        },
+                      },
+                    },
+                    {
+                      label: { fallback: "Call group" },
+                      quota: { asset, amount: 600, unit: "request" },
+                    },
+                    {
+                      label: { fallback: "Video group" },
+                      quota: { asset, amount: 25, unit: "second" },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const table = screen.getByRole("table", { name: "Group" })
+    expect(screen.getAllByRole("table")).toHaveLength(1)
+    expect(within(table).getByRole("cell", { name: "$5.00" })).toBeVisible()
+    expect(
+      within(table).getByRole("cell", { name: /600 credits.*requestUnit/ }),
+    ).toBeVisible()
+    expect(
+      within(table).getByRole("cell", { name: /25 credits.*second/ }),
+    ).toBeVisible()
+  })
+
   it.each([
     ["2026-11-28", "Nov 28, 2026"],
     ["2026-11-28T06:25:00Z", "Nov 28, 2026"],

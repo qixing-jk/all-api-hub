@@ -39,15 +39,12 @@ import type { PriceDisplay } from "~/features/ModelList/presentation/priceDispla
 import { useModelListHeight } from "~/features/ModelList/presentation/useModelListHeight"
 import { resolveKnownAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { getModelListVerificationHistoryTarget } from "~/features/ModelList/verification/verificationResultFilters"
 import { cn } from "~/lib/utils"
 import { createDisplayAccountRequestContext } from "~/services/accounts/utils/apiServiceRequest"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
-import {
-  createAccountModelVerificationHistoryTarget,
-  createProfileModelVerificationHistoryTarget,
-  serializeVerificationHistoryTarget,
-} from "~/services/verification/verificationResultHistory"
+import { serializeVerificationHistoryTarget } from "~/services/verification/verificationResultHistory"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
 import { PricePreview } from "./PricePreview"
@@ -275,16 +272,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
           ? getSiteTypeCapabilities(accountForModel.siteType).account
               ?.modelPricing?.updateGroup
           : undefined
-      const historyTarget =
-        sourceForModel.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-          ? createProfileModelVerificationHistoryTarget(
-              sourceForModel.profile.id,
-              modelId,
-            )
-          : createAccountModelVerificationHistoryTarget(
-              sourceForModel.account.id,
-              modelId,
-            )
+      const historyTarget = getModelListVerificationHistoryTarget(item)
       // History is account/model scoped and cannot establish a group's result.
       const verificationSummary =
         historyTarget && item.comparisonGroup === undefined
@@ -321,6 +309,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
           }}
         >
           <ModelItem
+            publishedGroupSelection={item.publishedGroupSelection}
             selectedModelGroup={modelGroupOverrides?.[itemKey]}
             comparisonGroup={item.comparisonGroup}
             excludedAccountGroups={

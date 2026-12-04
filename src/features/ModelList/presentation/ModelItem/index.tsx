@@ -14,7 +14,10 @@ import type {
   ModelManagementItemSource,
   ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  MODEL_LIST_GROUP_SEMANTICS,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
 import { formatModelListSourceLabel } from "~/features/ModelList/catalog/sourceLabels"
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
@@ -74,7 +77,9 @@ import {
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 import { isProdBuild } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
+import { tryParseUrl } from "~/utils/core/urlParsing"
 
+import { ModelExternalLink } from "../ModelCardActions"
 import { projectModelCard } from "../modelCardProjection"
 import { usePricePreview } from "../PricePreview"
 import { ModelPublishedPricing } from "./ModelPublishedPricing"
@@ -88,6 +93,7 @@ const disclosureAnalyticsAction = {
 }
 
 interface ModelItemProps {
+  publishedGroupSelection?: string[]
   selectedModelGroup?: string
   comparisonGroup?: string
   excludedAccountGroups?: string[]
@@ -330,13 +336,23 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const isProviderCatalogSource =
     sourceIdentity?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG
 
+  const catalogUrl = isProviderCatalogSource
+    ? tryParseUrl(sourceIdentity.catalogUrl)
+    : null
+  const publicCatalogUrl =
+    catalogUrl?.protocol === "https:" || catalogUrl?.protocol === "http:"
+      ? catalogUrl.href
+      : undefined
+
   const sourceLabel = formatModelListSourceLabel(
     source,
     {
       formatProfileLabel: ({ name, host }) =>
         t("sourceLabels.profileBadge", { name, host }),
       formatProviderCatalogLabel: ({ providerName }) =>
-        t("sourceLabels.providerCatalogBadge", { provider: providerName }),
+        publicCatalogUrl
+          ? t("sourceLabels.publicCatalogBadge", { provider: providerName })
+          : t("sourceLabels.providerCatalogBadge", { provider: providerName }),
       formatPersonalizedCatalogLabel: ({ accountName }) =>
         t("sourceLabels.personalizedCatalogBadge", { account: accountName }),
     },
@@ -350,6 +366,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       : undefined
 
   const effectiveCapabilities = source.capabilities
+  const hasAccountActions =
+    source.groupSemantics !== MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG ||
+    (isProviderCatalogSource && sourceIdentity.hasSelectedAccount === true)
   // Switchable routes place fallback guidance beside the route list.
   // Single routes keep it in the header.
   const usesRouteQuoteLayout =
@@ -442,12 +461,24 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     showGroupDetails && usableGroupLabels.length
       ? `${groupTitle}: ${usableGroupLabels.join(", ")}`
       : undefined
-  const groupSummary =
-    !isSelectedAccountRow &&
-    !routeCount &&
-    !sections.bound &&
-    groupDetails &&
-    primaryUsableGroupLabel
+  const publishedRate = model.presentation?.publishedRate
+  const publishedGroup = publishedRate?.groupId
+    ? formatGroupLabelFromRatios(
+        publishedRate.groupId,
+        groupRatios,
+        model.groupDisplayNames,
+      )
+    : undefined
+  const groupSummary = publishedGroup
+    ? {
+        label: publishedGroup,
+        title: `${t("displayFacts.pricingGroup")}: ${publishedGroup}`,
+      }
+    : !isSelectedAccountRow &&
+        !routeCount &&
+        !sections.bound &&
+        groupDetails &&
+        primaryUsableGroupLabel
       ? {
           label: primaryUsableGroupLabel,
           ...(usableGroupLabels.length > 1
@@ -505,6 +536,26 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
           : undefined
       }
     />
+  ) : publicCatalogUrl ? (
+    <>
+      <Badge
+        asChild
+        variant="outline"
+        size="default"
+        className="max-w-full min-w-0"
+      >
+        <ModelExternalLink
+          href={publicCatalogUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <span className="min-w-0 truncate">{compactSourceLabel}</span>
+        </ModelExternalLink>
+      </Badge>
+      {sourceIdentity.hasSelectedAccount && (
+        <ModelSourceUrlActions source={source} />
+      )}
+    </>
   ) : compactSourceLabel ? (
     <Badge
       variant="outline"
@@ -591,6 +642,13 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
           }
         />
       )}
+      {model.presentation?.descriptionInDetails && (
+        <ModelItemDescription
+          model={model}
+          isAvailableForUser={isAvailableForUser}
+          full
+        />
+      )}
       <ModelPresentationDetails presentation={model.presentation} />
     </div>
   )
@@ -633,6 +691,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               verificationSummary={verificationSummary}
               onOpenKeyDialog={
                 source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+                hasAccountActions &&
                 effectiveCapabilities.supportsTokenCompatibility &&
                 onOpenModelKeyDialog
                   ? () =>
@@ -644,6 +703,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                   : undefined
               }
               onVerifyApi={
+                hasAccountActions &&
                 effectiveCapabilities.supportsCredentialVerification &&
                 onVerifyModel
                   ? () => {
@@ -668,6 +728,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                   : undefined
               }
               onVerifyCliSupport={
+                hasAccountActions &&
                 effectiveCapabilities.supportsCliVerification &&
                 onVerifyCliSupport
                   ? () =>
@@ -715,10 +776,12 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                 : groupDetails
             }
           />
-          <ModelItemDescription
-            model={model}
-            isAvailableForUser={isAvailableForUser}
-          />
+          {!model.presentation?.descriptionInDetails && (
+            <ModelItemDescription
+              model={model}
+              isAvailableForUser={isAvailableForUser}
+            />
+          )}
           {inlineRequestPrice ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-density-1">
               <ModelPresentationSummary presentation={model.presentation} />

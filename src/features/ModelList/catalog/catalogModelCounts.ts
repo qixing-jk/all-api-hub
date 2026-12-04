@@ -17,6 +17,7 @@ export function countCatalogModels(
     if (
       !isModelPriceUnavailable(model) ||
       model.quotaPricing ||
+      model.presentation?.publishedRate ||
       (model.pricingPlan && hasPricingPlanRates(model.pricingPlan))
     )
       continue

@@ -1,4 +1,6 @@
+import type { QuotaAsset } from "~/services/amounts/assets"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+import type { QuotaPricingPlan } from "~/services/modelPricing/quotaPricing"
 
 /** Supported provider-neutral fact renderers. */
 export const MODEL_DISPLAY_FACT_TYPES = {
@@ -140,16 +142,35 @@ export interface ModelDisplayBenchmarkEntry {
   winRatePercent: number
 }
 
+export type PublishedQuotaRate = {
+  asset: QuotaAsset
+} & (
+  | { amount: number; unit: "token" | "request" | "second" }
+  | {
+      unit: "token"
+      tokenRates: QuotaPricingPlan["rates"]
+      conditional?: boolean
+    }
+)
+
+export type ModelPriceTableEntry = {
+  groupId?: string
+  label: ModelDisplayLabel
+} & (
+  | {
+      rates: PricingPlan["rates"]
+      conditional?: boolean
+      rulesUnavailable?: boolean
+    }
+  | { quota: PublishedQuotaRate }
+)
+
 /** A typed, provider-neutral fact rendered in a model detail view. */
 export type ModelDisplayFact =
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable
       label: ModelDisplayLabel
-      entries: {
-        label: ModelDisplayLabel
-        rates: PricingPlan["rates"]
-        rulesUnavailable?: boolean
-      }[]
+      entries: ModelPriceTableEntry[]
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text
@@ -215,8 +236,18 @@ export interface ModelDisplaySection {
 
 export const MODEL_PRESENTATION_SUMMARY_LAYOUTS = { Inline: "inline" } as const
 
+/** A published rate for a selected or representative group. */
+export type ModelPublishedGroupRate = {
+  group: ModelDisplayLabel
+  groupId?: string
+} & (
+  { rates: PricingPlan["rates"]; conditional?: boolean } | PublishedQuotaRate
+)
+
 /** Provider-neutral model presentation data exposed to shared React code. */
 export interface ModelPresentation {
+  descriptionInDetails?: boolean
+  publishedRate?: ModelPublishedGroupRate
   /** Compact labelled facts spanning the model row, instead of a specification grid. */
   summaryLayout?: (typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS)[keyof typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS]
   summaryFacts?: ModelDisplayFact[]

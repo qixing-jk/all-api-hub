@@ -359,9 +359,11 @@
       "webSearch": "busca na web"
     },
     "pricingConditions": "Condições de preço",
+    "pricingGroup": "Grupo",
     "promptAudit": "Auditoria de prompts ativa",
     "providerAvailable": "Disponível no site",
     "providerReferenceCatalog": "Catálogo completo do site",
+    "publishedGroupRates": "Tarifas publicadas por grupo",
     "releaseDate": "Data de lançamento",
     "requestPrice": "Preço por solicitação (só para grupos cobrados por solicitação)",
     "routingSuppliers": "Upstreams roteados",
@@ -475,7 +477,7 @@
     "createdSecretUnavailable": "O site não fornece a chave completa no momento, por isso não é possível copiá-la. Confira a nova chave no gerenciamento de chaves.",
     "createErrorTitle": "Não foi possível criar a chave",
     "createFailed": "Falha ao criar: {{error}}",
-    "createGroupAutoSelectedHint": "Este modelo é compatível apenas com este grupo. Ele será usado automaticamente ao criar a chave.",
+    "createGroupAutoSelectedHint": "Este grupo será usado automaticamente ao criar a chave.",
     "createGroupHint": "Selecione um grupo. Somente os grupos compatíveis com este modelo são exibidos.",
     "createGroupLabel": "Grupo da nova chave",
     "createGroupPlaceholder": "Selecione um grupo",
@@ -686,6 +688,11 @@
     "scrollRight": "Rolar as abas de provedores para a direita",
     "unclassified": "Não classificado",
     "unclassifiedDescription": "Não foi possível identificar o provedor; isso não significa que o modelo esteja indisponível."
+  },
+  "publishedGroupFilter": {
+    "expand": "Expandir grupos publicados",
+    "hint": "As tarifas valem para o grupo indicado. O valor cobrado depende da chave usada e das condições de cobrança.",
+    "label": "Grupos publicados"
   },
   "quotaBilling": {
     "adjustments": "Fatores adicionais de cobrança: {{names}}.",
@@ -924,6 +931,7 @@
     "profileBadge": "Credencial: {{name}} · {{host}}",
     "profileOption": "Credencial de API: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · Catálogo de modelos do provedor",
+    "publicCatalogBadge": "{{provider}} · Catálogo público de modelos",
     "siteAndGroup": "Site e grupo",
     "siteAndRoute": "Site e rota"
   },

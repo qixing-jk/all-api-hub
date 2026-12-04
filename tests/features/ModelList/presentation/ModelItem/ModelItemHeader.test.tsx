@@ -309,26 +309,30 @@ describe("ModelItemHeader", () => {
     expect(screen.queryByText("modelList:available")).not.toBeInTheDocument()
   })
 
-  it("omits the count adornment for single-group summaries", () => {
-    render(
-      <ModelItemHeader
-        resolvedVendor={{ state: "unknown" }}
-        model={
-          {
-            model_name: "gpt-private-model",
-            quota_type: 0,
-          } as any
-        }
-        isAvailableForUser={true}
-        handleCopyModelName={vi.fn()}
-        groupSummary={{
-          label: "default (1x)",
-          title: "modelList:availableGroups: default (1x)",
-        }}
-      />,
-    )
+  it.each([false, undefined])(
+    "shows the single-group summary when the selector is %s",
+    (groupControl) => {
+      render(
+        <ModelItemHeader
+          resolvedVendor={{ state: "unknown" }}
+          model={
+            {
+              model_name: "gpt-private-model",
+              quota_type: 0,
+            } as any
+          }
+          isAvailableForUser={true}
+          handleCopyModelName={vi.fn()}
+          groupControl={groupControl}
+          groupSummary={{
+            label: "default (1x)",
+            title: "modelList:availableGroups: default (1x)",
+          }}
+        />,
+      )
 
-    expect(screen.getByText("default (1x)")).toBeInTheDocument()
-    expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument()
-  })
+      expect(screen.getByText("default (1x)")).toBeInTheDocument()
+      expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument()
+    },
+  )
 })

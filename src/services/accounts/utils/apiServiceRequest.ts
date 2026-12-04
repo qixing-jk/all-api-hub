@@ -371,7 +371,7 @@ export const ACCOUNT_RUNTIME_KEY_SECRET_SOURCES = {
 type AccountRuntimeKeySecretSource =
   (typeof ACCOUNT_RUNTIME_KEY_SECRET_SOURCES)[keyof typeof ACCOUNT_RUNTIME_KEY_SECRET_SOURCES]
 
-class AccountRuntimeKeySecretUnavailableError extends Error {
+export class AccountRuntimeKeySecretUnavailableError extends Error {
   readonly code = "ACCOUNT_RUNTIME_KEY_SECRET_UNAVAILABLE"
 
   constructor(readonly reason: string) {

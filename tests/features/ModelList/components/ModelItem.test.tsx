@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import { loadModelCardSample } from "~/features/DevPanel/modelCardLoaders"
+import { MODEL_LIST_GROUP_SEMANTICS } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
+import { MODEL_LIST_GROUP_SELECTION_SCOPES } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import ModelItem from "~/features/ModelList/presentation/ModelItem"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
@@ -2493,6 +2495,87 @@ describe("ModelItem", () => {
     expect(
       screen.getByText("sourceLabels.personalizedCatalogBadge"),
     ).toBeInTheDocument()
+  })
+
+  it("keeps public provenance while offering account actions for a selected account", async () => {
+    const props = createDefaultProps()
+    const open = vi.fn()
+    const verifyApi = vi.fn()
+    const verifyCli = vi.fn()
+    const user = userEvent.setup()
+    const accountProps = {
+      ...props,
+      source: {
+        ...props.source,
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG,
+        capabilities: {
+          ...props.source.capabilities,
+          supportsTokenCompatibility: true,
+          supportsCredentialVerification: true,
+          supportsCliVerification: true,
+        },
+      },
+      sourceIdentity: createProviderCatalogModelListSourceIdentity({
+        sourceId: "gptgod-public",
+        provider: SITE_TYPES.GPTGOD,
+        providerName: "GPT-GOD",
+      }),
+      groupContext: {
+        accessState: MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE,
+        supportedGroups: ["default", "vip"],
+        usableGroups: [],
+        priceableGroups: [],
+      },
+      publishedGroupSelection: ["vip"],
+      onOpenModelKeyDialog: open,
+    }
+    const { rerender } = render(
+      <ModelItem
+        {...accountProps}
+        groupSelectionScope={MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS}
+      />,
+    )
+    expect(screen.queryByRole("button", { name: "key" })).toBeNull()
+
+    rerender(
+      <ModelItem
+        {...accountProps}
+        sourceIdentity={createProviderCatalogModelListSourceIdentity({
+          sourceId: "gptgod-public",
+          provider: SITE_TYPES.GPTGOD,
+          providerName: "GPT-GOD",
+          catalogUrl: "https://gptgod.online/token/price",
+          hasSelectedAccount: true,
+        })}
+        onVerifyModel={verifyApi}
+        onVerifyCliSupport={verifyCli}
+      />,
+    )
+    expect(
+      screen.getByRole("link", { name: "sourceLabels.publicCatalogBadge" }),
+    ).toHaveAttribute("href", "https://gptgod.online/token/price")
+    expect(
+      screen.getByRole("button", { name: "actions.copySiteUrl" }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "actions.openSite" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "key" }))
+    await user.click(screen.getByRole("button", { name: "verify-api" }))
+    await user.click(screen.getByRole("button", { name: "verify-cli" }))
+    expect(open).toHaveBeenCalledWith(
+      props.source.account,
+      props.model.model_name,
+      ["vip"],
+    )
+    expect(verifyApi.mock.calls[0]?.slice(1, 3)).toEqual([
+      props.model.model_name,
+      ["vip"],
+    ])
+    expect(verifyCli.mock.calls[0]?.slice(1, 3)).toEqual([
+      props.model.model_name,
+      ["vip"],
+    ])
   })
 
   it("treats expansion as controlled only when both props are provided", async () => {

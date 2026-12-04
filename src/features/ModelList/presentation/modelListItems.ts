@@ -70,6 +70,7 @@ export type CalculatedModelItem = {
   comparisonPriceDomain?: string
   referenceOfferIds?: string[]
   comparisonGroup?: string
+  publishedGroupSelection?: string[]
   modelMetadata?: ModelMetadata
   comparableModelIdentity: ComparableModelIdentity
   resolvedVendor: ResolvedModelVendor
@@ -115,6 +116,7 @@ export function getModelItemKey(
 }
 
 export interface ModelListItem extends PreparedModelListItem {
+  publishedGroupSelection?: string[]
   modelMetadata?: ModelMetadata
   comparableModelIdentity: ComparableModelIdentity
   resolvedVendor: ResolvedModelVendor

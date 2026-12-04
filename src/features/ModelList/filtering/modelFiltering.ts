@@ -1,4 +1,7 @@
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  MODEL_LIST_GROUP_SEMANTICS,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import {
   matchesModelCapabilityFilters,
   type ModelCapabilityMetadataCoverage,
@@ -10,6 +13,7 @@ import {
   MODEL_GROUP_ACCESS_STATES,
   resolveActiveModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
+import { getPublishedRateGroups } from "~/features/ModelList/groups/publishedGroupRates"
 import {
   supportsPricingDerivedBehavior,
   type ModelListItem,
@@ -260,21 +264,49 @@ export function createModelListFilterPipeline(params: {
       )
     }
 
-    filtered = filtered.filter((item) => {
+    filtered = filtered.flatMap((item) => {
       const context = item.groupContext
+      if (
+        item.source.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
+      ) {
+        const candidates = getGroupCandidates(
+          item,
+          nextSelectedGroups,
+          nextSelectedBillingMode,
+        )
+        const rateGroups =
+          nextSelectedBillingMode !== MODEL_LIST_BILLING_MODES.ALL ||
+          nextShowFreeModelsOnly
+            ? getPublishedRateGroups(
+                item.model.presentation,
+                nextSelectedBillingMode,
+                nextShowFreeModelsOnly,
+              )
+            : undefined
+        if (!candidates && !rateGroups) return [item]
+        const groups = (candidates ?? context.supportedGroups).filter(
+          (group) =>
+            context.supportedGroups.includes(group) &&
+            (!rateGroups || rateGroups.has(group)),
+        )
+        return groups.length
+          ? [{ ...item, publishedGroupSelection: groups }]
+          : []
+      }
       const hasNoUsableRoutes =
         item.offerScopeKind === "route" &&
         context.accessState === MODEL_GROUP_ACCESS_STATES.KNOWN &&
         context.supportedGroups.length === 0
       if (isModelKnownUnavailable(context) || hasNoUsableRoutes) {
-        return nextShowUnavailableModels
+        return nextShowUnavailableModels ? [item] : []
       }
       if (
         context.accessState === MODEL_GROUP_ACCESS_STATES.UNKNOWN ||
         context.accessState === MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE ||
         context.supportedGroups.length === 0
       ) {
-        return true
+        return [item]
       }
 
       const candidates = getGroupCandidates(
@@ -282,17 +314,22 @@ export function createModelListFilterPipeline(params: {
         nextSelectedGroups,
         nextSelectedBillingMode,
       )
-      return (
-        resolveActiveModelGroupContext({
-          context,
-          candidateGroups: candidates,
-        }).activeUsableGroups.length > 0
-      )
+      return resolveActiveModelGroupContext({
+        context,
+        candidateGroups: candidates,
+      }).activeUsableGroups.length > 0
+        ? [item]
+        : []
     })
 
     if (nextSelectedBillingMode !== MODEL_LIST_BILLING_MODES.ALL) {
       filtered = filtered.filter((item) => {
-        if (!canFilterBillingMode(item)) return true
+        if (
+          item.source.groupSemantics ===
+            MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG ||
+          !canFilterBillingMode(item)
+        )
+          return true
         if (
           item.groupContext.accessState ===
           MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
@@ -339,6 +376,11 @@ export function createModelListFilterPipeline(params: {
 
     if (nextShowFreeModelsOnly && getFreeGroupCandidates) {
       filtered = filtered.flatMap((item) => {
+        if (
+          item.source.groupSemantics ===
+          MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
+        )
+          return [item]
         const groups = getFreeGroupCandidates(
           item,
           nextSelectedGroups,

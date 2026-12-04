@@ -157,10 +157,16 @@ vi.mock("~/components/ui", () => ({
     label,
     children,
     className,
-  }: React.PropsWithChildren<{ label: string; className?: string }>) => (
+  }: {
+    label: string
+    className?: string
+    children?: React.ReactNode | ((control: { id: string }) => React.ReactNode)
+  }) => (
     <label data-testid={`field-${label}`} className={className}>
       {label}
-      {children}
+      {typeof children === "function"
+        ? children({ id: `field-${label}` })
+        : children}
     </label>
   ),
   Input: ({

@@ -1,4 +1,5 @@
 import type { AccountSiteType } from "~/constants/siteType"
+import type { ModelListSourceActionPolicy } from "~/services/modelList/pricingModel"
 import type { ProviderModelCatalogPricingResponse } from "~/services/modelList/providerCatalogAdmission"
 
 export type ProviderModelCatalogRequest = {
@@ -26,9 +27,12 @@ export type ProviderModelCatalogCapability = {
     provider: AccountSiteType
     displayName: string
     cacheTtlMs: number
+    catalogUrl?: string
   }
   fetchPricing(
     request: ProviderModelCatalogRequest,
   ): Promise<ProviderModelCatalogPricingResponse>
   personalized?: PersonalizedProviderModelCatalogCapability
+  /** Applied to account-bound views after reading the shared catalog snapshot. */
+  selectedAccountActionPolicy?: ModelListSourceActionPolicy
 }

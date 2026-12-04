@@ -127,6 +127,26 @@ const pickBatchVerifyCompatibleRuntimeKey = (
 ) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
 
 describe("model list batch verification helpers", () => {
+  it("uses the selected published group when matching a batch verification key", () => {
+    const source = createAccountSource({
+      ...createAccountFixture(),
+      siteType: SITE_TYPES.GPTGOD,
+    })
+    const [item] = createBatchVerifyModelItems([
+      createCalculatedModelItem({
+        source,
+        publishedGroupSelection: ["vip"],
+        groupContext: {
+          accessState: MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE,
+          supportedGroups: ["default", "vip"],
+          usableGroups: [],
+          priceableGroups: [],
+        },
+      }),
+    ])
+    expect(item?.enableGroups).toEqual(["vip"])
+  })
+
   it("deduplicates model items by model-list row key", () => {
     const result = createBatchVerifyModelItems([
       createCalculatedModelItem(),

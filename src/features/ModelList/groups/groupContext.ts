@@ -40,6 +40,16 @@ export interface ActiveModelGroupContext {
   actionGroups: string[]
 }
 
+/** Limits candidate keys to published membership and the current group filter. */
+export function getPublishedModelActionGroups(
+  supportedGroups: string[],
+  selectedGroups?: readonly string[],
+): string[] {
+  return selectedGroups
+    ? supportedGroups.filter((group) => selectedGroups.includes(group))
+    : supportedGroups
+}
+
 /** Only explicit group-access denial can hide a catalog row. */
 export function isModelKnownUnavailable(context: ModelGroupContext): boolean {
   // Group names (including `all`) are literal access identities. New API's

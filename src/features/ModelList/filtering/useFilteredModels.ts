@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react"
 
 import {
+  MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
@@ -182,7 +183,12 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     const groupSet = new Set<string>()
 
     rawModelItems.forEach((item) => {
-      item.groupContext.usableGroups.forEach((group) => groupSet.add(group))
+      const groups =
+        item.source.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
+          ? item.groupContext.supportedGroups
+          : item.groupContext.usableGroups
+      groups.forEach((group) => groupSet.add(group))
     })
 
     return Array.from(groupSet)
@@ -264,6 +270,16 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       item: ModelListItem,
       groups: string[] = selectedGroups,
     ): string[] | undefined => {
+      if (
+        item.source.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
+      ) {
+        const selected = normalizeGroupNames(groups)
+        return selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+          selected.length
+          ? selected
+          : undefined
+      }
       if (!item.source.capabilities.supportsGroupFiltering) {
         return undefined
       }
@@ -309,6 +325,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       groups = selectedGroups,
       billingMode = selectedBillingMode,
     ) => {
+      if (item.publishedGroupSelection) return item.publishedGroupSelection
       const candidates = getOfferGroupCandidates(item, groups, billingMode)
       const override =
         (!isAllAccounts || !expandGroups) &&
@@ -422,7 +439,11 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   const baseFilteredModels = useMemo(
     () =>
       calculatePrices({
-        expandGroups: expandGroups && isAllAccounts,
+        expandGroups:
+          expandGroups &&
+          (isAllAccounts ||
+            selectedSource?.groupSemantics ===
+              MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG),
         rawItems: accountFilteredBaseRawModels,
         getGroupCandidates: getPricingGroupCandidates,
         getOfferGroupCandidates,
@@ -435,6 +456,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       calculatePrices,
       expandGroups,
       isAllAccounts,
+      selectedSource?.groupSemantics,
       accountFilteredBaseRawModels,
       getPricingGroupCandidates,
       getOfferGroupCandidates,

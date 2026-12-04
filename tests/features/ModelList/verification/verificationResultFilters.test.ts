@@ -5,6 +5,7 @@ import {
   applyVerificationResultView,
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
 } from "~/features/ModelList/verification/verificationResultFilters"
+import { createProviderCatalogModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
 import {
   createAccountModelVerificationHistoryTarget,
   serializeVerificationHistoryTarget,
@@ -76,6 +77,76 @@ function createSummary(
 }
 
 describe("model list verification result view", () => {
+  it("uses account history for a selected public catalog account only", () => {
+    const publicCatalog = {
+      sourceId: "gptgod",
+      provider: SITE_TYPES.GPTGOD,
+      providerName: "GPT-GOD",
+    }
+    const summary = createSummary("gpt-pass", {
+      status: "pass",
+      latencies: [120],
+    })
+    const model = createModelItem("gpt-pass")
+    const result = applyVerificationResultView(
+      [
+        {
+          ...model,
+          sourceIdentity: createProviderCatalogModelListSourceIdentity({
+            ...publicCatalog,
+            hasSelectedAccount: false,
+          }),
+        },
+        {
+          ...model,
+          comparisonGroup: "vip",
+          sourceIdentity: createProviderCatalogModelListSourceIdentity({
+            ...publicCatalog,
+            hasSelectedAccount: true,
+          }),
+        },
+        {
+          ...model,
+          sourceIdentity: createProviderCatalogModelListSourceIdentity({
+            ...publicCatalog,
+            hasSelectedAccount: true,
+          }),
+        },
+      ],
+      {
+        selectedResults: [MODEL_LIST_VERIFICATION_RESULT_FILTERS.PASS],
+        shouldSortByLatency: false,
+        verificationSummariesByKey: { [summary.targetKey]: summary },
+      },
+    )
+    expect(result).toHaveLength(1)
+    expect(result[0]?.comparisonGroup).toBeUndefined()
+    expect(result[0]?.sourceIdentity).toMatchObject({
+      hasSelectedAccount: true,
+    })
+  })
+
+  it("preserves account history for existing catalog-backed verification", () => {
+    const summary = createSummary("model-nano", {
+      status: "pass",
+      latencies: [20],
+    })
+    const model = {
+      ...createModelItem("model-nano"),
+      sourceIdentity: createProviderCatalogModelListSourceIdentity({
+        sourceId: "nanogpt",
+        provider: SITE_TYPES.NANOGPT,
+        providerName: "NanoGPT",
+      }),
+    }
+    const result = applyVerificationResultView([model], {
+      selectedResults: [MODEL_LIST_VERIFICATION_RESULT_FILTERS.PASS],
+      shouldSortByLatency: false,
+      verificationSummariesByKey: { [summary.targetKey]: summary },
+    })
+    expect(result).toEqual([model])
+  })
+
   it("filters rows by selected verification result statuses", () => {
     const passSummary = createSummary("gpt-pass", {
       status: "pass",

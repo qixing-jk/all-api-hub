@@ -22,6 +22,7 @@ import {
   buildAccountRuntimeKeyAccount,
   buildServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -614,6 +615,82 @@ describe("BatchVerifyModelsDialog", () => {
       await screen.findByText("modelList:batchVerify.runtimeKeyUsed"),
     ).toBeInTheDocument()
     expect(mockUpsertLatestSummary).toHaveBeenCalledTimes(1)
+  })
+
+  it("finds a linked compatible key when the selected public catalog has an unlinked masked key", async () => {
+    const gptGod = {
+      ...account,
+      siteType: SITE_TYPES.GPTGOD,
+      baseUrl: "https://gptgod.online",
+    }
+    const first = buildNewApiRuntimeKey(
+      gptGod,
+      buildNewApiToken({ id: 1, key: "sk-***first", group: "vip" }),
+    )
+    const otherGroup = buildNewApiRuntimeKey(
+      gptGod,
+      buildNewApiToken({ id: 2, group: "default" }),
+    )
+    const linked = buildNewApiRuntimeKey(
+      gptGod,
+      buildNewApiToken({ id: 3, key: "sk-***linked", group: "vip" }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
+      first,
+      otherGroup,
+      linked,
+    ])
+    mockResolveDisplayAccountRuntimeKeySecret
+      .mockRejectedValueOnce(
+        new AccountRuntimeKeySecretUnavailableError("unavailable"),
+      )
+      .mockResolvedValueOnce({
+        ...linked,
+        secret: "sk-linked",
+        baseUrl: "https://api.gptgod.online/v1",
+      })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 12,
+      summary: "Succeeded",
+    })
+
+    renderDialog([
+      {
+        key: "gptgod:gpt-4o:vip",
+        modelId: "gpt-4o",
+        enableGroups: ["vip"],
+        source: { kind: "account", account: gptGod },
+        sourceIdentity: {
+          kind: "provider-catalog",
+          id: "provider-catalog:gptgod",
+          provider: SITE_TYPES.GPTGOD,
+          providerName: "GPT-GOD",
+          hasSelectedAccount: true,
+        },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseUrl: "https://api.gptgod.online/v1",
+          apiKey: "sk-linked",
+          modelId: "gpt-4o",
+        }),
+      ),
+    )
+    expect(
+      mockResolveDisplayAccountRuntimeKeySecret.mock.calls.map(
+        (args) => args[1],
+      ),
+    ).toEqual([first, linked])
   })
 
   it("uses the account-token runtime key identified by the row source identity", async () => {

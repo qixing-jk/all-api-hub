@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES, DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
+import { countCatalogModels } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
   createAccountSource,
   createAllAccountsSource,
@@ -18,6 +19,7 @@ import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupCont
 import { getModelItemKey } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import type { ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
+import { GPTGOD_CREDIT_ASSET } from "~/services/accountSiteDefinitions/identifiers"
 import { normalizeOpenRouterPricingPlan } from "~/services/apiAdapters/openrouter/models/pricingPlan"
 import { buildRightCodePricingResponse } from "~/services/apiAdapters/rightcode/models/catalogMapping"
 import {
@@ -57,6 +59,7 @@ import {
 import * as pricingQuotes from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
+import { MODEL_DISPLAY_FACT_TYPES } from "~/services/models/modelDisplayFacts"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
@@ -155,6 +158,268 @@ function renderUseFilteredModels(
 }
 
 describe("useFilteredModels", () => {
+  it("keeps price filters available for published credits without a legacy currency price", () => {
+    const price_metadata = {
+      source: "provider-catalog",
+      precision: "unavailable",
+    } as const
+    const catalog = createPricingResponse([
+      {
+        price_metadata,
+        presentation: {
+          publishedRate: {
+            group: { fallback: "Default" },
+            asset: GPTGOD_CREDIT_ASSET,
+            unit: "request",
+            amount: 25,
+          },
+        },
+      },
+      { price_metadata, model_name: "unpriced" },
+    ])
+    expect(countCatalogModels(catalog.data)).toEqual({
+      totalModels: 2,
+      missingPriceCount: 1,
+      nativeOnlyPriceCount: 0,
+    })
+  })
+
+  it("sorts effective input and output credit rates and keeps conditional tiers out of numeric comparison", async () => {
+    const label = { fallback: "Group rates" }
+    const catalog = createPricingResponse(
+      [
+        {
+          model_name: "chatgpt-4o-latest",
+          enable_groups: ["vip", "tiered", "standard", "free"],
+          price_metadata: {
+            source: "provider-catalog",
+            precision: "unavailable",
+            source_url: "https://gptgod.online/token/price",
+          },
+          presentation: {
+            sections: [
+              {
+                id: "group-rates",
+                label,
+                facts: [
+                  {
+                    type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+                    label,
+                    entries: (
+                      [
+                        ["vip", 675_000, 2_025_000],
+                        ["tiered", 1, 1],
+                        ["standard", 600_000, 1_800_000],
+                        ["free", 0, 0],
+                      ] as const
+                    ).map(([groupId, input, output]) => ({
+                      groupId,
+                      label,
+                      quota: {
+                        unit: "token" as const,
+                        asset: GPTGOD_CREDIT_ASSET,
+                        conditional: groupId === "tiered",
+                        tokenRates: {
+                          input: { amount: input, per: 1_000_000 },
+                          output: { amount: output, per: 1_000_000 },
+                        },
+                      },
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      { groupAccess: { kind: "not-applicable" } },
+    )
+    const inputs = {
+      selectedSource: createAccountSource(
+        createDisplayAccount({ siteType: SITE_TYPES.GPTGOD }),
+      ),
+      pricingData: catalog,
+      expandGroups: true,
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+    }
+    const { result, rerender } = renderUseFilteredModels(inputs)
+    const groups = () =>
+      result.current.filteredModels.map((item) => item.comparisonGroup)
+    await waitFor(() =>
+      expect(groups()).toEqual(["free", "standard", "vip", "tiered"]),
+    )
+    expect(result.current.filteredModels[3]?.isPriceComparable).toBe(false)
+    rerender({ ...inputs, showFreeModelsOnly: true })
+    expect(groups()).toEqual(["free"])
+  })
+
+  it("expands and sorts published groups using the shared per-call filter without treating seconds as calls", async () => {
+    const account = createDisplayAccount({ siteType: SITE_TYPES.GPTGOD })
+    const label = { fallback: "Group rates" }
+    const pricingData = createPricingResponse(
+      [
+        {
+          model_name: "mixed-model",
+          enable_groups: ["standard", "low", "timed", "metered"],
+          presentation: {
+            sections: [
+              {
+                id: "published-rates",
+                label,
+                facts: [
+                  {
+                    type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+                    label,
+                    entries: (
+                      [
+                        ["standard", "request", 15],
+                        ["low", "request", 5],
+                        ["timed", "second", 1],
+                        ["metered", "token", 2],
+                      ] as const
+                    ).map(([groupId, unit, amount]) => ({
+                      groupId,
+                      label,
+                      quota: { asset: GPTGOD_CREDIT_ASSET, unit, amount },
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      {
+        groupAccess: { kind: "not-applicable" },
+        groupRatios: {},
+        model_list_source: {
+          kind: "provider-catalog",
+          provider: SITE_TYPES.GPTGOD,
+          catalogScope: "provider",
+          supportsPricing: true,
+        },
+      },
+    )
+    const inputs = {
+      selectedSource: createAccountSource(account),
+      pricingData,
+      expandGroups: true,
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.PER_CALL,
+    }
+    const { result, rerender } = renderUseFilteredModels(inputs)
+    const groups = () =>
+      result.current.filteredModels.map((item) => item.comparisonGroup)
+    await waitFor(() => expect(groups()).toEqual(["low", "standard"]))
+    rerender({ ...inputs, sortMode: MODEL_LIST_SORT_MODES.PRICE_DESC })
+    expect(groups()).toEqual(["standard", "low"])
+    rerender({ ...inputs, selectedGroups: ["timed"] })
+    expect(groups()).toEqual([])
+    rerender({
+      ...inputs,
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
+    })
+    expect(groups()).toEqual(["metered"])
+    rerender({
+      ...inputs,
+      selectedSource: createAllAccountsSource(),
+      pricingData: null,
+      pricingContexts: [{ account, pricing: pricingData }],
+    })
+    expect(groups()).toEqual(["low", "standard"])
+    expect(result.current.filteredModels[0]?.isLowestPrice).toBe(true)
+  })
+
+  it("compares published USD token rates on the same scale as account quotes", async () => {
+    const account = createDisplayAccount({ siteType: SITE_TYPES.GPTGOD })
+    const otherAccount = createDisplayAccount({
+      id: "new-api",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const label = { fallback: "Standard" }
+    const rate = {
+      amount: 10,
+      currency: "USD",
+      unit: "token",
+      per: 1_000_000,
+    } as const
+    const catalog = createPricingResponse(
+      [
+        {
+          presentation: {
+            publishedRate: {
+              groupId: "default",
+              group: label,
+              rates: { input: rate, output: rate },
+            },
+          },
+        },
+      ],
+      { groupAccess: { kind: "not-applicable" } },
+    )
+    const accountPricing = createPricingResponse([
+      {
+        token_price_usd_per_million: { input: 20, output: 20 },
+      },
+    ])
+    const { result } = renderUseFilteredModels({
+      selectedSource: createAllAccountsSource(),
+      pricingContexts: [
+        { account, pricing: catalog },
+        { account: otherAccount, pricing: accountPricing },
+      ],
+      sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
+      isPriceComparisonActive: true,
+      priceComparisonWeights: {
+        input: 84,
+        output: 16,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+    })
+    await waitFor(() =>
+      expect(result.current?.filteredModels[0]).toMatchObject({
+        source: { account: { id: account.id } },
+        isLowestPrice: true,
+      }),
+    )
+  })
+
+  it("filters a public catalog by published membership without claiming account access", async () => {
+    const account = createDisplayAccount({ siteType: SITE_TYPES.GPTGOD })
+    const pricingData = createPricingResponse(
+      [
+        { model_name: "shared", enable_groups: ["default", "official"] },
+        { model_name: "default-only", enable_groups: ["default"] },
+      ],
+      {
+        groupAccess: { kind: "not-applicable" },
+        groupRatios: {},
+        model_list_source: {
+          kind: "provider-catalog",
+          provider: SITE_TYPES.GPTGOD,
+          catalogScope: "provider",
+          supportsPricing: false,
+        },
+      },
+    )
+    const { result } = renderUseFilteredModels({
+      pricingData,
+      selectedSource: createAccountSource(account),
+      selectedGroups: ["official"],
+    })
+    await waitFor(() =>
+      expect(result.current?.availableGroups).toEqual(["default", "official"]),
+    )
+    expect(
+      result.current.filteredModels.map(({ model }) => model.model_name),
+    ).toEqual(["shared"])
+    expect(result.current.filteredModels[0]).toMatchObject({
+      groupContext: { usableGroups: [] },
+      publishedGroupSelection: ["official"],
+    })
+  })
+
   it.each([false, true])(
     "finds a free native channel after an unpriced channel (expanded=%s)",
     async (expandGroups) => {

@@ -41,6 +41,10 @@ Available information differs by source:
 
 A provider-wide catalogue describes published models and prices, without guaranteeing availability for a particular key or plan. Key matching and verification actions appear only when the source supports them.
 
+GPT-GOD uses the site's published group schedules and applies both the model and group multipliers to calculate credit rates. Select the account to filter by billing mode or group, and turn on Expand published groups to see and sort the individual group offers. Model details show each published tier. Actual charges depend on the key used and the billing conditions.
+
+The Public model catalog label on GPT-GOD rows opens the provider's price page. Select a specific account to find matching keys and use that account's keys for API, CLI compatibility, and batch tests.
+
 Catalogue prices may cover only some billing conditions. Use the official link to check group, long-context and image rules. Discounts already included in display prices are not applied twice; a zero value with unknown billing meaning is not treated as free.
 
 #### Browse the Sub2API Model Plaza
