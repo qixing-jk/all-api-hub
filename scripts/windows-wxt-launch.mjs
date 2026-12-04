@@ -19,22 +19,32 @@ export function launchWindowsHelper(executable, args, spawnProcess) {
     helper.on("error", (error) => {
       if (executable === "pwsh" && error.code === "ENOENT") {
         fallbackStarted = true
+        helper.stdout.destroy()
+        helper.stderr.destroy()
         launchWindowsHelper("powershell", args, spawnProcess).then(
           resolve,
           reject,
         )
       } else {
+        helper.stdout.destroy()
+        helper.stderr.destroy()
         reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
       }
     })
     helper.on("exit", (code) => {
-      if (fallbackStarted) return
+      if (fallbackStarted) {
+        helper.stdout.destroy()
+        helper.stderr.destroy()
+        return
+      }
       const childPid = Number(output.trim()) || null
+      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
+      helper.stdout.destroy()
+      helper.stderr.destroy()
       if (code === 0 && childPid) {
         resolve(childPid)
         return
       }
-      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
       reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
     })
     helper.unref()
