@@ -6,10 +6,12 @@ import { CCSwitchIcon } from "~/components/icons/CCSwitchIcon"
 import {
   ActionGroup,
   Button,
+  InlineMessage,
   Input,
   Label,
   Modal,
   SearchableSelect,
+  SegmentedControl,
   Select,
   SelectContent,
   SelectItem,
@@ -29,10 +31,21 @@ import {
 import {
   CCSWITCH_APP_IDS,
   CCSWITCH_APPS,
-  ccSwitchRequiresModel,
   openInCCSwitch,
   type CCSwitchApp,
 } from "~/services/integrations/ccSwitch"
+import {
+  CCSWITCH_API_FORMATS,
+  CCSWITCH_FORMAT_DEFAULTS,
+  CCSWITCH_FORMATS_BY_APP,
+  ccSwitchFormatRequiredVersion,
+  ccSwitchFormatRequiresModel,
+  ccSwitchFormatUsesLocalRouting,
+  ccSwitchProtocolField,
+  isCCSwitchFormatSupported,
+  isClaudeDesktopModelMapping,
+  type CCSwitchFormat,
+} from "~/services/integrations/ccSwitchFormats"
 import {
   resolveCredentialExport,
   type CredentialExportSource,
@@ -67,7 +80,7 @@ interface CCSwitchExportDialogProps {
 const logger = createLogger("CCSwitchExportDialog")
 
 const DEFAULT_APP: CCSwitchApp = CCSWITCH_APP_IDS.ClaudeCode
-const APP_LIMITATION_NOTICE_ID = "ccswitch-app-limitation"
+const APP_LIMITATION_NOTICE_ID = "ccswitch-format-outcome"
 // Preserve the real debounce in dev/prod so endpoint edits do not spam model-list
 // requests, but skip the wall-clock delay in Vitest.
 const UPSTREAM_MODEL_FETCH_DEBOUNCE_MS = isTestMode() ? 0 : 300
@@ -82,20 +95,41 @@ const UPSTREAM_MODEL_FETCH_DEBOUNCE_MS = isTestMode() ? 0 : 300
  */
 const getAppDefaultEndpoint = (
   app: CCSwitchApp,
+  apiFormat: CCSwitchFormat,
   baseUrl: string,
   anthropicBaseUrl: string | undefined,
+  codexEndpointDiscovery: {
+    sourceBaseUrl: string
+    resolvedBaseUrl: string
+  } | null,
+  upstreamBaseUrl: string,
 ): string => {
+  if (apiFormat === "anthropic") {
+    const anthropicEndpoint =
+      toProtocolRoot("anthropic", anthropicBaseUrl ?? baseUrl) ?? baseUrl
+    return app === CCSWITCH_APP_IDS.OpenCode
+      ? (toVersionedProtocolMount("anthropic", anthropicEndpoint) ??
+          anthropicEndpoint)
+      : anthropicEndpoint
+  }
+
+  if (apiFormat === "gemini_native") {
+    const googleEndpoint = toProtocolRoot("google", baseUrl) ?? baseUrl
+    if (
+      app === CCSWITCH_APP_IDS.Gemini ||
+      app === CCSWITCH_APP_IDS.Antigravity
+    ) {
+      return googleEndpoint
+    }
+    return toVersionedProtocolMount("google", googleEndpoint) ?? googleEndpoint
+  }
+
   if (
-    app === CCSWITCH_APP_IDS.ClaudeCode ||
-    app === CCSWITCH_APP_IDS.ClaudeDesktop
+    app === CCSWITCH_APP_IDS.Codex &&
+    codexEndpointDiscovery?.sourceBaseUrl === upstreamBaseUrl
   ) {
-    return toProtocolRoot("anthropic", anthropicBaseUrl ?? baseUrl) ?? baseUrl
+    return codexEndpointDiscovery.resolvedBaseUrl
   }
-
-  if (app === CCSWITCH_APP_IDS.Gemini || app === CCSWITCH_APP_IDS.Antigravity) {
-    return toProtocolRoot("google", baseUrl) ?? baseUrl
-  }
-
   return getConservativeCodexEndpoint(baseUrl)
 }
 
@@ -142,21 +176,91 @@ const getCCSwitchAppLabel = (t: TFunction, app: CCSwitchApp) => {
   }
 }
 
-const getCCSwitchLimitationNotice = (t: TFunction, app: CCSwitchApp) => {
-  if (ccSwitchRequiresModel(app))
-    return t("exportTools:ccswitch.notices.modelRequired")
-  switch (app) {
-    case CCSWITCH_APP_IDS.ClaudeDesktop:
-      return t("exportTools:ccswitch.notices.claudeDesktop")
-    case CCSWITCH_APP_IDS.Hermes:
-      return t("exportTools:ccswitch.notices.hermes")
-    case CCSWITCH_APP_IDS.OpenCode:
-      return t("exportTools:ccswitch.notices.opencode")
-    case CCSWITCH_APP_IDS.OpenClaw:
-      return t("exportTools:ccswitch.notices.openclaw")
-    default:
-      return null
+const getFormatLabel = (t: TFunction, format: CCSwitchFormat) => {
+  switch (format) {
+    case "anthropic":
+      return t("exportTools:ccswitch.formatOptions.anthropic")
+    case "openai_chat":
+      return t("exportTools:ccswitch.formatOptions.openAIChat")
+    case "openai_responses":
+      return t("exportTools:ccswitch.formatOptions.openAIResponses")
+    case "gemini_native":
+      return t("exportTools:ccswitch.formatOptions.geminiNative")
   }
+}
+
+const getFormatTestId = (format: CCSwitchFormat) => {
+  switch (format) {
+    case "anthropic":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic
+    case "openai_chat":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat
+    case "openai_responses":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses
+    case "gemini_native":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative
+  }
+}
+
+const getFormatConsequenceLabel = (
+  t: TFunction,
+  app: CCSwitchApp,
+  format: CCSwitchFormat,
+  model: string,
+) => {
+  if (isClaudeDesktopModelMapping(app, format, model)) {
+    return t("exportTools:ccswitch.formatConsequences.mapping")
+  }
+  if (ccSwitchFormatUsesLocalRouting(app, format)) {
+    return t("exportTools:ccswitch.formatConsequences.routing")
+  }
+  return t("exportTools:ccswitch.formatConsequences.direct")
+}
+
+const getNativeFormatValue = (app: CCSwitchApp, format: CCSwitchFormat) => {
+  if (app === CCSWITCH_APP_IDS.OpenCode) {
+    return {
+      anthropic: "@ai-sdk/anthropic",
+      openai_chat: "@ai-sdk/openai-compatible",
+      openai_responses: "@ai-sdk/openai",
+      gemini_native: "@ai-sdk/google",
+    }[format]
+  }
+
+  if (
+    app === CCSWITCH_APP_IDS.OpenClaw ||
+    app === CCSWITCH_APP_IDS.Pi ||
+    app === CCSWITCH_APP_IDS.OhMyPi ||
+    app === CCSWITCH_APP_IDS.MiniMaxCode ||
+    app === CCSWITCH_APP_IDS.DeepSeekHarness
+  ) {
+    return {
+      anthropic: "anthropic-messages",
+      openai_chat: "openai-completions",
+      openai_responses: "openai-responses",
+      gemini_native: "google-generative-ai",
+    }[format]
+  }
+
+  if (app === CCSWITCH_APP_IDS.KimiCode) {
+    return {
+      anthropic: "anthropic",
+      openai_chat: "openai",
+      openai_responses: "openai_responses",
+      gemini_native: "google-genai",
+    }[format]
+  }
+
+  if (app === CCSWITCH_APP_IDS.Hermes) {
+    return {
+      anthropic: "anthropic_messages",
+      openai_chat: "chat_completions",
+      openai_responses: "codex_responses",
+      gemini_native: "google-generative-ai",
+    }[format]
+  }
+
+  return format
 }
 
 /**
@@ -171,6 +275,9 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   const { isOpen, onClose, source, analyticsContext } = props
   const { t } = useTranslation(["exportTools", "common"])
   const [app, setApp] = useState<CCSwitchApp>(DEFAULT_APP)
+  const [apiFormat, setApiFormat] = useState<CCSwitchFormat>(
+    CCSWITCH_FORMAT_DEFAULTS[DEFAULT_APP],
+  )
   const [model, setModel] = useState("")
   const [notes, setNotes] = useState("")
   const defaultProviderName = useCredentialExportDisplayName(source)
@@ -194,7 +301,42 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
     useState<SelectFetchResult | null>(null)
   const [isLoadingModels, setIsLoadingModels] = useState(false)
   const formId = useId()
-  const limitationNotice = getCCSwitchLimitationNotice(t, app)
+  const availableFormats = CCSWITCH_FORMATS_BY_APP[app]
+  const modelRequired = ccSwitchFormatRequiresModel(app, apiFormat)
+  const minimumVersion = ccSwitchFormatRequiredVersion(app, apiFormat)
+  const isFormatDefault = apiFormat === CCSWITCH_FORMAT_DEFAULTS[app]
+  const isDesktopMapping = isClaudeDesktopModelMapping(app, apiFormat, model)
+  const isDesktopNonAnthropic =
+    app === CCSWITCH_APP_IDS.ClaudeDesktop && apiFormat !== "anthropic"
+  const isDesktopModelNameMapping =
+    app === CCSWITCH_APP_IDS.ClaudeDesktop &&
+    apiFormat === "anthropic" &&
+    !!model.trim() &&
+    isDesktopMapping
+  const formatLabel = getFormatLabel(t, apiFormat)
+  const appLabel = getCCSwitchAppLabel(t, app)
+  const protocolField = ccSwitchProtocolField(app)
+  const protocolValue = getNativeFormatValue(app, apiFormat)
+  const outcome = isDesktopMapping
+    ? t("exportTools:ccswitch.outcomes.mapping")
+    : app === CCSWITCH_APP_IDS.ClaudeDesktop ||
+        app === CCSWITCH_APP_IDS.Gemini ||
+        app === CCSWITCH_APP_IDS.Antigravity
+      ? t("exportTools:ccswitch.outcomes.native", {
+          format: formatLabel,
+          app: appLabel,
+        })
+      : ccSwitchFormatUsesLocalRouting(app, apiFormat)
+        ? t("exportTools:ccswitch.outcomes.routing", {
+            format: formatLabel,
+            app: appLabel,
+          })
+        : t("exportTools:ccswitch.outcomes.direct", {
+            format: formatLabel,
+            app: appLabel,
+            field: protocolField,
+            value: protocolValue,
+          })
   // Model discovery derives its own candidate mounts, so it is given the
   // protocol root. Keeping one shape here also means switching to Codex — which
   // rewrites the endpoint to the discovered versioned mount — does not refetch
@@ -215,6 +357,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   useEffect(() => {
     if (isOpen) {
       setApp(DEFAULT_APP)
+      setApiFormat(CCSWITCH_FORMAT_DEFAULTS[DEFAULT_APP])
       setModel("")
       setNotes(source.notes ?? "")
       setProviderName(defaultProviderName)
@@ -290,22 +433,21 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   useEffect(() => {
     if (!isOpen || isEndpointCustomized) return
 
-    if (app !== CCSWITCH_APP_IDS.Codex) {
-      setEndpoint(
-        getAppDefaultEndpoint(app, source.baseUrl, source.anthropicBaseUrl),
-      )
-      return
-    }
-
-    const resolvedEndpoint =
-      codexEndpointDiscovery?.sourceBaseUrl === upstreamBaseUrl
-        ? codexEndpointDiscovery.resolvedBaseUrl
-        : getConservativeCodexEndpoint(source.baseUrl)
-    setEndpoint(resolvedEndpoint)
+    setEndpoint(
+      getAppDefaultEndpoint(
+        app,
+        apiFormat,
+        source.baseUrl,
+        source.anthropicBaseUrl,
+        codexEndpointDiscovery,
+        upstreamBaseUrl,
+      ),
+    )
   }, [
     source.baseUrl,
     source.anthropicBaseUrl,
     app,
+    apiFormat,
     codexEndpointDiscovery,
     isEndpointCustomized,
     isOpen,
@@ -331,6 +473,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
         const opened = openInCCSwitch({
           credential,
           app,
+          apiFormat,
           model: model.trim() || undefined,
           notes: notes.trim() || undefined,
           name: providerName,
@@ -389,7 +532,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
           <Button
             type="submit"
             form={formId}
-            disabled={ccSwitchRequiresModel(app) && !model.trim()}
+            disabled={modelRequired && !model.trim()}
             data-testid={CC_SWITCH_EXPORT_TEST_IDS.exportButton}
           >
             {t("common:actions.export")}
@@ -404,14 +547,18 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
           </Label>
           <Select
             value={app}
-            onValueChange={(value) => setApp(value as CCSwitchApp)}
+            onValueChange={(value) => {
+              const nextApp = value as CCSwitchApp
+              setApp(nextApp)
+              if (!isCCSwitchFormatSupported(nextApp, apiFormat)) {
+                setApiFormat(CCSWITCH_FORMAT_DEFAULTS[nextApp])
+              }
+            }}
           >
             <SelectTrigger
               id="ccswitch-app"
               className="mt-density-1"
-              aria-describedby={
-                limitationNotice ? APP_LIMITATION_NOTICE_ID : undefined
-              }
+              aria-describedby={APP_LIMITATION_NOTICE_ID}
             >
               <SelectValue placeholder={t("exportTools:provider.fields.app")} />
             </SelectTrigger>
@@ -425,17 +572,77 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
           </Select>
         </div>
 
-        {limitationNotice ? (
-          <div
-            id={APP_LIMITATION_NOTICE_ID}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className="rounded-lg border border-warning-border bg-warning-soft px-3 py-density-2 text-sm text-warning-soft-foreground"
-          >
-            {limitationNotice}
-          </div>
-        ) : null}
+        <div className="space-y-density-2">
+          <Label id="ccswitch-format-label">
+            {t("exportTools:ccswitch.fields.apiFormat")}
+          </Label>
+          {availableFormats.length === 1 ? (
+            <p className="text-sm text-muted-foreground">
+              {t("exportTools:ccswitch.outcomes.nativeOnly", {
+                format: formatLabel,
+              })}
+            </p>
+          ) : (
+            <SegmentedControl
+              aria-label={t("exportTools:ccswitch.fields.apiFormat")}
+              aria-describedby={APP_LIMITATION_NOTICE_ID}
+              value={apiFormat}
+              onValueChange={setApiFormat}
+              layout="fill"
+              size="sm"
+              options={CCSWITCH_API_FORMATS.filter((format) =>
+                availableFormats.includes(format),
+              ).map((format) => ({
+                value: format,
+                testId: getFormatTestId(format),
+                label: (
+                  <span className="flex flex-col items-center text-center leading-tight">
+                    <span>{getFormatLabel(t, format)}</span>
+                    {format === CCSWITCH_FORMAT_DEFAULTS[app] ? (
+                      <span className="text-xs text-muted-foreground">
+                        {t("exportTools:ccswitch.formatOptions.default")}
+                      </span>
+                    ) : null}
+                    <span className="text-xs text-muted-foreground">
+                      {getFormatConsequenceLabel(t, app, format, model)}
+                    </span>
+                  </span>
+                ),
+                title: getFormatConsequenceLabel(t, app, format, model),
+              }))}
+            />
+          )}
+          <InlineMessage id={APP_LIMITATION_NOTICE_ID} role="note" size="sm">
+            {outcome}
+          </InlineMessage>
+          {app === CCSWITCH_APP_IDS.Hermes ? (
+            <p className="text-xs text-muted-foreground">
+              {t("exportTools:ccswitch.nameGuidance.hermes")}
+            </p>
+          ) : null}
+          {isDesktopModelNameMapping ? (
+            <InlineMessage tone="warning" size="sm">
+              {t("exportTools:ccswitch.warnings.desktopModelMapping")}
+            </InlineMessage>
+          ) : null}
+          {!modelRequired && !isDesktopNonAnthropic && minimumVersion ? (
+            <InlineMessage tone="warning" size="sm">
+              {isFormatDefault
+                ? t("exportTools:ccswitch.warnings.minimumVersion", {
+                    version: minimumVersion,
+                  })
+                : t("exportTools:ccswitch.warnings.formatVersion", {
+                    version: minimumVersion,
+                  })}
+            </InlineMessage>
+          ) : null}
+          {ccSwitchFormatUsesLocalRouting(app, apiFormat) &&
+          app !== CCSWITCH_APP_IDS.ClaudeDesktop ? (
+            <InlineMessage tone="warning" size="sm">
+              {t("exportTools:ccswitch.warnings.localRouting")}
+            </InlineMessage>
+          ) : null}
+        </div>
 
         <div>
           <Label htmlFor="ccswitch-name">
@@ -477,17 +684,51 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
               setEndpoint(event.target.value)
             }}
           />
+          {isEndpointCustomized ? (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="mt-density-1 h-auto px-0"
+              onClick={() => {
+                setIsEndpointCustomized(false)
+                setEndpoint(
+                  getAppDefaultEndpoint(
+                    app,
+                    apiFormat,
+                    source.baseUrl,
+                    source.anthropicBaseUrl,
+                    codexEndpointDiscovery,
+                    upstreamBaseUrl,
+                  ),
+                )
+              }}
+            >
+              {t("exportTools:ccswitch.actions.useRecommendedEndpoint")}
+            </Button>
+          ) : null}
         </div>
 
         <div>
-          <Label htmlFor="ccswitch-model">
-            {t("exportTools:ccswitch.fields.model")}
-          </Label>
+          <div className="flex items-center gap-x-1">
+            <Label htmlFor="ccswitch-model">
+              {t("exportTools:ccswitch.fields.model")}
+            </Label>
+            {modelRequired ? (
+              <span
+                aria-hidden="true"
+                className="ml-1 text-warning-soft-foreground"
+              >
+                {t("exportTools:ccswitch.fields.required")}
+              </span>
+            ) : null}
+          </div>
           <SearchableSelect
             id="ccswitch-model"
             className="mt-density-1"
             value={model}
             onChange={setModel}
+            aria-required={modelRequired}
             placeholder={t("exportTools:provider.placeholders.model")}
             loading={isLoadingModels}
             fetchResult={modelFetchResult}
@@ -509,6 +750,17 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
           <p className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
             {t("exportTools:provider.descriptions.model")}
           </p>
+          {modelRequired ? (
+            <InlineMessage tone="warning" size="sm" className="mt-density-1">
+              {app === CCSWITCH_APP_IDS.ClaudeDesktop
+                ? t("exportTools:ccswitch.warnings.desktopMapping", {
+                    version: minimumVersion,
+                  })
+                : t("exportTools:ccswitch.warnings.modelRequired", {
+                    version: minimumVersion,
+                  })}
+            </InlineMessage>
+          ) : null}
         </div>
 
         <div>

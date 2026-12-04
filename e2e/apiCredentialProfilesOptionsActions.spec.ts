@@ -8,6 +8,7 @@ import {
   getApiCredentialProfileRowTestId,
   getApiCredentialProfileVerifyProbeTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
+import { CC_SWITCH_EXPORT_TEST_IDS } from "~/features/CredentialExport/CCSwitchExportDialog.testIds"
 import { KILO_CODE_EXPORT_TEST_IDS } from "~/features/KiloCodeExport/kiloCodeExportTestIds"
 import {
   getManagedSiteChannelRowDeleteActionTestId,
@@ -497,8 +498,9 @@ test("opens model management for an options-page API credential profile", async 
   await expect(page.getByText("gpt-options-model")).toBeVisible()
 })
 
-test("opens the CC Switch model picker for an API credential profile", async ({
+test("exports the default CC Switch API format for an API credential profile", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -530,8 +532,28 @@ test("opens the CC Switch model picker for an API credential profile", async ({
     page,
     profileName: "CC Switch Profile",
     modelName: "gpt-cc-switch-profile",
+    apiFormat: "anthropic",
     expectedBaseUrl: "https://cc-switch-profile.example.com",
     expectedApiKey: "sk-cc-switch-profile",
+    onFormatSelected: async () => {
+      const dialog = page.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.dialog)
+      const format = dialog.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      )
+      await expect(format).toHaveAttribute("aria-pressed", "true")
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await captureVisualViews({
+        page,
+        ready: format,
+        captureTarget: dialog,
+        id: "ccswitch-export-default-anthropic",
+        extensionDir,
+        views: [
+          { id: "compact-light", width: 320, height: 900, theme: "light" },
+          { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+        ],
+      })
+    },
   })
 })
 

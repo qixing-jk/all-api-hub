@@ -127,6 +127,9 @@ describe("CCSwitchExportDialog", () => {
         name: `exportTools:ccswitch.appOptions.${app}`,
       }),
     )
+    await user.click(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+    )
     const button = screen.getByRole("button", {
       name: "common:actions.export",
     })
@@ -180,6 +183,9 @@ describe("CCSwitchExportDialog", () => {
       await screen.findByRole("option", {
         name: `exportTools:ccswitch.appOptions.${app}`,
       }),
+    )
+    await user.click(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
     )
     const button = screen.getByRole("button", {
       name: "common:actions.export",
@@ -306,6 +312,181 @@ describe("CCSwitchExportDialog", () => {
     expect(
       await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.modelSearchInput),
     ).toBeInTheDocument()
+  })
+
+  it("starts at the Claude default format and carries the selected format to export", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={createAccountExportSource(
+          { id: "acc", name: "Example", baseUrl: "https://x.test" },
+          { key: "sk-test" },
+        )}
+      />,
+    )
+
+    expect(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic),
+    ).toHaveAttribute("aria-pressed", "true")
+    await user.click(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+    )
+    expect(
+      screen.getByText("exportTools:ccswitch.warnings.localRouting"),
+    ).toBeVisible()
+
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.export" }),
+    )
+    await waitFor(() =>
+      expect(mockOpenInCCSwitch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiFormat: "openai_chat",
+          app: CCSWITCH_APP_IDS.ClaudeCode,
+        }),
+      ),
+    )
+  })
+
+  it("shows the fixed Gemini Native format for a single-format app", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={createAccountExportSource(
+          { id: "acc", name: "Example", baseUrl: "https://x.test" },
+          { key: "sk-test" },
+        )}
+      />,
+    )
+    await user.click(
+      await screen.findByLabelText("exportTools:provider.fields.app"),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: "exportTools:ccswitch.appOptions.gemini",
+      }),
+    )
+    expect(
+      screen.queryByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("exportTools:ccswitch.outcomes.nativeOnly"),
+    ).toBeVisible()
+  })
+
+  it("requires a model for Claude Desktop with a non-Anthropic format", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={createAccountExportSource(
+          { id: "acc", name: "Example", baseUrl: "https://x.test" },
+          { key: "sk-test" },
+        )}
+      />,
+    )
+    await user.click(
+      await screen.findByLabelText("exportTools:provider.fields.app"),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: "exportTools:ccswitch.appOptions.claudeDesktop",
+      }),
+    )
+    await user.click(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+    )
+    expect(
+      screen.getByRole("button", { name: "common:actions.export" }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText("exportTools:ccswitch.fields.required"),
+    ).toBeVisible()
+    expect(
+      screen.getByLabelText("exportTools:ccswitch.fields.model"),
+    ).toHaveAttribute("aria-required", "true")
+    expect(
+      screen.getByText("exportTools:ccswitch.warnings.desktopMapping"),
+    ).toBeVisible()
+  })
+
+  it("preserves a supported format across app changes and updates automatic endpoints", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={{
+          ...createAccountExportSource(
+            { id: "acc", name: "Example", baseUrl: "https://x.test" },
+            { key: "sk-test" },
+          ),
+          anthropicBaseUrl: "https://anthropic.test/proxy/v1",
+        }}
+      />,
+    )
+    const endpoint = await screen.findByLabelText(
+      "exportTools:ccswitch.fields.endpoint",
+    )
+    const appSelect = await screen.findByLabelText(
+      "exportTools:provider.fields.app",
+    )
+    await user.click(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+    )
+    expect(endpoint).toHaveValue("https://x.test/v1")
+    await user.click(appSelect)
+    await user.click(
+      await screen.findByRole("option", {
+        name: "exportTools:ccswitch.appOptions.opencode",
+      }),
+    )
+    expect(
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+    ).toHaveAttribute("aria-pressed", "true")
+
+    await user.click(
+      screen.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic),
+    )
+    await waitFor(() =>
+      expect(endpoint).toHaveValue("https://anthropic.test/proxy/v1"),
+    )
+  })
+
+  it("restores the recommended endpoint after a manual edit", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={createAccountExportSource(
+          { id: "acc", name: "Example", baseUrl: "https://x.test" },
+          { key: "sk-test" },
+        )}
+      />,
+    )
+    const endpoint = await screen.findByLabelText(
+      "exportTools:ccswitch.fields.endpoint",
+    )
+    await user.clear(endpoint)
+    await user.type(endpoint, "https://custom.test/router")
+    await user.click(
+      screen.getByRole("button", {
+        name: "exportTools:ccswitch.actions.useRecommendedEndpoint",
+      }),
+    )
+    await waitFor(() => expect(endpoint).toHaveValue("https://x.test"))
   })
 
   it("places the app selector before provider details", async () => {
@@ -508,6 +689,11 @@ describe("CCSwitchExportDialog", () => {
         name: "exportTools:ccswitch.appOptions.codex",
       }),
     )
+    await user.click(
+      await screen.findByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+      ),
+    )
 
     await waitFor(() => {
       expect(endpointInput).toHaveValue("https://ark.example.invalid/api/v3")
@@ -544,6 +730,11 @@ describe("CCSwitchExportDialog", () => {
       await screen.findByRole("option", {
         name: "exportTools:ccswitch.appOptions.codex",
       }),
+    )
+    await user.click(
+      await screen.findByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+      ),
     )
 
     await waitFor(() => {
@@ -606,6 +797,11 @@ describe("CCSwitchExportDialog", () => {
         await screen.findByRole("option", {
           name: "exportTools:ccswitch.appOptions.codex",
         }),
+      )
+      await user.click(
+        await screen.findByTestId(
+          CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+        ),
       )
 
       await waitFor(() => {
@@ -684,11 +880,11 @@ describe("CCSwitchExportDialog", () => {
   // (`https://api.example.com/v1`) because their clients append only an
   // operation path, so the export must add the segment the account root lacks.
   it.each([
-    "exportTools:ccswitch.appOptions.opencode",
-    "exportTools:ccswitch.appOptions.openclaw",
-    "exportTools:ccswitch.appOptions.hermes",
-    "exportTools:ccswitch.appOptions.grokbuild",
-  ])("fills the versioned base URL for %s", async (appLabel) => {
+    ["exportTools:ccswitch.appOptions.opencode", "openai_chat"],
+    ["exportTools:ccswitch.appOptions.openclaw", "openai_chat"],
+    ["exportTools:ccswitch.appOptions.hermes", "openai_chat"],
+    ["exportTools:ccswitch.appOptions.grokbuild", "openai_responses"],
+  ])("fills the versioned base URL for %s", async (appLabel, format) => {
     const user = userEvent.setup()
     mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
 
@@ -716,6 +912,13 @@ describe("CCSwitchExportDialog", () => {
         name: appLabel,
       }),
     )
+    await user.click(
+      await screen.findByTestId(
+        format === "openai_chat"
+          ? CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat
+          : CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+      ),
+    )
 
     await waitFor(() => {
       expect(endpointInput).toHaveValue("https://x.test/v1")
@@ -725,23 +928,23 @@ describe("CCSwitchExportDialog", () => {
   it.each([
     {
       appLabel: "exportTools:ccswitch.appOptions.opencode",
-      notice: "exportTools:ccswitch.notices.opencode",
+      outcome: "exportTools:ccswitch.outcomes.direct",
     },
     {
       appLabel: "exportTools:ccswitch.appOptions.openclaw",
-      notice: "exportTools:ccswitch.notices.openclaw",
+      outcome: "exportTools:ccswitch.outcomes.direct",
     },
     {
       appLabel: "exportTools:ccswitch.appOptions.hermes",
-      notice: "exportTools:ccswitch.notices.hermes",
+      outcome: "exportTools:ccswitch.outcomes.direct",
     },
     {
       appLabel: "exportTools:ccswitch.appOptions.claudeDesktop",
-      notice: "exportTools:ccswitch.notices.claudeDesktop",
+      outcome: "exportTools:ccswitch.outcomes.native",
     },
   ])(
-    "shows the protocol limitation notice for $appLabel",
-    async ({ appLabel, notice }) => {
+    "shows format-specific compatibility guidance for $appLabel",
+    async ({ appLabel, outcome }) => {
       const user = userEvent.setup()
       mockDiscoverOpenAICompatibleModels.mockResolvedValue(
         createModelDiscovery(),
@@ -758,8 +961,6 @@ describe("CCSwitchExportDialog", () => {
         />,
       )
 
-      expect(screen.queryByText(notice)).toBeNull()
-
       const appSelect = await screen.findByLabelText(
         "exportTools:provider.fields.app",
       )
@@ -770,14 +971,18 @@ describe("CCSwitchExportDialog", () => {
         }),
       )
 
-      const noticeElement = await screen.findByText(notice)
-      expect(noticeElement).toBeInTheDocument()
-      expect(noticeElement).toHaveAttribute("id", "ccswitch-app-limitation")
-      expect(noticeElement).toHaveAttribute("role", "status")
+      const outcomeElement = await screen.findByText(outcome)
+      expect(outcomeElement).toBeInTheDocument()
+      expect(
+        outcomeElement.closest("#ccswitch-format-outcome"),
+      ).toHaveAttribute("role", "note")
       expect(appSelect).toHaveAttribute(
         "aria-describedby",
-        "ccswitch-app-limitation",
+        "ccswitch-format-outcome",
       )
+      expect(
+        screen.queryByText(/does not support configuring/i),
+      ).not.toBeInTheDocument()
     },
   )
 
@@ -825,6 +1030,18 @@ describe("CCSwitchExportDialog", () => {
       )
       await user.click(appSelect)
       await user.click(await screen.findByRole("option", { name: appLabel }))
+      if (app === CCSWITCH_APP_IDS.GrokBuild) {
+        await user.click(
+          await screen.findByTestId(
+            CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+          ),
+        )
+      }
+      if (app === CCSWITCH_APP_IDS.Hermes) {
+        await user.click(
+          await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+        )
+      }
       await user.click(
         screen.getByRole("button", {
           name: "common:actions.export",
@@ -847,7 +1064,7 @@ describe("CCSwitchExportDialog", () => {
     },
   )
 
-  it("does not show the limitation notice for Codex", async () => {
+  it("shows the selected protocol result for Codex", async () => {
     const user = userEvent.setup()
     mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
 
@@ -872,13 +1089,11 @@ describe("CCSwitchExportDialog", () => {
       }),
     )
 
-    expect(
-      screen.queryByText("exportTools:ccswitch.notices.opencode"),
-    ).toBeNull()
-    expect(
-      screen.queryByText("exportTools:ccswitch.notices.openclaw"),
-    ).toBeNull()
-    expect(appSelect).not.toHaveAttribute("aria-describedby")
+    expect(screen.getByRole("note")).toBeInTheDocument()
+    expect(appSelect).toHaveAttribute(
+      "aria-describedby",
+      "ccswitch-format-outcome",
+    )
   })
 
   it("preserves a custom endpoint when switching between CC Switch apps", async () => {
@@ -908,6 +1123,11 @@ describe("CCSwitchExportDialog", () => {
       await screen.findByRole("option", {
         name: "exportTools:ccswitch.appOptions.codex",
       }),
+    )
+    await user.click(
+      await screen.findByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
+      ),
     )
 
     await waitFor(() => {

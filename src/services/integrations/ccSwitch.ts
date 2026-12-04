@@ -1,4 +1,9 @@
 import toast from "~/lib/notify"
+import {
+  ccSwitchFormatRequiresModel,
+  isCCSwitchFormatSupported,
+  type CCSwitchFormat,
+} from "~/services/integrations/ccSwitchFormats"
 import type { CredentialExportData } from "~/services/integrations/credentialExport"
 import { createLogger } from "~/utils/core/logger"
 import { normalizeHttpUrl } from "~/utils/core/url"
@@ -77,6 +82,7 @@ interface CCSwitchDeeplinkPayload {
   homepage: string
   endpoint: string
   apiKey: string
+  apiFormat?: CCSwitchFormat
   model?: string
   notes?: string
 }
@@ -88,6 +94,7 @@ interface CCSwitchDeeplinkPayload {
 interface OpenInCCSwitchOptions {
   credential: Pick<CredentialExportData, "providerName" | "baseUrl" | "apiKey">
   app: CCSwitchApp
+  apiFormat?: CCSwitchFormat
   model?: string
   notes?: string
   name?: string
@@ -108,6 +115,10 @@ function generateCCSwitchURL(payload: CCSwitchDeeplinkPayload) {
   params.set("homepage", payload.homepage)
   params.set("endpoint", payload.endpoint)
   params.set("apiKey", payload.apiKey)
+
+  if (payload.apiFormat) {
+    params.set("apiFormat", payload.apiFormat)
+  }
 
   if (payload.model) {
     params.set("model", payload.model)
@@ -141,6 +152,7 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
   const {
     credential,
     app,
+    apiFormat,
     model,
     notes,
     name,
@@ -158,8 +170,18 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
     return false
   }
 
-  if (ccSwitchRequiresModel(app) && !model?.trim()) {
-    toast.error(t("exportTools:ccswitch.notices.modelRequired"))
+  if (apiFormat && !isCCSwitchFormatSupported(app, apiFormat)) {
+    toast.error(t("exportTools:ccswitch.messages.invalidFormat"))
+    return false
+  }
+
+  if (
+    (apiFormat
+      ? ccSwitchFormatRequiresModel(app, apiFormat)
+      : ccSwitchRequiresModel(app)) &&
+    !model?.trim()
+  ) {
+    toast.error(t("exportTools:ccswitch.messages.modelRequired"))
     return false
   }
 
@@ -192,6 +214,7 @@ export function openInCCSwitch(options: OpenInCCSwitchOptions) {
     homepage,
     endpoint: normalizedEndpoint,
     apiKey: credential.apiKey,
+    apiFormat,
     model,
     notes,
   })
