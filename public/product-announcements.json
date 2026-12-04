@@ -258,7 +258,7 @@
           "cta": {
             "kind": "extension",
             "label": "前往账号管理",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "zh-TW": {
@@ -267,7 +267,7 @@
           "cta": {
             "kind": "extension",
             "label": "前往帳號管理",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "en": {
@@ -276,7 +276,7 @@
           "cta": {
             "kind": "extension",
             "label": "Open Account Management",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "ja": {
@@ -285,7 +285,7 @@
           "cta": {
             "kind": "extension",
             "label": "アカウント管理を開く",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "vi": {
@@ -294,7 +294,7 @@
           "cta": {
             "kind": "extension",
             "label": "Đến Quản lý tài khoản",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "es-419": {
@@ -303,7 +303,7 @@
           "cta": {
             "kind": "extension",
             "label": "Ir a gestión de cuentas",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "pt-BR": {
@@ -312,7 +312,7 @@
           "cta": {
             "kind": "extension",
             "label": "Ir para contas",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "ru": {
@@ -321,7 +321,7 @@
           "cta": {
             "kind": "extension",
             "label": "Управление аккаунтами",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         },
         "de": {
@@ -330,7 +330,7 @@
           "cta": {
             "kind": "extension",
             "label": "Zur Kontoverwaltung",
-            "url": "options.html?tab=accounts"
+            "url": "options.html#account"
           }
         }
       }
