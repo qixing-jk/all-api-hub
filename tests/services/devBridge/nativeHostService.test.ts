@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
-import { DEV_BRIDGE_SESSION_KEY } from "~/services/devBridge/contracts"
+import {
+  DEV_BRIDGE_REVOCATION_KEY,
+  DEV_BRIDGE_SESSION_KEY,
+} from "~/services/devBridge/contracts"
 
 const mocks = vi.hoisted(() => {
   const port = {
@@ -131,7 +134,7 @@ const mocks = vi.hoisted(() => {
     readRawBridgeAccounts: vi.fn(async () => [
       { ref: 1, accountId: "account-1" },
     ]),
-    appendLogHistory: vi.fn(async () => {}),
+    appendLogHistory: vi.fn(async (_entry: unknown) => {}),
   }
 })
 
@@ -301,6 +304,48 @@ describe("native bridge background service", () => {
       hostConnected: false,
     })
     expect(publishCount()).toBe(0)
+  })
+
+  it("does not restore a stale session when revocation changes during marker read", async () => {
+    const staleSession = {
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    mocks.sessionValues[DEV_BRIDGE_SESSION_KEY] = staleSession
+    mocks.unlocked = true
+    let finishMarkerRead!: (values: Record<string, unknown>) => void
+    mocks.getLocalStorageValues.mockImplementationOnce(() =>
+      new Promise((resolve) => (finishMarkerRead = resolve)).then(() => ({})),
+    )
+    mocks.removeSessionStorageValues
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("SESSION_REMOVE_FAILED"))
+
+    const startup = service.setupDevBridge()
+    await vi.waitFor(() => expect(finishMarkerRead).toBeTypeOf("function"))
+    await expect(
+      send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).resolves.toMatchObject({ success: true })
+    const publicationCountBeforeRestore = publishCount()
+    mocks.sessionWriteResult = false
+    await expect(
+      send({ action: "devBridge", operation: "enable", enabled: false }),
+    ).resolves.toMatchObject({ success: false })
+    expect(mocks.localValues[DEV_BRIDGE_REVOCATION_KEY]).toBe(true)
+
+    finishMarkerRead({})
+    await startup
+
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({
+      state: { enabled: false },
+      hostConnected: false,
+    })
+    expect(mocks.localValues[DEV_BRIDGE_REVOCATION_KEY]).toBe(true)
+    expect(publishCount()).toBe(publicationCountBeforeRestore)
   })
 
   it("rejects messages from another extension and answers own state requests", async () => {
@@ -1388,19 +1433,18 @@ describe("native bridge background service", () => {
       expect(publishCount()).toBeGreaterThan(beforeMixedChange)
 
       const beforeEviction = publishCount()
+      const fullLogHistory = Array.from({ length: 1000 }, (_, index) => ({
+        id: `ordinary-${index}`,
+        scope: "settings",
+      }))
       mocks.storageChanged?.(
         {
           [STORAGE_KEYS.LOG_HISTORY]: {
-            oldValue: {
-              entries: [
-                { id: "ordinary-evicted", scope: "settings" },
-                { id: "previous-audit", scope: "native_bridge" },
-              ],
-            },
+            oldValue: { entries: fullLogHistory },
             newValue: {
               entries: [
                 { id: "new-audit", scope: "native_bridge" },
-                { id: "previous-audit", scope: "native_bridge" },
+                ...fullLogHistory.slice(0, -1),
               ],
             },
           },
@@ -1408,7 +1452,60 @@ describe("native bridge background service", () => {
         "local",
       )
       await vi.advanceTimersByTimeAsync(2000)
-      expect(publishCount()).toBeGreaterThan(beforeEviction)
+      expect(publishCount()).toBe(beforeEviction)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not republish when publish audits evict entries from full log history", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "accounts",
+      allowed: true,
+    })
+    const previousCount = publishCount()
+    let entries = Array.from({ length: 1000 }, (_, index) => ({
+      id: `ordinary-${index}`,
+      scope: "settings",
+    }))
+    mocks.appendLogHistory.mockImplementationOnce(async (entry: unknown) => {
+      const oldEntries = entries
+      entries = [entry as (typeof entries)[number], ...entries].slice(0, 1000)
+      mocks.storageChanged?.(
+        {
+          [STORAGE_KEYS.LOG_HISTORY]: {
+            oldValue: { entries: oldEntries },
+            newValue: { entries },
+          },
+        },
+        "local",
+      )
+    })
+
+    vi.useFakeTimers()
+    try {
+      emitHostMessage({
+        command: "auditEvent",
+        entry: {
+          at: Date.now(),
+          action: "snapshot_write",
+          scope: "accounts",
+          status: 200,
+        },
+      })
+      await vi.waitFor(() =>
+        expect(mocks.appendLogHistory).toHaveBeenCalledOnce(),
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+
+      expect(entries).toHaveLength(1000)
+      expect(entries[0]).toMatchObject({ scope: "native_bridge" })
+      expect(publishCount()).toBe(previousCount)
     } finally {
       vi.useRealTimers()
     }

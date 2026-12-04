@@ -17,7 +17,24 @@ function fixture() {
       apiKey: "raw-secret",
     })),
     saveSession: vi.fn(async () => {}),
-    saveRawSession: vi.fn(async () => {}),
+    saveRawSession: vi.fn(
+      async (
+        _value:
+          | {
+              accountId: string
+              expiresAt: number
+              grantId?: string
+            }
+          | undefined,
+      ) => {},
+    ),
+    clearRawSessionIfMatches: vi.fn(
+      async (_expected: {
+        accountId: string
+        expiresAt: number
+        grantId?: string
+      }) => {},
+    ),
     audit: vi.fn(async () => {}),
     publish: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
@@ -594,6 +611,94 @@ describe("developer bridge authorization", () => {
         accountRef: 1,
       }),
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("clears a failed older raw grant without restoring it after restart", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let persisted: Record<string, unknown> | undefined
+    let failOlderSave!: (error: Error) => void
+    let saves = 0
+    deps.saveRawSession.mockImplementation(async (value) => {
+      saves += 1
+      if (saves === 1) {
+        persisted = value as unknown as Record<string, unknown>
+        await new Promise<void>((_resolve, reject) => {
+          failOlderSave = reject
+        })
+      }
+      if (saves === 2) throw new Error("NEWER_SESSION_SAVE_FAILED")
+      persisted = value as unknown as Record<string, unknown> | undefined
+    })
+    deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
+      if (persisted?.grantId === expected.grantId) persisted = undefined
+    })
+
+    const olderUnlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(failOlderSave).toBeTypeOf("function"))
+    const newerUnlock = bridge.unlockRaw("account-2")
+    failOlderSave(new Error("OLDER_SESSION_SAVE_FAILED"))
+
+    await expect(olderUnlock).rejects.toThrow("OLDER_SESSION_SAVE_FAILED")
+    await expect(newerUnlock).rejects.toThrow("NEWER_SESSION_SAVE_FAILED")
+    expect(persisted).toBeUndefined()
+
+    const restarted = new DevBridge(deps)
+    await restarted.restore({ enabled: true, scopes: ["accounts"] })
+    await restarted.restoreRaw(persisted)
+    expect(
+      await restarted.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 1,
+      }),
+    ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
+  })
+
+  it("preserves a newer raw grant when cleaning an older failed save", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let persisted: Record<string, unknown> | undefined
+    let failOlderSave!: (error: Error) => void
+    let saves = 0
+    deps.saveRawSession.mockImplementation(async (value) => {
+      saves += 1
+      if (saves === 1) {
+        persisted = value as unknown as Record<string, unknown>
+        await new Promise<void>((_resolve, reject) => {
+          failOlderSave = reject
+        })
+        return
+      }
+      persisted = value as unknown as Record<string, unknown> | undefined
+    })
+    deps.clearRawSessionIfMatches.mockImplementation(async (expected) => {
+      if (persisted?.grantId === expected.grantId) persisted = undefined
+    })
+
+    const olderUnlock = bridge.unlockRaw("account-1")
+    await vi.waitFor(() => expect(failOlderSave).toBeTypeOf("function"))
+    const newerUnlock = bridge.unlockRaw("account-2")
+    failOlderSave(new Error("OLDER_SESSION_SAVE_FAILED"))
+
+    await expect(olderUnlock).rejects.toThrow("OLDER_SESSION_SAVE_FAILED")
+    await expect(newerUnlock).resolves.toMatchObject({ accountId: "account-2" })
+    expect(persisted).toMatchObject({ accountId: "account-2" })
+
+    const restarted = new DevBridge(deps)
+    await restarted.restore({ enabled: true, scopes: ["accounts"] })
+    await restarted.restoreRaw(persisted)
+    expect(
+      await restarted.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: 2,
+      }),
+    ).toMatchObject({ status: 200 })
   })
 
   it("disables reads immediately when revoke cleanup fails", async () => {

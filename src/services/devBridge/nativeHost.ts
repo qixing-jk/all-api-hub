@@ -1,4 +1,5 @@
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import {
   containsPermissions,
   onPermissionsRemoved,
@@ -101,12 +102,30 @@ const bridge = new DevBridge({
     throw new Error("BRIDGE_SESSION_SAVE_FAILED")
   },
   saveRawSession: async (value) => {
-    if (value) {
-      const saved = await setSessionStorageValues({
-        [DEV_BRIDGE_RAW_SESSION_KEY]: value,
-      })
-      if (!saved) throw new Error("RAW_ACCESS_SESSION_SAVE_FAILED")
-    } else await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+    await withExtensionStorageWriteLock(
+      STORAGE_LOCKS.DEV_BRIDGE_RAW_SESSION,
+      async () => {
+        if (value) {
+          const saved = await setSessionStorageValues({
+            [DEV_BRIDGE_RAW_SESSION_KEY]: value,
+          })
+          if (!saved) throw new Error("RAW_ACCESS_SESSION_SAVE_FAILED")
+        } else await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+      },
+    )
+  },
+  clearRawSessionIfMatches: async (expected) => {
+    if (typeof expected.grantId !== "string") return
+    await withExtensionStorageWriteLock(
+      STORAGE_LOCKS.DEV_BRIDGE_RAW_SESSION,
+      async () => {
+        const values = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+        const current = values[DEV_BRIDGE_RAW_SESSION_KEY] as
+          RawBridgeAccess | undefined
+        if (current?.grantId === expected.grantId)
+          await removeSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
+      },
+    )
   },
   audit: async (event) => {
     const { appendLogHistory } = await import("~/services/logging/logHistory")
@@ -420,9 +439,9 @@ export async function setupDevBridge(): Promise<void> {
       void publishBridgeState(state).catch(() => undefined)
     }, 2000)
   })
+  const restoreVersion = bridge.getStateVersion()
   const revocation = await getLocalStorageValues(DEV_BRIDGE_REVOCATION_KEY)
   if (revocation[DEV_BRIDGE_REVOCATION_KEY] === true) return
-  const restoreVersion = bridge.getStateVersion()
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
   await bridge.restore(session[DEV_BRIDGE_SESSION_KEY], restoreVersion)
   const rawAccessVersion = bridge.getRawAccessVersion()
@@ -456,26 +475,9 @@ function isNativeBridgeAuditOnlyChange(change: {
       return typeof id === "string" && !oldIds.has(id)
     },
   )
-  const newIds = new Set<string>()
-  for (const entry of newEntries) {
-    if (!entry || typeof entry !== "object") continue
-    const id = (entry as { id?: unknown }).id
-    if (typeof id === "string") newIds.add(id)
-  }
-  const removedEntries = oldEntries.filter((entry) => {
-    if (!entry || typeof entry !== "object") return true
-    const id = (entry as { id?: unknown }).id
-    return typeof id !== "string" || !newIds.has(id)
-  })
   return (
     addedEntries.length > 0 &&
-    addedEntries.every((entry) => entry.scope === "native_bridge") &&
-    removedEntries.every(
-      (entry) =>
-        Boolean(entry) &&
-        typeof entry === "object" &&
-        (entry as { scope?: unknown }).scope === "native_bridge",
-    )
+    addedEntries.every((entry) => entry.scope === "native_bridge")
   )
 }
 
@@ -614,7 +616,9 @@ async function getRawAccessState(): Promise<RawBridgeAccess | undefined> {
   const values = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   const access = values[DEV_BRIDGE_RAW_SESSION_KEY] as
     RawBridgeAccess | undefined
-  return access && access.expiresAt > Date.now() ? access : undefined
+  return access && access.expiresAt > Date.now()
+    ? { accountId: access.accountId, expiresAt: access.expiresAt }
+    : undefined
 }
 
 /** Encrypts a published domain snapshot with a browser-session key. */

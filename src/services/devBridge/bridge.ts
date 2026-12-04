@@ -21,6 +21,7 @@ interface BridgeDependencies {
   readRawAccount: (accountId: string) => Promise<unknown>
   saveSession: (state: BridgeState) => Promise<void>
   saveRawSession: (value: RawBridgeAccess | undefined) => Promise<void>
+  clearRawSessionIfMatches: (value: RawBridgeAccess) => Promise<void>
   audit: (event: {
     action: string
     scopes: BridgeScope[]
@@ -33,6 +34,7 @@ interface BridgeDependencies {
 export interface RawBridgeAccess {
   accountId: string
   expiresAt: number
+  grantId?: string
 }
 
 const rawAccessDurationMs = 5 * 60 * 1000
@@ -137,6 +139,8 @@ export class DevBridge {
       this.state.enabled &&
       this.state.scopes.includes("accounts") &&
       typeof candidate?.accountId === "string" &&
+      (candidate.grantId === undefined ||
+        typeof candidate.grantId === "string") &&
       candidate.accountId.length > 0 &&
       Number.isSafeInteger(candidate?.expiresAt) &&
       candidate!.expiresAt! > Date.now()
@@ -144,6 +148,7 @@ export class DevBridge {
       this.rawAccess = {
         accountId: candidate.accountId,
         expiresAt: candidate!.expiresAt!,
+        grantId: candidate.grantId,
       }
       return
     }
@@ -181,6 +186,7 @@ export class DevBridge {
     const access: RawBridgeAccess = {
       accountId,
       expiresAt: Date.now() + rawAccessDurationMs,
+      grantId: crypto.randomUUID(),
     }
     try {
       await this.saveRawSession(access)
@@ -198,12 +204,10 @@ export class DevBridge {
       })
       if (accessVersion !== this.rawAccessVersion)
         throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
-      return { ...access }
+      return { accountId: access.accountId, expiresAt: access.expiresAt }
     } catch (error) {
-      if (accessVersion === this.rawAccessVersion) {
-        this.rawAccess = undefined
-        await this.saveRawSession(undefined)
-      }
+      if (accessVersion === this.rawAccessVersion) this.rawAccess = undefined
+      await this.deps.clearRawSessionIfMatches(access)
       throw error
     }
   }
