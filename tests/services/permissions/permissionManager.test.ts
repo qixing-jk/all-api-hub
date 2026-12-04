@@ -103,6 +103,21 @@ describe("permissionManager", () => {
     ])
   })
 
+  it("handles manifests without an optional permissions list", async () => {
+    vi.mocked(getManifest).mockReturnValueOnce({
+      manifest_version: 3,
+      name: "Minimal manifest",
+      version: "1.0.0",
+      permissions: [],
+    })
+    vi.resetModules()
+
+    const { OPTIONAL_PERMISSIONS: optionalPermissions } =
+      await import("~/services/permissions/permissionManager")
+
+    expect(optionalPermissions).toEqual([])
+  })
+
   it("wraps single-permission checks, requests, and removals", async () => {
     containsPermissionsMock.mockResolvedValueOnce(true)
     requestPermissionsDetailedMock.mockResolvedValueOnce({

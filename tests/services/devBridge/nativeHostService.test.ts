@@ -406,6 +406,21 @@ describe("native bridge background service", () => {
     expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toBeUndefined()
   })
 
+  it("fails closed when session storage rejects an enabled bridge", async () => {
+    mocks.unlocked = true
+    await setup()
+    mocks.sessionWriteResult = false
+
+    expect(
+      await send({ action: "devBridge", operation: "enable", enabled: true }),
+    ).toMatchObject({ success: false, error: "HOST_CONNECT_FAILED" })
+    expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toBeUndefined()
+    expect(mocks.port.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "publish" }),
+    )
+    expect(mocks.port.disconnect).not.toHaveBeenCalled()
+  })
+
   it("publishes audit events and answers authorized host reads", async () => {
     mocks.unlocked = true
     await setup()
