@@ -4,6 +4,7 @@ export const SETTINGS_ANCHORS = {
   LOGGING_ENABLED: "logging-console-enabled",
   LOGGING_LEVEL: "logging-min-level",
   LOGGING_HISTORY: "logging-history",
+  DEV_BRIDGE: "developer-data-bridge",
   APPEARANCE: "appearance",
   APPEARANCE_LANGUAGE: "appearance-language",
   APPEARANCE_THEME_MODE: "appearance-theme-mode",

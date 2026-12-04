@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 
+import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
+import { removeLocalStorage, setLocalStorage } from "~/utils/browser/storage"
 import { isDevelopmentMode } from "~/utils/core/environment"
 
-const DEV_FEATURES_UNLOCKED_STORAGE_KEY = "aah_dev_features_unlocked"
+const DEV_FEATURES_UNLOCKED_STORAGE_KEY = DEV_UNLOCK_KEY
 const DEV_FEATURES_CHANGED_EVENT = "aah_dev_features_changed"
 
 /**
@@ -32,8 +34,10 @@ function setDevUnlocked(unlocked: boolean): void {
     if (typeof window !== "undefined" && window.localStorage) {
       if (unlocked) {
         window.localStorage.setItem(DEV_FEATURES_UNLOCKED_STORAGE_KEY, "true")
+        void setLocalStorage({ [DEV_FEATURES_UNLOCKED_STORAGE_KEY]: true })
       } else {
         window.localStorage.removeItem(DEV_FEATURES_UNLOCKED_STORAGE_KEY)
+        void removeLocalStorage(DEV_FEATURES_UNLOCKED_STORAGE_KEY)
       }
     }
   } finally {

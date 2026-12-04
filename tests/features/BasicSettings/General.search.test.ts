@@ -39,6 +39,7 @@ describe("general settings search definitions", () => {
       "section:changelog",
       "section:logging",
       "section:product-analytics",
+      "section:developer-data-bridge",
       "section:danger",
     ])
   })

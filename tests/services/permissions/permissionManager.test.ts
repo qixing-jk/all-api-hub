@@ -55,6 +55,7 @@ vi.mock("~/utils/browser/runtime", () => ({
       "clipboardRead",
       "notifications",
       "bookmarks",
+      "nativeMessaging",
     ],
   })),
 }))
@@ -100,6 +101,21 @@ describe("permissionManager", () => {
       OPTIONAL_PERMISSION_IDS.WebRequest,
       OPTIONAL_PERMISSION_IDS.WebRequestBlocking,
     ])
+  })
+
+  it("handles manifests without an optional permissions list", async () => {
+    vi.mocked(getManifest).mockReturnValueOnce({
+      manifest_version: 3,
+      name: "Minimal manifest",
+      version: "1.0.0",
+      permissions: [],
+    })
+    vi.resetModules()
+
+    const { OPTIONAL_PERMISSIONS: optionalPermissions } =
+      await import("~/services/permissions/permissionManager")
+
+    expect(optionalPermissions).toEqual([])
   })
 
   it("wraps single-permission checks, requests, and removals", async () => {

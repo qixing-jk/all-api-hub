@@ -18,6 +18,36 @@ export function getRuntimeId(): string | undefined {
   return typeof runtimeId === "string" ? runtimeId : undefined
 }
 
+/** Opens a browser-managed Native Messaging host connection when supported. */
+export function connectNativeHost(
+  hostName: string,
+): browser.runtime.Port | undefined {
+  const browserRuntime = (globalThis as any).browser?.runtime
+  const chromeRuntime = (globalThis as any).chrome?.runtime
+  const runtime =
+    typeof browserRuntime?.connectNative === "function"
+      ? browserRuntime
+      : chromeRuntime
+  const connectNative = runtime?.connectNative
+  if (typeof connectNative !== "function") return undefined
+  return connectNative.call(runtime, hostName) as browser.runtime.Port
+}
+
+/** Returns the most recent runtime error message without exposing the API globally. */
+export function getRuntimeLastErrorMessage(): string | undefined {
+  const message =
+    (globalThis as any).browser?.runtime?.lastError?.message ??
+    (globalThis as any).chrome?.runtime?.lastError?.message
+  return typeof message === "string" ? message : undefined
+}
+
+/** Subscribes to extension runtime messages through the guarded browser API. */
+export function onRuntimeMessage(
+  listener: Parameters<typeof browser.runtime.onMessage.addListener>[0],
+): void {
+  browser.runtime.onMessage.addListener(listener)
+}
+
 export interface BrowserApiCapabilities {
   hasWindows: boolean
   hasTabs: boolean
@@ -46,8 +76,7 @@ export interface BrowserManagementSelfInfo {
  */
 export async function getManagementSelf(): Promise<BrowserManagementSelfInfo | null> {
   const getSelf = (globalThis as any).browser?.management?.getSelf as
-    | (() => Promise<BrowserManagementSelfInfo>)
-    | undefined
+    (() => Promise<BrowserManagementSelfInfo>) | undefined
 
   if (typeof getSelf !== "function") {
     return null
