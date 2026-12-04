@@ -43,6 +43,9 @@
     "title": "Exportar para o AI Toolbox"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "Usar endpoint recomendado"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "Envie esta configuração de provedor diretamente para o CC Switch via deep link",
     "fields": {
+      "apiFormat": "Formato da API",
       "endpoint": "Endpoint da API",
-      "model": "Modelo padrão"
+      "model": "Modelo padrão",
+      "required": "Obrigatório"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "Padrão",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Requer roteamento"
     },
     "messages": {
       "attemptingRedirect": "Tentando redirecionar para o CC Switch",
       "invalidApp": "Aplicativo de destino do CC Switch não suportado",
       "invalidEndpoint": "Endpoint de API inválido ou ausente",
+      "invalidFormat": "O app do CC Switch selecionado não aceita este formato de API",
+      "modelRequired": "Selecione ou informe um modelo antes de exportar",
       "unableToOpen": "Não foi possível abrir o CC Switch. Certifique-se de que ele esteja instalado"
     },
-    "notices": {
-      "claudeDesktop": "Requer CC Switch v4.0.26 ou posterior. Usa o formato de API Anthropic. Nomes de modelo com claude- ou sem modelo são importados como conexão direta; outros nomes, como mapeamentos de modelos pelo roteador local do CC Switch.",
-      "hermes": "CC Switch importa Hermes usando o protocolo Chat Completions. Durante a exportação, o nome do provedor é convertido em um identificador válido contendo apenas letras minúsculas, números e hifens. Para utilizar outro formato, como Anthropic Messages ou Codex Responses, ajuste-o no CC Switch após a importação.",
-      "modelRequired": "Requer CC Switch v4.0.26 ou posterior. Selecione ou digite um modelo antes de exportar. Usa o formato de API OpenAI Chat Completions.",
-      "openclaw": "O CC Switch atualmente não suporta a configuração dos formatos API do serviço OpenClaw AI por meio de importação externa. Ajuste-o no CC Switch após a importação, se necessário.",
-      "opencode": "O CC Switch atualmente não suporta a configuração dos formatos API do serviço OpenCode AI por meio de importação externa. Ajuste-o no CC Switch após a importação, se necessário."
+    "nameGuidance": {
+      "hermes": "Na importação, o CC Switch converte o nome para letras minúsculas, números e hífens."
+    },
+    "outcomes": {
+      "direct": "O CC Switch definirá {{field}} como {{value}}. {{app}} chamará o provedor diretamente neste formato.",
+      "mapping": "O CC Switch criará um cartão de mapeamento e encaminhará solicitações pelo roteador local.",
+      "native": "{{format}} é o formato nativo de {{app}}, então a conexão será direta.",
+      "nativeOnly": "{{format}} é o único formato compatível com este app.",
+      "routing": "{{format}} não é o formato nativo de {{app}}. O CC Switch marcará este provedor como dependente do roteador local."
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "por exemplo Relé Acme"
     },
-    "title": "Exportar para o CC Switch"
+    "title": "Exportar para o CC Switch",
+    "warnings": {
+      "desktopMapping": "Requer CC Switch v{{version}} ou posterior. Escolha um modelo para criar um cartão de mapeamento pelo roteador local.",
+      "desktopModelMapping": "Este nome de modelo cria um cartão de mapeamento.",
+      "formatVersion": "Requer CC Switch v{{version}} ou posterior. Versões antigas ignoram o formato e usam o padrão do app.",
+      "localRouting": "Ative o roteador local do CC Switch. As solicitações são convertidas ao selecionar este provedor.",
+      "minimumVersion": "Requer CC Switch v{{version}} ou posterior.",
+      "modelRequired": "Requer CC Switch v{{version}} ou posterior. Informe um modelo antes de exportar."
+    }
   },
   "cherryStudio": {
     "messages": {

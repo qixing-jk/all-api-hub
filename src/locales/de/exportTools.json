@@ -43,6 +43,9 @@
     "title": "In AI Toolbox exportieren"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "Empfohlenen Endpunkt verwenden"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "Senden Sie diese Anbieterkonfiguration per Deep Link direkt an CC Switch",
     "fields": {
+      "apiFormat": "API-Format",
       "endpoint": "API-Endpunkt",
-      "model": "Standardmodell"
+      "model": "Standardmodell",
+      "required": "Erforderlich"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "Standard",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Routing erforderlich"
     },
     "messages": {
       "attemptingRedirect": "Versuch einer Weiterleitung zum CC-Switch",
       "invalidApp": "Nicht unterstützte CC Switch-Ziel-App",
       "invalidEndpoint": "Ungültiger oder fehlender API-Endpunkt",
+      "invalidFormat": "Dieses API-Format wird von der ausgewählten CC-Switch-App nicht unterstützt",
+      "modelRequired": "Wähle vor dem Export ein Modell aus oder gib eines ein",
       "unableToOpen": "CC Switch kann nicht geöffnet werden. Bitte stellen Sie sicher, dass er installiert ist"
     },
-    "notices": {
-      "claudeDesktop": "Erfordert CC Switch v4.0.26 oder neuer. Verwendet das Anthropic-API-Format. Modellnamen mit claude- oder ohne Modell werden als direkte Verbindung importiert; andere Modellnamen als Modellzuordnungen über den lokalen Router von CC Switch.",
-      "hermes": "CC Switch importiert Hermes mithilfe des Chat Completions-Protokolls. Beim Export wird der Anbietername in eine gültige Kennung umgewandelt, die nur Kleinbuchstaben, Zahlen und Bindestriche enthält. Um ein anderes Format zu verwenden, z. B. Anthropic Messages oder Codex Responses, passen Sie es nach dem Import in CC Switch an.",
-      "modelRequired": "Erfordert CC Switch v4.0.26 oder neuer. Vor dem Export ein Modell auswählen oder eingeben. Verwendet das OpenAI Chat Completions API-Format.",
-      "openclaw": "CC Switch unterstützt derzeit nicht die Konfiguration von OpenClaw AI-Service-API-Formaten durch externen Import. Passen Sie es bei Bedarf nach dem Import in CC Switch an.",
-      "opencode": "CC Switch unterstützt derzeit nicht die Konfiguration von OpenCode AI-Service-API-Formaten durch externen Import. Passen Sie es bei Bedarf nach dem Import in CC Switch an."
+    "nameGuidance": {
+      "hermes": "CC Switch wandelt den Namen beim Import in Kleinbuchstaben, Zahlen und Bindestriche um."
+    },
+    "outcomes": {
+      "direct": "CC Switch setzt {{field}} auf {{value}}. {{app}} ruft den Anbieter direkt mit diesem Format auf.",
+      "mapping": "CC Switch erstellt eine Modellzuordnungskarte und leitet Anfragen über den lokalen Router weiter.",
+      "native": "{{format}} ist das native Format für {{app}} und verbindet direkt.",
+      "nativeOnly": "{{format}} ist das einzige Format, das diese App unterstützt.",
+      "routing": "{{format}} ist nicht das native Format für {{app}}. CC Switch markiert diesen Anbieter als vom lokalen Router abhängig."
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "z.B. Acme-Relais"
     },
-    "title": "In CC Switch exportieren"
+    "title": "In CC Switch exportieren",
+    "warnings": {
+      "desktopMapping": "Erfordert CC Switch v{{version}} oder neuer. Wähle ein Modell für eine Zuordnungskarte über den lokalen Router.",
+      "desktopModelMapping": "Dieser Modellname erstellt eine Modellzuordnungskarte.",
+      "formatVersion": "Erfordert CC Switch v{{version}} oder neuer. Ältere Versionen ignorieren das Format und verwenden den App-Standard.",
+      "localRouting": "Aktiviere den lokalen Router von CC Switch. Anfragen werden beim Wechsel zu diesem Anbieter konvertiert.",
+      "minimumVersion": "Erfordert CC Switch v{{version}} oder neuer.",
+      "modelRequired": "Erfordert CC Switch v{{version}} oder neuer. Gib vor dem Export ein Modell ein."
+    }
   },
   "cherryStudio": {
     "messages": {

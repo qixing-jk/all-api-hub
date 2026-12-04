@@ -43,6 +43,9 @@
     "title": "Export to AI Toolbox"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "Use recommended endpoint"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "Send this provider configuration directly to CC Switch via deep link",
     "fields": {
+      "apiFormat": "API format",
       "endpoint": "API endpoint",
-      "model": "Default model"
+      "model": "Default model",
+      "required": "Required"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "Default",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Requires routing"
     },
     "messages": {
       "attemptingRedirect": "Attempting to redirect to CC Switch",
       "invalidApp": "Unsupported CC Switch target app",
       "invalidEndpoint": "Invalid or missing API endpoint",
+      "invalidFormat": "This API format is not supported by the selected CC Switch app",
+      "modelRequired": "Select or enter a model before exporting",
       "unableToOpen": "Unable to open CC Switch, please ensure it is installed"
     },
-    "notices": {
-      "claudeDesktop": "Requires CC Switch v4.0.26 or later. Uses the Anthropic API format. Claude model names (claude-*) or no model import as a direct connection; other model names import as model mappings through CC Switch’s local router.",
-      "hermes": "CC Switch imports Hermes using the Chat Completions protocol. During export, the provider name is converted to a valid identifier containing only lowercase letters, numbers, and hyphens. To use another format, such as Anthropic Messages or Codex Responses, adjust it in CC Switch after import.",
-      "modelRequired": "Requires CC Switch v4.0.26 or later. Select or enter a model before export. Uses the OpenAI Chat Completions API format.",
-      "openclaw": "CC Switch currently does not support configuring OpenClaw AI service API formats through external import. Adjust it in CC Switch after import if needed.",
-      "opencode": "CC Switch currently does not support configuring OpenCode AI service API formats through external import. Adjust it in CC Switch after import if needed."
+    "nameGuidance": {
+      "hermes": "CC Switch converts this name to lowercase letters, numbers, and hyphens on import."
+    },
+    "outcomes": {
+      "direct": "CC Switch will set {{field}} to {{value}}. {{app}} will call the provider directly using this format.",
+      "mapping": "CC Switch will create a model mapping card that forwards requests through its local router.",
+      "native": "{{format}} is the native format for {{app}} and connects directly.",
+      "nativeOnly": "{{format}} is the only format supported by this app.",
+      "routing": "{{format}} is not the native format for {{app}}. CC Switch will mark this provider as requiring the local router."
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "e.g. Acme Relay"
     },
-    "title": "Export to CC Switch"
+    "title": "Export to CC Switch",
+    "warnings": {
+      "desktopMapping": "Requires CC Switch v{{version}} or later. Choose a model to create a mapping card through the local router.",
+      "desktopModelMapping": "This model name creates a model mapping card.",
+      "formatVersion": "Requires CC Switch v{{version}} or later. Older versions ignore the format and use the app default.",
+      "localRouting": "Enable the CC Switch local router. Requests are converted when this provider is selected.",
+      "minimumVersion": "Requires CC Switch v{{version}} or later.",
+      "modelRequired": "Requires CC Switch v{{version}} or later. Enter a model before exporting."
+    }
   },
   "cherryStudio": {
     "messages": {

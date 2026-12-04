@@ -43,6 +43,9 @@
     "title": "匯出到 AI Toolbox"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "使用建議位址"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "透過深連結一鍵匯入當前站點配置到 CC Switch",
     "fields": {
+      "apiFormat": "API 格式",
       "endpoint": "介面地址",
-      "model": "預設模型"
+      "model": "預設模型",
+      "required": "必填"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "預設",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "需要路由"
     },
     "messages": {
       "attemptingRedirect": "正在嘗試跳轉到 CC Switch",
       "invalidApp": "不支援的 CC Switch 目標應用",
       "invalidEndpoint": "介面地址無效或未填寫",
+      "invalidFormat": "所選 CC Switch 應用程式不支援此 API 格式",
+      "modelRequired": "匯出前請先選擇或輸入模型",
       "unableToOpen": "無法開啟 CC Switch，請確認已安裝"
     },
-    "notices": {
-      "claudeDesktop": "需要 CC Switch v4.0.26 或更新版本。使用 Anthropic API 格式。模型名稱以 claude- 開頭或未指定模型時匯入為直連卡片；其他模型名稱匯入為透過 CC Switch 本機路由轉發的模型對應卡片。",
-      "hermes": "CC Switch 會將 Hermes 匯入為 Chat Completions 協定。匯出時，供應商名稱會轉換為只含小寫字母、數字和連字號的有效識別碼；如需 Anthropic Messages、Codex Responses 等其他格式，請在匯入後到 CC Switch 中調整。",
-      "modelRequired": "需要 CC Switch v4.0.26 或更新版本。匯出前請選擇或輸入模型。使用 OpenAI Chat Completions API 格式。",
-      "openclaw": "CC Switch 當前不支援透過外部匯入的方式配置 OpenClaw AI 服務的 API 介面格式；如有需要，請在匯入後到 CC Switch 中手動調整。",
-      "opencode": "CC Switch 當前不支援透過外部匯入的方式配置 OpenCode AI 服務的 API 介面格式；如有需要，請在匯入後到 CC Switch 中手動調整。"
+    "nameGuidance": {
+      "hermes": "匯入時，CC Switch 會將名稱轉換為小寫字母、數字和連字號。"
+    },
+    "outcomes": {
+      "direct": "CC Switch 會將 {{field}} 設為 {{value}}。{{app}} 會依此格式直接呼叫服務商。",
+      "mapping": "CC Switch 會建立經本機路由轉送請求的模型對應卡。",
+      "native": "{{format}} 是 {{app}} 的原生格式，會直接連線。",
+      "nativeOnly": "此應用僅支援 {{format}}。",
+      "routing": "{{format}} 不是 {{app}} 的原生格式。CC Switch 會標示此服務商需要本機路由。"
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "例如 Acme 中轉"
     },
-    "title": "匯出到 CC Switch"
+    "title": "匯出到 CC Switch",
+    "warnings": {
+      "desktopMapping": "需要 CC Switch v{{version}} 或更新版本。選擇模型後會建立經本機路由轉送的對應卡。",
+      "desktopModelMapping": "此模型名稱會產生模型對應卡。",
+      "formatVersion": "需要 CC Switch v{{version}} 或更新版本。舊版會忽略格式，並依應用程式預設格式匯入。",
+      "localRouting": "請啟用 CC Switch 本機路由。切換至此服務商時會轉換請求。",
+      "minimumVersion": "需要 CC Switch v{{version}} 或更新版本。",
+      "modelRequired": "需要 CC Switch v{{version}} 或更新版本。匯出前必須填寫模型。"
+    }
   },
   "cherryStudio": {
     "messages": {

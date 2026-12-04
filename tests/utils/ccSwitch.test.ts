@@ -173,6 +173,69 @@ describe("ccSwitch", () => {
       openSpy.mockRestore()
     })
 
+    it("includes the selected API format in the deeplink", () => {
+      const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+
+      openInCCSwitch({
+        credential: mockCredential,
+        app: CCSWITCH_APP_IDS.OpenCode,
+        apiFormat: "gemini_native",
+      })
+
+      const deeplink = atIndex(openSpy.mock.calls, 0)[0] as string
+      expect(new URL(deeplink).searchParams.get("apiFormat")).toBe(
+        "gemini_native",
+      )
+      openSpy.mockRestore()
+    })
+
+    it("retains the old deeplink shape when no format is passed", () => {
+      const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+
+      openInCCSwitch({
+        credential: mockCredential,
+        app: CCSWITCH_APP_IDS.Codex,
+      })
+
+      const deeplink = atIndex(openSpy.mock.calls, 0)[0] as string
+      expect(new URL(deeplink).searchParams.has("apiFormat")).toBe(false)
+      openSpy.mockRestore()
+    })
+
+    it("rejects unsupported app-format combinations", () => {
+      const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+
+      expect(
+        openInCCSwitch({
+          credential: mockCredential,
+          app: CCSWITCH_APP_IDS.Codex,
+          apiFormat: "gemini_native",
+        }),
+      ).toBe(false)
+      expect(toast.error).toHaveBeenLastCalledWith(
+        "exportTools:ccswitch.messages.invalidFormat",
+      )
+      expect(openSpy).not.toHaveBeenCalled()
+      openSpy.mockRestore()
+    })
+
+    it("requires a model for Claude Desktop non-Anthropic formats", () => {
+      const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+
+      expect(
+        openInCCSwitch({
+          credential: mockCredential,
+          app: CCSWITCH_APP_IDS.ClaudeDesktop,
+          apiFormat: "openai_chat",
+        }),
+      ).toBe(false)
+      expect(openSpy).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenLastCalledWith(
+        "exportTools:ccswitch.messages.modelRequired",
+      )
+      openSpy.mockRestore()
+    })
+
     it("does not append /v1 automatically for Codex when endpoint is missing it", () => {
       const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
 

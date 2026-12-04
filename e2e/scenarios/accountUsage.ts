@@ -283,6 +283,7 @@ export async function verifyAccountTokenCcSwitchModelPickerUsage(
   context: AccountTokenUiScenarioContext & {
     modelName?: string
     expectedCcSwitchDeepLink?: CcSwitchDeepLinkExpectation
+    onFormatSelected?: () => Promise<void>
   },
 ) {
   await runAccountTokenUiScenario({
@@ -297,6 +298,7 @@ export async function verifyAccountTokenCcSwitchModelPickerUsage(
           page,
           modelName: context.modelName,
           expected: context.expectedCcSwitchDeepLink ?? { app: "claude" },
+          onFormatSelected: context.onFormatSelected,
         })
         return
       }

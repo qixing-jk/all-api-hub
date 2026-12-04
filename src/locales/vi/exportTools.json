@@ -43,6 +43,9 @@
     "title": "Xuất sang AI Toolbox"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "Dùng endpoint đề xuất"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "Nhập cấu hình trang web hiện tại vào CC Switch bằng một cú nhấp chuột thông qua liên kết sâu",
     "fields": {
+      "apiFormat": "Định dạng API",
       "endpoint": "Địa chỉ API",
-      "model": "Mô hình mặc định"
+      "model": "Mô hình mặc định",
+      "required": "Bắt buộc"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "Mặc định",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Yêu cầu định tuyến"
     },
     "messages": {
       "attemptingRedirect": "Đang thử chuyển hướng đến CC Switch",
       "invalidApp": "Ứng dụng mục tiêu CC Switch không được hỗ trợ",
       "invalidEndpoint": "Địa chỉ giao diện không hợp lệ hoặc chưa được điền",
+      "invalidFormat": "Ứng dụng CC Switch đã chọn không hỗ trợ định dạng API này",
+      "modelRequired": "Chọn hoặc nhập mô hình trước khi xuất",
       "unableToOpen": "Không thể mở CC Switch, vui lòng đảm bảo đã cài đặt"
     },
-    "notices": {
-      "claudeDesktop": "Yêu cầu CC Switch v4.0.26 trở lên. Sử dụng định dạng API Anthropic. Tên mô hình bắt đầu bằng claude- hoặc không chỉ định mô hình sẽ được nhập dưới dạng kết nối trực tiếp; tên khác được nhập dưới dạng ánh xạ mô hình qua bộ định tuyến cục bộ của CC Switch.",
-      "hermes": "CC Switch nhập Hermes bằng giao thức Chat Completions. Khi xuất, tên nhà cung cấp được chuyển thành mã định danh hợp lệ chỉ gồm chữ thường, chữ số và dấu gạch nối. Để sử dụng định dạng khác như Anthropic Messages hoặc Codex Responses, hãy điều chỉnh trong CC Switch sau khi nhập.",
-      "modelRequired": "Yêu cầu CC Switch v4.0.26 trở lên. Chọn hoặc nhập mô hình trước khi xuất. Sử dụng định dạng API OpenAI Chat Completions.",
-      "openclaw": "CC Switch hiện không hỗ trợ định dạng API của dịch vụ OpenClaw AI thông qua nhập bên ngoài; nếu cần, vui lòng điều chỉnh thủ công trong CC Switch sau khi nhập.",
-      "opencode": "CC Switch hiện không hỗ trợ định dạng API của dịch vụ OpenCode AI thông qua nhập bên ngoài; nếu cần, vui lòng điều chỉnh thủ công trong CC Switch sau khi nhập."
+    "nameGuidance": {
+      "hermes": "Khi nhập, CC Switch đổi tên thành chữ thường, số và dấu gạch nối."
+    },
+    "outcomes": {
+      "direct": "CC Switch sẽ đặt {{field}} thành {{value}}. {{app}} sẽ gọi nhà cung cấp trực tiếp bằng định dạng này.",
+      "mapping": "CC Switch sẽ tạo thẻ ánh xạ và chuyển tiếp yêu cầu qua bộ định tuyến cục bộ.",
+      "native": "{{format}} là định dạng gốc của {{app}}, nên sẽ kết nối trực tiếp.",
+      "nativeOnly": "{{format}} là định dạng duy nhất ứng dụng này hỗ trợ.",
+      "routing": "{{format}} không phải định dạng gốc của {{app}}. CC Switch sẽ đánh dấu nhà cung cấp này cần bộ định tuyến cục bộ."
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "Ví dụ Acme Relay"
     },
-    "title": "Xuất sang CC Switch"
+    "title": "Xuất sang CC Switch",
+    "warnings": {
+      "desktopMapping": "Cần CC Switch v{{version}} trở lên. Chọn mô hình để tạo thẻ ánh xạ qua bộ định tuyến cục bộ.",
+      "desktopModelMapping": "Tên mô hình này sẽ tạo thẻ ánh xạ.",
+      "formatVersion": "Cần CC Switch v{{version}} trở lên. Bản cũ bỏ qua định dạng và dùng mặc định của ứng dụng.",
+      "localRouting": "Bật bộ định tuyến cục bộ của CC Switch. Yêu cầu sẽ được chuyển đổi khi chọn nhà cung cấp này.",
+      "minimumVersion": "Cần CC Switch v{{version}} trở lên.",
+      "modelRequired": "Cần CC Switch v{{version}} trở lên. Nhập mô hình trước khi xuất."
+    }
   },
   "cherryStudio": {
     "messages": {

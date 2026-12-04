@@ -43,6 +43,9 @@
     "title": "AI Toolbox にエクスポート"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "推奨エンドポイントを使用"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "このプロバイダー設定をディープリンク経由で CC Switch に直接送信します",
     "fields": {
+      "apiFormat": "API形式",
       "endpoint": "API エンドポイント",
-      "model": "既定のモデル"
+      "model": "既定のモデル",
+      "required": "必須"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "デフォルト",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "ルーティングが必要"
     },
     "messages": {
       "attemptingRedirect": "CC Switch へリダイレクトを試行中",
       "invalidApp": "未対応の CC Switch 対象アプリです",
       "invalidEndpoint": "API エンドポイントが無効、または不足しています",
+      "invalidFormat": "選択した CC Switch アプリはこの API 形式に対応していません",
+      "modelRequired": "エクスポート前にモデルを選択または入力してください",
       "unableToOpen": "CC Switch を開けません。インストールされているか確認してください"
     },
-    "notices": {
-      "claudeDesktop": "CC Switch v4.0.26 以降が必要です。Anthropic API 形式を使用します。claude- で始まるモデル名、またはモデル未指定の場合は直接接続としてインポートされます。その他のモデル名は CC Switch のローカルルーターを使うモデルマッピングとしてインポートされます。",
-      "hermes": "CC Switch は Hermes を Chat Completions プロトコルとしてインポートします。エクスポート時に、プロバイダー名は小文字、数字、ハイフンのみの有効な識別子に変換されます。Anthropic Messages や Codex Responses など別の形式を使用する場合は、インポート後に CC Switch 側で調整してください。",
-      "modelRequired": "CC Switch v4.0.26 以降が必要です。エクスポート前にモデルを選択または入力してください。OpenAI Chat Completions API 形式を使用します。",
-      "openclaw": "CC Switch は現在、外部インポート経由で OpenClaw AI サービス API 形式を設定できません。必要に応じて、インポート後に CC Switch 側で調整してください。",
-      "opencode": "CC Switch は現在、外部インポート経由で OpenCode AI サービス API 形式を設定できません。必要に応じて、インポート後に CC Switch 側で調整してください。"
+    "nameGuidance": {
+      "hermes": "インポート時に名前は小文字、数字、ハイフンに変換されます。"
+    },
+    "outcomes": {
+      "direct": "CC Switch は {{field}} に {{value}} を設定します。{{app}} はこの形式でプロバイダーに直接接続します。",
+      "mapping": "CC Switch はモデル変換カードを作成し、ローカルルーター経由でリクエストを転送します。",
+      "native": "{{format}} は {{app}} の標準形式のため、直接接続します。",
+      "nativeOnly": "{{format}} はこのアプリが対応する唯一の形式です。",
+      "routing": "{{format}} は {{app}} の標準形式ではありません。CC Switch はこのプロバイダーでローカルルーターが必要と表示します。"
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "例: Acme Relay"
     },
-    "title": "CC Switch にエクスポート"
+    "title": "CC Switch にエクスポート",
+    "warnings": {
+      "desktopMapping": "CC Switch v{{version}} 以降が必要です。モデルを選ぶとローカルルーターを使う変換カードが作成されます。",
+      "desktopModelMapping": "このモデル名ではモデル変換カードが作成されます。",
+      "formatVersion": "CC Switch v{{version}} 以降が必要です。旧バージョンは形式を無視し、アプリの既定形式でインポートします。",
+      "localRouting": "CC Switch のローカルルーターを有効にしてください。このプロバイダーを選ぶとリクエストが変換されます。",
+      "minimumVersion": "CC Switch v{{version}} 以降が必要です。",
+      "modelRequired": "CC Switch v{{version}} 以降が必要です。エクスポート前にモデルを入力してください。"
+    }
   },
   "cherryStudio": {
     "messages": {

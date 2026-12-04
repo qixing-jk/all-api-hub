@@ -8,6 +8,7 @@ import {
   getApiCredentialProfileRowTestId,
   getApiCredentialProfileVerifyProbeTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
+import { CC_SWITCH_EXPORT_TEST_IDS } from "~/features/CredentialExport/CCSwitchExportDialog.testIds"
 import { KILO_CODE_EXPORT_TEST_IDS } from "~/features/KiloCodeExport/kiloCodeExportTestIds"
 import {
   getManagedSiteChannelRowDeleteActionTestId,
@@ -497,8 +498,9 @@ test("opens model management for an options-page API credential profile", async 
   await expect(page.getByText("gpt-options-model")).toBeVisible()
 })
 
-test("opens the CC Switch model picker for an API credential profile", async ({
+test("exports the default CC Switch API format for an API credential profile", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -530,8 +532,52 @@ test("opens the CC Switch model picker for an API credential profile", async ({
     page,
     profileName: "CC Switch Profile",
     modelName: "gpt-cc-switch-profile",
+    apiFormat: "anthropic",
+    initialApiFormat: "anthropic",
     expectedBaseUrl: "https://cc-switch-profile.example.com",
     expectedApiKey: "sk-cc-switch-profile",
+    onFormatSelected: async () => {
+      const dialog = page.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.dialog)
+      const formatSelect = dialog.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatSelect,
+      )
+      await expect(formatSelect).toContainText("Anthropic Messages")
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await captureVisualViews({
+        page,
+        ready: formatSelect,
+        captureTarget: dialog,
+        id: "ccswitch-export-default-anthropic",
+        extensionDir,
+        views: [
+          { id: "compact-light", width: 320, height: 900, theme: "light" },
+          { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+        ],
+      })
+      const formatOption = page.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      )
+      await captureVisualViews({
+        page,
+        ready: formatSelect,
+        captureTarget: page.getByRole("listbox"),
+        beforeCapture: async () => {
+          if ((await formatSelect.getAttribute("aria-expanded")) !== "true") {
+            await formatSelect.click()
+          }
+          await expect(formatOption).toBeVisible()
+        },
+        id: "ccswitch-export-default-anthropic-options",
+        extensionDir,
+        views: [
+          { id: "compact-light", width: 320, height: 900, theme: "light" },
+          { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+        ],
+      })
+      if ((await formatSelect.getAttribute("aria-expanded")) === "true") {
+        await page.keyboard.press("Escape")
+      }
+    },
   })
 })
 

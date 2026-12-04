@@ -6,6 +6,7 @@ import {
   API_CREDENTIAL_PROFILES_TEST_IDS,
   getApiCredentialProfileVerifyProbeTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
+import type { CCSwitchFormat } from "~/services/integrations/ccSwitchFormats"
 import { expect } from "~~/e2e/fixtures/extensionTest"
 import {
   verifyCcSwitchModelExportDeepLink,
@@ -138,6 +139,9 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
   page: Page
   profileName: string
   modelName?: string
+  apiFormat?: CCSwitchFormat
+  initialApiFormat?: CCSwitchFormat
+  onFormatSelected?: () => Promise<void>
   expectedApiKey?: string
   expectedBaseUrl?: string
 }) {
@@ -163,7 +167,10 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
         homepage: params.expectedBaseUrl,
         endpoint: params.expectedBaseUrl,
         apiKey: params.expectedApiKey,
+        apiFormat: params.apiFormat,
       },
+      initialApiFormat: params.initialApiFormat,
+      onFormatSelected: params.onFormatSelected,
     })
     return
   }

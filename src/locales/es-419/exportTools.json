@@ -43,6 +43,9 @@
     "title": "Exportar a AI Toolbox"
   },
   "ccswitch": {
+    "actions": {
+      "useRecommendedEndpoint": "Usar endpoint recomendado"
+    },
     "appOptions": {
       "agy": "Antigravity",
       "claude": "Claude",
@@ -61,27 +64,50 @@
     },
     "description": "Enviar esta configuración de proveedor directamente a CC Switch mediante deep link",
     "fields": {
+      "apiFormat": "Formato de API",
       "endpoint": "Endpoint de API",
-      "model": "Modelo predeterminado"
+      "model": "Modelo predeterminado",
+      "required": "Obligatorio"
+    },
+    "formatOptions": {
+      "anthropic": "Anthropic Messages",
+      "default": "Predeterminado",
+      "geminiNative": "Gemini Native",
+      "openAIChat": "OpenAI Chat Completions",
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Requiere enrutamiento"
     },
     "messages": {
       "attemptingRedirect": "Intentando redirigir a CC Switch",
       "invalidApp": "Aplicación de destino de CC Switch no compatible",
       "invalidEndpoint": "Endpoint de API no válido o faltante",
+      "invalidFormat": "La aplicación de CC Switch seleccionada no admite este formato de API",
+      "modelRequired": "Selecciona o ingresa un modelo antes de exportar",
       "unableToOpen": "No se puede abrir CC Switch; asegúrate de que esté instalado"
     },
-    "notices": {
-      "claudeDesktop": "Requiere CC Switch v4.0.26 o posterior. Usa el formato de API Anthropic. Los modelos con nombre claude- o sin modelo se importan como conexión directa; los demás, como asignaciones de modelos mediante el enrutador local de CC Switch.",
-      "hermes": "CC Switch importa Hermes con el protocolo Chat Completions. Durante la exportación, el nombre del proveedor se convierte en un identificador válido que solo contiene letras minúsculas, números y guiones. Para usar otro formato, como Anthropic Messages o Codex Responses, ajústalo en CC Switch después de importar.",
-      "modelRequired": "Requiere CC Switch v4.0.26 o posterior. Selecciona o ingresa un modelo antes de exportar. Usa el formato de API OpenAI Chat Completions.",
-      "openclaw": "CC Switch actualmente no admite configurar formatos de API del servicio de IA OpenClaw mediante importación externa. Ajústalo en CC Switch después de importar si es necesario.",
-      "opencode": "CC Switch actualmente no admite configurar formatos de API del servicio de IA OpenCode mediante importación externa. Ajústalo en CC Switch después de importar si es necesario."
+    "nameGuidance": {
+      "hermes": "CC Switch convierte este nombre a minúsculas, números y guiones al importarlo."
+    },
+    "outcomes": {
+      "direct": "CC Switch establecerá {{field}} en {{value}}. {{app}} llamará al proveedor directamente con este formato.",
+      "mapping": "CC Switch creará una tarjeta de mapeo y reenviará las solicitudes mediante el router local.",
+      "native": "{{format}} es el formato nativo de {{app}} y se conectará directamente.",
+      "nativeOnly": "{{format}} es el único formato compatible con esta aplicación.",
+      "routing": "{{format}} no es el formato nativo de {{app}}. CC Switch marcará este proveedor para usar el router local."
     },
     "placeholders": {
       "endpoint": "https://example.com",
       "name": "p. ej. Acme Relay"
     },
-    "title": "Exportar a CC Switch"
+    "title": "Exportar a CC Switch",
+    "warnings": {
+      "desktopMapping": "Requiere CC Switch v{{version}} o posterior. Elige un modelo para crear una tarjeta de mapeo mediante el router local.",
+      "desktopModelMapping": "Este nombre de modelo crea una tarjeta de mapeo.",
+      "formatVersion": "Requiere CC Switch v{{version}} o posterior. Las versiones anteriores ignoran el formato y usan el predeterminado de la aplicación.",
+      "localRouting": "Activa el router local de CC Switch. Las solicitudes se convierten al seleccionar este proveedor.",
+      "minimumVersion": "Requiere CC Switch v{{version}} o posterior.",
+      "modelRequired": "Requiere CC Switch v{{version}} o posterior. Ingresa un modelo antes de exportar."
+    }
   },
   "cherryStudio": {
     "messages": {
