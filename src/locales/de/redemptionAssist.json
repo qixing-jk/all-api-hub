@@ -51,6 +51,7 @@
     "promptConfirmBatch_other": "{{count}} mögliche Einlösungscodes wurden auf dieser Seite erkannt. Wählen Sie die Codes aus, die für diese Website automatisch eingelöst werden sollen.",
     "promptSettingsLink": "Öffnen Sie die Einstellungen für den Einlösungsassistenten",
     "promptTitle": "Einlösungshilfe",
+    "redeemedUnknownAmount": "Einlösung erfolgreich. Die Website hat den gutgeschriebenen Betrag nicht gemeldet; aktualisieren Sie das Kontoguthaben zur Bestätigung.",
     "redeemFailed": "Einlösung fehlgeschlagen. Bitte versuchen Sie es später noch einmal.",
     "redeemLoading": "Versuche einzulösen…",
     "redeemSuccess": "Erfolgreich eingelöst. Gutgeschriebener Betrag: {{amount}}",

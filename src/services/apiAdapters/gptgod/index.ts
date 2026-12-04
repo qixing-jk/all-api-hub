@@ -29,6 +29,7 @@ import { t } from "~/utils/i18n/core"
 import { resolveStaticAccountRoutePath } from "../accountRoutes"
 import { gptGodAccountKeyResources } from "./accountKeyResource"
 import { gptGodProviderModelCatalog } from "./modelCatalog"
+import { gptGodRedemption } from "./redemption"
 
 /** Maps gateway errors into localized messages without disclosing the credential. */
 function backupKeyErrorMessage(error: unknown) {
@@ -131,6 +132,7 @@ export const gptGodCapabilities: SiteTypeCapabilities = {
         return buildGptGodInviteLink(facts.inviteCode)
       },
     },
+    redemption: gptGodRedemption,
     bootstrap: {
       fetchUserInfo,
       getOrCreateAccessToken: async () => {

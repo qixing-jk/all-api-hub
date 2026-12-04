@@ -2,11 +2,19 @@
 
 ## Integration with the shared model and key controls
 
-The [current integration report](artifacts/finish-20261204/acceptance.md) records the base, conflict resolutions, validation and remaining coverage. Public GPT-GOD rates use the shared price row and unit labels. Selected-account actions use the shared site URL controls. The aggregate catalog retains only the public source link and scoped group rates. The [December 2 review](artifacts/finish-20261202/acceptance.md) retains the prior integration and visual acceptance.
+The [current integration report](artifacts/finish-20261204/acceptance.md) records the base, conflict resolutions, validation and remaining coverage. Public GPT-GOD rates use the shared price row and unit labels. Selected-account actions use the shared site URL controls. The aggregate catalog retains only the public source link and scoped group rates. The [December 2 review](artifacts/finish-20261202/acceptance.md) retains the prior integration and visual acceptance. The [December 4 feature evidence](artifacts/features-20261204/acceptance.md) records the CDKey redemption implementation, the synced base, and real-site screenshots for every adapted surface.
+
+## CDKey redemption (2026-12-04)
+
+The console's own welfare chunk posts `{cdkey}` to `/api/user/cdkey/use`. The earlier probe used `{code}`, which is why it only produced `400 code -2 参数校验错误`; `{cdkey}` reaches the real code check. The GPT-GOD adapter now registers the shared `redemption` capability, so a code confirmed through Redemption Assist is submitted with the account's captured console session and the server's own rejection text is surfaced unchanged. An unknown code answers HTTP 400 `{code:-16,msg:"无效的cdkey"}`.
+
+A success envelope is acknowledged even when it reports no amount. A positive `credits`/`amount` field stays a reported grant; otherwise the adapter compares the surrounding `/api/user/info` wallet reads and marks a positive delta as derived. A silent grant remains an explicit unknown amount rather than a fabricated zero.
+
+Real browser evidence: [native welfare and redeem card](artifacts/features-20261204/redemption/42-native-redeem-card.png), [detected-code prompt](artifacts/features-20261204/redemption/43-redemption-prompt.png), [account confirmation](artifacts/features-20261204/redemption/44-redemption-confirm-account.png), and [server rejection](artifacts/features-20261204/redemption/45-redemption-result.png). The run used a syntactically valid but unknown 32-hex code, so it proves detection, account dispatch and the native request/error contract without consuming a real code. A successful grant could not be exercised because no valid code was available. Account selection remains a shared Redemption Assist decision: this account has no `customCheckIn.url`, so the picker is shown and the user confirms the GPT-GOD account before submission.
 
 ## Historical delivery checkpoint (2026-12-01)
 
-The current scope includes Cookie onboarding, native-credit balances, native Key management, check-in, invite links, an optional backup management key, the anonymous public model catalog and published group pricing, selected-account model actions, and shared credential-association revalidation. The October scope decision below is historical; model catalog and pricing were added in the November 30 and December 1 follow-ups.
+The current scope includes Cookie onboarding, native-credit balances, native Key management, check-in, invite links, an optional backup management key, the anonymous public model catalog and published group pricing, selected-account model actions, CDKey redemption, and shared credential-association revalidation. The October scope decision below is historical; model catalog, pricing and redemption were added in the November 30, December 1 and December 4 follow-ups.
 
 The unpublished branch was rebased from `f63c8447a3` onto `origin/main` at `2d5c89b49cf09be9c713b49bd8b0eb6046deffc5`. The application head after refresh is `ff4b7b1a1c045a8fead372c3de363417b3f77cbc`. All 13 feature patches are unchanged. Upstream added product announcements and then browser targeting while the first validation round was running; the additional browser-product helper does not change the GPT-GOD protocol or existing browser-family contracts. Both refreshes and their checks are retained in the closure report. Recovery refs: `recovery/temp10-before-closure-20261201` and `recovery/temp10-before-closure-base-update-20261201`.
 
@@ -67,7 +75,7 @@ Core account capabilities: site type + Cookie auto-detection, credits balance, n
 (list/create/edit/delete with quota, group, model whitelist, IP whitelist and explicit admin permission), daily check-in, invite link.
 Originally excluded: usage/credit records (`/user/credits/*`), model catalog & pricing
 (`/user/models`, group `pricing`), CDKey redemption (`/user/cdkey/use`), announcements.
-The later catalog and pricing work is included in the current delivery checkpoint; the other exclusions remain.
+The later catalog, pricing and CDKey redemption work is included in the current delivery checkpoint; the other exclusions remain.
 
 Balance display decision: credits are shown as a native asset and are **not** converted to money.
 The recharge ladder is not a stable unit price (10 CNY → 100,000 credits, but bonus tiers give
@@ -123,6 +131,7 @@ Auth failure: HTTP 401, `code: -4`, `msg: "尚未登陆"`.
 | Key caller IPs | `POST /api/user/api/ip-history` `{id}` | recent caller IPs (console only) |
 | Check-in status | `GET /api/user/info?lite=1` → `data.checkin` | boolean |
 | Check-in execute | `POST /api/user/checkin` `{}` | `data.credits` (observed 2000) |
+| CDKey redemption | `POST /api/user/cdkey/use` `{cdkey}` | success acknowledged; invalid code: HTTP 400 `{code:-16,msg:"无效的cdkey"}`. A success envelope may omit the grant amount. |
 | Groups | `GET /api/user/groups` | `[{code,name,is_default,multiplier,model_count,models,description,pricing}]` |
 
 Key field semantics (historical readback in `evidence/47-update-wire.json`; current official bundle takes precedence where noted):
@@ -194,15 +203,15 @@ real-site writes, Firefox/Safari runtime acceptance and remote CI were not rerun
 | Usage / credit records | Not adapted this round (user scope) — endpoints recorded above for follow-up |
 | Model catalog / pricing | Anonymous provider catalog and detailed published group rates; shared billing filters, group expansion, price rows and comparable-price sorting; no claim of final account charges |
 | Selected-account model actions | Group-compatible keys, API/CLI/batch verification entry points and account history; aggregate rows retain public provenance without inheriting representative-account actions |
-| CDKey redemption | Not adapted this round; `POST /api/user/cdkey/use {code}` returns `400 code -2 参数校验错误` for an invalid code, so the accepted body shape is still unknown |
+| CDKey redemption | `POST /api/user/cdkey/use` `{cdkey}` through the captured console session; Redemption Assist capability registered; reported or readback-derived credit grant; server rejection text preserved. Successful live grant not exercised because no valid code was available |
 | Announcements | Not adapted; `activity_config` in user info is a promo banner, not a notice feed |
 | Managed site | Out of scope: no admin/channel console exists |
 
 ## Current validation
 
-Use the [December 1 closure report](artifacts/closure-20261201/acceptance.md) for the final tested revision, production build and executed checks. It links the retained acceptance by product area and distinguishes this round's checks from earlier live observations. The [November 27 fix report](artifacts/fix-20261127/acceptance.md) and October runs below are historical and do not independently establish current protocol support.
+Use the [December 1 closure report](artifacts/closure-20261201/acceptance.md) for the final tested revision, production build and executed checks. The [December 4 feature evidence](artifacts/features-20261204/acceptance.md) records the synced base, the redemption unit tests, the browser flow and the screenshot index. These reports link retained acceptance by product area and distinguish this round's checks from earlier live observations. The [November 27 fix report](artifacts/fix-20261127/acceptance.md) and October runs below are historical and do not independently establish current protocol support.
 
-Remaining acceptance limits: final independent branch review is not recorded; the selected-account action and credential-mismatch UI changes lack matched pre-change screenshots; Firefox/Safari runtime acceptance has not run. The latest GPT-GOD credential evidence was a read-only mask inspection; matching real credentials, real rotation and paid inference were not exercised. Controlled Chromium fixtures cover reassociation and storage readback. Cold group-detail latency and incomplete-rate messaging remain follow-up UX work. A fresh production build does not by itself refresh live-site or visual acceptance.
+Remaining acceptance limits: a successful CDKey grant was not exercised because no valid code was available; the amount can remain unknown when the site does not report it and the wallet readback is unavailable. Redemption account matching still asks for manual confirmation because the saved account has no `customCheckIn.url`, which is shared Redemption Assist behavior rather than a GPT-GOD adapter gap. Final independent branch review is not recorded; the selected-account action and credential-mismatch UI changes lack matched pre-change screenshots; Firefox/Safari runtime acceptance has not run. The latest GPT-GOD credential evidence was a read-only mask inspection; matching real credentials, real rotation and paid inference were not exercised. Controlled Chromium fixtures cover reassociation and storage readback. Cold group-detail latency and incomplete-rate messaging remain follow-up UX work. A fresh production build does not by itself refresh live-site or visual acceptance.
 
 ## Historical October validation
 
@@ -229,9 +238,9 @@ Remaining acceptance limits: final independent branch review is not recorded; th
 
 ## Explicitly out of scope this round
 
-Usage/credit records (`/api/user/credits/list`, `/api/user/credits/stats`),
-CDKey redemption (`/api/user/cdkey/use`), and
-announcements. `activity_config` in user info is a promo banner, not a notice feed; no
+Usage/credit records (`/api/user/credits/list`, `/api/user/credits/stats`) and
+announcements. CDKey redemption is now adapted (see the December 4 section above).
+`activity_config` in user info is a promo banner, not a notice feed; no
 admin/channel console exists, so there is no managed-site scope.
 
 ## Newly observed native features

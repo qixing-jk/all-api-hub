@@ -50,6 +50,7 @@
     "promptConfirmBatch": "检测到 {{count}} 个疑似兑换码，请选择要为当前站点尝试自动兑换的兑换码。",
     "promptSettingsLink": "打开兑换助手设置",
     "promptTitle": "兑换助手",
+    "redeemedUnknownAmount": "兑换成功。站点未报告到账积分，请刷新账户余额确认。",
     "redeemFailed": "兑换失败，请稍后重试。",
     "redeemLoading": "正在尝试兑换，请稍候…",
     "redeemSuccess": "兑换成功，到账额度：{{amount}}",

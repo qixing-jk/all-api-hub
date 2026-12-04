@@ -8,6 +8,7 @@ export const GPTGOD_ENDPOINTS = {
   Groups: "/api/user/groups",
   Models: "/api/user/models",
   Checkin: "/api/user/checkin",
+  Redeem: "/api/user/cdkey/use",
   KeyList: "/api/user/api/list",
   KeyCreate: "/api/user/api/create",
   KeyUpdate: "/api/user/api/update",

@@ -51,6 +51,7 @@
     "promptConfirmBatch_other": "Detected {{count}} possible redemption codes on this page. Select codes to auto redeem for this site.",
     "promptSettingsLink": "Open Redemption Assist settings",
     "promptTitle": "Redemption Assist",
+    "redeemedUnknownAmount": "Redemption succeeded. The site did not report the credited amount; refresh the account balance to confirm.",
     "redeemFailed": "Redemption failed. Please try again later.",
     "redeemLoading": "Trying to redeem…",
     "redeemSuccess": "Redeemed successfully. Credited amount: {{amount}}",
