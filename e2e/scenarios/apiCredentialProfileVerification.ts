@@ -139,7 +139,7 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
   page: Page
   profileName: string
   modelName?: string
-  apiFormat?: string
+  apiFormat?: CCSwitchFormat
   initialApiFormat?: CCSwitchFormat
   onFormatSelected?: () => Promise<void>
   expectedApiKey?: string
