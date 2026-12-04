@@ -655,13 +655,14 @@ test("exports a selected CC Switch API format for an account API key", async ({
     modelName: "gpt-cc-switch-smoke",
     onFormatSelected: async () => {
       const dialog = page.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.dialog)
-      await expect(
-        dialog.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
-      ).toHaveAttribute("aria-pressed", "true")
+      const formatSelect = dialog.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatSelect,
+      )
+      await expect(formatSelect).toContainText("OpenAI Chat Completions")
       await page.emulateMedia({ reducedMotion: "reduce" })
       await captureVisualViews({
         page,
-        ready: dialog.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat),
+        ready: formatSelect,
         captureTarget: dialog,
         id: "ccswitch-export-openai-chat-routing",
         extensionDir,
@@ -670,6 +671,29 @@ test("exports a selected CC Switch API format for an account API key", async ({
           { id: "desktop-light", width: 1280, height: 900, theme: "light" },
         ],
       })
+      const formatOption = page.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat,
+      )
+      await captureVisualViews({
+        page,
+        ready: formatSelect,
+        captureTarget: page.getByRole("listbox"),
+        beforeCapture: async () => {
+          if ((await formatSelect.getAttribute("aria-expanded")) !== "true") {
+            await formatSelect.click()
+          }
+          await expect(formatOption).toBeVisible()
+        },
+        id: "ccswitch-export-openai-chat-options",
+        extensionDir,
+        views: [
+          { id: "compact-light", width: 320, height: 900, theme: "light" },
+          { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+        ],
+      })
+      if ((await formatSelect.getAttribute("aria-expanded")) === "true") {
+        await page.keyboard.press("Escape")
+      }
     },
     expectedCcSwitchDeepLink: {
       app: "claude",

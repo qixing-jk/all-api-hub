@@ -69,11 +69,6 @@
       "model": "Mô hình mặc định",
       "required": "Bắt buộc"
     },
-    "formatConsequences": {
-      "direct": "Trực tiếp",
-      "mapping": "Thẻ ánh xạ",
-      "routing": "Cần bộ định tuyến"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "Mặc định",

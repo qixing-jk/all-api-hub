@@ -69,11 +69,6 @@
       "model": "Standardmodell",
       "required": "Erforderlich"
     },
-    "formatConsequences": {
-      "direct": "Direkt",
-      "mapping": "Zuordnungskarte",
-      "routing": "Router erforderlich"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "Standard",

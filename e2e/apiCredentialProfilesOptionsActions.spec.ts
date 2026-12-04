@@ -537,14 +537,14 @@ test("exports the default CC Switch API format for an API credential profile", a
     expectedApiKey: "sk-cc-switch-profile",
     onFormatSelected: async () => {
       const dialog = page.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.dialog)
-      const format = dialog.getByTestId(
-        CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      const formatSelect = dialog.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatSelect,
       )
-      await expect(format).toHaveAttribute("aria-pressed", "true")
+      await expect(formatSelect).toContainText("Anthropic Messages")
       await page.emulateMedia({ reducedMotion: "reduce" })
       await captureVisualViews({
         page,
-        ready: format,
+        ready: formatSelect,
         captureTarget: dialog,
         id: "ccswitch-export-default-anthropic",
         extensionDir,
@@ -553,6 +553,29 @@ test("exports the default CC Switch API format for an API credential profile", a
           { id: "desktop-light", width: 1280, height: 900, theme: "light" },
         ],
       })
+      const formatOption = page.getByTestId(
+        CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      )
+      await captureVisualViews({
+        page,
+        ready: formatSelect,
+        captureTarget: page.getByRole("listbox"),
+        beforeCapture: async () => {
+          if ((await formatSelect.getAttribute("aria-expanded")) !== "true") {
+            await formatSelect.click()
+          }
+          await expect(formatOption).toBeVisible()
+        },
+        id: "ccswitch-export-default-anthropic-options",
+        extensionDir,
+        views: [
+          { id: "compact-light", width: 320, height: 900, theme: "light" },
+          { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+        ],
+      })
+      if ((await formatSelect.getAttribute("aria-expanded")) === "true") {
+        await page.keyboard.press("Escape")
+      }
     },
   })
 })

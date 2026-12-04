@@ -69,11 +69,6 @@
       "model": "既定のモデル",
       "required": "必須"
     },
-    "formatConsequences": {
-      "direct": "直接接続",
-      "mapping": "モデル変換カード",
-      "routing": "ルーターが必要"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "デフォルト",

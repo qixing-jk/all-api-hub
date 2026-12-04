@@ -69,11 +69,6 @@
       "model": "預設模型",
       "required": "必填"
     },
-    "formatConsequences": {
-      "direct": "直連",
-      "mapping": "模型對應卡",
-      "routing": "需要路由"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "預設",

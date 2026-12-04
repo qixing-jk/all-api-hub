@@ -69,11 +69,6 @@
       "model": "默认模型",
       "required": "必填"
     },
-    "formatConsequences": {
-      "direct": "直连",
-      "mapping": "模型映射卡",
-      "routing": "需要路由"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "默认",

@@ -69,11 +69,6 @@
       "model": "Modelo predeterminado",
       "required": "Obligatorio"
     },
-    "formatConsequences": {
-      "direct": "Directo",
-      "mapping": "Tarjeta de mapeo",
-      "routing": "Requiere router"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "Predeterminado",

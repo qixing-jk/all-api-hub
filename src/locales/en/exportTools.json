@@ -69,11 +69,6 @@
       "model": "Default model",
       "required": "Required"
     },
-    "formatConsequences": {
-      "direct": "Direct",
-      "mapping": "Mapping card",
-      "routing": "Needs router"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "Default",

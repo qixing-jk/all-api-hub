@@ -5,16 +5,17 @@ import { useTranslation } from "react-i18next"
 import { CCSwitchIcon } from "~/components/icons/CCSwitchIcon"
 import {
   ActionGroup,
+  Badge,
   Button,
   InlineMessage,
   Input,
   Label,
   Modal,
   SearchableSelect,
-  SegmentedControl,
   Select,
   SelectContent,
   SelectItem,
+  SelectOptionContent,
   SelectTrigger,
   SelectValue,
 } from "~/components/ui"
@@ -80,7 +81,6 @@ interface CCSwitchExportDialogProps {
 const logger = createLogger("CCSwitchExportDialog")
 
 const DEFAULT_APP: CCSwitchApp = CCSWITCH_APP_IDS.ClaudeCode
-const APP_LIMITATION_NOTICE_ID = "ccswitch-format-outcome"
 // Preserve the real debounce in dev/prod so endpoint edits do not spam model-list
 // requests, but skip the wall-clock delay in Vitest.
 const UPSTREAM_MODEL_FETCH_DEBOUNCE_MS = isTestMode() ? 0 : 300
@@ -189,6 +189,28 @@ const getFormatLabel = (t: TFunction, format: CCSwitchFormat) => {
   }
 }
 
+const getFormatType = (format: CCSwitchFormat) => {
+  if (format === "anthropic") {
+    return {
+      label: "Anthropic",
+      variant: "warning" as const,
+      dotClassName: "bg-warning-indicator",
+    }
+  }
+  if (format === "gemini_native") {
+    return {
+      label: "Google",
+      variant: "success" as const,
+      dotClassName: "bg-success-indicator",
+    }
+  }
+  return {
+    label: "OpenAI",
+    variant: "info" as const,
+    dotClassName: "bg-info-indicator",
+  }
+}
+
 const getFormatTestId = (format: CCSwitchFormat) => {
   switch (format) {
     case "anthropic":
@@ -200,21 +222,6 @@ const getFormatTestId = (format: CCSwitchFormat) => {
     case "gemini_native":
       return CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative
   }
-}
-
-const getFormatConsequenceLabel = (
-  t: TFunction,
-  app: CCSwitchApp,
-  format: CCSwitchFormat,
-  model: string,
-) => {
-  if (isClaudeDesktopModelMapping(app, format, model)) {
-    return t("exportTools:ccswitch.formatConsequences.mapping")
-  }
-  if (ccSwitchFormatUsesLocalRouting(app, format)) {
-    return t("exportTools:ccswitch.formatConsequences.routing")
-  }
-  return t("exportTools:ccswitch.formatConsequences.direct")
 }
 
 const getNativeFormatValue = (app: CCSwitchApp, format: CCSwitchFormat) => {
@@ -261,6 +268,42 @@ const getNativeFormatValue = (app: CCSwitchApp, format: CCSwitchFormat) => {
   }
 
   return format
+}
+
+const getFormatOutcome = (
+  t: TFunction,
+  app: CCSwitchApp,
+  format: CCSwitchFormat,
+  model: string,
+) => {
+  const formatLabel = getFormatLabel(t, format)
+  const appLabel = getCCSwitchAppLabel(t, app)
+
+  if (isClaudeDesktopModelMapping(app, format, model)) {
+    return t("exportTools:ccswitch.outcomes.mapping")
+  }
+  if (
+    app === CCSWITCH_APP_IDS.ClaudeDesktop ||
+    app === CCSWITCH_APP_IDS.Gemini ||
+    app === CCSWITCH_APP_IDS.Antigravity
+  ) {
+    return t("exportTools:ccswitch.outcomes.native", {
+      format: formatLabel,
+      app: appLabel,
+    })
+  }
+  if (ccSwitchFormatUsesLocalRouting(app, format)) {
+    return t("exportTools:ccswitch.outcomes.routing", {
+      format: formatLabel,
+      app: appLabel,
+    })
+  }
+  return t("exportTools:ccswitch.outcomes.direct", {
+    format: formatLabel,
+    app: appLabel,
+    field: ccSwitchProtocolField(app),
+    value: getNativeFormatValue(app, format),
+  })
 }
 
 /**
@@ -314,29 +357,6 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
     !!model.trim() &&
     isDesktopMapping
   const formatLabel = getFormatLabel(t, apiFormat)
-  const appLabel = getCCSwitchAppLabel(t, app)
-  const protocolField = ccSwitchProtocolField(app)
-  const protocolValue = getNativeFormatValue(app, apiFormat)
-  const outcome = isDesktopMapping
-    ? t("exportTools:ccswitch.outcomes.mapping")
-    : app === CCSWITCH_APP_IDS.ClaudeDesktop ||
-        app === CCSWITCH_APP_IDS.Gemini ||
-        app === CCSWITCH_APP_IDS.Antigravity
-      ? t("exportTools:ccswitch.outcomes.native", {
-          format: formatLabel,
-          app: appLabel,
-        })
-      : ccSwitchFormatUsesLocalRouting(app, apiFormat)
-        ? t("exportTools:ccswitch.outcomes.routing", {
-            format: formatLabel,
-            app: appLabel,
-          })
-        : t("exportTools:ccswitch.outcomes.direct", {
-            format: formatLabel,
-            app: appLabel,
-            field: protocolField,
-            value: protocolValue,
-          })
   // Model discovery derives its own candidate mounts, so it is given the
   // protocol root. Keeping one shape here also means switching to Codex — which
   // rewrites the endpoint to the discovered versioned mount — does not refetch
@@ -555,11 +575,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
               }
             }}
           >
-            <SelectTrigger
-              id="ccswitch-app"
-              className="mt-density-1"
-              aria-describedby={APP_LIMITATION_NOTICE_ID}
-            >
+            <SelectTrigger id="ccswitch-app" className="mt-density-1">
               <SelectValue placeholder={t("exportTools:provider.fields.app")} />
             </SelectTrigger>
             <SelectContent>
@@ -583,38 +599,70 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
               })}
             </p>
           ) : (
-            <SegmentedControl
-              aria-label={t("exportTools:ccswitch.fields.apiFormat")}
-              aria-describedby={APP_LIMITATION_NOTICE_ID}
+            <Select
               value={apiFormat}
-              onValueChange={setApiFormat}
-              layout="fill"
-              size="sm"
-              options={CCSWITCH_API_FORMATS.filter((format) =>
-                availableFormats.includes(format),
-              ).map((format) => ({
-                value: format,
-                testId: getFormatTestId(format),
-                label: (
-                  <span className="flex flex-col items-center text-center leading-tight">
-                    <span>{getFormatLabel(t, format)}</span>
-                    {format === CCSWITCH_FORMAT_DEFAULTS[app] ? (
-                      <span className="text-xs text-muted-foreground">
-                        {t("exportTools:ccswitch.formatOptions.default")}
-                      </span>
-                    ) : null}
-                    <span className="text-xs text-muted-foreground">
-                      {getFormatConsequenceLabel(t, app, format, model)}
-                    </span>
+              onValueChange={(value) => setApiFormat(value as CCSwitchFormat)}
+            >
+              <SelectTrigger
+                id="ccswitch-format"
+                className="mt-density-1"
+                aria-label={t("exportTools:ccswitch.fields.apiFormat")}
+                data-testid={CC_SWITCH_EXPORT_TEST_IDS.formatSelect}
+              >
+                <SelectValue>
+                  <span
+                    className={`min-w-0 truncate ${
+                      apiFormat === "anthropic"
+                        ? "text-warning-soft-foreground"
+                        : apiFormat === "gemini_native"
+                          ? "text-success-soft-foreground"
+                          : "text-info-soft-foreground"
+                    }`}
+                    title={formatLabel}
+                  >
+                    {formatLabel}
                   </span>
-                ),
-                title: getFormatConsequenceLabel(t, app, format, model),
-              }))}
-            />
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="w-[var(--radix-select-trigger-width)]">
+                {CCSWITCH_API_FORMATS.filter((format) =>
+                  availableFormats.includes(format),
+                ).map((format) => {
+                  const formatType = getFormatType(format)
+                  return (
+                    <SelectItem
+                      key={format}
+                      value={format}
+                      data-testid={getFormatTestId(format)}
+                    >
+                      <SelectOptionContent
+                        label={
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`size-2 shrink-0 rounded-full ${formatType.dotClassName}`}
+                            />
+                            <span className="min-w-0 break-words">
+                              {getFormatLabel(t, format)}
+                            </span>
+                            <Badge variant={formatType.variant} size="sm">
+                              {formatType.label}
+                            </Badge>
+                          </span>
+                        }
+                        badgeLabel={
+                          format === CCSWITCH_FORMAT_DEFAULTS[app]
+                            ? t("exportTools:ccswitch.formatOptions.default")
+                            : undefined
+                        }
+                        description={getFormatOutcome(t, app, format, model)}
+                      />
+                    </SelectItem>
+                  )
+                })}
+              </SelectContent>
+            </Select>
           )}
-          <InlineMessage id={APP_LIMITATION_NOTICE_ID} role="note" size="sm">
-            {outcome}
-          </InlineMessage>
           {app === CCSWITCH_APP_IDS.Hermes ? (
             <p className="text-xs text-muted-foreground">
               {t("exportTools:ccswitch.nameGuidance.hermes")}

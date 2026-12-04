@@ -82,6 +82,9 @@ describe("CC Switch export links from the dialog", () => {
         openai_responses: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
       }
       if (formatTestIds[apiFormat]) {
+        await user.click(
+          await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatSelect),
+        )
         await user.click(await screen.findByTestId(formatTestIds[apiFormat]))
       }
       const picker = screen.getByLabelText("exportTools:ccswitch.fields.model")

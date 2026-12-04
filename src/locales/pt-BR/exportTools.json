@@ -69,11 +69,6 @@
       "model": "Modelo padrão",
       "required": "Obrigatório"
     },
-    "formatConsequences": {
-      "direct": "Direto",
-      "mapping": "Cartão de mapeamento",
-      "routing": "Requer roteador"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "Padrão",

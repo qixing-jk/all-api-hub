@@ -20,7 +20,7 @@ Supported target apps MUST include `claude`, `claude-desktop`, `codex`, `gemini`
 
 ### Requirement: CC Switch export selects a supported API format
 
-The export dialog MUST show only API formats supported by the selected target app and preselect that app's CC Switch default. Apps supporting one format MUST show the fixed format without a selector. Each selectable format MUST identify whether it is the app default and whether it connects directly, uses local routing, or creates a model-mapping card.
+The export dialog MUST show only API formats supported by the selected target app and preselect that app's CC Switch default. Apps supporting one format MUST show the fixed format without a selector. Each selectable format option MUST identify its protocol family, whether it is the app default, and whether it connects directly, uses local routing, or creates a model-mapping card. The format selector MUST keep the selected format name readable in compact dialog widths and visually distinguish protocol families.
 
 When the app changes, the selected format MUST remain selected if the new app supports it, otherwise it MUST change to the new app default. Opening the dialog or changing its credential source MUST restore the default app and format.
 

@@ -136,7 +136,8 @@ export async function verifyCcSwitchModelExportDeepLink(params: {
     ? formatTestIds[params.expected.apiFormat]
     : undefined
   if (formatTestId) {
-    await dialog.getByTestId(formatTestId).click()
+    await dialog.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatSelect).click()
+    await params.page.getByTestId(formatTestId).click()
   }
   await params.onFormatSelected?.()
   await selectCcSwitchModel({

@@ -69,11 +69,6 @@
       "model": "Модель по умолчанию",
       "required": "Обязательно"
     },
-    "formatConsequences": {
-      "direct": "Напрямую",
-      "mapping": "Карточка сопоставления",
-      "routing": "Нужен маршрутизатор"
-    },
     "formatOptions": {
       "anthropic": "Anthropic Messages",
       "default": "По умолчанию",
