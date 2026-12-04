@@ -644,9 +644,18 @@
       "title": "偵測到不同帳號，已保留原設定"
     },
     "keepCurrentSetup": "保留目前設定",
+    "migrationSummary": {
+      "accountIdentity": "帳號對應關係",
+      "authentication": "驗證方式",
+      "currentSite": "原站點",
+      "preserved": "保留設定",
+      "targetSite": "目標站點",
+      "title": "帳號協定變更記錄",
+      "verified": "同一帳號已驗證"
+    },
     "openSiteLogin": "開啟站點登入",
     "pending_migration": {
-      "description": "已確認為同一帳號（{{detectedIdentity}}）。套用設定後，網站類型將從 {{fromType}} 切換為 {{targetType}}。",
+      "description": "套用設定後，此帳號將由 {{fromType}} 切換為 {{targetType}}。",
       "title": "請確認網站協定變更"
     },
     "preHint": "重新識別會根據目前登入狀態更新草稿。只有確認為同一帳號後，才會提供通訊協定遷移。",

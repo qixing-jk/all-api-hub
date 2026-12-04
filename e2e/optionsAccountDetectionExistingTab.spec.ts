@@ -298,6 +298,7 @@ test.describe("upgraded AnyRouter deployment", () => {
       captureTarget: dialog,
       id: "anyrouter-migration-saved-account",
       extensionDir,
+      useConfiguredViews: false,
     })
     await dialog.getByRole("button", { name: "Re-detect" }).click()
     await expect(siteType).toHaveAttribute(
@@ -305,43 +306,77 @@ test.describe("upgraded AnyRouter deployment", () => {
       SITE_TYPES.ANYROUTER,
       { timeout: 30_000 },
     )
-    const transition = dialog.getByTestId("account-dialog-protocol-transition")
+    const transition = page.getByTestId("account-dialog-protocol-transition")
     await expect(transition).toContainText("Review the site protocol change")
     await expect(transition).toBeFocused()
+    const migrationDialog = page.getByRole("dialog", {
+      name: "Review the site protocol change",
+    })
+    await expect(migrationDialog).toBeVisible()
+    await expect(migrationDialog).toContainText("AnyRouter")
+    await expect(migrationDialog).toContainText("New API")
+    await expect(migrationDialog).toContainText("Cookie")
+    await expect(migrationDialog).toContainText("Access Token")
+    await expect(migrationDialog).toContainText(
+      "A new access token will be required",
+    )
+    await expect(migrationDialog).toContainText(
+      "Balance history, tags, notes, exchange rate, and automatic check-in settings stay unchanged.",
+    )
+    await expect(migrationDialog.getByRole("button")).toHaveCount(2)
     expect(await readStoredAccounts(worker)).toMatchObject([
       { id: account.id, site_type: SITE_TYPES.ANYROUTER },
     ])
+    const keepCurrentSetup = migrationDialog.getByRole("button", {
+      name: "Keep current setup",
+    })
+    const confirmMigration = migrationDialog.getByRole("button", {
+      name: "Switch and add token",
+    })
+    const originalViewport = page.viewportSize()!
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 960 })
+      await migrationDialog.focus()
+      await page.keyboard.press("Tab")
+      await expect(keepCurrentSetup).toBeFocused()
+      await page.keyboard.press("Tab")
+      await expect(confirmMigration).toBeFocused()
+      const keepBounds = await keepCurrentSetup.boundingBox()
+      const confirmBounds = await confirmMigration.boundingBox()
+      expect(keepBounds).not.toBeNull()
+      expect(confirmBounds).not.toBeNull()
+      if (width < 640) {
+        expect(keepBounds!.y + keepBounds!.height).toBeLessThanOrEqual(
+          confirmBounds!.y,
+        )
+      } else {
+        expect(keepBounds!.x + keepBounds!.width).toBeLessThanOrEqual(
+          confirmBounds!.x,
+        )
+      }
+    }
+    await page.setViewportSize(originalViewport)
     await captureVisualViews({
       page,
-      ready: transition,
-      captureTarget: dialog,
+      ready: migrationDialog,
+      captureTarget: migrationDialog,
       id: "anyrouter-migration-review-before-apply",
       extensionDir,
       views: [
         { id: "desktop-light", width: 1440, height: 960, theme: "light" },
         { id: "desktop-dark", width: 1440, height: 960, theme: "dark" },
-        { id: "640-light", width: 640, height: 800, theme: "light" },
-        { id: "640-dark", width: 640, height: 800, theme: "dark" },
         { id: "360-light", width: 360, height: 640, theme: "light" },
         { id: "360-dark", width: 360, height: 640, theme: "dark" },
       ],
     })
-    await transition.focus()
+    await migrationDialog.focus()
     await page.keyboard.press("Tab")
-    const confirmMigration = transition.getByRole("button", {
-      name: "Switch and add token",
-    })
+    await expect(
+      migrationDialog.getByRole("button", { name: "Keep current setup" }),
+    ).toBeFocused()
+    await page.keyboard.press("Tab")
     await expect(confirmMigration).toBeFocused()
-    await captureVisualViews({
-      page,
-      ready: confirmMigration,
-      captureTarget: dialog,
-      id: "anyrouter-migration-keyboard-focus",
-      extensionDir,
-    })
-    await transition
-      .getByRole("button", { name: "Switch and add token" })
-      .click()
+    await confirmMigration.click()
     await expect(siteType).toHaveAttribute(
       "data-site-type",
       SITE_TYPES.NEW_API,
@@ -369,6 +404,7 @@ test.describe("upgraded AnyRouter deployment", () => {
       captureTarget: dialog,
       id: "anyrouter-migration-token-guidance",
       extensionDir,
+      useConfiguredViews: false,
     })
 
     await tokenInput.fill(token)

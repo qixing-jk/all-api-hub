@@ -644,9 +644,18 @@
       "title": "识别到不同账号，已保留原配置"
     },
     "keepCurrentSetup": "保持当前配置",
+    "migrationSummary": {
+      "accountIdentity": "账号对应关系",
+      "authentication": "认证方式",
+      "currentSite": "原站点",
+      "preserved": "配置保留",
+      "targetSite": "目标站点",
+      "title": "账号协议变更记录",
+      "verified": "同一账号已核验"
+    },
     "openSiteLogin": "打开站点登录",
     "pending_migration": {
-      "description": "已核验为同一账号（{{detectedIdentity}}）。应用配置后，站点类型将从 {{fromType}} 切换为 {{targetType}}。",
+      "description": "应用配置后，此账号将由 {{fromType}} 切换为 {{targetType}}。",
       "title": "请确认站点协议变更"
     },
     "preHint": "重新识别会根据当前登录状态更新草稿。只有核验为同一账号后，才会提供站点协议迁移。",

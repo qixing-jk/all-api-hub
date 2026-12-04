@@ -644,9 +644,18 @@
       "title": "Different account detected — existing setup kept"
     },
     "keepCurrentSetup": "Keep current setup",
+    "migrationSummary": {
+      "accountIdentity": "Account identity",
+      "authentication": "Authentication",
+      "currentSite": "Current site",
+      "preserved": "Preserved settings",
+      "targetSite": "Target site",
+      "title": "Account protocol change record",
+      "verified": "Same account verified"
+    },
     "openSiteLogin": "Open site sign-in",
     "pending_migration": {
-      "description": "Verified the same account ({{detectedIdentity}}). Site type will change from {{fromType}} to {{targetType}} after you apply this setup.",
+      "description": "After applying this setup, this account will switch from {{fromType}} to {{targetType}}.",
       "title": "Review the site protocol change"
     },
     "preHint": "Re-detect refreshes this draft from the signed-in session. A site protocol change is offered only after verifying the same account.",

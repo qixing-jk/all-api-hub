@@ -644,9 +644,18 @@
       "title": "Outra conta foi detectada; a configuração atual foi mantida"
     },
     "keepCurrentSetup": "Manter configuração atual",
+    "migrationSummary": {
+      "accountIdentity": "Identidade da conta",
+      "authentication": "Autenticação",
+      "currentSite": "Site atual",
+      "preserved": "Configurações preservadas",
+      "targetSite": "Site de destino",
+      "title": "Registro de alteração do protocolo da conta",
+      "verified": "Mesma conta verificada"
+    },
     "openSiteLogin": "Abrir login do site",
     "pending_migration": {
-      "description": "A mesma conta foi confirmada ({{detectedIdentity}}). Ao aplicar esta configuração, o tipo de site mudará de {{fromType}} para {{targetType}}.",
+      "description": "Ao aplicar esta configuração, esta conta mudará de {{fromType}} para {{targetType}}.",
       "title": "Revise a mudança de protocolo do site"
     },
     "preHint": "A redetecção atualiza o rascunho com a sessão atual. Uma mudança de protocolo só será oferecida após confirmar a mesma conta.",
