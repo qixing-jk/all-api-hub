@@ -123,6 +123,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:providerFallback.nativePageIdentityMissing",
       "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
       "autoCheckin:providerFallback.nativePageVerificationRequired",
+      "autoCheckin:providerFallback.verificationAssistanceDisabled",
       "autoCheckin:providerFallback.nativePageTargetNotFound",
       "autoCheckin:providerFallback.nativePageTriggerFailed",
       "autoCheckin:providerFallback.sessionBusy",

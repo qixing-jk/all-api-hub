@@ -354,9 +354,7 @@ export default function ResultsTableRowActions({
                     : t("execution.actions.verifyStatus")}
                 </DropdownMenuItem>
               ) : null}
-              {showManualAction &&
-              !showDirectManualAction &&
-              onOpenManualSignIn ? (
+              {showManualAction && onOpenManualSignIn ? (
                 <DropdownMenuItem
                   disabled={openingManualAccountId === accountId}
                   onClick={() => onOpenManualSignIn(accountId)}

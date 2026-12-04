@@ -107,6 +107,8 @@ it.each([true, false])(
     else {
       expect(clickPmplanCheckInPage).not.toHaveBeenCalled()
       expect(result).toMatchObject({
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
         messageParams: { checkInUrl: "https://plan.pmcat.top/#/" },
       })
     }

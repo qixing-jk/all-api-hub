@@ -80,7 +80,7 @@ export const pmplanProvider: AutoCheckinProvider = {
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
       messageKey:
-        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
+        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
       messageParams: {
         checkInUrl: `${account.site_url.replace(/\/+$/, "")}/#/`,
       },

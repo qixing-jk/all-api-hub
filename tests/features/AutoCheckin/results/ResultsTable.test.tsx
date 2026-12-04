@@ -702,6 +702,50 @@ describe("AutoCheckin ResultsTable", () => {
     expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
   })
 
+  it("keeps manual web recovery available in More and avoids global guidance for an account override", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.PMAPI,
+      baseUrl: "https://pmapi.example",
+      authType: AuthTypeEnum.AccessToken,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+        },
+        continueWhenVerificationRequired: false,
+      }),
+    })
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...failedResult,
+            methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          },
+        ]}
+        accountInfoById={{ [account.id]: account }}
+        onOpenManualSignIn={vi.fn()}
+        globalWebAssistEnabled={false}
+      />,
+    )
+
+    await screen.findByText(failedResult.accountName)
+    expect(
+      screen.queryByRole("button", { name: "Change global default" }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      await screen.findByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openManual",
+      }),
+    ).toBeVisible()
+  })
+
   it("offers an independent already-checked result filter", async () => {
     const user = userEvent.setup()
     render(

@@ -359,6 +359,11 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.nativePageVerificationRequired",
         messageParams,
       )
+    case "autoCheckin:providerFallback.verificationAssistanceDisabled":
+      return t(
+        "autoCheckin:providerFallback.verificationAssistanceDisabled",
+        messageParams,
+      )
     case "autoCheckin:providerFallback.nativePageTargetNotFound":
       return t(
         "autoCheckin:providerFallback.nativePageTargetNotFound",

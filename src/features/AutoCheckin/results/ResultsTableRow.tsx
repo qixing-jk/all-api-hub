@@ -66,6 +66,7 @@ export default function ResultsTableRow({
     result.reasonCode ===
       AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
     supportsCheckInWebAssist(result.methodId) &&
+    account?.checkIn.continueWhenVerificationRequired !== false &&
     account?.checkIn.continueWhenVerificationRequired !== true &&
     globalWebAssistEnabled !== true
 
@@ -164,7 +165,6 @@ export default function ResultsTableRow({
                     anchor:
                       AUTO_CHECKIN_TARGET_IDS.continueWhenVerificationRequired,
                     highlight: true,
-                    keepCurrentWindow: true,
                   },
                 )
               }}

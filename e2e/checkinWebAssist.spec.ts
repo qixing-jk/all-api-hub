@@ -42,6 +42,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     })
   })
   const supportedId = "web-assist-pmapi"
+  const newApiId = "web-assist-new-api"
   const unsupportedId = "web-assist-anyrouter"
   const checkIn = (siteType: string, methodId: string) => {
     const config = createCompatibilityCheckInConfig({
@@ -74,7 +75,22 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
     ),
   })
-  await seedStoredAccounts(worker, [supportedAccount, unsupportedAccount])
+  const newApiAccount = createStoredAccount({
+    id: newApiId,
+    site_name: "New API fixture",
+    site_type: SITE_TYPES.NEW_API,
+    site_url: "https://new-api.example.invalid",
+    account_info: { id: "fixture-user", access_token: "fixture-token" },
+    checkIn: checkIn(
+      SITE_TYPES.NEW_API,
+      AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+    ),
+  })
+  await seedStoredAccounts(worker, [
+    supportedAccount,
+    newApiAccount,
+    unsupportedAccount,
+  ])
   await seedUserPreferences(worker, {
     refreshOnOpen: false,
     autoCheckin: {
@@ -146,7 +162,10 @@ test("web-assist capability, preference, and verification recovery in Chromium",
         methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
         messageKey:
-          "autoCheckin:providerFallback.nativePageVerificationRequired",
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+        messageParams: {
+          checkInUrl: "https://pmapi.example.invalid/check-in",
+        },
         retryable: false,
       },
       [unsupportedId]: {
@@ -158,6 +177,20 @@ test("web-assist capability, preference, and verification recovery in Chromium",
         reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
         retryable: false,
       },
+      [newApiId]: {
+        accountId: newApiId,
+        accountName: "New API fixture",
+        timestamp,
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+        messageParams: {
+          checkInUrl: "https://new-api.example.invalid/#/checkin",
+        },
+        retryable: false,
+      },
     },
     accountsSnapshot: [],
   } as never)
@@ -166,7 +199,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   }, MENU_ITEM_IDS.AUTO_CHECKIN)
   await expect(
     page.getByRole("button", { name: "Continue on check-in page" }),
-  ).toBeVisible()
+  ).toHaveCount(2)
   const resultsRow = page
     .getByRole("row")
     .filter({ hasText: "Web assist supported fixture" })
@@ -176,16 +209,39 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await expect(
     resultsRow.getByRole("button", { name: "Change global default" }),
   ).toBeVisible()
+  await expect(resultsRow).toContainText(
+    "Human verification is required. Open the check-in page to complete it: https://pmapi.example.invalid/check-in",
+  )
   await expect(
     page
       .getByRole("row")
       .filter({ hasText: "API-only fixture" })
       .getByRole("button", { name: "Continue on check-in page" }),
   ).toHaveCount(0)
-  await page.screenshot({
+  await resultsRow.screenshot({
     path: testInfo.outputPath("03-verification-failure-recovery-off.png"),
     animations: "disabled",
   })
+  const newApiRow = page.getByRole("row").filter({ hasText: "New API fixture" })
+  await expect(newApiRow).toContainText(
+    "Human verification is required. Open the check-in page to complete it: https://new-api.example.invalid/#/checkin",
+  )
+  await newApiRow.screenshot({
+    path: testInfo.outputPath("05-new-api-verification-recovery-off.png"),
+    animations: "disabled",
+  })
+
+  await page.setViewportSize({ width: 760, height: 1000 })
+  await resultsRow.getByRole("button", { name: "More" }).click()
+  await expect(
+    page.getByRole("menuitem", { name: "Manual sign-in" }),
+  ).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath("06-verification-recovery-narrow.png"),
+    animations: "disabled",
+  })
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 1360, height: 1000 })
 
   const continueButton = resultsRow.getByRole("button", {
     name: "Continue on check-in page",
@@ -195,6 +251,14 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   const openedPage = await openedPagePromise
   await expect(openedPage).toHaveURL(/pmapi\.example\.invalid/)
   await openedPage.close()
+
+  const settingsPagePromise = context.waitForEvent("page")
+  await resultsRow
+    .getByRole("button", { name: "Change global default" })
+    .click()
+  const settingsPage = await settingsPagePromise
+  await expect(settingsPage).toHaveURL(/options\.html\?.*checkinRedeem.*#basic/)
+  await settingsPage.close()
 
   await seedUserPreferences(worker, {
     autoCheckin: {
