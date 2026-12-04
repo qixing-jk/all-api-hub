@@ -16,8 +16,13 @@ export function launchWindowsHelper(executable, args, spawnProcess) {
       if (finished) return
       finished = true
       clearTimeout(closeTimer)
-      const childPid = Number(output.trim()) || null
-      const detail = errorOutput.trim() || `PowerShell exit code ${code}`
+      const pidRecord = output.match(/^\s*(\d+)\r?\n\s*$/)
+      const childPid = Number(pidRecord?.[1]) || null
+      const detail =
+        errorOutput.trim() ||
+        (code === 0
+          ? "PowerShell did not return a complete child process ID"
+          : `PowerShell exit code ${code}`)
       helper.stdout.destroy()
       helper.stderr.destroy()
       if (code === 0 && childPid) {

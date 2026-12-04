@@ -71,4 +71,33 @@ describe("Windows WXT helper launch", () => {
     await vi.advanceTimersByTimeAsync(1500)
     expect(closeEmitted).toBe(true)
   })
+
+  it("rejects a partial PID when the drain timeout expires", async () => {
+    vi.useFakeTimers()
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const helper = Object.assign(new EventEmitter(), {
+      stdout,
+      stderr,
+      unref: () => {},
+    })
+    const fakeSpawn = (() => helper) as unknown as typeof spawn
+    const launch = launchWindowsHelper(
+      "pwsh",
+      ["-NoProfile", "-Command", "Start-Process"],
+      fakeSpawn,
+    )
+    const rejection = expect(launch).rejects.toThrow(
+      "complete child process ID",
+    )
+    setTimeout(() => helper.emit("close", 0), 2500)
+
+    helper.emit("exit", 0)
+    stdout.write("123")
+    await vi.advanceTimersByTimeAsync(1000)
+
+    await rejection
+    expect(stdout.destroyed).toBe(true)
+    expect(stderr.destroyed).toBe(true)
+  })
 })
