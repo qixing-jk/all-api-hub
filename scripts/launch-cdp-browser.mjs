@@ -28,6 +28,7 @@ import {
   pruneProfileCaches,
   removeProfileDir,
 } from "./cdp/dev-browser-registry.mjs"
+import { isDevExtensionOutputReady } from "./cdp/dev-extension-output.mjs"
 import {
   applyIsolateFlag,
   isIsolatedDevProfile,
@@ -49,6 +50,7 @@ applyIsolateFlag(process.argv)
 
 const CDP_PORT = resolveCdpPort()
 const WORKTREE_NAME = path.basename(rootDir)
+const DEV_EXTENSION_OUTPUT_TIMEOUT_MS = 120_000
 
 /**
  * 1. 跨平台解析浏览器可执行文件路径
@@ -246,7 +248,15 @@ async function ensureDevServerRunning(root, customPort) {
   // 1. 先探测是否已有活跃的开发服务器
   let candidateInfo = detectDevServerInfo(devExtDir, customPort)
   if (await isDevServerAlive(candidateInfo.url)) {
-    return { ok: true, info: candidateInfo, newlySpawned: false }
+    const startTime = Date.now()
+    while (Date.now() - startTime < DEV_EXTENSION_OUTPUT_TIMEOUT_MS) {
+      if (!(await isDevServerAlive(candidateInfo.url))) break
+      if (isDevExtensionOutputReady(devExtDir, candidateInfo.url)) {
+        return { ok: true, info: candidateInfo, newlySpawned: false }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    }
+    return { ok: false, info: null, newlySpawned: false }
   }
 
   // 备用端口快速扫描 (3000..3005)
@@ -326,16 +336,18 @@ async function ensureDevServerRunning(root, customPort) {
 
   // 3. 轮询等待 dev server 就绪
   const startTime = Date.now()
-  const timeoutMs = 25000
-  while (Date.now() - startTime < timeoutMs) {
+  while (Date.now() - startTime < DEV_EXTENSION_OUTPUT_TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, 600))
 
     // 检查 options.html / manifest.json 写入
     candidateInfo = detectDevServerInfo(devExtDir, customPort)
-    if (await isDevServerAlive(candidateInfo.url)) {
+    if (
+      (await isDevServerAlive(candidateInfo.url)) &&
+      isDevExtensionOutputReady(devExtDir, candidateInfo.url)
+    ) {
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
       console.log(
-        `✅ WXT 开发服务器已就绪 (${candidateInfo.url})，耗时 ${elapsed} 秒`,
+        `✅ WXT 开发服务器与扩展产物已就绪 (${candidateInfo.url})，耗时 ${elapsed} 秒`,
       )
       return { ok: true, info: candidateInfo, newlySpawned: true }
     }
@@ -343,11 +355,15 @@ async function ensureDevServerRunning(root, customPort) {
     // 备用端口扫描
     if (!customPort) {
       for (let p = 3000; p <= 3005; p++) {
-        if (await isDevServerAlive(`http://127.0.0.1:${p}`)) {
+        const serverUrl = `http://127.0.0.1:${p}`
+        if (
+          (await isDevServerAlive(serverUrl)) &&
+          isDevExtensionOutputReady(devExtDir, serverUrl)
+        ) {
           const info = {
-            url: `http://127.0.0.1:${p}`,
+            url: serverUrl,
             port: p,
-            origin: `http://127.0.0.1:${p}`,
+            origin: serverUrl,
           }
           const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
           console.log(
@@ -360,7 +376,7 @@ async function ensureDevServerRunning(root, customPort) {
   }
 
   console.warn(
-    `⚠️ 等待 WXT 开发服务器就绪超时（详情可查看 .scratch/wxt-dev.log）。`,
+    `⚠️ 等待 WXT 开发服务器和完整扩展产物就绪超时（详情可查看 .scratch/wxt-dev.log）。`,
   )
   return { ok: false, info: null, newlySpawned: false }
 }
