@@ -69,8 +69,17 @@ export class DevBridge {
     return { ...this.state, scopes: [...this.state.scopes] }
   }
 
+  /** Returns the version used to reject stale asynchronous state restoration. */
+  getStateVersion(): number {
+    return this.stateVersion
+  }
+
   /** Resumes worker state only from the browser's memory-only session store. */
-  async restore(value: unknown): Promise<void> {
+  async restore(
+    value: unknown,
+    expectedVersion = this.stateVersion,
+  ): Promise<void> {
+    if (expectedVersion !== this.stateVersion) return
     const stateVersion = ++this.stateVersion
     this.state = closedBridgeState()
     if (!value || typeof value !== "object") return

@@ -60,6 +60,8 @@ let hostDirectory: string | undefined
 let hostGeneration = 0
 let publishTimer: ReturnType<typeof setTimeout> | undefined
 let configurationOperation = 0
+let latestPublication:
+  { generation: number; promise: Promise<void> } | undefined
 const pendingPublicationCancellations = new Set<() => void>()
 const bridge = new DevBridge({
   isUnlocked: async () =>
@@ -121,9 +123,19 @@ const bridge = new DevBridge({
   close: closeNativeBridge,
 })
 
-/** Creates the host connection only while explicit bridge consent is active. */
-export async function publishBridgeState(state: BridgeState): Promise<void> {
+/** Publishes the latest state and waits for a superseding publication when needed. */
+export function publishBridgeState(state: BridgeState): Promise<void> {
   const generation = ++hostGeneration
+  const promise = publishBridgeStateAtGeneration(state, generation)
+  latestPublication = { generation, promise }
+  return promise
+}
+
+/** Sends one generation and waits for any replacement that overtakes it. */
+async function publishBridgeStateAtGeneration(
+  state: BridgeState,
+  generation: number,
+): Promise<void> {
   if (!state.enabled) {
     await closeNativeBridge()
     return
@@ -132,7 +144,10 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
     installationId = await (
       await import("./data")
     ).ensureDevBridgeInstallationId()
-    if (generation !== hostGeneration) return
+    if (generation !== hostGeneration) {
+      await waitForReplacementPublication(generation)
+      return
+    }
     port = connectNativeHost(DEV_BRIDGE_HOST)
     if (!port) throw new Error("Native messaging is unavailable")
     port.onMessage.addListener(handleNativeMessage)
@@ -154,7 +169,10 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
       ]),
     ),
   )
-  if (generation !== hostGeneration) return
+  if (generation !== hostGeneration) {
+    await waitForReplacementPublication(generation)
+    return
+  }
   const activePort = port
   if (!activePort) throw new Error("Native messaging host disconnected")
   const publicationId = crypto.randomUUID()
@@ -167,7 +185,19 @@ export async function publishBridgeState(state: BridgeState): Promise<void> {
     snapshots,
   } satisfies NativeEnvelope)
   hostDirectory = await published
-  if (generation !== hostGeneration) return
+  if (generation !== hostGeneration) {
+    await waitForReplacementPublication(generation)
+    return
+  }
+}
+
+/** Keeps a superseded caller pending until the replacement publication settles. */
+async function waitForReplacementPublication(
+  generation: number,
+): Promise<void> {
+  const replacement = latestPublication
+  if (replacement && replacement.generation !== generation)
+    await replacement.promise
 }
 
 /** Reads the persisted developer unlock flag in worker contexts without `window`. */
@@ -360,15 +390,16 @@ export async function setupDevBridge(): Promise<void> {
       return
     if (!bridge.getState().enabled) return
     clearTimeout(publishTimer)
-    publishTimer = setTimeout(
-      () => void publishBridgeState(bridge.getState()),
-      2000,
-    )
+    publishTimer = setTimeout(() => {
+      const state = bridge.getState()
+      void publishBridgeState(state).catch(() => undefined)
+    }, 2000)
   })
   const revocation = await getLocalStorageValues(DEV_BRIDGE_REVOCATION_KEY)
   if (revocation[DEV_BRIDGE_REVOCATION_KEY] === true) return
+  const restoreVersion = bridge.getStateVersion()
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
-  await bridge.restore(session[DEV_BRIDGE_SESSION_KEY])
+  await bridge.restore(session[DEV_BRIDGE_SESSION_KEY], restoreVersion)
   const rawAccessVersion = bridge.getRawAccessVersion()
   const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   await bridge.restoreRaw(
@@ -400,9 +431,26 @@ function isNativeBridgeAuditOnlyChange(change: {
       return typeof id === "string" && !oldIds.has(id)
     },
   )
+  const newIds = new Set<string>()
+  for (const entry of newEntries) {
+    if (!entry || typeof entry !== "object") continue
+    const id = (entry as { id?: unknown }).id
+    if (typeof id === "string") newIds.add(id)
+  }
+  const removedEntries = oldEntries.filter((entry) => {
+    if (!entry || typeof entry !== "object") return true
+    const id = (entry as { id?: unknown }).id
+    return typeof id !== "string" || !newIds.has(id)
+  })
   return (
     addedEntries.length > 0 &&
-    addedEntries.every((entry) => entry.scope === "native_bridge")
+    addedEntries.every((entry) => entry.scope === "native_bridge") &&
+    removedEntries.every(
+      (entry) =>
+        Boolean(entry) &&
+        typeof entry === "object" &&
+        (entry as { scope?: unknown }).scope === "native_bridge",
+    )
   )
 }
 

@@ -92,7 +92,9 @@ const mocks = vi.hoisted(() => {
     holdPublishResponse: false,
     sessionWriteResult: true,
     getLocalStorageValues: vi.fn(async () => mocks.localValues),
-    getSessionStorageValues: vi.fn(async () => mocks.sessionValues),
+    getSessionStorageValues: vi.fn(
+      async (_key?: string | string[]) => mocks.sessionValues,
+    ),
     setLocalStorage: vi.fn(async (values) =>
       Object.assign(mocks.localValues, values),
     ),
@@ -211,6 +213,9 @@ describe("native bridge background service", () => {
     mocks.port.disconnect.mockClear()
     mocks.localValues = {}
     mocks.sessionValues = {}
+    mocks.getSessionStorageValues.mockImplementation(
+      async () => mocks.sessionValues,
+    )
     mocks.unlocked = false
     mocks.permission = true
     mocks.publishError = undefined
@@ -260,6 +265,42 @@ describe("native bridge background service", () => {
 
     expect(mocks.permissionsRemoved).toBeTypeOf("function")
     expect(mocks.storageChanged).toBeTypeOf("function")
+  })
+
+  it("does not restore a stale enabled session after revoke during startup", async () => {
+    const staleSession = {
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    }
+    mocks.sessionValues[DEV_BRIDGE_SESSION_KEY] = staleSession
+    mocks.unlocked = true
+    let sessionReadStarted = false
+    let finishSessionRead!: (values: Record<string, unknown>) => void
+    mocks.getSessionStorageValues.mockImplementation(async (key) => {
+      if (key === DEV_BRIDGE_SESSION_KEY) {
+        sessionReadStarted = true
+        return new Promise((resolve) => {
+          finishSessionRead = resolve
+        }).then(() => ({ [DEV_BRIDGE_SESSION_KEY]: staleSession }))
+      }
+      return mocks.sessionValues
+    })
+
+    const startup = service.setupDevBridge()
+    await vi.waitFor(() => expect(sessionReadStarted).toBe(true))
+    await send({ action: "devBridge", operation: "enable", enabled: false })
+    finishSessionRead(mocks.sessionValues)
+    await startup
+
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({
+      state: { enabled: false },
+      hostConnected: false,
+    })
+    expect(publishCount()).toBe(0)
   })
 
   it("rejects messages from another extension and answers own state requests", async () => {
@@ -854,7 +895,13 @@ describe("native bridge background service", () => {
       publicationId: publications[0]?.publicationId,
       directory: "bridge/older",
     })
-    await expect(earlier).resolves.toBeUndefined()
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
+    await Promise.resolve()
+    expect(earlierSettled).toBe(false)
     expect(laterSettled).toBe(false)
     emitHostMessage({
       command: "hostError",
@@ -862,6 +909,95 @@ describe("native bridge background service", () => {
       error: "SNAPSHOT_WRITE_FAILED",
     })
     await expect(later).rejects.toThrow("SNAPSHOT_WRITE_FAILED")
+    await expect(earlier).rejects.toThrow("SNAPSHOT_WRITE_FAILED")
+  })
+
+  it("waits for the replacement when superseded before connecting the host", async () => {
+    await setup()
+    let finishInstallationId!: (id: string) => void
+    mocks.ensureDevBridgeInstallationId.mockImplementationOnce(
+      () => new Promise((resolve) => (finishInstallationId = resolve)),
+    )
+    mocks.holdPublishResponse = true
+    const earlier = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+    await vi.waitFor(() => expect(finishInstallationId).toBeTypeOf("function"))
+    const replacement = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 2,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(1))
+    finishInstallationId("a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6")
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
+    await Promise.resolve()
+    expect(earlierSettled).toBe(false)
+
+    const publication = mocks.port.postMessage.mock.calls.find(
+      ([message]) => message.command === "publish",
+    )?.[0]
+    emitHostMessage({
+      command: "hostError",
+      publicationId: publication?.publicationId,
+      error: "REPLACEMENT_FAILED",
+    })
+    await expect(replacement).rejects.toThrow("REPLACEMENT_FAILED")
+    await expect(earlier).rejects.toThrow("REPLACEMENT_FAILED")
+  })
+
+  it("reports a failed replacement publication to the settings operation", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const previousCount = publishCount()
+    mocks.holdPublishResponse = true
+    const settingsChange = new Promise<Record<string, any>>((resolve) => {
+      mocks.runtimeMessage?.(
+        {
+          action: "devBridge",
+          operation: "scope",
+          scope: "accounts",
+          allowed: true,
+        },
+        { id: "test-extension-id" },
+        resolve,
+      )
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
+    mocks.storageChanged?.({ example: { newValue: true } }, "local")
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2), {
+      timeout: 5000,
+    })
+
+    const publications = mocks.port.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.command === "publish")
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[1]?.publicationId,
+      directory: "bridge/settings",
+    })
+    await Promise.resolve()
+    emitHostMessage({
+      command: "hostError",
+      publicationId: publications[publications.length - 1]?.publicationId,
+      error: "REPLACEMENT_FAILED",
+    })
+
+    await expect(settingsChange).resolves.toMatchObject({
+      success: false,
+      error: "HOST_CONNECT_FAILED",
+      state: { enabled: false },
+    })
   })
 
   it("fails closed when the session cannot store the snapshot encryption key", async () => {
@@ -1000,6 +1136,29 @@ describe("native bridge background service", () => {
       )
       await vi.advanceTimersByTimeAsync(2000)
       expect(publishCount()).toBeGreaterThan(beforeMixedChange)
+
+      const beforeEviction = publishCount()
+      mocks.storageChanged?.(
+        {
+          [STORAGE_KEYS.LOG_HISTORY]: {
+            oldValue: {
+              entries: [
+                { id: "ordinary-evicted", scope: "settings" },
+                { id: "previous-audit", scope: "native_bridge" },
+              ],
+            },
+            newValue: {
+              entries: [
+                { id: "new-audit", scope: "native_bridge" },
+                { id: "previous-audit", scope: "native_bridge" },
+              ],
+            },
+          },
+        },
+        "local",
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(publishCount()).toBeGreaterThan(beforeEviction)
     } finally {
       vi.useRealTimers()
     }
