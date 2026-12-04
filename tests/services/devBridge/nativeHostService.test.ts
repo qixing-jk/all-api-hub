@@ -129,7 +129,9 @@ const mocks = vi.hoisted(() => {
     ensureDevBridgeInstallationId: vi.fn(
       async () => "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6",
     ),
-    readBridgeDomain: vi.fn(async (scope: string) => ({ scope })),
+    readBridgeDomain: vi.fn(async (scope: string): Promise<unknown> => ({
+      scope,
+    })),
     readRawBridgeAccount: vi.fn(async () => ({ id: "account-1" })),
     resolveRawBridgeAccountId: vi.fn(async () => "account-1"),
     readRawBridgeAccounts: vi.fn(async () => [
@@ -1450,10 +1452,27 @@ describe("native bridge background service", () => {
     mocks.unlocked = true
     await setup()
     await send({ action: "devBridge", operation: "enable", enabled: true })
+    await send({
+      action: "devBridge",
+      operation: "scope",
+      scope: "diagnostics",
+      allowed: true,
+    })
+    let diagnosticEntries: Array<{ id: string; scope: string }> = []
+    const diagnosticSnapshots: Array<Array<{ id: string; scope: string }>> = []
+    mocks.readBridgeDomain.mockImplementation(async (scope) => {
+      if (scope === "diagnostics") {
+        const snapshot = [...diagnosticEntries]
+        diagnosticSnapshots.push(snapshot)
+        return { entries: snapshot }
+      }
+      return { scope }
+    })
     const beforeLogChange = publishCount()
 
     vi.useFakeTimers()
     try {
+      diagnosticEntries = [{ id: "ordinary", scope: "settings" }]
       mocks.storageChanged?.(
         {
           [STORAGE_KEYS.LOG_HISTORY]: {
@@ -1469,26 +1488,35 @@ describe("native bridge background service", () => {
         "local",
       )
       await vi.advanceTimersByTimeAsync(2000)
-      expect(publishCount()).toBeGreaterThan(beforeLogChange)
+      await vi.waitFor(() =>
+        expect(publishCount()).toBeGreaterThan(beforeLogChange),
+      )
+      expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
 
       const beforeMixedChange = publishCount()
+      diagnosticEntries = [
+        { id: "mixed-ordinary", scope: "settings" },
+        { id: "mixed-audit", scope: "native_bridge" },
+      ]
       mocks.storageChanged?.(
         {
           [STORAGE_KEYS.LOG_HISTORY]: {
             oldValue: { entries: [{ id: "ordinary", scope: "settings" }] },
             newValue: {
               entries: [
-                { id: "audit", scope: "native_bridge" },
+                ...diagnosticEntries,
                 { id: "ordinary", scope: "settings" },
               ],
             },
           },
-          channelConfig: { newValue: true },
         },
         "local",
       )
       await vi.advanceTimersByTimeAsync(2000)
-      expect(publishCount()).toBeGreaterThan(beforeMixedChange)
+      await vi.waitFor(() =>
+        expect(publishCount()).toBeGreaterThan(beforeMixedChange),
+      )
+      expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
 
       const beforeEviction = publishCount()
       const fullLogHistory = Array.from({ length: 1000 }, (_, index) => ({
@@ -1520,10 +1548,10 @@ describe("native bridge background service", () => {
     mocks.unlocked = true
     await setup()
     await send({ action: "devBridge", operation: "enable", enabled: true })
-    await send({
+    const configured = await send({
       action: "devBridge",
       operation: "scope",
-      scope: "accounts",
+      scope: "diagnostics",
       allowed: true,
     })
     const previousCount = publishCount()
@@ -1547,23 +1575,35 @@ describe("native bridge background service", () => {
 
     vi.useFakeTimers()
     try {
-      emitHostMessage({
-        command: "auditEvent",
-        entry: {
-          at: Date.now(),
-          action: "snapshot_write",
-          scope: "accounts",
-          status: 200,
-        },
+      mocks.port.postMessage.mockImplementation((message) => {
+        queueMicrotask(() => {
+          if (message.command !== "publish") return
+          emitHostMessage({
+            command: "auditEvent",
+            entry: {
+              at: Date.now(),
+              action: "snapshot_write",
+              scope: "diagnostics",
+              status: 200,
+            },
+          })
+          emitHostMessage({
+            command: "published",
+            publicationId: message.publicationId,
+            directory: "bridge/live",
+          })
+        })
       })
+      await service.publishBridgeState(configured.state)
       await vi.waitFor(() =>
         expect(mocks.appendLogHistory).toHaveBeenCalledOnce(),
       )
       await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(2000)
 
       expect(entries).toHaveLength(1000)
       expect(entries[0]).toMatchObject({ scope: "native_bridge" })
-      expect(publishCount()).toBe(previousCount)
+      expect(publishCount()).toBe(previousCount + 1)
     } finally {
       vi.useRealTimers()
     }
