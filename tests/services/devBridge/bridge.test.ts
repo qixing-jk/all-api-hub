@@ -679,6 +679,57 @@ describe("developer bridge authorization", () => {
     })
   })
 
+  it("rechecks snapshot consent after the final token verification", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    let finishTokenCheck!: (value: boolean) => void
+    let tokenChecks = 0
+    deps.verifyAccessToken.mockImplementation(async () => {
+      tokenChecks += 1
+      if (tokenChecks === 3)
+        return await new Promise((resolve) => (finishTokenCheck = resolve))
+      return true
+    })
+
+    const read = bridge.read({ scopes: ["accounts"], token: "test-token" })
+    await vi.waitFor(() => expect(finishTokenCheck).toBeTypeOf("function"))
+    await bridge.configure({ scope: "accounts", allowed: false })
+    finishTokenCheck(true)
+
+    expect(await read).toEqual({ status: 403, error: "CONSENT_CHANGED" })
+  })
+
+  it("rechecks raw consent after the final token verification", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({ scope: "accounts", allowed: true })
+    await bridge.unlockRaw("account-1")
+    let finishTokenCheck!: (value: boolean) => void
+    let tokenChecks = 0
+    deps.verifyAccessToken.mockImplementation(async () => {
+      tokenChecks += 1
+      if (tokenChecks === 3)
+        return await new Promise((resolve) => (finishTokenCheck = resolve))
+      return true
+    })
+
+    const read = bridge.read({
+      scopes: ["accounts"],
+      token: "test-token",
+      raw: true,
+      accountRef: 1,
+    })
+    await vi.waitFor(() => expect(finishTokenCheck).toBeTypeOf("function"))
+    await bridge.revokeRaw()
+    finishTokenCheck(true)
+
+    expect(await read).toEqual({
+      status: 403,
+      error: "RAW_ACCESS_NOT_AUTHORIZED",
+    })
+  })
+
   it("clears the raw grant when publishing a redaction change fails", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })

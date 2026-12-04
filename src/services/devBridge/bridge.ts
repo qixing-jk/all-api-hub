@@ -343,12 +343,12 @@ export class DevBridge {
     }
     await this.deps.audit({ action: "read", scopes, status: 200 })
     if (
-      generation !== this.state.generation ||
-      !this.state.enabled ||
-      !scopes.every((scope) => this.state.scopes.includes(scope)) ||
       !(await this.deps.isUnlocked()) ||
       !(await this.deps.hasPermission()) ||
-      !(await this.deps.verifyAccessToken(request.token))
+      !(await this.deps.verifyAccessToken(request.token)) ||
+      generation !== this.state.generation ||
+      !this.state.enabled ||
+      !scopes.every((scope) => this.state.scopes.includes(scope))
     )
       return { status: 403, error: "CONSENT_CHANGED" }
     return { status: 200, snapshots }
@@ -399,14 +399,14 @@ export class DevBridge {
       status: 200,
     })
     if (
+      !(await this.deps.isUnlocked()) ||
+      !(await this.deps.hasPermission()) ||
+      !(await this.deps.verifyAccessToken(token)) ||
       accessVersion !== this.rawAccessVersion ||
       this.rawAccess !== access ||
       access.expiresAt <= Date.now() ||
       !this.state.enabled ||
-      !this.state.scopes.includes("accounts") ||
-      !(await this.deps.isUnlocked()) ||
-      !(await this.deps.hasPermission()) ||
-      !(await this.deps.verifyAccessToken(token))
+      !this.state.scopes.includes("accounts")
     )
       return { status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" }
     return { status: 200, snapshots: { accounts: [account] } }
