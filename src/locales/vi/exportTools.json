@@ -74,7 +74,8 @@
       "default": "Mặc định",
       "geminiNative": "Gemini Native",
       "openAIChat": "OpenAI Chat Completions",
-      "openAIResponses": "OpenAI Responses"
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Yêu cầu định tuyến"
     },
     "messages": {
       "attemptingRedirect": "Đang thử chuyển hướng đến CC Switch",

@@ -1,3 +1,7 @@
+import Anthropic from "@lobehub/icons/es/Anthropic/components/Mono"
+import Google from "@lobehub/icons/es/Google/components/Color"
+import OpenAI from "@lobehub/icons/es/OpenAI/components/Mono"
+import type { IconType } from "@lobehub/icons/es/types"
 import type { TFunction } from "i18next"
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
@@ -189,25 +193,23 @@ const getFormatLabel = (t: TFunction, format: CCSwitchFormat) => {
   }
 }
 
-const getFormatType = (format: CCSwitchFormat) => {
-  if (format === "anthropic") {
-    return {
-      label: "Anthropic",
-      variant: "warning" as const,
-      dotClassName: "bg-warning-indicator",
-    }
-  }
-  if (format === "gemini_native") {
-    return {
-      label: "Google",
-      variant: "success" as const,
-      dotClassName: "bg-success-indicator",
-    }
-  }
-  return {
-    label: "OpenAI",
-    variant: "info" as const,
-    dotClassName: "bg-info-indicator",
+const FORMAT_ICONS: Record<CCSwitchFormat, IconType> = {
+  anthropic: Anthropic,
+  openai_chat: OpenAI,
+  openai_responses: OpenAI,
+  gemini_native: Google,
+}
+
+const getFormatIconTestId = (format: CCSwitchFormat) => {
+  switch (format) {
+    case "anthropic":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatAnthropicIcon
+    case "openai_chat":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChatIcon
+    case "openai_responses":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponsesIcon
+    case "gemini_native":
+      return CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNativeIcon
   }
 }
 
@@ -348,6 +350,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   const modelRequired = ccSwitchFormatRequiresModel(app, apiFormat)
   const minimumVersion = ccSwitchFormatRequiredVersion(app, apiFormat)
   const isFormatDefault = apiFormat === CCSWITCH_FORMAT_DEFAULTS[app]
+  const SelectedFormatIcon = FORMAT_ICONS[apiFormat]
   const isDesktopMapping = isClaudeDesktopModelMapping(app, apiFormat, model)
   const isDesktopNonAnthropic =
     app === CCSWITCH_APP_IDS.ClaudeDesktop && apiFormat !== "anthropic"
@@ -611,16 +614,17 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
               >
                 <SelectValue>
                   <span
-                    className={`min-w-0 truncate ${
-                      apiFormat === "anthropic"
-                        ? "text-warning-soft-foreground"
-                        : apiFormat === "gemini_native"
-                          ? "text-success-soft-foreground"
-                          : "text-info-soft-foreground"
-                    }`}
+                    className="flex min-w-0 items-center gap-2"
                     title={formatLabel}
                   >
-                    {formatLabel}
+                    <SelectedFormatIcon
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                      data-testid={getFormatIconTestId(apiFormat)}
+                    />
+                    <span className="min-w-0 truncate text-foreground">
+                      {formatLabel}
+                    </span>
                   </span>
                 </SelectValue>
               </SelectTrigger>
@@ -628,7 +632,11 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
                 {CCSWITCH_API_FORMATS.filter((format) =>
                   availableFormats.includes(format),
                 ).map((format) => {
-                  const formatType = getFormatType(format)
+                  const Icon = FORMAT_ICONS[format]
+                  const requiresRouting = ccSwitchFormatUsesLocalRouting(
+                    app,
+                    format,
+                  )
                   return (
                     <SelectItem
                       key={format}
@@ -638,16 +646,21 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
                       <SelectOptionContent
                         label={
                           <span className="flex min-w-0 items-center gap-2">
-                            <span
+                            <Icon
                               aria-hidden="true"
-                              className={`size-2 shrink-0 rounded-full ${formatType.dotClassName}`}
+                              className="size-4 shrink-0"
+                              data-testid={getFormatIconTestId(format)}
                             />
                             <span className="min-w-0 break-words">
                               {getFormatLabel(t, format)}
                             </span>
-                            <Badge variant={formatType.variant} size="sm">
-                              {formatType.label}
-                            </Badge>
+                            {requiresRouting ? (
+                              <Badge variant="warning" size="sm">
+                                {t(
+                                  "exportTools:ccswitch.formatOptions.requiresRouting",
+                                )}
+                              </Badge>
+                            ) : null}
                           </span>
                         }
                         badgeLabel={

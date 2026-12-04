@@ -74,7 +74,8 @@
       "default": "デフォルト",
       "geminiNative": "Gemini Native",
       "openAIChat": "OpenAI Chat Completions",
-      "openAIResponses": "OpenAI Responses"
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "ルーティングが必要"
     },
     "messages": {
       "attemptingRedirect": "CC Switch へリダイレクトを試行中",

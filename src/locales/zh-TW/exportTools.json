@@ -74,7 +74,8 @@
       "default": "預設",
       "geminiNative": "Gemini Native",
       "openAIChat": "OpenAI Chat Completions",
-      "openAIResponses": "OpenAI Responses"
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "需要路由"
     },
     "messages": {
       "attemptingRedirect": "正在嘗試跳轉到 CC Switch",

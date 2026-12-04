@@ -74,7 +74,8 @@
       "default": "Predeterminado",
       "geminiNative": "Gemini Native",
       "openAIChat": "OpenAI Chat Completions",
-      "openAIResponses": "OpenAI Responses"
+      "openAIResponses": "OpenAI Responses",
+      "requiresRouting": "Requiere enrutamiento"
     },
     "messages": {
       "attemptingRedirect": "Intentando redirigir a CC Switch",

@@ -9,4 +9,8 @@ export const CC_SWITCH_EXPORT_TEST_IDS = {
   formatOpenAIChat: "cc-switch-export-format-openai-chat",
   formatOpenAIResponses: "cc-switch-export-format-openai-responses",
   formatGeminiNative: "cc-switch-export-format-gemini-native",
+  formatAnthropicIcon: "cc-switch-export-format-anthropic-icon",
+  formatOpenAIChatIcon: "cc-switch-export-format-openai-chat-icon",
+  formatOpenAIResponsesIcon: "cc-switch-export-format-openai-responses-icon",
+  formatGeminiNativeIcon: "cc-switch-export-format-gemini-native-icon",
 } as const

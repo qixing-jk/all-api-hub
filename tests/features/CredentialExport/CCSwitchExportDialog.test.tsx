@@ -27,6 +27,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "~~/tests/test-utils/render"
 
 const mockDiscoverOpenAICompatibleModels = vi.fn()
@@ -105,7 +106,7 @@ describe("CCSwitchExportDialog", () => {
     })
   })
 
-  it("shows format consequences and protocol colors inside compact select options", async () => {
+  it("shows protocol icons and default or routing badges in compact select options", async () => {
     mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
     const user = userEvent.setup()
     render(
@@ -125,6 +126,12 @@ describe("CCSwitchExportDialog", () => {
     expect(formatSelect).toHaveTextContent(
       "exportTools:ccswitch.formatOptions.anthropic",
     )
+    expect(
+      formatSelect.querySelector(".text-warning-soft-foreground"),
+    ).toBeNull()
+    expect(
+      screen.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropicIcon),
+    ).toBeInTheDocument()
     await user.click(formatSelect)
 
     const openAIOption = await screen.findByTestId(
@@ -133,10 +140,20 @@ describe("CCSwitchExportDialog", () => {
     expect(openAIOption).toHaveTextContent(
       "exportTools:ccswitch.outcomes.routing",
     )
-    expect(openAIOption.querySelector("[data-variant='info']")).toBeTruthy()
+    expect(
+      within(openAIOption).getByText(
+        "exportTools:ccswitch.formatOptions.requiresRouting",
+      ),
+    ).toHaveAttribute("data-variant", "warning")
+    expect(openAIOption.querySelectorAll('[data-slot="badge"]')).toHaveLength(1)
     expect(
       screen.queryByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic),
     ).toHaveTextContent("exportTools:ccswitch.outcomes.direct")
+    expect(
+      within(
+        screen.getByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic),
+      ).getByText("exportTools:ccswitch.formatOptions.default"),
+    ).toHaveAttribute("data-variant", "secondary")
   })
 
   it.each([
