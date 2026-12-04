@@ -184,7 +184,19 @@ async function publishBridgeStateAtGeneration(
     state,
     snapshots,
   } satisfies NativeEnvelope)
-  hostDirectory = await published
+  try {
+    hostDirectory = await published
+  } catch (error) {
+    const replacement = latestPublication
+    if (
+      generation === hostGeneration ||
+      !replacement ||
+      replacement.generation === generation
+    )
+      throw error
+    await replacement.promise
+    return
+  }
   if (generation !== hostGeneration) {
     await waitForReplacementPublication(generation)
     return

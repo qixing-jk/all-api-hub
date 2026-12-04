@@ -954,6 +954,83 @@ describe("native bridge background service", () => {
     await expect(earlier).rejects.toThrow("REPLACEMENT_FAILED")
   })
 
+  it("uses the replacement when superseded before connecting the host", async () => {
+    await setup()
+    let finishInstallationId!: (id: string) => void
+    mocks.ensureDevBridgeInstallationId.mockImplementationOnce(
+      () => new Promise((resolve) => (finishInstallationId = resolve)),
+    )
+    mocks.holdPublishResponse = true
+    const earlier = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+    await vi.waitFor(() => expect(finishInstallationId).toBeTypeOf("function"))
+    const replacement = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 2,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(1))
+    finishInstallationId("a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6")
+
+    const publication = mocks.port.postMessage.mock.calls.find(
+      ([message]) => message.command === "publish",
+    )?.[0]
+    emitHostMessage({
+      command: "published",
+      publicationId: publication?.publicationId,
+      directory: "bridge/replacement",
+    })
+    await expect(replacement).resolves.toBeUndefined()
+    await expect(earlier).resolves.toBeUndefined()
+  })
+
+  it("waits for replacement acknowledgment when superseded during snapshot reads", async () => {
+    await setup()
+    let finishRead!: (value: { scope: string }) => void
+    mocks.readBridgeDomain.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRead = resolve)),
+    )
+    mocks.holdPublishResponse = true
+    const earlier = service.publishBridgeState({
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    })
+    await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"))
+    const replacement = service.publishBridgeState({
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 2,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(1))
+    finishRead({ scope: "accounts" })
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
+    await Promise.resolve()
+    expect(earlierSettled).toBe(false)
+
+    const publication = mocks.port.postMessage.mock.calls.find(
+      ([message]) => message.command === "publish",
+    )?.[0]
+    emitHostMessage({
+      command: "published",
+      publicationId: publication?.publicationId,
+      directory: "bridge/replacement",
+    })
+    await expect(replacement).resolves.toBeUndefined()
+    await expect(earlier).resolves.toBeUndefined()
+  })
+
   it("reports a failed replacement publication to the settings operation", async () => {
     mocks.unlocked = true
     await setup()
@@ -997,6 +1074,104 @@ describe("native bridge background service", () => {
       success: false,
       error: "HOST_CONNECT_FAILED",
       state: { enabled: false },
+    })
+  })
+
+  it("keeps a successful replacement when the older publication fails", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const previousCount = publishCount()
+    mocks.holdPublishResponse = true
+    const settingsChange = new Promise<Record<string, any>>((resolve) => {
+      mocks.runtimeMessage?.(
+        {
+          action: "devBridge",
+          operation: "scope",
+          scope: "accounts",
+          allowed: true,
+        },
+        { id: "test-extension-id" },
+        resolve,
+      )
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
+    mocks.storageChanged?.({ example: { newValue: true } }, "local")
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2), {
+      timeout: 5000,
+    })
+    const publications = mocks.port.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.command === "publish")
+
+    emitHostMessage({
+      command: "hostError",
+      publicationId: publications[1]?.publicationId,
+      error: "OLDER_PUBLICATION_FAILED",
+    })
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[2]?.publicationId,
+      directory: "bridge/replacement",
+    })
+
+    await expect(settingsChange).resolves.toMatchObject({
+      success: true,
+      state: { enabled: true, scopes: ["accounts"] },
+      hostConnected: true,
+      directory: "bridge/replacement",
+    })
+    expect(mocks.port.disconnect).not.toHaveBeenCalled()
+  })
+
+  it("keeps a successful replacement when the older publication succeeds", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const previousCount = publishCount()
+    mocks.holdPublishResponse = true
+    const earlier = service.publishBridgeState({
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 2,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
+    const replacement = service.publishBridgeState({
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 3,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2))
+    const publications = mocks.port.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.command === "publish")
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[1]?.publicationId,
+      directory: "bridge/older",
+    })
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
+    await Promise.resolve()
+    expect(earlierSettled).toBe(false)
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[2]?.publicationId,
+      directory: "bridge/replacement",
+    })
+
+    await expect(replacement).resolves.toBeUndefined()
+    await expect(earlier).resolves.toBeUndefined()
+    await expect(
+      send({ action: "devBridge", operation: "state" }),
+    ).resolves.toMatchObject({
+      directory: "bridge/replacement",
+      hostConnected: true,
     })
   })
 
