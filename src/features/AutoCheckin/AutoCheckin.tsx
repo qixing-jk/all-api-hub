@@ -101,6 +101,9 @@ export default function AutoCheckin(props: {
       onDeleteAccount={handleDeleteAccount}
       onOpenAccountSite={handleOpenAccountSite}
       onOpenManualSignIn={handleOpenManualSignIn}
+      globalWebAssistEnabled={
+        autoCheckinPreferences.continueWhenVerificationRequired === true
+      }
       externalCheckInAccountIds={externalCheckInAccountIds}
       onOpenExternalCheckIn={handleOpenAccountExternalCheckIn}
     />

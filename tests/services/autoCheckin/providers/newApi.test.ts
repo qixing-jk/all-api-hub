@@ -24,6 +24,7 @@ import {
   createCheckInRequest,
   readNewApiAwards,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import {
@@ -1280,6 +1281,32 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(1)
     },
   )
+
+  it("stops at the verification refusal when web assist is disabled", async () => {
+    vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+      success: false,
+      message: "Turnstile token invalid",
+      data: null,
+    })
+    mockCheckInStatusSequence(false, false)
+    const result = await checkInForTest({
+      ...tokenAssistedAccount,
+      checkIn: {
+        ...tokenAssistedAccount.checkIn,
+        continueWhenVerificationRequired: false,
+      },
+    })
+
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageParams: {
+        checkInUrl: "https://site.example.invalid/console/personal",
+      },
+    })
+    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
 
   it("reports an unavailable check-in route before attempting verification assistance", async () => {
     vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
@@ -2865,6 +2892,9 @@ describe("newApiProvider", () => {
       reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
     })
     mockFetchSupportCheckIn.mockResolvedValue(undefined)
+    vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+      autoCheckin: { continueWhenVerificationRequired: true },
+    } as never)
     vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(
       "https://site.example.invalid/console/personal",
     )

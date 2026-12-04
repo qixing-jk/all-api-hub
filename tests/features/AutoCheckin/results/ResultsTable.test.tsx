@@ -667,6 +667,41 @@ describe("AutoCheckin ResultsTable", () => {
     },
   )
 
+  it("offers direct web recovery for a supported verification failure", async () => {
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.PMAPI,
+      baseUrl: "https://pmapi.example",
+      authType: AuthTypeEnum.AccessToken,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+        },
+      }),
+    })
+    const onOpenManualSignIn = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...failedResult,
+            methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          },
+        ]}
+        accountInfoById={{ [account.id]: account }}
+        onOpenManualSignIn={onOpenManualSignIn}
+      />,
+    )
+    await screen.findByText(failedResult.accountName)
+    const continueButton = await screen.findByTitle(
+      "autoCheckin:execution.actions.continueOnPage",
+    )
+    fireEvent.click(continueButton)
+    expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
+  })
+
   it("offers an independent already-checked result filter", async () => {
     const user = userEvent.setup()
     render(

@@ -18,6 +18,8 @@ import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { nexavlinksProvider } from "~/services/checkin/autoCheckin/providers/nexavlinks"
 import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -98,6 +100,7 @@ const createAccount = (automaticExecutionEnabled = true) =>
     },
     checkIn: {
       automaticExecutionEnabled,
+      continueWhenVerificationRequired: true,
       methodKnowledge: {
         methods: {
           [METHOD_ID]: {
@@ -378,6 +381,47 @@ describe("NexaVlinks check-in integration", () => {
     ).resolves.toMatchObject({
       reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
     })
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
+  it("stops before opening its native page when web assistance is disabled", async () => {
+    const account = createAccount()
+    account.checkIn.continueWhenVerificationRequired = false
+
+    await expect(
+      nexavlinksProvider.checkIn(account, {
+        ...executionContext(),
+        statusProof: notCheckedStatusProof,
+      }),
+    ).resolves.toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: "autoCheckin:providerFallback.nativePageVerificationRequired",
+      messageParams: { checkInUrl: CHECK_IN_URL },
+    })
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
+  it("uses the global preference when the account inherits it", async () => {
+    const account = createAccount()
+    delete account.checkIn.continueWhenVerificationRequired
+    vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      autoCheckin: {
+        ...DEFAULT_PREFERENCES.autoCheckin!,
+        continueWhenVerificationRequired: false,
+      },
+    })
+
+    await expect(
+      nexavlinksProvider.checkIn(account, {
+        ...executionContext(),
+        statusProof: notCheckedStatusProof,
+      }),
+    ).resolves.toMatchObject({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    })
+    expect(userPreferences.getPreferences).toHaveBeenCalledOnce()
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
 

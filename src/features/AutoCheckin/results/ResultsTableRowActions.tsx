@@ -26,7 +26,10 @@ import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedback"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInReadOnlyDetection } from "~/services/checkin/autoCheckin/providers"
-import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  supportsCheckInStatusReadback,
+  supportsCheckInWebAssist,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import {
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
@@ -153,17 +156,31 @@ export default function ResultsTableRowActions({
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_AVAILABLE_METHOD ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
+  const showDirectManualAction = Boolean(
+    !showDirectFeedback &&
+    !showCheckOnSiteAction &&
+    isFailedResult &&
+    result.reasonCode ===
+      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
+    supportsCheckInWebAssist(result.methodId) &&
+    onOpenManualSignIn,
+  )
   // Reserve one direct action; every other action remains available in More.
   const showDirectVerifyAction =
-    !showDirectFeedback && !showCheckOnSiteAction && showVerifyAction
+    !showDirectFeedback &&
+    !showCheckOnSiteAction &&
+    !showDirectManualAction &&
+    showVerifyAction
   const showDirectRetryAction =
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
+    !showDirectManualAction &&
     !showDirectVerifyAction &&
     showRetryAction
   const showDirectExternalAction =
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
+    !showDirectManualAction &&
     !showDirectVerifyAction &&
     !showDirectRetryAction &&
     showExternalAction
@@ -201,6 +218,23 @@ export default function ResultsTableRowActions({
             leftIcon={<MessageSquarePlus className="h-4 w-4" />}
           >
             {feedbackLabel}
+          </DirectResultActionButton>
+        )}
+        {showDirectManualAction && onOpenManualSignIn && (
+          <DirectResultActionButton
+            variant="outline"
+            loading={openingManualAccountId === accountId}
+            onClick={() => onOpenManualSignIn(accountId)}
+            title={
+              openingManualAccountId === accountId
+                ? t("common:status.opening")
+                : t("execution.actions.continueOnPage")
+            }
+            leftIcon={<WorkflowTransitionIcon className="h-3.5 w-3.5" />}
+          >
+            {openingManualAccountId === accountId
+              ? t("common:status.opening")
+              : t("execution.actions.continueOnPage")}
           </DirectResultActionButton>
         )}
         <ProductAnalyticsScope
@@ -320,7 +354,9 @@ export default function ResultsTableRowActions({
                     : t("execution.actions.verifyStatus")}
                 </DropdownMenuItem>
               ) : null}
-              {showManualAction && onOpenManualSignIn ? (
+              {showManualAction &&
+              !showDirectManualAction &&
+              onOpenManualSignIn ? (
                 <DropdownMenuItem
                   disabled={openingManualAccountId === accountId}
                   onClick={() => onOpenManualSignIn(accountId)}

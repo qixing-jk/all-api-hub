@@ -3,6 +3,7 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Continuar en la página de registro",
       "devModeHint": "Modo dev: los botones de acción siempre se muestran para pruebas.",
       "openExternal": "Check-in externo",
       "openFailedManual": "Abrir páginas de check-in de todas las cuentas con error",
@@ -89,7 +90,7 @@
     },
     "hints": {
       "invalidAccessToken": "Solución: es posible que el Access Token haya vencido. Vuelve a iniciar sesión en el sitio y luego, en 'Administración de cuentas → Editar cuenta', vuelve a identificar/actualizar automáticamente el Access Token. Si el problema continúa después de la identificación automática, obtén y modifica manualmente el Access Token.",
-      "manualVerificationRequired": "Intenta hacer clic primero en \"Abrir sitio\" y luego completa el inicio de sesión, Turnstile, PoW u otra verificación básica en el sitio para que el navegador tenga una sesión válida antes de reintentar el check-in automático. Si sigue fallando repetidamente después de la verificación, es posible que el flujo actual de check-in automático aún no admita este sitio, así que usa el inicio de sesión manual por ahora.",
+      "manualVerificationRequired": "Abre la página de check-in y completa la verificación manualmente. Después, vuelve e inténtalo de nuevo. La extensión no la completará por ti.",
       "noTabWithId": "Consejo: no cierres ninguna pestaña/ventana abierta automáticamente por la extensión. La extensión las cerrará después de poco tiempo. Si debes cerrarlas manualmente, espera al menos 1 minuto antes de hacerlo.",
       "openExternalCheckIn": "Abrir de forma predeterminada los check-ins externos pendientes. Ctrl/Cmd abre todos; Shift abre en una ventana nueva.",
       "openFailedManualNewWindow": "Abre la página de check-in del sitio para cada cuenta cuyo último check-in automático falló. Usa Mayús+clic para abrirlas en una ventana nueva.",

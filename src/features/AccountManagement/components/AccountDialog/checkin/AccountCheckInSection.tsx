@@ -64,6 +64,7 @@ import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
+  supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type { CheckInConfig } from "~/types"
 
@@ -166,6 +167,7 @@ export function AccountCheckInSection({
   const hasSelectedMethod =
     hasCandidates &&
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+  const selectedSupportsWebAssist = supportsCheckInWebAssist(selectedMethodId)
   const selectedStatus =
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
       ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
@@ -635,7 +637,7 @@ export function AccountCheckInSection({
           claim, so the choice appears with the switch that puts the account
           into the run. */}
       {hasCandidates &&
-        selectedRequiresManualVerification &&
+        selectedSupportsWebAssist &&
         checkIn.automaticExecutionEnabled && (
           <AccountVerificationContinuation
             controlId={ACCOUNT_CHECK_IN_TARGET_IDS.verificationContinuation}

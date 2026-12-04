@@ -28,6 +28,7 @@ import {
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
   supportsCheckInStatusReadback,
+  supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   AutoCheckinMethodDefinition,
@@ -67,6 +68,35 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
+  it("declares web-assist capability only for methods with a preference-aware continuation", () => {
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn),
+    ).toBe(true)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn),
+    ).toBe(false)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn),
+    ).toBe(true)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn),
+    ).toBe(true)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn),
+    ).toBe(true)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn),
+    ).toBe(true)
+    expect(
+      supportsCheckInWebAssist(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn),
+    ).toBe(false)
+    expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
+    expect(
+      Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS).every(
+        (definition) => typeof definition.capabilities?.webAssist === "boolean",
+      ),
+    ).toBe(true)
+  })
   it.each([
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,

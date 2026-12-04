@@ -3,6 +3,7 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Auf der Check-in-Seite fortfahren",
       "devModeHint": "Entwicklungsmodus: Aktionsschaltflächen werden zum Testen immer angezeigt.",
       "openExternal": "Externer Check-in",
       "openFailedManual": "Check-in-Seiten für alle Konten mit fehlgeschlagenem automatischem Check-in öffnen",
@@ -87,7 +88,7 @@
     },
     "hints": {
       "invalidAccessToken": "Lösung: Das Zugriffstoken ist möglicherweise abgelaufen. Bitte melden Sie sich erneut auf der Website an und identifizieren/aktualisieren Sie dann unter „Kontoverwaltung → Konto bearbeiten“ automatisch das Zugriffstoken. Wenn dieses Problem nach der automatischen Identifizierung weiterhin auftritt, besorgen Sie sich bitte manuell das Zugriffstoken und ändern Sie es.",
-      "manualVerificationRequired": "Versuchen Sie zunächst, auf „Website öffnen“ zu klicken, und schließen Sie dann die Anmeldung, Turnstile-, PoW- oder eine andere grundlegende Überprüfung auf der Website ab, damit der Browser über eine gültige Sitzung verfügt, bevor Sie den automatischen Check-in erneut versuchen. Wenn der automatische Check-in trotz abgeschlossener Verifizierung wiederholt fehlschlägt, wird diese Website möglicherweise noch nicht unterstützt. Verwenden Sie vorerst den manuellen Check-in.",
+      "manualVerificationRequired": "Öffnen Sie die Check-in-Seite, schließen Sie die menschliche Verifizierung selbst ab und versuchen Sie es erneut. Die Erweiterung erledigt sie nicht für Sie.",
       "noTabWithId": "Tipp: Schließen Sie keine Tabs/Fenster, die von der Erweiterung automatisch geöffnet werden. Die Erweiterung schließt sie nach kurzer Zeit. Wenn Sie sie manuell schließen müssen, warten Sie mindestens 1 Minute, bevor Sie sie schließen.",
       "openExternalCheckIn": "Öffnen Sie standardmäßig ungeprüfte externe Check-ins. Ctrl/Cmd öffnet alle; mit Shift werden sie in einem neuen Fenster geöffnet.",
       "openFailedManualNewWindow": "Öffnet die Check-in-Seite der Website für jedes Konto, dessen letzter automatischer Check-in fehlgeschlagen ist. Mit Umschalt+Klick werden sie in einem neuen Fenster geöffnet.",

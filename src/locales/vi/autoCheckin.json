@@ -3,6 +3,7 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Tiếp tục trên trang điểm danh",
       "devModeHint": "Chế độ phát triển: Để thuận tiện cho việc kiểm tra, các nút thao tác sẽ luôn hiển thị.",
       "openExternal": "Điểm danh bên ngoài",
       "openFailedManual": "Mở trang điểm danh của tất cả tài khoản thất bại",
@@ -85,7 +86,7 @@
     },
     "hints": {
       "invalidAccessToken": "Giải pháp: Access Token có thể đã hết hạn. Vui lòng đăng nhập lại trang web này, sau đó tự động nhận diện/làm mới lại Access Token trong \"Quản lý tài khoản → Chỉnh sửa tài khoản\"; nếu sự cố này vẫn xảy ra sau khi nhận diện tự động, vui lòng lấy và sửa đổi Access Token theo cách thủ công.",
-      "manualVerificationRequired": "Trước tiên hãy nhấp vào \"Mở trang web\", hoàn tất đăng nhập, Turnstile/PoW hoặc các bước xác minh cơ bản khác trên trang web để trình duyệt có phiên hợp lệ, rồi thử lại điểm danh tự động. Nếu sau khi xác minh vẫn thất bại nhiều lần, quy trình điểm danh tự động hiện tại có thể chưa phù hợp với trang web này, vui lòng tạm thời dùng điểm danh thủ công.",
+      "manualVerificationRequired": "Mở trang điểm danh và tự hoàn tất bước xác minh, sau đó quay lại thử lại. Tiện ích sẽ không làm bước xác minh thay bạn.",
       "noTabWithId": "Mẹo: Vui lòng không đóng thẻ/cửa sổ do tiện ích mở rộng tự động tạo, tiện ích mở rộng sẽ tự động đóng sau một khoảng thời gian. Nếu bạn cần đóng thủ công, vui lòng đợi ít nhất 1 phút trước khi đóng.",
       "openExternalCheckIn": "Mặc định chỉ mở điểm danh bên ngoài chưa mở hôm nay. Ctrl/Cmd mở tất cả; Shift mở trong cửa sổ mới.",
       "openFailedManualNewWindow": "Mở trang điểm danh trên trang web cho mọi tài khoản có lần điểm danh tự động gần nhất thất bại. Nhấn giữ Shift khi nhấp để mở trong cửa sổ mới.",

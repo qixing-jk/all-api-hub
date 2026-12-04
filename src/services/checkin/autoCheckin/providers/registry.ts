@@ -149,6 +149,11 @@ type FeedbackStatusRoutes = readonly [
   ...CheckInFeedbackStatusRoute[],
 ]
 
+export interface CheckInMethodCapabilities {
+  /** This method can continue a verification-blocked claim through its native page. */
+  readonly webAssist?: boolean
+}
+
 type CheckInMethodLabelKey =
   | "methods.generic.name"
   | "methods.daily.name"
@@ -201,6 +206,7 @@ export type CheckInMethodPresentationMetadata = {
 }
 
 interface AutoCheckinMethodDefinitionBase {
+  readonly capabilities?: CheckInMethodCapabilities
   readonly nativePagePath?: string
   /** Calendar used by the site to reset its daily check-in. Defaults to the device calendar. */
   readonly resetTimeZone?: string
@@ -391,6 +397,7 @@ const newApiFeedbackStatusRoutes = (now: Date): FeedbackStatusRoutes => {
 /** All method definitions, including post-registry discovery candidates. */
 export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
   [AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn,
     siteTypes: [SITE_TYPES.XIAOEN],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -409,6 +416,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn,
     siteTypes: [SITE_TYPES.DAYA],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -418,6 +426,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: {
+    capabilities: { webAssist: true },
     id: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
     siteTypes: [SITE_TYPES.PMPLAN],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -427,6 +436,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn]: {
+    capabilities: { webAssist: true },
     id: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
     siteTypes: [SITE_TYPES.PMAPI],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -451,6 +461,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn,
     siteTypes: [SITE_TYPES.ROUTERPARK],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -461,6 +472,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: {
       kind: "login",
       sourceNameKey: "methods.sources.agentRouter",
@@ -479,6 +491,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
     siteTypes: [SITE_TYPES.ANYROUTER],
     excludedOrigins: [ANYROUTER_CONSOLE.origin],
@@ -489,6 +502,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance,
     discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Specific,
     siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.UNKNOWN],
@@ -510,6 +524,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn,
     siteTypes: [SITE_TYPES.VELOERA],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -519,6 +534,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.WongGongyiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.WongGongyiDailyCheckIn,
     siteTypes: [SITE_TYPES.WONG_GONGYI],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -528,6 +544,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+    capabilities: { webAssist: true },
     discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.NativePage,
     id: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
@@ -548,6 +565,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.VoApiV2DailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.VoApiV2DailyCheckIn,
     siteTypes: [SITE_TYPES.VO_API_V2],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -557,6 +575,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn]: {
+    capabilities: { webAssist: false },
     // The pinned fork README advertises this demo; this hint does not prove support.
     // jiangmuran/sub2api_pro@3f8585707632c959ca36be84e13c5a738c005a83.
     discoveryOrigins: ["https://demo.sub2api.org"],
@@ -573,6 +592,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     resetTimeZone: LINXI_DEFAULT_RESET_TIME_ZONE,
     reportsResetTimeZone: true,
     // Public frontends for the K40 hosts and 100xLabs use this protocol.
@@ -613,6 +633,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: {
       sourceNameKey: "methods.sources.geniusProgrammer",
     },
@@ -636,6 +657,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.toolcode" },
     // Console and advertised API addresses, public settings observed 2026-11-15.
     discoveryOrigins: [
@@ -662,6 +684,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.denxio" },
     // Deployment observation: apiService/sub2api/checkin/denxioCheckIn.ts.
     discoveryOrigins: ["https://api.denxio.top"],
@@ -677,6 +700,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.hiyo" },
     // Deployment observation: apiService/sub2api/checkin/hiyoCheckIn.ts.
     // Public settings also advertise the CDN API address (2026-11-15).
@@ -698,6 +722,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: {
       labelKey: "methods.bizDecipherFreeGift.name",
       disclosureKey: "methods.bizDecipherFreeGift.description",
@@ -718,6 +743,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn]: {
+    capabilities: { webAssist: false },
     // #1575/#1581 and public settings, including the image API (2026-11-15).
     discoveryOrigins: [
       "https://token.dialoguedui.com",
@@ -736,6 +762,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.aiRouter" },
     id: AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
@@ -757,6 +784,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.clawhud" },
     discoveryOrigins: ["https://api.clawhud.com"],
     id: AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
@@ -775,6 +803,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.huihui" },
     discoveryOrigins: ["https://api.huihuiyun.top"],
     unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
@@ -794,6 +823,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn]: {
+    capabilities: { webAssist: false },
     // #1622 and .scratch/daigua-checkin/spec.md identify this deployment.
     discoveryOrigins: ["https://api.daigua.icu"],
     presentation: { sourceNameKey: "methods.sources.daigua" },
@@ -813,6 +843,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: {
+    capabilities: { webAssist: true },
     presentation: { sourceNameKey: "methods.sources.loxo" },
     discoveryOrigins: [LOXO_ORIGIN],
     id: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
@@ -829,6 +860,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn]: {
+    capabilities: { webAssist: false },
     // #1688's selector links both consoles; public settings verified 2026-11-15.
     // These hints do not assert shared accounts or credentials across currencies.
     discoveryOrigins: ["https://global.sidrune.ai", "https://cn.sidrune.ai"],
@@ -845,6 +877,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.xingchi" },
     discoveryOrigins: ["https://xingchiapi.com"],
     id: AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
@@ -865,6 +898,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: {
       sourceNameKey: "methods.sources.vc",
       disclosureKey: "methods.vcGift.description",
@@ -887,6 +921,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.tokenFuture" },
     discoveryOrigins: ["https://tokenfuture.si"],
     unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
@@ -906,6 +941,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.freeApi" },
     discoveryOrigins: ["https://freeapi.site"],
     id: AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
@@ -930,6 +966,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: {
+    capabilities: { webAssist: true },
     presentation: { sourceNameKey: "methods.sources.nexavlinks" },
     // Public settings advertised these API addresses on 2026-11-15; the latter
     // addresses are not declarations of console aliases or shared accounts.
@@ -960,6 +997,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn]: {
+    capabilities: { webAssist: false },
     // #1746 plus api_base_url in the deployment's public settings (2026-11-15).
     discoveryOrigins: ["https://byeapi.top", "https://api.byeapi.top"],
     presentation: { sourceNameKey: "methods.sources.baiApi" },
@@ -981,6 +1019,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.chatflows" },
     id: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
     statusPeriodKey: getChatflowsCheckInPeriod,
@@ -995,6 +1034,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: {
+    capabilities: { webAssist: false },
     resetTimeZone: API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
     // Public dashboard contract observed at https://apikey.casa/redeem.
     discoveryOrigins: ["https://apikey.casa"],
@@ -1016,6 +1056,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     resetTimeZone: HUBWAY_CHECK_IN_RESET_TIME_ZONE,
     discoveryOrigins: [HUBWAY_ORIGIN],
@@ -1032,6 +1073,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn,
     siteTypes: [SITE_TYPES.EMRANK],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -1043,6 +1085,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: {
+    capabilities: { webAssist: false },
     id: AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn,
     siteTypes: [SITE_TYPES.RELAYFOR],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -1052,6 +1095,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: {
+    capabilities: { webAssist: false },
     presentation: { sourceNameKey: "methods.sources.xingya" },
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.Session,
     id: AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
@@ -1164,6 +1208,16 @@ export function supportsCheckInStatusReadback(
   return (
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId].supportsStatusReadback === true
   )
+}
+
+/** Returns whether the selected method has a provider-owned native-page continuation. */
+export function supportsCheckInWebAssist(
+  methodId: string | null | undefined,
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.capabilities?.webAssist === true
 }
 
 /**

@@ -3,6 +3,7 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "在簽到頁面繼續",
       "devModeHint": "開發模式：為便於測試，操作按鈕將始終顯示。",
       "openExternal": "外部簽到",
       "openFailedManual": "開啟全部失敗帳號的簽到頁",
@@ -85,7 +86,7 @@
     },
     "hints": {
       "invalidAccessToken": "解決方案：Access Token 可能已失效。請重新登入該站點，然後在「帳號管理 → 編輯帳號」中重新自動識別/重新整理 Access Token；如自動識別後仍出現此問題，請手動獲取並修改 Access Token。",
-      "manualVerificationRequired": "建議先點擊「開啟網站」，在站點頁面完成登入、Turnstile/PoW 等基礎驗證，讓瀏覽器建立有效工作階段後再重試自動簽到。如果完成驗證後仍多次失敗，可能是目前自動簽到流程尚未適配該站點，請暫時改用手動簽到。",
+      "manualVerificationRequired": "開啟簽到頁面並由你親自完成驗證，然後返回重試。擴充功能不會代你完成驗證。",
       "noTabWithId": "提示：請不要關閉擴充套件自動建立的標籤頁/視窗，擴充套件會在一段時間後自動關閉。如需手動關閉，請至少等待 1 分鐘後再關閉。",
       "openExternalCheckIn": "預設僅開啟今日未開啟過的外部簽到；Ctrl/Cmd 開啟全部；Shift 在新視窗開啟。",
       "openFailedManualNewWindow": "開啟最近一次自動簽到失敗的全部帳號所對應的站點簽到頁。按住 Shift 點擊可在新視窗中開啟。",

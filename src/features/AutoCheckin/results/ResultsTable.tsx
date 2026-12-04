@@ -88,6 +88,7 @@ export default function ResultsTable({
   accountInfoById,
   exchangeRateByAccountId,
   currencyType,
+  globalWebAssistEnabled,
   ...actionProps
 }: ResultsTableProps) {
   const { t } = useTranslation(["autoCheckin", "account"])
@@ -288,6 +289,7 @@ export default function ResultsTable({
                   key={result.accountId}
                   result={result}
                   account={accountInfoById?.[result.accountId]}
+                  globalWebAssistEnabled={globalWebAssistEnabled}
                   exchangeRate={
                     exchangeRateByAccountId
                       ? exchangeRateByAccountId[result.accountId]
