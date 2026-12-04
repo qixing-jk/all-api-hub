@@ -976,6 +976,13 @@ describe("native bridge background service", () => {
     })
     await vi.waitFor(() => expect(publishCount()).toBe(1))
     finishInstallationId("a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    let earlierSettled = false
+    void earlier.then(
+      () => (earlierSettled = true),
+      () => (earlierSettled = true),
+    )
+    expect(earlierSettled).toBe(false)
 
     const publication = mocks.port.postMessage.mock.calls.find(
       ([message]) => message.command === "publish",
@@ -995,6 +1002,12 @@ describe("native bridge background service", () => {
     mocks.readBridgeDomain.mockImplementationOnce(
       () => new Promise((resolve) => (finishRead = resolve)),
     )
+    const encryptionStarted = vi.fn()
+    const originalEncrypt = crypto.subtle.encrypt.bind(crypto.subtle)
+    vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce((...args) => {
+      encryptionStarted()
+      return originalEncrypt(...args)
+    })
     mocks.holdPublishResponse = true
     const earlier = service.publishBridgeState({
       enabled: true,
@@ -1011,6 +1024,8 @@ describe("native bridge background service", () => {
     })
     await vi.waitFor(() => expect(publishCount()).toBe(1))
     finishRead({ scope: "accounts" })
+    await vi.waitFor(() => expect(encryptionStarted).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 0))
     let earlierSettled = false
     void earlier.then(
       () => (earlierSettled = true),
@@ -1124,6 +1139,61 @@ describe("native bridge background service", () => {
     expect(mocks.port.disconnect).not.toHaveBeenCalled()
   })
 
+  it("keeps a successful replacement when an older snapshot read fails", async () => {
+    mocks.unlocked = true
+    await setup()
+    await send({ action: "devBridge", operation: "enable", enabled: true })
+    const previousCount = publishCount()
+    let failRead!: (error: Error) => void
+    mocks.readBridgeDomain.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (failRead = reject)),
+    )
+    mocks.holdPublishResponse = true
+    const settingsChange = new Promise<Record<string, any>>((resolve) => {
+      mocks.runtimeMessage?.(
+        {
+          action: "devBridge",
+          operation: "scope",
+          scope: "accounts",
+          allowed: true,
+        },
+        { id: "test-extension-id" },
+        resolve,
+      )
+    })
+    await vi.waitFor(() => expect(failRead).toBeTypeOf("function"))
+    const replacement = service.publishBridgeState({
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 3,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
+    const publications = mocks.port.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.command === "publish")
+    emitHostMessage({
+      command: "published",
+      publicationId: publications[1]?.publicationId,
+      directory: "bridge/replacement",
+    })
+    await vi.waitFor(async () =>
+      expect(
+        await send({ action: "devBridge", operation: "state" }),
+      ).toMatchObject({ hostConnected: true, directory: "bridge/replacement" }),
+    )
+    failRead(new Error("OLDER_SNAPSHOT_FAILED"))
+
+    await expect(settingsChange).resolves.toMatchObject({
+      success: true,
+      state: { enabled: true, scopes: ["accounts"] },
+      hostConnected: true,
+      directory: "bridge/replacement",
+    })
+    await expect(replacement).resolves.toBeUndefined()
+    expect(mocks.port.disconnect).not.toHaveBeenCalled()
+  })
+
   it("keeps a successful replacement when the older publication succeeds", async () => {
     mocks.unlocked = true
     await setup()
@@ -1152,6 +1222,7 @@ describe("native bridge background service", () => {
       publicationId: publications[1]?.publicationId,
       directory: "bridge/older",
     })
+    await new Promise((resolve) => setTimeout(resolve, 0))
     let earlierSettled = false
     void earlier.then(
       () => (earlierSettled = true),

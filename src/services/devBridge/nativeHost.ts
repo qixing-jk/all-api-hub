@@ -157,18 +157,31 @@ async function publishBridgeStateAtGeneration(
     })
   }
   const readBridgeDomain = (await import("./data")).readBridgeDomain
-  const snapshots = Object.fromEntries(
-    await Promise.all(
-      state.scopes.map(async (scope) => [
-        scope,
-        await encryptSnapshot(
+  let snapshots: Record<string, unknown>
+  try {
+    snapshots = Object.fromEntries(
+      await Promise.all(
+        state.scopes.map(async (scope) => [
           scope,
-          await readBridgeDomain(scope, state.redaction),
-          state.generation,
-        ),
-      ]),
-    ),
-  )
+          await encryptSnapshot(
+            scope,
+            await readBridgeDomain(scope, state.redaction),
+            state.generation,
+          ),
+        ]),
+      ),
+    )
+  } catch (error) {
+    const replacement = latestPublication
+    if (
+      generation === hostGeneration ||
+      !replacement ||
+      replacement.generation === generation
+    )
+      throw error
+    await replacement.promise
+    return
+  }
   if (generation !== hostGeneration) {
     await waitForReplacementPublication(generation)
     return
