@@ -1,5 +1,4 @@
-import { mkdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { readFile } from "node:fs/promises"
 
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
@@ -139,16 +138,9 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   context,
   page,
   extensionId,
+  extensionDir,
 }) => {
   const runId = new Date().toISOString().replaceAll(/[-:.TZ]/g, "")
-  const artifactDir = join(
-    process.cwd(),
-    ".scratch",
-    "recent-logs-export-design",
-    "artifacts",
-    `${runId}-browser-downloads`,
-  )
-  await mkdir(artifactDir, { recursive: true })
   await page.setViewportSize({ width: 1280, height: 960 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await forceExtensionLanguage(page, "en")
@@ -226,9 +218,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   await expect(
     dialog.getByText(`${marker}-match-0, localized 中文`, { exact: false }),
   ).toHaveCount(0)
-  await page.screenshot({
-    path: join(artifactDir, "desktop-live-toolbar.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-desktop-live-toolbar",
   })
   await dialog.getByRole("button", { name: "Pause updates" }).click()
   await expect(
@@ -356,9 +350,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
       dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true)
-  await page.screenshot({
-    path: join(artifactDir, "desktop-export-closed.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-desktop-closed",
   })
   // The chevron segment opens the same format menu as the labelled segment.
   await exportButton.click({
@@ -371,22 +367,28 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
       "Includes every matching log, including entries outside the visible list. JSON also includes the export time and filter details.",
     ),
   ).toBeVisible()
-  await page.screenshot({
-    path: join(artifactDir, "desktop-export-menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-desktop-menu",
   })
   await page.emulateMedia({ colorScheme: "dark" })
   await expect(page.locator("html")).toHaveClass(/dark/)
-  await page.screenshot({
-    path: join(artifactDir, "desktop-dark-export-menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-desktop-dark-menu",
   })
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toBeHidden()
   await expect(exportButton).toBeFocused()
-  await page.screenshot({
-    path: join(artifactDir, "desktop-dark-export-closed.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-desktop-dark-closed",
   })
   await page.emulateMedia({ colorScheme: "light" })
   await expect(page.locator("html")).not.toHaveClass(/dark/)
@@ -398,8 +400,8 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   expect(jsonDownload.suggestedFilename()).toMatch(
     /^all-api-hub-logs-\d{4}-\d{2}-\d{2}\.json$/,
   )
-  const jsonPath = join(artifactDir, jsonDownload.suggestedFilename())
-  await jsonDownload.saveAs(jsonPath)
+  const jsonPath = await jsonDownload.path()
+  if (!jsonPath) throw new Error("JSON download did not produce a local file")
   const json = JSON.parse(await readFile(jsonPath, "utf8"))
   expect(json).toMatchObject({
     type: "all-api-hub-log-export",
@@ -436,9 +438,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   await expect(
     page.getByText("Started JSON file download for 120 logs"),
   ).toBeHidden()
-  await page.screenshot({
-    path: join(artifactDir, "mobile-export-closed.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-closed",
   })
   await exportButton.click()
   await expect(page.getByRole("menuitem", { name: /CSV file/ })).toBeVisible()
@@ -457,22 +461,28 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
         exportMenuBox!.y ||
       exportMenuBox!.y + exportMenuBox!.height <= copyBoxWithExportOpen!.y,
   ).toBe(true)
-  await page.screenshot({
-    path: join(artifactDir, "mobile-export-menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-menu",
   })
   await page.emulateMedia({ colorScheme: "dark" })
   await expect(page.locator("html")).toHaveClass(/dark/)
-  await page.screenshot({
-    path: join(artifactDir, "mobile-dark-export-menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-dark-menu",
   })
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toBeHidden()
   await expect(exportButton).toBeFocused()
-  await page.screenshot({
-    path: join(artifactDir, "mobile-dark-export-closed.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-dark-closed",
   })
   await page.emulateMedia({ colorScheme: "light" })
   await expect(page.locator("html")).not.toHaveClass(/dark/)
@@ -483,8 +493,8 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   expect(csvDownload.suggestedFilename()).toMatch(
     /^all-api-hub-logs-\d{4}-\d{2}-\d{2}\.csv$/,
   )
-  const csvPath = join(artifactDir, csvDownload.suggestedFilename())
-  await csvDownload.saveAs(csvPath)
+  const csvPath = await csvDownload.path()
+  if (!csvPath) throw new Error("CSV download did not produce a local file")
   const csv = await readFile(csvPath, "utf8")
   expect(csv).toMatch(
     /^\uFEFFtimestamp,id,level,context,scope,message,details\n/,
@@ -514,9 +524,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   await page.getByRole("menuitem", { name: /JSON file/ }).click()
   const retry = page.getByRole("button", { name: "Retry download" })
   await expect(retry).toBeVisible()
-  await page.screenshot({
-    path: join(artifactDir, "mobile-download-failure.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-download-failure",
   })
   await page.evaluate(() => {
     const pageWindow = window as Window & {
@@ -542,9 +554,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
     successCard.boundingBox(),
     copyButton.boundingBox(),
   ])
-  await page.screenshot({
-    path: join(artifactDir, "mobile-retry-success.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-retry-success",
   })
   expect(successBounds).not.toBeNull()
   expect(copyBounds).not.toBeNull()
@@ -555,7 +569,11 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
       copyBounds!.y + copyBounds!.height <= successBounds!.y,
   ).toBe(true)
   const retryDownload = await retryDownloadPromise
-  await retryDownload.saveAs(join(artifactDir, "retry.json"))
+  const retryPath = await retryDownload.path()
+  if (!retryPath) throw new Error("Retry download did not produce a local file")
+  expect(JSON.parse(await readFile(retryPath, "utf8")).entries).toHaveLength(
+    120,
+  )
 
   expect(
     await dialog.evaluate(
@@ -573,8 +591,10 @@ test("exports complete filtered log history as real JSON and CSV downloads", asy
   await expect(localizedExportButton).toBeEnabled()
   await localizedExportButton.click()
   await expect(page.getByRole("menuitem", { name: /JSON 文件/ })).toBeVisible()
-  await page.screenshot({
-    path: join(artifactDir, "mobile-export-menu-zh-CN.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: localizedDialog,
+    extensionDir,
+    id: "recent-logs-export-mobile-zh-cn-menu",
   })
 })

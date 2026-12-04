@@ -451,6 +451,53 @@ describe("log history viewer", () => {
     expect(mocks.download).toHaveBeenCalledTimes(2)
   })
 
+  it("disables download retry when the current result cannot be exported", async () => {
+    const user = userEvent.setup()
+    mocks.download.mockImplementationOnce(() => {
+      throw new Error("download failed")
+    })
+    renderViewer()
+    await screen.findByText("Earlier session")
+    await user.click(
+      screen.getByRole("button", {
+        name: "settings:logging.history.export",
+      }),
+    )
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: /settings:logging\.history\.exportCsv/,
+      }),
+    )
+    await screen.findByText("settings:logging.history.exportError")
+
+    const retry = screen.getByRole("button", {
+      name: "settings:logging.history.retryExport",
+    })
+    expect(retry).toBeEnabled()
+
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "settings:logging.history.search",
+      }),
+      "no matching logs",
+    )
+    await screen.findByText("settings:logging.history.empty")
+    expect(retry).toBeDisabled()
+
+    await user.clear(
+      screen.getByRole("textbox", {
+        name: "settings:logging.history.search",
+      }),
+    )
+    await screen.findByText("Earlier session")
+    expect(retry).toBeEnabled()
+    mocks.list.mockRejectedValueOnce(new Error("storage unavailable"))
+    act(() => changed())
+    await screen.findByText("settings:logging.history.loadError")
+    expect(retry).toBeDisabled()
+    expect(mocks.download).toHaveBeenCalledTimes(1)
+  })
+
   it("reports clipboard failure while preserving logs for another copy attempt", async () => {
     const user = userEvent.setup()
     Object.defineProperty(navigator, "clipboard", {

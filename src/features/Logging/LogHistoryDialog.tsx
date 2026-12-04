@@ -344,6 +344,7 @@ export default function LogHistoryDialog() {
           <Button
             size="sm"
             variant="outline"
+            disabled={isLoading || hasReadError || filtered.length === 0}
             onClick={() => exportLogs(exportErrorFormat)}
           >
             {t("settings:logging.history.retryExport")}
