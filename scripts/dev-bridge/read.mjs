@@ -49,9 +49,9 @@ if (!process.env.AAH_DEV_BRIDGE_TOKEN)
     "Set AAH_DEV_BRIDGE_TOKEN in this agent or MCP server environment before reading bridge data",
   )
 const pipePath = getPipePath(installationId)
-await verifyPrivatePipePath(pipePath)
 let response
 try {
+  await verifyPrivatePipePath(pipePath)
   response = await new Promise((resolve, reject) => {
     const socket = net.createConnection(pipePath)
     let output = ""
