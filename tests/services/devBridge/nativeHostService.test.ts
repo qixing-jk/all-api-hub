@@ -21,10 +21,17 @@ const mocks = vi.hoisted(() => {
       addListener(listener: () => void) {
         this.listeners.push(listener)
       },
+      removeListener(listener: () => void) {
+        this.listeners = this.listeners.filter(
+          (candidate) => candidate !== listener,
+        )
+      },
     },
     postMessage: vi.fn((message: { command?: string; reqId?: string }) => {
       queueMicrotask(() => {
         for (const listener of port.onMessage.listeners) {
+          if (message.command === "publish" && mocks.holdPublishResponse)
+            continue
           if (message.command === "publish")
             listener(
               mocks.publishError
@@ -62,6 +69,7 @@ const mocks = vi.hoisted(() => {
     unlocked: false,
     permission: true,
     publishError: undefined as string | undefined,
+    holdPublishResponse: false,
     sessionWriteResult: true,
     getLocalStorageValues: vi.fn(async () => mocks.localValues),
     getSessionStorageValues: vi.fn(async () => mocks.sessionValues),
@@ -153,6 +161,8 @@ describe("native bridge background service", () => {
     mocks.port.postMessage.mockImplementation((message) => {
       queueMicrotask(() => {
         for (const listener of mocks.port.onMessage.listeners) {
+          if (message.command === "publish" && mocks.holdPublishResponse)
+            continue
           if (message.command === "publish")
             listener(
               mocks.publishError
@@ -172,6 +182,7 @@ describe("native bridge background service", () => {
     mocks.unlocked = false
     mocks.permission = true
     mocks.publishError = undefined
+    mocks.holdPublishResponse = false
     mocks.sessionWriteResult = true
     service = await import("~/services/devBridge/nativeHost")
   })
@@ -563,6 +574,32 @@ describe("native bridge background service", () => {
       await vi.advanceTimersByTimeAsync(15_000)
       await rejection
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("cancels a pending publication waiter when the local port closes", async () => {
+    await setup()
+    vi.useFakeTimers()
+    mocks.holdPublishResponse = true
+    const published = service.publishBridgeState({
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    })
+    let publicationSettled = false
+    void published.catch(() => {
+      publicationSettled = true
+    })
+    try {
+      await vi.waitFor(() => expect(publishCount()).toBe(1))
+      await service.closeNativeBridge()
+      await Promise.resolve()
+      expect(publicationSettled).toBe(true)
+    } finally {
+      await vi.advanceTimersByTimeAsync(15_000)
+      await published.catch(() => {})
       vi.useRealTimers()
     }
   })

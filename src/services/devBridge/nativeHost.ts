@@ -57,6 +57,7 @@ let hostDisconnectReason: string | undefined
 let hostDirectory: string | undefined
 let hostGeneration = 0
 let publishTimer: ReturnType<typeof setTimeout> | undefined
+const pendingPublicationCancellations = new Set<() => void>()
 const bridge = new DevBridge({
   isUnlocked: async () =>
     isDevUnlocked() ||
@@ -168,10 +169,24 @@ function waitForHostConnection(
   activePort: browser.runtime.Port,
 ): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
+    let settled = false
+    const cleanup = () => {
+      clearTimeout(timeout)
       activePort.onMessage.removeListener(onMessage)
-      reject(new Error("Native messaging host did not respond"))
-    }, 15_000)
+      activePort.onDisconnect.removeListener(onDisconnect)
+      pendingPublicationCancellations.delete(cancel)
+    }
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    const cancel = () =>
+      fail(
+        new Error(hostDisconnectReason ?? "Native messaging host disconnected"),
+      )
+    const onDisconnect = () => cancel()
     const onMessage = (message: unknown) => {
       const response = message as {
         command?: string
@@ -179,29 +194,27 @@ function waitForHostConnection(
         directory?: string
       }
       if (response.command === "published") {
-        clearTimeout(timeout)
-        activePort.onMessage.removeListener(onMessage)
+        if (settled) return
+        settled = true
+        cleanup()
         resolve(response.directory)
       } else if (response.command === "hostError") {
-        clearTimeout(timeout)
-        activePort.onMessage.removeListener(onMessage)
-        reject(new Error(response.error ?? "Native messaging host failed"))
+        fail(new Error(response.error ?? "Native messaging host failed"))
       }
     }
+    const timeout = setTimeout(() => {
+      fail(new Error("Native messaging host did not respond"))
+    }, 15_000)
+    pendingPublicationCancellations.add(cancel)
     activePort.onMessage.addListener(onMessage)
-    activePort.onDisconnect.addListener(() => {
-      clearTimeout(timeout)
-      activePort.onMessage.removeListener(onMessage)
-      reject(
-        new Error(hostDisconnectReason ?? "Native messaging host disconnected"),
-      )
-    })
+    activePort.onDisconnect.addListener(onDisconnect)
   })
 }
 
 /** Removes snapshots and disconnects the browser-managed host process. */
 export async function closeNativeBridge(): Promise<void> {
   hostGeneration += 1
+  for (const cancel of pendingPublicationCancellations) cancel()
   const activePort = port
   if (!activePort) {
     await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
