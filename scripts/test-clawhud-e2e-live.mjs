@@ -33,7 +33,7 @@ function parseArgs(args) {
 选项:
   --token=<token>      clawhud 访问令牌 (默认读取 CLAWHUD_ACCESS_TOKEN 环境变量)
   --token-file=<path>  从本地文件读取令牌 (推荐, 文件不入库)
-  --cdp=<url>          CDP 调试端口地址 (默认: 共享模式 9222, 隔离模式按 worktree 偏移)
+  --cdp=<url>          CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --help               显示帮助
 `)
       process.exit(0)

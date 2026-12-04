@@ -36,7 +36,7 @@ for (const arg of args) {
   else if (arg === "--isolate") continue
   else if (arg === "--help" || arg === "-h") {
     console.log(
-      "Magpie: --suite=probe|ui|all|key-pool (default probe); --write required for UI; --isolate required for UI; --env-file=path; --extension-dir=path (default .output/chrome-mv3); --evidence-dir=path for local screenshots. Configuration: AAH_E2E_MAGPIE_BASE_URL, AAH_E2E_MAGPIE_WEB_KEY, shared AAH_E2E_UPSTREAM_BASE_URL and AAH_E2E_UPSTREAM_API_KEY for model sync. No management mutations in probe mode.",
+      "Magpie: --suite=probe|ui|all|key-pool (default probe); --write required for UI; current worktree profile is isolated by default; --env-file=path; --extension-dir=path (default .output/chrome-mv3); --evidence-dir=path for local screenshots. Configuration: AAH_E2E_MAGPIE_BASE_URL, AAH_E2E_MAGPIE_WEB_KEY, shared AAH_E2E_UPSTREAM_BASE_URL and AAH_E2E_UPSTREAM_API_KEY for model sync. No management mutations in probe mode.",
     )
     process.exit(0)
   } else throw new Error(`Unknown argument: ${arg}`)
@@ -47,7 +47,7 @@ if (!["probe", "ui", "all", "key-pool"].includes(options.suite))
   throw new Error("Invalid suite")
 if (options.suite !== "probe" && (!options.write || !isIsolatedDevProfile()))
   throw new Error(
-    "UI mutations require --write and --isolate; launch pnpm browser:cdp:isolate -- --prod first",
+    "UI mutations require --write and an isolated profile; launch pnpm browser:cdp -- --prod first",
   )
 const config = {
   baseUrl: process.env.AAH_E2E_MAGPIE_BASE_URL?.trim(),

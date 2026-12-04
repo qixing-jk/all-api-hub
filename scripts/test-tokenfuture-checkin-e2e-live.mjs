@@ -32,7 +32,7 @@ loadLocalEnv()
 applyIsolateFlag(process.argv)
 assert(
   isIsolatedDevProfile() || process.env.AAH_DEV_PROFILE_DIR,
-  "Use --isolate or AAH_DEV_PROFILE_DIR to run with a dedicated browser profile",
+  "Tokenfuture check-in requires the default worktree-local profile or an explicit AAH_DEV_PROFILE_DIR",
 )
 const args = process.argv.slice(2)
 for (const arg of args)

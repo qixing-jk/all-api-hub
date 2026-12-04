@@ -68,8 +68,15 @@ if ($cfg.hidden) {
       -WindowStyle Hidden `
       -RedirectStandardOutput $cfg.stdoutFile `
       -RedirectStandardError $stderrFile `
-      -PassThru
+      -PassThru `
+      -ErrorAction Stop
+    if (-not $process -or -not $process.Id) {
+      throw "Start-Process did not return a child process ID."
+    }
     Write-Output $process.Id
+  } catch {
+    [Console]::Error.WriteLine($_.ToString())
+    exit 1
   } finally {
     foreach ($name in $environment.Keys) {
       [Environment]::SetEnvironmentVariable($name, $environment[$name], 'Process')

@@ -23,6 +23,7 @@ import {
   devProfilesBaseDir,
   formatDebugBrowserReport,
   listDebugBrowserProcesses,
+  partitionDevBrowserProcesses,
   planProfileCleanup,
   pruneProfileCaches,
   removeProfileDir,
@@ -298,37 +299,45 @@ async function ensureDevServerRunning(root, customPort) {
       "-ConfigJson",
       payload,
     ]
-    const launchHelper = (executable) => {
-      const helper = spawn(executable, helperArgs, {
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      })
-      let output = ""
-      helper.stdout.setEncoding("utf8")
-      helper.stdout.on("data", (chunk) => {
-        output += chunk
-      })
-      helper.stderr.on("data", (chunk) => {
-        console.error(chunk.toString())
-      })
-      helper.on("error", (error) => {
-        if (executable === "pwsh" && error.code === "ENOENT") {
-          launchHelper("powershell")
-        } else {
-          console.error(`启动隐藏 WXT 进程失败: ${error.message}`)
-        }
-      })
-      helper.on("close", (code) => {
-        if (code === 0) {
-          spawnedPid = Number(output.trim()) || null
-          if (spawnedPid) {
-            fs.writeFileSync(pidFile, String(spawnedPid), "utf8")
+    const launchHelper = (executable) =>
+      new Promise((resolve, reject) => {
+        const helper = spawn(executable, helperArgs, {
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+        let output = ""
+        let errorOutput = ""
+        let fallbackStarted = false
+        helper.stdout.setEncoding("utf8")
+        helper.stdout.on("data", (chunk) => {
+          output += chunk
+        })
+        helper.stderr.setEncoding("utf8")
+        helper.stderr.on("data", (chunk) => {
+          errorOutput += chunk
+        })
+        helper.on("error", (error) => {
+          if (executable === "pwsh" && error.code === "ENOENT") {
+            fallbackStarted = true
+            launchHelper("powershell").then(resolve, reject)
+          } else {
+            reject(new Error(`启动隐藏 WXT helper 失败: ${error.message}`))
           }
-        }
+        })
+        helper.on("close", (code) => {
+          if (fallbackStarted) return
+          const childPid = Number(output.trim()) || null
+          if (code === 0 && childPid) {
+            resolve(childPid)
+            return
+          }
+          const detail = errorOutput.trim() || `PowerShell exit code ${code}`
+          reject(new Error(`启动隐藏 WXT 进程失败: ${detail}`))
+        })
+        helper.unref()
       })
-      helper.unref()
-    }
-    launchHelper("pwsh")
+    spawnedPid = await launchHelper("pwsh")
+    fs.writeFileSync(pidFile, String(spawnedPid), "utf8")
   } else {
     const logFd = fs.openSync(logFile, "a")
     const child = spawn(process.execPath, wxtArgs, {
@@ -592,21 +601,26 @@ async function verifyExtensionReady(extensionDir) {
  */
 async function runProfileMaintenance({ clean, pruneProfiles }) {
   const profilesBaseDir = devProfilesBaseDir()
-  // Only browsers reading this base directory hold profiles here; an instance of
-  // another base (a scratch directory) is reported but does not block cleanup.
-  const processes = (await listDebugBrowserProcesses()).filter((process) =>
-    isInside(profilesBaseDir, process.userDataDir),
-  )
+  const selectedProfileDirs = [resolveDevProfileDir()]
+  const { reportProcesses, inventoryProfileDirs } =
+    partitionDevBrowserProcesses({
+      profilesBaseDir,
+      selectedProfileDirs,
+      processes: await listDebugBrowserProcesses(),
+    })
   const profiles = classifyDevProfiles({
     profilesBaseDir,
-    additionalProfileDirs: [resolveDevProfileDir()],
-    runningUserDataDirs: processes.map((process) => process.userDataDir),
+    additionalProfileDirs: selectedProfileDirs,
+    inventoryProfileDirs,
+    runningUserDataDirs: reportProcesses.map((process) => process.userDataDir),
   })
-  console.log(formatDebugBrowserReport({ processes, profiles }))
+  console.log(
+    formatDebugBrowserReport({ processes: reportProcesses, profiles }),
+  )
 
-  if (processes.length > 0) {
+  if (reportProcesses.length > 0) {
     console.log(
-      `\n🛑 ${processes.length} 个调试浏览器仍在运行；关闭后再清理（或先 pnpm browser:cdp -- --stop-browsers）。`,
+      `\n🛑 检测到 ${reportProcesses.length} 个运行中的调试浏览器；占用中的 profile 会跳过清理。`,
     )
   }
 
@@ -680,16 +694,6 @@ async function stopRunningDebugBrowsers(processes) {
     }
   }
   return allStopped
-}
-
-/** Whether `child` sits below `parent`, used to scope processes to a base. */
-function isInside(parent, child) {
-  const relative = path.relative(path.resolve(parent), path.resolve(child))
-  return (
-    Boolean(relative) &&
-    !relative.startsWith("..") &&
-    !path.isAbsolute(relative)
-  )
 }
 
 /**

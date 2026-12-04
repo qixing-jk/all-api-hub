@@ -2,7 +2,12 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { runScenarioWithCleanup } from "../e2e/utils/scenarioErrors.ts"
-import { connectDevExtension, connectExtensionById } from "./cdp/client.mjs"
+import {
+  connectDevExtension,
+  connectExtensionById,
+  defaultCdpUrl,
+} from "./cdp/client.mjs"
+import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { runLiveSuites } from "./cdp/live-suites.mjs"
 import { runGptLoadProbe } from "./suites/gpt-load/probe.mjs"
 import { runGptLoadUiTest } from "./suites/gpt-load/ui.mjs"
@@ -25,7 +30,9 @@ export function parseArgs(args) {
   }
 
   for (const arg of args) {
-    if (arg.startsWith("--base-url=")) {
+    if (arg === "--shared" || arg === "--isolate") {
+      continue
+    } else if (arg.startsWith("--base-url=")) {
       options.baseUrl = arg.slice("--base-url=".length)
     } else if (arg.startsWith("--key=")) {
       options.managementKey = arg.slice("--key=".length)
@@ -54,13 +61,13 @@ gpt-load 现场端到端测试运行器 (CDP & Protocol Probe)
   --base-url=<url>    覆盖网关地址 (默认读 AAH_E2E_GPT_LOAD_BASE_URL)
   --key=<key>         覆盖管理密钥 AUTH_KEY (默认读 AAH_E2E_GPT_LOAD_MANAGEMENT_KEY)
   --suite=<type>      运行套件: 'ui' (默认), 'probe' (纯协议), 'all'
-  --cdp=<url>         CDP 调试端口地址 (默认: http://127.0.0.1:9222)
+  --cdp=<url>         CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --extension-id=<id> 指定要驱动的扩展 ID (默认按当前 worktree 自动发现)
   --write            协议探测额外执行 创建→回读→删除 的写入轮 (默认只读)
   --help, -h         显示帮助说明
 
-注意: UI 套件会真实创建/删除一个 AAH E2E 前缀的分组，并在结束时复原共享
-dev profile 的扩展设置；协议探测默认完全只读。
+注意: 默认使用当前 worktree 的隔离 profile。UI 套件会真实创建/删除一个
+AAH E2E 前缀的分组，并在结束时复原 profile 的扩展设置；协议探测默认完全只读。
 `)
       process.exit(0)
     }
@@ -70,8 +77,9 @@ dev profile 的扩展设置；协议探测默认完全只读。
     throw new Error("Invalid suite; use all, probe, or ui")
 
   const { files } = loadLocalEnv({ envFile: options.envFile })
+  applyIsolateFlag(args)
   options.envSources = files
-  options.cdpUrl ??= process.env.CDP_URL || "http://127.0.0.1:9222"
+  options.cdpUrl ??= process.env.CDP_URL || defaultCdpUrl()
   options.baseUrl =
     options.baseUrl ||
     process.env.GPT_LOAD_BASE_URL ||

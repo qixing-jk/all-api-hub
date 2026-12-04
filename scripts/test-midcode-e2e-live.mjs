@@ -100,7 +100,7 @@ MidCode (midcode.cc) live CDP acceptance
   --suite=<id>   all (default) or ${Object.keys(SUITE_RUNNERS).join(", ")}
   --prod         mount .output/chrome-mv3 (default)
   --dev          mount .output/chrome-mv3-dev
-  --cdp=<url>    CDP endpoint (default: shared 9222, isolated per worktree)
+  --cdp=<url>    CDP endpoint (default: isolated per worktree)
   --extension-path=<dir>  exact build directory
 
 Exit codes: 0 all selected suites passed, 1 an assertion failed,

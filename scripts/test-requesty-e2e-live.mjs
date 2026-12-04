@@ -72,7 +72,7 @@ Requesty 现场端到端测试运行器 (CDP & Protocol Probe)
   --url=<url>         目标 Requesty 控制台地址 (默认: https://app.requesty.ai)
   --key=<key>         管理密钥 rqsty-... (默认读 REQUESTY_MANAGE_KEY)
   --suite=<type>      运行套件: 'all' (默认), 'probe' (纯协议), 'ui' (纯界面)
-  --cdp=<url>         CDP 调试端口地址 (默认: 共享模式 9222，隔离模式按 worktree 偏移)
+  --cdp=<url>         CDP 调试端口地址 (默认: 当前 worktree 的隔离端口)
   --evidence-dir=<p>  自定义截图目录。每轮报告写入 .scratch/requesty-adaptation/artifacts/ 下的独立目录
   --isolate           使用当前 worktree 的隔离调试浏览器 profile
   --help, -h          显示帮助说明

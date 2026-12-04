@@ -335,6 +335,7 @@ function readProfileOwnership(profileDir) {
 export function classifyDevProfiles({
   profilesBaseDir,
   additionalProfileDirs = [],
+  inventoryProfileDirs = [],
   runningUserDataDirs = [],
   exists = (target) => fs.existsSync(target),
 } = {}) {
@@ -359,6 +360,17 @@ export function classifyDevProfiles({
       name: path.basename(profileDir),
       profileDir,
       selected: true,
+      eligibleForOrphanCleanup: false,
+    })
+  }
+  for (const profileDir of inventoryProfileDirs) {
+    if (!safeStat(profileDir)?.isDirectory()) continue
+    const key = samePath(profileDir)
+    if (candidates.has(key)) continue
+    candidates.set(key, {
+      name: path.basename(profileDir),
+      profileDir,
+      selected: false,
       eligibleForOrphanCleanup: false,
     })
   }
@@ -405,6 +417,44 @@ export function classifyDevProfiles({
   }
 
   return profiles.sort((left, right) => right.sizeBytes - left.sizeBytes)
+}
+
+/**
+ * Include worktree profiles in the report while keeping only global-base
+ * profiles eligible for orphan cleanup.
+ */
+export function partitionDevBrowserProcesses({
+  profilesBaseDir,
+  selectedProfileDirs = [],
+  processes = [],
+} = {}) {
+  const selectedProfiles = new Set(
+    selectedProfileDirs.map((dir) => samePath(dir)),
+  )
+  const reportProcesses = processes.filter((process) => {
+    const userDataDir = samePath(process.userDataDir)
+    const isSelected = selectedProfiles.has(userDataDir)
+    const isWorktreeProfile = isWorktreeProfileDir(userDataDir)
+    return (
+      isPathInside(profilesBaseDir, process.userDataDir) ||
+      isSelected ||
+      isWorktreeProfile
+    )
+  })
+
+  return {
+    reportProcesses,
+    inventoryProfileDirs: reportProcesses
+      .map((process) => process.userDataDir)
+      .filter(isWorktreeProfileDir),
+  }
+}
+
+function isWorktreeProfileDir(profileDir) {
+  return (
+    path.basename(profileDir) === DEV_PROFILE_DIR_PREFIX &&
+    path.basename(path.dirname(profileDir)) === ".browser-data"
+  )
 }
 
 /**
@@ -583,6 +633,16 @@ function safeStat(target) {
 function samePath(value) {
   const resolved = normalizePathValue(value)
   return process.platform === "win32" ? resolved.toLowerCase() : resolved
+}
+
+function isPathInside(parent, target) {
+  const relative = path.relative(samePath(parent), samePath(target))
+  return (
+    relative === "" ||
+    (relative !== ".." &&
+      !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative))
+  )
 }
 
 /**

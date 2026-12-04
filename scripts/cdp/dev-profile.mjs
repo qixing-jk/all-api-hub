@@ -6,9 +6,6 @@ import { fileURLToPath } from "node:url"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, "..", "..")
 
-/** Name of the current worktree (the last path segment of the checkout). */
-export const WORKTREE_NAME = path.basename(repoRoot)
-
 const SHARED_PROFILE_NAME = "dev-browser"
 const DEFAULT_CDP_PORT = 9222
 
