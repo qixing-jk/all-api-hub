@@ -686,7 +686,9 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
               {t("exportTools:ccswitch.warnings.desktopModelMapping")}
             </InlineMessage>
           ) : null}
-          {!modelRequired && !isDesktopNonAnthropic && minimumVersion ? (
+          {(!modelRequired || !isFormatDefault) &&
+          !isDesktopNonAnthropic &&
+          minimumVersion ? (
             <InlineMessage tone="warning" size="sm">
               {isFormatDefault
                 ? t("exportTools:ccswitch.warnings.minimumVersion", {

@@ -533,6 +533,7 @@ test("exports the default CC Switch API format for an API credential profile", a
     profileName: "CC Switch Profile",
     modelName: "gpt-cc-switch-profile",
     apiFormat: "anthropic",
+    initialApiFormat: "anthropic",
     expectedBaseUrl: "https://cc-switch-profile.example.com",
     expectedApiKey: "sk-cc-switch-profile",
     onFormatSelected: async () => {

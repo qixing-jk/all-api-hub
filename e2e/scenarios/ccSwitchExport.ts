@@ -116,6 +116,7 @@ export async function verifyCcSwitchModelExportDeepLink(params: {
   page: Page
   modelName: string
   expected: CcSwitchDeepLinkExpectation
+  initialApiFormat?: string
   onFormatSelected?: () => Promise<void>
 }) {
   await installCcSwitchWindowOpenRecorder(params.page)
@@ -131,6 +132,17 @@ export async function verifyCcSwitchModelExportDeepLink(params: {
     openai_chat: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChat,
     openai_responses: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponses,
     gemini_native: CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative,
+  }
+  const formatIconTestIds: Record<string, string> = {
+    anthropic: CC_SWITCH_EXPORT_TEST_IDS.formatAnthropicIcon,
+    openai_chat: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIChatIcon,
+    openai_responses: CC_SWITCH_EXPORT_TEST_IDS.formatOpenAIResponsesIcon,
+    gemini_native: CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNativeIcon,
+  }
+  if (params.initialApiFormat) {
+    await expect(
+      dialog.getByTestId(formatIconTestIds[params.initialApiFormat]),
+    ).toBeVisible()
   }
   const formatTestId = params.expected.apiFormat
     ? formatTestIds[params.expected.apiFormat]

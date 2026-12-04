@@ -139,6 +139,7 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
   profileName: string
   modelName?: string
   apiFormat?: string
+  initialApiFormat?: string
   onFormatSelected?: () => Promise<void>
   expectedApiKey?: string
   expectedBaseUrl?: string
@@ -167,6 +168,7 @@ export async function verifyApiCredentialProfileCcSwitchModelPickerScenario(para
         apiKey: params.expectedApiKey,
         apiFormat: params.apiFormat,
       },
+      initialApiFormat: params.initialApiFormat,
       onFormatSelected: params.onFormatSelected,
     })
     return

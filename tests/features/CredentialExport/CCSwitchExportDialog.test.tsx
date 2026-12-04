@@ -210,6 +210,39 @@ describe("CCSwitchExportDialog", () => {
     )
   })
 
+  it("shows format compatibility guidance when a model-required app uses a non-default format", async () => {
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
+    const user = userEvent.setup()
+
+    render(
+      <CCSwitchExportDialog
+        isOpen
+        onClose={vi.fn()}
+        source={createAccountExportSource(
+          { id: "acc", name: "Example", baseUrl: "https://x.test" },
+          { key: "sk-test" },
+        )}
+      />,
+    )
+
+    await user.click(
+      await screen.findByLabelText("exportTools:provider.fields.app"),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: `exportTools:ccswitch.appOptions.${CCSWITCH_APP_IDS.Pi}`,
+      }),
+    )
+    await selectApiFormat(user, CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic)
+
+    expect(
+      screen.getByText(/exportTools:ccswitch.warnings.formatVersion/),
+    ).toBeVisible()
+    expect(
+      screen.getByText(/exportTools:ccswitch.warnings.modelRequired/),
+    ).toBeVisible()
+  })
+
   it.each([
     CCSWITCH_APP_IDS.Pi,
     CCSWITCH_APP_IDS.MiniMaxCode,
@@ -903,6 +936,115 @@ describe("CCSwitchExportDialog", () => {
       expect(endpointInput).toHaveValue("https://x.test")
     })
   })
+
+  it.each([
+    {
+      scenario: "OpenCode Anthropic adds its version mount",
+      appOption: "exportTools:ccswitch.appOptions.opencode",
+      baseUrl: "https://x.test",
+      formatId: CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      expectedEndpoint: "https://x.test/v1",
+    },
+    {
+      scenario: "Claude Code Gemini Native adds its version mount",
+      appOption: null,
+      baseUrl: "https://x.test",
+      formatId: CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative,
+      expectedEndpoint: "https://x.test/v1beta",
+    },
+    {
+      scenario: "invalid Gemini Native source remains editable",
+      appOption: null,
+      baseUrl: "not a url",
+      formatId: CC_SWITCH_EXPORT_TEST_IDS.formatGeminiNative,
+      expectedEndpoint: "not a url",
+    },
+    {
+      scenario: "invalid OpenCode Anthropic source remains editable",
+      appOption: "exportTools:ccswitch.appOptions.opencode",
+      baseUrl: "not a url",
+      formatId: CC_SWITCH_EXPORT_TEST_IDS.formatAnthropic,
+      expectedEndpoint: "not a url",
+    },
+  ])(
+    "$scenario",
+    async ({ appOption, baseUrl, formatId, expectedEndpoint }) => {
+      const user = userEvent.setup()
+      mockDiscoverOpenAICompatibleModels.mockResolvedValue(
+        createModelDiscovery(),
+      )
+
+      render(
+        <CCSwitchExportDialog
+          isOpen
+          onClose={vi.fn()}
+          source={createAccountExportSource(
+            { id: "acc", name: "Example", baseUrl },
+            { key: "sk-test" },
+          )}
+        />,
+      )
+
+      if (appOption) {
+        await user.click(
+          await screen.findByLabelText("exportTools:provider.fields.app"),
+        )
+        await user.click(await screen.findByRole("option", { name: appOption }))
+      }
+
+      await screen.findByTestId(CC_SWITCH_EXPORT_TEST_IDS.formatSelect)
+      await selectApiFormat(user, formatId)
+      expect(
+        await screen.findByLabelText("exportTools:ccswitch.fields.endpoint"),
+      ).toHaveValue(expectedEndpoint)
+    },
+  )
+
+  it.each([
+    ["gpt-4o", true],
+    ["claude-sonnet-4-5", false],
+  ])(
+    "shows Claude Desktop's model mapping notice for model %s: %s",
+    async (model, mappingExpected) => {
+      const user = userEvent.setup()
+      mockDiscoverOpenAICompatibleModels.mockResolvedValue(
+        createModelDiscovery([{ id: model }]),
+      )
+
+      render(
+        <CCSwitchExportDialog
+          isOpen
+          onClose={vi.fn()}
+          source={createAccountExportSource(
+            { id: "acc", name: "Example", baseUrl: "https://x.test" },
+            { key: "sk-test" },
+          )}
+        />,
+      )
+
+      await user.click(
+        await screen.findByLabelText("exportTools:provider.fields.app"),
+      )
+      await user.click(
+        await screen.findByRole("option", {
+          name: "exportTools:ccswitch.appOptions.claudeDesktop",
+        }),
+      )
+      await user.click(
+        await screen.findByLabelText("exportTools:ccswitch.fields.model"),
+      )
+      await user.click(await screen.findByRole("option", { name: model }))
+
+      const mappingNotice = screen.queryByText(
+        "exportTools:ccswitch.warnings.desktopModelMapping",
+      )
+      if (mappingExpected) {
+        expect(mappingNotice).toBeVisible()
+      } else {
+        expect(mappingNotice).not.toBeInTheDocument()
+      }
+    },
+  )
 
   it("prefers a declared Anthropic endpoint for Claude over the OpenAI address", async () => {
     mockDiscoverOpenAICompatibleModels.mockResolvedValue(createModelDiscovery())
