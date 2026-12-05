@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.14.0](https://github.com/qixing-jk/all-api-hub/compare/v4.13.0...v4.14.0) (2026-12-05)
+
+
+### Features
+
+* **account-management:** add searchable compact key list ([#2023](https://github.com/qixing-jk/all-api-hub/issues/2023)) ([496ad7c](https://github.com/qixing-jk/all-api-hub/commit/496ad7c9d29d59aa89e64517644b918b7d440507))
+* **ccswitch:** select and explain supported API formats ([#2028](https://github.com/qixing-jk/all-api-hub/issues/2028)) ([931afcd](https://github.com/qixing-jk/all-api-hub/commit/931afcd5717affbd78d2c263a44bf1019ba8579f))
+* **dev-bridge:** add authenticated local data bridge ([#2021](https://github.com/qixing-jk/all-api-hub/issues/2021)) ([176e4ff](https://github.com/qixing-jk/all-api-hub/commit/176e4ff03ef16269001bcc0957023404c64073bc))
+* **logging:** export filtered recent logs ([#2029](https://github.com/qixing-jk/all-api-hub/issues/2029)) ([331d492](https://github.com/qixing-jk/all-api-hub/commit/331d4921526beef9edadce45ad31cbfaa8c5bcaa))
+
+
+### Bug Fixes
+
+* **announcements:** correct account management links ([77cd840](https://github.com/qixing-jk/all-api-hub/commit/77cd840a37c685b9dda0bf039eb5b559b940fe79))
+* **cdp:** isolate worktree profiles and hide Windows WXT ([#2027](https://github.com/qixing-jk/all-api-hub/issues/2027)) ([34b72aa](https://github.com/qixing-jk/all-api-hub/commit/34b72aadcb6788497da136ca73959d1065554b71))
+
 ## [4.13.0](https://github.com/qixing-jk/all-api-hub/compare/v4.12.0...v4.13.0) (2026-12-03)
 
 
