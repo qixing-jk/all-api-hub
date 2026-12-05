@@ -186,7 +186,12 @@ describe("development browser startup", () => {
           srcDir: ".",
           browser,
           watchOptions: config.watchOptions,
-          dev: { server: { host: "127.0.0.1", port: 0 } },
+          dev: {
+            server: {
+              host: "127.0.0.1",
+              port: 32000 + (process.pid % 10000),
+            },
+          },
           hooks: {
             ready: (wxt) => {
               wxt.runner = runner
