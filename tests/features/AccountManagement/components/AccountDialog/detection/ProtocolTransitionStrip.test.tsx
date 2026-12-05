@@ -64,6 +64,7 @@ describe("ProtocolTransitionStrip", () => {
   })
 
   it("uses the localized target site label in the staged migration description", async () => {
+    const onFocusReturn = vi.fn()
     const i18n = await createResourceTestI18n({
       en: { accountDialog: enAccountDialog },
     })
@@ -82,7 +83,7 @@ describe("ProtocolTransitionStrip", () => {
           onRetry={vi.fn()}
           onOpenLogin={vi.fn()}
           onFillDetectedUserId={vi.fn()}
-          onFocusReturn={vi.fn()}
+          onFocusReturn={onFocusReturn}
         />
       </I18nextProvider>,
     )
@@ -90,6 +91,7 @@ describe("ProtocolTransitionStrip", () => {
     expect(
       screen.getByTestId("account-dialog-protocol-transition"),
     ).toHaveTextContent("The draft now uses New API.")
+    expect(onFocusReturn).toHaveBeenCalledOnce()
   })
 
   it("keeps identity recovery copy readable when no site type is known", async () => {
@@ -150,6 +152,37 @@ describe("ProtocolTransitionStrip", () => {
     )
     expect(screen.getByRole("dialog")).not.toHaveTextContent(
       "A new access token will be required",
+    )
+  })
+
+  it("omits the authentication summary when migration starts without authentication", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+            fromSiteType: SITE_TYPES.ONE_API,
+            toSiteType: SITE_TYPES.NEW_API,
+            fromAuthType: AuthTypeEnum.None,
+            toAuthType: AuthTypeEnum.Cookie,
+            detectedUserId: "42",
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
+      "Authentication changes from",
     )
   })
 
@@ -307,6 +340,7 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
+    onFocusReturn.mockClear()
     await user.click(screen.getByRole("button", { name: "Undo migration" }))
 
     expect(onUndoMigration).toHaveBeenCalledOnce()

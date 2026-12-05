@@ -38,7 +38,11 @@ export function ProtocolMigrationDialog({
 }: ProtocolMigrationDialogProps) {
   const { t } = useTranslation("accountDialog")
   const changesAuthType =
-    fromAuthType && toAuthType && fromAuthType !== toAuthType
+    fromAuthType &&
+    toAuthType &&
+    fromAuthType !== AuthTypeEnum.None &&
+    toAuthType !== AuthTypeEnum.None &&
+    fromAuthType !== toAuthType
   const keepCurrentSetup = () => {
     onKeepCurrentSetup()
     onFocusReturn()

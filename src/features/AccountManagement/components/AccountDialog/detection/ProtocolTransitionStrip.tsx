@@ -42,14 +42,14 @@ export function ProtocolTransitionStrip({
   const { t } = useTranslation("accountDialog")
   const stripRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (
-      feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration ||
-      feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration
-    )
+    if (feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration) return
+    if (feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration) {
+      onFocusReturn()
       return
+    }
     stripRef.current?.focus()
     stripRef.current?.scrollIntoView({ block: "nearest" })
-  }, [feedback.kind])
+  }, [feedback.kind, onFocusReturn])
   const isMigration =
     feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration ||
     feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration

@@ -163,6 +163,15 @@ export default function AccountDialog({
   const focusField = useCallback((field: AccountFormIssue["field"]) => {
     setFieldFocus({ field })
   }, [])
+  const focusReturnToRedetect = useCallback(() => {
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="account-dialog-redetect-button"]',
+        )
+        ?.focus()
+    }, 0)
+  }, [])
   const queueAccessTokenFocus = useCallback(() => {
     focusField(ACCOUNT_FORM_FIELDS.ACCESS_TOKEN)
   }, [focusField])
@@ -793,15 +802,7 @@ export default function AccountDialog({
                   handlers.keepCurrentSetup()
                   focusField(ACCOUNT_FORM_FIELDS.USER_ID)
                 }}
-                onFocusReturn={() => {
-                  window.setTimeout(() => {
-                    document
-                      .querySelector<HTMLButtonElement>(
-                        '[data-testid="account-dialog-redetect-button"]',
-                      )
-                      ?.focus()
-                  }, 0)
-                }}
+                onFocusReturn={focusReturnToRedetect}
               />
             )}
 
