@@ -52,8 +52,8 @@ export function ProtocolMigrationDialog({
         className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-2xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          if (event.currentTarget instanceof HTMLElement)
-            event.currentTarget.focus()
+          const dialog = event.currentTarget as HTMLElement
+          dialog.focus()
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >

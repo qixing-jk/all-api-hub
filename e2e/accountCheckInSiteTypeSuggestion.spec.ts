@@ -267,7 +267,7 @@ test("repairs a stale stored type through the account re-detect action", async (
     .getByRole("button", { name: ACCOUNT_REDETECT_LABEL, exact: true })
     .click()
 
-  const transition = dialog.getByTestId("account-dialog-protocol-transition")
+  const transition = page.getByTestId("account-dialog-protocol-transition")
   await expect(transition).toContainText("Review the site protocol change")
   await transition
     .getByRole("button", { name: "Apply migration setup" })

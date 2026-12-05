@@ -247,6 +247,39 @@ describe("ProtocolTransitionStrip", () => {
     expect(onFocusReturn).toHaveBeenCalledOnce()
   })
 
+  it("keeps the current setup and returns focus when the migration dialog is dismissed", async () => {
+    const user = userEvent.setup()
+    const onKeepCurrentSetup = vi.fn()
+    const onFocusReturn = vi.fn()
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+            fromSiteType: SITE_TYPES.ANYROUTER,
+            toSiteType: SITE_TYPES.NEW_API,
+            detectedUserId: "42",
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={onKeepCurrentSetup}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={onFocusReturn}
+        />
+      </I18nextProvider>,
+    )
+
+    await user.keyboard("{Escape}")
+
+    expect(onKeepCurrentSetup).toHaveBeenCalledOnce()
+    expect(onFocusReturn).toHaveBeenCalledOnce()
+  })
+
   it("undoes a staged migration and returns focus to re-detect", async () => {
     const user = userEvent.setup()
     const onUndoMigration = vi.fn()
