@@ -26,7 +26,6 @@ function renderDetectionForSavedAccount(input: {
   cookieImportSucceeds?: boolean
   omitDetectedAuthType?: boolean
   importCookieAutomatically?: () => Promise<boolean>
-  cookieImportSucceeds?: boolean
   recoveryAuthType?: AuthTypeEnum
   omitRecoveryAuthType?: boolean
   draftAuthType?: AuthTypeEnum
