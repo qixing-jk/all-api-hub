@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import { Fragment, type ComponentType } from "react"
 
 import { Button } from "~/components/ui"
@@ -17,6 +18,7 @@ export interface MenuAction {
   label: string
   icon: ActionIcon
   disabled?: boolean
+  count?: string
   onSelect: () => void
 }
 
@@ -31,10 +33,16 @@ export function ActionMenu({
   label,
   icon: Icon,
   groups,
+  side = "bottom",
+  description,
+  showChevron = false,
 }: {
   label: string
   icon: ActionIcon
   groups: readonly ActionMenuGroup[]
+  side?: "top" | "right" | "bottom" | "left"
+  description?: string
+  showChevron?: boolean
 }) {
   const visibleGroups = groups.filter((group) => group.actions.length > 0)
   const actions = visibleGroups.flatMap((group) => group.actions)
@@ -60,18 +68,33 @@ export function ActionMenu({
         <Button
           size="sm"
           variant="outline"
+          className={showChevron ? "gap-0 p-0" : undefined}
           disabled={actions.every((action) => action.disabled)}
-          leftIcon={<Icon className="h-4 w-4" aria-hidden />}
+          leftIcon={
+            showChevron ? undefined : <Icon className="h-4 w-4" aria-hidden />
+          }
         >
-          {label}
+          {showChevron ? (
+            <>
+              <span className="flex min-w-0 items-center gap-1.5 px-3 py-density-1">
+                <Icon className="size-4" aria-hidden />
+                {label}
+              </span>
+              <span className="flex items-center self-stretch border-l px-2">
+                <ChevronDown className="size-4" aria-hidden />
+              </span>
+            </>
+          ) : (
+            label
+          )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" side={side}>
         {visibleGroups.map((group, index) => (
           <Fragment key={group.id}>
             {index > 0 ? <DropdownMenuSeparator /> : null}
             {group.label ? (
-              <DropdownMenuLabel className="text-muted-foreground max-w-64 text-xs font-normal whitespace-normal">
+              <DropdownMenuLabel className="max-w-64 text-xs font-normal whitespace-normal text-muted-foreground">
                 {group.label}
               </DropdownMenuLabel>
             ) : null}
@@ -84,12 +107,25 @@ export function ActionMenu({
                   onSelect={action.onSelect}
                 >
                   <ActionIcon className="h-4 w-4" aria-hidden />
-                  {action.label}
+                  <span className="min-w-0 flex-1">{action.label}</span>
+                  {action.count ? (
+                    <span className="ml-3 shrink-0 text-xs text-muted-foreground">
+                      {action.count}
+                    </span>
+                  ) : null}
                 </DropdownMenuItem>
               )
             })}
           </Fragment>
         ))}
+        {description ? (
+          <>
+            <DropdownMenuSeparator />
+            <p className="max-w-64 px-2 py-1 text-xs leading-relaxed text-muted-foreground">
+              {description}
+            </p>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
