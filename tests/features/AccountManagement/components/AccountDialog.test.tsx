@@ -1118,6 +1118,38 @@ describe("AccountDialog", () => {
     )
   })
 
+  it("returns focus to re-detect after staging when the saved token remains usable", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.accessToken = "secret-token"
+    mockHandlers.detectionFeedback = {
+      kind: "staged_migration",
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "12",
+    }
+    onTestFinished(() => {
+      delete mockHandlers.detectionFeedback
+      mockState.accessToken = "secret-token"
+    })
+
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData()}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-dialog-redetect-button"),
+      ).toHaveFocus(),
+    )
+  })
+
   it("suppresses token recovery guidance while migration confirmation is pending", async () => {
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockState.accessToken = ""
