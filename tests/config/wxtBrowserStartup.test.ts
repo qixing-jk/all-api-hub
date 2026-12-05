@@ -6,6 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { createServer as createTcpServer, type AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -19,6 +20,19 @@ import {
 } from "wxt"
 
 import { isUserDataDirInUse } from "~~/scripts/cdp/dev-browser-identity.mjs"
+
+async function getAvailablePort() {
+  const server = createTcpServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()))
+  })
+  return port
+}
 
 vi.mock("~~/scripts/cdp/dev-browser-identity.mjs", () => ({
   isUserDataDirInUse: vi.fn(() => false),
@@ -200,11 +214,6 @@ describe("development browser startup", () => {
             "server:started": (config.hooks as Partial<WxtHooks>)[
               "server:started"
             ],
-            // Vite's port-0 selection reserves a port before binding it. Let it
-            // retry when a concurrent CI server claims that port in between.
-            "vite:devServer:extendConfig": (viteConfig) => {
-              viteConfig.server!.strictPort = false
-            },
           },
         })
         await server.start()
@@ -238,8 +247,9 @@ describe("development browser startup", () => {
         await server.restartBrowser()
         expect(runner.browserOpen).toBe(true)
 
-        // Rebuild on the selected port; the test-only Vite hook above lets
-        // startup choose another port if another server claims it meanwhile.
+        // Move the rebuild away from the current listener before WXT pins its
+        // port for restart. Vite's port-0 bind has a check-then-bind race.
+        configuredWxt!.config.dev.server!.port = await getAvailablePort()
         await server.restart()
         expect(runner.browserOpen).toBe(false)
         await server.restartBrowser()
