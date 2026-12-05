@@ -24,6 +24,7 @@ interface ProtocolTransitionStripProps {
   onOpenLogin: () => void
   onFillDetectedUserId: () => void
   onFocusReturn: () => void
+  onFocusAfterMigration?: () => void
 }
 
 /** Keeps migration and identity recovery feedback visible inside the edit dialog. */
@@ -38,18 +39,19 @@ export function ProtocolTransitionStrip({
   onOpenLogin,
   onFillDetectedUserId,
   onFocusReturn,
+  onFocusAfterMigration,
 }: ProtocolTransitionStripProps) {
   const { t } = useTranslation("accountDialog")
   const stripRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (
-      feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration ||
-      feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration
-    )
+    if (feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration) return
+    if (feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration) {
+      onFocusAfterMigration?.()
       return
+    }
     stripRef.current?.focus()
     stripRef.current?.scrollIntoView({ block: "nearest" })
-  }, [feedback.kind])
+  }, [feedback.kind, onFocusAfterMigration])
   const isMigration =
     feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration ||
     feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration

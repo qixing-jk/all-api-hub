@@ -163,15 +163,6 @@ export default function AccountDialog({
   const focusField = useCallback((field: AccountFormIssue["field"]) => {
     setFieldFocus({ field })
   }, [])
-  const focusReturnToRedetect = useCallback(() => {
-    window.setTimeout(() => {
-      document
-        .querySelector<HTMLButtonElement>(
-          '[data-testid="account-dialog-redetect-button"]',
-        )
-        ?.focus()
-    }, 0)
-  }, [])
   const queueAccessTokenFocus = useCallback(() => {
     focusField(ACCOUNT_FORM_FIELDS.ACCESS_TOKEN)
   }, [focusField])
@@ -568,6 +559,22 @@ export default function AccountDialog({
       PROTOCOL_TRANSITION_KINDS.StagedMigration &&
     !state.accessToken.trim() &&
     state.authType === AuthTypeEnum.AccessToken
+  const focusReturnToRedetect = useCallback(() => {
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="account-dialog-redetect-button"]',
+        )
+        ?.focus()
+    }, 0)
+  }, [])
+  const focusAfterMigration = useCallback(() => {
+    if (migrationNeedsTokenGuide) {
+      accountFormRef.current?.focusAccessToken()
+      return
+    }
+    focusReturnToRedetect()
+  }, [focusReturnToRedetect, migrationNeedsTokenGuide])
   const displayedTokenRecoveryReason =
     handlers.detectionFeedback?.kind ===
     PROTOCOL_TRANSITION_KINDS.PendingMigration
@@ -802,6 +809,7 @@ export default function AccountDialog({
                   handlers.keepCurrentSetup()
                   focusField(ACCOUNT_FORM_FIELDS.USER_ID)
                 }}
+                onFocusAfterMigration={focusAfterMigration}
                 onFocusReturn={focusReturnToRedetect}
               />
             )}
