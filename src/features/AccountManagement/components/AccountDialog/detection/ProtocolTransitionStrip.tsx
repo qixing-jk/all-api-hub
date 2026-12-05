@@ -43,7 +43,12 @@ export function ProtocolTransitionStrip({
 }: ProtocolTransitionStripProps) {
   const { t } = useTranslation("accountDialog")
   const stripRef = useRef<HTMLDivElement>(null)
+  const previousFeedbackKind = useRef<
+    ProtocolTransitionFeedback["kind"] | undefined
+  >(undefined)
   useEffect(() => {
+    if (previousFeedbackKind.current === feedback.kind) return
+    previousFeedbackKind.current = feedback.kind
     if (feedback.kind === PROTOCOL_TRANSITION_KINDS.PendingMigration) return
     if (feedback.kind === PROTOCOL_TRANSITION_KINDS.StagedMigration) {
       onFocusAfterMigration?.()
