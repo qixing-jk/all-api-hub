@@ -195,6 +195,9 @@ describe("development browser startup", () => {
             "server:started": (config.hooks as Partial<WxtHooks>)[
               "server:started"
             ],
+            "vite:devServer:extendConfig": (viteConfig) => {
+              viteConfig.server!.strictPort = false
+            },
           },
         })
         await server.start()
