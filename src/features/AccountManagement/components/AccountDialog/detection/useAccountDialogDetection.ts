@@ -222,7 +222,6 @@ export function useAccountDialogDetection({
       })
       return false
     }
-    if (!allowMigrationStage) setFeedback(null)
     rememberCookieStore(resultData.fetchContext?.cookieStoreId)
 
     const detectedCheckIn = normalizeDetectedCheckIn(resultData.checkIn)
@@ -262,6 +261,7 @@ export function useAccountDialogDetection({
         return false
     }
     if (!isCurrent()) return false
+    if (!allowMigrationStage) setFeedback(null)
 
     if (policy.allowSub2ApiRefreshTokenState) {
       if (resultData.sub2apiWebsiteSessionBound === true)

@@ -23,6 +23,7 @@ function renderDetectionForSavedAccount(input: {
   detectedUserId?: string
   detectedSiteType?: (typeof SITE_TYPES)[keyof typeof SITE_TYPES]
   detectedAuthType?: AuthTypeEnum
+  cookieImportSucceeds?: boolean
   omitDetectedAuthType?: boolean
   recoveryAuthType?: AuthTypeEnum
   omitRecoveryAuthType?: boolean
@@ -136,7 +137,9 @@ function renderDetectionForSavedAccount(input: {
           },
         } as never,
         sub2ApiSession: { hasUserChangedRefreshMode: () => false } as never,
-        cookieSession: {} as never,
+        cookieSession: {
+          importAutomatically: async () => input.cookieImportSucceeds ?? true,
+        } as never,
         currentTab: { rememberCookieStore: vi.fn() } as never,
         onboarding: {} as never,
         duplicateConfirmation: {} as never,
@@ -504,6 +507,24 @@ describe("useAccountDialogDetection", () => {
       toAuthType: AuthTypeEnum.AccessToken,
       clearsCookie: true,
     })
+  })
+
+  it("keeps a pending migration when automatic cookie import fails", async () => {
+    const { result, setDraft } = renderDetectionForSavedAccount({
+      detectedUserId: "42",
+      detectedAuthType: AuthTypeEnum.Cookie,
+      detectedSiteType: SITE_TYPES.NEW_API,
+      cookieImportSucceeds: false,
+      savedUserId: "42",
+    })
+
+    await act(async () => result.current.handleAutoDetect())
+    expect(result.current.feedback?.kind).toBe("pending_migration")
+
+    await act(async () => result.current.confirmMigration())
+
+    expect(result.current.feedback?.kind).toBe("pending_migration")
+    expect(setDraft).not.toHaveBeenCalled()
   })
 
   it("keeps the draft auth type when detection omits its auth type", async () => {

@@ -471,6 +471,56 @@ describe("ProtocolTransitionStrip", () => {
     ).toHaveClass("flex-col", "sm:flex-row")
   })
 
+  it("does not repeat staged migration focus when the callback changes", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    const firstFocus = vi.fn()
+    const nextFocus = vi.fn()
+    const feedback = {
+      kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+    } as const
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={feedback}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+          onFocusAfterMigration={firstFocus}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(firstFocus).toHaveBeenCalledOnce()
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={feedback}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+          onFocusAfterMigration={nextFocus}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(firstFocus).toHaveBeenCalledOnce()
+    expect(nextFocus).not.toHaveBeenCalled()
+  })
+
   it.each([
     [
       "zh-CN",
