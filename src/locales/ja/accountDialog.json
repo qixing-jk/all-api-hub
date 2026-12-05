@@ -644,9 +644,18 @@
       "title": "別のアカウントを検出しました。既存の設定を保持しています"
     },
     "keepCurrentSetup": "現在の設定を維持",
+    "migrationSummary": {
+      "accountIdentity": "アカウントの照合",
+      "authentication": "認証方式",
+      "currentSite": "現在のサイト",
+      "preserved": "保持する設定",
+      "targetSite": "移行先のサイト",
+      "title": "アカウントのプロトコル変更記録",
+      "verified": "同一アカウントを確認済み"
+    },
     "openSiteLogin": "サイトのログインを開く",
     "pending_migration": {
-      "description": "同じアカウント（{{detectedIdentity}}）を確認しました。この設定を適用すると、サイト種別が {{fromType}} から {{targetType}} に変わります。",
+      "description": "設定を適用すると、このアカウントは {{fromType}} から {{targetType}} に切り替わります。",
       "title": "サイトのプロトコル変更を確認"
     },
     "preHint": "再検出すると現在のセッションから下書きを更新します。同じアカウントと確認できた場合にのみプロトコル変更を提案します。",

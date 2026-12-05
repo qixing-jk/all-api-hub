@@ -644,9 +644,18 @@
       "title": "Anderes Konto erkannt – bestehende Einrichtung bleibt erhalten"
     },
     "keepCurrentSetup": "Aktuelle Konfiguration beibehalten",
+    "migrationSummary": {
+      "accountIdentity": "Kontoidentität",
+      "authentication": "Authentifizierung",
+      "currentSite": "Bisherige Website",
+      "preserved": "Beibehaltene Einstellungen",
+      "targetSite": "Zielwebsite",
+      "title": "Konto-Protokolländerung",
+      "verified": "Dasselbe Konto bestätigt"
+    },
     "openSiteLogin": "Site-Anmeldung öffnen",
     "pending_migration": {
-      "description": "Dasselbe Konto ({{detectedIdentity}}) wurde bestätigt. Nach dem Anwenden wechselt der Website-Typ von {{fromType}} zu {{targetType}}.",
+      "description": "Nach dem Anwenden dieser Konfiguration wechselt dieses Konto von {{fromType}} zu {{targetType}}.",
       "title": "Änderung des Website-Protokolls prüfen"
     },
     "preHint": "Mit „Erneut erkennen“ wird dieser Entwurf anhand der aktuellen Anmeldung aktualisiert. Ein Protokollwechsel wird erst nach Bestätigung desselben Kontos angeboten.",

@@ -129,6 +129,7 @@ async function stubBrandedSite(context: BrowserContext, brand: string) {
 async function seedStaleTypeAccount(
   context: BrowserContext,
   siteUrl = SITE_URL,
+  omitAccessToken = false,
 ) {
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
@@ -140,6 +141,7 @@ async function seedStaleTypeAccount(
       site_name: "Branded site",
       site_url: siteUrl,
       site_type: SITE_TYPES.NEW_API,
+      ...(omitAccessToken ? { account_info: { access_token: undefined } } : {}),
     }),
   ])
 }
@@ -267,7 +269,7 @@ test("repairs a stale stored type through the account re-detect action", async (
     .getByRole("button", { name: ACCOUNT_REDETECT_LABEL, exact: true })
     .click()
 
-  const transition = dialog.getByTestId("account-dialog-protocol-transition")
+  const transition = page.getByTestId("account-dialog-protocol-transition")
   await expect(transition).toContainText("Review the site protocol change")
   await transition
     .getByRole("button", { name: "Apply migration setup" })
@@ -277,6 +279,41 @@ test("repairs a stale stored type through the account re-detect action", async (
     "data-site-type",
     SITE_TYPES.VELOERA,
   )
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+  await expect(page.getByTestId("account-dialog-redetect-button")).toBeFocused()
+})
+
+test("keeps focus in the token field while typing after migration", async ({
+  brandedSiteUrl,
+  context,
+  extensionId,
+  page,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  await seedStaleTypeAccount(context, brandedSiteUrl, true)
+
+  const dialog = await openStoredAccountDialog(page, extensionId)
+  await dialog
+    .getByRole("button", { name: ACCOUNT_REDETECT_LABEL, exact: true })
+    .click()
+
+  const transition = page.getByTestId("account-dialog-protocol-transition")
+  await expect(transition).toContainText("Review the site protocol change")
+  await transition
+    .getByRole("button", { name: "Apply migration setup" })
+    .click()
+
+  const accessToken = page.getByTestId("account-management-access-token-input")
+  await expect(accessToken).toBeFocused()
+  await accessToken.pressSequentially("new-token-value")
+  await expect(accessToken).toHaveValue("new-token-value")
+  await expect(accessToken).toBeFocused()
 })
 
 test("shows the recorded observation on the options overview", async ({

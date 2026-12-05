@@ -559,6 +559,22 @@ export default function AccountDialog({
       PROTOCOL_TRANSITION_KINDS.StagedMigration &&
     !state.accessToken.trim() &&
     state.authType === AuthTypeEnum.AccessToken
+  const focusReturnToRedetect = useCallback(() => {
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="account-dialog-redetect-button"]',
+        )
+        ?.focus()
+    }, 0)
+  }, [])
+  const focusAfterMigration = useCallback(() => {
+    if (migrationNeedsTokenGuide) {
+      accountFormRef.current?.focusAccessToken()
+      return
+    }
+    focusReturnToRedetect()
+  }, [focusReturnToRedetect, migrationNeedsTokenGuide])
   const displayedTokenRecoveryReason =
     handlers.detectionFeedback?.kind ===
     PROTOCOL_TRANSITION_KINDS.PendingMigration
@@ -793,15 +809,8 @@ export default function AccountDialog({
                   handlers.keepCurrentSetup()
                   focusField(ACCOUNT_FORM_FIELDS.USER_ID)
                 }}
-                onFocusReturn={() => {
-                  window.setTimeout(() => {
-                    document
-                      .querySelector<HTMLButtonElement>(
-                        '[data-testid="account-dialog-redetect-button"]',
-                      )
-                      ?.focus()
-                  }, 0)
-                }}
+                onFocusAfterMigration={focusAfterMigration}
+                onFocusReturn={focusReturnToRedetect}
               />
             )}
 

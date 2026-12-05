@@ -644,9 +644,18 @@
       "title": "Phát hiện tài khoản khác; đã giữ nguyên cấu hình"
     },
     "keepCurrentSetup": "Giữ cấu hình hiện tại",
+    "migrationSummary": {
+      "accountIdentity": "Danh tính tài khoản",
+      "authentication": "Xác thực",
+      "currentSite": "Trang hiện tại",
+      "preserved": "Cài đặt được giữ lại",
+      "targetSite": "Trang đích",
+      "title": "Bản ghi thay đổi giao thức tài khoản",
+      "verified": "Đã xác minh cùng tài khoản"
+    },
     "openSiteLogin": "Mở trang đăng nhập",
     "pending_migration": {
-      "description": "Đã xác minh cùng một tài khoản ({{detectedIdentity}}). Sau khi áp dụng, loại trang web sẽ đổi từ {{fromType}} sang {{targetType}}.",
+      "description": "Sau khi áp dụng cấu hình này, tài khoản sẽ chuyển từ {{fromType}} sang {{targetType}}.",
       "title": "Xem lại thay đổi giao thức trang web"
     },
     "preHint": "Nhận diện lại sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
