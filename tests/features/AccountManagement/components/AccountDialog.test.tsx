@@ -1118,34 +1118,54 @@ describe("AccountDialog", () => {
     )
   })
 
-  it("returns focus to re-detect after staging when the saved token remains usable", async () => {
+  it("keeps token focus after migration confirmation settles", async () => {
+    const user = userEvent.setup()
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
-    mockState.accessToken = "secret-token"
-    mockHandlers.detectionFeedback = {
-      kind: "staged_migration",
+    mockState.accessToken = ""
+    const pendingMigration = {
+      kind: "pending_migration",
       fromSiteType: SITE_TYPES.ANYROUTER,
       toSiteType: SITE_TYPES.NEW_API,
       detectedUserId: "12",
     }
+    const stagedMigration = {
+      ...pendingMigration,
+      kind: "staged_migration",
+    }
     onTestFinished(() => {
       delete mockHandlers.detectionFeedback
+      delete mockHandlers.confirmMigration
       mockState.accessToken = "secret-token"
     })
 
-    render(
-      <AccountDialog
-        isOpen
-        mode={DIALOG_MODES.EDIT}
-        account={buildDisplaySiteData()}
-        onClose={vi.fn()}
-        onSuccess={vi.fn()}
-        onError={vi.fn()}
-      />,
+    function ControlledAccountDialog() {
+      const [feedback, setFeedback] = useState(pendingMigration)
+      mockHandlers.detectionFeedback = feedback
+      mockHandlers.confirmMigration = () => setFeedback(stagedMigration)
+
+      return (
+        <AccountDialog
+          isOpen
+          mode={DIALOG_MODES.EDIT}
+          account={buildDisplaySiteData()}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />
+      )
+    }
+
+    render(<ControlledAccountDialog />)
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountDialog:reDetect.applyMigration",
+      }),
     )
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
 
     await waitFor(() =>
       expect(
-        screen.getByTestId("account-dialog-redetect-button"),
+        screen.getByTestId("account-management-access-token-input"),
       ).toHaveFocus(),
     )
   })

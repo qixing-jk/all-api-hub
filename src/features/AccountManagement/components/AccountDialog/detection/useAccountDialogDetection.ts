@@ -206,7 +206,8 @@ export function useAccountDialogDetection({
     if (siteTypeChanged && allowMigrationStage) {
       setMigrationSnapshot(draft)
       pendingMigrationResult.current = resultData
-      pendingMigrationIsCurrent.current = isCurrent
+      pendingMigrationIsCurrent.current = () =>
+        isCurrent() && pendingMigrationResult.current === resultData
       pendingMigrationRecovery.current = null
       setFeedback({
         kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
