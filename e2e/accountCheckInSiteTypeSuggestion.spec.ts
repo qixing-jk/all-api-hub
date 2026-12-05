@@ -279,6 +279,12 @@ test("repairs a stale stored type through the account re-detect action", async (
     "data-site-type",
     SITE_TYPES.VELOERA,
   )
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
   await expect(page.getByTestId("account-dialog-redetect-button")).toBeFocused()
 })
 
