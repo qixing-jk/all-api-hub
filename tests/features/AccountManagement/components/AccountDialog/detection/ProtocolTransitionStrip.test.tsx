@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { ProtocolTransitionStrip } from "~/features/AccountManagement/components/AccountDialog/detection/ProtocolTransitionStrip"
+import { PROTOCOL_TRANSITION_KINDS } from "~/features/AccountManagement/components/AccountDialog/models"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import zhCNAccountDialog from "~/locales/zh-CN/accountDialog.json"
 import zhTWAccountDialog from "~/locales/zh-TW/accountDialog.json"
@@ -20,7 +21,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "pending_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
             fromSiteType: SITE_TYPES.ANYROUTER,
             toSiteType: SITE_TYPES.NEW_API,
             fromAuthType: AuthTypeEnum.Cookie,
@@ -39,21 +40,27 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    const dialog = screen.getByRole("dialog", {
+      name: "Review the site protocol change",
+    })
+    const summary = within(dialog).getByRole("region", {
+      name: "Account protocol change record",
+    })
+    expect(summary).toHaveTextContent("Same account verified")
+    expect(summary).toHaveTextContent("42")
+    expect(summary).toHaveTextContent("AnyRouter")
+    expect(summary).toHaveTextContent("New API")
+    expect(dialog).toHaveTextContent(
       "Authentication changes from Cookie Authentication to Access Token Authentication.",
     )
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "A new access token will be required",
-    )
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(dialog).toHaveTextContent("A new access token will be required")
+    expect(dialog).toHaveTextContent(
       "Balance history, tags, notes, exchange rate",
     )
     expect(
       screen.getByRole("button", { name: "Switch and add token" }),
     ).toBeVisible()
-    expect(
-      screen.getByTestId("account-dialog-protocol-transition"),
-    ).not.toHaveClass("sticky")
+    expect(within(dialog).getAllByRole("button")).toHaveLength(2)
   })
 
   it("uses the localized target site label in the staged migration description", async () => {
@@ -64,7 +71,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "staged_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
             fromSiteType: SITE_TYPES.ANYROUTER,
             toSiteType: SITE_TYPES.NEW_API,
             detectedUserId: "42",
@@ -80,9 +87,9 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "The draft now uses New API.",
-    )
+    expect(
+      screen.getByTestId("account-dialog-protocol-transition"),
+    ).toHaveTextContent("The draft now uses New API.")
   })
 
   it("keeps identity recovery copy readable when no site type is known", async () => {
@@ -93,7 +100,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "detected_identity_missing",
+            kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
             suggestedSiteType: undefined,
           }}
           onConfirmMigration={vi.fn()}
@@ -120,7 +127,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "pending_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
             fromSiteType: SITE_TYPES.ONE_API,
             toSiteType: SITE_TYPES.NEW_API,
             fromAuthType: AuthTypeEnum.AccessToken,
@@ -138,11 +145,42 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByRole("status")).not.toHaveTextContent(
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
       "Authentication changes from",
     )
-    expect(screen.getByRole("status")).not.toHaveTextContent(
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
       "A new access token will be required",
+    )
+  })
+
+  it("omits the authentication summary when migration starts without authentication", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+            fromSiteType: SITE_TYPES.ONE_API,
+            toSiteType: SITE_TYPES.NEW_API,
+            fromAuthType: AuthTypeEnum.None,
+            toAuthType: AuthTypeEnum.Cookie,
+            detectedUserId: "42",
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
+      "Authentication changes from",
     )
   })
 
@@ -154,7 +192,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "pending_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
             fromSiteType: SITE_TYPES.ONE_API,
             toSiteType: SITE_TYPES.NEW_API,
             fromAuthType: AuthTypeEnum.AccessToken,
@@ -172,7 +210,7 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getByRole("dialog")).toHaveTextContent(
       "Authentication changes from Access Token Authentication to Cookie Authentication.",
     )
     expect(
@@ -188,7 +226,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "identity_mismatch",
+            kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
             detectedUserId: "43",
           }}
           savedUsername="Saved user"
@@ -220,7 +258,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "pending_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
             fromSiteType: SITE_TYPES.ANYROUTER,
             toSiteType: SITE_TYPES.NEW_API,
             detectedUserId: "42",
@@ -240,6 +278,39 @@ describe("ProtocolTransitionStrip", () => {
     expect(onFocusReturn).toHaveBeenCalledOnce()
   })
 
+  it("keeps the current setup and returns focus when the migration dialog is dismissed", async () => {
+    const user = userEvent.setup()
+    const onKeepCurrentSetup = vi.fn()
+    const onFocusReturn = vi.fn()
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={{
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
+            fromSiteType: SITE_TYPES.ANYROUTER,
+            toSiteType: SITE_TYPES.NEW_API,
+            detectedUserId: "42",
+          }}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={onKeepCurrentSetup}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={onFocusReturn}
+        />
+      </I18nextProvider>,
+    )
+
+    await user.keyboard("{Escape}")
+
+    expect(onKeepCurrentSetup).toHaveBeenCalledOnce()
+    expect(onFocusReturn).toHaveBeenCalledOnce()
+  })
+
   it("undoes a staged migration and returns focus to re-detect", async () => {
     const user = userEvent.setup()
     const onUndoMigration = vi.fn()
@@ -251,7 +322,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "staged_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
             fromSiteType: SITE_TYPES.ANYROUTER,
             toSiteType: SITE_TYPES.NEW_API,
             detectedUserId: "42",
@@ -267,6 +338,7 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
+    onFocusReturn.mockClear()
     await user.click(screen.getByRole("button", { name: "Undo migration" }))
 
     expect(onUndoMigration).toHaveBeenCalledOnce()
@@ -285,7 +357,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "saved_identity_missing",
+            kind: PROTOCOL_TRANSITION_KINDS.SavedIdentityMissing,
             suggestedSiteType: SITE_TYPES.NEW_API,
             detectedUserId: "42",
           }}
@@ -315,12 +387,12 @@ describe("ProtocolTransitionStrip", () => {
 
   it.each([
     {
-      kind: "identity_mismatch" as const,
+      kind: PROTOCOL_TRANSITION_KINDS.IdentityMismatch,
       expectedTitle: "Different account detected — existing setup kept",
       detectedIdentity: "Other user · 43",
     },
     {
-      kind: "detected_identity_missing" as const,
+      kind: PROTOCOL_TRANSITION_KINDS.DetectedIdentityMissing,
       expectedTitle: "Could not verify the signed-in account",
       detectedIdentity: undefined,
     },
@@ -340,7 +412,9 @@ describe("ProtocolTransitionStrip", () => {
               kind,
               suggestedSiteType: SITE_TYPES.NEW_API,
               detectedUsername: "Other user",
-              ...(kind === "identity_mismatch" ? { detectedUserId: "43" } : {}),
+              ...(kind === PROTOCOL_TRANSITION_KINDS.IdentityMismatch
+                ? { detectedUserId: "43" }
+                : {}),
             }}
             savedUsername="Saved user"
             savedUserId="42"
@@ -375,7 +449,7 @@ describe("ProtocolTransitionStrip", () => {
       <I18nextProvider i18n={i18n}>
         <ProtocolTransitionStrip
           feedback={{
-            kind: "pending_migration",
+            kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
             fromSiteType: SITE_TYPES.ANYROUTER,
             toSiteType: SITE_TYPES.NEW_API,
             detectedUserId: "42",
@@ -391,15 +465,60 @@ describe("ProtocolTransitionStrip", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByRole("status")).toHaveClass(
-      "max-sm:px-3",
-      "max-sm:py-density-2",
-    )
+    expect(screen.getByRole("dialog")).toHaveClass("max-h-[calc(100dvh-2rem)]")
     expect(
-      screen
-        .getByRole("status")
-        .querySelector("[data-slot=alert-content] > div"),
-    ).toHaveClass("max-sm:space-y-density-1", "max-sm:leading-snug")
+      screen.getByRole("dialog").querySelector("[data-slot=dialog-footer]"),
+    ).toHaveClass("flex-col", "sm:flex-row")
+  })
+
+  it("does not repeat staged migration focus when the callback changes", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { accountDialog: enAccountDialog },
+    })
+    const firstFocus = vi.fn()
+    const nextFocus = vi.fn()
+    const feedback = {
+      kind: PROTOCOL_TRANSITION_KINDS.StagedMigration,
+      fromSiteType: SITE_TYPES.ANYROUTER,
+      toSiteType: SITE_TYPES.NEW_API,
+      detectedUserId: "42",
+    } as const
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={feedback}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+          onFocusAfterMigration={firstFocus}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(firstFocus).toHaveBeenCalledOnce()
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <ProtocolTransitionStrip
+          feedback={feedback}
+          onConfirmMigration={vi.fn()}
+          onKeepCurrentSetup={vi.fn()}
+          onUndoMigration={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenLogin={vi.fn()}
+          onFillDetectedUserId={vi.fn()}
+          onFocusReturn={vi.fn()}
+          onFocusAfterMigration={nextFocus}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(firstFocus).toHaveBeenCalledOnce()
+    expect(nextFocus).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -424,7 +543,7 @@ describe("ProtocolTransitionStrip", () => {
         <I18nextProvider i18n={i18n}>
           <ProtocolTransitionStrip
             feedback={{
-              kind: "pending_migration",
+              kind: PROTOCOL_TRANSITION_KINDS.PendingMigration,
               fromSiteType: SITE_TYPES.ANYROUTER,
               toSiteType: SITE_TYPES.NEW_API,
               fromAuthType: AuthTypeEnum.Cookie,
@@ -442,7 +561,7 @@ describe("ProtocolTransitionStrip", () => {
         </I18nextProvider>,
       )
 
-      expect(screen.getByRole("status").textContent).toContain(expected)
+      expect(screen.getByRole("dialog").textContent).toContain(expected)
     },
   )
 })

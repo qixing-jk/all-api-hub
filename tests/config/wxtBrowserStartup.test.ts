@@ -6,6 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { createServer as createTcpServer, type AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -19,6 +20,19 @@ import {
 } from "wxt"
 
 import { isUserDataDirInUse } from "~~/scripts/cdp/dev-browser-identity.mjs"
+
+async function getAvailablePort() {
+  const server = createTcpServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()))
+  })
+  return port
+}
 
 vi.mock("~~/scripts/cdp/dev-browser-identity.mjs", () => ({
   isUserDataDirInUse: vi.fn(() => false),
@@ -186,7 +200,12 @@ describe("development browser startup", () => {
           srcDir: ".",
           browser,
           watchOptions: config.watchOptions,
-          dev: { server: { host: "127.0.0.1", port: 0 } },
+          dev: {
+            server: {
+              host: "127.0.0.1",
+              port: 32000 + (process.pid % 10000),
+            },
+          },
           hooks: {
             ready: (wxt) => {
               wxt.runner = runner
@@ -228,10 +247,9 @@ describe("development browser startup", () => {
         await server.restartBrowser()
         expect(runner.browserOpen).toBe(true)
 
-        // The first Vite listener replaces port 0 with its selected port.
-        // Pick another ephemeral port before WXT rebuilds the server so a
-        // concurrent CI test cannot claim the released port in between.
-        configuredWxt!.config.dev.server!.port = 0
+        // Move the rebuild away from the current listener before WXT pins its
+        // port for restart. Vite's port-0 bind has a check-then-bind race.
+        configuredWxt!.config.dev.server!.port = await getAvailablePort()
         await server.restart()
         expect(runner.browserOpen).toBe(false)
         await server.restartBrowser()
