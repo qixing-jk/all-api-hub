@@ -164,8 +164,8 @@
       "rank": 119.5,
       "supportStatus": "supported",
       "urls": {
-        "primaryAffiliate": "https://88api.ai/register?aff=XcTj",
-        "website": "https://88api.ai"
+        "primaryAffiliate": "https://88api.net/sign-up?aff=XcTj",
+        "website": "https://88api.net"
       },
       "locales": {
         "zh-CN": {
@@ -206,7 +206,7 @@
       },
       "accountPrefill": {
         "siteType": "new-api",
-        "siteUrl": "https://88api.ai",
+        "siteUrl": "https://88api.net",
         "authType": "access_token"
       }
     },

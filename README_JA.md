@@ -171,11 +171,11 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
 <hr>
 
 <div>
-  <a href="https://88api.ai/register?aff=XcTj">
+  <a href="https://88api.net/sign-up?aff=XcTj">
     <img src="resources/partners/88api.jpg" alt="88API Token集約プラットフォーム" width="180" align="left" hspace="10" vspace="4">
   </a>
   <p>
-    88API Token集約プラットフォームによる本プロジェクトへのご支援に感謝します！ 香港企業が運営する、開発者・クリエイター・AI アプリユーザー向けのマルチモデル API プラットフォームです。統一 API でテキスト・画像・音声・動画モデルに接続し、AI コーディング、翻訳、コンテンツ制作、ナレーション、画像生成、動画生成に対応します。CC Switch で直接 Provider を追加・切り替えでき、主要な国際決済、請求書発行、安定した企業向けサービスにも対応します。 <a href="https://88api.ai/register?aff=XcTj">専用リンクから登録すると、特典クレジットを受け取れます！</a>
+    88API Token集約プラットフォームによる本プロジェクトへのご支援に感謝します！ 香港企業が運営する、開発者・クリエイター・AI アプリユーザー向けのマルチモデル API プラットフォームです。統一 API でテキスト・画像・音声・動画モデルに接続し、AI コーディング、翻訳、コンテンツ制作、ナレーション、画像生成、動画生成に対応します。CC Switch で直接 Provider を追加・切り替えでき、主要な国際決済、請求書発行、安定した企業向けサービスにも対応します。 <a href="https://88api.net/sign-up?aff=XcTj">専用リンクから登録すると、特典クレジットを受け取れます！</a>
   </p>
 </div>
 
