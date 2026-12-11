@@ -449,6 +449,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
   [AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
     siteTypes: [SITE_TYPES.ANYROUTER],
+    excludedOrigins: [ANYROUTER_CONSOLE.origin],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
     supportsStatusReadback: false,
     feedbackStatusRoutes: [],

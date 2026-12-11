@@ -18,8 +18,12 @@ import {
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
+import { isReplaySafeDirectHtmlResponseError } from "~/services/apiTransport/response"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { completeSessionCheckIn } from "~/services/checkin/autoCheckin/confirmation"
+import {
+  completeSessionCheckIn,
+  createUnconfirmedCheckInResult,
+} from "~/services/checkin/autoCheckin/confirmation"
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import {
   CHECK_IN_STATUS_DAY_GUARD_OWNERS,
@@ -179,6 +183,7 @@ async function performCheckin(
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
   mutationLifecycle?: AutoCheckinProviderContext["mutationLifecycle"],
+  beforeMutationReplay?: () => Promise<void>,
 ): Promise<NewApiCheckInResponse> {
   return await newApiFamilyRequests.envelope<NewApiCheckInRecord>(
     createCheckInRequest(
@@ -189,6 +194,9 @@ async function performCheckin(
     ),
     {
       endpoint: resolveCheckInEndpoint(account),
+      ...(beforeMutationReplay
+        ? { browserSessionFallback: { beforeMutationReplay } }
+        : {}),
       options: {
         method: "POST",
         body: "{}",
@@ -234,7 +242,37 @@ async function checkinNewApi(
   const tempWindowRequestSource = normalizeTempWindowRequestSource(
     context.tempWindowRequestSource,
   )
+  const readStatus = (strictResponse = false) =>
+    fetchCheckedInTodayStatus(
+      account,
+      tempWindowRequestSource,
+      context.protectionBypassExecution,
+      false,
+      undefined,
+      strictResponse,
+    )
   const configuredLogin = resolveAccountLogin(account)
+  const canRetryDailyClaim =
+    !configuredLogin &&
+    resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
+  let retriedClaim = false
+  // The canonical endpoint enforces one reward per account and day.
+  const beforeMutationReplay = async () => {
+    let sameToken = true
+    const stillAdmitted = await context.beforeRecoveredMutation?.((latest) => {
+      sameToken =
+        getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
+        latest.account_info.access_token === account.account_info.access_token
+    })
+    if (stillAdmitted === false || !sameToken)
+      throw new ApiError(
+        "The saved check-in request is no longer current",
+        undefined,
+        AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+        API_ERROR_CODES.REQUEST_PROOF_INVALID,
+      )
+    retriedClaim = true
+  }
   const nativeFallback = (responseMessage: string) =>
     resolveNativePageCheckinResult({
       account,
@@ -247,14 +285,7 @@ async function checkinNewApi(
   if (configuredLogin) {
     // This provider owns status admission when it can prepare a login session.
     try {
-      const status = await fetchCheckedInTodayStatus(
-        account,
-        tempWindowRequestSource,
-        context.protectionBypassExecution,
-        false,
-        undefined,
-        true,
-      )
+      const status = await readStatus(true)
       if (status?.checkedInToday === true)
         return withNewApiStatusConfirmation(
           account,
@@ -298,18 +329,13 @@ async function checkinNewApi(
       tempWindowRequestSource,
       context.protectionBypassExecution,
       context.mutationLifecycle,
+      canRetryDailyClaim ? beforeMutationReplay : undefined,
     )
     const responseMessage = normalizeCheckinMessage(checkinResponse.message)
-    let statusAfterFailure: Awaited<
-      ReturnType<typeof fetchCheckedInTodayStatus>
-    >
+    let statusAfterFailure: Awaited<ReturnType<typeof readStatus>>
 
     if (!checkinResponse.success) {
-      statusAfterFailure = await fetchCheckedInTodayStatus(
-        account,
-        tempWindowRequestSource,
-        context.protectionBypassExecution,
-      )
+      statusAfterFailure = await readStatus()
       if (statusAfterFailure?.enabled === false) {
         return withNewApiStatusConfirmation(
           account,
@@ -368,6 +394,7 @@ async function checkinNewApi(
       return nativeFallback(responseMessage)
 
     if (
+      !retriedClaim &&
       responseMessage &&
       isTurnstileRequiredMessage(responseMessage) &&
       !checkinResponse.success
@@ -382,6 +409,7 @@ async function checkinNewApi(
     }
 
     if (
+      !retriedClaim &&
       shouldAttemptNativePageCheckinFallback({
         success: checkinResponse.success,
         message: responseMessage,
@@ -406,9 +434,51 @@ async function checkinNewApi(
       ? withNewApiStatusConfirmation(account, result, statusAfterFailure)
       : result
   } catch (error: unknown) {
+    if (
+      error instanceof ApiError &&
+      error.code === API_ERROR_CODES.REQUEST_PROOF_INVALID
+    )
+      return {
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+      }
+    if (
+      error instanceof ApiError &&
+      (error.code === API_ERROR_CODES.ROBOT_CHALLENGE ||
+        error.originalCode === API_ERROR_CODES.ROBOT_CHALLENGE)
+    ) {
+      const result = {
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        rawMessage: error.message,
+      } as const
+      // An explicit edge interception can rule out the initial write. A script
+      // challenge (including after browser recovery) cannot do so on its own.
+      if (
+        context.mutationLifecycle?.dispatched &&
+        (retriedClaim || !isReplaySafeDirectHtmlResponseError(error))
+      ) {
+        const status = await readStatus()
+        const confirmed = resolveNewApiCheckInReadback(status, {
+          account,
+          status: CHECKIN_RESULT_STATUS.SUCCESS,
+        })
+        if (confirmed) return confirmed
+        return status?.checkedInToday === undefined
+          ? createUnconfirmedCheckInResult(account)
+          : withNewApiStatusConfirmation(account, result, status)
+      }
+      return result
+    }
     // An attributed 401 confirms rejection; a lost response cannot permit replay.
-    if (configuredLogin && isAuthenticationRequiredError(error))
-      return nativeFallback(getProviderErrorMessage(error))
+    if (isAuthenticationRequiredError(error))
+      return configuredLogin
+        ? nativeFallback(getProviderErrorMessage(error))
+        : {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+            rawMessage: error.message,
+          }
     if (context.mutationLifecycle?.dispatched) {
       const result = resolveProviderErrorResult({
         error,
@@ -421,14 +491,7 @@ async function checkinNewApi(
         result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
       ) {
         try {
-          const status = await fetchCheckedInTodayStatus(
-            account,
-            tempWindowRequestSource,
-            context.protectionBypassExecution,
-            false,
-            undefined,
-            true,
-          )
+          const status = await readStatus(true)
           const confirmed = resolveNewApiCheckInReadback(status, {
             account,
             status: CHECKIN_RESULT_STATUS.SUCCESS,
@@ -599,6 +662,8 @@ export const newApiProvider: AutoCheckinProvider = {
     return {
       getStatus: readStatus,
       getAuthenticatedStatus: readStatus,
+      detect: (input) =>
+        detectWithStatusReadback(input, readStatus, classifyStatusError),
       checkIn: newApiProvider.checkIn,
     }
   },

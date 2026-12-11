@@ -350,9 +350,15 @@ async function debuggerPort(): Promise<number> {
 export const test = base.extend<{
   firefoxExtension: FirefoxExtension
   accountStorage: AccountStorageConfig | undefined
+  acceptInsecureLocalTls: boolean
 }>({
   accountStorage: [undefined, { option: true }],
-  firefoxExtension: async ({ accountStorage }, run, testInfo) => {
+  acceptInsecureLocalTls: [false, { option: true }],
+  firefoxExtension: async (
+    { accountStorage, acceptInsecureLocalTls },
+    run,
+    testInfo,
+  ) => {
     const port = await debuggerPort()
     const options = new firefox.Options()
       .addArguments(`--start-debugger-server=${port}`, "-headless", "-offline")
@@ -369,6 +375,7 @@ export const test = base.extend<{
       // Keep the desktop suite independent of the host's touch-screen hardware.
       .setPreference("ui.primaryPointerCapabilities", 6)
       .setPreference("ui.allPointerCapabilities", 6)
+    if (acceptInsecureLocalTls) options.setAcceptInsecureCerts(true)
     if (process.env.AAH_E2E_FIREFOX_EXECUTABLE_PATH) {
       options.setBinary(process.env.AAH_E2E_FIREFOX_EXECUTABLE_PATH)
     }

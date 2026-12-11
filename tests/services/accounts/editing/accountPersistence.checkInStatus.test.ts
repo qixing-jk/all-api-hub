@@ -51,7 +51,7 @@ describe("account saving through the shared check-in update", () => {
     {
       tokenUserId: 42,
       checkInAvailable: false,
-      expected: "anyrouter:daily-checkin",
+      expected: "new-api:daily-checkin",
     },
     {
       tokenUserId: 43,
@@ -126,21 +126,25 @@ describe("account saving through the shared check-in update", () => {
       expect(saved?.site_type).toBe(
         tokenUserId === 42 ? SITE_TYPES.NEW_API : SITE_TYPES.ANYROUTER,
       )
-      if (expected === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn) {
+      if (tokenUserId === 42) {
         expect(saved?.cookieAuth).toBeUndefined()
+      }
+      if (tokenUserId === 42 && checkInAvailable) {
         expect(
-          saved?.checkIn.methodKnowledge.methods[expected]?.status,
+          saved?.checkIn.methodKnowledge.methods[
+            AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+          ]?.status,
         ).toMatchObject({ today: "checked" })
       }
       if (tokenUserId === 42 && !checkInAvailable) {
         const discovery = await discoverAccountCheckInMethods(saved!, {})
         expect(discovery.config.selection.methodId).toBe(
-          AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+          AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
         )
         await discoverSavedAccountCheckIn(saved!, {})
         const afterFailedDiscovery = (await accounts.getAccountById(id))!
         expect(afterFailedDiscovery.checkIn.selection.methodId).toBe(
-          AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+          AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
         )
         server.use(
           http.get(`${url}/api/user/checkin`, () =>
@@ -223,7 +227,10 @@ describe("account saving through the shared check-in update", () => {
       })
       if (success) {
         expect(saved.cookieAuth).toBeUndefined()
-        expect(saved.checkIn.selection).toEqual(savedBefore.checkIn.selection)
+        expect(saved.checkIn.selection).toEqual({
+          ...savedBefore.checkIn.selection,
+          methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        })
       } else expect(saved).toEqual(savedBefore)
     },
   )

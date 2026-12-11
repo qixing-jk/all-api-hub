@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { http, HttpResponse } from "msw"
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -7,6 +8,7 @@ import {
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
+  CHECK_IN_ROUTE_OVERRIDE_SOURCES,
 } from "~/constants/checkIn"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
@@ -26,10 +28,12 @@ import {
   inspectSelectedCheckInCompatibility,
 } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import type { AutoCheckinProvider } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
   createAutoCheckinMethodRegistry,
   getLegacyAutoCheckinMethodIds,
 } from "~/services/checkin/autoCheckin/providers/registry"
+import { AUTO_CHECKIN_USER_CHECKIN_ENDPOINT } from "~/services/checkin/autoCheckin/providers/shared"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import {
   markCheckInMethodExecuted,
@@ -40,17 +44,27 @@ import {
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
 import { buildCheckInFeedbackDetails } from "~/services/checkin/feedback/report"
-import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import {
+  PROTECTION_BYPASS_USER_COMMANDS,
+  TEMP_CONTEXT_TASK_KINDS,
+} from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
   isSiteTypeRelatedSkipReason,
 } from "~/types/autoCheckin"
 import type { CheckInConfig } from "~/types/checkIn"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/tempWindowFetch"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
+import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+const ALIYUN_SCRIPT_CHALLENGE_HTML =
+  '<html><script>const marker = "acw_sc__v2";</script></html>'
 
 function markSelectedCheckInExecuted(input: {
   config: CheckInConfig
@@ -73,7 +87,7 @@ describe("check-in methods compatibility activation", () => {
 
   const getNewApiExecutionRegistration = () => {
     const registration = autoCheckinMethodRegistry.resolveById(
-      "new-api:daily-checkin",
+      AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
     )
     if (!registration?.provider.getStatus) {
       throw new Error("New API check-in status reader is not registered")
@@ -125,6 +139,461 @@ describe("check-in methods compatibility activation", () => {
     ),
   })
 
+  const mockNewApiExecutionDetection = (provider: AutoCheckinProvider) => {
+    const createAttempt = provider.forExecution
+    if (!createAttempt) throw new Error("New API execution is not registered")
+    const detect = vi.fn<NonNullable<AutoCheckinProvider["detect"]>>()
+    vi.spyOn(provider, "forExecution").mockImplementation((context) => ({
+      ...createAttempt(context),
+      detect,
+    }))
+    return detect
+  }
+
+  it.each([
+    { recovered: true, expected: CHECKIN_RESULT_STATUS.SUCCESS },
+    { recovered: false, expected: "blocked" },
+  ])(
+    "keeps the daily status admission when the browser receives $expected",
+    async ({ recovered, expected }) => {
+      const account = {
+        ...createNewApiExecutionAccount(),
+        site_url: "https://checkin.example.invalid",
+      }
+      const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
+      const status = { enabled: true, stats: { checked_in_today: false } }
+      const readIdentity = vi.fn(() => new HttpResponse(null, { status: 404 }))
+      const claim = vi.fn(() => {
+        return HttpResponse.json({
+          success: true,
+          data: { checkin_date: formatLocalDayKey(), quota_awarded: 500 },
+        })
+      })
+      server.use(
+        http.get(endpoint, ({ request }) =>
+          request.credentials === "include"
+            ? HttpResponse.json({ success: true, data: status })
+            : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML),
+        ),
+        http.get(`${account.site_url}/api/user/self`, readIdentity),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+        http.post(endpoint, claim),
+      )
+      const recover = vi.fn().mockResolvedValue({
+        success: true,
+        status: 200,
+        data: recovered
+          ? {
+              success: true,
+              data: status,
+            }
+          : ALIYUN_SCRIPT_CHALLENGE_HTML,
+      })
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+      })
+
+      expect(outcome).toMatchObject(
+        expected === "blocked"
+          ? { kind: "blocked" }
+          : {
+              kind: "executed",
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              result: { status: expected },
+            },
+      )
+      expect(recover).toHaveBeenCalledOnce()
+      expect(readIdentity).not.toHaveBeenCalled()
+      for (const [message] of recover.mock.calls) {
+        expect(message).toMatchObject({
+          task: {
+            kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+            params: {
+              fetchUrl: expect.stringContaining(`${endpoint}?month=`),
+              fetchOptions: {
+                method: "GET",
+                credentials: "include",
+                redirect: "error",
+                headers: { Authorization: "Bearer test-token" },
+              },
+            },
+          },
+        })
+      }
+      expect(claim).toHaveBeenCalledTimes(recovered ? 1 : 0)
+    },
+  )
+
+  it.each([true, false])(
+    "uses the check-in route's authentication decision after recovery (%s)",
+    async (accepted) => {
+      const account = createNewApiExecutionAccount()
+      const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
+      const status = { enabled: true, stats: { checked_in_today: false } }
+      const claim = vi.fn(({ request }: { request: Request }) =>
+        request.credentials === "omit" &&
+        request.headers.get("authorization") === "Bearer test-token" &&
+        request.headers.get("new-api-user") === String(account.account_info.id)
+          ? HttpResponse.json({ success: true })
+          : HttpResponse.html("<html>Unexpected request</html>"),
+      )
+      server.use(
+        http.get(endpoint, ({ request }) =>
+          request.credentials === "include"
+            ? HttpResponse.json({ success: true, data: status })
+            : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML),
+        ),
+        http.get(
+          `${account.site_url}/api/user/self`,
+          () => new HttpResponse(null, { status: 404 }),
+        ),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+        http.post(endpoint, claim),
+      )
+      const recover = vi.fn().mockResolvedValue({
+        success: accepted,
+        status: accepted ? 200 : 401,
+        data: accepted
+          ? { success: true, data: status }
+          : {
+              success: false,
+              message: "Saved user does not match login session",
+            },
+      })
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+      })
+
+      expect(outcome).toMatchObject(
+        accepted
+          ? {
+              kind: "executed",
+              result: { status: CHECKIN_RESULT_STATUS.SUCCESS },
+            }
+          : {
+              kind: "skipped",
+              reason: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+            },
+      )
+      expect(recover).toHaveBeenCalledOnce()
+      expect(recover.mock.calls[0]![0]).toMatchObject({
+        task: {
+          kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+          params: {
+            fetchOptions: {
+              method: "GET",
+              credentials: "include",
+              redirect: "error",
+              headers: {
+                Authorization: "Bearer test-token",
+                "New-API-User": String(account.account_info.id),
+              },
+            },
+          },
+        },
+      })
+      expect(claim).toHaveBeenCalledTimes(accepted ? 1 : 0)
+    },
+  )
+
+  it.each([
+    { scenario: "granted", status: CHECKIN_RESULT_STATUS.SUCCESS },
+    {
+      scenario: "already recorded",
+      status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    },
+    {
+      scenario: "route edited",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    },
+    {
+      scenario: "token rotated",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    },
+    {
+      scenario: "auth changed",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    },
+    {
+      scenario: "still protected",
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    },
+    {
+      scenario: "readback unavailable",
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    },
+    {
+      scenario: "manual verification",
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    },
+    {
+      scenario: "account rejected",
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+    },
+  ])(
+    "uses one browser POST for a challenged New API daily claim ($scenario)",
+    async ({ scenario, status, reasonCode }) => {
+      const account = createNewApiExecutionAccount()
+      const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
+      const alreadyRecorded = scenario === "already recorded"
+      const claim = vi.fn(({ request }: { request: Request }) => {
+        expect(request.credentials).toBe("omit")
+        expect(request.headers.get("authorization")).toBe("Bearer test-token")
+        return HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML)
+      })
+      const identity = vi.fn(() => new HttpResponse(null, { status: 404 }))
+      let reads = 0
+      server.use(
+        http.get(endpoint, () => {
+          reads++
+          if (reads > 1 && scenario === "readback unavailable")
+            return new HttpResponse(null, { status: 503 })
+          return HttpResponse.json({
+            success: true,
+            data: {
+              enabled: true,
+              stats: { checked_in_today: reads > 1 && alreadyRecorded },
+            },
+          })
+        }),
+        http.get(`${account.site_url}/api/user/self`, identity),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+        http.post(endpoint, claim),
+      )
+
+      const browserClaim = vi.fn()
+      const recover = vi
+        .fn()
+        .mockImplementation(
+          async (
+            message: { task: { params: unknown } },
+            hooks?: { beforeFetchDispatch?: () => Promise<void> },
+          ) => {
+            expect(message.task.params).toMatchObject({
+              fetchUrl: endpoint,
+              fetchOptions: {
+                method: "POST",
+                credentials: "include",
+                redirect: "error",
+                headers: {
+                  Authorization: "Bearer test-token",
+                  "New-API-User": String(account.account_info.id),
+                },
+              },
+            })
+            await hooks?.beforeFetchDispatch?.()
+            browserClaim()
+            if (
+              scenario === "still protected" ||
+              scenario === "readback unavailable"
+            )
+              return {
+                success: true,
+                status: 200,
+                data: ALIYUN_SCRIPT_CHALLENGE_HTML,
+              }
+            if (scenario === "account rejected")
+              return {
+                success: false,
+                status: 401,
+                data: {
+                  success: false,
+                  message: "Saved user does not match login session",
+                },
+              }
+            if (scenario === "manual verification")
+              return {
+                success: true,
+                status: 200,
+                data: {
+                  success: false,
+                  message: "Turnstile token is required",
+                },
+              }
+            if (alreadyRecorded)
+              return {
+                success: true,
+                status: 200,
+                data: { success: false, message: "Already checked in today" },
+              }
+            return { success: true, status: 200, data: { success: true } }
+          },
+        )
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+      let reloads = 0
+      const accountEdited = status === CHECKIN_RESULT_STATUS.SKIPPED
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+        ...(accountEdited
+          ? {
+              async revalidateAccount(checkIn = account.checkIn) {
+                reloads++
+                if (reloads === 1) return { ...account, checkIn }
+                if (scenario === "auth changed")
+                  return {
+                    ...account,
+                    checkIn,
+                    authType: AuthTypeEnum.Cookie,
+                    cookieAuth: { sessionCookie: "session=updated" },
+                  }
+                if (scenario === "token rotated")
+                  return {
+                    ...account,
+                    checkIn,
+                    account_info: {
+                      ...account.account_info,
+                      access_token: "updated-token",
+                    },
+                  }
+                return {
+                  ...account,
+                  checkIn: {
+                    ...checkIn,
+                    routeOverrides: {
+                      [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+                        path: "/api/user/other-checkin",
+                        source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+                        observedAt: Date.now(),
+                      },
+                    },
+                  },
+                }
+              },
+            }
+          : {}),
+      })
+
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: { status, ...(reasonCode ? { reasonCode } : {}) },
+      })
+      expect(recover).toHaveBeenCalledOnce()
+      expect(browserClaim).toHaveBeenCalledTimes(accountEdited ? 0 : 1)
+      expect(identity).not.toHaveBeenCalled()
+      expect(claim).toHaveBeenCalledOnce()
+      if (scenario === "granted") expect(reads).toBe(1)
+    },
+  )
+
+  it.each([
+    {
+      readback: "unavailable",
+      checked: undefined,
+      status: "uncertain",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    },
+    { readback: "checked", checked: true, status: "success" },
+    {
+      readback: "unavailable after confirmed edge interception",
+      checked: undefined,
+      status: "failed",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      edgeInterception: true,
+    },
+  ])(
+    "reconciles a challenged custom New API POST with $readback readback and no replay",
+    async ({ checked, status, reasonCode, edgeInterception }) => {
+      const account = createNewApiExecutionAccount()
+      const path = "/api/user/custom-checkin"
+      account.checkIn.routeOverrides = {
+        [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+          path,
+          source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+          observedAt: Date.now(),
+        },
+      }
+      const endpoint = `${account.site_url}${path}`
+      const claim = vi.fn(() =>
+        edgeInterception
+          ? HttpResponse.html("<html>Challenge</html>", {
+              headers: { "cf-mitigated": "challenge" },
+            })
+          : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML),
+      )
+      let reads = 0
+      server.use(
+        http.get(endpoint, () => {
+          reads++
+          if (reads > 1 && checked === undefined)
+            return new HttpResponse(null, { status: 503 })
+          return HttpResponse.json({
+            success: true,
+            data: {
+              enabled: true,
+              stats: { checked_in_today: reads > 1 && checked },
+            },
+          })
+        }),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+        http.post(endpoint, claim),
+      )
+      const recover = vi.fn()
+      if (edgeInterception)
+        recover.mockRejectedValue(
+          new ApiError(
+            "Browser recovery permission required",
+            undefined,
+            path,
+            API_ERROR_CODES.TEMP_WINDOW_PERMISSION_REQUIRED,
+          ),
+        )
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+      })
+
+      expect(
+        outcome,
+        JSON.stringify({ outcome, recoveryCalls: recover.mock.calls.length }),
+      ).toMatchObject({
+        kind: "executed",
+        result: {
+          status,
+          ...(reasonCode ? { reasonCode } : {}),
+        },
+      })
+      expect(reads).toBeGreaterThan(1)
+      expect(claim).toHaveBeenCalledOnce()
+      expect(recover).toHaveBeenCalledTimes(edgeInterception ? 1 : 0)
+    },
+  )
+
   it.each([404, 405])(
     "reports AnyRouter HTTP %s as an endpoint failure without retrying or losing its matched method",
     async (statusCode) => {
@@ -138,9 +607,9 @@ describe("check-in methods compatibility activation", () => {
       })
       const request = vi
         .spyOn(newApiFamilyRequests, "envelope")
-        .mockRejectedValue(
-          new ApiError("Request rejected", statusCode, "/api/user/sign_in"),
-        )
+        .mockImplementation(async (_request, { endpoint }) => {
+          throw new ApiError("Request rejected", statusCode, endpoint)
+        })
 
       const outcome = await executeSelectedCheckIn({
         account,
@@ -159,6 +628,7 @@ describe("check-in methods compatibility activation", () => {
         retryable: false,
       })
       expect(request).toHaveBeenCalledTimes(1)
+      expect(request.mock.calls[0]?.[1].endpoint).toBe("/api/user/sign_in")
       expect(
         resolveSelectedCheckInMethod({
           config: account.checkIn,
@@ -183,6 +653,57 @@ describe("check-in methods compatibility activation", () => {
       expect(details).not.toContain("no_provider")
     },
   )
+
+  it("retires the hosted legacy method while keeping the saved account intact", async () => {
+    const account = buildSiteAccount({
+      site_url: "https://anyrouter.top",
+      site_type: SITE_TYPES.ANYROUTER,
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.ANYROUTER,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    })
+    const claim = vi.spyOn(newApiFamilyRequests, "envelope")
+
+    await executeSelectedCheckIn({
+      account,
+      globalAutomaticExecutionEnabled: true,
+      context: createExecutionContext(),
+    })
+
+    expect(claim).not.toHaveBeenCalled()
+    expect(account.checkIn.selection.methodId).toBe(
+      AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
+    )
+  })
+
+  it("skips the retired hosted method for an account without an Access Token", async () => {
+    const base = buildSiteAccount()
+    const account = buildSiteAccount({
+      site_type: SITE_TYPES.ANYROUTER,
+      site_url: "https://anyrouter.top",
+      account_info: { ...base.account_info, access_token: "" },
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.ANYROUTER,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    })
+    const request = vi.spyOn(newApiFamilyRequests, "envelope")
+
+    const outcome = await executeSelectedCheckIn({
+      account,
+      globalAutomaticExecutionEnabled: true,
+      context: createExecutionContext(),
+    })
+
+    expect(outcome).toEqual({
+      kind: "skipped",
+      reason: "method_unavailable",
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
 
   it("keeps generic provider status reads passive during execution admission", async () => {
     const registration = getNewApiExecutionRegistration()
@@ -1655,23 +2176,23 @@ describe("check-in methods compatibility activation", () => {
                   evidence: { source: "probe", observedAt: 100 },
                 },
         }
-      const detect = vi
-        .spyOn(registration.provider, "detect")
-        .mockResolvedValue({
-          detection: {
-            outcome: "matched",
-            evidence: { source: "probe", observedAt: 400 },
+      const detect = mockNewApiExecutionDetection(
+        registration.provider,
+      ).mockResolvedValue({
+        detection: {
+          outcome: "matched",
+          evidence: { source: "probe", observedAt: 400 },
+        },
+        status: {
+          outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+          availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+          today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+          evidence: {
+            source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+            observedAt: 400,
           },
-          status: {
-            outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
-            availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
-            today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
-            evidence: {
-              source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
-              observedAt: 400,
-            },
-          },
-        })
+        },
+      })
       const otherDetect = vi.spyOn(other.provider, "detect").mockResolvedValue({
         outcome: "matched",
         evidence: { source: "probe", observedAt: 400 },
@@ -1722,7 +2243,7 @@ describe("check-in methods compatibility activation", () => {
   it("does not execute or save an uncertain probe of an unrecorded manual method", async () => {
     const registration = getNewApiExecutionRegistration()
     const account = createUnrecordedMethodAccount()
-    vi.spyOn(registration.provider, "detect").mockResolvedValue({
+    mockNewApiExecutionDetection(registration.provider).mockResolvedValue({
       outcome: "unknown",
       reason: "invalid_response",
       attemptedAt: 400,
@@ -1753,7 +2274,7 @@ describe("check-in methods compatibility activation", () => {
     async (change, reason) => {
       const registration = getNewApiExecutionRegistration()
       const account = createUnrecordedMethodAccount()
-      vi.spyOn(registration.provider, "detect").mockResolvedValue({
+      mockNewApiExecutionDetection(registration.provider).mockResolvedValue({
         outcome: "matched",
         evidence: { source: "probe", observedAt: 400 },
       })
@@ -1783,7 +2304,7 @@ describe("check-in methods compatibility activation", () => {
   it("records an unsupported manual method and does not switch away from it", async () => {
     const registration = getNewApiExecutionRegistration()
     const original = createUnrecordedMethodAccount()
-    vi.spyOn(registration.provider, "detect").mockResolvedValue({
+    mockNewApiExecutionDetection(registration.provider).mockResolvedValue({
       outcome: "unsupported",
       evidence: { source: "probe", observedAt: 400 },
     })
@@ -1817,7 +2338,9 @@ describe("check-in methods compatibility activation", () => {
   it("probes an unrecorded automatic selection and stops when support remains unknown", async () => {
     const registration = getNewApiExecutionRegistration()
     const account = createUnrecordedMethodAccount("automatic")
-    const detect = vi.spyOn(registration.provider, "detect").mockResolvedValue({
+    const detect = mockNewApiExecutionDetection(
+      registration.provider,
+    ).mockResolvedValue({
       outcome: "unknown",
       reason: "invalid_response",
       attemptedAt: 400,
@@ -1868,7 +2391,7 @@ describe("check-in methods compatibility activation", () => {
   it("skips an unrecorded manual method when its probe throws", async () => {
     const registration = getNewApiExecutionRegistration()
     const account = createUnrecordedMethodAccount()
-    vi.spyOn(registration.provider, "detect").mockRejectedValue(
+    mockNewApiExecutionDetection(registration.provider).mockRejectedValue(
       new Error("status read failed"),
     )
     const checkInRequest = vi.spyOn(registration.provider, "checkIn")
@@ -2630,7 +3153,7 @@ describe("check-in methods compatibility activation", () => {
     {
       methodId: AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn,
       siteType: SITE_TYPES.ANYROUTER,
-      siteUrl: "https://anyrouter.top",
+      siteUrl: "https://anyrouter-mirror.example.invalid",
     },
     {
       methodId: AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,

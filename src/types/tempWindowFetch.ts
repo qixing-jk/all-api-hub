@@ -1,6 +1,9 @@
 import type { AccountSiteType, SiteType } from "~/constants/siteType"
 import type { ApiErrorCode } from "~/services/apiTransport/errors"
-import type { ApiOperationSemantics } from "~/services/apiTransport/type"
+import type {
+  ApiOperationSemantics,
+  BrowserSessionFallback,
+} from "~/services/apiTransport/type"
 import type {
   ProtectionBypassExecution,
   TempWindowFetchTaskKind,
@@ -11,6 +14,7 @@ import {
   type CheckinPageActionTriggerResult,
   type TurnstilePreTrigger,
 } from "~/types/turnstile"
+import type { DispatchBoundRequestInit } from "~/utils/browser/requestInitMessage"
 
 export const TEMP_WINDOW_REQUEST_SOURCES = {
   Popup: "popup",
@@ -233,7 +237,7 @@ export interface TempWindowFallbackContext {
   baseUrl: string
   url: string
   endpoint: string
-  fetchOptions: RequestInit
+  fetchOptions: DispatchBoundRequestInit
   /** Explicit effects may forbid replay even when the HTTP method is GET. */
   operationSemantics?: ApiOperationSemantics
   onlyData: boolean
@@ -259,5 +263,6 @@ export interface TempWindowFallbackContext {
   forceTempWindow?: boolean
   /** Local observer for the remote upstream fetch lifecycle. */
   transportLifecycleObserver?: ApiTransportRemoteLifecycleObserver
+  browserSessionFallback?: BrowserSessionFallback
   beforeDispatch?: () => Promise<void>
 }

@@ -1,5 +1,13 @@
 import { http, HttpResponse } from "msw"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -38,6 +46,7 @@ import {
   COOKIE_AUTH_HEADER_NAME,
   COOKIE_SESSION_OVERRIDE_HEADER_NAME,
 } from "~/utils/browser/cookieHelper"
+import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/tempWindowFetch"
 import { server } from "~~/tests/msw/server"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { runMockSiteRequestTask } from "~~/tests/test-utils/siteRequestLease"
@@ -379,6 +388,117 @@ describe("apiTransport request helpers", () => {
     expect(mockSendRuntimeMessage).toHaveBeenCalledTimes(1)
   })
 
+  it.each(["GET", "POST"])(
+    "uses the same authenticated browser fallback for an opted-in %s",
+    async (method) => {
+      const initialFetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          '<html><script>const marker = "acw_sc__v2";</script></html>',
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        ),
+      )
+      const recover = vi.fn().mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { success: true, data: { ok: true } },
+      })
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: {
+              authType: AuthTypeEnum.AccessToken,
+              accessToken: "token",
+              userId: "1",
+            },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method },
+            browserSessionFallback: {
+              ...(method === "POST"
+                ? { beforeMutationReplay: async () => {} }
+                : {}),
+            },
+          },
+        ),
+      ).resolves.toEqual({ ok: true })
+      expect(initialFetch).toHaveBeenCalledOnce()
+      expect(initialFetch.mock.calls[0]?.[1]).toMatchObject({
+        credentials: "omit",
+      })
+      expect(recover).toHaveBeenCalledOnce()
+      expect(recover.mock.calls[0]?.[0]).toMatchObject({
+        task: {
+          params: {
+            fetchOptions: {
+              method,
+              credentials: "include",
+              redirect: "error",
+              useNativeSessionCookies: true,
+              headers: { Authorization: "Bearer token", "New-API-User": "1" },
+            },
+          },
+        },
+      })
+    },
+  )
+
+  it.each([
+    { baseUrl: BASE_URL, managementApiBaseUrl: "https://api.example.com" },
+    { baseUrl: "http://example.com", managementApiBaseUrl: undefined },
+    {
+      baseUrl: "https://user:password@example.com",
+      managementApiBaseUrl: BASE_URL,
+    },
+  ])(
+    "does not recover a challenged claim outside the same credential-free HTTPS origin ($baseUrl / $managementApiBaseUrl)",
+    async ({ baseUrl, managementApiBaseUrl }) => {
+      const initialFetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          '<html><script>const marker = "acw_sc__v2";</script></html>',
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        ),
+      )
+      const recover = vi.fn()
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+      const beforeMutationReplay = vi.fn(async () => {})
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl,
+            managementApiBaseUrl,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method: "POST" },
+            browserSessionFallback: { beforeMutationReplay },
+          },
+        ),
+      ).rejects.toMatchObject({ code: ApiErrorCodes.ROBOT_CHALLENGE })
+
+      expect(initialFetch).toHaveBeenCalledOnce()
+      expect(beforeMutationReplay).not.toHaveBeenCalled()
+      expect(recover).not.toHaveBeenCalled()
+    },
+  )
+
   it("keeps a temporary page's signing failure distinct from an HTTP response", async () => {
     mockSendRuntimeMessage.mockResolvedValueOnce({
       success: false,
@@ -407,41 +527,62 @@ describe("apiTransport request helpers", () => {
     })
   })
 
-  it("does not retry a write after an unclassified direct HTTP 200 HTML response", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response("<html>Verification</html>", {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      }),
-    )
-    mockGetPreferences.mockResolvedValue({
-      tempWindowFallback: {
-        enabled: true,
-        automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
-      },
-    })
-    mockSendRuntimeMessage.mockResolvedValueOnce({
-      success: true,
-      status: 200,
-      data: { success: true, data: { saved: true } },
-    })
-    await expect(
-      fetchApiData(
-        {
-          baseUrl: BASE_URL,
-          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
-          protectionBypassExecution: backgroundProtectionBypassExecution,
-        },
-        { endpoint: ENDPOINT, options: { method: "POST", body: "{}" } },
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 200,
+  it.each([
+    {
+      html: "<html>Verification</html>",
       code: ApiErrorCodes.CONTENT_TYPE_MISMATCH,
-    })
+    },
+    {
+      html: '<html><script>const marker = "acw_sc__v2";</script></html>',
+      code: ApiErrorCodes.ROBOT_CHALLENGE,
+    },
+    {
+      html: '<html><script>const marker = "acw_sc__v2";</script></html>',
+      code: ApiErrorCodes.ROBOT_CHALLENGE,
+      browserSessionFallback: {},
+    },
+  ])(
+    "does not retry a POST without a replay guard ($code, read recovery: $browserSessionFallback)",
+    async ({ html, code, browserSessionFallback }) => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(html, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+      )
+      mockGetPreferences.mockResolvedValue({
+        tempWindowFallback: {
+          enabled: true,
+          automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
+        },
+      })
+      mockSendRuntimeMessage.mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: { success: true, data: { saved: true } },
+      })
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method: "POST", body: "{}" },
+            browserSessionFallback,
+          },
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 200,
+        code,
+      })
 
-    expect(fetchSpy).toHaveBeenCalledOnce()
-    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
-  })
+      expect(fetchSpy).toHaveBeenCalledOnce()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     { status: 200, challenge: true, redirected: true },
@@ -480,6 +621,30 @@ describe("apiTransport request helpers", () => {
       expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
     },
   )
+
+  it("keeps browser cookies out of a POST carrying read recovery options", async () => {
+    const capture = vi.fn(({ request }: { request: Request }) =>
+      HttpResponse.json({ success: true, data: request.credentials }),
+    )
+    server.use(http.post(API_URL, capture))
+
+    await expect(
+      fetchApiData(
+        {
+          directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+        },
+        {
+          endpoint: ENDPOINT,
+          options: { method: "POST" },
+          operationSemantics: API_OPERATION_SEMANTICS.Read,
+          browserSessionFallback: {},
+        },
+      ),
+    ).resolves.toBe("omit")
+    expect(capture).toHaveBeenCalledOnce()
+  })
 
   it.each(["POST", "GET"] as const)(
     "replays a direct HTTP 200 WAF HTML response for a %s mutation",
@@ -981,6 +1146,62 @@ describe("apiTransport request helpers", () => {
     )
     expect(mockWithSiteApiRequestLease.mock.calls[0]?.[4]).toBe("sub2api")
   })
+
+  it.each([
+    {
+      method: "GET",
+      headerChallenge: true,
+      html: "<html>Verification required</html>",
+    },
+    {
+      method: "POST",
+      headerChallenge: false,
+      html: '<html><script>const marker = "acw_sc__v2";</script></html>',
+    },
+  ])(
+    "honors a challenged 429 without replaying a $method",
+    async ({ method, headerChallenge, html }) => {
+      const requests = vi.fn(() =>
+        HttpResponse.html(html, {
+          status: 429,
+          headers: {
+            "retry-after": "60",
+            ...(headerChallenge ? { "cf-mitigated": "challenge" } : {}),
+          },
+        }),
+      )
+      server.use(http.all(API_URL, requests))
+      const recover = vi.fn().mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { success: true, data: { ok: true } },
+      })
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method },
+            browserSessionFallback: { beforeMutationReplay: async () => {} },
+          },
+        ),
+      ).rejects.toMatchObject({ statusCode: 429, code: ApiErrorCodes.HTTP_429 })
+      expect(requests).toHaveBeenCalledOnce()
+      expect(recover).not.toHaveBeenCalled()
+      expect(mockReportSiteRateLimit).toHaveBeenCalledExactlyOnceWith(
+        new URL(BASE_URL).origin,
+        "60",
+      )
+    },
+  )
 
   it("shares a current-tab 429 with the origin queue", async () => {
     mockSendTabMessageWithRetry.mockResolvedValueOnce({

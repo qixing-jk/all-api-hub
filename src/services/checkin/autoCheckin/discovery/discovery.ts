@@ -10,6 +10,7 @@ import {
 } from "~/constants/checkIn"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { createCompatibilityCheckInDetection } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
   setCheckInSelection as applySelection,
   inspectCheckInMethods,
@@ -214,13 +215,7 @@ const resolveCompatibilityDetection = (
   registration: AutoCheckinMethodRegistration,
 ): CheckInMethodDetection | undefined =>
   registration.compatibilityRegistration
-    ? {
-        outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
-        evidence: {
-          source:
-            CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.CompatibilityRegistration,
-        },
-      }
+    ? createCompatibilityCheckInDetection()
     : undefined
 
 const runDetection = async (

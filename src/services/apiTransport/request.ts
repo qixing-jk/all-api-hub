@@ -48,7 +48,10 @@ import { executeWithTempWindowFallback } from "~/utils/browser/tempWindowFetch"
 import { isTestMode } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
 import { joinUrl } from "~/utils/core/url"
-import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
+import {
+  normalizeUrlForOriginKey,
+  tryParseHttpUrl,
+} from "~/utils/core/urlParsing"
 import { t } from "~/utils/i18n/core"
 
 export { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
@@ -241,7 +244,7 @@ const createBaseRequest = (
 }
 
 /**
- * Create a RequestInit configured for cookie-based auth.
+ * Create a RequestInit with the selected account authentication and cookie policy.
  * @param auth Auth context used to compute headers.
  * @param options Additional fetch options to merge.
  */
@@ -364,6 +367,32 @@ function normalizeMessageFetchResponse<T>(
   }
 }
 
+/** Restricts browser session recovery to an opted-in, same-origin HTTPS Bearer request. */
+function resolveBrowserSessionFallback(
+  request: ApiTransportRequest,
+  options: FetchApiOptions,
+  requestUrl: string,
+): FetchApiOptions["browserSessionFallback"] {
+  const fallback = options.browserSessionFallback
+  if (
+    !fallback ||
+    request.fetchContext ||
+    request.auth?.authType !== AuthTypeEnum.AccessToken ||
+    !request.auth.accessToken?.trim() ||
+    (options.authTokenMode ?? API_AUTH_TOKEN_MODES.Bearer) !==
+      API_AUTH_TOKEN_MODES.Bearer
+  )
+    return undefined
+
+  const browserOrigin = tryParseHttpUrl(request.baseUrl)
+  return browserOrigin?.protocol === "https:" &&
+    !browserOrigin.username &&
+    !browserOrigin.password &&
+    browserOrigin.origin === tryParseHttpUrl(requestUrl)?.origin
+    ? fallback
+    : undefined
+}
+
 /**
  * Core fetch helper that wires authentication, temp-window fallback, and
  * response parsing for all upstream API calls.
@@ -409,6 +438,11 @@ const _fetchApiWithMapper = async <T, TResult>(
     cookie: request.auth?.cookie,
   }
 
+  const browserSessionFallback = resolveBrowserSessionFallback(
+    request,
+    options,
+    url,
+  )
   const fetchOptions = await createAuthRequest(
     resolvedAuth,
     {
@@ -516,6 +550,7 @@ const _fetchApiWithMapper = async <T, TResult>(
           {
             ...dispatchedContext,
             protectionBypassExecution: execution,
+            browserSessionFallback,
             beforeDispatch,
             transportLifecycleObserver: { onDispatch, onResponse },
           },

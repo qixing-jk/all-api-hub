@@ -8,6 +8,8 @@ import type {
   TempWindowResponseType,
 } from "~/types/tempWindowFetch"
 import {
+  COOKIE_AUTH_HEADER_NAME,
+  COOKIE_SESSION_OVERRIDE_HEADER_NAME,
   EXTENSION_HEADER_NAME,
   EXTENSION_HEADER_VALUE,
 } from "~/utils/browser/cookieHelper"
@@ -73,7 +75,8 @@ export function handlePerformTempWindowFetch(
         })
       }
 
-      const normalizedOptions = normalizeFetchOptions(fetchOptions)
+      const { useNativeSessionCookies, ...normalizedOptions } =
+        normalizeFetchOptions(fetchOptions)
       normalizedOptions.redirect = "error"
       // Respect caller-provided credentials so token-auth flows can omit cookies.
       // Cookie-auth flows should explicitly set credentials="include" when needed.
@@ -82,7 +85,15 @@ export function handlePerformTempWindowFetch(
       }
 
       const requestHeaders = new Headers(normalizedOptions.headers)
-      requestHeaders.set(EXTENSION_HEADER_NAME, EXTENSION_HEADER_VALUE)
+      if (useNativeSessionCookies === true) {
+        // Leave cookie selection to the browser for this same-origin fetch.
+        requestHeaders.delete(EXTENSION_HEADER_NAME)
+        requestHeaders.delete(COOKIE_AUTH_HEADER_NAME)
+        requestHeaders.delete(COOKIE_SESSION_OVERRIDE_HEADER_NAME)
+        requestHeaders.delete("Cookie")
+      } else {
+        requestHeaders.set(EXTENSION_HEADER_NAME, EXTENSION_HEADER_VALUE)
+      }
       normalizedOptions.headers = Object.fromEntries(requestHeaders.entries())
 
       const normalizedExpectedOrigin = new URL(expectedOrigin).origin

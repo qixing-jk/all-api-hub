@@ -2542,11 +2542,8 @@ describe("newApiProvider", () => {
       ).toMatchObject({
         accountId: "test-id",
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
-        protectionBypassExecution: expect.objectContaining({
-          kind: "user_command",
-          command: "manual_checkin",
-          surface: "options",
-        }),
+        protectionBypassExecution:
+          DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution,
       })
       expect(
         vi.mocked(newApiFamilyRequests.data).mock.calls[0]?.[0],

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { getRequestProtocol } from "~/services/apiAdapters/requestProtocol"
 import {
+  COOKIE_AUTH_HEADER_NAME,
+  COOKIE_SESSION_OVERRIDE_HEADER_NAME,
   EXTENSION_HEADER_NAME,
   EXTENSION_HEADER_VALUE,
 } from "~/utils/browser/cookieHelper"
@@ -41,6 +43,45 @@ describe("handlePerformTempWindowFetch", () => {
     vi.mocked(getRequestProtocol).mockReset()
     vi.unstubAllGlobals()
     vi.stubGlobal("location", { origin: "https://example.com" })
+  })
+
+  it("keeps saved authentication while leaving session cookies to the browser", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"))
+    vi.stubGlobal("fetch", fetchMock)
+    const { handlePerformTempWindowFetch } =
+      await import("~/entrypoints/content/messageHandlers/handlers/tempWindowFetch")
+    const sendResponse = vi.fn()
+
+    handlePerformTempWindowFetch(
+      {
+        expectedOrigin: "https://example.com",
+        fetchUrl: "https://example.com/api/data",
+        fetchOptions: {
+          credentials: "include",
+          useNativeSessionCookies: true,
+          headers: {
+            [EXTENSION_HEADER_NAME]: EXTENSION_HEADER_VALUE,
+            [COOKIE_AUTH_HEADER_NAME]: "token",
+            [COOKIE_SESSION_OVERRIDE_HEADER_NAME]: "session=override",
+            Cookie: "session=override",
+            Authorization: "Bearer token",
+            "New-API-User": "1",
+          },
+        },
+      },
+      sendResponse,
+    )
+
+    await vi.waitFor(() =>
+      expect(sendResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ success: true }),
+      ),
+    )
+    expect(fetchMock).toHaveBeenCalledWith("https://example.com/api/data", {
+      credentials: "include",
+      redirect: "error",
+      headers: { authorization: "Bearer token", "new-api-user": "1" },
+    })
   })
 
   it("rechecks the page origin after async transport preparation", async () => {

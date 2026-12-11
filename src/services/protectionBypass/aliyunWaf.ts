@@ -2,6 +2,15 @@
 export const ALIYUN_WAF_CHALLENGE_SELECTOR =
   'meta[name="aliyun_waf_aa"], meta[name="aliyun_waf_bb"]'
 
+/** Recognizes the script-only JavaScript validation document observed at the edge. */
+export function isAliyunWafScriptChallengeHtml(html: string): boolean {
+  const script =
+    /^\s*(?:<!doctype html>\s*)?<html>\s*<script(?:\s+type=["']text\/javascript["'])?>((?:(?!<\/script\b)[\s\S])*)<\/script>\s*<\/html>\s*$/i.exec(
+      html,
+    )?.[1]
+  return script !== undefined && /\bacw_sc__v2\b/.test(script)
+}
+
 /**
  * Recognize challenge-document markers observed in Aliyun WAF responses.
  * CAPTCHA SDKs, slider widgets and cookies alone also occur on normal pages.

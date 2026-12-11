@@ -1,16 +1,27 @@
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ApiResponse } from "~/services/apiTransport/type"
-import { isProtectionResponse } from "~/services/protectionBypass/response"
+import {
+  classifyProtectionResponse,
+  PROTECTION_RESPONSES,
+  type ProtectionResponse,
+} from "~/services/protectionBypass/response"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
 const replaySafeDirectHtmlErrors = new WeakSet<ApiError>()
+const protectionResponses = new WeakMap<ApiError, ProtectionResponse>()
 
-/** Creates a verification-required error for an identified protection response. */
-function createProtectionResponseError(
+/** Identifies a protection error after giving HTTP throttling precedence. */
+function getProtectionResponseError(
+  body: unknown,
   status: number,
   endpoint?: string,
-): ApiError {
+  headers?: HeadersInit,
+): ApiError | undefined {
+  if (status === 429) return undefined
+  const protection = classifyProtectionResponse(body, headers)
+  if (!protection) return undefined
+
   const error = new ApiError(
     t("messages:errors.api.verificationRequired"),
     status,
@@ -18,6 +29,7 @@ function createProtectionResponseError(
     API_ERROR_CODES.ROBOT_CHALLENGE,
   )
   error.unattributedMessage = true
+  protectionResponses.set(error, protection)
   return error
 }
 
@@ -28,9 +40,13 @@ export function assertNotProtectionResponse(
   endpoint?: string,
   headers?: HeadersInit,
 ): void {
-  if (isProtectionResponse(body, headers)) {
-    throw createProtectionResponseError(status, endpoint)
-  }
+  const error = getProtectionResponseError(body, status, endpoint, headers)
+  if (error) throw error
+}
+
+/** Whether transport recognized the response as a protection page. */
+export function isClassifiedProtectionResponseError(error: unknown): boolean {
+  return error instanceof ApiError && protectionResponses.has(error)
 }
 
 /** Record explicit edge interception only on the original JSON request's response. */
@@ -38,8 +54,13 @@ export function assertNotDirectProtectionResponse(
   response: Response,
   endpoint?: string,
 ): void {
-  if (!isProtectionResponse(undefined, response.headers)) return
-  const error = createProtectionResponseError(response.status, endpoint)
+  const error = getProtectionResponseError(
+    undefined,
+    response.status,
+    endpoint,
+    response.headers,
+  )
+  if (!error) return
   recordReplaySafeDirectHtmlResponse(error, response)
   throw error
 }
@@ -52,6 +73,7 @@ export function recordReplaySafeDirectHtmlResponse(
   const mediaType = response.headers.get("content-type")?.split(";", 1)[0]
   if (
     error instanceof ApiError &&
+    protectionResponses.get(error) === PROTECTION_RESPONSES.EdgeInterception &&
     response.status === 200 &&
     !response.redirected &&
     mediaType?.trim().toLowerCase() === "text/html"
