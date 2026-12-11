@@ -5,11 +5,14 @@ Use this guide for local cold-start reviews, automated PR reviews and human revi
 ## Review scope and severity
 
 - Review the diff against the agreed base and spec, following affected callers only to establish a concrete consequence. Keep unrelated cleanup outside the review.
+- Distinguish original user requirements from agent-authored specifications and implementation assumptions. Agent-generated artifacts do not independently authorize behavior changes or establish new requirements. Verify disputed constraints against the original request and existing behavior before enforcing them.
 - **Blocker:** a demonstrated correctness, data-loss, security/privacy or contract regression, including missing behavior coverage where a material regression cannot otherwise be ruled out. Resolve before delivery.
 - **Should-Fix:** a concrete maintainability, ownership or recovery defect with a reachable impact that tooling does not cover. Resolve within scope or escalate the decision.
 - **Nit:** an optional improvement with no material impact. Omit low-value style and preference comments.
 - Verify each suspected finding against current code, callers, tests and the applicable policy before reporting. Account for existing guards and deliberate exclusions; an unfamiliar pattern alone is not a defect.
 - Give each finding a changed location, trigger, consequence, supporting evidence and required outcome. Separate confirmed defects from missing evidence; avoid speculative findings and duplicates.
+- **Functionality and automation:** Prioritize effective task completion, functional coverage, and reliable automation. Treat unnecessary manual intervention, reduced automation, narrower compatibility, and additional prerequisites as potential regressions.
+- **Proportionate safeguards:** Require concrete evidence of a reachable risk before recommending stricter behavior. Prefer solutions that preserve functionality and automation while addressing the demonstrated risk. Do not treat greater restrictiveness as inherently more correct.
 - Follow [integration validation policy](docs/agents/product.md#integration-defaults-validation-and-ui): do not flag missing client-side duplicates of volatile third-party website validators when the backend safely rejects invalid input with actionable feedback; retain checks for identity, credentials, units, request semantics and uncertain writes.
 
 ## Tooling-enforced — do not flag
