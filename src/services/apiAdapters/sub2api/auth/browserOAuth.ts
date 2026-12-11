@@ -11,9 +11,9 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import {
   buildSub2ApiOAuthStartUrl,
   isSub2ApiOAuthCompletionUrl,
-  normalizeSub2ApiLoginIdentity,
   type Sub2ApiOAuthProvider,
 } from "~/services/apiService/sub2api/oauth/protocol"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import type { BrowserOAuthFlow } from "~/services/browserOAuth/browserOAuth"
 import { isRecord } from "~/utils/core/object"
 

@@ -87,7 +87,8 @@ type AuthenticatedSub2ApiRequestOptions = {
   beforeUnauthorizedRetry?: (request: ApiServiceRequest) => Promise<void>
 }
 
-class Sub2ApiAuthPersistenceError extends Error {
+/** Carries a failure that prevented safe use of the saved account credentials. */
+export class Sub2ApiAuthPersistenceError extends Error {
   constructor(public readonly result: Sub2ApiAuthPersistenceResult) {
     super(t("messages:sub2api.authPersistenceFailed"))
     this.name = "Sub2ApiAuthPersistenceError"

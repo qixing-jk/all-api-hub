@@ -590,6 +590,81 @@ describe("apiService sub2api refreshAccountData", () => {
     expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["42", "c3e487b6-1ae9-4359-be15-2afdbef70e18"],
+    [
+      "396285bc-ac7b-41b3-89fb-e70b162cfe23",
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+    ],
+    ["002", 1],
+    ["1e0", 1],
+  ] as const)(
+    "keeps saved identity %s when an existing bearer resolves to %s",
+    async (userId, id) => {
+      vi.mocked(fetchApi).mockResolvedValueOnce({
+        code: 0,
+        message: "ok",
+        data: { id, username: "other" },
+      })
+      const result = await refreshAccountData(
+        createRequest({
+          accountId: "saved-account",
+          includeTodayCashflow: false,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId,
+            accessToken: "old-jwt",
+          },
+          sub2apiAuthSession: {
+            getLatestAuth: mockGetLatestAuth,
+            persistAuthUpdate: mockPersistAuthUpdate,
+          },
+        }),
+      )
+
+      expect(result).toMatchObject({
+        success: false,
+        healthStatus: { message: "messages:sub2api.authPersistenceFailed" },
+      })
+      expect(result).not.toHaveProperty("authUpdate")
+      expect(result).not.toHaveProperty("data")
+      expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    [
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+    ],
+    ["001", 1],
+  ] as const)(
+    "refreshes saved identity %s with a matching current bearer",
+    async (userId, id) => {
+      vi.mocked(fetchApi).mockResolvedValueOnce({
+        code: 0,
+        message: "ok",
+        data: { id, username: "alice", balance: 2 },
+      })
+      const result = await refreshAccountData(
+        createRequest({
+          includeTodayCashflow: false,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId,
+            accessToken: "old-jwt",
+          },
+        }),
+      )
+
+      expect(result).toMatchObject({
+        success: true,
+        authUpdate: { userId: String(id), username: "alice" },
+      })
+      expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
+    },
+  )
+
   it("keeps an independent refresh family when its bound signing key no longer matches", async () => {
     const token = `e30.${Buffer.from(JSON.stringify({ cnf: { jkt: "old-key" } })).toString("base64url")}.signature`
     vi.mocked(fetchApi)
@@ -1048,7 +1123,7 @@ describe("apiService sub2api refreshAccountData", () => {
       .mockResolvedValueOnce({
         code: 0,
         message: "ok",
-        data: { id: 2, username: "bob", balance: 1 },
+        data: { id: 1, username: "bob", balance: 1 },
       } as any)
 
     vi.mocked(resyncSub2ApiAuthToken).mockResolvedValueOnce({
@@ -1088,7 +1163,7 @@ describe("apiService sub2api refreshAccountData", () => {
       value: "1",
     })
     expect(result.authUpdate?.accessToken).toBe("new-jwt")
-    expect(result.authUpdate?.userId).toBe("2")
+    expect(result.authUpdate?.userId).toBe("1")
     expect(result.authUpdate?.username).toBe("bob")
   })
 
@@ -1658,7 +1733,7 @@ describe("apiService sub2api refreshAccountData", () => {
       .mockResolvedValueOnce({
         code: 0,
         message: "ok",
-        data: { id: 2, username: "bob", balance: 1 },
+        data: { id: 1, username: "bob", balance: 1 },
       } as any)
 
     const request = createRequest({
@@ -1722,7 +1797,7 @@ describe("apiService sub2api refreshAccountData", () => {
       .mockResolvedValueOnce({
         code: 0,
         message: "ok",
-        data: { id: 2, username: "bob", balance: 1 },
+        data: { id: 1, username: "bob", balance: 1 },
       } as any)
 
     const request = createRequest({
@@ -1749,7 +1824,7 @@ describe("apiService sub2api refreshAccountData", () => {
       refreshToken: "new-refresh",
       tokenExpiresAt: now + 3600 * 1000,
     })
-    expect(result.authUpdate?.userId).toBe("2")
+    expect(result.authUpdate?.userId).toBe("1")
     expect(result.authUpdate?.username).toBe("bob")
 
     nowSpy.mockRestore()
@@ -1775,7 +1850,7 @@ describe("apiService sub2api refreshAccountData", () => {
       .mockResolvedValueOnce({
         code: 0,
         message: "ok",
-        data: { id: 2, username: "bob", balance: 1 },
+        data: { id: 1, username: "bob", balance: 1 },
       } as any)
 
     vi.mocked(resyncSub2ApiAuthToken).mockResolvedValueOnce({
@@ -1806,7 +1881,7 @@ describe("apiService sub2api refreshAccountData", () => {
     ).toBe("resynced-jwt")
     expect(result.success).toBe(true)
     expect(result.authUpdate?.accessToken).toBe("resynced-jwt")
-    expect(result.authUpdate?.userId).toBe("2")
+    expect(result.authUpdate?.userId).toBe("1")
     expect(result.authUpdate?.username).toBe("bob")
   })
 

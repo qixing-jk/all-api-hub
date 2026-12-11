@@ -97,13 +97,3 @@ export function isSub2ApiOAuthCompletionUrl(
 ): boolean {
   return url.href === completionUrl(origin, requestId).href
 }
-
-/** Sub2API user IDs are positive integers, not usernames or cached display names. */
-export function normalizeSub2ApiLoginIdentity(value: unknown): string | null {
-  if (typeof value === "number") {
-    return Number.isSafeInteger(value) && value > 0 ? String(value) : null
-  }
-  if (typeof value !== "string") return null
-  const id = value.trim()
-  return /^[1-9]\d*$/.test(id) ? id : null
-}

@@ -83,4 +83,4 @@ Use focused tests at the final consumer for these contracts. If a parent policy 
 
 Use focused failing behavior tests for credential identity, transport/envelope, units, endpoint resolution, key semantics and each added capability. Exercise the requested add/save/refresh/recovery flow in the current-worktree extension; use disposable resources for writes and verify cleanup. Include the implemented simple features in site-specific CDP assertions and [visual previews](visual-previews.md).
 
-Keep deployment-only overrides separate from family behavior. Explain whether compatibility is structural across the family or verified only on the named deployment, and retain evidence pointers for both supported and deferred capabilities.
+For upstream and fork differences in detection, validation or login, apply [deployment compatibility](evidence-and-validation.md#handle-deployment-differences). Record which extra representations are safe to accept in the shared family and which login or recovery behavior requires a verified signal.

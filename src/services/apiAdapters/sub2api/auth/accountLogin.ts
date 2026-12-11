@@ -18,8 +18,8 @@ import {
   discoverSub2ApiOAuthMethods,
   getSub2ApiOAuthMethod,
   isSub2ApiOAuthProvider,
-  normalizeSub2ApiLoginIdentity,
 } from "~/services/apiService/sub2api/oauth/protocol"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { createBrowserOAuthContext } from "~/services/browserOAuth/browserOAuth"
 import { AuthTypeEnum } from "~/types/auth"

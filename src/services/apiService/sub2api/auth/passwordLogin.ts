@@ -8,7 +8,7 @@ import {
 } from "~/services/accountLogin/passwordContent"
 import type { AccountLoginResult } from "~/services/apiAdapters/contracts/accountLogin"
 import { SUB2API_AUTH_STORAGE_KEYS } from "~/services/apiService/sub2api/auth/browserSession"
-import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/oauth/protocol"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import {
   SUB2API_AUTH_LOGIN_ENDPOINT,
   SUB2API_AUTH_LOGOUT_ENDPOINT,
@@ -16,6 +16,7 @@ import {
 } from "~/services/apiService/sub2api/type"
 import { isRecord } from "~/utils/core/object"
 
+import { acceptGeniusProgrammerRegionPrompt } from "./loginConsent"
 import { requiresSub2ApiPasswordVerification } from "./passwordSettings"
 
 let observed:
@@ -42,7 +43,10 @@ export function handleSub2ApiPasswordLogin(
       if (settings.code !== 0 || !isRecord(settings.data))
         return { status: BROWSER_LOGIN_STATUS.Failed }
       const publicSettings = settings.data
-      if (requiresSub2ApiPasswordVerification(publicSettings))
+      if (
+        requiresSub2ApiPasswordVerification(publicSettings) ||
+        !(await acceptGeniusProgrammerRegionPrompt())
+      )
         return { status: BROWSER_LOGIN_STATUS.InteractionRequired }
       const login = await passwordLoginRequest(SUB2API_AUTH_LOGIN_ENDPOINT, {
         email: credentials.username,
@@ -77,13 +81,12 @@ export function handleSub2ApiPasswordLogin(
           Authorization: `Bearer ${data.access_token}`,
         },
       )
-      if (
-        self.code !== 0 ||
-        !isRecord(self.data) ||
-        !normalizeSub2ApiLoginIdentity(self.data.id)
-      )
+      const verifiedIdentity = isRecord(self.data)
+        ? normalizeSub2ApiLoginIdentity(self.data.id)
+        : null
+      if (self.code !== 0 || !verifiedIdentity)
         return { status: BROWSER_LOGIN_STATUS.Uncertain }
-      if (normalizeSub2ApiLoginIdentity(self.data.id) !== identity)
+      if (verifiedIdentity !== identity)
         return { status: BROWSER_LOGIN_STATUS.IdentityMismatch }
       if (
         localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.accessToken) !==

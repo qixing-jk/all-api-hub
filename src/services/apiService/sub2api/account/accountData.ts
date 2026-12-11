@@ -14,6 +14,7 @@ import {
   accountBalanceObservation,
   accountBalanceScope,
 } from "~/services/accounts/balanceSnapshot"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -36,8 +37,12 @@ import {
   normalizeSub2ApiJwtRequest as normalizeJwtRequest,
   normalizeSub2ApiRefreshToken as normalizeRefreshToken,
   normalizeSub2ApiTokenExpiresAt as normalizeTokenExpiresAt,
+  Sub2ApiAuthPersistenceError,
 } from "~/services/apiService/sub2api/auth/authLifecycle"
-import { getSub2ApiAuthPersistenceStatus } from "~/services/apiService/sub2api/auth/authSession"
+import {
+  getSub2ApiAuthPersistenceStatus,
+  SUB2API_AUTH_PERSISTENCE_STATUSES,
+} from "~/services/apiService/sub2api/auth/authSession"
 import {
   SUB2API_TOKEN_REFRESH_FAILURE_REASONS,
   Sub2ApiTokenRefreshError,
@@ -77,7 +82,7 @@ import { t } from "~/utils/i18n/core"
 const logger = createLogger("ApiService.Sub2API")
 
 type Sub2ApiCurrentUser = {
-  userId: number
+  userId: number | string
   username: string
   balanceUsd: unknown
   financial: Pick<AccountData, "balance" | "balanceRefreshParts">
@@ -165,6 +170,12 @@ const createRefreshSuccessResult = (
   },
 })
 
+/** Manual entries can retain leading zeros that /auth/me drops from numeric IDs. */
+function normalizeRefreshIdentity(value: unknown) {
+  const id = normalizeAccountIdentity(value)
+  return id && /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, "") : id
+}
+
 const fetchCurrentUserAndTodayUsage = async (
   request: ApiServiceAccountRequest,
 ): Promise<{
@@ -172,6 +183,15 @@ const fetchCurrentUserAndTodayUsage = async (
   todayUsage: Sub2ApiTodayObservation
 }> => {
   const currentUser = await fetchCurrentUserWithRequest(request)
+  const expectedIdentity = normalizeRefreshIdentity(request.auth.userId)
+  if (
+    expectedIdentity &&
+    normalizeRefreshIdentity(currentUser.userId) !== expectedIdentity
+  ) {
+    throw new Sub2ApiAuthPersistenceError({
+      status: SUB2API_AUTH_PERSISTENCE_STATUSES.IDENTITY_MISMATCH,
+    })
+  }
   let todayUsage: Sub2ApiTodayObservation = createZeroTodayUsage(
     ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
   )

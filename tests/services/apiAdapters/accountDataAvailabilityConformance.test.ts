@@ -1344,7 +1344,8 @@ const createRequest = (siteType: AccountSiteType) => {
                 : siteType === SITE_TYPES.PMAPI
                   ? "10171"
                   : siteType === SITE_TYPES.PMPLAN ||
-                      siteType === SITE_TYPES.REFABLE
+                      siteType === SITE_TYPES.REFABLE ||
+                      siteType === SITE_TYPES.SUB2API
                     ? "1"
                     : siteType === SITE_TYPES.NANOGPT
                       ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS

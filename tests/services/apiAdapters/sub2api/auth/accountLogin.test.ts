@@ -243,6 +243,53 @@ describe("Sub2API adapter-owned OAuth login", () => {
     },
   )
 
+  it("binds configured Genius Programmer OAuth recovery to the saved UUID", async () => {
+    const userId = "c3e487b6-1ae9-4359-be15-2afdbef70e18"
+    dependencies.authenticate.mockResolvedValue({
+      status: "authenticated",
+      identity: userId,
+    })
+    await expect(
+      loginAccount({
+        account: {
+          ...account,
+          site_url: "https://codexcli.club",
+          account_info: { id: userId, username: "display-name" },
+        },
+        methodId: "oidc",
+        requestId: "genius-oauth",
+      }),
+    ).resolves.toEqual({ status: "authenticated", identity: userId })
+    expect(dependencies.authenticate).toHaveBeenCalledExactlyOnceWith({
+      origin: "https://codexcli.club",
+      expectedIdentity: userId,
+      requestId: "genius-oauth",
+    })
+  })
+
+  it("binds OAuth recovery to a supported UUID on other Sub2API origins", async () => {
+    const userId = "c3e487b6-1ae9-4359-be15-2afdbef70e18"
+    dependencies.authenticate.mockResolvedValue({
+      status: "authenticated",
+      identity: userId,
+    })
+    await expect(
+      loginAccount({
+        account: {
+          ...account,
+          account_info: { id: userId },
+        },
+        methodId: "oidc",
+        requestId: "unregistered-uuid",
+      }),
+    ).resolves.toEqual({ status: "authenticated", identity: userId })
+    expect(dependencies.authenticate).toHaveBeenCalledExactlyOnceWith({
+      origin,
+      expectedIdentity: userId,
+      requestId: "unregistered-uuid",
+    })
+  })
+
   it("honors the site definition's adopted methods and login route", async () => {
     const definition = siteDefinitions.getAccountSiteDefinition(
       SITE_TYPES.SUB2API,
