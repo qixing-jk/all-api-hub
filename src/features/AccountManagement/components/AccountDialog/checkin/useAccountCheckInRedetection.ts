@@ -278,11 +278,9 @@ export function useAccountCheckInRedetection({
         await siteTypeObservations.clear(accountId, requestedSiteType)
       }
       // Storage can settle after the user has already moved on; the feedback
-      // must not surface under the identity they are now editing.
-      if (!isInvocationCurrent()) {
-        cancelStaleInvocation()
-        return
-      }
+      // must not surface under the identity they are now editing. The success
+      // completion was already emitted, so this stale exit must not report again.
+      if (!isInvocationCurrent()) return
       setCheckInRedetectionFeedback({
         ...createCheckInRedetectionFeedback({
           config: discovery.config,

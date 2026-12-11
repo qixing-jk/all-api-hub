@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ACCOUNT_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import {
   filterAccountSiteTypesByQuery,
+  getAccountSiteTypeDisplayName,
   getAccountSiteTypeSearchTerms,
 } from "~/features/AccountManagement/components/AccountDialog/form/siteTypeSelectorOptions"
 
@@ -11,6 +12,12 @@ const SITE_TYPE_OPTIONS = ACCOUNT_SITE_TYPES.filter(
 )
 
 describe("Account site type selector search", () => {
+  it("uses the onboarding display name and its fallbacks", () => {
+    expect(getAccountSiteTypeDisplayName(SITE_TYPES.NEW_API)).toBe("New API")
+    expect(getAccountSiteTypeDisplayName(SITE_TYPES.ONE_API)).toBe("One API")
+    expect(getAccountSiteTypeDisplayName(SITE_TYPES.UNKNOWN)).toBe("unknown")
+  })
+
   it("keeps every option in the incoming order for an empty query", () => {
     expect(filterAccountSiteTypesByQuery(SITE_TYPE_OPTIONS, "")).toEqual(
       SITE_TYPE_OPTIONS,

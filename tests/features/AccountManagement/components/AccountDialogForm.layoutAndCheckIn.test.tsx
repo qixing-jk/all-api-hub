@@ -119,6 +119,9 @@ describe("AccountDialog AccountForm", () => {
         suggestedSiteType: SITE_TYPES.ROUTERPARK,
       },
     }
+    expect(resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, null)).toBe(
+      SITE_TYPES.ROUTERPARK,
+    )
     expect(
       resolveRedetectedSiteType(SITE_TYPES.NEW_API, mismatchFeedback),
     ).toBe(SITE_TYPES.ROUTERPARK)
@@ -139,12 +142,14 @@ describe("AccountDialog AccountForm", () => {
   })
 
   it("keeps the detected type as a restore target after the draft stops matching the account", async () => {
+    const onSiteTypeChange = vi.fn()
     const props = createProps()
     props.isDetected = true
     props.siteUrl = "https://detected.example.invalid"
     props.detectionAccountId = "saved-account"
     props.feedbackAccountId = "saved-account"
     props.draft.siteType = SITE_TYPES.NEW_API
+    props.onSiteTypeChange = onSiteTypeChange
 
     const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
     expect(
@@ -161,6 +166,23 @@ describe("AccountDialog AccountForm", () => {
     expect(
       screen.getByText("accountDialog:siteTypeSelector.mismatch.title"),
     ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "accountDialog:siteTypeSelector.restoreDetectedType",
+      }),
+    )
+    expect(onSiteTypeChange).toHaveBeenCalledWith(SITE_TYPES.NEW_API)
+
+    const changedUrl: ComponentProps<typeof AccountForm> = {
+      ...manuallySelected,
+      siteUrl: "https://other.example.invalid",
+    }
+    rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
+
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
   })
 
   it("does not reseed a cleared suggestion from a later manual choice", async () => {

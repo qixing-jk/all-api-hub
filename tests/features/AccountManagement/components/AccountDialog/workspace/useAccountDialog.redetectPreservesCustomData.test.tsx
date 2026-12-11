@@ -45,6 +45,7 @@ const {
   mockOpenWithAccount,
   mockOpenDefaultTokenQuickCreateDialogForAccount,
   mockCheckSiteTypeMismatch,
+  mockAnalyticsComplete,
 } = vi.hoisted(() => ({
   mockAutoDetectAccount: vi.fn(),
   mockDiscoverCheckInMethods: vi.fn(),
@@ -53,6 +54,7 @@ const {
   mockCheckSiteTypeMismatch: vi.fn(),
   mockRecordSiteTypeObservation: vi.fn(),
   mockClearSiteTypeObservation: vi.fn(),
+  mockAnalyticsComplete: vi.fn(),
 }))
 
 vi.mock("~/lib/notify", () => ({
@@ -80,7 +82,7 @@ vi.mock("~/services/productAnalytics/actions", async (importOriginal) => {
   return {
     ...actual,
     startProductAnalyticsAction: vi.fn(() => ({
-      complete: vi.fn(),
+      complete: mockAnalyticsComplete,
     })),
   }
 })
@@ -943,6 +945,7 @@ describe("useAccountDialog re-detect preservation", () => {
     })
 
     expect(result.current.state.checkInRedetectionFeedback).toBeNull()
+    expect(mockAnalyticsComplete).toHaveBeenCalledTimes(1)
   })
 
   it("prefills detected check-in support on the first add-account auto-detect", async () => {

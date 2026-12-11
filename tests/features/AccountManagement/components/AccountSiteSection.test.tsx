@@ -122,6 +122,17 @@ describe("AccountSiteSection site type selection", () => {
     expect(onRestoreDetectedType).toHaveBeenCalledOnce()
   })
 
+  it("describes a mismatch against an unresolved selection", () => {
+    renderSection({
+      siteType: SITE_TYPES.UNKNOWN,
+      detectedSiteType: SITE_TYPES.NEW_API,
+    })
+
+    expect(screen.getByTestId("account-site-type-detection")).toHaveTextContent(
+      "Detected New API while unknown is selected",
+    )
+  })
+
   it("does not treat an unknown detected type as a suggestion", () => {
     renderSection({
       siteType: SITE_TYPES.UNKNOWN,

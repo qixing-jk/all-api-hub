@@ -290,20 +290,21 @@ export default function AccountForm({
   } = draft
   const detectedSiteTypeRef = useRef<{
     identityKey: string
-    seeded: boolean
     siteType?: AccountSiteType
-  }>({ identityKey: "", seeded: false })
+  }>({ identityKey: "" })
+  const wasDetectedRef = useRef(false)
   const detectedSiteIdentityKey = `${detectionAccountId ?? "new"}:${siteUrl ?? ""}`
   if (detectedSiteTypeRef.current.identityKey !== detectedSiteIdentityKey) {
-    detectedSiteTypeRef.current = {
-      identityKey: detectedSiteIdentityKey,
-      seeded: false,
-    }
+    const isInitialIdentity = detectedSiteTypeRef.current.identityKey === ""
+    detectedSiteTypeRef.current = { identityKey: detectedSiteIdentityKey }
+    // A carried-over detection flag does not describe a new URL; only a fresh
+    // detection transition may seed its draft type as the suggestion.
+    wasDetectedRef.current = isInitialIdentity ? false : isDetected
   }
-  if (isDetected && !detectedSiteTypeRef.current.seeded) {
-    detectedSiteTypeRef.current.seeded = true
+  if (isDetected && !wasDetectedRef.current) {
     detectedSiteTypeRef.current.siteType = siteType
   }
+  wasDetectedRef.current = isDetected
   if (checkInRedetectionFeedback?.kind === "completed") {
     detectedSiteTypeRef.current.siteType = resolveRedetectedSiteType(
       detectedSiteTypeRef.current.siteType,
