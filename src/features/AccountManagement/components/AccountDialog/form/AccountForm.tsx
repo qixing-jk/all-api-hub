@@ -124,6 +124,8 @@ interface AccountFormProps {
    * saved account, so a manual selection can still be compared to detection.
    */
   detectionAccountId?: string
+  /** Increments after each successful detection while the dialog is open. */
+  detectionRevision?: number
   ref?: Ref<AccountFormHandle>
   draft: AccountDialogDraft
   siteUrl?: string
@@ -270,6 +272,7 @@ export default function AccountForm({
   feedbackBaseUrl = "",
   feedbackOriginalBaseUrl,
   detectionAccountId,
+  detectionRevision,
 }: AccountFormProps) {
   const { t } = useTranslation(["accountDialog", "common"])
   const {
@@ -292,19 +295,25 @@ export default function AccountForm({
     identityKey: string
     siteType?: AccountSiteType
   }>({ identityKey: "" })
-  const wasDetectedRef = useRef(false)
+  const seededDetectionRevisionRef = useRef<number | undefined>(undefined)
+  const detectionRevisionValue = detectionRevision ?? 0
   const detectedSiteIdentityKey = `${detectionAccountId ?? "new"}:${siteUrl ?? ""}`
   if (detectedSiteTypeRef.current.identityKey !== detectedSiteIdentityKey) {
     const isInitialIdentity = detectedSiteTypeRef.current.identityKey === ""
     detectedSiteTypeRef.current = { identityKey: detectedSiteIdentityKey }
-    // A carried-over detection flag does not describe a new URL; only a fresh
-    // detection transition may seed its draft type as the suggestion.
-    wasDetectedRef.current = isInitialIdentity ? false : isDetected
+    // A URL change invalidates the previous suggestion; only a detection that
+    // runs afterwards may seed the new identity.
+    seededDetectionRevisionRef.current = isInitialIdentity
+      ? undefined
+      : detectionRevisionValue
   }
-  if (isDetected && !wasDetectedRef.current) {
+  if (
+    isDetected &&
+    seededDetectionRevisionRef.current !== detectionRevisionValue
+  ) {
     detectedSiteTypeRef.current.siteType = siteType
+    seededDetectionRevisionRef.current = detectionRevisionValue
   }
-  wasDetectedRef.current = isDetected
   if (checkInRedetectionFeedback?.kind === "completed") {
     detectedSiteTypeRef.current.siteType = resolveRedetectedSiteType(
       detectedSiteTypeRef.current.siteType,

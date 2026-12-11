@@ -225,6 +225,41 @@ describe("AccountDialog AccountForm", () => {
       screen.queryByTestId("account-site-type-detection"),
     ).not.toBeInTheDocument()
   })
+  it("seeds a fresh detection that lands after the URL changed", async () => {
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://first.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.detectionRevision = 0
+    props.draft.siteType = SITE_TYPES.NEW_API
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+
+    const changedUrl: ComponentProps<typeof AccountForm> = {
+      ...props,
+      siteUrl: "https://second.example.invalid",
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+
+    const detected: ComponentProps<typeof AccountForm> = {
+      ...changedUrl,
+      detectionRevision: 1,
+      draft: { ...changedUrl.draft, siteType: SITE_TYPES.VELOERA },
+    }
+    rerender(<AccountForm {...withSitePolicy(detected)} />)
+
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+  })
+
   it("renders the desktop sections in the expected order and groups auth fields together", async () => {
     const props = createProps()
 

@@ -156,6 +156,7 @@ export function useAccountDialog({
   const [formSource, setFormSource] = useState<AccountDialogFormSource>(
     initialFlowState.formSource,
   )
+  const [detectionRevision, setDetectionRevision] = useState(0)
   const [showAccessToken, setShowAccessToken] = useState(false)
   const [editedNovitaCredential, setEditedNovitaCredential] = useState<{
     url: string
@@ -404,6 +405,11 @@ export function useAccountDialog({
   const enterForm = useCallback((source: AccountDialogFormSource) => {
     setPhase(ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM)
     setFormSource(source)
+    if (source === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED) {
+      // A fresh detection can land while the form already reports a detected
+      // state, so consumers need a revision rather than the boolean alone.
+      setDetectionRevision((revision) => revision + 1)
+    }
   }, [])
 
   const postSaveWorkflow = useAccountPostSaveWorkflow({
@@ -856,6 +862,7 @@ export function useAccountDialog({
       url,
       phase,
       formSource,
+      detectionRevision,
       draft,
       cookieRecoveryState,
       sub2apiLoginRecoveryState,

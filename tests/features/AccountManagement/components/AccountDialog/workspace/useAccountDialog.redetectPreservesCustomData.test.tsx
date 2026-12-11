@@ -988,11 +988,15 @@ describe("useAccountDialog re-detect preservation", () => {
       result.current.setters.setUrl("https://new-api.example.com")
     })
 
+    const detectionRevisionBefore = result.current.state.detectionRevision
     await act(async () => {
       await result.current.handlers.handleAutoDetect()
     })
 
     expect(result.current.state.isDetected).toBe(true)
+    expect(result.current.state.detectionRevision).toBe(
+      detectionRevisionBefore + 1,
+    )
     expect(result.current.state.siteType).toBe(SITE_TYPES.NEW_API)
     expect(result.current.state.checkIn.automaticExecutionEnabled).toBe(true)
   })
