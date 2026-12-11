@@ -170,6 +170,12 @@ const createRefreshSuccessResult = (
   },
 })
 
+/** Manual entries can retain leading zeros that /auth/me drops from numeric IDs. */
+function normalizeRefreshIdentity(value: unknown) {
+  const id = normalizeAccountIdentity(value)
+  return id && /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, "") : id
+}
+
 const fetchCurrentUserAndTodayUsage = async (
   request: ApiServiceAccountRequest,
 ): Promise<{
@@ -177,10 +183,10 @@ const fetchCurrentUserAndTodayUsage = async (
   todayUsage: Sub2ApiTodayObservation
 }> => {
   const currentUser = await fetchCurrentUserWithRequest(request)
-  const expectedIdentity = normalizeAccountIdentity(request.auth.userId)
+  const expectedIdentity = normalizeRefreshIdentity(request.auth.userId)
   if (
     expectedIdentity &&
-    normalizeAccountIdentity(currentUser.userId) !== expectedIdentity
+    normalizeRefreshIdentity(currentUser.userId) !== expectedIdentity
   ) {
     throw new Sub2ApiAuthPersistenceError({
       status: SUB2API_AUTH_PERSISTENCE_STATUSES.IDENTITY_MISMATCH,

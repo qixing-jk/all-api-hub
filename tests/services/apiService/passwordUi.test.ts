@@ -477,7 +477,7 @@ it("uses the native Sub2API email form and verifies its website token without ex
   ).toBe(false)
 })
 
-it("resumes a Sub2API password attempt by automatically confirming the native region prompt", async () => {
+function setupRegionLogin() {
   vi.useFakeTimers()
   const geniusOrigin = "https://codexcli.club"
   vi.stubGlobal("location", new URL("/login/", geniusOrigin))
@@ -495,18 +495,7 @@ it("resumes a Sub2API password attempt by automatically confirming the native re
   `
   const confirm = document.querySelector<HTMLButtonElement>("section button")!
   const checkbox = document.querySelector<HTMLInputElement>("section input")!
-  confirm.disabled = true
-  checkbox.addEventListener("change", () => {
-    setTimeout(() => (confirm.disabled = !checkbox.checked), 30)
-  })
   const submitted = vi.fn((event: Event) => event.preventDefault())
-  const accepted = vi.fn(() => {
-    confirm.closest("section")!.remove()
-    document
-      .querySelectorAll<HTMLInputElement | HTMLButtonElement>("form :disabled")
-      .forEach((control) => (control.disabled = false))
-  })
-  confirm.addEventListener("click", accepted)
   document.querySelector("form")!.addEventListener("submit", submitted)
   fetchMock.mockImplementation(async () => Response.json({ code: 0, data: {} }))
   const call = (phase: string) =>
@@ -524,6 +513,24 @@ it("resumes a Sub2API password attempt by automatically confirming the native re
         resolve,
       ),
     )
+  const enableForm = () =>
+    document
+      .querySelectorAll<HTMLInputElement | HTMLButtonElement>("form :disabled")
+      .forEach((control) => (control.disabled = false))
+  return { call, checkbox, confirm, submitted, enableForm }
+}
+
+it("resumes a Sub2API password attempt by automatically confirming the native region prompt", async () => {
+  const { call, checkbox, confirm, submitted, enableForm } = setupRegionLogin()
+  confirm.disabled = true
+  checkbox.addEventListener("change", () => {
+    setTimeout(() => (confirm.disabled = !checkbox.checked), 30)
+  })
+  const accepted = vi.fn(() => {
+    confirm.closest("section")!.remove()
+    enableForm()
+  })
+  confirm.addEventListener("click", accepted)
   const prepared = vi.fn()
   const preparation = call(PASSWORD_UI_PHASES.Prepare).then(prepared)
   await vi.advanceTimersByTimeAsync(1_000)
@@ -535,6 +542,38 @@ it("resumes a Sub2API password attempt by automatically confirming the native re
   await expect(submission).resolves.toEqual({ kind: "submitted" })
   expect(accepted).toHaveBeenCalledOnce()
   expect(submitted).toHaveBeenCalledOnce()
+})
+
+it.each(["missing", "disabled", "unresponsive"])(
+  "leaves password login to the user when region confirmation is %s",
+  async (state) => {
+    const { call, checkbox, confirm, submitted } = setupRegionLogin()
+    const accepted = vi.fn()
+    confirm.addEventListener("click", accepted)
+    if (state === "missing") confirm.remove()
+    if (state === "disabled") confirm.disabled = true
+    const preparation = call(PASSWORD_UI_PHASES.Prepare)
+    await vi.runAllTimersAsync()
+    await expect(preparation).resolves.toEqual({
+      status: "interaction_required",
+    })
+    expect(checkbox.checked).toBe(state !== "missing")
+    expect(accepted).toHaveBeenCalledTimes(state === "unresponsive" ? 1 : 0)
+    expect(submitted).not.toHaveBeenCalled()
+  },
+)
+
+it("resumes without a region prompt once the console enables the password form", async () => {
+  const { call, confirm, enableForm } = setupRegionLogin()
+  confirm.closest("section")!.remove()
+  const prepared = vi.fn()
+  const preparation = call(PASSWORD_UI_PHASES.Prepare).then(prepared)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(prepared).not.toHaveBeenCalled()
+  enableForm()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(prepared).toHaveBeenCalledWith({ kind: "ready" })
+  await preparation
 })
 
 it("accepts the current Sub2API checkbox agreement automatically", async () => {

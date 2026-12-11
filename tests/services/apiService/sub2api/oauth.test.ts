@@ -139,6 +139,32 @@ describe("Sub2API OAuth protocol", () => {
     ])
   })
 
+  it("stops before OAuth logout if a late region prompt cannot be confirmed", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("location", new URL("/login", geniusOrigin))
+    const preparation = invoke(handlePrepareSub2ApiOAuth, {
+      origin: geniusOrigin,
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    document.body.innerHTML = `
+      <section role="dialog" aria-labelledby="service-region-restriction-title">
+        <input type="checkbox" data-testid="service-region-restriction-checkbox" disabled>
+        <button type="button" data-testid="service-region-restriction-confirm">Confirm</button>
+      </section>
+    `
+    const confirm = vi.fn()
+    document.querySelector("button")!.addEventListener("click", confirm)
+    await vi.runAllTimersAsync()
+    await expect(preparation).resolves.toEqual({
+      success: false,
+      reason: "interaction_required",
+    })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+      geniusSettingsUrl,
+    ])
+  })
+
   it("prepares OAuth from the dashboard without requiring a stored declaration", async () => {
     vi.stubGlobal("location", new URL("/dashboard", geniusOrigin))
     storeSession()
@@ -464,6 +490,19 @@ describe("Sub2API OAuth protocol", () => {
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it.each([0, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid cached numeric identity %j before querying the server",
+    async (id) => {
+      await reachCompletion()
+      storeSession("fresh-access", id)
+      expect(await invoke(handleCompleteSub2ApiOAuth)).toEqual({
+        success: false,
+        reason: "identity_mismatch",
+      })
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([18, "", null, {}, "not-a-user-id"])(
     "rejects server identity %j instead of trusting cached auth_user",

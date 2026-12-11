@@ -590,13 +590,21 @@ describe("apiService sub2api refreshAccountData", () => {
     expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
   })
 
-  it.each(["42", "396285bc-ac7b-41b3-89fb-e70b162cfe23"])(
-    "keeps saved identity %s when an existing bearer resolves to a different UUID",
-    async (userId) => {
+  it.each([
+    ["42", "c3e487b6-1ae9-4359-be15-2afdbef70e18"],
+    [
+      "396285bc-ac7b-41b3-89fb-e70b162cfe23",
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+    ],
+    ["002", 1],
+    ["1e0", 1],
+  ] as const)(
+    "keeps saved identity %s when an existing bearer resolves to %s",
+    async (userId, id) => {
       vi.mocked(fetchApi).mockResolvedValueOnce({
         code: 0,
         message: "ok",
-        data: { id: "c3e487b6-1ae9-4359-be15-2afdbef70e18", username: "other" },
+        data: { id, username: "other" },
       })
       const result = await refreshAccountData(
         createRequest({
@@ -624,30 +632,38 @@ describe("apiService sub2api refreshAccountData", () => {
     },
   )
 
-  it("refreshes a saved UUID identity with a matching current bearer", async () => {
-    const id = "c3e487b6-1ae9-4359-be15-2afdbef70e18"
-    vi.mocked(fetchApi).mockResolvedValueOnce({
-      code: 0,
-      message: "ok",
-      data: { id, username: "alice", balance: 2 },
-    })
-    const result = await refreshAccountData(
-      createRequest({
-        includeTodayCashflow: false,
-        auth: {
-          authType: AuthTypeEnum.AccessToken,
-          userId: id,
-          accessToken: "old-jwt",
-        },
-      }),
-    )
+  it.each([
+    [
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+      "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+    ],
+    ["001", 1],
+  ] as const)(
+    "refreshes saved identity %s with a matching current bearer",
+    async (userId, id) => {
+      vi.mocked(fetchApi).mockResolvedValueOnce({
+        code: 0,
+        message: "ok",
+        data: { id, username: "alice", balance: 2 },
+      })
+      const result = await refreshAccountData(
+        createRequest({
+          includeTodayCashflow: false,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId,
+            accessToken: "old-jwt",
+          },
+        }),
+      )
 
-    expect(result).toMatchObject({
-      success: true,
-      authUpdate: { userId: id, username: "alice" },
-    })
-    expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
-  })
+      expect(result).toMatchObject({
+        success: true,
+        authUpdate: { userId: String(id), username: "alice" },
+      })
+      expect(mockPersistAuthUpdate).not.toHaveBeenCalled()
+    },
+  )
 
   it("keeps an independent refresh family when its bound signing key no longer matches", async () => {
     const token = `e30.${Buffer.from(JSON.stringify({ cnf: { jkt: "old-key" } })).toString("base64url")}.signature`
