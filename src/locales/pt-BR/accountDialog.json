@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "Verificando o token de acesso…",
+    "continueMigration": "Migrar mesmo assim",
     "identityMismatch": "O token pertence a outra conta. Você ainda pode salvar.",
     "invalid": "O token pode ser inválido, ter expirado ou não ter as permissões necessárias. Você ainda pode salvar.",
+    "migrationConfirmationExpired": "Esta confirmação expirou porque os dados da conta mudaram ou o editor foi fechado. Confira os dados e salve novamente.",
+    "migrationRejected": "O site rejeitou este token de acesso. Confira se ele é válido e pertence ao ID de usuário atual.",
+    "migrationUnverified": "O site não retornou informações de conta legíveis, então não foi possível confirmar a identidade deste token. Confira o endereço do site, o ID de usuário e o token. Se continuar, a conta será migrada com os dados atuais do formulário e futuras consultas de dados poderão falhar.",
     "retry": "Tentar verificar novamente",
     "unavailable": "Não é possível verificar este token de acesso agora. Você pode tentar novamente ou salvar a conta mesmo assim.",
     "valid": "O token de acesso foi verificado. Confira os dados da conta e salve.",

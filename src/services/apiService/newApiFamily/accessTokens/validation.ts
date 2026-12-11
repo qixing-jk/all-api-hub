@@ -65,7 +65,10 @@ export async function validateNewApiAccessToken({
     return { status: VALIDATION_STATUSES.UNAVAILABLE }
 
   try {
-    const execution = isAnyRouterConsole(baseUrl)
+    // Migration needs the page's WAF clearance on the first request. Never opt
+    // token verification into browserSessionFallback: a login may belong to
+    // another account, even when the returned ID matches the saved account.
+    const isolatedPageExecution = isAnyRouterConsole(baseUrl)
       ? protectionBypassExecution
       : undefined
     const user = await newApiFamilyRequests.data<{ id?: unknown }>(
@@ -73,7 +76,8 @@ export async function validateNewApiAccessToken({
         {
           baseUrl: url.origin,
           siteType,
-          protectionBypassExecution: execution,
+          protectionBypassExecution: isolatedPageExecution,
+          forceTempWindow: Boolean(isolatedPageExecution),
           allowAccountCredentialRecovery: false,
           requestTimeoutMs: ACCESS_TOKEN_VERIFICATION_TIMEOUT_MS,
           abortSignal,
@@ -88,11 +92,14 @@ export async function validateNewApiAccessToken({
       {
         endpoint: ENDPOINTS.SELF,
         currentTabTransport: "disabled",
-        options: { method: "GET", credentials: "omit", redirect: "error" },
-        tempWindowFallback: {
-          codes: execution ? [API_ERROR_CODES.ROBOT_CHALLENGE] : [],
-          statusCodes: [],
+        options: {
+          method: "GET",
+          credentials: "omit",
+          redirect: "error",
+          // A confirmed retry must verify the current token again.
+          ...(isolatedPageExecution ? { cache: "no-store" } : {}),
         },
+        tempWindowFallback: { codes: [], statusCodes: [] },
       },
     )
     abortSignal?.throwIfAborted()

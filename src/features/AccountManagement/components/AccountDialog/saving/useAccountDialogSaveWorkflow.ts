@@ -35,7 +35,11 @@ import { type DisplaySiteData } from "~/types"
 import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 import type { CheckInMethodSelection } from "~/types/checkIn"
-import type { AccountSaveResponse } from "~/types/serviceResponse"
+import {
+  ACCOUNT_SAVE_CONFIRMATIONS,
+  type AccountMigrationConfirmation,
+  type AccountSaveResponse,
+} from "~/types/serviceResponse"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 import {
   isMessageReceiverUnavailableError,
@@ -187,6 +191,7 @@ export function useAccountDialogSaveWorkflow({
   )
 
   const handleSaveAccount = async (options?: {
+    migrationConfirmation?: AccountMigrationConfirmation
     skipSub2ApiKeyPrompt?: boolean
     skipAutoProvisionKeyOnAccountAdd?: boolean
   }) => {
@@ -275,6 +280,9 @@ export function useAccountDialogSaveWorkflow({
               options: {
                 deferDataRefresh: true,
                 protectionBypassExecution,
+                ...(options?.migrationConfirmation
+                  ? { migrationConfirmation: options.migrationConfirmation }
+                  : {}),
                 ...(draft.kimiOpenPlatformAuth
                   ? { kimiOpenPlatformAuth: draft.kimiOpenPlatformAuth }
                   : {}),
@@ -328,6 +336,14 @@ export function useAccountDialogSaveWorkflow({
       )
 
       if (!result.success) {
+        if (
+          result.confirmationRequired?.kind ===
+          ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration
+        ) {
+          saveAnalyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
+          isAnalyticsActionCompleted = true
+          return result
+        }
         saveAnalyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           diagnostics: {
             failure: buildActionFailureDiagnostics({
@@ -467,7 +483,7 @@ export function useAccountDialogSaveWorkflow({
       }
 
       return result
-    } catch (error: any) {
+    } catch (error) {
       if (analyticsActionRef.current && !isAnalyticsActionCompleted) {
         analyticsActionRef.current.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           diagnostics: {

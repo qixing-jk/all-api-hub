@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "Đang xác minh token truy cập…",
+    "continueMigration": "Vẫn di chuyển",
     "identityMismatch": "Token này thuộc về tài khoản khác. Bạn vẫn có thể lưu.",
     "invalid": "Token có thể không hợp lệ, đã hết hạn hoặc thiếu quyền. Bạn vẫn có thể lưu.",
+    "migrationConfirmationExpired": "Xác nhận này đã hết hạn vì thông tin tài khoản thay đổi hoặc cửa sổ chỉnh sửa đã đóng. Hãy kiểm tra thông tin rồi lưu lại.",
+    "migrationRejected": "Trang web đã từ chối token truy cập này. Hãy kiểm tra token còn hợp lệ và thuộc ID người dùng hiện tại.",
+    "migrationUnverified": "Trang web không trả về thông tin tài khoản có thể đọc được nên không thể xác nhận danh tính của token này. Hãy kiểm tra địa chỉ trang web, ID người dùng và token. Nếu tiếp tục, tài khoản sẽ được di chuyển theo biểu mẫu hiện tại và các lần đọc dữ liệu sau có thể thất bại.",
     "retry": "Thử xác minh lại",
     "unavailable": "Hiện chưa thể xác minh token truy cập này. Bạn có thể thử xác minh lại hoặc lưu ngay.",
     "valid": "Đã xác minh token truy cập. Hãy kiểm tra thông tin tài khoản rồi lưu.",

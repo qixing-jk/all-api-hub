@@ -42,6 +42,7 @@ import {
   ACCOUNT_KEY_AUTO_PROVISION_MODES,
   type AccountKeyAutoProvisionMode,
 } from "~/types/accountKeyAutoProvisioning"
+import { ACCOUNT_SAVE_CONFIRMATIONS } from "~/types/serviceResponse"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import {
@@ -1456,6 +1457,38 @@ describe("useAccountDialog save and auto-config flows", () => {
           "background",
         ),
       },
+    )
+  })
+
+  it("passes explicit unverified migration consent to the account update", async () => {
+    const migrationConfirmation = {
+      kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+      matchesSource: () => true,
+    } as const
+    mockValidateAndUpdateAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "existing-account-id",
+      feedbackLevel: "success",
+    })
+    const { result } = renderEditHook({
+      account: {
+        id: "existing-account-id",
+      },
+    })
+
+    await waitFor(() => expect(result.current.state).toBeTruthy())
+
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount({
+        migrationConfirmation,
+      })
+    })
+
+    expect(mockValidateAndUpdateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: "existing-account-id",
+        options: expect.objectContaining({ migrationConfirmation }),
+      }),
     )
   })
 

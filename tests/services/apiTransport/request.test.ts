@@ -32,6 +32,7 @@ import {
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
 } from "~/services/apiTransport/type"
 import { DEFAULT_AUTOMATIC_FEATURE_BYPASS } from "~/services/preferences/tempWindowFallbackPreferences"
+import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
 import {
   getTempContextTaskMetadata,
   isProtectionBypassTaskPermitted,
@@ -39,6 +40,7 @@ import {
   PROTECTION_BYPASS_EXECUTION_VERSION,
   PROTECTION_BYPASS_FEATURES,
   PROTECTION_BYPASS_SURFACES,
+  PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, TEMP_WINDOW_HEALTH_STATUS_CODES } from "~/types"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
@@ -3359,6 +3361,70 @@ describe("apiTransport request helpers", () => {
       expect(mockSendRuntimeMessage).toHaveBeenCalledTimes(1)
     },
   )
+
+  it("keeps forced migration probes in Firefox token mode even when browser session fallback is available", async () => {
+    forceTempWindowRoute()
+    mockSendRuntimeMessage.mockResolvedValueOnce({
+      success: true,
+      status: 200,
+      headers: { "content-type": "application/json" },
+      data: { success: true, data: { id: 42 }, message: "success" },
+    })
+    const protectionBypassExecution =
+      createUserCommandProtectionBypassExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ReauthenticateAccount,
+        PROTECTION_BYPASS_SURFACES.Options,
+      )
+
+    await expect(
+      fetchApiData(
+        {
+          baseUrl: "https://anyrouter.top",
+          siteType: SITE_TYPES.NEW_API,
+          auth: {
+            authType: AuthTypeEnum.AccessToken,
+            userId: "42",
+            accessToken: "fixture-token",
+          },
+          forceTempWindow: true,
+          protectionBypassExecution,
+        },
+        {
+          endpoint: "/api/user/self",
+          browserSessionFallback: {},
+          options: { method: "GET", credentials: "omit" },
+        },
+      ),
+    ).resolves.toEqual({ id: 42 })
+
+    expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+    const options =
+      mockSendRuntimeMessage.mock.calls[0]?.[0].task.params.fetchOptions
+    expect(options).not.toHaveProperty("useNativeSessionCookies")
+    expect(options.headers).not.toHaveProperty(
+      COOKIE_SESSION_OVERRIDE_HEADER_NAME,
+    )
+    expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.ProtectionBypassExecuteTask,
+        task: expect.objectContaining({
+          kind: "explicit_page_fetch",
+          params: expect.objectContaining({
+            originUrl: "https://anyrouter.top",
+            fetchUrl: "https://anyrouter.top/api/user/self",
+            fetchOptions: expect.objectContaining({
+              credentials: "omit",
+              headers: expect.objectContaining({
+                [COOKIE_AUTH_HEADER_NAME]: "token",
+                Authorization: "Bearer fixture-token",
+                "New-API-User": "42",
+              }),
+            }),
+          }),
+        }),
+      }),
+    )
+  })
 
   it("shares a temp-window 429 without replaying the dispatched write", async () => {
     forceTempWindowRoute()

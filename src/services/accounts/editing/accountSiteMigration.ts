@@ -25,6 +25,10 @@ import {
 } from "~/services/core/accountWriteGuard"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, type CheckInConfig, type SiteAccount } from "~/types"
+import {
+  ACCOUNT_SAVE_CONFIRMATIONS,
+  type AccountMigrationConfirmation,
+} from "~/types/serviceResponse"
 import { t } from "~/utils/i18n/core"
 
 /** Verify the replacement credential and collect read-only evidence before editing the same account. */
@@ -37,6 +41,7 @@ export async function prepareAccountSiteMigration(input: {
   accessToken: string
   checkIn: CheckInConfig
   selectionChanged?: boolean
+  migrationConfirmation?: AccountMigrationConfirmation
   protectionBypassExecution?: ProtectionBypassExecution
 }) {
   const {
@@ -46,8 +51,17 @@ export async function prepareAccountSiteMigration(input: {
     authType,
     accessToken,
     selectionChanged,
+    migrationConfirmation,
     protectionBypassExecution,
   } = input
+  if (migrationConfirmation && !migrationConfirmation.matchesSource(account))
+    return {
+      ok: false,
+      message: t("shieldBypass:history.denials.resource_stale"),
+    } as const
+
+  const matchesSource = (current: SiteAccount) =>
+    hasSameCheckInRequestCredentials(current, account)
   const identityMismatch = () =>
     t("accountDialog:messages.autoDetectIdentityMismatch")
   const retryVerification = () =>
@@ -72,13 +86,24 @@ export async function prepareAccountSiteMigration(input: {
         accessToken,
         protectionBypassExecution,
       })
-      if (auth.status !== NEW_API_TOKEN_VALIDATION_STATUSES.VALID)
+      if (auth.status === NEW_API_TOKEN_VALIDATION_STATUSES.IDENTITY_MISMATCH)
+        return { ok: false, message: identityMismatch() } as const
+      if (auth.status === NEW_API_TOKEN_VALIDATION_STATUSES.INVALID)
         return {
           ok: false,
-          message:
-            auth.status === NEW_API_TOKEN_VALIDATION_STATUSES.IDENTITY_MISMATCH
-              ? identityMismatch()
-              : retryVerification(),
+          message: t("accountDialog:accessTokenValidation.migrationRejected"),
+        } as const
+      if (
+        auth.status !== NEW_API_TOKEN_VALIDATION_STATUSES.VALID &&
+        !migrationConfirmation
+      )
+        return {
+          ok: false,
+          confirmationRequired: {
+            kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+            matchesSource,
+          },
+          message: t("accountDialog:accessTokenValidation.migrationUnverified"),
         } as const
     }
   } else if (
@@ -91,7 +116,7 @@ export async function prepareAccountSiteMigration(input: {
 
   const guard: AccountWriteGuard = (config) => {
     const current = config.accounts.find(({ id }) => id === account.id)
-    if (!current || !hasSameCheckInRequestCredentials(current, account))
+    if (!current || !matchesSource(current))
       throw new AccountWriteRejectedError(identityMismatch())
   }
   const baseSelection = account.checkIn.selection
@@ -126,7 +151,9 @@ export async function prepareAccountSiteMigration(input: {
             authType,
             userId: expectedUserId,
             accessToken,
-            cookie: account.cookieAuth?.sessionCookie,
+            ...(authType === AuthTypeEnum.Cookie
+              ? { cookie: account.cookieAuth?.sessionCookie }
+              : {}),
           },
           protectionBypassExecution,
         },

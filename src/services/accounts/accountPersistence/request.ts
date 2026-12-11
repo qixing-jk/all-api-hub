@@ -10,6 +10,7 @@ import {
 } from "~/types"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
 import type { CheckInMethodSelection } from "~/types/checkIn"
+import type { AccountMigrationConfirmation } from "~/types/serviceResponse"
 import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 
 /** Form data shared by account creation and editing. */
@@ -57,6 +58,7 @@ export interface AccountCreateRequest extends AccountSaveInput {
 export interface AccountUpdateRequest extends AccountSaveInput {
   accountId: string
   options?: AccountSaveOptions & {
+    migrationConfirmation?: AccountMigrationConfirmation
     selectionChanged?: boolean
     protectionBypassExecution?: ProtectionBypassExecution
     discoveryBaseSelection?: CheckInMethodSelection

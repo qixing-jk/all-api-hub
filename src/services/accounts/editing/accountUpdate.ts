@@ -121,6 +121,9 @@ export async function validateAndUpdateAccount(
       accessToken,
       cookieAuthSessionCookie: sessionCookieHeader,
       exchangeRate,
+      manualBalanceUsd: options.migrationConfirmation
+        ? manualBalanceUsd
+        : undefined,
     })
   ) {
     return {
@@ -185,11 +188,25 @@ export async function validateAndUpdateAccount(
           accessToken,
           checkIn: requestedCheckInConfig,
           selectionChanged: options.selectionChanged,
+          migrationConfirmation: options.migrationConfirmation,
           protectionBypassExecution: options.protectionBypassExecution,
         })
       : undefined
+  // Another editor may have migrated the account since the confirmation was shown.
+  // Consent to retry verification must never authorize a regular credential update.
+  if (options.migrationConfirmation && !migration)
+    return {
+      success: false,
+      message: t("shieldBypass:history.denials.resource_stale"),
+    }
   if (migration && !migration.ok)
-    return { success: false, message: migration.message }
+    return {
+      success: false,
+      message: migration.message,
+      ...(migration.confirmationRequired
+        ? { confirmationRequired: migration.confirmationRequired }
+        : {}),
+    }
 
   const checkInConfig = migration?.checkIn ?? requestedCheckInConfig
   const discoveryBaseSelection = migration

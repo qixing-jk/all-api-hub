@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "Access Token wird geprüft…",
+    "continueMigration": "Trotzdem migrieren",
     "identityMismatch": "Dieses Token gehört zu einem anderen Konto. Sie können trotzdem speichern.",
     "invalid": "Das Token könnte ungültig oder abgelaufen sein oder zu wenig Berechtigungen haben. Sie können trotzdem speichern.",
+    "migrationConfirmationExpired": "Diese Bestätigung ist abgelaufen, weil sich die Kontodaten geändert haben oder der Editor geschlossen wurde. Prüfen Sie die Angaben und speichern Sie erneut.",
+    "migrationRejected": "Die Website hat dieses Access Token abgelehnt. Prüfen Sie, ob es gültig ist und zur aktuellen Benutzer-ID gehört.",
+    "migrationUnverified": "Die Website hat keine lesbaren Kontoinformationen zurückgegeben. Daher konnte die Identität dieses Tokens nicht bestätigt werden. Prüfen Sie Website-Adresse, Benutzer-ID und Token. Wenn Sie fortfahren, wird das Konto mit den aktuellen Formulardaten migriert; spätere Datenabfragen können fehlschlagen.",
     "retry": "Prüfung wiederholen",
     "unavailable": "Dieses Access Token kann momentan nicht geprüft werden. Sie können die Prüfung wiederholen oder trotzdem speichern.",
     "valid": "Das Access Token wurde geprüft. Prüfen Sie Ihre Kontodaten und speichern Sie das Konto.",

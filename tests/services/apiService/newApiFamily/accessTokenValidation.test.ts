@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { validateNewApiAccessToken } from "~/services/apiService/newApiFamily/accessTokens/validation"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
-import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
 import {
@@ -22,42 +21,111 @@ const target = {
 }
 const endpoint = "/api/user/self"
 const url = target.baseUrl + endpoint
+const migration = {
+  ...target,
+  baseUrl: "https://anyrouter.top",
+  protectionBypassExecution: createUserCommandProtectionBypassExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ReauthenticateAccount,
+    PROTECTION_BYPASS_SURFACES.Options,
+  ),
+}
 
 describe("validateNewApiAccessToken", () => {
-  it("permits only recognized protection challenges during the AnyRouter save command", async () => {
-    const request = vi
-      .spyOn(newApiFamilyRequests, "data")
-      .mockResolvedValue({ id: 17 })
-    const execution = createUserCommandProtectionBypassExecution(
-      PROTECTION_BYPASS_USER_COMMANDS.ReauthenticateAccount,
-      PROTECTION_BYPASS_SURFACES.Options,
-    )
+  it("runs consecutive AnyRouter migration probes once each with fresh, isolated credentials", async () => {
+    const runtime = vi
+      .spyOn(browser.runtime, "sendMessage")
+      .mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        headers: { "content-type": "text/html" },
+        data: '<html><script>const marker = "acw_sc__v2";</script></html>',
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: { success: true, data: { id: 18 } },
+      })
     try {
+      await expect(validateNewApiAccessToken(migration)).resolves.toEqual({
+        status: "unavailable",
+      })
+      expect(runtime).toHaveBeenCalledOnce()
       await expect(
         validateNewApiAccessToken({
-          ...target,
-          baseUrl: "https://anyrouter.top",
-          protectionBypassExecution: execution,
+          ...migration,
+          accessToken: "replacement",
         }),
-      ).resolves.toEqual({ status: "valid" })
-      expect(request).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          protectionBypassExecution: execution,
-          allowAccountCredentialRecovery: false,
-        }),
-        expect.objectContaining({
-          tempWindowFallback: {
-            codes: [API_ERROR_CODES.ROBOT_CHALLENGE],
-            statusCodes: [],
+      ).resolves.toEqual({ status: "identity_mismatch" })
+      expect(runtime).toHaveBeenCalledTimes(2)
+      for (const [index, token] of ["fixture-token", "replacement"].entries()) {
+        const message = runtime.mock.calls[index]?.[0]
+        expect(message).toMatchObject({
+          execution: migration.protectionBypassExecution,
+          task: {
+            kind: "explicit_page_fetch",
+            params: {
+              fetchUrl: migration.baseUrl + endpoint,
+              authType: AuthTypeEnum.AccessToken,
+              cookieAuthSessionCookie: undefined,
+              fetchOptions: {
+                method: "GET",
+                credentials: "omit",
+                cache: "no-store",
+                redirect: "error",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "New-API-User": "17",
+                },
+              },
+            },
           },
-          currentTabTransport: "disabled",
-          options: { method: "GET", credentials: "omit", redirect: "error" },
-        }),
-      )
+        })
+        expect(message).not.toHaveProperty(
+          "task.params.fetchOptions.useNativeSessionCookies",
+        )
+        expect(message).not.toHaveProperty("task.params.fallbackDiagnostic")
+      }
     } finally {
-      request.mockRestore()
+      runtime.mockRestore()
     }
   })
+
+  it.each([
+    {
+      status: 403,
+      data: '<meta name="aliyun_waf_aa">',
+      expected: "unavailable",
+    },
+    {
+      status: 403,
+      data: { success: false, message: "Rejected" },
+      expected: "invalid",
+    },
+    {
+      status: 429,
+      data: '<meta name="aliyun_waf_aa">',
+      expected: "unavailable",
+    },
+  ])(
+    "classifies page HTTP $status as $expected without replay",
+    async ({ status, data, expected }) => {
+      const runtime = vi
+        .spyOn(browser.runtime, "sendMessage")
+        .mockResolvedValue({
+          success: false,
+          status,
+          data,
+        })
+      try {
+        await expect(validateNewApiAccessToken(migration)).resolves.toEqual({
+          status: expected,
+        })
+        expect(runtime).toHaveBeenCalledOnce()
+      } finally {
+        runtime.mockRestore()
+      }
+    },
+  )
 
   it("verifies the exact credential with an isolated GET and bounded timeout", async () => {
     const request = vi.spyOn(newApiFamilyRequests, "data")
@@ -68,6 +136,7 @@ describe("validateNewApiAccessToken", () => {
       http.get(url, ({ request }) => {
         received(
           request.headers.get("Authorization"),
+          request.headers.get("New-API-User"),
           request.headers.get("Cookie"),
         )
         return HttpResponse.json({ success: true, data: { id: " 17 " } })
@@ -82,6 +151,7 @@ describe("validateNewApiAccessToken", () => {
       ).resolves.toEqual({ status: "valid" })
       expect(received).toHaveBeenCalledExactlyOnceWith(
         "Bearer fixture-token",
+        "17",
         null,
       )
       expect(request).toHaveBeenCalledExactlyOnceWith(
@@ -90,6 +160,7 @@ describe("validateNewApiAccessToken", () => {
           siteType: SITE_TYPES.NEW_API,
           directRequestReason: API_DIRECT_REQUEST_REASONS.CredentialIsolation,
           allowAccountCredentialRecovery: false,
+          forceTempWindow: false,
           requestTimeoutMs: 10_000,
           abortSignal: controller.signal,
           auth: {
@@ -154,7 +225,10 @@ describe("validateNewApiAccessToken", () => {
   )
 
   it.each([
-    { name: "network error", reply: () => HttpResponse.error() },
+    {
+      name: "network error",
+      reply: () => HttpResponse.error(),
+    },
     {
       name: "HTTP 503",
       reply: () =>
@@ -181,6 +255,10 @@ describe("validateNewApiAccessToken", () => {
         new HttpResponse("not JSON", {
           headers: { "Content-Type": "application/json" },
         }),
+    },
+    {
+      name: "unmarked HTTP 200 HTML",
+      reply: () => HttpResponse.html("<script>page</script>"),
     },
   ])("keeps $name inconclusive", async ({ reply }) => {
     const runtime = vi.spyOn(browser.runtime, "sendMessage")

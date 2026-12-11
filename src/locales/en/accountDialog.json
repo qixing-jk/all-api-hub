@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "Verifying access token…",
+    "continueMigration": "Migrate anyway",
     "identityMismatch": "This token belongs to another account. You can still save.",
     "invalid": "Token may be invalid, expired, or missing permissions. You can still save.",
+    "migrationConfirmationExpired": "This confirmation expired because the account details changed or the editor closed. Review the details and save again.",
+    "migrationRejected": "The site rejected this access token. Check that it is valid and belongs to the current user ID.",
+    "migrationUnverified": "The site did not return readable account information, so this token's identity could not be confirmed. Check the site address, user ID, and token. If you continue, the account will be migrated using the current form, and later data reads may fail.",
     "retry": "Retry verification",
     "unavailable": "Could not verify this access token right now. You can retry verification or save anyway.",
     "valid": "Access token verified. Review your account details, then save.",

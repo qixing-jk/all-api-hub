@@ -6,6 +6,7 @@ import { NEW_API_TOKEN_VALIDATION_STATUSES } from "~/services/apiService/newApiF
 import { AccountWriteRejectedError } from "~/services/core/accountWriteGuard"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import type { CheckInMethodId } from "~/types/checkIn"
+import { ACCOUNT_SAVE_CONFIRMATIONS } from "~/types/serviceResponse"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -172,6 +173,8 @@ describe("prepareAccountSiteMigration", () => {
     "adopts automatic check-in discovery only when the replacement is confirmed (%s)",
     async (confirmed) => {
       const input = createMigrationInput()
+      input.account.authType = AuthTypeEnum.Cookie
+      input.account.cookieAuth = { sessionCookie: "session=legacy-login" }
       const previousMethodId = "anyrouter:daily-checkin"
       const replacementMethodId = "new-api:daily-checkin"
       input.selectionChanged = false
@@ -208,6 +211,13 @@ describe("prepareAccountSiteMigration", () => {
       expect(result.ok).toBe(true)
       if (!result.ok) return
       expect(mockDiscoverCheckInMethods).toHaveBeenCalledOnce()
+      expect(
+        mockDiscoverCheckInMethods.mock.calls[0]?.[0].request.auth,
+      ).toEqual({
+        authType: AuthTypeEnum.AccessToken,
+        userId: "42",
+        accessToken: "verified-token",
+      })
       expect(result.checkIn.selection.methodId).toBe(
         confirmed ? replacementMethodId : previousMethodId,
       )
@@ -222,10 +232,7 @@ describe("prepareAccountSiteMigration", () => {
       NEW_API_TOKEN_VALIDATION_STATUSES.IDENTITY_MISMATCH,
       "autoDetectIdentityMismatch",
     ],
-    [
-      NEW_API_TOKEN_VALIDATION_STATUSES.INVALID,
-      "errors.validation.updateAccountFailed",
-    ],
+    [NEW_API_TOKEN_VALIDATION_STATUSES.INVALID, "migrationRejected"],
   ])(
     "classifies a failed replacement-token check as %s",
     async (status, expectedMessage) => {
@@ -237,6 +244,75 @@ describe("prepareAccountSiteMigration", () => {
       if (!result.ok) expect(result.message).toContain(expectedMessage)
     },
   )
+
+  it("asks the user before continuing when the new account response is unreadable", async () => {
+    mockValidateAccessToken.mockResolvedValueOnce({
+      status: NEW_API_TOKEN_VALIDATION_STATUSES.UNAVAILABLE,
+    })
+
+    const result = await prepareAccountSiteMigration(createMigrationInput())
+
+    expect(result).toMatchObject({
+      ok: false,
+      confirmationRequired: {
+        kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+      },
+      message: "accountDialog:accessTokenValidation.migrationUnverified",
+    })
+  })
+
+  async function prepareConfirmedRetry() {
+    const input = createMigrationInput()
+    mockValidateAccessToken.mockResolvedValueOnce({
+      status: NEW_API_TOKEN_VALIDATION_STATUSES.UNAVAILABLE,
+    })
+    const prompt = await prepareAccountSiteMigration(input)
+    if (prompt.ok || !prompt.confirmationRequired)
+      throw new Error("Expected a migration confirmation")
+    return { ...input, migrationConfirmation: prompt.confirmationRequired }
+  }
+
+  it("rejects confirmation for a different record with identical credentials", async () => {
+    const retry = await prepareConfirmedRetry()
+    const result = await prepareAccountSiteMigration({
+      ...retry,
+      account: { ...retry.account, id: "another-record" },
+    })
+
+    expect(result).toMatchObject({
+      ok: false,
+      message: "shieldBypass:history.denials.resource_stale",
+    })
+    expect(mockValidateAccessToken).toHaveBeenCalledOnce()
+  })
+
+  it("continues after explicit confirmation when the response remains unreadable", async () => {
+    const retry = await prepareConfirmedRetry()
+    mockValidateAccessToken.mockResolvedValueOnce({
+      status: NEW_API_TOKEN_VALIDATION_STATUSES.UNAVAILABLE,
+    })
+
+    const result = await prepareAccountSiteMigration({
+      ...retry,
+      account: { ...retry.account, last_sync_time: Date.now() },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(mockValidateAccessToken).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    NEW_API_TOKEN_VALIDATION_STATUSES.IDENTITY_MISMATCH,
+    NEW_API_TOKEN_VALIDATION_STATUSES.INVALID,
+  ])("does not allow confirmation to bypass %s", async (status) => {
+    const retry = await prepareConfirmedRetry()
+    mockValidateAccessToken.mockResolvedValueOnce({ status })
+
+    const result = await prepareAccountSiteMigration(retry)
+
+    expect(result).toMatchObject({ ok: false })
+    expect(mockValidateAccessToken).toHaveBeenCalledTimes(2)
+  })
 
   it("rejects the save when account credentials changed during migration validation", async () => {
     const input = createMigrationInput()

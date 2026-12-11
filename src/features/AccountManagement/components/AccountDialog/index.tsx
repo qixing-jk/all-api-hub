@@ -54,7 +54,10 @@ import {
 import { isCanonicalRequestyUrl } from "~/services/apiAdapters/requesty/account/accountOnboarding"
 import { NEW_API_TOKEN_VALIDATION_STATUSES as VALIDATION_STATUSES } from "~/services/apiService/newApiFamily/accessTokens/protocol"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
-import type { AccountSaveResponse } from "~/types/serviceResponse"
+import type {
+  AccountMigrationConfirmation,
+  AccountSaveResponse,
+} from "~/types/serviceResponse"
 import { isExtensionPopup } from "~/utils/browser"
 import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 import { openApiCredentialProfilesPage } from "~/utils/navigation"
@@ -77,6 +80,7 @@ import {
 } from "./newApiToken/AccountTokenSetupHeaders"
 import { useAccountTokenSetup } from "./newApiToken/useAccountTokenSetup"
 import { useResumeNewApiTokenRecovery } from "./newApiToken/useResumeNewApiTokenRecovery"
+import { useAccountMigrationConfirmation } from "./saving/useAccountMigrationConfirmation"
 import { useAccountDialogCloseAnalytics } from "./useAccountDialogCloseAnalytics"
 
 const ACCOUNT_FORM_ID = "account-form"
@@ -224,6 +228,41 @@ export default function AccountDialog({
     ],
   )
 
+  const saveAccountForm = async (options?: {
+    migrationConfirmation: AccountMigrationConfirmation
+  }) => {
+    if (
+      isAccountSubmissionBlocked ||
+      recoveryContinuation?.isOpening ||
+      state.isSaving ||
+      state.isAutoConfiguring
+    )
+      return
+    if (hasValidationIssues) {
+      reviewIssues()
+      return
+    }
+    if (!state.isFormValid) return
+    // The toast action runs outside the form's native submit event.
+    if (
+      options?.migrationConfirmation &&
+      !formElementRef.current?.reportValidity()
+    )
+      return
+    cancelTokenVerification()
+    const result = await handlers.handleSaveAccount(options)
+    if (result?.success && !handlers.shouldDeferAccountSaveSuccess(result))
+      onSuccess(result)
+    return result
+  }
+  const saveWithMigrationConfirmation = useAccountMigrationConfirmation({
+    account,
+    isOpen,
+    mode,
+    state,
+    saveAccountForm,
+  })
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (tokenStep) {
@@ -241,24 +280,7 @@ export default function AccountDialog({
         }
         return
       }
-      if (
-        isAccountSubmissionBlocked ||
-        recoveryContinuation?.isOpening ||
-        state.isSaving ||
-        state.isAutoConfiguring
-      )
-        return
-      if (hasValidationIssues) {
-        reviewIssues()
-        return
-      }
-      if (!state.isFormValid) return
-      cancelTokenVerification()
-      const result = await handlers.handleSaveAccount()
-      if (!result) return
-      if (!handlers.shouldDeferAccountSaveSuccess(result)) {
-        onSuccess(result)
-      }
+      await saveWithMigrationConfirmation()
     } catch (error) {
       onError(error)
     }
