@@ -1,6 +1,9 @@
 import type { AccountSiteType, SiteType } from "~/constants/siteType"
 import type { ApiErrorCode } from "~/services/apiTransport/errors"
-import type { ApiOperationSemantics } from "~/services/apiTransport/type"
+import type {
+  ApiOperationSemantics,
+  BrowserSessionFallback,
+} from "~/services/apiTransport/type"
 import type {
   ProtectionBypassExecution,
   TempWindowFetchTaskKind,
@@ -259,5 +262,6 @@ export interface TempWindowFallbackContext {
   forceTempWindow?: boolean
   /** Local observer for the remote upstream fetch lifecycle. */
   transportLifecycleObserver?: ApiTransportRemoteLifecycleObserver
+  browserSessionFallback?: BrowserSessionFallback
   beforeDispatch?: () => Promise<void>
 }

@@ -5,6 +5,7 @@ import {
   detectAliyunWafChallenge,
   isAliyunWafChallengeHtml,
 } from "~/services/protectionBypass/aliyunWaf"
+import { isProtectionResponse } from "~/services/protectionBypass/response"
 
 it.each(["aa", "bb"])(
   "recognizes the observed Aliyun WAF %s document marker",
@@ -49,3 +50,23 @@ it("does not parse a JSON string as a challenge document", () => {
     isAliyunWafChallengeHtml('{"example":"<meta name=aliyun_waf_aa>"}'),
   ).toBe(false)
 })
+
+it("recognizes an Aliyun script-only challenge response", () => {
+  expect(
+    isProtectionResponse(
+      '<!doctype html><html><script>const marker = "acw_sc__v2";</script></html>',
+    ),
+  ).toBe(true)
+})
+
+it.each([
+  '<html><p>Our cookie is acw_sc__v2</p><script>const name = "acw_sc__v2";</script></html>',
+  '<html><script src="/normal.js">const name = "acw_sc__v2";</script></html>',
+  '<html><!-- <script>const name = "acw_sc__v2";</script> --></html>',
+  '<html><script>const name = "acw_sc__v2_suffix";</script></html>',
+])(
+  "does not classify markup that merely mentions the Aliyun cookie",
+  (html) => {
+    expect(isProtectionResponse(html)).toBe(false)
+  },
+)

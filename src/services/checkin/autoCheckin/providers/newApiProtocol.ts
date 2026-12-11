@@ -26,7 +26,10 @@ import {
   FLOWBEE_CHECK_IN_POINT_ASSET,
   isFlowbeeDeployment,
 } from "~/services/apiService/newApiFamily/variants/flowbeeCheckInProtocol"
-import { ApiError } from "~/services/apiTransport/errors"
+import {
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -352,6 +355,9 @@ export async function fetchSingleNewApiCheckInStatus(
       request,
       {
         endpoint: `${endpoint}?month=${currentMonth}`,
+        ...(request.protectionBypassExecution && !usesRouteOverride
+          ? { browserSessionFallback: {} }
+          : {}),
         ...(signal ? { options: { signal } } : {}),
       },
     )
@@ -380,6 +386,7 @@ export async function fetchSingleNewApiCheckInStatus(
       ? { enabled: false }
       : undefined
   } catch (error) {
+    if (strictResponse && isAuthenticationRequiredError(error)) throw error
     if (!signal?.aborted && (await isCheckInDisabled(request, signal))) {
       return { enabled: false }
     }
@@ -391,13 +398,6 @@ export async function fetchSingleNewApiCheckInStatus(
     ) {
       throw error
     }
-    if (
-      error instanceof ApiError &&
-      (error.statusCode === 404 || error.statusCode === 500)
-    ) {
-      return undefined
-    }
-
     return undefined
   }
 }
@@ -510,23 +510,13 @@ export async function probeCheckInRoute(input: {
       },
     )
     if (typeof status?.stats?.checked_in_today !== "boolean") return undefined
-    return {
-      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
-      ...(typeof status.enabled === "boolean"
-        ? {
-            availability: status.enabled
-              ? CHECK_IN_METHOD_AVAILABILITIES.Enabled
-              : CHECK_IN_METHOD_AVAILABILITIES.Disabled,
-          }
-        : {}),
-      today: status.stats.checked_in_today
-        ? CHECK_IN_METHOD_TODAY_STATUSES.Checked
-        : CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
-      evidence: {
-        source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
-        observedAt: input.observedAt,
+    return toNewApiMethodStatus(
+      {
+        enabled: status.enabled,
+        checkedInToday: status.stats.checked_in_today,
       },
-    }
+      input.observedAt,
+    )
   } catch {
     return undefined
   }

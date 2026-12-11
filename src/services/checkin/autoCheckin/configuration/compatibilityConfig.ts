@@ -13,8 +13,20 @@ import {
 import type {
   CheckInConfig,
   CheckInDiscoveryDecision,
+  CheckInMethodDetection,
   CustomCheckInConfig,
 } from "~/types/checkIn"
+
+/** Records registration evidence for a method without claiming a status read. */
+export function createCompatibilityCheckInDetection(): CheckInMethodDetection {
+  return {
+    outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+    evidence: {
+      source:
+        CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.CompatibilityRegistration,
+    },
+  }
+}
 
 /**
  * New accounts opt into the account-level automatic intent when the site type
@@ -85,13 +97,7 @@ export function createCompatibilityCheckInConfig(input: {
       methods: methodId
         ? {
             [methodId]: {
-              detection: {
-                outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
-                evidence: {
-                  source:
-                    CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.CompatibilityRegistration,
-                },
-              },
+              detection: createCompatibilityCheckInDetection(),
             },
           }
         : {},

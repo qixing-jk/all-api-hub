@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import { ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
 import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
+import {
   CURRENCIES,
   DEFAULT_USD_TO_CNY_RATE,
   QUOTA_PER_USD,
@@ -23,6 +29,7 @@ import {
   normalizeSiteAccount,
 } from "~/services/accounts/editing/accountDefaults"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -42,6 +49,72 @@ import {
 } from "~/types/accountTodayStats"
 
 describe("accountDefaults", () => {
+  it("upgrades a saved hosted check-in selection and keeps the manual mode", () => {
+    const legacyMethod = AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn
+    const method = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const account = createSiteAccount({
+      site_type: ANYROUTER_CONSOLE.siteType,
+      site_url: ANYROUTER_CONSOLE.origin,
+      authType: AuthTypeEnum.AccessToken,
+    })
+    account.account_info.access_token = "saved-token"
+    account.checkIn = {
+      ...account.checkIn,
+      automaticExecutionEnabled: false,
+      selection: {
+        mode: CHECK_IN_SELECTION_MODES.Manual,
+        methodId: legacyMethod,
+      },
+    }
+
+    const saved = normalizeSiteAccount(account)
+
+    expect(saved.checkIn).toMatchObject({
+      automaticExecutionEnabled: false,
+      selection: { mode: "manual", methodId: method },
+      methodKnowledge: {
+        methods: { [method]: { detection: { outcome: "matched" } } },
+      },
+    })
+    expect(
+      saved.checkIn.methodKnowledge.methods[method]?.status,
+    ).toBeUndefined()
+    expect(normalizeSiteAccount(saved)).toEqual(saved)
+    expect(
+      normalizeSiteAccount({
+        ...account,
+        site_url: "https://mirror.example.invalid",
+      }).checkIn.selection.methodId,
+    ).toBe(legacyMethod)
+  })
+
+  it("retains observed New API knowledge when upgrading a saved AnyRouter selection", () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const account = createSiteAccount({
+      site_type: ANYROUTER_CONSOLE.siteType,
+      site_url: ANYROUTER_CONSOLE.origin,
+      authType: AuthTypeEnum.AccessToken,
+    })
+    account.account_info.access_token = "saved-token"
+    const observed = {
+      detection: {
+        outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+        evidence: {
+          source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+          observedAt: 100,
+        },
+      },
+    } as const
+    account.checkIn.selection.methodId =
+      AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn
+    account.checkIn.methodKnowledge.methods[methodId] = observed
+
+    const { checkIn } = normalizeSiteAccount(account)
+
+    expect(checkIn.selection.methodId).toBe(methodId)
+    expect(checkIn.methodKnowledge.methods[methodId]).toEqual(observed)
+  })
+
   it.each(["usage", "usageObservations"] as const)(
     "preserves partial native cost through saving and sharing %s",
     (field) => {

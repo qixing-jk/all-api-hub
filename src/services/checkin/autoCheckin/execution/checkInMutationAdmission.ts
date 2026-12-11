@@ -4,10 +4,11 @@ import {
 } from "~/constants/checkIn"
 import { normalizeAccountSiteProfileUrlForOriginKey } from "~/services/accounts/accountSiteProfile/urls"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { readCheckInRoutePath } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import type { AutoCheckinMethodRegistration } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteAccount } from "~/types"
-import type { CheckInExecutionSkipReason } from "~/types/checkIn"
+import type { CheckInConfig, CheckInExecutionSkipReason } from "~/types/checkIn"
 
 export const toProviderReadinessSkipReason = (
   reason:
@@ -35,6 +36,20 @@ export const hasSameCheckInAccountIdentity = (
       url: currentAccount.site_url,
     })
 
+/** Compare the routes that will be requested, regardless of override metadata. */
+function hasSameCheckInRoute(
+  registration: AutoCheckinMethodRegistration,
+  expected: CheckInConfig,
+  latest: CheckInConfig,
+): boolean {
+  const canonicalRoute = registration.provider.canonicalRoutePath
+  return (
+    !canonicalRoute ||
+    readCheckInRoutePath(expected, registration.id, canonicalRoute) ===
+      readCheckInRoutePath(latest, registration.id, canonicalRoute)
+  )
+}
+
 /** Shared POST policy; callers own account reload and their failure presentation. */
 export async function inspectCheckInMutationAdmission(input: {
   expectedAccount: SiteAccount
@@ -47,25 +62,25 @@ export async function inspectCheckInMutationAdmission(input: {
   | { eligible: true; account: SiteAccount }
   | { eligible: false; reason: CheckInExecutionSkipReason }
 > {
-  const account = input.account
+  const { account, expectedAccount, registration } = input
+  const { id: methodId, provider } = registration
+  const accountUnavailable = {
+    eligible: false,
+    reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
+  } as const
   if (
     !account ||
-    !hasSameCheckInAccountIdentity(input.expectedAccount, account) ||
-    (input.registration.provider.ownsStatusAdmission?.(
-      input.expectedAccount,
-    ) ===
-      true) !==
-      (input.registration.provider.ownsStatusAdmission?.(account) === true)
-  ) {
-    return {
-      eligible: false,
-      reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
-    }
-  }
-  const ownsStatusAdmission =
-    input.registration.provider.ownsStatusAdmission?.(account) === true
-  const knowledge =
-    account.checkIn.methodKnowledge.methods[input.registration.id]
+    !hasSameCheckInAccountIdentity(expectedAccount, account) ||
+    !hasSameCheckInRoute(registration, expectedAccount.checkIn, account.checkIn)
+  )
+    return accountUnavailable
+
+  const expectedToOwnStatus =
+    provider.ownsStatusAdmission?.(expectedAccount) === true
+  const ownsStatusAdmission = provider.ownsStatusAdmission?.(account) === true
+  if (expectedToOwnStatus !== ownsStatusAdmission) return accountUnavailable
+
+  const knowledge = account.checkIn.methodKnowledge.methods[methodId]
   // Session-owned providers obtain fresh status before POST; stale cache is not admission proof.
   const config =
     ownsStatusAdmission && knowledge?.status
@@ -75,7 +90,7 @@ export async function inspectCheckInMutationAdmission(input: {
             ...account.checkIn.methodKnowledge,
             methods: {
               ...account.checkIn.methodKnowledge.methods,
-              [input.registration.id]: { ...knowledge, status: undefined },
+              [methodId]: { ...knowledge, status: undefined },
             },
           },
         }
@@ -91,13 +106,13 @@ export async function inspectCheckInMutationAdmission(input: {
   if (!state.executionEligibility.eligible) {
     return { eligible: false, reason: state.executionEligibility.skipReason }
   }
-  if (state.executionEligibility.methodId !== input.registration.id) {
+  if (state.executionEligibility.methodId !== methodId) {
     return {
       eligible: false,
       reason: CHECK_IN_EXECUTION_SKIP_REASONS.MethodNotMatched,
     }
   }
-  const readiness = input.registration.provider.getReadiness(account)
+  const readiness = provider.getReadiness(account)
   if (!readiness.ready) {
     return {
       eligible: false,

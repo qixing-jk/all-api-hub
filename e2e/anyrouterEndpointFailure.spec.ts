@@ -8,6 +8,7 @@ import enCommon from "~/locales/en/common.json" with { type: "json" }
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import type { AutoCheckinStatus } from "~/types/autoCheckin"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredAccount,
@@ -22,6 +23,148 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+
+for (const protectedMethod of ["GET", "POST"] as const) {
+  test(`uses the saved New API token when protection affects ${protectedMethod}`, async ({
+    context,
+    page,
+    extensionId,
+  }, testInfo) => {
+    const siteUrl = "https://aliyun-checkin.example.invalid"
+    const accountId = "aliyun-new-api"
+    let claims = 0
+    let identityReadsBeforeClaim = 0
+    let siteVisits = 0
+    let checkedIn = false
+    const checkInRequests: string[] = []
+    await stubLlmMetadataIndex(context)
+    if (protectedMethod === "GET")
+      await context.addCookies([
+        {
+          url: siteUrl,
+          name: "checkin_fixture_session",
+          value: "browser-session",
+          sameSite: "None",
+          secure: true,
+        },
+      ])
+    await context.route(`${siteUrl}/**`, async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (request.isNavigationRequest()) {
+        siteVisits++
+        return route.fulfill({
+          contentType: "text/html",
+          headers: {
+            "set-cookie":
+              "checkin_fixture_session=browser-session; Path=/; Secure; SameSite=None",
+          },
+          body: "<!doctype html><html><head><title>Check-in fixture</title></head><body>Check-in fixture</body></html>",
+        })
+      }
+      if (path === "/api/user/self") {
+        // The normal balance refresh after a successful claim can read /self.
+        if (!checkedIn) identityReadsBeforeClaim++
+        return route.fulfill({ json: { success: true, data: { id: "1" } } })
+      }
+      if (path !== "/api/user/checkin") {
+        return route.fulfill({ json: { success: true, data: {} } })
+      }
+      if (!checkedIn) checkInRequests.push(request.method())
+      const headers = await request.allHeaders()
+      const isClaim = request.method() === "POST"
+      if (isClaim) {
+        claims++
+        if (claims === 1) expect(headers.cookie).toBeUndefined()
+      }
+      if (
+        (request.method() === protectedMethod &&
+          !headers.cookie?.includes(
+            "checkin_fixture_session=browser-session",
+          )) ||
+        headers.authorization !== "Bearer e2e-token"
+      ) {
+        return route.fulfill({
+          contentType: "text/html",
+          body: '<html><script>const marker = "acw_sc__v2";</script></html>',
+        })
+      }
+      if (isClaim) checkedIn = true
+      return route.fulfill({
+        json: {
+          success: true,
+          ...(isClaim ? { message: "Check-in successful" } : {}),
+          data: isClaim
+            ? { checkin_date: formatLocalDayKey(), quota_awarded: 500 }
+            : { enabled: true, stats: { checked_in_today: checkedIn } },
+        },
+      })
+    })
+
+    const worker = await getServiceWorker(context)
+    await seedStoredAccounts(worker, [
+      createStoredAccount({
+        id: accountId,
+        site_name: "Aliyun New API fixture",
+        site_url: siteUrl,
+        site_type: SITE_TYPES.NEW_API,
+        checkIn: createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.NEW_API,
+          supported: true,
+          automaticExecutionEnabled: true,
+        }),
+      }),
+    ])
+    await seedUserPreferences(worker, {
+      autoCheckin: {
+        ...DEFAULT_PREFERENCES.autoCheckin!,
+        globalEnabled: false,
+        pretriggerDailyOnUiOpen: false,
+      },
+    })
+    await forceExtensionLanguage(page, "en")
+    installExtensionPageGuards(page)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(
+      `chrome-extension://${extensionId}/options.html#autoCheckin`,
+    )
+    await waitForExtensionRoot(page)
+    await page.getByRole("button", { name: "Run now", exact: true }).click()
+
+    await expect
+      .poll(async () => {
+        const status = await getPlasmoStorageJsonValue<AutoCheckinStatus>(
+          worker,
+          "autoCheckin_status",
+        )
+        return status?.perAccount?.[accountId]
+      })
+      .toMatchObject({
+        status: "success",
+        methodId: "new-api:daily-checkin",
+      })
+    expect(claims).toBe(protectedMethod === "GET" ? 1 : 2)
+    expect(checkInRequests).toEqual(
+      protectedMethod === "GET"
+        ? ["GET", "GET", "POST"]
+        : ["GET", "POST", "POST"],
+    )
+    expect(identityReadsBeforeClaim).toBe(0)
+    if (protectedMethod === "POST") expect(siteVisits).toBe(1)
+    const row = page
+      .getByRole("row")
+      .filter({ hasText: "Aliyun New API fixture" })
+    await expect(row).toContainText("Check-in successful")
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await row.screenshot({
+        path: testInfo.outputPath(
+          `new-api-${protectedMethod.toLowerCase()}-protection.png`,
+        ),
+        animations: "disabled",
+      })
+    }
+  })
+}
 
 for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
   test(`AnyRouter ${entrypoint} reports endpoint failure without retrying or switching methods`, async ({

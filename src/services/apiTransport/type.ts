@@ -215,8 +215,18 @@ export interface ApiTransportRequestFields {
 
 export type ApiServiceRequest = ApiTransportRequest
 
+export interface BrowserSessionFallback {
+  /**
+   * Opts a server-deduplicated mutation into one retry on a recognized challenge.
+   * Revalidates the operation immediately before browser dispatch.
+   */
+  beforeMutationReplay?: () => Promise<void>
+}
+
 export interface FetchApiOptions {
   endpoint: string
+  /** Retain the saved Bearer token when a same-origin HTTPS fallback uses browser cookies. */
+  browserSessionFallback?: BrowserSessionFallback
   /** Process-local guard run immediately before local fetch or browser handoff. */
   beforeDispatch?: () => Promise<void>
   /** Actual operation semantics can prohibit replay even for a GET endpoint. */

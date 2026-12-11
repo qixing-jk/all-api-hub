@@ -13,6 +13,7 @@ import {
 } from "~/services/apiTransport/remoteLifecycle"
 import {
   extractDataFromApiResponseBody,
+  isClassifiedProtectionResponseError,
   isReplaySafeDirectHtmlResponseError,
 } from "~/services/apiTransport/response"
 import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
@@ -495,11 +496,19 @@ export async function executeWithTempWindowFallback<TResult>(
   try {
     return await primaryRequest()
   } catch (primaryError) {
+    const replaySafe = isReplaySafeRemoteFetch(
+      context.fetchOptions,
+      context.operationSemantics,
+    )
+    const browserFallback = isClassifiedProtectionResponseError(primaryError)
+      ? context.browserSessionFallback
+      : undefined
+    const beforeMutationReplay = replaySafe
+      ? undefined
+      : browserFallback?.beforeMutationReplay
     if (
-      !isReplaySafeRemoteFetch(
-        context.fetchOptions,
-        context.operationSemantics,
-      ) &&
+      !replaySafe &&
+      !beforeMutationReplay &&
       !isReplaySafeDirectHtmlResponseError(primaryError)
     ) {
       throw primaryError
@@ -509,8 +518,24 @@ export async function executeWithTempWindowFallback<TResult>(
     }
 
     try {
+      const beforeDispatch = context.beforeDispatch
       return await fetchViaTempWindow<TResult>(
-        context,
+        browserFallback && (replaySafe || beforeMutationReplay)
+          ? {
+              ...context,
+              beforeDispatch: beforeMutationReplay
+                ? async () => {
+                    await beforeDispatch?.()
+                    await beforeMutationReplay()
+                  }
+                : beforeDispatch,
+              fetchOptions: {
+                ...context.fetchOptions,
+                credentials: "include",
+                redirect: "error",
+              },
+            }
+          : context,
         mapTempWindowResponse,
         primaryError instanceof ApiError
           ? { statusCode: primaryError.statusCode, code: primaryError.code }

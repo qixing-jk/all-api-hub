@@ -1,6 +1,10 @@
 import { expect, it } from "vitest"
 
-import { isProtectionResponse } from "~/services/protectionBypass/response"
+import {
+  classifyProtectionResponse,
+  isProtectionResponse,
+  PROTECTION_RESPONSES,
+} from "~/services/protectionBypass/response"
 
 it.each([undefined, "private-body", { success: false }])(
   "recognizes Cloudflare's response signal independent of its body",
@@ -25,4 +29,16 @@ it.each([
 
 it("recognizes the observed Aliyun HTML with no provider or domain argument", () => {
   expect(isProtectionResponse('<meta name="aliyun_waf_bb">')).toBe(true)
+})
+
+it("distinguishes browser read recovery from positive edge interception evidence", () => {
+  expect(
+    classifyProtectionResponse(
+      '<html><script>const marker = "acw_sc__v2";</script></html>',
+    ),
+  ).toBe(PROTECTION_RESPONSES.ScriptChallenge)
+  expect(classifyProtectionResponse('<meta name="aliyun_waf_bb">')).toBe(
+    PROTECTION_RESPONSES.EdgeInterception,
+  )
+  expect(classifyProtectionResponse("<html>Login</html>")).toBe(undefined)
 })

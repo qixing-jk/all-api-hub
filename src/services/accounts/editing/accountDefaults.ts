@@ -1,4 +1,7 @@
-import { CHECK_IN_SELECTION_MODES } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import {
@@ -28,6 +31,10 @@ import {
 } from "~/services/accounts/refresh/balanceAcceptance"
 import { staleUsageSummary } from "~/services/accounts/refresh/usageAcceptance"
 import {
+  ANYROUTER_CONSOLE,
+  isAnyRouterConsole,
+} from "~/services/accountSiteDefinitions/deployments"
+import {
   balanceSnapshotSchema,
   staleObservation,
   type UsageScope,
@@ -42,6 +49,7 @@ import {
   financialConsumptionFactSchema,
   reportedUsageCostSchema,
 } from "~/services/amounts/usage"
+import { createCompatibilityCheckInDetection } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import {
   ACCOUNT_SUBSCRIPTION_STATUSES,
@@ -495,6 +503,26 @@ export function canonicalizeAccountStorageConfig(
   }
 }
 
+/** Updates a retired check-in selection after the hosted account has migrated. */
+function upgradeAnyRouterCheckInSelection(account: SiteAccount): void {
+  const { checkIn } = account
+  if (
+    checkIn.selection.methodId !==
+      AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn ||
+    account.site_type !== ANYROUTER_CONSOLE.siteType ||
+    account.authType !== AuthTypeEnum.AccessToken ||
+    !account.account_info.access_token.trim() ||
+    !isAnyRouterConsole(account.site_url)
+  )
+    return
+
+  const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+  checkIn.selection = { ...checkIn.selection, methodId }
+  checkIn.methodKnowledge.methods[methodId] ??= {
+    detection: createCompatibilityCheckInDetection(),
+  }
+}
+
 /**
  * Normalizes a persisted `SiteAccount` to the canonical runtime shape.
  *
@@ -566,6 +594,7 @@ export function normalizeSiteAccount(raw: SiteAccount): SiteAccount {
 
   delete normalized.passwordAuth
   delete normalized.checkIn.loginCheckIn
+  upgradeAnyRouterCheckInSelection(normalized)
   delete (normalized as SiteAccount & { can_check_in?: unknown }).can_check_in
   delete (normalized as SiteAccount & { supports_check_in?: unknown })
     .supports_check_in
