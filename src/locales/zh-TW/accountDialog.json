@@ -711,6 +711,23 @@
     "siteUrl": "網站 URL",
     "useCurrent": "使用當前站點"
   },
+  "siteTypeSelector": {
+    "clearSearch": "清除搜尋",
+    "detected": {
+      "description": "此建議根據站點訊號產生。儲存前請確認站點的實際設定。",
+      "title": "識別為{{siteType}}"
+    },
+    "mismatch": {
+      "description": "識別結果為{{detected}}，目前選擇為{{selected}}。選擇類型不代表已驗證支援或設定成功。",
+      "title": "手動選擇與識別類型不同"
+    },
+    "noResults": "找不到符合的站點類型。",
+    "recommended": "站點識別建議",
+    "restoreDetectedType": "還原識別類型",
+    "searchLabel": "搜尋站點類型",
+    "searchPlaceholder": "依名稱或 ID 搜尋站點類型",
+    "selected": "目前選擇"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "支援帳號管理和模型呼叫，帳號請求優先使用此 API Key。驗證失敗時，可用同一帳號的有效控制台憑據繼續讀取資料；請更新失效的 API Key。",
     "console": "控制台權杖",

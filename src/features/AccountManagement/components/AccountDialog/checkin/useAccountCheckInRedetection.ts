@@ -300,6 +300,9 @@ export function useAccountCheckInRedetection({
           return selectionMigration ? { selectionMigration } : {}
         })(),
         ...(siteTypeSuggestion ? { siteTypeSuggestion } : {}),
+        ...(siteTypeCheck
+          ? { siteTypeCheckOutcome: siteTypeCheck.outcome }
+          : {}),
       })
     } catch (error) {
       logger.error("Check-in method redetection failed", {

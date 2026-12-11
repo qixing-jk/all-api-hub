@@ -1,4 +1,4 @@
-import type { AccountSiteType } from "~/constants/siteType"
+import type { SiteType } from "~/constants/siteType"
 import type { SortField } from "~/types"
 
 export const ACCOUNT_MANAGEMENT_TEST_IDS = {
@@ -152,9 +152,7 @@ export function getAccountManagementSortButtonTestId(field: SortField) {
 }
 
 /** Returns a stable test id for a site-type option in the account form. */
-export function getAccountManagementSiteTypeOptionTestId(
-  siteType: AccountSiteType,
-) {
+export function getAccountManagementSiteTypeOptionTestId(siteType: SiteType) {
   return `account-management-site-type-option-${siteType}`
 }
 

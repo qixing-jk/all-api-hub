@@ -711,6 +711,23 @@
     "siteUrl": "Website-URL",
     "useCurrent": "Aktuelle Website verwenden"
   },
+  "siteTypeSelector": {
+    "clearSearch": "Suche löschen",
+    "detected": {
+      "description": "Dieser Vorschlag basiert auf Signalen der Website. Prüfe die tatsächliche Einrichtung vor dem Speichern.",
+      "title": "Als {{siteType}} erkannt"
+    },
+    "mismatch": {
+      "description": "Erkannt wurde {{detected}}, ausgewählt ist {{selected}}. Die Auswahl bestätigt weder Unterstützung noch eine erfolgreiche Einrichtung.",
+      "title": "Manuelle Auswahl weicht vom Erkennungsergebnis ab"
+    },
+    "noResults": "Keine passenden Seitentypen gefunden.",
+    "recommended": "Von der Seitenerkennung vorgeschlagen",
+    "restoreDetectedType": "Erkannten Typ wiederherstellen",
+    "searchLabel": "Seitentypen suchen",
+    "searchPlaceholder": "Nach Name oder ID des Website-Typs suchen",
+    "selected": "Aktuelle Auswahl"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "Unterstützt Kontoverwaltung und Modellaufrufe und wird für Kontoanfragen bevorzugt. Schlägt die Authentifizierung fehl, können Daten mit gültigen Konsolen-Zugangsdaten desselben Kontos weiter gelesen werden. Ersetzen Sie einen abgelehnten API Key.",
     "console": "Konsolen-Token",

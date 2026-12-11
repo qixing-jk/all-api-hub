@@ -711,6 +711,23 @@
     "siteUrl": "URL do site",
     "useCurrent": "Usar site atual"
   },
+  "siteTypeSelector": {
+    "clearSearch": "Limpar busca",
+    "detected": {
+      "description": "Sugestão baseada nos sinais do site. Confirme a configuração real antes de salvar.",
+      "title": "Identificado como {{siteType}}"
+    },
+    "mismatch": {
+      "description": "O tipo detectado é {{detected}}, e {{selected}} está selecionado. Escolher um tipo não confirma suporte nem sucesso na configuração.",
+      "title": "A seleção manual difere do tipo detectado"
+    },
+    "noResults": "Nenhum tipo de site corresponde à busca.",
+    "recommended": "Sugerido pela detecção do site",
+    "restoreDetectedType": "Restaurar tipo detectado",
+    "searchLabel": "Pesquisar tipos de site",
+    "searchPlaceholder": "Pesquisar tipos de site por nome ou ID",
+    "selected": "Seleção atual"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "Permite gerenciar a conta e chamar modelos. Tem preferência nas solicitações da conta. Se a autenticação falhar, a leitura de dados pode continuar com uma credencial válida do console da mesma conta. Atualize a API Key rejeitada.",
     "console": "Token do console",

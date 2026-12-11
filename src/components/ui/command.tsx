@@ -115,7 +115,7 @@ function CommandInput({
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex h-(--density-control) items-center gap-density-2 border-b px-3"
+      className="flex h-(--density-control) shrink-0 items-center gap-density-2 border-b px-3"
     >
       <SearchIcon className="size-4 shrink-0 opacity-50" />
       <CommandPrimitive.Input
@@ -139,6 +139,11 @@ function CommandInput({
           onClick={() => {
             onClear?.()
             requestAnimationFrame(() => inputRef.current?.focus())
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation()
+            }
           }}
           className="inline-flex min-h-(--density-control-xs) items-center justify-center rounded-sm px-1 py-density-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
           aria-label={clearButtonLabel}

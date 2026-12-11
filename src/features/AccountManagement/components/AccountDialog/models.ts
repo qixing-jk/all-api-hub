@@ -12,7 +12,10 @@ import {
   getNewAccountAutomaticExecutionDefault,
 } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import type { CheckInSelectionChange } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
-import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
+import type {
+  SiteTypeCheck,
+  SiteTypeMismatch,
+} from "~/services/siteDetection/siteTypeMismatch"
 import {
   AuthTypeEnum,
   type CheckInConfig,
@@ -160,6 +163,8 @@ export type AccountCheckInRedetectionFeedback =
       selectionMigration?: CheckInSelectionChange
       /** Present when the site itself resolves to a type other than the stored one. */
       siteTypeSuggestion?: SiteTypeMismatch
+      /** The completed site-type reading, including agreement and inconclusive results. */
+      siteTypeCheckOutcome?: SiteTypeCheck["outcome"]
     }
   | {
       kind: "failed"

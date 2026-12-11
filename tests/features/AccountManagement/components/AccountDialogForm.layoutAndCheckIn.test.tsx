@@ -14,16 +14,21 @@ import {
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountForm, {
+  resolveRedetectedSiteType,
   type AccountFormHandle,
 } from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
 import { ACCOUNT_FORM_MOBILE_DEFAULT_OPEN } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementSiteTypeOptionTestId,
+} from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import enCommon from "~/locales/en/common.json"
 import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum } from "~/types"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -99,6 +104,38 @@ describe("AccountDialog AccountForm", () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it("clears the previous site-type suggestion when redetection agrees", async () => {
+    const mismatchFeedback = {
+      kind: "completed" as const,
+      decisionOutcome: "resolved" as const,
+      selectedMethodDisabled: false,
+      saveRequired: false,
+      unknownReasons: [],
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Mismatch,
+      siteTypeSuggestion: {
+        storedSiteType: SITE_TYPES.NEW_API,
+        suggestedSiteType: SITE_TYPES.ROUTERPARK,
+      },
+    }
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.NEW_API, mismatchFeedback),
+    ).toBe(SITE_TYPES.ROUTERPARK)
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, {
+        ...mismatchFeedback,
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+        siteTypeSuggestion: undefined,
+      }),
+    ).toBeUndefined()
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, {
+        ...mismatchFeedback,
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Undetermined,
+        siteTypeSuggestion: undefined,
+      }),
+    ).toBe(SITE_TYPES.ROUTERPARK)
   })
   it("renders the desktop sections in the expected order and groups auth fields together", async () => {
     const props = createProps()
@@ -233,25 +270,39 @@ describe("AccountDialog AccountForm", () => {
     )
 
     expect(
-      await screen.findByRole("option", { name: SITE_TYPES.NEW_API }),
+      await screen.findByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("option", { name: SITE_TYPES.SUB2API }),
+      screen.getByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.SUB2API),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("option", { name: SITE_TYPES.SHAREDCHAT }),
+      screen.getByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.SHAREDCHAT),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.UNKNOWN }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.UNKNOWN),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.OCTOPUS }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.OCTOPUS),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.AXON_HUB }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.AXON_HUB),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.CLAUDE_CODE_HUB }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.CLAUDE_CODE_HUB),
+      ),
     ).not.toBeInTheDocument()
   })
 
