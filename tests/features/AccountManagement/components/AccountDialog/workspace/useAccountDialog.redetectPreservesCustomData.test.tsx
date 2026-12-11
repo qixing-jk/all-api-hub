@@ -948,6 +948,61 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(mockAnalyticsComplete).toHaveBeenCalledTimes(1)
   })
 
+  it("supersedes earlier check-in feedback when full detection succeeds", async () => {
+    const discovery = {
+      config: buildCheckInConfig({ automaticExecutionEnabled: true }),
+      decision: { outcome: "unknown" },
+      detections: {},
+      timedOutMethodIds: [],
+    }
+    const siteTypeCheck = {
+      outcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+    }
+    mockDiscoverCheckInMethods.mockResolvedValueOnce(discovery)
+    mockCheckSiteTypeMismatch.mockResolvedValueOnce(siteTypeCheck)
+    mockAutoDetectAccount.mockResolvedValueOnce({
+      kind: "detected",
+      success: true,
+      message: "ok",
+      data: {
+        username: "detected-user",
+        accessToken: "detected-token",
+        userId: "7",
+        exchangeRate: 7,
+        siteName: "Detected New API",
+        checkIn: buildCheckInConfig({ automaticExecutionEnabled: true }),
+        siteType: SITE_TYPES.NEW_API,
+      },
+    })
+
+    const result = await runBasicAddModeRedetection()
+
+    expect(result.current.state.checkInRedetectionFeedback).toMatchObject({
+      kind: "completed",
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+    })
+    const previousRevision = result.current.state.detectionRevision
+
+    await act(async () => {
+      await result.current.handlers.handleAutoDetect()
+    })
+
+    expect(result.current.state.detectionRevision).toBe(previousRevision + 1)
+    expect(result.current.state.checkInRedetectionFeedback).toBeNull()
+
+    mockDiscoverCheckInMethods.mockResolvedValueOnce(discovery)
+    mockCheckSiteTypeMismatch.mockResolvedValueOnce(siteTypeCheck)
+
+    await act(async () => {
+      await result.current.handlers.handleRedetectCheckInMethods()
+    })
+
+    expect(result.current.state.checkInRedetectionFeedback).toMatchObject({
+      kind: "completed",
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+    })
+  })
+
   it("prefills detected check-in support on the first add-account auto-detect", async () => {
     mockAutoDetectAccount.mockResolvedValueOnce({
       success: true,

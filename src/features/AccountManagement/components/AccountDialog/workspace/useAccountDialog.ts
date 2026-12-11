@@ -402,15 +402,18 @@ export function useAccountDialog({
       resetCheckInRedetection,
     },
   })
-  const enterForm = useCallback((source: AccountDialogFormSource) => {
-    setPhase(ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM)
-    setFormSource(source)
-    if (source === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED) {
-      // A fresh detection can land while the form already reports a detected
-      // state, so consumers need a revision rather than the boolean alone.
-      setDetectionRevision((revision) => revision + 1)
-    }
-  }, [])
+  const enterForm = useCallback(
+    (source: AccountDialogFormSource) => {
+      setPhase(ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM)
+      setFormSource(source)
+      if (source === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED) {
+        // Earlier check-in feedback must not override the new detection.
+        resetCheckInRedetection()
+        setDetectionRevision((revision) => revision + 1)
+      }
+    },
+    [resetCheckInRedetection],
+  )
 
   const postSaveWorkflow = useAccountPostSaveWorkflow({
     onSuccess,

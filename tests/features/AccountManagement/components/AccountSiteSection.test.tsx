@@ -226,7 +226,9 @@ describe("AccountSiteSection site type selection", () => {
     expect(screen.getAllByRole("option").length).toBeGreaterThan(1)
 
     await user.type(search, "Veloera")
+    screen.getByRole("button", { name: "Clear search" }).focus()
     await user.keyboard("{Escape}")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
     await user.click(trigger)
 
     expect(
