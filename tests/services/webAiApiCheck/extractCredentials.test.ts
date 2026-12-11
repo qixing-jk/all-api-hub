@@ -561,6 +561,11 @@ describe("webAiApiCheck extractCredentials", () => {
     },
   )
 
+  it("does not infer a base URL from a host with an empty subdomain label", () => {
+    const result = extractApiCheckCredentialsFromText("api..example.org")
+    expect(result.baseUrlCandidates).toEqual([])
+  })
+
   it.each([
     "README.md#setup",
     "handout.ZIP",
