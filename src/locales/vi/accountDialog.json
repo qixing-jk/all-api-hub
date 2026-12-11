@@ -711,6 +711,23 @@
     "siteUrl": "URL trang web",
     "useCurrent": "Sử dụng trang web hiện tại"
   },
+  "siteTypeSelector": {
+    "clearSearch": "Xóa tìm kiếm",
+    "detected": {
+      "description": "Đề xuất dựa trên tín hiệu của trang web. Hãy xác nhận cấu hình thực tế trước khi lưu.",
+      "title": "Đã nhận diện là {{siteType}}"
+    },
+    "mismatch": {
+      "description": "Đã nhận diện {{detected}}, còn {{selected}} đang được chọn. Việc chọn loại không xác nhận trang web được hỗ trợ hay thiết lập thành công.",
+      "title": "Lựa chọn thủ công khác với loại đã nhận diện"
+    },
+    "noResults": "Không tìm thấy loại trang web phù hợp.",
+    "recommended": "Đề xuất dựa trên nhận diện trang web",
+    "restoreDetectedType": "Khôi phục loại đã nhận diện",
+    "searchLabel": "Tìm loại trang web",
+    "searchPlaceholder": "Tìm loại trang web theo tên hoặc ID",
+    "selected": "Lựa chọn hiện tại"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "Hỗ trợ quản lý tài khoản và gọi mô hình, được ưu tiên cho các yêu cầu tài khoản. Nếu xác thực thất bại, có thể tiếp tục đọc dữ liệu bằng thông tin xác thực bảng điều khiển hợp lệ của cùng tài khoản. Hãy cập nhật API Key bị từ chối.",
     "console": "Token bảng điều khiển",

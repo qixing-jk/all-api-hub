@@ -303,16 +303,7 @@ for (const zoomPercentage of POPUP_ZOOM_PERCENTAGES) {
       `(() => {
         const option = document.querySelector('[data-testid="${getAccountManagementSiteTypeOptionTestId("new-api")}"]')
         if (!option) throw new Error('new-api option was not rendered')
-        option.dispatchEvent(new PointerEvent('pointerdown', {
-          bubbles: true,
-          button: 0,
-          pointerType: 'mouse',
-        }))
-        option.dispatchEvent(new PointerEvent('pointerup', {
-          bubbles: true,
-          button: 0,
-          pointerType: 'mouse',
-        }))
+        option.click()
       })()`,
     )
     await waitForTargetCondition(

@@ -711,6 +711,23 @@
     "siteUrl": "サイト URL",
     "useCurrent": "現在のサイトを使用"
   },
+  "siteTypeSelector": {
+    "clearSearch": "検索をクリア",
+    "detected": {
+      "description": "サイトのシグナルに基づく候補です。保存前に実際の設定を確認してください。",
+      "title": "{{siteType}}として検出"
+    },
+    "mismatch": {
+      "description": "検出結果は{{detected}}、現在の選択は{{selected}}です。タイプを選んでも、サポートや設定の成功が確認されたことにはなりません。",
+      "title": "手動選択と検出結果が異なります"
+    },
+    "noResults": "一致するサイトタイプがありません。",
+    "recommended": "サイト検出による候補",
+    "restoreDetectedType": "検出したタイプに戻す",
+    "searchLabel": "サイトタイプを検索",
+    "searchPlaceholder": "サイトタイプを名前またはIDで検索",
+    "selected": "現在の選択"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "アカウント管理とモデル呼び出しに対応し、アカウントへのリクエストで優先的に使用されます。認証に失敗した場合、同じアカウントの有効なコンソール認証情報でデータの読み取りを続行できます。無効な API Key は更新してください。",
     "console": "コンソールトークン",

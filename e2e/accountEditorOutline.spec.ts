@@ -7,6 +7,7 @@ import { SPONSOR_REMOTE_CATALOG_V5_URL } from "~/features/AccountManagement/spon
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
+  getAccountManagementSiteTypeOptionTestId,
 } from "~/features/AccountManagement/testIds"
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -1277,7 +1278,7 @@ test("account creation shared outline", async ({
   await siteName.fill("Added outline account")
   await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger).click()
   await page
-    .getByRole("option", { name: SITE_TYPES.NEW_API, exact: true })
+    .getByTestId(getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API))
     .click()
   await dialog
     .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.usernameInput)

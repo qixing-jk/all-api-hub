@@ -1,7 +1,10 @@
 import type { BrowserContext, Route, Worker } from "@playwright/test"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementSiteTypeOptionTestId,
+} from "~/features/AccountManagement/testIds"
 import { OPTIONAL_PERMISSION_IDS } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
 import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
@@ -325,7 +328,7 @@ test("imports browser session cookies into the manual form and saves a cookie ac
   await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.manualAddButton).click()
   await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger).click()
   await page
-    .getByRole("option", { name: SITE_TYPES.NEW_API, exact: true })
+    .getByTestId(getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API))
     .click()
   await dialog
     .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteNameInput)

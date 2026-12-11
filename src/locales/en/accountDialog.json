@@ -711,6 +711,23 @@
     "siteUrl": "Site URL",
     "useCurrent": "Use Current Site"
   },
+  "siteTypeSelector": {
+    "clearSearch": "Clear search",
+    "detected": {
+      "description": "Suggested from this site's signals. Confirm the site's actual setup before saving.",
+      "title": "Identified as {{siteType}}"
+    },
+    "mismatch": {
+      "description": "Detected {{detected}} while {{selected}} is selected. Choosing a type does not confirm support or setup success.",
+      "title": "Manual selection differs from detected type"
+    },
+    "noResults": "No site types match this search.",
+    "recommended": "Suggested by site detection",
+    "restoreDetectedType": "Restore detected type",
+    "searchLabel": "Search site types",
+    "searchPlaceholder": "Search site types by name or ID",
+    "selected": "Current selection"
+  },
   "teamoRouterCredentials": {
     "apiKeyScope": "Supports account management and model calls. Preferred for account requests; if authentication fails, reads can continue with a valid console credential for the same account. Update a rejected API Key.",
     "console": "Console token",

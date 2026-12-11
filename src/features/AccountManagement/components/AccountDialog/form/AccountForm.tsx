@@ -3,7 +3,7 @@ import { useRef, type ReactNode, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Alert, Button, FormField, Input, Notice } from "~/components/ui"
-import { SITE_TYPES } from "~/constants/siteType"
+import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { AccountCheckInSection } from "~/features/AccountManagement/components/AccountDialog/checkin/AccountCheckInSection"
 import { AccountFormLayout } from "~/features/AccountManagement/components/AccountDialog/form/AccountFormLayout"
 import { AccountFormSection } from "~/features/AccountManagement/components/AccountDialog/form/AccountFormSection"
@@ -44,6 +44,7 @@ import {
 import type { AccountCookieValidationEvidence } from "~/services/apiAdapters/contracts/accountLogin"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { getCheckInAccountLoginMode } from "~/services/checkin/autoCheckin/providers/registry"
+import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum, type CheckInConfig, type Tag } from "~/types"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
 
@@ -70,6 +71,21 @@ import {
 } from "./useAccountFormFocus"
 
 export type { AccountFormHandle } from "./useAccountFormFocus"
+
+/** Applies the latest redetection result to the remembered site-type suggestion. */
+export function resolveRedetectedSiteType(
+  currentSuggestion: AccountSiteType | undefined,
+  feedback: AccountCheckInRedetectionFeedback | null,
+) {
+  if (feedback?.kind !== "completed") return currentSuggestion
+  if (feedback.siteTypeSuggestion) {
+    return feedback.siteTypeSuggestion.suggestedSiteType
+  }
+  if (feedback.siteTypeCheckOutcome === SITE_TYPE_MISMATCH_OUTCOMES.Agrees) {
+    return undefined
+  }
+  return currentSuggestion
+}
 
 type AccountFormPresentationSitePolicy = Pick<
   AccountDialogSitePolicy,
@@ -102,6 +118,14 @@ interface AccountFormProps {
   feedbackAccountId?: string
   feedbackBaseUrl?: string
   feedbackOriginalBaseUrl?: string
+  /**
+   * Saved account id that scopes the remembered detected type. Unlike the
+   * feedback identity, it stays available while the draft diverges from the
+   * saved account, so a manual selection can still be compared to detection.
+   */
+  detectionAccountId?: string
+  /** Increments after each successful detection while the dialog is open. */
+  detectionRevision?: number
   ref?: Ref<AccountFormHandle>
   draft: AccountDialogDraft
   siteUrl?: string
@@ -247,6 +271,8 @@ export default function AccountForm({
   feedbackAccountId,
   feedbackBaseUrl = "",
   feedbackOriginalBaseUrl,
+  detectionAccountId,
+  detectionRevision,
 }: AccountFormProps) {
   const { t } = useTranslation(["accountDialog", "common"])
   const {
@@ -265,6 +291,36 @@ export default function AccountForm({
     checkIn,
     siteType,
   } = draft
+  const detectedSiteTypeRef = useRef<{
+    identityKey: string
+    siteType?: AccountSiteType
+  }>({ identityKey: "" })
+  const seededDetectionRevisionRef = useRef<number | undefined>(undefined)
+  const detectionRevisionValue = detectionRevision ?? 0
+  const detectedSiteIdentityKey = `${detectionAccountId ?? "new"}:${siteUrl ?? ""}`
+  if (detectedSiteTypeRef.current.identityKey !== detectedSiteIdentityKey) {
+    const isInitialIdentity = detectedSiteTypeRef.current.identityKey === ""
+    detectedSiteTypeRef.current = { identityKey: detectedSiteIdentityKey }
+    // A URL change invalidates the previous suggestion; only a detection that
+    // runs afterwards may seed the new identity.
+    seededDetectionRevisionRef.current = isInitialIdentity
+      ? undefined
+      : detectionRevisionValue
+  }
+  if (
+    isDetected &&
+    seededDetectionRevisionRef.current !== detectionRevisionValue
+  ) {
+    detectedSiteTypeRef.current.siteType = siteType
+    seededDetectionRevisionRef.current = detectionRevisionValue
+  }
+  if (checkInRedetectionFeedback?.kind === "completed") {
+    detectedSiteTypeRef.current.siteType = resolveRedetectedSiteType(
+      detectedSiteTypeRef.current.siteType,
+      checkInRedetectionFeedback,
+    )
+  }
+  const detectedSiteType = detectedSiteTypeRef.current.siteType
   const canUseSub2ApiRefreshToken = sitePolicy.allowSub2ApiRefreshTokenState
   const canUseAimlApiKey = sitePolicy.allowAimlApiKey
   const credentialPresentation = sitePolicy.accessTokenPresentation
@@ -442,8 +498,12 @@ export default function AccountForm({
         siteInfoInput={siteInfoInput}
         siteName={siteName}
         siteType={siteType}
+        detectedSiteType={detectedSiteType}
         onSiteNameChange={onSiteNameChange}
         onSiteTypeChange={onSiteTypeChange}
+        onRestoreDetectedType={() => {
+          if (detectedSiteType) onSiteTypeChange(detectedSiteType)
+        }}
         validation={fieldStatusProps(ACCOUNT_FORM_FIELDS.SITE_NAME)}
         feedback={fieldStatus(ACCOUNT_FORM_FIELDS.SITE_NAME)}
       >

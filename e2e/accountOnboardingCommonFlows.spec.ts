@@ -15,6 +15,7 @@ import {
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
+  getAccountManagementSiteTypeOptionTestId,
 } from "~/features/AccountManagement/testIds"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
@@ -1654,7 +1655,7 @@ for (const scenario of [
     await expect(duplicateHeading).toBeHidden()
     await page.getByLabel("Site Type").click()
     await page
-      .getByRole("option", { name: SITE_TYPES.NEW_API, exact: true })
+      .getByTestId(getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API))
       .click()
     await page
       .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteNameInput)

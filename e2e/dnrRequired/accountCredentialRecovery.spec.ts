@@ -8,6 +8,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
+  getAccountManagementSiteTypeOptionTestId,
 } from "~/features/AccountManagement/testIds"
 import { KEY_MANAGEMENT_ROUTE_PARAMS } from "~/features/KeyManagement/constants"
 import { OPTIONS_OVERVIEW_TEST_IDS } from "~/features/OptionsOverview/testIds"
@@ -877,7 +878,7 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
       .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger)
       .click()
     await narrowPage
-      .getByRole("option", { name: SITE_TYPES.NEW_API, exact: true })
+      .getByTestId(getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API))
       .click()
     const unfinishedLogin = narrowPage.locator('[data-tone="warning"]').filter({
       hasText: "当前修改的登录配置不完整，或此站点不支持该方式。",

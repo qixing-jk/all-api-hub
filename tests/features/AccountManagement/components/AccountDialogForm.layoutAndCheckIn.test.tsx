@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event"
-import { createRef } from "react"
+import { createRef, type ComponentProps } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
@@ -14,16 +14,21 @@ import {
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountForm, {
+  resolveRedetectedSiteType,
   type AccountFormHandle,
 } from "~/features/AccountManagement/components/AccountDialog/form/AccountForm"
 import { ACCOUNT_FORM_MOBILE_DEFAULT_OPEN } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementSiteTypeOptionTestId,
+} from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import enCommon from "~/locales/en/common.json"
 import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum } from "~/types"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -100,6 +105,161 @@ describe("AccountDialog AccountForm", () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
+
+  it("clears the previous site-type suggestion when redetection agrees", async () => {
+    const mismatchFeedback = {
+      kind: "completed" as const,
+      decisionOutcome: "resolved" as const,
+      selectedMethodDisabled: false,
+      saveRequired: false,
+      unknownReasons: [],
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Mismatch,
+      siteTypeSuggestion: {
+        storedSiteType: SITE_TYPES.NEW_API,
+        suggestedSiteType: SITE_TYPES.ROUTERPARK,
+      },
+    }
+    expect(resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, null)).toBe(
+      SITE_TYPES.ROUTERPARK,
+    )
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.NEW_API, mismatchFeedback),
+    ).toBe(SITE_TYPES.ROUTERPARK)
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, {
+        ...mismatchFeedback,
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+        siteTypeSuggestion: undefined,
+      }),
+    ).toBeUndefined()
+    expect(
+      resolveRedetectedSiteType(SITE_TYPES.ROUTERPARK, {
+        ...mismatchFeedback,
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Undetermined,
+        siteTypeSuggestion: undefined,
+      }),
+    ).toBe(SITE_TYPES.ROUTERPARK)
+  })
+
+  it("keeps the detected type as a restore target after the draft stops matching the account", async () => {
+    const onSiteTypeChange = vi.fn()
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://detected.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.feedbackAccountId = "saved-account"
+    props.draft.siteType = SITE_TYPES.NEW_API
+    props.onSiteTypeChange = onSiteTypeChange
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+
+    const manuallySelected: ComponentProps<typeof AccountForm> = {
+      ...props,
+      feedbackAccountId: undefined,
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(manuallySelected)} />)
+
+    expect(
+      screen.getByText("accountDialog:siteTypeSelector.mismatch.title"),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "accountDialog:siteTypeSelector.restoreDetectedType",
+      }),
+    )
+    expect(onSiteTypeChange).toHaveBeenCalledWith(SITE_TYPES.NEW_API)
+
+    const changedUrl: ComponentProps<typeof AccountForm> = {
+      ...manuallySelected,
+      siteUrl: "https://other.example.invalid",
+    }
+    rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
+
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("does not reseed a cleared suggestion from a later manual choice", async () => {
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://detected.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.feedbackAccountId = "saved-account"
+    props.draft.siteType = SITE_TYPES.NEW_API
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toBeInTheDocument()
+
+    const agreed: ComponentProps<typeof AccountForm> = {
+      ...props,
+      checkInRedetectionFeedback: {
+        kind: "completed",
+        decisionOutcome: "unknown",
+        selectedMethodDisabled: false,
+        saveRequired: false,
+        unknownReasons: [],
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+      },
+    }
+    rerender(<AccountForm {...withSitePolicy(agreed)} />)
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+
+    const manuallySelected: ComponentProps<typeof AccountForm> = {
+      ...props,
+      feedbackAccountId: undefined,
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(manuallySelected)} />)
+
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+  })
+  it("seeds a fresh detection that lands after the URL changed", async () => {
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://first.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.detectionRevision = 0
+    props.draft.siteType = SITE_TYPES.NEW_API
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+
+    const changedUrl: ComponentProps<typeof AccountForm> = {
+      ...props,
+      siteUrl: "https://second.example.invalid",
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+
+    const detected: ComponentProps<typeof AccountForm> = {
+      ...changedUrl,
+      detectionRevision: 1,
+      draft: { ...changedUrl.draft, siteType: SITE_TYPES.VELOERA },
+    }
+    rerender(<AccountForm {...withSitePolicy(detected)} />)
+
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+  })
+
   it("renders the desktop sections in the expected order and groups auth fields together", async () => {
     const props = createProps()
 
@@ -233,25 +393,39 @@ describe("AccountDialog AccountForm", () => {
     )
 
     expect(
-      await screen.findByRole("option", { name: SITE_TYPES.NEW_API }),
+      await screen.findByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.NEW_API),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("option", { name: SITE_TYPES.SUB2API }),
+      screen.getByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.SUB2API),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("option", { name: SITE_TYPES.SHAREDCHAT }),
+      screen.getByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.SHAREDCHAT),
+      ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.UNKNOWN }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.UNKNOWN),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.OCTOPUS }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.OCTOPUS),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.AXON_HUB }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.AXON_HUB),
+      ),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("option", { name: SITE_TYPES.CLAUDE_CODE_HUB }),
+      screen.queryByTestId(
+        getAccountManagementSiteTypeOptionTestId(SITE_TYPES.CLAUDE_CODE_HUB),
+      ),
     ).not.toBeInTheDocument()
   })
 

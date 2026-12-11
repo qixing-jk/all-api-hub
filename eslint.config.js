@@ -370,6 +370,7 @@ const siteTypeImportOwners = [
   "src/features/AccountManagement/components/AccountDialog/form/NovitaCredentialGuide.tsx", // Novita credential action binding.
   "src/features/AccountManagement/components/AccountDialog/form/AccountIdentityFields.tsx", // Vercel team selection.
   "src/features/AccountManagement/components/AccountDialog/form/AccountSiteSection.tsx", // Site type picker and its unknown fallback.
+  "src/features/AccountManagement/components/AccountDialog/form/siteTypeSelectorOptions.ts", // Account site-type display names and search metadata.
   "src/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding.ts", // Provider-owned onboarding lifecycle.
   "src/features/BasicSettings/components/tabs/ManagedSite/search/CliProxyApi.search.ts", // CLIProxyAPI settings search.
   "src/features/BasicSettings/components/tabs/ManagedSite/search/ManagedSite*.search.ts", // Search entries for provider-specific settings.

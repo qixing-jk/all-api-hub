@@ -196,7 +196,7 @@ export function useAccountCheckInRedetection({
           tempWindowRequestSource,
         })
 
-      if (!isInvocationCurrent()) {
+      const cancelStaleInvocation = () =>
         analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled, {
           insights: createRedetectionInsights({
             candidateCount,
@@ -204,6 +204,9 @@ export function useAccountCheckInRedetection({
             selectionSource: "none",
           }),
         })
+
+      if (!isInvocationCurrent()) {
+        cancelStaleInvocation()
         return
       }
 
@@ -274,6 +277,10 @@ export function useAccountCheckInRedetection({
       ) {
         await siteTypeObservations.clear(accountId, requestedSiteType)
       }
+      // Storage can settle after the user has already moved on; the feedback
+      // must not surface under the identity they are now editing. The success
+      // completion was already emitted, so this stale exit must not report again.
+      if (!isInvocationCurrent()) return
       setCheckInRedetectionFeedback({
         ...createCheckInRedetectionFeedback({
           config: discovery.config,
@@ -300,6 +307,9 @@ export function useAccountCheckInRedetection({
           return selectionMigration ? { selectionMigration } : {}
         })(),
         ...(siteTypeSuggestion ? { siteTypeSuggestion } : {}),
+        ...(siteTypeCheck
+          ? { siteTypeCheckOutcome: siteTypeCheck.outcome }
+          : {}),
       })
     } catch (error) {
       logger.error("Check-in method redetection failed", {
