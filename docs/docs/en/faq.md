@@ -31,16 +31,9 @@ When adding an account, select the corresponding authentication method in the ac
 <a id="anyrouter-error"></a>
 ### What to do if AnyRouter website reports an error?
 
-AnyRouter is a modified proxy site and does not support the standard Access Token method.
+The main `anyrouter.top` site now uses New API. When adding an account for this site, use an **Access Token** from its console.
 
-**Solution**:
-1. When adding an account, select **Cookie Mode**.
-2. Log in to the AnyRouter site in your browser first.
-3. Then use the plugin's auto-detection feature to add the account.
-
-::: warning Note
-Because AnyRouter has modified the API, some features may not work correctly. If you encounter problems, it is recommended to contact the site administrator.
-:::
+If your saved account still shows **AnyRouter** as its Site Type, sign in to the same account on the main site in your browser. Open **Edit Account** in the extension and click **Re-detect**. After the identity check, follow the prompts to enter or create an Access Token, then click **Save & migrate**. Once the account is saved as **New API** with a valid token, the extension updates the retired check-in method the next time it reads the check-in settings and retains automatic or manual selection mode.
 
 ### How to add Sub2API sites?
 

@@ -324,6 +324,16 @@ describe("check-in methods compatibility activation", () => {
       reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
     },
     {
+      scenario: "token rotated",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    },
+    {
+      scenario: "auth changed",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    },
+    {
       scenario: "still protected",
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
@@ -438,29 +448,44 @@ describe("check-in methods compatibility activation", () => {
         registerBackgroundProtectionBypassExecutor({ execute: recover }),
       )
       let reloads = 0
+      const accountEdited = status === CHECKIN_RESULT_STATUS.SKIPPED
       const outcome = await executeSelectedCheckIn({
         account,
         globalAutomaticExecutionEnabled: true,
         context: createExecutionContext(),
-        ...(scenario === "route edited"
+        ...(accountEdited
           ? {
               async revalidateAccount(checkIn = account.checkIn) {
                 reloads++
+                if (reloads === 1) return { ...account, checkIn }
+                if (scenario === "auth changed")
+                  return {
+                    ...account,
+                    checkIn,
+                    authType: AuthTypeEnum.Cookie,
+                    cookieAuth: { sessionCookie: "session=updated" },
+                  }
+                if (scenario === "token rotated")
+                  return {
+                    ...account,
+                    checkIn,
+                    account_info: {
+                      ...account.account_info,
+                      access_token: "updated-token",
+                    },
+                  }
                 return {
                   ...account,
-                  checkIn:
-                    reloads === 1
-                      ? checkIn
-                      : {
-                          ...checkIn,
-                          routeOverrides: {
-                            [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
-                              path: "/api/user/other-checkin",
-                              source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
-                              observedAt: Date.now(),
-                            },
-                          },
-                        },
+                  checkIn: {
+                    ...checkIn,
+                    routeOverrides: {
+                      [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+                        path: "/api/user/other-checkin",
+                        source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+                        observedAt: Date.now(),
+                      },
+                    },
+                  },
                 }
               },
             }
@@ -472,12 +497,100 @@ describe("check-in methods compatibility activation", () => {
         result: { status, ...(reasonCode ? { reasonCode } : {}) },
       })
       expect(recover).toHaveBeenCalledOnce()
-      expect(browserClaim).toHaveBeenCalledTimes(
-        scenario === "route edited" ? 0 : 1,
-      )
+      expect(browserClaim).toHaveBeenCalledTimes(accountEdited ? 0 : 1)
       expect(identity).not.toHaveBeenCalled()
       expect(claim).toHaveBeenCalledOnce()
       if (scenario === "granted") expect(reads).toBe(1)
+    },
+  )
+
+  it.each([
+    {
+      readback: "unavailable",
+      checked: undefined,
+      status: "uncertain",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    },
+    { readback: "checked", checked: true, status: "success" },
+    {
+      readback: "unavailable after confirmed edge interception",
+      checked: undefined,
+      status: "failed",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      edgeInterception: true,
+    },
+  ])(
+    "reconciles a challenged custom New API POST with $readback readback and no replay",
+    async ({ checked, status, reasonCode, edgeInterception }) => {
+      const account = createNewApiExecutionAccount()
+      const path = "/api/user/custom-checkin"
+      account.checkIn.routeOverrides = {
+        [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+          path,
+          source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+          observedAt: Date.now(),
+        },
+      }
+      const endpoint = `${account.site_url}${path}`
+      const claim = vi.fn(() =>
+        edgeInterception
+          ? HttpResponse.html("<html>Challenge</html>", {
+              headers: { "cf-mitigated": "challenge" },
+            })
+          : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML),
+      )
+      let reads = 0
+      server.use(
+        http.get(endpoint, () => {
+          reads++
+          if (reads > 1 && checked === undefined)
+            return new HttpResponse(null, { status: 503 })
+          return HttpResponse.json({
+            success: true,
+            data: {
+              enabled: true,
+              stats: { checked_in_today: reads > 1 && checked },
+            },
+          })
+        }),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+        http.post(endpoint, claim),
+      )
+      const recover = vi.fn()
+      if (edgeInterception)
+        recover.mockRejectedValue(
+          new ApiError(
+            "Browser recovery permission required",
+            undefined,
+            path,
+            API_ERROR_CODES.TEMP_WINDOW_PERMISSION_REQUIRED,
+          ),
+        )
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+      })
+
+      expect(
+        outcome,
+        JSON.stringify({ outcome, recoveryCalls: recover.mock.calls.length }),
+      ).toMatchObject({
+        kind: "executed",
+        result: {
+          status,
+          ...(reasonCode ? { reasonCode } : {}),
+        },
+      })
+      expect(reads).toBeGreaterThan(1)
+      expect(claim).toHaveBeenCalledOnce()
+      expect(recover).toHaveBeenCalledTimes(edgeInterception ? 1 : 0)
     },
   )
 

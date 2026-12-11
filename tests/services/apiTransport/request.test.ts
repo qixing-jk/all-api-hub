@@ -443,11 +443,59 @@ describe("apiTransport request helpers", () => {
               method,
               credentials: "include",
               redirect: "error",
+              useNativeSessionCookies: true,
               headers: { Authorization: "Bearer token", "New-API-User": "1" },
             },
           },
         },
       })
+    },
+  )
+
+  it.each([
+    { baseUrl: BASE_URL, managementApiBaseUrl: "https://api.example.com" },
+    { baseUrl: "http://example.com", managementApiBaseUrl: undefined },
+    {
+      baseUrl: "https://user:password@example.com",
+      managementApiBaseUrl: BASE_URL,
+    },
+  ])(
+    "does not recover a challenged claim outside the same credential-free HTTPS origin ($baseUrl / $managementApiBaseUrl)",
+    async ({ baseUrl, managementApiBaseUrl }) => {
+      const initialFetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          '<html><script>const marker = "acw_sc__v2";</script></html>',
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        ),
+      )
+      const recover = vi.fn()
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+      const beforeMutationReplay = vi.fn(async () => {})
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl,
+            managementApiBaseUrl,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method: "POST" },
+            browserSessionFallback: { beforeMutationReplay },
+          },
+        ),
+      ).rejects.toMatchObject({ code: ApiErrorCodes.ROBOT_CHALLENGE })
+
+      expect(initialFetch).toHaveBeenCalledOnce()
+      expect(beforeMutationReplay).not.toHaveBeenCalled()
+      expect(recover).not.toHaveBeenCalled()
     },
   )
 

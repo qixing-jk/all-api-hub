@@ -1,6 +1,8 @@
 export type DispatchBoundRequestInit = RequestInit & {
   /** Absolute deadline carried through extension messaging alongside RequestInit. */
   dispatchDeadlineAt?: number
+  /** A same-origin recovery fetch gets its cookies directly from the page's browser session. */
+  useNativeSessionCookies?: true
 }
 
 /** Check after acquiring transport, before marking a fetch dispatched. */

@@ -18,6 +18,7 @@ import {
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
+import { isReplaySafeDirectHtmlResponseError } from "~/services/apiTransport/response"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   completeSessionCheckIn,
@@ -443,14 +444,20 @@ async function checkinNewApi(
       }
     if (
       error instanceof ApiError &&
-      error.code === API_ERROR_CODES.ROBOT_CHALLENGE
+      (error.code === API_ERROR_CODES.ROBOT_CHALLENGE ||
+        error.originalCode === API_ERROR_CODES.ROBOT_CHALLENGE)
     ) {
       const result = {
         status: CHECKIN_RESULT_STATUS.FAILED,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
         rawMessage: error.message,
       } as const
-      if (retriedClaim && context.mutationLifecycle?.dispatched) {
+      // An explicit edge interception can rule out the initial write. A script
+      // challenge (including after browser recovery) cannot do so on its own.
+      if (
+        context.mutationLifecycle?.dispatched &&
+        (retriedClaim || !isReplaySafeDirectHtmlResponseError(error))
+      ) {
         const status = await readStatus()
         const confirmed = resolveNewApiCheckInReadback(status, {
           account,

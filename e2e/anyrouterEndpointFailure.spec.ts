@@ -23,13 +23,15 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 for (const protectedMethod of ["GET", "POST"] as const) {
   test(`uses the saved New API token when protection affects ${protectedMethod}`, async ({
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     const siteUrl = "https://aliyun-checkin.example.invalid"
     const accountId = "aliyun-new-api"
     let claims = 0
@@ -155,14 +157,17 @@ for (const protectedMethod of ["GET", "POST"] as const) {
       .getByRole("row")
       .filter({ hasText: "Aliyun New API fixture" })
     await expect(row).toContainText("Check-in successful")
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-      await row.screenshot({
-        path: testInfo.outputPath(
-          `new-api-${protectedMethod.toLowerCase()}-protection.png`,
-        ),
-        animations: "disabled",
-      })
-    }
+    await captureVisualViews({
+      page,
+      ready: row,
+      captureTarget: row,
+      id: `new-api-${protectedMethod.toLowerCase()}-protection`,
+      extensionDir,
+      beforeCapture: () =>
+        expect(
+          page.getByText("Auto check-in completed.", { exact: true }),
+        ).toBeHidden(),
+    })
   })
 }
 
@@ -171,7 +176,8 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     const siteUrl = "https://anyrouter-checkin.example.invalid"
     const requests: string[] = []
     await stubLlmMetadataIndex(context)
@@ -247,11 +253,13 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
         "A request made during check-in reached an unavailable or unsupported endpoint.",
       )
       await expect(toast).not.toContainText("Site Type")
-      if (process.env.AAH_VISUAL_CAPTURE_DIR)
-        await toast.screenshot({
-          path: testInfo.outputPath("anyrouter-quick-checkin-toast.png"),
-          animations: "disabled",
-        })
+      await captureVisualViews({
+        page,
+        ready: toast,
+        captureTarget: toast,
+        id: "anyrouter-quick-checkin-toast",
+        extensionDir,
+      })
       await page.getByRole("button", { name: "Close", exact: true }).click()
       await page.evaluate(() => {
         window.location.hash = "autoCheckin"
@@ -283,11 +291,23 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
     expect(requests.filter((request) => request.startsWith("POST "))).toEqual([
       "POST /api/user/sign_in",
     ])
-    if (process.env.AAH_VISUAL_CAPTURE_DIR)
-      await row.screenshot({
-        path: testInfo.outputPath("anyrouter-executed-endpoint-failure.png"),
-        animations: "disabled",
-      })
+    await captureVisualViews({
+      page,
+      ready: row,
+      captureTarget: row,
+      id:
+        entrypoint === "Run now"
+          ? "anyrouter-run-now-failure"
+          : "anyrouter-quick-checkin-failure",
+      extensionDir,
+      beforeCapture: () =>
+        expect(
+          page.getByText(
+            "Auto check-in finished with failures. See the results for details.",
+            { exact: true },
+          ),
+        ).toBeHidden(),
+    })
     await row
       .getByRole("button", { name: enCommon.actions.more, exact: true })
       .click()

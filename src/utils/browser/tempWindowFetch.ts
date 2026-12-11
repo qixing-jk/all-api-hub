@@ -533,6 +533,7 @@ export async function executeWithTempWindowFallback<TResult>(
                 ...context.fetchOptions,
                 credentials: "include",
                 redirect: "error",
+                useNativeSessionCookies: true,
               },
             }
           : context,

@@ -14,6 +14,7 @@ import {
   type CheckinPageActionTriggerResult,
   type TurnstilePreTrigger,
 } from "~/types/turnstile"
+import type { DispatchBoundRequestInit } from "~/utils/browser/requestInitMessage"
 
 export const TEMP_WINDOW_REQUEST_SOURCES = {
   Popup: "popup",
@@ -236,7 +237,7 @@ export interface TempWindowFallbackContext {
   baseUrl: string
   url: string
   endpoint: string
-  fetchOptions: RequestInit
+  fetchOptions: DispatchBoundRequestInit
   /** Explicit effects may forbid replay even when the HTTP method is GET. */
   operationSemantics?: ApiOperationSemantics
   onlyData: boolean
