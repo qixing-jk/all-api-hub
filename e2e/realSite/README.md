@@ -400,6 +400,8 @@ AAH_E2E_NUTSTORE_WEBDAV_PASSWORD=replace-with-nutstore-app-password
 
 Use a dedicated low-value CTFile test file URL. The shared provider flow uploads through the extension UI, overwrites the same JSON file, imports it back, and deletes the exact test file before and after the run. This provider covers WebDAV servers that reject hidden `PUT` target names.
 
+The shared WebDAV flow probes the configured file with `GET` or the collection with `PROPFIND` before the first upload. A `WebDAV connection probe rejected` message identifies the request method and HTTP status without logging the configured URL. For 401 or 403, verify the dedicated account, its access to the configured path and any provider restrictions on the runner. Keep access denials failing until the real probe and backup round trip both pass.
+
 ```env
 AAH_E2E_CTFILE_WEBDAV_URL=https://dav.ctfile.com/test-space/all-api-hub-e2e/all-api-hub-ctfile.json
 AAH_E2E_CTFILE_WEBDAV_USERNAME=test-user

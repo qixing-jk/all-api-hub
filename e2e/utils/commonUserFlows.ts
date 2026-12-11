@@ -115,8 +115,10 @@ export const E2E_NEW_API_RC22_AUTH = {
   sessionId: "rc22-session",
 } as const
 
-/** Scenario-specific console-error patterns that should not fail the test. */
+/** Scenario-specific filtering and source reporting for console errors. */
 export type ExtensionPageGuardOptions = {
+  /** Keep configured provider paths out of real-site failure logs. */
+  omitConsoleErrorSource?: boolean
   ignoreConsoleErrorPatterns?: RegExp[]
   ignoreConsoleError?: (message: ConsoleMessage) => boolean
 }
@@ -133,17 +135,6 @@ const AUTO_CHECKIN_STATUS_STORAGE_KEY = "autoCheckin_status"
  * options page fail silently in the background.
  */
 export function installExtensionPageGuards(
-  page: Page,
-  options?: ExtensionPageGuardOptions,
-) {
-  installExtensionPageGuardsWithOptions(page, options)
-}
-
-/**
- * Same as {@link installExtensionPageGuards}, but allows narrowly ignoring
- * known-noisy console errors for scenario-specific real-site flows.
- */
-function installExtensionPageGuardsWithOptions(
   page: Page,
   options: ExtensionPageGuardOptions = {},
 ) {
@@ -165,9 +156,10 @@ function installExtensionPageGuardsWithOptions(
     }
 
     const { url, lineNumber, columnNumber } = message.location?.() ?? {}
-    const source = url
-      ? ` (${url}:${lineNumber ?? 0}:${columnNumber ?? 0})`
-      : ""
+    const source =
+      url && !options.omitConsoleErrorSource
+        ? ` (${url}:${lineNumber ?? 0}:${columnNumber ?? 0})`
+        : ""
 
     throw new Error(`${text}${source}`)
   })

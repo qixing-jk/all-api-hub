@@ -1,4 +1,4 @@
-import type { Page, Worker } from "@playwright/test"
+import type { Page, Response, Worker } from "@playwright/test"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { WEBDAV_TARGET_IDS } from "~/features/ImportExport/searchTargets"
@@ -26,13 +26,10 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { readEnv } from "~~/e2e/utils/realSite/shared"
 import { resolveWebdavProviderTargetUrl } from "~~/e2e/utils/realSite/webdavProviderTarget"
 
-type WebdavProviderConfig = {
+type WebdavProviderConfig = WebdavProviderCredentials & {
   providerName: string
   accountPrefix: string
-  url: string
   targetUrl: string
-  username: string
-  password: string
 }
 
 type ResolvedWebdavProviderConfig = {
@@ -54,6 +51,8 @@ type WebdavProviderCredentials = {
   password: string
 }
 
+const WEBDAV_PROBE_METHODS = new Set(["GET", "PROPFIND"])
+const WEBDAV_ACCESS_DENIALS = new Set([401, 403])
 const DEFAULT_WEBDAV_PROVIDER_PREFIX = "NUTSTORE_WEBDAV"
 
 function resolveWebdavProviderConfig(): ResolvedWebdavProviderConfig {
@@ -249,8 +248,7 @@ async function expectWebdavConfigAutoSaved(
       async () => {
         const preferences = await getStoredUserPreferences(serviceWorker)
         const saved = preferences.webdav as
-          | WebdavProviderCredentials
-          | undefined
+          WebdavProviderCredentials | undefined
         return (
           saved?.url === config.url &&
           saved.username === config.username &&
@@ -262,9 +260,26 @@ async function expectWebdavConfigAutoSaved(
     .toBe(true)
 }
 
-async function testWebdavConnection(page: Page) {
-  await page.locator(`#${WEBDAV_TARGET_IDS.testConnection}`).click()
-  await waitForToast(page, "Connection test successful")
+async function testWebdavConnection(page: Page, configuredUrl: string) {
+  const probeUrl = new URL(configuredUrl)
+  probeUrl.hash = ""
+  const reportDenial = (response: Response) => {
+    if (response.url() !== probeUrl.href) return
+    const method = response.request().method()
+    const status = response.status()
+    if (WEBDAV_PROBE_METHODS.has(method) && WEBDAV_ACCESS_DENIALS.has(status)) {
+      console.warn(
+        `WebDAV connection probe rejected (${method} HTTP ${status})`,
+      )
+    }
+  }
+  page.on("response", reportDenial)
+  try {
+    await page.locator(`#${WEBDAV_TARGET_IDS.testConnection}`).click()
+    await waitForToast(page, "Connection test successful")
+  } finally {
+    page.off("response", reportDenial)
+  }
 }
 
 async function uploadBackupToWebdav(page: Page) {
@@ -292,6 +307,7 @@ async function importBackupFromWebdav(page: Page) {
 test.describe("real-site E2E: WebDAV provider flow", () => {
   test.beforeEach(async ({ context, page }) => {
     installExtensionPageGuards(page, {
+      omitConsoleErrorSource: true,
       ignoreConsoleErrorPatterns: [
         /Failed to load resource: .*status of (404|405|409|425)/u,
       ],
@@ -335,7 +351,7 @@ test.describe("real-site E2E: WebDAV provider flow", () => {
       await waitForExtensionRoot(page)
       await fillWebdavSettings(page, config)
       await expectWebdavConfigAutoSaved(page, serviceWorker, config)
-      await testWebdavConnection(page)
+      await testWebdavConnection(page, config.url)
 
       await seedBackupAccount(serviceWorker, {
         id: `${config.accountPrefix}-webdav-first`,

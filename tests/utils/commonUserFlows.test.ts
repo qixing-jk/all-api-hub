@@ -1,4 +1,5 @@
-import type { BrowserContext, Route } from "@playwright/test"
+import { EventEmitter } from "node:events"
+import type { BrowserContext, Page, Route } from "@playwright/test"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -11,46 +12,57 @@ import {
   stubCommunityRemoteCatalog,
   stubLlmMetadataIndex,
   stubSponsorRemoteCatalog,
+  type ExtensionPageGuardOptions,
 } from "~~/e2e/utils/commonUserFlows"
-import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 describe("installExtensionPageGuards", () => {
+  function guardedPage(options?: ExtensionPageGuardOptions) {
+    const page = new EventEmitter()
+    installExtensionPageGuards(page as unknown as Page, options)
+    return page
+  }
+
   it("throws on extension console errors, including resource-load failures", () => {
-    const handlers: Record<string, (value: unknown) => void> = {}
-    const page = {
-      on: vi.fn((event: string, handler: (value: unknown) => void) => {
-        handlers[event] = handler
-      }),
-    } as any
-
-    installExtensionPageGuards(page)
-
+    const page = guardedPage()
     expect(() =>
-      atIndex(
-        handlers,
-        "console",
-      )({
+      page.emit("console", {
         type: () => "error",
         text: () => "Failed to load resource: net::ERR_FILE_NOT_FOUND",
       }),
     ).toThrowError("Failed to load resource: net::ERR_FILE_NOT_FOUND")
   })
 
+  it.each([
+    [
+      undefined,
+      "Failed to load resource: status of 403 (https://dav.invalid/private-backup.json:2:3)",
+    ],
+    [
+      { omitConsoleErrorSource: true },
+      "Failed to load resource: status of 403",
+    ],
+  ] as const)(
+    "keeps HTTP failures fatal and reports the source according to %j",
+    (options, expected) => {
+      const page = guardedPage(options)
+      expect(() =>
+        page.emit("console", {
+          type: () => "error",
+          text: () => "Failed to load resource: status of 403",
+          location: () => ({
+            url: "https://dav.invalid/private-backup.json",
+            lineNumber: 2,
+            columnNumber: 3,
+          }),
+        }),
+      ).toThrowError(new Error(expected))
+    },
+  )
+
   it("ignores non-error console messages", () => {
-    const handlers: Record<string, (value: unknown) => void> = {}
-    const page = {
-      on: vi.fn((event: string, handler: (value: unknown) => void) => {
-        handlers[event] = handler
-      }),
-    } as any
-
-    installExtensionPageGuards(page)
-
+    const page = guardedPage()
     expect(() =>
-      atIndex(
-        handlers,
-        "console",
-      )({
+      page.emit("console", {
         type: () => "warning",
         text: () => "non-blocking warning",
       }),
@@ -58,22 +70,11 @@ describe("installExtensionPageGuards", () => {
   })
 
   it("ignores configured console-error patterns", () => {
-    const handlers: Record<string, (value: unknown) => void> = {}
-    const page = {
-      on: vi.fn((event: string, handler: (value: unknown) => void) => {
-        handlers[event] = handler
-      }),
-    } as any
-
-    installExtensionPageGuards(page, {
+    const page = guardedPage({
       ignoreConsoleErrorPatterns: [/ResizeObserver loop limit exceeded/],
     })
-
     expect(() =>
-      atIndex(
-        handlers,
-        "console",
-      )({
+      page.emit("console", {
         type: () => "error",
         text: () => "ResizeObserver loop limit exceeded",
       }),
