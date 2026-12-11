@@ -10,6 +10,7 @@ import {
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
+import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
 import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { balancePosition } from "~/services/amounts/balance"
@@ -25,6 +26,7 @@ import { getSelectedCheckInStatus } from "~/services/checkin/autoCheckin/discove
 import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
+import { ACCOUNT_SAVE_CONFIRMATIONS } from "~/types/serviceResponse"
 import { server } from "~~/tests/msw/server"
 import { accountStorageTestSurface as accounts } from "~~/tests/test-utils/accountStorageTestSurface"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -165,30 +167,206 @@ describe("account saving through the shared check-in update", () => {
     },
   )
 
+  async function prepareAnyRouterMigration() {
+    const url = ANYROUTER_CONSOLE.origin
+    const original = buildSiteAccount({
+      site_type: SITE_TYPES.ANYROUTER,
+      site_url: url,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "session=old" },
+      notes: "keep this note",
+      tagIds: ["keep-tag"],
+      manualBalanceUsd: "12.50",
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.ANYROUTER,
+        supported: true,
+        automaticExecutionEnabled: false,
+      }),
+    })
+    original.account_info.id = "42"
+    const id = await accounts.addAccount(original)
+    const savedBefore = (await accounts.getAccountById(id))!
+    server.use(
+      http.get(`${url}/api/user/checkin`, () =>
+        HttpResponse.json({ success: false }),
+      ),
+      http.get(`${url}/api/status`, () =>
+        HttpResponse.json({ success: false }),
+      ),
+    )
+    const draft = {
+      accountId: id,
+      url,
+      siteName: "Migrated API",
+      username: "owner",
+      userId: "42",
+      exchangeRate: "7",
+      accessToken: "valid-panel-token",
+      notes: original.notes,
+      tagIds: ["keep-tag"],
+      manualBalanceUsd: "12.50",
+      checkInConfig: savedBefore.checkIn,
+      siteType: SITE_TYPES.NEW_API,
+      authType: AuthTypeEnum.AccessToken,
+      cookieAuthSessionCookie: "",
+      options: { deferDataRefresh: true },
+    }
+
+    return { url, id, savedBefore, draft }
+  }
+
+  it("rejects an old confirmation after another editor migrates the account", async () => {
+    const { url, id, draft } = await prepareAnyRouterMigration()
+    const requestedTokens: (string | null)[] = []
+    server.use(
+      http.get(`${url}/api/user/self`, ({ request }) => {
+        requestedTokens.push(request.headers.get("authorization"))
+        return requestedTokens.length === 1
+          ? HttpResponse.html("<html>Unreadable identity</html>")
+          : HttpResponse.json({ success: true, data: { id: 42 } })
+      }),
+    )
+
+    const firstDraft = { ...draft, accessToken: "unverified-token" }
+    const prompt = await validateAndUpdateAccount(firstDraft)
+    expect(prompt).toMatchObject({
+      success: false,
+      confirmationRequired: {
+        kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+      },
+    })
+    expect(await validateAndUpdateAccount(draft)).toMatchObject({
+      success: true,
+    })
+    const migrated = await accounts.getAccountById(id)
+    expect(migrated).toMatchObject({
+      site_type: SITE_TYPES.NEW_API,
+      account_info: { access_token: "valid-panel-token" },
+    })
+
+    const retry = await validateAndUpdateAccount({
+      ...firstDraft,
+      options: {
+        ...firstDraft.options,
+        migrationConfirmation: prompt.confirmationRequired,
+      },
+    })
+    expect(retry).toMatchObject({
+      success: false,
+      message: "shieldBypass:history.denials.resource_stale",
+    })
+    expect(await accounts.getAccountById(id)).toEqual(migrated)
+    expect(requestedTokens).toEqual([
+      "Bearer unverified-token",
+      "Bearer valid-panel-token",
+    ])
+  })
+
+  it.each([
+    ["deployment path", { site_url: `${ANYROUTER_CONSOLE.origin}/other` }],
+    ["session", { cookieAuth: { sessionCookie: "session=other" } }],
+    ["access token", { account_info: { access_token: "rotated-token" } }],
+    ["authentication mode", { authType: AuthTypeEnum.AccessToken }],
+    ["user ID", { account_info: { id: "43" } }],
+  ] as const)(
+    "rejects an old confirmation when the stored AnyRouter %s changes",
+    async (_field, changes) => {
+      const { url, id, draft } = await prepareAnyRouterMigration()
+      let probes = 0
+      server.use(
+        http.get(`${url}/api/user/self`, () => {
+          probes++
+          return HttpResponse.html("<html>Unreadable identity</html>")
+        }),
+      )
+      const prompt = await validateAndUpdateAccount(draft)
+      expect(prompt.confirmationRequired?.kind).toBe(
+        ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+      )
+
+      await accounts.updateAccount(id, changes, {
+        userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+      })
+      const changed = await accounts.getAccountById(id)
+      expect(changed).toMatchObject({
+        ...changes,
+        site_type: SITE_TYPES.ANYROUTER,
+      })
+
+      const retry = await validateAndUpdateAccount({
+        ...draft,
+        options: {
+          ...draft.options,
+          migrationConfirmation: prompt.confirmationRequired,
+        },
+      })
+      expect.soft(retry).toMatchObject({
+        success: false,
+        message: "shieldBypass:history.denials.resource_stale",
+      })
+      expect.soft(probes).toBe(1)
+      expect(await accounts.getAccountById(id)).toEqual(changed)
+    },
+  )
+
+  it.each(["HTML", "matching ID"])(
+    "preserves the saved balance on invalid confirmation before retrying with %s",
+    async (response) => {
+      const { url, id, savedBefore, draft } = await prepareAnyRouterMigration()
+      let probes = 0
+      server.use(
+        http.get(`${url}/api/user/self`, () => {
+          probes++
+          return probes === 1 || response === "HTML"
+            ? HttpResponse.html("<html>Unreadable identity</html>")
+            : HttpResponse.json({ success: true, data: { id: 42 } })
+        }),
+      )
+      const prompt = await validateAndUpdateAccount(draft)
+      expect(prompt).toMatchObject({
+        success: false,
+        confirmationRequired: {
+          kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+        },
+      })
+
+      const confirmation = {
+        ...draft,
+        notes: "edited while verifying",
+        options: {
+          ...draft.options,
+          migrationConfirmation: prompt.confirmationRequired,
+        },
+      }
+      const invalid = await validateAndUpdateAccount({
+        ...confirmation,
+        manualBalanceUsd: "-1",
+      })
+      expect(invalid.success).toBe(false)
+      expect(await accounts.getAccountById(id)).toEqual(savedBefore)
+      expect(probes).toBe(1)
+
+      const corrected = await validateAndUpdateAccount({
+        ...confirmation,
+        manualBalanceUsd: "18.25",
+      })
+      expect(corrected.success).toBe(true)
+      expect(probes).toBe(2)
+      expect(await accounts.getAccountById(id)).toMatchObject({
+        site_type: SITE_TYPES.NEW_API,
+        notes: "edited while verifying",
+        manualBalanceUsd: "18.25",
+      })
+    },
+  )
+
   it.each([
     { verifiedUserId: 42, success: true },
     { verifiedUserId: 43, success: false },
   ])(
     "migrates the verified AnyRouter deployment only for the same user ($verifiedUserId)",
     async ({ verifiedUserId, success }) => {
-      const url = ANYROUTER_CONSOLE.origin
-      const original = buildSiteAccount({
-        site_type: SITE_TYPES.ANYROUTER,
-        site_url: url,
-        authType: AuthTypeEnum.Cookie,
-        cookieAuth: { sessionCookie: "session=old" },
-        notes: "keep this note",
-        tagIds: ["keep-tag"],
-        manualBalanceUsd: "12.50",
-        checkIn: createCompatibilityCheckInConfig({
-          siteType: SITE_TYPES.ANYROUTER,
-          supported: true,
-          automaticExecutionEnabled: false,
-        }),
-      })
-      original.account_info.id = "42"
-      const id = await accounts.addAccount(original)
-      const savedBefore = (await accounts.getAccountById(id))!
+      const { url, id, savedBefore, draft } = await prepareAnyRouterMigration()
       server.use(
         http.get(`${url}/api/user/self`, () =>
           HttpResponse.json({
@@ -198,30 +376,14 @@ describe("account saving through the shared check-in update", () => {
         ),
       )
 
-      const result = await validateAndUpdateAccount({
-        accountId: id,
-        url,
-        siteName: "Migrated API",
-        username: "owner",
-        userId: "42",
-        exchangeRate: "7",
-        accessToken: "valid-panel-token",
-        notes: original.notes,
-        tagIds: ["keep-tag"],
-        manualBalanceUsd: "12.50",
-        checkInConfig: savedBefore.checkIn,
-        siteType: SITE_TYPES.NEW_API,
-        authType: AuthTypeEnum.AccessToken,
-        cookieAuthSessionCookie: "",
-        options: { deferDataRefresh: true },
-      })
+      const result = await validateAndUpdateAccount(draft)
 
       expect(result.success).toBe(success)
       const saved = (await accounts.getAccountById(id))!
       expect(saved).toMatchObject({
         id,
         site_type: success ? SITE_TYPES.NEW_API : SITE_TYPES.ANYROUTER,
-        notes: original.notes,
+        notes: draft.notes,
         tagIds: ["keep-tag"],
         manualBalanceUsd: "12.50",
       })

@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "正在驗證存取權杖…",
+    "continueMigration": "仍要遷移",
     "identityMismatch": "此權杖屬於另一個帳戶，仍可直接儲存。",
     "invalid": "權杖可能無效、已過期或權限不足，仍可直接儲存。",
+    "migrationConfirmationExpired": "帳戶資訊已變更或編輯視窗已關閉，此確認已失效。請檢查資訊後重新儲存。",
+    "migrationRejected": "網站拒絕了這個存取權杖。請確認權杖有效，且屬於目前的使用者 ID。",
+    "migrationUnverified": "網站沒有傳回可讀取的帳戶資訊，因此無法確認此權杖對應的身分。請確認網站網址、使用者 ID 和權杖正確；若仍要繼續，帳戶會依目前表單內容遷移，之後讀取資料可能失敗。",
     "retry": "重試驗證",
     "unavailable": "暫時無法驗證此存取權杖，可能是網路異常或網站需要驗證。你可以重試驗證或直接儲存。",
     "valid": "存取權杖已驗證有效，請確認帳戶資訊後儲存。",

@@ -10,6 +10,7 @@ import type {
   AuthTypeEnum,
   CheckInConfig,
   KimiOpenPlatformAuthConfig,
+  SiteAccount,
   Sub2ApiAuthConfig,
 } from "./index"
 
@@ -55,12 +56,23 @@ export type AccountAutoDetectDetectedResponse = AccountValidationResponse & {
 
 export type AccountAutoDetectResponse = AccountAutoDetectDetectedResponse
 
+export const ACCOUNT_SAVE_CONFIRMATIONS = {
+  UnverifiedMigration: "unverified-account-migration",
+} as const
+
+/** Kept in the dialog's retry action so the response exposes no stored secrets. */
+export type AccountMigrationConfirmation = {
+  readonly kind: typeof ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration
+  readonly matchesSource: (current: SiteAccount) => boolean
+}
+
 /**
  * Response for account save/update operations
  */
 export interface AccountSaveResponse extends ServiceResponse<void> {
   accountId?: string // Present on success
   feedbackLevel?: "success" | "warning"
+  confirmationRequired?: AccountMigrationConfirmation
 }
 
 export type { AccountAutoDetectRecoveryData } from "~/services/accounts/autoDetect/recovery"

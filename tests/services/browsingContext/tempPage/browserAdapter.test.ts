@@ -634,6 +634,43 @@ describe("browserAdapter", () => {
       expect(result.effectiveFetchOptions.credentials).toBe("include")
     })
 
+    it("keeps token verification isolated while adding WAF cookies to the page fetch", async () => {
+      vi.spyOn(
+        protectionBypass,
+        "isProtectionBypassFirefoxEnv",
+      ).mockReturnValue(false)
+      const readCookies = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("acw_sc__v2=clearance")
+      const inject = vi
+        .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+        .mockResolvedValue(1001)
+
+      const result = await prepareTempContextFetchOptions({
+        tabId: 5,
+        url: "https://anyrouter.top/api/user/self",
+        rawOptions: {
+          credentials: "omit",
+          headers: { Authorization: "Bearer migration-token" },
+        },
+        resolvedAuthType: AuthTypeEnum.AccessToken,
+      })
+
+      expect(readCookies).toHaveBeenCalledExactlyOnceWith(
+        "https://anyrouter.top/api/user/self",
+        { includeSession: false },
+      )
+      expect(inject).toHaveBeenCalledExactlyOnceWith({
+        tabId: 5,
+        url: "https://anyrouter.top/api/user/self",
+        cookieHeader: "acw_sc__v2=clearance",
+      })
+      expect(result.effectiveFetchOptions).toMatchObject({
+        credentials: "include",
+        headers: { Authorization: "Bearer migration-token" },
+      })
+    })
+
     it("handles cookie auth in Firefox env with custom header", async () => {
       vi.spyOn(
         protectionBypass,

@@ -1,8 +1,12 @@
 {
   "accessTokenValidation": {
     "checking": "正在验证访问令牌…",
+    "continueMigration": "仍然迁移",
     "identityMismatch": "此令牌属于另一个账号，仍可直接保存。",
     "invalid": "令牌可能无效、已过期或权限不足，仍可直接保存。",
+    "migrationConfirmationExpired": "确认已失效，因为账号信息已更改或编辑窗口已关闭。请重新检查信息并再次保存。",
+    "migrationRejected": "站点拒绝了这个访问令牌。请检查令牌是否有效，以及它是否属于当前用户 ID。",
+    "migrationUnverified": "站点没有返回可读取的账号信息，因此无法确认这个令牌对应的身份。请确认站点地址、用户 ID 和令牌正确；如果仍继续，账号会按当前表单迁移，后续读取可能失败。",
     "retry": "重试验证",
     "unavailable": "暂时无法验证此访问令牌（网络异常或站点需要验证），你可以重试验证或直接保存。",
     "valid": "访问令牌已验证有效，核对账号信息后即可保存。",

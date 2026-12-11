@@ -42,6 +42,7 @@ import {
   ACCOUNT_KEY_AUTO_PROVISION_MODES,
   type AccountKeyAutoProvisionMode,
 } from "~/types/accountKeyAutoProvisioning"
+import { ACCOUNT_SAVE_CONFIRMATIONS } from "~/types/serviceResponse"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import {
@@ -1456,6 +1457,65 @@ describe("useAccountDialog save and auto-config flows", () => {
           "background",
         ),
       },
+    )
+  })
+
+  it("returns the migration prompt without reporting a failed save or refreshing", async () => {
+    const prompt = {
+      success: false,
+      message: "The identity could not be verified",
+      confirmationRequired: {
+        kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+        matchesSource: () => true,
+      },
+    } as const
+    mockValidateAndUpdateAccount.mockResolvedValueOnce(prompt)
+    const { result } = renderEditHook()
+    await waitFor(() => expect(result.current.state).toBeTruthy())
+
+    await act(async () => {
+      await expect(
+        result.current.handlers.handleSaveAccount(),
+      ).resolves.toEqual(prompt)
+    })
+
+    expect(mockCompleteProductAnalyticsAction).toHaveBeenCalledExactlyOnceWith(
+      PRODUCT_ANALYTICS_RESULTS.Cancelled,
+    )
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(result.current.state.isSaving).toBe(false)
+  })
+
+  it("passes explicit unverified migration consent to the account update", async () => {
+    const migrationConfirmation = {
+      kind: ACCOUNT_SAVE_CONFIRMATIONS.UnverifiedMigration,
+      matchesSource: () => true,
+    } as const
+    mockValidateAndUpdateAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "existing-account-id",
+      feedbackLevel: "success",
+    })
+    const { result } = renderEditHook({
+      account: {
+        id: "existing-account-id",
+      },
+    })
+
+    await waitFor(() => expect(result.current.state).toBeTruthy())
+
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount({
+        migrationConfirmation,
+      })
+    })
+
+    expect(mockValidateAndUpdateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: "existing-account-id",
+        options: expect.objectContaining({ migrationConfirmation }),
+      }),
     )
   })
 

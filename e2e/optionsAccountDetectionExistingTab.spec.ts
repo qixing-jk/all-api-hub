@@ -196,8 +196,11 @@ test.describe("upgraded AnyRouter deployment", () => {
       },
     })
     const writes: string[] = []
-    let challengedTokenRead = false
-    let recoveredTokenRead = false
+    const probes: {
+      temporaryPage: boolean
+      userId?: string
+      cookieRules: string[]
+    }[] = []
     await forceExtensionLanguage(page, "en")
     await stubLlmMetadataIndex(context)
     await stubNewApiSiteRoutes(context, {
@@ -207,22 +210,48 @@ test.describe("upgraded AnyRouter deployment", () => {
       dashboardAuthMode: "auth-bundle",
       accessToken: token,
     })
-    await context.route(`${baseUrl}/api/user/self`, (route) => {
+    const worker = await getServiceWorker(context)
+    const readProbeCookies = () =>
+      worker.evaluate(async (url) => {
+        const rules = await chrome.declarativeNetRequest.getSessionRules()
+        return rules
+          .filter(
+            ({ condition }) =>
+              condition.tabIds?.length === 1 &&
+              condition.regexFilter &&
+              new RegExp(condition.regexFilter).test(url),
+          )
+          .flatMap(({ action }) => action.requestHeaders ?? [])
+          .filter(
+            ({ header, operation }) =>
+              header.toLowerCase() === "cookie" && operation === "set",
+          )
+          .map(({ value }) => value ?? "")
+      }, `${baseUrl}/api/user/self`)
+    await context.route(`${baseUrl}/api/user/self`, async (route) => {
       const request = route.request()
       const authorization = request.headers().authorization
-      if (authorization === `Bearer ${token}`) {
-        if (
-          request.serviceWorker() ||
-          !request.frame().url().startsWith(baseUrl)
-        ) {
-          challengedTokenRead = true
+      // Further reads can come from the normal post-save refresh.
+      if (authorization === `Bearer ${token}` && probes.length < 3) {
+        // Playwright intercepts the request before Chromium applies DNR. Inspect
+        // the live tab-scoped Cookie overrides while this fetch is pending.
+        probes.push({
+          temporaryPage:
+            !request.serviceWorker() &&
+            request.frame().page() !== site &&
+            new URL(request.frame().url()).origin === baseUrl,
+          userId: request.headers()["new-api-user"],
+          cookieRules: await readProbeCookies(),
+        })
+        if (probes.length === 1) {
           return route.fulfill({
-            status: 403,
             contentType: "text/html",
-            body: '<!doctype html><meta name="aliyun_waf_aa">',
+            body: '<html><script>const marker = "acw_sc__v2";</script></html>',
           })
         }
-        recoveredTokenRead = true
+        if (probes.length === 2) {
+          return route.fulfill({ json: { success: true, data: { id: 2 } } })
+        }
       }
       return authorization === `Bearer ${token}` ||
         authorization === `Bearer ${E2E_NEW_API_RC22_AUTH.dashboardToken}`
@@ -260,7 +289,6 @@ test.describe("upgraded AnyRouter deployment", () => {
       if (route.request().method() !== "GET") writes.push("scoped-token")
       return route.fulfill({ json: { success: true, data: [] } })
     })
-    const worker = await getServiceWorker(context)
     await seedUserPreferences(worker, {
       autoProvisionKeyOnAccountAdd: false,
       tempWindowFallback: { enabled: true, tempContextMode: "tab" },
@@ -407,8 +435,81 @@ test.describe("upgraded AnyRouter deployment", () => {
       useConfiguredViews: false,
     })
 
+    await context.addCookies([
+      { url: baseUrl, name: "session", value: "other-account", httpOnly: true },
+      { url: baseUrl, name: "acw_sc__v2", value: "clearance" },
+    ])
     await tokenInput.fill(token)
-    await dialog.getByRole("button", { name: "Save & migrate" }).click()
+    const save = dialog.getByRole("button", { name: "Save & migrate" })
+    await save.click()
+    const retry = page.getByRole("button", { name: "Migrate anyway" })
+    await expect(retry).toBeVisible({ timeout: 30_000 })
+    const warning = page.getByRole("status").filter({ has: retry })
+    await expect(warning).toContainText("later data reads may fail")
+    await captureVisualViews({
+      page,
+      ready: retry,
+      captureTarget: warning,
+      // Keep the pointer over this timed action until the retry click.
+      useConfiguredViews: false,
+      beforeCapture: () => warning.hover(),
+      id: "anyrouter-migration-unverified",
+      extensionDir,
+    })
+    const expectProbe = (index: number, clearance: string) => {
+      expect(probes).toHaveLength(index + 1)
+      expect(probes[index]).toMatchObject({ temporaryPage: true, userId: "1" })
+      const rules = probes[index]!.cookieRules
+      expect(rules).toHaveLength(1)
+      const cookies = rules[0]!.split(/;\s*/)
+      expect(cookies).toContain(`acw_sc__v2=${clearance}`)
+      expect(cookies).not.toContainEqual(expect.stringMatching(/^session=/))
+    }
+    expectProbe(0, "clearance")
+    const balance = dialog.getByLabel("Manual Balance (USD)")
+    await balance.fill("-1")
+    await retry.click()
+    await expect(balance).toBeFocused()
+    await expect(balance).toHaveAttribute("aria-invalid", "true")
+    await expect(retry).toBeEnabled()
+    expectProbe(0, "clearance")
+    await captureVisualViews({
+      page,
+      ready: balance,
+      captureTarget: dialog,
+      useConfiguredViews: false,
+      beforeCapture: () => warning.hover(),
+      id: "anyrouter-migration-invalid-balance",
+      extensionDir,
+    })
+    await balance.clear()
+    await context.addCookies([
+      { url: baseUrl, name: "acw_sc__v2", value: "renewed" },
+    ])
+    await retry.click()
+    const mismatch = page.getByText(
+      /The detected account does not match the current account/,
+    )
+    await expect(mismatch).toBeVisible({ timeout: 30_000 })
+    await captureVisualViews({
+      page,
+      ready: mismatch,
+      captureTarget: mismatch,
+      useConfiguredViews: false,
+      beforeCapture: () => mismatch.hover(),
+      id: "anyrouter-migration-mismatch",
+      extensionDir,
+    })
+    expectProbe(1, "renewed")
+    await expect.poll(readProbeCookies).toEqual([])
+    expect(await readStoredAccounts(worker)).toMatchObject([
+      {
+        id: account.id,
+        site_type: SITE_TYPES.ANYROUTER,
+        cookieAuth: account.cookieAuth,
+      },
+    ])
+    await save.click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
     const saved = await readStoredAccounts(worker)
     expect(saved).toMatchObject([
@@ -426,8 +527,10 @@ test.describe("upgraded AnyRouter deployment", () => {
       },
     ])
     expect(saved[0]?.cookieAuth).toBeUndefined()
-    expect(challengedTokenRead).toBe(true)
-    expect(recoveredTokenRead).toBe(true)
+    expectProbe(2, "renewed")
+    expect(await context.cookies(baseUrl)).toContainEqual(
+      expect.objectContaining({ name: "session", value: "other-account" }),
+    )
     expect(writes).toEqual([])
   })
 })
