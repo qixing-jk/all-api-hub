@@ -883,6 +883,68 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(result.current.state.checkInRedetectionFeedback).toBeNull()
   })
 
+  it("does not publish a suggestion that goes stale while its observation is recorded", async () => {
+    const accountId = await accountStorage.addAccount(
+      buildSiteAccount({
+        site_url: "https://new-api.example.invalid",
+        site_type: SITE_TYPES.NEW_API,
+        checkIn: buildCheckInConfig({ automaticExecutionEnabled: true }),
+      }),
+    )
+    const recordDeferred = createDeferred<void>()
+    mockRecordSiteTypeObservation.mockReturnValueOnce(recordDeferred.promise)
+    mockDiscoverCheckInMethods.mockResolvedValueOnce({
+      config: buildCheckInConfig({ automaticExecutionEnabled: true }),
+      decision: { outcome: "unknown" },
+      detections: {},
+      timedOutMethodIds: [],
+    })
+    mockCheckSiteTypeMismatch.mockResolvedValueOnce({
+      outcome: SITE_TYPE_MISMATCH_OUTCOMES.Mismatch,
+      mismatch: {
+        storedSiteType: SITE_TYPES.NEW_API,
+        suggestedSiteType: SITE_TYPES.WONG_GONGYI,
+      },
+    })
+
+    const account = buildDisplaySiteData({
+      id: accountId,
+      baseUrl: "https://api.example.com",
+      siteType: SITE_TYPES.NEW_API,
+      userId: "1",
+      token: "token",
+    })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.EDIT,
+        account,
+        isOpen: true,
+        onClose: vi.fn(),
+        onSuccess: vi.fn(),
+      }),
+    )
+    await waitFor(() => {
+      expect(result.current.state.url).toBe("https://new-api.example.invalid")
+    })
+
+    let redetection!: Promise<void>
+    await act(async () => {
+      redetection = result.current.handlers.handleRedetectCheckInMethods()
+    })
+    await waitFor(() =>
+      expect(mockRecordSiteTypeObservation).toHaveBeenCalled(),
+    )
+    act(() => {
+      result.current.setters.setUrl("https://other.example.invalid")
+    })
+    recordDeferred.resolve()
+    await act(async () => {
+      await redetection
+    })
+
+    expect(result.current.state.checkInRedetectionFeedback).toBeNull()
+  })
+
   it("prefills detected check-in support on the first add-account auto-detect", async () => {
     mockAutoDetectAccount.mockResolvedValueOnce({
       success: true,

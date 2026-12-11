@@ -120,6 +120,7 @@ export function AccountDialogEditor({
           ? account.id
           : undefined
       }
+      detectionAccountId={account?.id}
       feedbackBaseUrl={state.url}
       feedbackOriginalBaseUrl={account?.baseUrl}
       sitePolicy={sitePolicy}

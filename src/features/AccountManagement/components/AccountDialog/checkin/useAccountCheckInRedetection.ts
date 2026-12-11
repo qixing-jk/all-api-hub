@@ -196,7 +196,7 @@ export function useAccountCheckInRedetection({
           tempWindowRequestSource,
         })
 
-      if (!isInvocationCurrent()) {
+      const cancelStaleInvocation = () =>
         analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled, {
           insights: createRedetectionInsights({
             candidateCount,
@@ -204,6 +204,9 @@ export function useAccountCheckInRedetection({
             selectionSource: "none",
           }),
         })
+
+      if (!isInvocationCurrent()) {
+        cancelStaleInvocation()
         return
       }
 
@@ -273,6 +276,12 @@ export function useAccountCheckInRedetection({
         siteTypeCheck?.outcome === SITE_TYPE_MISMATCH_OUTCOMES.Agrees
       ) {
         await siteTypeObservations.clear(accountId, requestedSiteType)
+      }
+      // Storage can settle after the user has already moved on; the feedback
+      // must not surface under the identity they are now editing.
+      if (!isInvocationCurrent()) {
+        cancelStaleInvocation()
+        return
       }
       setCheckInRedetectionFeedback({
         ...createCheckInRedetectionFeedback({

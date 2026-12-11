@@ -118,6 +118,12 @@ interface AccountFormProps {
   feedbackAccountId?: string
   feedbackBaseUrl?: string
   feedbackOriginalBaseUrl?: string
+  /**
+   * Saved account id that scopes the remembered detected type. Unlike the
+   * feedback identity, it stays available while the draft diverges from the
+   * saved account, so a manual selection can still be compared to detection.
+   */
+  detectionAccountId?: string
   ref?: Ref<AccountFormHandle>
   draft: AccountDialogDraft
   siteUrl?: string
@@ -263,6 +269,7 @@ export default function AccountForm({
   feedbackAccountId,
   feedbackBaseUrl = "",
   feedbackOriginalBaseUrl,
+  detectionAccountId,
 }: AccountFormProps) {
   const { t } = useTranslation(["accountDialog", "common"])
   const {
@@ -283,13 +290,18 @@ export default function AccountForm({
   } = draft
   const detectedSiteTypeRef = useRef<{
     identityKey: string
+    seeded: boolean
     siteType?: AccountSiteType
-  }>({ identityKey: "" })
-  const detectedSiteIdentityKey = `${feedbackAccountId ?? "new"}:${siteUrl ?? ""}`
+  }>({ identityKey: "", seeded: false })
+  const detectedSiteIdentityKey = `${detectionAccountId ?? "new"}:${siteUrl ?? ""}`
   if (detectedSiteTypeRef.current.identityKey !== detectedSiteIdentityKey) {
-    detectedSiteTypeRef.current = { identityKey: detectedSiteIdentityKey }
+    detectedSiteTypeRef.current = {
+      identityKey: detectedSiteIdentityKey,
+      seeded: false,
+    }
   }
-  if (isDetected && !detectedSiteTypeRef.current.siteType) {
+  if (isDetected && !detectedSiteTypeRef.current.seeded) {
+    detectedSiteTypeRef.current.seeded = true
     detectedSiteTypeRef.current.siteType = siteType
   }
   if (checkInRedetectionFeedback?.kind === "completed") {

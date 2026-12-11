@@ -79,21 +79,25 @@ export function AccountSiteSection({
   const selectedDisplayName = selectedSiteType
     ? getAccountSiteTypeDisplayName(selectedSiteType)
     : undefined
-  const detectedDisplayName = detectedSiteType
-    ? getAccountSiteTypeDisplayName(detectedSiteType)
+  // A compatible gateway can finish detection without resolving a type; it is
+  // not a suggestion the user can compare against or restore.
+  const detectedKnownSiteType =
+    detectedSiteType && detectedSiteType !== SITE_TYPES.UNKNOWN
+      ? detectedSiteType
+      : undefined
+  const detectedDisplayName = detectedKnownSiteType
+    ? getAccountSiteTypeDisplayName(detectedKnownSiteType)
     : undefined
   const siteTypeMismatch =
-    Boolean(detectedSiteType) && detectedSiteType !== selectedSiteType
+    Boolean(detectedKnownSiteType) && detectedKnownSiteType !== selectedSiteType
   const siteTypeOptions = useMemo(
     () => [
-      ...(detectedSiteType && detectedSiteType !== SITE_TYPES.UNKNOWN
-        ? [detectedSiteType]
-        : []),
+      ...(detectedKnownSiteType ? [detectedKnownSiteType] : []),
       ...ACCOUNT_FORM_SITE_TYPE_OPTIONS.filter(
-        (option) => option !== detectedSiteType,
+        (option) => option !== detectedKnownSiteType,
       ),
     ],
-    [detectedSiteType],
+    [detectedKnownSiteType],
   )
   const filteredSiteTypeOptions = useMemo(
     () => filterAccountSiteTypesByQuery(siteTypeOptions, siteTypeSearch),
@@ -102,7 +106,7 @@ export function AccountSiteSection({
 
   const renderSiteTypeOption = (optionSiteType: AccountSiteType) => {
     const optionDisplayName = getAccountSiteTypeDisplayName(optionSiteType)
-    const isSuggested = optionSiteType === detectedSiteType
+    const isSuggested = optionSiteType === detectedKnownSiteType
 
     return (
       <CommandItem
@@ -155,7 +159,7 @@ export function AccountSiteSection({
       {siteInfoInput && (
         <div className="col-span-full space-y-density-2">{siteInfoInput}</div>
       )}
-      {detectedSiteType && (
+      {detectedKnownSiteType && (
         <div
           className={
             siteTypeMismatch

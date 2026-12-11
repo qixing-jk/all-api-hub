@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event"
-import { createRef } from "react"
+import { createRef, type ComponentProps } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
@@ -136,6 +136,72 @@ describe("AccountDialog AccountForm", () => {
         siteTypeSuggestion: undefined,
       }),
     ).toBe(SITE_TYPES.ROUTERPARK)
+  })
+
+  it("keeps the detected type as a restore target after the draft stops matching the account", async () => {
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://detected.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.feedbackAccountId = "saved-account"
+    props.draft.siteType = SITE_TYPES.NEW_API
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
+
+    const manuallySelected: ComponentProps<typeof AccountForm> = {
+      ...props,
+      feedbackAccountId: undefined,
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(manuallySelected)} />)
+
+    expect(
+      screen.getByText("accountDialog:siteTypeSelector.mismatch.title"),
+    ).toBeInTheDocument()
+  })
+
+  it("does not reseed a cleared suggestion from a later manual choice", async () => {
+    const props = createProps()
+    props.isDetected = true
+    props.siteUrl = "https://detected.example.invalid"
+    props.detectionAccountId = "saved-account"
+    props.feedbackAccountId = "saved-account"
+    props.draft.siteType = SITE_TYPES.NEW_API
+
+    const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByTestId("account-site-type-detection"),
+    ).toBeInTheDocument()
+
+    const agreed: ComponentProps<typeof AccountForm> = {
+      ...props,
+      checkInRedetectionFeedback: {
+        kind: "completed",
+        decisionOutcome: "unknown",
+        selectedMethodDisabled: false,
+        saveRequired: false,
+        unknownReasons: [],
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Agrees,
+      },
+    }
+    rerender(<AccountForm {...withSitePolicy(agreed)} />)
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+
+    const manuallySelected: ComponentProps<typeof AccountForm> = {
+      ...props,
+      feedbackAccountId: undefined,
+      draft: { ...props.draft, siteType: SITE_TYPES.ROUTERPARK },
+    }
+    rerender(<AccountForm {...withSitePolicy(manuallySelected)} />)
+
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
   })
   it("renders the desktop sections in the expected order and groups auth fields together", async () => {
     const props = createProps()

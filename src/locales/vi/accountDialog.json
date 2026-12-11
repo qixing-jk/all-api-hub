@@ -722,7 +722,7 @@
       "title": "Lựa chọn thủ công khác với loại đã nhận diện"
     },
     "noResults": "Không tìm thấy loại trang web phù hợp.",
-    "recommended": "Được nhận diện trang web đề xuất",
+    "recommended": "Đề xuất dựa trên nhận diện trang web",
     "restoreDetectedType": "Khôi phục loại đã nhận diện",
     "searchLabel": "Tìm loại trang web",
     "searchPlaceholder": "Tìm loại trang web theo tên hoặc ID",

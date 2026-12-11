@@ -122,6 +122,20 @@ describe("AccountSiteSection site type selection", () => {
     expect(onRestoreDetectedType).toHaveBeenCalledOnce()
   })
 
+  it("does not treat an unknown detected type as a suggestion", () => {
+    renderSection({
+      siteType: SITE_TYPES.UNKNOWN,
+      detectedSiteType: SITE_TYPES.UNKNOWN,
+    })
+
+    expect(
+      screen.queryByTestId("account-site-type-detection"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Restore detected type" }),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps the search prompt localized", async () => {
     const user = userEvent.setup()
     await testI18n.changeLanguage("zh-CN")
