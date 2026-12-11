@@ -466,6 +466,23 @@ test.describe("upgraded AnyRouter deployment", () => {
       expect(cookies).not.toContainEqual(expect.stringMatching(/^session=/))
     }
     expectProbe(0, "clearance")
+    const balance = dialog.getByLabel("Manual Balance (USD)")
+    await balance.fill("-1")
+    await retry.click()
+    await expect(balance).toBeFocused()
+    await expect(balance).toHaveAttribute("aria-invalid", "true")
+    await expect(retry).toBeEnabled()
+    expectProbe(0, "clearance")
+    await captureVisualViews({
+      page,
+      ready: balance,
+      captureTarget: dialog,
+      useConfiguredViews: false,
+      beforeCapture: () => warning.hover(),
+      id: "anyrouter-migration-invalid-balance",
+      extensionDir,
+    })
+    await balance.clear()
     await context.addCookies([
       { url: baseUrl, name: "acw_sc__v2", value: "renewed" },
     ])

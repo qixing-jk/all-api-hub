@@ -89,7 +89,13 @@ export function useAccountMigrationConfirmation({
             return
           }
           // Recheck current validity and include edits to non-identity fields.
-          await saveAccountFormRef.current({ migrationConfirmation })
+          const retry = await saveAccountFormRef.current({
+            migrationConfirmation,
+          })
+          // NotificationMessage retains rejected actions. A blocked form returns
+          // undefined, while explicit cancellation returns null and dismisses it.
+          if (retry === undefined)
+            throw new Error("Account form submission blocked")
         },
       },
     })

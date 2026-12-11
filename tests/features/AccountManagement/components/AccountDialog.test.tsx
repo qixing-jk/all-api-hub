@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw"
 import { createRef, useState, type ComponentProps, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { NotificationMessage } from "~/components/toast/NotificationMessage"
 import { AUTO_DETECT_RECOVERY_ACTIONS } from "~/constants/autoDetect"
 import { DIALOG_MODES } from "~/constants/dialogModes"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -3446,7 +3447,42 @@ describe("AccountDialog", () => {
     expect(onSuccess).toHaveBeenCalledExactlyOnceWith(continuedSave)
   })
 
-  it("focuses an invalid balance edited while waiting for migration confirmation", async () => {
+  it.each([
+    "saving",
+    "auto-configuring",
+    "invalid form",
+    "native validation failure",
+  ])("blocks a pending migration action during %s", async (reason) => {
+    const warningToast = vi
+      .spyOn(toast, "warning")
+      .mockReturnValue("migration-warning")
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockHandlers.handleSaveAccount.mockResolvedValueOnce(migrationPrompt)
+    const dialog = renderEditableTokenDialog({ mode: DIALOG_MODES.EDIT })
+    fireEvent.submit(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountForm),
+    )
+    await waitFor(() => expect(warningToast).toHaveBeenCalledOnce())
+
+    mockState.isSaving = reason === "saving"
+    mockState.isAutoConfiguring = reason === "auto-configuring"
+    mockState.isFormValid = reason !== "invalid form"
+    dialog.update()
+    if (reason === "native validation failure") {
+      screen
+        .getByLabelText<HTMLInputElement>(
+          "accountDialog:form.financial.manualBalance.label",
+        )
+        .setCustomValidity("Invalid amount")
+    }
+
+    await expect(
+      warningToast.mock.calls[0]?.[1]?.action?.onClick(),
+    ).rejects.toThrow()
+    expect(mockHandlers.handleSaveAccount).toHaveBeenCalledOnce()
+  })
+
+  it("focuses an invalid balance and keeps the migration action for a corrected retry", async () => {
     const pending = createDeferred<AccountSaveResponse>()
     const warningToast = vi
       .spyOn(toast, "warning")
@@ -3466,7 +3502,7 @@ describe("AccountDialog", () => {
     fireEvent.submit(form)
     expect(mockHandlers.handleSaveAccount).toHaveBeenCalledOnce()
 
-    mockSetters.setManualBalanceUsd.mockImplementationOnce((value: string) => {
+    mockSetters.setManualBalanceUsd.mockImplementation((value: string) => {
       mockState.draft.manualBalanceUsd = value
       mockState.validationIssues = getAccountFormIssues(mockState.draft)
       mockState.isFormValid = mockState.validationIssues.length === 0
@@ -3476,12 +3512,35 @@ describe("AccountDialog", () => {
     expect(balance).toHaveValue(-1)
     await act(async () => pending.resolve(migrationPrompt))
     expect(warningToast).toHaveBeenCalledOnce()
-    await act(async () => warningToast.mock.calls[0]?.[1]?.action?.onClick())
+    const onDismiss = vi.fn()
+    render(
+      <NotificationMessage
+        message={migrationPrompt.message}
+        action={warningToast.mock.calls[0]?.[1]?.action}
+        onDismiss={onDismiss}
+      />,
+    )
+    const user = userEvent.setup()
+    const retry = screen.getByRole("button", {
+      name: "accountDialog:accessTokenValidation.continueMigration",
+    })
+    await user.click(retry)
 
     expect(mockHandlers.handleSaveAccount).toHaveBeenCalledOnce()
     expect(onSuccess).not.toHaveBeenCalled()
     await waitFor(() => expect(balance).toHaveFocus())
     expect(balance).toHaveAttribute("aria-invalid", "true")
+    expect(onDismiss).not.toHaveBeenCalled()
+
+    fireEvent.change(balance, { target: { value: "12" } })
+    dialog.update()
+    mockHandlers.handleSaveAccount.mockResolvedValueOnce({ success: true })
+    await user.click(retry)
+    expect(mockHandlers.handleSaveAccount).toHaveBeenNthCalledWith(2, {
+      migrationConfirmation: migrationPrompt.confirmationRequired,
+    })
+    expect(onSuccess).toHaveBeenCalledOnce()
+    expect(onDismiss).toHaveBeenCalledOnce()
   })
 
   it.each([
