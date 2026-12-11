@@ -159,7 +159,7 @@ export function AccountSiteSection({
         <div
           className={
             siteTypeMismatch
-              ? "col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-density-2-5 text-sm"
+              ? "col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-density-2-5 text-sm"
               : "col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle px-3 py-density-2-5 text-sm"
           }
           role="status"

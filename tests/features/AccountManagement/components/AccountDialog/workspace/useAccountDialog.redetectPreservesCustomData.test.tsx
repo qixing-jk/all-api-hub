@@ -1124,6 +1124,7 @@ describe("useAccountDialog re-detect preservation", () => {
         selectedMethodDisabled: false,
         saveRequired: false,
         unknownReasons: [],
+        siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Undetermined,
       })
     },
   )
@@ -1169,6 +1170,7 @@ describe("useAccountDialog re-detect preservation", () => {
       selectedMethodDisabled: false,
       saveRequired: false,
       unknownReasons: [],
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Undetermined,
     })
   })
 
@@ -1206,6 +1208,7 @@ describe("useAccountDialog re-detect preservation", () => {
       selectedMethodDisabled: false,
       saveRequired: false,
       unknownReasons: [],
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Mismatch,
       siteTypeSuggestion: {
         storedSiteType: SITE_TYPES.NEW_API,
         suggestedSiteType: SITE_TYPES.WONG_GONGYI,
@@ -1451,6 +1454,7 @@ describe("useAccountDialog re-detect preservation", () => {
       selectedMethodDisabled: false,
       saveRequired: false,
       unknownReasons: ["timeout"],
+      siteTypeCheckOutcome: SITE_TYPE_MISMATCH_OUTCOMES.Undetermined,
     })
   })
 
