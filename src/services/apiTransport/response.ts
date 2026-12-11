@@ -11,12 +11,17 @@ import { t } from "~/utils/i18n/core"
 const replaySafeDirectHtmlErrors = new WeakSet<ApiError>()
 const protectionResponses = new WeakMap<ApiError, ProtectionResponse>()
 
-/** Creates a verification-required error for an identified protection response. */
-function createProtectionResponseError(
+/** Identifies a protection error after giving HTTP throttling precedence. */
+function getProtectionResponseError(
+  body: unknown,
   status: number,
-  protection: ProtectionResponse,
   endpoint?: string,
-): ApiError {
+  headers?: HeadersInit,
+): ApiError | undefined {
+  if (status === 429) return undefined
+  const protection = classifyProtectionResponse(body, headers)
+  if (!protection) return undefined
+
   const error = new ApiError(
     t("messages:errors.api.verificationRequired"),
     status,
@@ -35,9 +40,8 @@ export function assertNotProtectionResponse(
   endpoint?: string,
   headers?: HeadersInit,
 ): void {
-  const protection = classifyProtectionResponse(body, headers)
-  if (protection)
-    throw createProtectionResponseError(status, protection, endpoint)
+  const error = getProtectionResponseError(body, status, endpoint, headers)
+  if (error) throw error
 }
 
 /** Whether transport recognized the response as a protection page. */
@@ -50,13 +54,13 @@ export function assertNotDirectProtectionResponse(
   response: Response,
   endpoint?: string,
 ): void {
-  const protection = classifyProtectionResponse(undefined, response.headers)
-  if (!protection) return
-  const error = createProtectionResponseError(
+  const error = getProtectionResponseError(
+    undefined,
     response.status,
-    protection,
     endpoint,
+    response.headers,
   )
+  if (!error) return
   recordReplaySafeDirectHtmlResponse(error, response)
   throw error
 }

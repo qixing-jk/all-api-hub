@@ -574,6 +574,14 @@ async function shouldUseTempWindowFallback(
     return false
   }
 
+  if (error.statusCode === 429) {
+    logSkipTempWindowFallback(
+      "Site rate limited the request; skipping automatic replay.",
+      context,
+    )
+    return false
+  }
+
   if (error.code === API_ERROR_CODES.BUSINESS_ERROR) {
     logSkipTempWindowFallback(
       "Error is a backend business error; temp window fallback cannot recover it.",

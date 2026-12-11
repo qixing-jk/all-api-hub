@@ -1126,6 +1126,30 @@ describe("tempWindowFetch runtime helpers and fallback gating", () => {
     )
   })
 
+  it("does not replay a rate-limited read even if its status is allowlisted", async () => {
+    const error = new ApiError(
+      "Rate limited",
+      429,
+      "/api/models",
+      API_ERROR_CODES.HTTP_429,
+    )
+    mocks.sendRuntimeMessageMock.mockResolvedValueOnce({
+      success: true,
+      status: 200,
+      data: { success: true, data: {} },
+    })
+
+    await expect(
+      executeWithTempWindowFallback(
+        buildContext({ tempWindowFallback: { statusCodes: [429] } }),
+        async () => {
+          throw error
+        },
+      ),
+    ).rejects.toBe(error)
+    expect(mocks.sendRuntimeMessageMock).not.toHaveBeenCalled()
+  })
+
   it("skips fallback for backend business errors even when the response status is 403", async () => {
     const error = new ApiError(
       "Backend rejected the request",

@@ -1099,6 +1099,62 @@ describe("apiTransport request helpers", () => {
     expect(mockWithSiteApiRequestLease.mock.calls[0]?.[4]).toBe("sub2api")
   })
 
+  it.each([
+    {
+      method: "GET",
+      headerChallenge: true,
+      html: "<html>Verification required</html>",
+    },
+    {
+      method: "POST",
+      headerChallenge: false,
+      html: '<html><script>const marker = "acw_sc__v2";</script></html>',
+    },
+  ])(
+    "honors a challenged 429 without replaying a $method",
+    async ({ method, headerChallenge, html }) => {
+      const requests = vi.fn(() =>
+        HttpResponse.html(html, {
+          status: 429,
+          headers: {
+            "retry-after": "60",
+            ...(headerChallenge ? { "cf-mitigated": "challenge" } : {}),
+          },
+        }),
+      )
+      server.use(http.all(API_URL, requests))
+      const recover = vi.fn().mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { success: true, data: { ok: true } },
+      })
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method },
+            browserSessionFallback: { beforeMutationReplay: async () => {} },
+          },
+        ),
+      ).rejects.toMatchObject({ statusCode: 429, code: ApiErrorCodes.HTTP_429 })
+      expect(requests).toHaveBeenCalledOnce()
+      expect(recover).not.toHaveBeenCalled()
+      expect(mockReportSiteRateLimit).toHaveBeenCalledExactlyOnceWith(
+        new URL(BASE_URL).origin,
+        "60",
+      )
+    },
+  )
+
   it("shares a current-tab 429 with the origin queue", async () => {
     mockSendTabMessageWithRetry.mockResolvedValueOnce({
       success: false,
