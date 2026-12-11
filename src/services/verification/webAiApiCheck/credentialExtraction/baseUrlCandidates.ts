@@ -1,3 +1,5 @@
+import { parse } from "tldts"
+
 import { toProtocolRoot } from "~/services/aiApi/protocolAddress"
 import type { ApiVerificationApiType } from "~/services/verification/aiApiVerification/types"
 import { normalizeHttpUrl } from "~/utils/core/url"
@@ -42,6 +44,14 @@ const COMMON_NON_URL_FILE_EXTENSIONS = new Set([
   "txt",
   "yml",
   "yaml",
+])
+
+// Some file extensions are public suffixes too. Keep the broader exclusion
+// specific to inference so URL source isolation for key scanning stays intact.
+const INFERRED_URL_FILE_EXTENSIONS = new Set([
+  ...COMMON_NON_URL_FILE_EXTENSIONS,
+  "mov",
+  "zip",
 ])
 
 /**
@@ -135,27 +145,37 @@ function isEmailAddressLike(
 /**
  * Filter bare-domain hits down to URL-like hostnames and optional paths.
  */
-function isLikelyBareDomainCandidate(raw: string): boolean {
+function isLikelyBareDomainCandidate(
+  raw: string,
+  context: "source" | "inferred",
+): boolean {
   const candidate = trimWrappingPunctuation(raw)
   if (!candidate || candidate.includes("@")) return false
   if (/^https?:\/\//i.test(candidate)) return false
   if (isLikelyVersionString(candidate)) return false
 
   const host = candidate.split(/[/?#]/, 1)[0] ?? ""
-  if (!host.includes(".")) return false
   if (!/^[a-z0-9.-]+$/i.test(host)) return false
-  if (host.startsWith(".") || host.endsWith(".")) return false
-  if (host.split(".").some((part) => part.length === 0)) return false
 
   const parts = host.split(".")
+  if (parts.length < 2 || parts.includes("")) return false
   const tld = parts[parts.length - 1]?.toLowerCase() ?? ""
   if (tld.length < 2) return false
   if (/^\d+$/.test(tld)) return false
 
-  const hasPath = /[/?#]/.test(candidate)
-  if (!hasPath && COMMON_NON_URL_FILE_EXTENSIONS.has(tld)) return false
+  const suffix = candidate[host.length]
+  // Private hosts still count as URL sources and explicitly labeled endpoints.
+  if (context === "source") {
+    return !!suffix || !COMMON_NON_URL_FILE_EXTENSIONS.has(tld)
+  }
 
-  return true
+  // A query or fragment alone can also be attached to a filename.
+  if (suffix !== "/" && INFERRED_URL_FILE_EXTENSIONS.has(tld)) return false
+
+  const { domain, isIcann } = parse(host.toLowerCase(), {
+    extractHostname: false,
+  })
+  return !!isIcann && !!domain
 }
 
 /** Separate URL sources before free-form key cleanup or token guessing. */
@@ -172,7 +192,7 @@ export function splitApiCheckTextSources(input: string): {
     new RegExp(BARE_DOMAIN_PATTERN_SOURCE, "gi"),
     (match: string, leading: string, raw: string, offset: number) => {
       if (
-        !isLikelyBareDomainCandidate(raw) ||
+        !isLikelyBareDomainCandidate(raw, "source") ||
         isEmailAddressLike(text, offset, offset + match.length)
       )
         return match
@@ -239,8 +259,7 @@ export function extractBaseUrlCandidates(
     /\b(?:base[_\s-]?url|api[_\s-]?base|endpoint|proxy[_\s-]?url)\b\s*[:=]\s*([^\s'"]+)/gi
   for (const match of rawInput.matchAll(baseUrlPattern)) {
     const raw = trimWrappingPunctuation(match[1] ?? "")
-    const isLabeledBareDomain =
-      !/^https?:\/\//i.test(raw) && isLikelyBareDomainCandidate(raw)
+    const isLabeledBareDomain = isLikelyBareDomainCandidate(raw, "source")
     const labeledReasons: ApiCheckCandidateReason[] = isLabeledBareDomain
       ? [
           API_CHECK_CANDIDATE_REASONS.LABELED,
@@ -262,13 +281,17 @@ export function extractBaseUrlCandidates(
     ])
   }
 
-  const bareDomainPattern = new RegExp(BARE_DOMAIN_PATTERN_SOURCE, "gi")
+  // Don't infer a URL from just the public-looking prefix of e.g. api.example.org9.
+  const bareDomainPattern = new RegExp(
+    String.raw`${BARE_DOMAIN_PATTERN_SOURCE}(?!\.?[\w-])`,
+    "gi",
+  )
   for (const match of rawInput.matchAll(bareDomainPattern)) {
     const raw = trimWrappingPunctuation(match[2] ?? "")
     const startIndex = match.index ?? 0
     const endIndex = startIndex + match[0].length
     if (isEmailAddressLike(rawInput, startIndex, endIndex)) continue
-    if (!isLikelyBareDomainCandidate(raw)) continue
+    if (!isLikelyBareDomainCandidate(raw, "inferred")) continue
 
     const withScheme = `https://${raw}`
     const baseReasons: ApiCheckCandidateReason[] = [
