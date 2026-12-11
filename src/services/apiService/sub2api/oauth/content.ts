@@ -12,6 +12,8 @@ import {
   readSub2ApiBrowserToken,
   SUB2API_AUTH_STORAGE_KEYS,
 } from "~/services/apiService/sub2api/auth/browserSession"
+import { acceptGeniusProgrammerRegionPrompt } from "~/services/apiService/sub2api/auth/loginConsent"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import {
   BrowserOAuthRequestError,
   fetchBrowserOAuthRequest,
@@ -29,7 +31,6 @@ import {
   discoverSub2ApiOAuthMethods,
   isSub2ApiOAuthCompletionUrl,
   isSub2ApiOAuthProvider,
-  normalizeSub2ApiLoginIdentity,
   requiresSub2ApiOAuthInteraction,
 } from "./protocol"
 
@@ -138,7 +139,10 @@ export function handlePrepareSub2ApiOAuth(
         reason: BROWSER_OAUTH_CONTENT_FAILURE_REASONS.Unsupported,
       }
     }
-    if (requiresSub2ApiOAuthInteraction(settings)) {
+    if (
+      requiresSub2ApiOAuthInteraction(settings) ||
+      !(await acceptGeniusProgrammerRegionPrompt())
+    ) {
       return {
         success: false,
         reason: BROWSER_OAUTH_CONTENT_FAILURE_REASONS.InteractionRequired,

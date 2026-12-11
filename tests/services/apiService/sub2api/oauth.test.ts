@@ -17,6 +17,9 @@ const flowKey = "all-api-hub:sub2api-oauth"
 const settingsUrl = "https://sub2api.example/api/v1/settings/public"
 const logoutUrl = "https://sub2api.example/api/v1/auth/logout"
 const meUrl = "https://sub2api.example/api/v1/auth/me"
+const geniusOrigin = "https://codexcli.club"
+const geniusSettingsUrl = geniusOrigin + "/api/v1/settings/public"
+const geniusLogoutUrl = geniusOrigin + "/api/v1/auth/logout"
 const request = { origin, requestId: "login-1", loginProvider: "linuxdo" }
 const providers = [
   "github",
@@ -87,16 +90,86 @@ describe("Sub2API OAuth protocol", () => {
     vi.stubGlobal("fetch", fetchMock)
     fetchMock.mockReset()
     fetchMock.mockImplementation(async (path) => {
-      if (path === settingsUrl) return json(enabledSettings)
-      if (path === logoutUrl) return json({})
+      if (path === settingsUrl || path === geniusSettingsUrl)
+        return json(enabledSettings)
+      if (path === logoutUrl || path === geniusLogoutUrl) return json({})
       if (path === meUrl) return json({ id: "17" })
       throw new Error("Unexpected protocol request")
     })
     localStorage.clear()
     sessionStorage.clear()
+    document.body.innerHTML = ""
     history.replaceState(null, "", "/login")
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it("automatically confirms the native region prompt before preparing OAuth", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("location", new URL("/login/", geniusOrigin))
+    document.body.innerHTML = `
+      <form action="${geniusOrigin}/login/">
+        <input type="email">
+        <input type="password">
+        <button type="submit">Sign in</button>
+      </form>
+      <section role="dialog" aria-labelledby="service-region-restriction-title">
+        <h2 id="service-region-restriction-title">Service region restrictions</h2>
+        <input type="checkbox" data-testid="service-region-restriction-checkbox">
+        <button type="button" data-testid="service-region-restriction-confirm">Confirm and continue</button>
+      </section>
+    `
+    const confirm = document.querySelector<HTMLButtonElement>("section button")!
+    const accepted = vi.fn(() => confirm.closest("section")!.remove())
+    confirm.addEventListener("click", accepted)
+    const preparation = invoke(handlePrepareSub2ApiOAuth, {
+      origin: geniusOrigin,
+    })
+    await vi.runAllTimersAsync()
+    await expect(preparation).resolves.toMatchObject({
+      success: true,
+      authorizationUrl: expect.stringContaining("/auth/oauth/linuxdo/start"),
+    })
+    expect(accepted).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+      geniusSettingsUrl,
+      geniusLogoutUrl,
+    ])
+  })
+
+  it("prepares OAuth from the dashboard without requiring a stored declaration", async () => {
+    vi.stubGlobal("location", new URL("/dashboard", geniusOrigin))
+    storeSession()
+    await expect(
+      invoke(handlePrepareSub2ApiOAuth, {
+        origin: geniusOrigin,
+        loginProvider: "oidc",
+      }),
+    ).resolves.toMatchObject({
+      success: true,
+      authorizationUrl: expect.stringContaining("/auth/oauth/oidc/start"),
+    })
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+      geniusSettingsUrl,
+      geniusLogoutUrl,
+    ])
+  })
+
+  it("does not click a similar prompt outside the console", async () => {
+    document.body.innerHTML = `
+      <section role="dialog" aria-labelledby="service-region-restriction-title">
+        <input type="checkbox" data-testid="service-region-restriction-checkbox">
+        <button type="button" data-testid="service-region-restriction-confirm">Confirm</button>
+      </section>
+    `
+    const clicked = vi.fn()
+    document.querySelector("section")!.addEventListener("click", clicked)
+    const preparation = invoke(handlePrepareSub2ApiOAuth)
+    await expect(preparation).resolves.toMatchObject({ success: true })
+    expect(clicked).not.toHaveBeenCalled()
+  })
 
   it("discovers native flags and the configured OIDC label without client IDs", () => {
     expect(discoverSub2ApiOAuthMethods(enabledSettings, providers)).toEqual([

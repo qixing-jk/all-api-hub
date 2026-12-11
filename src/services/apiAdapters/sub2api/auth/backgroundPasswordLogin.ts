@@ -17,7 +17,7 @@ import {
   hasSub2ApiPanelProof,
 } from "~/services/apiService/sub2api/auth/panelProofCapability"
 import { requiresSub2ApiPasswordVerification } from "~/services/apiService/sub2api/auth/passwordSettings"
-import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/oauth/protocol"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import {
   SUB2API_AUTH_LOGIN_ENDPOINT,
   SUB2API_AUTH_ME_ENDPOINT,

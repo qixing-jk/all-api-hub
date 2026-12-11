@@ -266,6 +266,48 @@ async function contentActions(context: BrowserContext, page: Page) {
   return { send, ready }
 }
 
+test("Genius Programmer automatically confirms the region dialog before OAuth", async ({
+  context,
+}) => {
+  const origin = "https://codexcli.club"
+  const page = await context.newPage()
+  await page.route(origin + "/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === "/login/")
+      return route.fulfill({
+        contentType: htmlType,
+        body: `<section role="dialog" aria-labelledby="service-region-restriction-title">
+        <input type="checkbox" data-testid="service-region-restriction-checkbox">
+        <button type="button" disabled data-testid="service-region-restriction-confirm">Confirm</button>
+      </section>
+      <script>
+        const button = document.querySelector("button")
+        document.querySelector("input").onchange = () => { button.disabled = false }
+        button.onclick = () => document.querySelector("section").remove()
+      </script>`,
+      })
+    if (path === "/api/v1/settings/public")
+      return route.fulfill({
+        json: { code: 0, data: { linuxdo_oauth_enabled: true } },
+      })
+    if (path === "/api/v1/auth/logout")
+      return route.fulfill({ json: { code: 0, data: {} } })
+    return route.abort()
+  })
+  await page.goto(origin + "/login/")
+  const actions = await contentActions(context, page)
+  const prepared = await actions.send(
+    RuntimeActionIds.ContentPrepareSub2ApiOAuth,
+    {
+      origin,
+      requestId,
+      loginProvider: "linuxdo",
+    },
+  )
+  expect(prepared.success).toBe(true)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
 for (const modern of [true, false]) {
   for (const matching of [true, false]) {
     test(

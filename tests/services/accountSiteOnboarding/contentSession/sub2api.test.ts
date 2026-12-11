@@ -126,6 +126,60 @@ describe("sub2ApiContentSessionExtractor", () => {
       ).resolves.toMatchObject({ userId: 123, accessToken: "jwt-token" })
     })
 
+    it("recognizes the dashboard's UUID identity after verifying it with auth/me", async () => {
+      const user = {
+        id: "c3e487b6-1ae9-4359-be15-2afdbef70e18",
+        username: "alice",
+        balance: 1.5,
+      }
+      vi.stubGlobal("location", new URL("https://codexcli.club/dashboard"))
+      localStorage.setItem("auth_user", JSON.stringify(user))
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ code: 0, data: user }))
+        .mockResolvedValueOnce(
+          Response.json({
+            code: 0,
+            data: { ...user, id: "d4e487b6-1ae9-4359-be15-2afdbef70e18" },
+          }),
+        )
+      vi.stubGlobal("fetch", fetchMock)
+
+      await expect(
+        sub2ApiContentSessionExtractor.probe!({
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).resolves.toMatchObject({
+        userId: user.id,
+        accessToken: "jwt-token",
+        siteTypeHint: SITE_TYPES.SUB2API,
+      })
+      await expect(
+        sub2ApiContentSessionExtractor.probe!({
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).resolves.toBeNull()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+    it("verifies UUID identities on a Sub2API origin without deployment metadata", async () => {
+      const user = { id: "c3e487b6-1ae9-4359-be15-2afdbef70e18" }
+      localStorage.setItem("auth_user", JSON.stringify(user))
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json({ code: 0, data: user }))
+      vi.stubGlobal("fetch", fetchMock)
+      await expect(
+        sub2ApiContentSessionExtractor.probe!({
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).resolves.toMatchObject({
+        userId: user.id,
+        siteTypeHint: SITE_TYPES.SUB2API,
+      })
+      expect(fetchMock).toHaveBeenCalledOnce()
+    })
+
     it("reports a disconnected probe instead of treating it as a protocol mismatch", async () => {
       const fetchMock = vi
         .fn()

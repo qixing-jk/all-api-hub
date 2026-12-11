@@ -10,7 +10,7 @@ import type {
   AccountLoginRequest,
   AccountLoginResult,
 } from "~/services/apiAdapters/contracts/accountLogin"
-import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/oauth/protocol"
+import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 
 import { loginSub2ApiBackgroundPassword } from "./backgroundPasswordLogin"
 import { captureSub2ApiLoginCredential } from "./loginCredential"

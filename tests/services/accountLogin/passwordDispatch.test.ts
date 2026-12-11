@@ -1072,13 +1072,21 @@ describe("password login public dispatch", () => {
     )
   })
   afterEach(() => vi.unstubAllGlobals())
-  it.each([false, true])(
-    "captures renewable credentials without a page; protocol previously known: %s",
-    async (known) => {
-      if (known) await confirmPanelOrigin("https://background.example")
+  it.each([
+    [false, "https://background.example"],
+    [true, "https://background.example"],
+    [true, "https://codexcli.club"],
+  ] as const)(
+    "captures renewable credentials without a page; protocol previously known: %s on %s",
+    async (known, origin) => {
+      deps.settings.mockResolvedValueOnce({
+        login_agreement_enabled: true,
+        login_agreement_documents: [{ id: "terms", title: "Terms" }],
+      })
+      if (known) await confirmPanelOrigin(origin)
       const fetch = vi.fn(async (url: string) => {
         if (url.endsWith("/auth/refresh"))
-          return deps.keys.has("https://background.example")
+          return deps.keys.has(origin)
             ? Response.json({ code: 400 }, { status: 400 })
             : Response.json(
                 { code: 401, reason: "PANEL_PROOF_INVALID" },
@@ -1100,7 +1108,7 @@ describe("password login public dispatch", () => {
       const result = await loginAccount({
         account: {
           site_type: SITE_TYPES.SUB2API,
-          site_url: "https://background.example",
+          site_url: origin,
           account_info: { id: "17" },
           login: {
             methodId: ACCOUNT_LOGIN_METHODS.Password,

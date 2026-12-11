@@ -7,6 +7,7 @@ import {
 import {
   AI_ROUTER_API_ORIGIN,
   AI_ROUTER_ORIGINS,
+  GENIUS_PROGRAMMER_CONSOLE_ORIGIN,
 } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import {
@@ -568,7 +569,10 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     // Deployment observation: apiService/sub2api/checkin/geniusProgrammerCheckIn.ts.
     // Public settings advertised api.codexcli.club on 2026-11-15; both are hints only.
-    discoveryOrigins: ["https://codexcli.club", "https://api.codexcli.club"],
+    discoveryOrigins: [
+      GENIUS_PROGRAMMER_CONSOLE_ORIGIN,
+      "https://api.codexcli.club",
+    ],
     id: AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
     source: {

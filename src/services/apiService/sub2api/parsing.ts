@@ -45,7 +45,7 @@ const toObjectRecord = <T extends object>(
 }
 
 type Sub2ApiUserIdentity = {
-  userId: number
+  userId: number | string
   username: string
   balanceUsd: unknown
 }
@@ -133,15 +133,34 @@ export const convertUsdBalanceToQuota = (balanceUsd: number): number => {
   return Math.round(safe * QUOTA_PER_USD)
 }
 
-/**
- * Parse Sub2API user identity shape from `/api/v1/auth/me` (or localStorage auth_user).
- */
+const SUB2API_USER_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Some Sub2API deployments use a UUID on the same authenticated user routes. */
+function readSub2ApiUserUuid(value: unknown): string | null {
+  const id = toTrimmedString(value)
+  return SUB2API_USER_UUID.test(id) &&
+    id !== "00000000-0000-0000-0000-000000000000"
+    ? id
+    : null
+}
+
+/** Login binds to a canonical integer ID or UUID from the account protocol. */
+export function normalizeSub2ApiLoginIdentity(value: unknown): string | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null
+  }
+  const id = toTrimmedString(value)
+  return /^[1-9]\d*$/.test(id) ? id : readSub2ApiUserUuid(id)
+}
+
+/** Parses the user from `/api/v1/auth/me` or the dashboard's `auth_user`. */
 export const parseSub2ApiUserIdentity = (
   payload: unknown,
 ): Sub2ApiUserIdentity => {
   const endpoint = "/api/v1/auth/me"
   const data = toObjectRecord<Partial<Sub2ApiAuthMeData>>(payload, endpoint)
-  const userId = toFiniteIntegerOrNull(data.id)
+  const userId = toFiniteIntegerOrNull(data.id) ?? readSub2ApiUserUuid(data.id)
   const rawUsername = typeof data.username === "string" ? data.username : ""
   const rawEmail = typeof data.email === "string" ? data.email : ""
   const username = getSub2ApiDisplayName(rawUsername, rawEmail)

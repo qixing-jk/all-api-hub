@@ -89,6 +89,9 @@ export const AI_ROUTER_HOSTNAMES =
   SPLIT_ORIGIN_DEPLOYMENTS.aiRouter.browserHostnames
 export const AI_ROUTER_API_ORIGIN = SPLIT_ORIGIN_DEPLOYMENTS.aiRouter.apiOrigin
 
+/** Genius Programmer serves its account UI and session API on this origin. */
+export const GENIUS_PROGRAMMER_CONSOLE_ORIGIN = "https://codexcli.club"
+
 /** Browser origins accepted by deployment-scoped protocols such as check-in. */
 export const AI_ROUTER_ORIGINS = AI_ROUTER_HOSTNAMES.map(
   (hostname) => `https://${hostname}`,
@@ -110,7 +113,7 @@ export const createDeploymentOriginLookup = (
           deployment.browserHostnames.map((hostname) => [
             hostname,
             role === DEPLOYMENT_API_ROLES.Inference
-              ? deployment.inferenceApiOrigin ?? deployment.apiOrigin
+              ? (deployment.inferenceApiOrigin ?? deployment.apiOrigin)
               : deployment.apiOrigin,
           ]),
         ),

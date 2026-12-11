@@ -42,7 +42,11 @@ export interface PasswordUiProvider {
     canResetSession: boolean
   }): Promise<PasswordUiSession | null>
   logout(): Promise<void>
-  settings(): Promise<{ enabled: boolean; verification: boolean }>
+  settings(): Promise<{
+    enabled: boolean
+    verification: boolean
+    interactionRequired?: boolean
+  }>
   enterPasswordLogin?(): boolean
 }
 type PasswordUiFlow = {
@@ -95,6 +99,8 @@ export function handlePasswordUi(
       }
       const settings = await provider.settings()
       if (!settings.enabled) return { status: BROWSER_LOGIN_STATUS.Unsupported }
+      if (settings.interactionRequired)
+        return { status: BROWSER_LOGIN_STATUS.InteractionRequired }
       sessionStorage.setItem(
         FLOW_KEY,
         JSON.stringify({ requestId, expectedIdentity, submitted: false }),

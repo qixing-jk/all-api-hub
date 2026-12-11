@@ -16,6 +16,7 @@ import {
 import { fetchBrowserOAuthRequest } from "~/services/browserOAuth/contentRequest"
 import { isRecord } from "~/utils/core/object"
 
+import { acceptGeniusProgrammerRegionPrompt } from "./loginConsent"
 import { requiresSub2ApiPasswordVerification } from "./passwordSettings"
 
 /** Verify the website bearer without rotating or exporting it. */
@@ -69,6 +70,7 @@ export function handleSub2ApiPasswordUi(
       return {
         enabled: true,
         verification: requiresSub2ApiPasswordVerification(data),
+        interactionRequired: !(await acceptGeniusProgrammerRegionPrompt()),
       }
     },
   })
