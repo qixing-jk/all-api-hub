@@ -18,6 +18,20 @@ afterEach(() => {
   vi.mocked(execFileSync).mockReset()
 })
 
+function createTrialOutput() {
+  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
+  const projectRoot = path.join(output, "project")
+  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
+  mkdirSync(path.join(output, "DerivedData/Build/Products/Release/Trial.app"), {
+    recursive: true,
+  })
+  writeFileSync(
+    path.join(output, "identity.json"),
+    JSON.stringify({ projectRoot, appName: "Trial" }),
+  )
+  return output
+}
+
 const withUsableDriver =
   (command: (file: string, args: string[]) => string) =>
   (file: string, args: string[]) => {
@@ -389,20 +403,7 @@ it.each(
     let welcomePrompt = uiSetupPending
     const controlRequests: { method: string | undefined; body: unknown }[] = []
     const captureAttempts: Record<string, number> = {}
-    const appName = "Trial"
-    const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-    const projectRoot = path.join(output, "project")
-    mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
-    mkdirSync(
-      path.join(output, "DerivedData/Build/Products/Release", `${appName}.app`),
-      {
-        recursive: true,
-      },
-    )
-    writeFileSync(
-      path.join(output, "identity.json"),
-      JSON.stringify({ projectRoot, appName }),
-    )
+    const output = createTrialOutput()
     const nativeEvidence = JSON.parse(
       gunzipSync(
         readFileSync(
@@ -440,6 +441,7 @@ it.each(
         if (file.endsWith("accessibility") && args[0] === "open-settings")
           settingsOpen = true
         if (file === "curl" && args.at(-1)?.endsWith("/status")) {
+          expect(controlRequests[0]?.body).toEqual({ command: "run" })
           if (!nativeEvidenceDated) {
             const currentTime = Date.now()
             const recordedAt =
@@ -471,6 +473,7 @@ it.each(
         if (file === "curl" && args.at(-1)?.endsWith("/control")) {
           const method = args[args.indexOf("-X") + 1]
           const body = JSON.parse(args[args.indexOf("-d") + 1]!)
+          if (body.command === "run") expect(settingsOpen).toBe(false)
           controlRequests.push({ method, body })
           if (stalledControl) {
             const timeoutIndex = args.indexOf("--max-time")
@@ -651,27 +654,26 @@ it.each(
           },
         ]),
       })
-      expect(controlRequests).toEqual([])
     }
-    if (
-      !captureFailed &&
-      shutdownAvailable &&
-      !stalledStatus &&
-      !staleNativeEvidence &&
-      !invalidNativeEvidence &&
-      !staleNativePayload &&
-      !staleNativeCompletion
-    )
-      expect(controlRequests).toEqual([
-        { method: "POST", body: { command: "ci-ui-fixture" } },
-      ])
-    if (
+    const nativeFailed =
+      stalledControl ||
+      stalledStatus ||
       staleNativeEvidence ||
       invalidNativeEvidence ||
       staleNativePayload ||
       staleNativeCompletion
-    )
+    if (captureFailed || !shutdownAvailable) {
       expect(controlRequests).toEqual([])
+    } else if (nativeFailed) {
+      expect(controlRequests).toEqual([
+        { method: "POST", body: { command: "run" } },
+      ])
+    } else {
+      expect(controlRequests).toEqual([
+        { method: "POST", body: { command: "run" } },
+        { method: "POST", body: { command: "ci-ui-fixture" } },
+      ])
+    }
     if (emptyFrontWindow)
       expect(
         readFileSync(path.join(output, "safari-version.txt"), "utf8"),
@@ -719,16 +721,7 @@ it("preserves the failed prerequisite when diagnostic screen capture also exhaus
 })
 
 it("reactivates Safari after the native host takes foreground before opening settings", async () => {
-  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-  const projectRoot = path.join(output, "project")
-  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
-  mkdirSync(path.join(output, "DerivedData/Build/Products/Release/Trial.app"), {
-    recursive: true,
-  })
-  writeFileSync(
-    path.join(output, "identity.json"),
-    JSON.stringify({ projectRoot, appName: "Trial" }),
-  )
+  const output = createTrialOutput()
   let safariIsForeground = false
   await expect(
     runSafariSmoke({
@@ -752,19 +745,13 @@ it("reactivates Safari after the native host takes foreground before opening set
 })
 
 it("requires registration of the built native extension before activation", async () => {
-  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-  const projectRoot = path.join(output, "project")
-  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
+  const output = createTrialOutput()
   mkdirSync(
     path.join(
       output,
       "DerivedData/Build/Products/Release/Trial.app/Contents/PlugIns/Trial Extension.appex",
     ),
     { recursive: true },
-  )
-  writeFileSync(
-    path.join(output, "identity.json"),
-    JSON.stringify({ projectRoot, appName: "Trial" }),
   )
   writeFileSync(
     path.join(output, "observations.json"),
@@ -839,16 +826,7 @@ it("rejects denied accessibility access instead of accepting a launched Safari",
 })
 
 it("fails when Safari developer settings cannot be enabled instead of passing a General page", async () => {
-  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-  const projectRoot = path.join(output, "project")
-  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
-  mkdirSync(path.join(output, "DerivedData/Build/Products/Release/Trial.app"), {
-    recursive: true,
-  })
-  writeFileSync(
-    path.join(output, "identity.json"),
-    JSON.stringify({ projectRoot, appName: "Trial" }),
-  )
+  const output = createTrialOutput()
   await expect(
     runSafariSmoke({
       platform: "darwin",
@@ -866,92 +844,81 @@ it("fails when Safari developer settings cannot be enabled instead of passing a 
   ).rejects.toThrow("Developer control unavailable")
 })
 
-it("authenticates the unsigned-extension prompt before retrying its enable control", async () => {
-  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-  const projectRoot = path.join(output, "project")
-  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
-  mkdirSync(path.join(output, "DerivedData/Build/Products/Release/Trial.app"), {
-    recursive: true,
-  })
-  writeFileSync(
-    path.join(output, "identity.json"),
-    JSON.stringify({ projectRoot, appName: "Trial" }),
-  )
-  vi.stubEnv("AAH_SAFARI_CI_PASSWORD", "synthetic-ci-password")
-  const events: string[] = []
-  const authenticationDialogs: { file: string; args: string[] }[] = []
-  let unsignedAttempts = 0
-  vi.mocked(execFileSync).mockImplementationOnce(() => {
-    events.push("authenticate")
-    return Buffer.alloc(0)
-  })
-  await expect(
-    runSafariSmoke({
-      platform: "darwin",
-      output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
-        if (
-          args[0] === "enable" &&
-          args[2] === "Show features for web developers"
-        )
-          events.push("web-developer")
-        if (args[0] === "enable" && args[2] === "Allow unsigned extensions") {
-          events.push(`unsigned:${++unsignedAttempts}`)
-          if (unsignedAttempts === 1)
-            throw new Error("Safari password required")
-        }
-        if (args[0] === "dialogs") {
-          if (unsignedAttempts === 1) authenticationDialogs.push({ file, args })
-          return JSON.stringify([
-            {
-              app: "Safari",
-              text: 'Safari is trying to allow unsigned extensions. Enter the password for the user "runner" to allow this.',
-              buttons: ["Cancel", "OK"],
-            },
-          ])
-        }
-        if (file === "pluginkit" && args.includes("-a")) {
-          events.push("registration")
-          throw new Error("Reached registration after unsigned authorization")
-        }
-        return "true"
+it.each(["enable", "toolbar"])(
+  "authenticates the unsigned-extension prompt blocking %s",
+  async (blocked) => {
+    const output = createTrialOutput()
+    vi.stubEnv("AAH_SAFARI_CI_PASSWORD", "synthetic-ci-password")
+    const events: string[] = []
+    const authenticationDialogs: { file: string; args: string[] }[] = []
+    let unsignedAttempts = 0
+    vi.mocked(execFileSync).mockImplementationOnce(() => {
+      events.push("authenticate")
+      return Buffer.alloc(0)
+    })
+    await expect(
+      runSafariSmoke({
+        platform: "darwin",
+        output,
+        command: withUsableDriver((file, args) => {
+          if (file === process.execPath)
+            return `Prepared independent trial: ${output}`
+          if (file === "xcodebuild" && args.includes("-list"))
+            return JSON.stringify({ project: { schemes: ["Trial"] } })
+          if (
+            args[0] === "enable" &&
+            args[2] === "Show features for web developers"
+          )
+            events.push("web-developer")
+          if (args[0] === "enable" && args[2] === "Allow unsigned extensions") {
+            events.push(`unsigned:${++unsignedAttempts}`)
+            if (unsignedAttempts === 1 && blocked === "enable")
+              throw new Error("Safari password required")
+          }
+          if (args[0] === "dialogs") {
+            if (unsignedAttempts === 1)
+              authenticationDialogs.push({ file, args })
+            return JSON.stringify([
+              {
+                app: "Safari",
+                text: 'Safari is trying to allow unsigned extensions. Enter the password for the user "runner" to allow this.',
+                buttons: ["Cancel", "OK"],
+              },
+            ])
+          }
+          if (args[0] === "press" && args[2] === "Extensions") {
+            // Safari can report AXValue=1 while the authorization sheet blocks navigation.
+            if (unsignedAttempts === 1)
+              throw new Error("Extensions toolbar disabled")
+            events.push("extensions")
+            throw new Error("Reached Extensions after unsigned authorization")
+          }
+          return "true"
+        }),
       }),
-    }),
-  ).rejects.toThrow("Reached registration after unsigned authorization")
-  expect(events).toEqual([
-    "web-developer",
-    "unsigned:1",
-    "authenticate",
-    "unsigned:2",
-    "registration",
-  ])
-  expect(execFileSync).toHaveBeenCalledExactlyOnceWith(
-    path.join(output, "accessibility"),
-    ["authenticate", "Safari"],
-    { input: "synthetic-ci-password\n", timeout: 10000 },
-  )
-  expect(authenticationDialogs).toEqual([
-    { file: path.join(output, "accessibility"), args: ["dialogs", "Safari"] },
-  ])
-})
+    ).rejects.toThrow("Reached Extensions after unsigned authorization")
+    expect(events).toEqual([
+      "web-developer",
+      "unsigned:1",
+      "authenticate",
+      "unsigned:2",
+      "extensions",
+    ])
+    expect(execFileSync).toHaveBeenCalledExactlyOnceWith(
+      path.join(output, "accessibility"),
+      ["authenticate", "Safari"],
+      { input: "synthetic-ci-password\n", timeout: 10000 },
+    )
+    expect(authenticationDialogs).toEqual([
+      { file: path.join(output, "accessibility"), args: ["dialogs", "Safari"] },
+    ])
+  },
+)
 
 it("requires activation of the compiled trial extension", async () => {
   vi.useFakeTimers()
   const extensionNavigationCalls: string[][] = []
-  const output = mkdtempSync(path.join(os.tmpdir(), "safari-smoke-"))
-  const projectRoot = path.join(output, "project")
-  mkdirSync(path.join(projectRoot, "Trial.xcodeproj"), { recursive: true })
-  mkdirSync(path.join(output, "DerivedData/Build/Products/Release/Trial.app"), {
-    recursive: true,
-  })
-  writeFileSync(
-    path.join(output, "identity.json"),
-    JSON.stringify({ projectRoot, appName: "Trial" }),
-  )
+  const output = createTrialOutput()
   const result = runSafariSmoke({
     platform: "darwin",
     output,
