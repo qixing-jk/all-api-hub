@@ -15,6 +15,7 @@ import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import accountDialogEn from "~/locales/en/accountDialog.json" with { type: "json" }
 import accountDialogZh from "~/locales/zh-CN/accountDialog.json" with { type: "json" }
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { CHECK_IN_EVIDENCE_SCAN_SESSION_TIMEOUT_MS } from "~/services/checkin/discovery/evidence/scanTypes"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { PROTECTION_BYPASS_AUTOMATIC_FEATURES } from "~/services/protectionBypass/contracts"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
@@ -51,21 +52,19 @@ const AUTO_CHECKIN_DAILY_ALARM_NAME = "autoCheckinDaily"
 const NATIVE_ACCOUNT_ID = "native-page-fallback-account"
 const NATIVE_ACCOUNT_NAME = "Native Page Fallback Account"
 const NATIVE_ACCOUNT_USER_ID = "native-user"
+const DAILY_REWARDS_PATH = "/rewards/daily"
+const DISCOVERY_SCRIPT_PATH = "/routes.js"
+const DISCOVERY_SOURCE = {
+  Navigation: "navigation",
+  Script: "script",
+  PartialScript: "partial-script",
+} as const
+type DiscoverySource = (typeof DISCOVERY_SOURCE)[keyof typeof DISCOVERY_SOURCE]
+const DISCOVERY_RESULT_TIMEOUT_MS =
+  CHECK_IN_EVIDENCE_SCAN_SESSION_TIMEOUT_MS + 1_000
 
 type ReminderTrackingScope = typeof globalThis & {
   __automaticVerificationReminders: number
-}
-
-type NativeCheckinFixture = {
-  siteUrl: string
-  counts: {
-    directCheckinPostCount: number
-    nativePageClickCount: number
-    nativePageRequestCount: number
-    statusCheckCount: number
-    nativePowStartCount: number
-  }
-  close: () => Promise<void>
 }
 
 type RuntimeLike = {
@@ -221,11 +220,14 @@ async function createNativeCheckinFixture(
   beforeDirectPostResponse?: () => Promise<void>,
   nativePagePath?: string,
   actualUserId = NATIVE_ACCOUNT_USER_ID,
-  discoverySource: "navigation" | "script" | "partial-script" = "navigation",
-): Promise<NativeCheckinFixture> {
+  discoverySource: DiscoverySource = DISCOVERY_SOURCE.Navigation,
+) {
+  const usesScript = discoverySource !== DISCOVERY_SOURCE.Navigation
   const counts = {
     directCheckinPostCount: 0,
     nativePageClickCount: 0,
+    discoveryPageRequests: 0,
+    routeScriptRequests: 0,
     nativePageRequestCount: 0,
     statusCheckCount: 0,
     nativePowStartCount: 0,
@@ -251,11 +253,12 @@ async function createNativeCheckinFixture(
       })
       return
     }
-    if (discoverySource !== "navigation" && url.pathname === "/routes.js") {
+    if (usesScript && url.pathname === DISCOVERY_SCRIPT_PATH) {
+      counts.routeScriptRequests += 1
       response.writeHead(200, { "content-type": "application/javascript" })
       response.end(
         `window.fixtureRoutes = [{ path: "${nativePagePath}" }];${
-          discoverySource === "partial-script"
+          discoverySource === DISCOVERY_SOURCE.PartialScript
             ? 'window.loadUnavailableChunk = () => import("./unavailable-chunk.js");'
             : ""
         }`,
@@ -341,9 +344,13 @@ async function createNativeCheckinFixture(
         url.pathname === "/console/personal" ||
         url.pathname === "/")
     ) {
+      counts.discoveryPageRequests += 1
       response.writeHead(200, { "content-type": "text/html" })
+      const evidence = usesScript
+        ? `<script src="${DISCOVERY_SCRIPT_PATH}"></script>`
+        : `<nav><a href="${nativePagePath}">Daily rewards</a><a href="https://elsewhere.invalid/rewards">External rewards</a></nav>`
       response.end(
-        `<html><body>${discoverySource !== "navigation" ? '<script src="/routes.js"></script>' : `<nav><a href="${nativePagePath}">Daily rewards</a><a href="https://elsewhere.invalid/rewards">External rewards</a></nav>`}<script>localStorage.setItem("user", JSON.stringify({id:"${NATIVE_ACCOUNT_USER_ID}", username:"native-page-user"}))</script></body></html>`,
+        `<html><body>${evidence}<script>localStorage.setItem("user", JSON.stringify({id:"${NATIVE_ACCOUNT_USER_ID}", username:"native-page-user"}))</script></body></html>`,
       )
       return
     }
@@ -507,9 +514,9 @@ for (const { language, partial } of [
     const fixture = await createNativeCheckinFixture(
       false,
       undefined,
-      "/rewards/daily",
+      DAILY_REWARDS_PATH,
       "1",
-      partial ? "partial-script" : "script",
+      partial ? DISCOVERY_SOURCE.PartialScript : DISCOVERY_SOURCE.Script,
     )
     try {
       const worker = await getServiceWorker(context)
@@ -590,9 +597,21 @@ for (const { language, partial } of [
       const candidates = dialog.getByRole("list", {
         name: copy.form.checkIn.discovery.candidates,
       })
-      await expect(
-        candidates.getByText("/rewards/daily", { exact: true }),
-      ).toBeVisible({ timeout: 30_000 })
+      const candidate = candidates.getByText("/rewards/daily", { exact: true })
+      const failed = dialog.getByRole("alert").filter({
+        hasText: copy.form.checkIn.discovery.failed,
+      })
+      // A slow scan is still valid for the full browser task budget. A terminal
+      // inspection error can never produce candidates, so report it immediately.
+      await expect(candidate.or(failed)).toBeVisible({
+        timeout: DISCOVERY_RESULT_TIMEOUT_MS,
+      })
+      if (await failed.isVisible()) {
+        throw new Error(
+          `Native page inspection unavailable. Fixture requests ${JSON.stringify(fixture.counts)}`,
+        )
+      }
+      await expect(candidate).toBeVisible()
       await expect(
         candidates.getByText(copy.form.checkIn.page.scriptEvidence, {
           exact: false,
@@ -779,7 +798,7 @@ for (const { order, captcha, discover } of [
     const postResponse = new Promise<void>((resolve) => {
       releasePost = resolve
     })
-    const nativePagePath = captcha ? "/rewards/daily" : undefined
+    const nativePagePath = captcha ? DAILY_REWARDS_PATH : undefined
     const nativeFixture = await createNativeCheckinFixture(
       captcha,
       () => postResponse,
