@@ -6,6 +6,7 @@ interface Dialog {
   app: string
   text: string
   buttons: string[]
+  roles?: string[]
 }
 
 /** Format used by actions/runner-images' macOS bootstrap kcpassword.py. */
@@ -39,6 +40,18 @@ export function unsignedExtensionPasswordDialog(dialogs: Dialog[]) {
       dialog.text.includes("Safari is trying to allow unsigned extensions.") &&
       dialog.text.includes("Enter the password for the user") &&
       dialog.buttons.includes("OK"),
+  )
+}
+
+/** Require the Developer pane itself, since an empty AX snapshot can be transient. */
+export function unsignedExtensionSheetDismissed(dialogs: Dialog[]) {
+  return dialogs.some(
+    (dialog) =>
+      dialog.app === "Safari" &&
+      dialog.text.includes("Allow unsigned extensions") &&
+      dialog.buttons.includes("Extensions") &&
+      dialog.roles?.includes("AXCheckBox") &&
+      !dialog.roles.includes("AXSheet"),
   )
 }
 

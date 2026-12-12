@@ -14,6 +14,7 @@ import { verifyNativeCookieObservations } from "../safariNativeCookie/verify.ts"
 import {
   decodeHostedRunnerPassword,
   unsignedExtensionPasswordDialog,
+  unsignedExtensionSheetDismissed,
 } from "./authorization.ts"
 
 /** A failed prerequisite is evidence of failure, never a passing Safari smoke. */
@@ -123,17 +124,35 @@ export async function runSafariSmoke({
     command("open", ["-a", "Safari"])
     return command(driver, ["open-settings", "Safari"])
   }
-  const registerAndOpenExtensions = (
+  const registerAndOpenExtensions = async (
     extension: string,
     registrationFile: string,
   ) => {
     const enable = () =>
       command(driver, ["enable", "Safari", "Allow unsigned extensions"])
     let authenticated = false
-    const authenticate = (error: unknown) => {
+    const waitForDialogs = async (
+      matches: typeof unsignedExtensionPasswordDialog,
+      error: unknown,
+    ) => {
+      const deadline = Date.now() + 5000
+      for (let reads = 1; ; reads++) {
+        const dialogs = JSON.parse(command(driver, ["dialogs", "Safari"]))
+        if (matches(dialogs)) return reads
+        if (Date.now() >= deadline) throw error
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
+    }
+    const authenticate = async (
+      error: unknown,
+      blocked: "enable" | "toolbar",
+    ) => {
       if (authenticated) throw error
-      const dialogs = JSON.parse(command(driver, ["dialogs", "Safari"]))
-      if (!unsignedExtensionPasswordDialog(dialogs)) throw error
+      // The first accessibility snapshot can precede the complete sheet.
+      const reads = await waitForDialogs(unsignedExtensionPasswordDialog, error)
+      console.log(
+        `[Safari] Unsigned-extension sheet blocked ${blocked} (snapshot ${reads})`,
+      )
       assert(
         process.env.AAH_SAFARI_CI_PASSWORD,
         "Missing disposable Safari runner password",
@@ -143,12 +162,21 @@ export async function runSafariSmoke({
         timeout: 10000,
       })
       authenticated = true
+      // AXPress on OK only submits the sheet. Don't touch the checkbox again
+      // while Safari is still processing that request.
+      const settled = await waitForDialogs(
+        unsignedExtensionSheetDismissed,
+        new Error("Safari unsigned-extension authorization did not settle"),
+      )
+      console.log(
+        `[Safari] Unsigned-extension sheet dismissed (snapshot ${settled})`,
+      )
       enable()
     }
     try {
       enable()
     } catch (error) {
-      authenticate(error)
+      await authenticate(error, "enable")
     }
     command("pluginkit", ["-a", extension])
     fs.writeFileSync(
@@ -161,7 +189,7 @@ export async function runSafariSmoke({
       navigate()
     } catch (error) {
       // AXValue can already be 1 while the password sheet blocks the toolbar.
-      authenticate(error)
+      await authenticate(error, "toolbar")
       navigate()
     }
   }
@@ -297,7 +325,7 @@ export async function runSafariSmoke({
           path.join(extension, "Contents/Info.plist"),
         ]),
       )
-      registerAndOpenExtensions(extension, "native-registration.txt")
+      await registerAndOpenExtensions(extension, "native-registration.txt")
       assert(appName, "Missing trial extension name")
       const statePath = path.join(
         os.homedir(),
@@ -320,7 +348,10 @@ export async function runSafariSmoke({
       command("open", ["-a", "Safari"])
       openSettings()
       command(driver, ["press", "Safari", "Developer"])
-      registerAndOpenExtensions(extension, "native-registration-after.txt")
+      await registerAndOpenExtensions(
+        extension,
+        "native-registration-after.txt",
+      )
       fs.writeFileSync(
         path.join(output, "extension-state-after.xml"),
         command("plutil", ["-convert", "xml1", "-o", "-", statePath]),

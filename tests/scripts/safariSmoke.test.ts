@@ -844,59 +844,85 @@ it("fails when Safari developer settings cannot be enabled instead of passing a 
   ).rejects.toThrow("Developer control unavailable")
 })
 
-it.each(["enable", "toolbar"])(
-  "authenticates the unsigned-extension prompt blocking %s",
-  async (blocked) => {
+const developerPane = {
+  app: "Safari",
+  text: "Developer\nAllow unsigned extensions",
+  roles: ["AXToolbar", "AXCheckBox"],
+  buttons: ["Extensions"],
+}
+const passwordSheet = {
+  ...developerPane,
+  roles: [...developerPane.roles, "AXSheet"],
+  text:
+    developerPane.text +
+    '\nSafari is trying to allow unsigned extensions. Enter the password for the user "runner" to allow this.',
+  buttons: ["Extensions", "Cancel", "OK"],
+}
+
+it.each([
+  { blocked: "enable", snapshots: [[passwordSheet], [developerPane]] },
+  { blocked: "toolbar", snapshots: [[passwordSheet], [developerPane]] },
+  { blocked: "toolbar", snapshots: [[], [passwordSheet], [developerPane]] },
+  {
+    blocked: "enable",
+    snapshots: [[passwordSheet], [passwordSheet], [], [developerPane]],
+  },
+])(
+  "authenticates once and waits for the unsigned-extension prompt blocking $blocked (case $#)",
+  async ({ blocked, snapshots }) => {
+    vi.useFakeTimers()
     const output = createTrialOutput()
     vi.stubEnv("AAH_SAFARI_CI_PASSWORD", "synthetic-ci-password")
     const events: string[] = []
-    const authenticationDialogs: { file: string; args: string[] }[] = []
+    const pending = [...snapshots]
     let unsignedAttempts = 0
     vi.mocked(execFileSync).mockImplementationOnce(() => {
       events.push("authenticate")
       return Buffer.alloc(0)
     })
-    await expect(
-      runSafariSmoke({
-        platform: "darwin",
-        output,
-        command: withUsableDriver((file, args) => {
-          if (file === process.execPath)
-            return `Prepared independent trial: ${output}`
-          if (file === "xcodebuild" && args.includes("-list"))
-            return JSON.stringify({ project: { schemes: ["Trial"] } })
-          if (
-            args[0] === "enable" &&
-            args[2] === "Show features for web developers"
-          )
-            events.push("web-developer")
-          if (args[0] === "enable" && args[2] === "Allow unsigned extensions") {
-            events.push(`unsigned:${++unsignedAttempts}`)
-            if (unsignedAttempts === 1 && blocked === "enable")
-              throw new Error("Safari password required")
-          }
-          if (args[0] === "dialogs") {
-            if (unsignedAttempts === 1)
-              authenticationDialogs.push({ file, args })
-            return JSON.stringify([
-              {
-                app: "Safari",
-                text: 'Safari is trying to allow unsigned extensions. Enter the password for the user "runner" to allow this.',
-                buttons: ["Cancel", "OK"],
-              },
-            ])
-          }
-          if (args[0] === "press" && args[2] === "Extensions") {
-            // Safari can report AXValue=1 while the authorization sheet blocks navigation.
-            if (unsignedAttempts === 1)
-              throw new Error("Extensions toolbar disabled")
-            events.push("extensions")
-            throw new Error("Reached Extensions after unsigned authorization")
-          }
-          return "true"
-        }),
+    const result = runSafariSmoke({
+      platform: "darwin",
+      output,
+      command: withUsableDriver((file, args) => {
+        if (file === process.execPath)
+          return `Prepared independent trial: ${output}`
+        if (file === "xcodebuild" && args.includes("-list"))
+          return JSON.stringify({ project: { schemes: ["Trial"] } })
+        if (
+          args[0] === "enable" &&
+          args[2] === "Show features for web developers"
+        )
+          events.push("web-developer")
+        if (args[0] === "enable" && args[2] === "Allow unsigned extensions") {
+          events.push(`unsigned:${++unsignedAttempts}`)
+          if (unsignedAttempts === 1 && blocked === "enable")
+            throw new Error("Safari password required")
+          if (unsignedAttempts > 1 && pending.length)
+            throw new Error("Re-enabled while authorization was pending")
+        }
+        if (
+          args[0] === "dialogs" &&
+          args[1] === "Safari" &&
+          unsignedAttempts === 1
+        ) {
+          return JSON.stringify(pending.shift() ?? [])
+        }
+        if (args[0] === "press" && args[2] === "Extensions") {
+          // Safari can report AXValue=1 while the authorization sheet blocks navigation.
+          if (unsignedAttempts === 1)
+            throw new Error("Extensions toolbar disabled")
+          events.push("extensions")
+          throw new Error("Reached Extensions after unsigned authorization")
+        }
+        return "true"
       }),
-    ).rejects.toThrow("Reached Extensions after unsigned authorization")
+    })
+    await Promise.all([
+      expect(result).rejects.toThrow(
+        "Reached Extensions after unsigned authorization",
+      ),
+      vi.runAllTimersAsync(),
+    ])
     expect(events).toEqual([
       "web-developer",
       "unsigned:1",
@@ -909,9 +935,46 @@ it.each(["enable", "toolbar"])(
       ["authenticate", "Safari"],
       { input: "synthetic-ci-password\n", timeout: 10000 },
     )
-    expect(authenticationDialogs).toEqual([
-      { file: path.join(output, "accessibility"), args: ["dialogs", "Safari"] },
+  },
+)
+
+it.each([
+  {
+    dialog: developerPane,
+    submissions: 0,
+    error: "Extensions toolbar disabled",
+  },
+  {
+    dialog: passwordSheet,
+    submissions: 1,
+    error: "authorization did not settle",
+  },
+])(
+  "stops after $submissions submissions if Safari stays blocked",
+  async ({ dialog, submissions, error }) => {
+    vi.useFakeTimers()
+    vi.stubEnv("AAH_SAFARI_CI_PASSWORD", "synthetic-ci-password")
+    vi.mocked(execFileSync).mockReturnValue(Buffer.alloc(0))
+    const output = createTrialOutput()
+    const result = runSafariSmoke({
+      platform: "darwin",
+      output,
+      command: withUsableDriver((file, args) => {
+        if (file === process.execPath)
+          return `Prepared independent trial: ${output}`
+        if (file === "xcodebuild" && args.includes("-list"))
+          return JSON.stringify({ project: { schemes: ["Trial"] } })
+        if (args[0] === "dialogs") return JSON.stringify([dialog])
+        if (args[0] === "press" && args[2] === "Extensions")
+          throw new Error("Extensions toolbar disabled")
+        return "true"
+      }),
+    })
+    await Promise.all([
+      expect(result).rejects.toThrow(error),
+      vi.runAllTimersAsync(),
     ])
+    expect(execFileSync).toHaveBeenCalledTimes(submissions)
   },
 )
 
