@@ -446,13 +446,13 @@ test.describe("upgraded AnyRouter deployment", () => {
     await expect(retry).toBeVisible({ timeout: 30_000 })
     const warning = page.getByRole("status").filter({ has: retry })
     await expect(warning).toContainText("later data reads may fail")
+    // Pause the timed action during form edits even when visual capture is off.
+    await warning.hover()
     await captureVisualViews({
       page,
       ready: retry,
       captureTarget: warning,
-      // Keep the pointer over this timed action until the retry click.
       useConfiguredViews: false,
-      beforeCapture: () => warning.hover(),
       id: "anyrouter-migration-unverified",
       extensionDir,
     })
@@ -473,12 +473,12 @@ test.describe("upgraded AnyRouter deployment", () => {
     await expect(balance).toHaveAttribute("aria-invalid", "true")
     await expect(retry).toBeEnabled()
     expectProbe(0, "clearance")
+    await warning.hover()
     await captureVisualViews({
       page,
       ready: balance,
       captureTarget: dialog,
       useConfiguredViews: false,
-      beforeCapture: () => warning.hover(),
       id: "anyrouter-migration-invalid-balance",
       extensionDir,
     })
