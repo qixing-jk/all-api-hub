@@ -5,6 +5,9 @@ import { defineConfig } from "vite"
 export default defineConfig({
   resolve: { alias: { "~": path.resolve("src"), "~~": process.cwd() } },
   define: {
+    "import.meta.env.WXT_SAFARI_CI_SMOKE": JSON.stringify(
+      process.env.AAH_SAFARI_CI_SMOKE === "1",
+    ),
     __AAH_DEV_IDENTITY__: "null",
     "import.meta.env.WXT_SAFARI_TRIAL_NONCE": JSON.stringify(
       fs.existsSync(".scratch/safari-native-cookie/real-nonce")

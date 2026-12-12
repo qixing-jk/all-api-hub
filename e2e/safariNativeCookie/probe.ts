@@ -21,10 +21,15 @@ import {
   productServiceRefresh,
   seedProductAccounts,
 } from "./acceptance"
+import {
+  FIXTURE_REPORT_ROOT as reportRoot,
+  SMOKE_COMMAND,
+} from "./fixtureControl"
 
 const root = "http://127.0.0.1:41672/safari1669native"
 const origin = "http://127.0.0.1:41672"
-const reportRoot = "http://localhost:41672/safari1669native"
+const TRIAL_START_TIMEOUT_MS = 90_000
+const TRIAL_START_POLL_MS = 250
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let claimed = false
 let baselineSettled = false
@@ -209,6 +214,20 @@ async function observeOrdinaryRealRequest() {
     identityKind,
   })
 }
+
+async function waitForTrialStart() {
+  const deadline = Date.now() + TRIAL_START_TIMEOUT_MS
+  while (true) {
+    const control = await fetch(reportRoot + "/control", {
+      credentials: "omit",
+    }).catch(() => null)
+    if (control?.ok && (await control.json()).command === SMOKE_COMMAND.Run)
+      return
+    if (Date.now() >= deadline) throw new Error("Trial startup timed out")
+    await delay(TRIAL_START_POLL_MS)
+  }
+}
+
 async function run() {
   if (
     !location.pathname.endsWith("/options.html") ||
@@ -224,10 +243,13 @@ async function run() {
       const key = "safari_native_cookie_trial_bootstrap"
       const nonce = import.meta.env.WXT_SAFARI_TRIAL_NONCE || "synthetic"
       if ((await browser.storage.local.get(key))[key] !== nonce) {
-        await browser.storage.local.set({ [key]: nonce })
+        // CI restarts Safari with Settings in front. Only create the trial
+        // tab once the runner has verified activation and closed Settings.
+        if (import.meta.env.WXT_SAFARI_CI_SMOKE) await waitForTrialStart()
         await browser.tabs.create({
           url: browser.runtime.getURL("/options.html?nativeCookieTrial=1"),
         })
+        await browser.storage.local.set({ [key]: nonce })
         await event({ stage: "harness-background-bootstrap" })
       }
     }
@@ -630,7 +652,7 @@ async function realSiteAccounts() {
 }
 
 async function controlLoop() {
-  let last = "run"
+  let last: string = SMOKE_COMMAND.Run
   while (true) {
     await delay(350)
     if (!claimed || !baselineSettled) continue
@@ -664,11 +686,11 @@ async function controlLoop() {
         })
       }
       if (command === "product-cleanup") await cleanupProductAccounts()
-      if (command === "ci-ui-fixture") {
+      if (command === SMOKE_COMMAND.PrepareUi) {
         await writeLdohSiteListCache([])
         const cache = await readFreshLdohSiteListCache()
         await event({
-          stage: "ci-ui-fixture",
+          stage: SMOKE_COMMAND.PrepareUi,
           nativeContext: location.protocol === "safari-web-extension:",
           cacheFresh: cache !== null,
           items: cache?.items.length ?? -1,

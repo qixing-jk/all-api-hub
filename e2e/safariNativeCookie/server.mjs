@@ -2,6 +2,7 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 
+import { SMOKE_COMMAND } from "./fixtureControl.ts"
 import { startOwnedFixture } from "./fixtureLifecycle.mjs"
 import { prepareRealSite } from "./realSite.mjs"
 import { prepareSameSite } from "./sameSite.mjs"
@@ -11,7 +12,8 @@ const root = "/safari1669native"
 const cookieName = "session"
 const origin = "http://127.0.0.1:41672"
 const observations = { requests: [], events: [] }
-let command = "run"
+let command =
+  process.env.AAH_SAFARI_CI_SMOKE === "1" ? "waiting" : SMOKE_COMMAND.Run
 let owner = null
 const output =
   process.env.SAFARI_NATIVE_OBSERVATIONS ??
@@ -62,7 +64,7 @@ const server = http.createServer((req, res) => {
     }
     // Use only after the previous controller tab/background has been closed.
     owner = null
-    command = "run"
+    command = SMOKE_COMMAND.Run
     observations.events.push({
       stage: "controller-reset",
       recordedAt: Date.now(),
@@ -251,7 +253,7 @@ const server = http.createServer((req, res) => {
         const value = JSON.parse(body).command
         if (
           ![
-            "run",
+            ...Object.values(SMOKE_COMMAND),
             "permissions-ask",
             "permissions-deny",
             "permissions-allow",
@@ -271,7 +273,6 @@ const server = http.createServer((req, res) => {
             "product-background",
             "product-cleanup",
             "native-admission",
-            "ci-ui-fixture",
           ].includes(value)
         )
           throw new Error()

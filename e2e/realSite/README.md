@@ -14,7 +14,7 @@ Confirmed source-available targets in this suite:
 
 Provider compatibility checks:
 
-- WebDAV providers: verify the live provider's UI-driven save, connection test, upload overwrite, and download/import flow. Nutstore is included as a regression target for existing-file `MOVE` compatibility and non-ASCII `Destination` header paths. CTFile is included as a regression target for providers that reject hidden temporary upload names. OpenCloud is included as a live compatibility target for asynchronous upload post-processing; the deterministic `425 Too Early` retry contract is covered by the WebDAV service tests rather than by replacing a live provider response.
+- WebDAV providers: verify the live provider's UI-driven save, connection test, upload overwrite, and download/import flow. Nutstore is included as a regression target for existing-file `MOVE` compatibility and non-ASCII `Destination` header paths. A [local gateway test](../../tests/services/webdav/backup/webdavBackupTransport.test.ts) covers servers that reject hidden temporary upload names. OpenCloud is included as a live compatibility target for asynchronous upload post-processing; the deterministic `425 Too Early` retry contract is covered by the WebDAV service tests rather than by replacing a live provider response.
 
 For current coverage details, inspect the specs in this directory and the shared helpers under `e2e/scenarios/`.
 
@@ -189,21 +189,19 @@ Run one real-site category locally:
 pnpm e2e:real-site:account
 pnpm e2e:real-site:cloud-sync
 pnpm e2e:real-site:managed-site
-pnpm e2e:real-site:webdav
 ```
 
-Run one shared WebDAV provider flow locally:
+For WebDAV, select a provider that permits backup testing. Manual and local `all` and `webdav` selections still include CTFile. Avoid those selections with CTFile credentials configured. See [CTFile WebDAV](#ctfile-webdav).
 
 ```bash
 pnpm e2e:real-site:nutstore
-pnpm e2e:real-site:ctfile
 pnpm e2e:real-site:opencloud
 pnpm e2e:real-site:webdav-provider
 ```
 
 `pnpm e2e:real-site:webdav` runs every WebDAV real-site matrix entry. `pnpm e2e:real-site:webdav-provider` keeps the provider-focused behavior and defaults to Nutstore unless a provider prefix is passed. Category scripts run each matching matrix entry separately and reuse the first extension build for the remaining entries.
 
-The GitHub Actions workflow has a `category` input with `all`, `account`, `cloud-sync`, `managed-site`, and `webdav`. Scheduled runs still use `all`; manual runs can select a single category so the CI job list and artifacts are visibly grouped as `Account / ...`, `Cloud Sync / ...`, `Managed Site / ...`, or `WebDAV / ...`.
+The GitHub Actions workflow has a `category` input with `all`, `account`, `cloud-sync`, `managed-site`, and `webdav`. Scheduled runs use `all` except `ctfile-webdav`. Manual runs can select a single category so the CI job list and artifacts are visibly grouped as `Account / ...`, `Cloud Sync / ...`, `Managed Site / ...`, or `WebDAV / ...`.
 
 See [local tooling environment configuration](../../docs/development/setup.md#local-tooling-environment-configuration) for Playwright's shared environment loading and `pnpm env:diagnostics`. Each block is optional; specs skip when that site's required variables are missing. Use dedicated low-privilege test accounts.
 
@@ -386,6 +384,10 @@ AAH_E2E_SUB2API_ADMIN_TOKEN=replace-with-admin-api-key
 
 The managed-site Sub2API target uses the Admin API Key to create temporary `type=apikey` accounts with an `AAH E2E Sub2API` prefix. It verifies that token status checks inventory accounts without sending the imported URL through the upstream name-search parameter, then reopens Key Management to confirm the matching candidate key is read through the raw-data endpoint. Temporary accounts are removed afterward.
 
+## WebDAV connection diagnostics
+
+The shared WebDAV flow probes the configured file with `GET` or the collection with `PROPFIND` before the first upload. A `WebDAV connection probe rejected` message identifies the request method and HTTP status without logging the configured URL. For 401 or 403, verify the dedicated account, its access to the configured path and any provider restrictions on the runner. Keep access denials failing until the real probe and backup round trip both pass.
+
 ## Nutstore WebDAV
 
 Use a dedicated low-value Nutstore app password and a test-only JSON file URL. Keep the test file under a clearly named non-ASCII child directory, such as `all-api-hub-e2e/中文目录测试`, so the live run also covers percent-encoded WebDAV `MOVE` `Destination` headers while reusing the existing test root collection. The spec deletes this exact file before and after the run. The local WebDAV runner selects these variables by default.
@@ -398,13 +400,7 @@ AAH_E2E_NUTSTORE_WEBDAV_PASSWORD=replace-with-nutstore-app-password
 
 ## CTFile WebDAV
 
-Use a dedicated low-value CTFile test file URL. The shared provider flow uploads through the extension UI, overwrites the same JSON file, imports it back, and deletes the exact test file before and after the run. This provider covers WebDAV servers that reject hidden `PUT` target names.
-
-```env
-AAH_E2E_CTFILE_WEBDAV_URL=https://dav.ctfile.com/test-space/all-api-hub-e2e/all-api-hub-ctfile.json
-AAH_E2E_CTFILE_WEBDAV_USERNAME=test-user
-AAH_E2E_CTFILE_WEBDAV_PASSWORD=replace-with-ctfile-password
-```
+Scheduled runs omit `ctfile-webdav`. [CTFile’s terms, section 2.7](https://www.ctfile.com/terms) prohibit WebDAV backups and synchronization, including for members. Do not run the backup flow against CTFile. To verify compatibility locally, run `pnpm exec vitest run tests/services/webdav/backup/webdavBackupTransport.test.ts`. The simulated gateway rejects hidden `PUT` targets and verifies that an overwrite succeeds through a visible temporary file.
 
 ## OpenCloud WebDAV
 

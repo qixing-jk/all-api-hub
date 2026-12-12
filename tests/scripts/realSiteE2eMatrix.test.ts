@@ -37,6 +37,7 @@ function runMatrix(...args: string[]) {
   // GitHub Actions sets GITHUB_OUTPUT for every step; unset it so this test
   // exercises the script's stdout CLI contract instead of its workflow output.
   delete testEnv.GITHUB_OUTPUT
+  testEnv.GITHUB_EVENT_NAME = "workflow_dispatch"
 
   return JSON.parse(
     execFileSync(process.execPath, [scriptPath, ...args], {
@@ -47,7 +48,11 @@ function runMatrix(...args: string[]) {
   ) as { include: Array<Record<string, unknown>> }
 }
 
-function runMatrixWithOutput(...args: string[]) {
+function runMatrixWithOutput(
+  category = "all",
+  target = "all",
+  event = "workflow_dispatch",
+) {
   const scriptPath = path.resolve(
     process.cwd(),
     "scripts",
@@ -60,9 +65,13 @@ function runMatrixWithOutput(...args: string[]) {
   )
 
   try {
-    execFileSync(process.execPath, [scriptPath, ...args], {
+    execFileSync(process.execPath, [scriptPath, category, target], {
       encoding: "utf8",
-      env: { ...process.env, GITHUB_OUTPUT: outputPath },
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: outputPath,
+        GITHUB_EVENT_NAME: event,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     })
     return Object.fromEntries(
@@ -84,6 +93,15 @@ function selectedIds(matrix: ReturnType<typeof runMatrix>) {
 }
 
 describe("GitHub real-site E2E matrix selection", () => {
+  it("pauses only CTFile backups in the scheduled workflow matrix", () => {
+    const output = runMatrixWithOutput("all", "all", "schedule")
+    const manual = runMatrix().include
+    expect(manual.some((entry) => entry.id === "ctfile-webdav")).toBe(true)
+    expect(JSON.parse(atIndex(output, "matrix")).include).toEqual(
+      manual.filter((entry) => entry.id !== "ctfile-webdav"),
+    )
+  })
+
   it("runs every account target with the default production permission declarations", () => {
     const matrix = runMatrix("account")
     expect(matrix.include).toHaveLength(5)
