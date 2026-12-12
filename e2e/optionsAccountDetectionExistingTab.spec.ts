@@ -297,6 +297,7 @@ test.describe("upgraded AnyRouter deployment", () => {
     const site = await context.newPage()
     await site.goto(baseUrl)
     await openAccountManagementPage({ page, extensionId })
+    await page.bringToFront()
     const required = await getManifestRequiredPermissions(page)
     await requestAndExpectOptionalPermissions(
       page,
@@ -441,17 +442,21 @@ test.describe("upgraded AnyRouter deployment", () => {
     ])
     await tokenInput.fill(token)
     const save = dialog.getByRole("button", { name: "Save & migrate" })
+    // Keep both confirmation attempts within the warning's lifetime, even
+    // when the runner takes several seconds to stabilize a pointer target.
+    const now = Date.now()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 1000)
     await save.click()
     const retry = page.getByRole("button", { name: "Migrate anyway" })
     await expect(retry).toBeVisible({ timeout: 30_000 })
     const warning = page.getByRole("status").filter({ has: retry })
     await expect(warning).toContainText("later data reads may fail")
-    // Pause the timed action during form edits even when visual capture is off.
-    await warning.hover()
     await captureVisualViews({
       page,
       ready: retry,
       captureTarget: warning,
+      waitForAnimationFrames: false,
       useConfiguredViews: false,
       id: "anyrouter-migration-unverified",
       extensionDir,
@@ -473,11 +478,11 @@ test.describe("upgraded AnyRouter deployment", () => {
     await expect(balance).toHaveAttribute("aria-invalid", "true")
     await expect(retry).toBeEnabled()
     expectProbe(0, "clearance")
-    await warning.hover()
     await captureVisualViews({
       page,
       ready: balance,
       captureTarget: dialog,
+      waitForAnimationFrames: false,
       useConfiguredViews: false,
       id: "anyrouter-migration-invalid-balance",
       extensionDir,
@@ -487,6 +492,7 @@ test.describe("upgraded AnyRouter deployment", () => {
       { url: baseUrl, name: "acw_sc__v2", value: "renewed" },
     ])
     await retry.click()
+    await page.clock.resume()
     const mismatch = page.getByText(
       /The detected account does not match the current account/,
     )
