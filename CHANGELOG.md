@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.14.0](https://github.com/qixing-jk/all-api-hub/compare/v4.13.0...v4.14.0) (2026-12-12)
+
+
+### Features
+
+* **account-dialog:** present protocol migration summary ([#2030](https://github.com/qixing-jk/all-api-hub/issues/2030)) ([c1da666](https://github.com/qixing-jk/all-api-hub/commit/c1da666d74f18cb0441722ef9eea62c7f66dec9d))
+* **account-management:** add searchable compact key list ([#2023](https://github.com/qixing-jk/all-api-hub/issues/2023)) ([496ad7c](https://github.com/qixing-jk/all-api-hub/commit/496ad7c9d29d59aa89e64517644b918b7d440507))
+* **accounts:** use compact site type search picker ([#2064](https://github.com/qixing-jk/all-api-hub/issues/2064)) ([57f12ed](https://github.com/qixing-jk/all-api-hub/commit/57f12ed73762af6858392203c16e35db98e7ce77))
+* **ccswitch:** select and explain supported API formats ([#2028](https://github.com/qixing-jk/all-api-hub/issues/2028)) ([931afcd](https://github.com/qixing-jk/all-api-hub/commit/931afcd5717affbd78d2c263a44bf1019ba8579f))
+* **dev-bridge:** add authenticated local data bridge ([#2021](https://github.com/qixing-jk/all-api-hub/issues/2021)) ([176e4ff](https://github.com/qixing-jk/all-api-hub/commit/176e4ff03ef16269001bcc0957023404c64073bc))
+* **logging:** export filtered recent logs ([#2029](https://github.com/qixing-jk/all-api-hub/issues/2029)) ([331d492](https://github.com/qixing-jk/all-api-hub/commit/331d4921526beef9edadce45ad31cbfaa8c5bcaa))
+
+
+### Bug Fixes
+
+* **accounts:** confirm AnyRouter migrations when identity checks are inconclusive ([#2067](https://github.com/qixing-jk/all-api-hub/issues/2067)) ([cb9ca2a](https://github.com/qixing-jk/all-api-hub/commit/cb9ca2a923e283317b6feca0b96ef4d44398d000))
+* **announcements:** correct account management links ([77cd840](https://github.com/qixing-jk/all-api-hub/commit/77cd840a37c685b9dda0bf039eb5b559b940fe79))
+* **cdp:** isolate worktree profiles and hide Windows WXT ([#2027](https://github.com/qixing-jk/all-api-hub/issues/2027)) ([34b72aa](https://github.com/qixing-jk/all-api-hub/commit/34b72aadcb6788497da136ca73959d1065554b71))
+* **checkin:** restore AnyRouter daily check-in ([#2065](https://github.com/qixing-jk/all-api-hub/issues/2065)) ([3d87ac2](https://github.com/qixing-jk/all-api-hub/commit/3d87ac28d690e022f37c834b8273be59da085e82))
+* **sub2api:** restore Genius Programmer account detection and check-in ([#2066](https://github.com/qixing-jk/all-api-hub/issues/2066)) ([78ece90](https://github.com/qixing-jk/all-api-hub/commit/78ece90ee1f56331c39fa41fadd302a68ee228bb))
+* **web-ai-api-check:** avoid inferring base URLs from filenames ([#2068](https://github.com/qixing-jk/all-api-hub/issues/2068)) ([cb0ac0f](https://github.com/qixing-jk/all-api-hub/commit/cb0ac0f54ead11ca92723b3ef0b7f16f5fdf1f8b))
+
 ## [4.13.0](https://github.com/qixing-jk/all-api-hub/compare/v4.12.0...v4.13.0) (2026-12-03)
 
 
