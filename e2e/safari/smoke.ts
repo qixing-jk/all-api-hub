@@ -13,9 +13,19 @@ import {
 import { verifyNativeCookieObservations } from "../safariNativeCookie/verify.ts"
 import {
   decodeHostedRunnerPassword,
+  SAFARI_SETTINGS,
   unsignedExtensionPasswordDialog,
   unsignedExtensionSheetDismissed,
+  waitForUnsignedExtensionDialog,
 } from "./authorization.ts"
+
+export const UNSIGNED_EXTENSION_STEP = {
+  Enable: "enable",
+  Toolbar: "toolbar",
+} as const
+
+type UnsignedExtensionStep =
+  (typeof UNSIGNED_EXTENSION_STEP)[keyof typeof UNSIGNED_EXTENSION_STEP]
 
 /** A failed prerequisite is evidence of failure, never a passing Safari smoke. */
 type Check = { name: string; status: string; error?: string }
@@ -102,6 +112,7 @@ export async function runSafariSmoke({
   let appName = ""
   let appPath = ""
   const driver = path.join(output, "accessibility")
+  const readSafariDialogs = () => command(driver, ["dialogs", "Safari"])
   const requestFixture = (args: string[]) =>
     command("curl", ["-fsS", "--max-time", "10", ...args])
   const sendFixtureCommand = (command: SmokeCommand) =>
@@ -129,27 +140,19 @@ export async function runSafariSmoke({
     registrationFile: string,
   ) => {
     const enable = () =>
-      command(driver, ["enable", "Safari", "Allow unsigned extensions"])
+      command(driver, ["enable", "Safari", SAFARI_SETTINGS.UnsignedExtensions])
     let authenticated = false
-    const waitForDialogs = async (
-      matches: typeof unsignedExtensionPasswordDialog,
-      error: unknown,
-    ) => {
-      const deadline = Date.now() + 5000
-      for (let reads = 1; ; reads++) {
-        const dialogs = JSON.parse(command(driver, ["dialogs", "Safari"]))
-        if (matches(dialogs)) return reads
-        if (Date.now() >= deadline) throw error
-        await new Promise((resolve) => setTimeout(resolve, 250))
-      }
-    }
     const authenticate = async (
       error: unknown,
-      blocked: "enable" | "toolbar",
+      blocked: UnsignedExtensionStep,
     ) => {
       if (authenticated) throw error
       // The first accessibility snapshot can precede the complete sheet.
-      const reads = await waitForDialogs(unsignedExtensionPasswordDialog, error)
+      const reads = await waitForUnsignedExtensionDialog(
+        readSafariDialogs,
+        unsignedExtensionPasswordDialog,
+        error,
+      )
       console.log(
         `[Safari] Unsigned-extension sheet blocked ${blocked} (snapshot ${reads})`,
       )
@@ -164,7 +167,8 @@ export async function runSafariSmoke({
       authenticated = true
       // AXPress on OK only submits the sheet. Don't touch the checkbox again
       // while Safari is still processing that request.
-      const settled = await waitForDialogs(
+      const settled = await waitForUnsignedExtensionDialog(
+        readSafariDialogs,
         unsignedExtensionSheetDismissed,
         new Error("Safari unsigned-extension authorization did not settle"),
       )
@@ -176,7 +180,7 @@ export async function runSafariSmoke({
     try {
       enable()
     } catch (error) {
-      await authenticate(error, "enable")
+      await authenticate(error, UNSIGNED_EXTENSION_STEP.Enable)
     }
     command("pluginkit", ["-a", extension])
     fs.writeFileSync(
@@ -184,12 +188,17 @@ export async function runSafariSmoke({
       command("pluginkit", ["-mAvvv", "-p", "com.apple.Safari.web-extension"]),
     )
     const navigate = () =>
-      command(driver, ["press", "Safari", "Extensions", "toolbar"])
+      command(driver, [
+        "press",
+        "Safari",
+        SAFARI_SETTINGS.Extensions,
+        "toolbar",
+      ])
     try {
       navigate()
     } catch (error) {
       // AXValue can already be 1 while the password sheet blocks the toolbar.
-      await authenticate(error, "toolbar")
+      await authenticate(error, UNSIGNED_EXTENSION_STEP.Toolbar)
       navigate()
     }
   }
@@ -227,7 +236,7 @@ export async function runSafariSmoke({
       )
       command("open", ["-a", "Safari"])
       command(driver, ["activate", "Safari"])
-      const windows = command(driver, ["dialogs", "Safari"])
+      const windows = readSafariDialogs()
       fs.writeFileSync(path.join(output, "safari-windows.txt"), windows)
       fs.writeFileSync(
         path.join(output, "safari-version.txt"),
@@ -300,12 +309,12 @@ export async function runSafariSmoke({
       openSettings()
       fs.writeFileSync(
         path.join(output, "settings-before.json"),
-        command(driver, ["dialogs", "Safari"]),
+        readSafariDialogs(),
       )
       command(driver, ["press", "Safari", "Advanced"])
       command(driver, ["enable", "Safari", "Show features for web developers"])
       command(driver, ["press", "Safari", "Developer"])
-      const tree = command(driver, ["dialogs", "Safari"])
+      const tree = readSafariDialogs()
       fs.writeFileSync(path.join(output, "safari-settings.txt"), tree)
       await capture("safari-settings.png")
     })
@@ -368,12 +377,12 @@ export async function runSafariSmoke({
       }
       fs.writeFileSync(
         path.join(output, "extension-settings.json"),
-        command(driver, ["dialogs", "Safari"]),
+        readSafariDialogs(),
       )
       await capture("extension-settings.png")
     })
     await check("Native Cookie evidence", async () => {
-      command(driver, ["close-window", "Safari", "Extensions"])
+      command(driver, ["close-window", "Safari", SAFARI_SETTINGS.Extensions])
       command(driver, ["activate", "Safari"])
       sendFixtureCommand(SMOKE_COMMAND.Run)
       const deadline = Date.now() + 90000
@@ -483,7 +492,7 @@ export async function runSafariSmoke({
           fs.writeFileSync(path.join(output, "options-url.txt"), url)
           fs.writeFileSync(
             path.join(output, "options-ui.json"),
-            command(driver, ["dialogs", "Safari"]),
+            readSafariDialogs(),
           )
           await capture("options.png")
           return
@@ -497,7 +506,7 @@ export async function runSafariSmoke({
       let welcomeDismissed = false
       while (Date.now() < deadline) {
         activateAccountManager()
-        const snapshot = command(driver, ["dialogs", "Safari"])
+        const snapshot = readSafariDialogs()
         const panels = JSON.parse(snapshot) as {
           text: string
           buttons: string[]

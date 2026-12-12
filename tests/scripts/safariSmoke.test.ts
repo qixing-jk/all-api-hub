@@ -5,7 +5,8 @@ import path from "node:path"
 import { gunzipSync } from "node:zlib"
 import { afterEach, expect, it, vi } from "vitest"
 
-import { runSafariSmoke } from "~~/e2e/safari/smoke"
+import { SAFARI_SETTINGS } from "~~/e2e/safari/authorization"
+import { runSafariSmoke, UNSIGNED_EXTENSION_STEP } from "~~/e2e/safari/smoke"
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>()
@@ -32,9 +33,10 @@ function createTrialOutput() {
   return output
 }
 
+type DriverCommand = (file: string, args: string[]) => string
+
 const withUsableDriver =
-  (command: (file: string, args: string[]) => string) =>
-  (file: string, args: string[]) => {
+  (command: DriverCommand) => (file: string, args: string[]) => {
     if (
       file.endsWith("accessibility") &&
       (args.length === 0 ||
@@ -46,6 +48,16 @@ const withUsableDriver =
       })
     return command(file, args)
   }
+
+function withTrialDriver(output: string, command: DriverCommand) {
+  return withUsableDriver((file, args) => {
+    if (file === process.execPath)
+      return `Prepared independent trial: ${output}`
+    if (file === "xcodebuild" && args.includes("-list"))
+      return JSON.stringify({ project: { schemes: ["Trial"] } })
+    return command(file, args)
+  })
+}
 
 it.each(
   [[], ["activate"], ["open-settings"]].flatMap((args) =>
@@ -424,7 +436,7 @@ it.each(
     const result = runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
+      command: withTrialDriver(output, (file, args) => {
         if (file === "screencapture") {
           const filename = path.basename(args.at(-1)!)
           captureAttempts[filename] = (captureAttempts[filename] ?? 0) + 1
@@ -507,13 +519,12 @@ it.each(
           return "26.0"
         if (file === "osascript" && args.join(" ").includes("Settings…"))
           settingsOpen = true
-        if (args[0] === "close-window" && args[2] === "Extensions")
+        if (
+          args[0] === "close-window" &&
+          args[2] === SAFARI_SETTINGS.Extensions
+        )
           settingsOpen = false
         if (args[0] === "press" && args[2] === "Not now") welcomePrompt = false
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
         if (
           file === "osascript" &&
           args.join(" ").includes("to quit") &&
@@ -528,7 +539,7 @@ it.each(
         )
           throw new Error("Registered trial has not loaded yet")
         if (args[0] === "press" && args[3] === "toolbar") {
-          if (args[2] === "Extensions") {
+          if (args[2] === SAFARI_SETTINGS.Extensions) {
             if (!settingsOpen)
               throw new Error("Safari settings toolbar is unavailable")
             return "true"
@@ -727,11 +738,7 @@ it("reactivates Safari after the native host takes foreground before opening set
     runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
+      command: withTrialDriver(output, (file, args) => {
         if (file === "open") safariIsForeground = args.join(" ") === "-a Safari"
         if (file.endsWith("accessibility") && args[0] === "open-settings") {
           if (!safariIsForeground)
@@ -765,11 +772,7 @@ it("requires registration of the built native extension before activation", asyn
     runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
+      command: withTrialDriver(output, (file, args) => {
         if (file === "pluginkit" && args.includes("-a")) {
           expect(args.at(-1)).toBe(
             path.join(
@@ -831,11 +834,7 @@ it("fails when Safari developer settings cannot be enabled instead of passing a 
     runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
+      command: withTrialDriver(output, (_file, args) => {
         if (args.includes("enable"))
           throw new Error("Developer control unavailable")
         return "true"
@@ -860,12 +859,33 @@ const passwordSheet = {
 }
 
 it.each([
-  { blocked: "enable", snapshots: [[passwordSheet], [developerPane]] },
-  { blocked: "toolbar", snapshots: [[passwordSheet], [developerPane]] },
-  { blocked: "toolbar", snapshots: [[], [passwordSheet], [developerPane]] },
   {
-    blocked: "enable",
+    blocked: UNSIGNED_EXTENSION_STEP.Enable,
+    snapshots: [[passwordSheet], [developerPane]],
+  },
+  {
+    blocked: UNSIGNED_EXTENSION_STEP.Toolbar,
+    snapshots: [[passwordSheet], [developerPane]],
+  },
+  {
+    blocked: UNSIGNED_EXTENSION_STEP.Toolbar,
+    snapshots: [[], [passwordSheet], [developerPane]],
+  },
+  {
+    blocked: UNSIGNED_EXTENSION_STEP.Enable,
     snapshots: [[passwordSheet], [passwordSheet], [], [developerPane]],
+  },
+  {
+    blocked: UNSIGNED_EXTENSION_STEP.Toolbar,
+    snapshots: [
+      [passwordSheet],
+      [{ ...developerPane, roles: undefined }],
+      [{ ...developerPane, roles: ["AXToolbar"] }],
+      [{ ...developerPane, buttons: [] }],
+      [{ ...developerPane, text: "General" }],
+      [{ ...developerPane, app: "Other" }],
+      [developerPane],
+    ],
   },
 ])(
   "authenticates once and waits for the unsigned-extension prompt blocking $blocked (case $#)",
@@ -883,19 +903,21 @@ it.each([
     const result = runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
+      command: withTrialDriver(output, (_file, args) => {
         if (
           args[0] === "enable" &&
           args[2] === "Show features for web developers"
         )
           events.push("web-developer")
-        if (args[0] === "enable" && args[2] === "Allow unsigned extensions") {
+        if (
+          args[0] === "enable" &&
+          args[2] === SAFARI_SETTINGS.UnsignedExtensions
+        ) {
           events.push(`unsigned:${++unsignedAttempts}`)
-          if (unsignedAttempts === 1 && blocked === "enable")
+          if (
+            unsignedAttempts === 1 &&
+            blocked === UNSIGNED_EXTENSION_STEP.Enable
+          )
             throw new Error("Safari password required")
           if (unsignedAttempts > 1 && pending.length)
             throw new Error("Re-enabled while authorization was pending")
@@ -907,7 +929,7 @@ it.each([
         ) {
           return JSON.stringify(pending.shift() ?? [])
         }
-        if (args[0] === "press" && args[2] === "Extensions") {
+        if (args[0] === "press" && args[2] === SAFARI_SETTINGS.Extensions) {
           // Safari can report AXValue=1 while the authorization sheet blocks navigation.
           if (unsignedAttempts === 1)
             throw new Error("Extensions toolbar disabled")
@@ -953,19 +975,16 @@ it.each([
   "stops after $submissions submissions if Safari stays blocked",
   async ({ dialog, submissions, error }) => {
     vi.useFakeTimers()
+    const startedAt = Date.now()
     vi.stubEnv("AAH_SAFARI_CI_PASSWORD", "synthetic-ci-password")
     vi.mocked(execFileSync).mockReturnValue(Buffer.alloc(0))
     const output = createTrialOutput()
     const result = runSafariSmoke({
       platform: "darwin",
       output,
-      command: withUsableDriver((file, args) => {
-        if (file === process.execPath)
-          return `Prepared independent trial: ${output}`
-        if (file === "xcodebuild" && args.includes("-list"))
-          return JSON.stringify({ project: { schemes: ["Trial"] } })
+      command: withTrialDriver(output, (_file, args) => {
         if (args[0] === "dialogs") return JSON.stringify([dialog])
-        if (args[0] === "press" && args[2] === "Extensions")
+        if (args[0] === "press" && args[2] === SAFARI_SETTINGS.Extensions)
           throw new Error("Extensions toolbar disabled")
         return "true"
       }),
@@ -975,6 +994,7 @@ it.each([
       vi.runAllTimersAsync(),
     ])
     expect(execFileSync).toHaveBeenCalledTimes(submissions)
+    expect(Date.now() - startedAt).toBe(5000)
   },
 )
 
@@ -985,17 +1005,13 @@ it("requires activation of the compiled trial extension", async () => {
   const result = runSafariSmoke({
     platform: "darwin",
     output,
-    command: withUsableDriver((file, args) => {
+    command: withTrialDriver(output, (file, args) => {
       if (
         file.endsWith("accessibility") &&
         args[0] === "press" &&
-        args[2] === "Extensions"
+        args[2] === SAFARI_SETTINGS.Extensions
       )
         extensionNavigationCalls.push(args)
-      if (file === process.execPath)
-        return `Prepared independent trial: ${output}`
-      if (file === "xcodebuild" && args.includes("-list"))
-        return JSON.stringify({ project: { schemes: ["Trial"] } })
       if (args.includes("extension-enabled") && args.includes("Trial"))
         throw new Error("Trial extension unavailable")
       return "true"

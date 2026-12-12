@@ -2,6 +2,19 @@ import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { pathToFileURL } from "node:url"
 
+export const SAFARI_SETTINGS = {
+  UnsignedExtensions: "Allow unsigned extensions",
+  Extensions: "Extensions",
+} as const
+
+const AX_ROLE = { Checkbox: "AXCheckBox", Sheet: "AXSheet" } as const
+const UNSIGNED_EXTENSION_WAIT_MS = 5000
+const AUTHORIZATION_POLL_INTERVAL_MS = 250
+const waitForNextSnapshot = () =>
+  new Promise<void>((resolve) =>
+    setTimeout(resolve, AUTHORIZATION_POLL_INTERVAL_MS),
+  )
+
 interface Dialog {
   app: string
   text: string
@@ -48,11 +61,25 @@ export function unsignedExtensionSheetDismissed(dialogs: Dialog[]) {
   return dialogs.some(
     (dialog) =>
       dialog.app === "Safari" &&
-      dialog.text.includes("Allow unsigned extensions") &&
-      dialog.buttons.includes("Extensions") &&
-      dialog.roles?.includes("AXCheckBox") &&
-      !dialog.roles.includes("AXSheet"),
+      dialog.text.includes(SAFARI_SETTINGS.UnsignedExtensions) &&
+      dialog.buttons.includes(SAFARI_SETTINGS.Extensions) &&
+      dialog.roles?.includes(AX_ROLE.Checkbox) &&
+      !dialog.roles.includes(AX_ROLE.Sheet),
   )
+}
+
+/** Return the first matching snapshot number for the smoke log. */
+export async function waitForUnsignedExtensionDialog(
+  readSnapshot: () => string,
+  matches: (dialogs: Dialog[]) => boolean,
+  timeoutError: unknown,
+) {
+  const deadline = Date.now() + UNSIGNED_EXTENSION_WAIT_MS
+  for (let reads = 1; ; reads++) {
+    if (matches(JSON.parse(readSnapshot()))) return reads
+    if (Date.now() >= deadline) throw timeoutError
+    await waitForNextSnapshot()
+  }
 }
 
 if (
@@ -95,7 +122,7 @@ if (
         error instanceof Error ? error.message : String(error)
       /* The UI may change while it is being read. Keep the command's failure. */
     }
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await waitForNextSnapshot()
   }
   if (!finished) {
     console.error("Safari Apple Event timed out", lastAuthorizationError ?? "")
