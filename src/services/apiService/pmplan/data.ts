@@ -10,6 +10,7 @@ import {
 } from "~/services/accounts/allowances"
 import { accountReportingScope } from "~/services/accounts/balanceSnapshot"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { subscriptionActivation } from "~/services/accounts/subscriptionActivation"
 import { observeAmount } from "~/services/amounts/balance"
 import { budgetConstraint } from "~/services/amounts/budgets"
 import {
@@ -36,6 +37,11 @@ import { isRecord } from "~/utils/core/object"
 
 import { PMPLAN_ENDPOINTS, PMPLAN_MICRO_USD_PER_USD } from "./constants"
 
+const OBSERVATION_OPERATIONS = {
+  Usage: "/api/me:usage",
+  Plan: "/api/me:plan",
+  DailyCost: "/api/me:daily_usage.cost_micro",
+} as const
 const ALLOWANCE_COLLECTION_KEY = "rolling-allowances"
 
 /** Native prices and consumed allowances use integer millionths of USD. */
@@ -171,7 +177,7 @@ export function parsePmplanAccountData(
   const scope = accountReportingScope(request)
   const source = {
     adapter: "pmplan",
-    operation: "/api/me:usage",
+    operation: OBSERVATION_OPERATIONS.Usage,
     contractVersion: "micro-usd/v1",
     kind: EVIDENCE_KINDS.Reported,
   }
@@ -242,7 +248,18 @@ export function parsePmplanAccountData(
       ],
       observedAt,
     ),
-    subscription: { name: planName, isActive: true },
+    subscription: {
+      name: planName,
+      ...subscriptionActivation(
+        true,
+        {
+          ...source,
+          operation: OBSERVATION_OPERATIONS.Plan,
+          kind: EVIDENCE_KINDS.Derived,
+        },
+        observedAt,
+      ),
+    },
     usage: {
       scope: ACCOUNT_USAGE_SCOPES.RollingWindow,
       observedAt,
@@ -262,7 +279,7 @@ export function parsePmplanAccountData(
                 scope,
                 amount: observeAmount(
                   daily.cost,
-                  { ...source, operation: "/api/me:daily_usage.cost_micro" },
+                  { ...source, operation: OBSERVATION_OPERATIONS.DailyCost },
                   observedAt,
                 ),
               },

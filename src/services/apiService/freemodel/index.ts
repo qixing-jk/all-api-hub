@@ -13,6 +13,7 @@ import {
   accountBalanceScope,
 } from "~/services/accounts/balanceSnapshot"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { subscriptionActivation } from "~/services/accounts/subscriptionActivation"
 import { FREEMODEL_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { balancePosition } from "~/services/amounts/balance"
 import { budgetConstraint } from "~/services/amounts/budgets"
@@ -40,7 +41,12 @@ import {
 import { AuthTypeEnum } from "~/types"
 import { isRecord } from "~/utils/core/object"
 
-import { FREEMODEL_ME_ENDPOINT } from "./constants"
+import {
+  FREEMODEL_ACTIVE_STATUS,
+  FREEMODEL_BILLING_ENDPOINT,
+  FREEMODEL_ME_ENDPOINT,
+  FREEMODEL_USAGE_ENDPOINT,
+} from "./constants"
 
 const invalid = (endpoint: string) =>
   new ApiError(
@@ -132,11 +138,13 @@ export async function fetchAccountData(
 ): Promise<AccountData> {
   await fetchUserInfo(request)
   const [billingObservation, usageObservation] = await Promise.all([
-    readFreeModelConsoleResponse(request, "/api/billing").then((data) => ({
-      data,
-      at: Date.now(),
-    })),
-    readFreeModelConsoleResponse(request, "/api/usage")
+    readFreeModelConsoleResponse(request, FREEMODEL_BILLING_ENDPOINT).then(
+      (data) => ({
+        data,
+        at: Date.now(),
+      }),
+    ),
+    readFreeModelConsoleResponse(request, FREEMODEL_USAGE_ENDPOINT)
       .then((data) => ({ data, at: Date.now() }))
       .catch(() => ({ data: undefined, at: Date.now() })),
   ])
@@ -147,7 +155,7 @@ export async function fetchAccountData(
   const scope = accountBalanceScope(request)
   const source = {
     adapter: "freemodel",
-    operation: "/api/billing",
+    operation: FREEMODEL_BILLING_ENDPOINT,
     contractVersion: "credit-cents/v1",
     kind: EVIDENCE_KINDS.Reported,
   }
@@ -199,9 +207,16 @@ export async function fetchAccountData(
       }),
     ),
   ]
+  const subscription = subscriptionActivation(
+    typeof plan?.status === "string"
+      ? plan.status === FREEMODEL_ACTIVE_STATUS
+      : undefined,
+    source,
+    observedAt,
+  )
   const usageSource = {
     ...source,
-    operation: "/api/usage",
+    operation: FREEMODEL_USAGE_ENDPOINT,
     contractVersion: "allowance-cents/v1",
   }
   const planId = typeof plan?.planId === "string" ? plan.planId : "current-plan"
@@ -215,6 +230,31 @@ export async function fetchAccountData(
       typeof data.resetsAt === "number" && Number.isFinite(data.resetsAt)
         ? data.resetsAt * 1000
         : undefined
+    const constraint = budgetConstraint({
+      scope,
+      source: usageSource,
+      observedAt: usageAt,
+      asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+      limitState: BUDGET_LIMIT_STATES.Finite,
+      limit: usd(data.limitCents),
+      used: usd(data.usedCents),
+      remaining: usd(data.remainingCents),
+      window:
+        period === BUDGET_PERIODS.FiveHours
+          ? {
+              kind: BUDGET_WINDOW_KINDS.Rolling,
+              period,
+              ...(resetAt !== undefined ? { resetsAt: resetAt } : {}),
+            }
+          : resetAt !== undefined
+            ? {
+                kind: BUDGET_WINDOW_KINDS.Periodic,
+                period,
+                resetsAt: resetAt,
+              }
+            : { kind: BUDGET_WINDOW_KINDS.Unknown, period },
+    })
+    if (subscription.activation) constraint.enabled = subscription.activation
     return {
       id: `${planId}:${period}`,
       collectionKey: "usage-windows",
@@ -224,34 +264,7 @@ export async function fetchAccountData(
           ? ALLOWANCE_IDENTITY_KINDS.Upstream
           : ALLOWANCE_IDENTITY_KINDS.SourceSlot,
       validity: { kind: BALANCE_VALIDITY_KINDS.Unknown },
-      constraint: budgetConstraint({
-        scope,
-        source: usageSource,
-        observedAt: usageAt,
-        asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-        limitState: BUDGET_LIMIT_STATES.Finite,
-        limit: usd(data.limitCents),
-        used: usd(data.usedCents),
-        remaining: usd(data.remainingCents),
-        enabled:
-          typeof plan?.status === "string"
-            ? plan.status === "active"
-            : undefined,
-        window:
-          period === BUDGET_PERIODS.FiveHours
-            ? {
-                kind: BUDGET_WINDOW_KINDS.Rolling,
-                period,
-                ...(resetAt !== undefined ? { resetsAt: resetAt } : {}),
-              }
-            : resetAt !== undefined
-              ? {
-                  kind: BUDGET_WINDOW_KINDS.Periodic,
-                  period,
-                  resetsAt: resetAt,
-                }
-              : { kind: BUDGET_WINDOW_KINDS.Unknown, period },
-      }),
+      constraint,
     }
   })
   return {
@@ -289,8 +302,7 @@ export async function fetchAccountData(
     checkIn: request.checkIn,
     subscription: {
       name: typeof plan?.planId === "string" ? plan.planId : undefined,
-      isActive:
-        typeof plan?.status === "string" ? plan.status === "active" : undefined,
+      ...subscription,
       billingType: "amount",
     },
   }

@@ -11,6 +11,7 @@ import {
 } from "~/services/accounts/allowances"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
 import { createUnavailableTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { subscriptionActivation } from "~/services/accounts/subscriptionActivation"
 import { budgetConstraint, type BudgetWindow } from "~/services/amounts/budgets"
 import {
   compareDecimal,
@@ -226,7 +227,11 @@ export async function fetchAccountData(
                 .flatMap((entry) => (entry.label ? [entry.label] : []))
                 .join(" / "),
               billingType: "quota",
-              isActive: true,
+              ...subscriptionActivation(
+                true,
+                { ...source, kind: EVIDENCE_KINDS.Derived },
+                observedAt,
+              ),
             },
           }
         : {}),

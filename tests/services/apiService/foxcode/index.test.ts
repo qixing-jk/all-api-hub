@@ -63,6 +63,12 @@ describe("FoxCode console account contract", () => {
       remaining: { value: "8" },
       window: { kind: "periodic", period: "year" },
     })
+    expect(result.subscription?.activation).toMatchObject({
+      status: "known",
+      value: true,
+      source: { operation: "/api/user/dashboard" },
+      observedAt: expect.any(Number),
+    })
   })
   it("keeps valid plan amounts when one field normalization exceeds decimal precision", async () => {
     const tiny = `0.${"0".repeat(252)}1`

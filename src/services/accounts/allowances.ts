@@ -102,6 +102,10 @@ export const accountAllowanceSnapshotSchema = z
     capturedAt: z.number().finite(),
     entries: z.array(accountAllowanceEntrySchema),
     coverage: z.enum(FINANCIAL_COVERAGE),
+    // Older snapshots only recorded combined coverage, so enumeration stays unknown.
+    enumeration: z
+      .enum([FINANCIAL_ENUMERATION.Complete, FINANCIAL_ENUMERATION.Partial])
+      .optional(),
   })
   .superRefine((snapshot, context) => {
     const ids = new Set<string>()
@@ -133,6 +137,32 @@ export type AccountAllowanceRefreshPart = {
   entries: AccountAllowanceEntry[]
 }
 
+/** A missing collection report does not establish either completeness or a partial read. */
+export function allowanceEnumeration(
+  parts: readonly AccountAllowanceRefreshPart[],
+) {
+  if (!parts.length) return undefined
+  return parts.every(
+    (part) => part.enumeration === FINANCIAL_ENUMERATION.Complete,
+  )
+    ? FINANCIAL_ENUMERATION.Complete
+    : FINANCIAL_ENUMERATION.Partial
+}
+
+/** Coverage also requires a known state for every enumerated plan. */
+export function allowanceCoverage(
+  enumeration: AccountAllowanceSnapshot["enumeration"],
+  entries: readonly AccountAllowanceEntry[],
+) {
+  return enumeration === FINANCIAL_ENUMERATION.Complete &&
+    entries.every(
+      (entry) =>
+        entry.constraint.stateObservation.status === OBSERVATION_STATUSES.Known,
+    )
+    ? FINANCIAL_COVERAGE.Complete
+    : FINANCIAL_COVERAGE.Partial
+}
+
 /** Enumeration is supplied explicitly, including complete empty collections. */
 export function accountAllowanceObservation(
   scope: UsageScope,
@@ -143,24 +173,17 @@ export function accountAllowanceObservation(
   allowanceRefreshParts: AccountAllowanceRefreshPart[]
 } {
   const entries = parts.flatMap((part) => part.entries)
+  const enumeration = allowanceEnumeration(parts)
   return {
     allowances: accountAllowanceSnapshotSchema.parse({
       schemaVersion: 1,
       subject: scope.subject,
       capturedAt,
       entries,
+      enumeration,
       coverage: !parts.length
         ? FINANCIAL_COVERAGE.Unknown
-        : parts.every(
-              (part) => part.enumeration === FINANCIAL_ENUMERATION.Complete,
-            ) &&
-            entries.every(
-              (entry) =>
-                entry.constraint.stateObservation.status ===
-                OBSERVATION_STATUSES.Known,
-            )
-          ? FINANCIAL_COVERAGE.Complete
-          : FINANCIAL_COVERAGE.Partial,
+        : allowanceCoverage(enumeration, entries),
     }),
     allowanceRefreshParts: parts,
   }

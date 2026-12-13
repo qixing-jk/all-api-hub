@@ -168,7 +168,15 @@ it("keeps overlapping rolling allowances separate from cash and today statistics
     ],
   })
   expect(data.today_requests_count).toBe(0)
-  expect(data.subscription).toMatchObject({ name: "Lite" })
+  expect(data.subscription).toMatchObject({
+    name: "Lite",
+    activation: {
+      status: "known",
+      value: true,
+      source: { operation: "/api/me:plan" },
+      observedAt: expect.any(Number),
+    },
+  })
 })
 
 it("offers verified Cookie bootstrap without issuing a console credential", async () => {

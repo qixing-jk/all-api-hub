@@ -192,6 +192,16 @@ it("uses the same allowance identity across management and inference reads", asy
   const initial = await fetchAccountData(request)
   managementAvailable = false
   const data = await fetchAccountData(request)
+  expect(initial.subscription?.activation).toMatchObject({
+    status: "known",
+    source: { operation: "/api/management/v1/subscription/usage" },
+    observedAt: expect.any(Number),
+  })
+  expect(data.subscription?.activation).toMatchObject({
+    status: "known",
+    source: { operation: "/api/subscription/v1/usage" },
+    observedAt: expect.any(Number),
+  })
   expect(initial.allowances?.entries[0]?.constraint.remaining).toMatchObject({
     value: "6",
   })
@@ -678,6 +688,11 @@ describe("NanoGPT account reads", () => {
     })
     expect(data.subscription).toEqual({
       isActive: true,
+      activation: expect.objectContaining({
+        value: true,
+        status: "known",
+        observedAt: expect.any(Number),
+      }),
       status: "active",
     })
     expect(data.allowances?.entries[0]?.constraint).toMatchObject({
@@ -760,6 +775,11 @@ describe("NanoGPT account reads", () => {
     })
     expect(data.subscription).toEqual({
       isActive: true,
+      activation: expect.objectContaining({
+        value: true,
+        status: "known",
+        observedAt: expect.any(Number),
+      }),
       status: "active",
     })
   })
@@ -785,7 +805,15 @@ describe("NanoGPT account reads", () => {
       checkIn: buildCheckInConfig(),
     })
 
-    expect(data.subscription).toEqual({ isActive: false, status: "inactive" })
+    expect(data.subscription).toMatchObject({
+      isActive: false,
+      status: "inactive",
+      activation: {
+        value: false,
+        status: "known",
+        observedAt: expect.any(Number),
+      },
+    })
   })
 })
 
