@@ -300,8 +300,10 @@ it("preserves an observed unlimited allowance instead of treating its amount as 
   const trigger = await screen.findByRole("button", {
     name: /unlimitedQuota/i,
   })
-  expect(trigger).not.toHaveTextContent(
-    "account:financial.allowanceStatus.notReported",
+  const missingStatus = "account:financial.allowanceStatus.notReported"
+  expect(trigger).not.toHaveTextContent(missingStatus)
+  expect(trigger).not.toHaveAccessibleName(
+    expect.stringContaining(missingStatus),
   )
 })
 
