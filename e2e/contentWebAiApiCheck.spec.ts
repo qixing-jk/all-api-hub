@@ -36,6 +36,7 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { expectTooltipUnobstructed } from "~~/e2e/utils/tooltipVisibility"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
+import { expectVerificationResultContract } from "~~/e2e/utils/verificationResultContract"
 import {
   expectVerificationComposerBelowIntroduction,
   expectVerificationMobileEntry,
@@ -404,6 +405,16 @@ test.beforeEach(async ({ context, page }, testInfo) => {
       }),
     })
   })
+})
+
+test("verification result contract for web", async ({ context, page }) => {
+  await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await context.route(API_BASE_URL + "/v1/models", (r) =>
+    r.fulfill({ json: { data: [{ id: "gpt-5.4" }] } }),
+  )
+  await openApiCheckModalFromCopiedCredentials(page)
+  await expectVerificationResultContract(page, API_BASE_URL, "web")
 })
 
 test("mobile settings sheet in the webpage workspace", async ({

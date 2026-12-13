@@ -5,6 +5,7 @@ import "./apiCheckModalHostMocks"
 import {
   act,
   fireEvent,
+  isInaccessible,
   renderHook,
   render as renderRtl,
   screen,
@@ -1499,11 +1500,14 @@ describe("ApiCheckModalHost", () => {
       }),
     )
 
-    expect(
-      await screen.findAllByText(
-        "aiApiVerification:verifyDialog.requiresModelId",
-      ),
-    ).toHaveLength(2)
+    const missingModel = "aiApiVerification:verifyDialog.requiresModelId"
+    const header = getVerificationHeader(probeCard)
+    expect(await within(header).findByText(missingModel)).toBeInTheDocument()
+    // The modal must also show a visible warning outside the probe result.
+    const warning = screen
+      .getAllByText(missingModel)
+      .find((node) => !header.contains(node) && !isInaccessible(node))
+    expect(warning).toBeVisible()
     expect(
       getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
     ).toHaveLength(0)

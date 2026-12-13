@@ -102,6 +102,15 @@ function usesFirefoxModuleBackground({
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: "src",
+  // Keep the explicit entry available to the test wrapper for real downloads and codec calls.
+  alias: isTestBuild
+    ? {
+        "~~/vendor/model-fingerprints/index.js":
+          "vendor/model-fingerprints/index.js",
+        "~~/vendor/model-fingerprints":
+          "tests/services/modelQuality/mockScorers.ts",
+      }
+    : {},
   outDir: process.env.AAH_DISTRIBUTION_OUT_DIR || undefined,
   zip: { excludeSources: [".output/**"] },
   // Dependency caches are not source files; watching them is costly on Windows.

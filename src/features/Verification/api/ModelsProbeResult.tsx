@@ -13,7 +13,6 @@ import { useTranslation } from "react-i18next"
 
 import {
   Button,
-  CollapsibleSection,
   Heading6,
   InlineMessage,
   Input,
@@ -21,7 +20,6 @@ import {
 } from "~/components/ui"
 import { ModelVendorMark } from "~/features/ModelList/presentation/ModelVendorMark"
 import { useVerificationModel } from "~/features/Verification/api/VerificationModelContext"
-import { VerificationOutputText } from "~/features/Verification/api/VerificationOutputText"
 import { getApiVerificationApiTypeLabel } from "~/services/verification/aiApiVerification/i18n"
 import {
   MODEL_TEST_MODALITIES,
@@ -48,6 +46,8 @@ import {
   MODELS_PER_PAGE,
   useModelsProbeInventory,
 } from "./useModelsProbeInventory"
+import { VerificationRequestDetails } from "./VerificationRequestDetails"
+import { VerificationResultMessage } from "./VerificationResultMessage"
 import { VerificationSelectionContext } from "./VerificationSelectionContext"
 
 /** Presents live model inventory data and actions in the shared probe detail. */
@@ -280,20 +280,20 @@ export function ModelsProbeResult({
     )
     return (
       <div className="space-y-2 text-sm">
-        <InlineMessage
+        <VerificationResultMessage
           tone={
             output.failureKind === MODEL_LIST_FAILURE_KINDS.Timeout
               ? "warning"
               : "destructive"
           }
           role="alert"
+          message={failure.title}
         >
-          <p className="font-medium text-foreground">{failure.title}</p>
           <p className="mt-1 text-muted-foreground">{failure.recovery}</p>
           {failure.diagnostic ? (
             <p className="mt-1 break-words">{failure.diagnostic}</p>
           ) : null}
-        </InlineMessage>
+        </VerificationResultMessage>
         {failure.allowManualInput ? manualInput : null}
         <div className="flex flex-wrap items-center gap-1">
           {settingsRecovery}
@@ -755,54 +755,29 @@ function RequestDetails({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { t } = useTranslation("aiApiVerification")
   return (
-    <CollapsibleSection
-      title={t("verifyDialog.generation.requestDetails")}
+    <VerificationRequestDetails
       open={open}
       onOpenChange={onOpenChange}
-      buttonClassName="px-0 py-2"
-      panelClassName="space-y-3 rounded-none border-0 bg-transparent px-0"
-    >
-      {result.input !== undefined ? (
-        <section className="space-y-1">
-          <Heading6 className="text-xs text-muted-foreground">
-            {t("verifyDialog.details.input")}
-          </Heading6>
-          <VerificationOutputText
-            text={JSON.stringify(result.input, null, 2)}
-          />
-        </section>
-      ) : null}
-      <section className="space-y-1">
-        <Heading6 className="text-xs text-muted-foreground">
-          {t("verifyDialog.details.output")}
-        </Heading6>
-        <VerificationOutputText
-          text={JSON.stringify(
-            {
-              modelCount: output.modelCount,
-              suggestedModelId: output.suggestedModelId,
-              modelIdsPreview: output.modelIdsPreview.slice(
-                0,
-                MODEL_IDS_PREVIEW_LIMIT,
-              ),
-              omittedCount: Math.max(
-                0,
-                output.modelCount - output.modelIdsPreview.length,
-              ),
-              failureKind: output.failureKind,
-              inferredHttpStatus: output.inferredHttpStatus,
-              pagination: output.pagination,
-              sanitization: output.sanitization,
-              fallbackApplied: output.fallbackApplied,
-            },
-            null,
-            2,
-          )}
-        />
-      </section>
-    </CollapsibleSection>
+      input={result.input}
+      output={{
+        modelCount: output.modelCount,
+        suggestedModelId: output.suggestedModelId,
+        modelIdsPreview: output.modelIdsPreview.slice(
+          0,
+          MODEL_IDS_PREVIEW_LIMIT,
+        ),
+        omittedCount: Math.max(
+          0,
+          output.modelCount - output.modelIdsPreview.length,
+        ),
+        failureKind: output.failureKind,
+        inferredHttpStatus: output.inferredHttpStatus,
+        pagination: output.pagination,
+        sanitization: output.sanitization,
+        fallbackApplied: output.fallbackApplied,
+      }}
+    />
   )
 }
 

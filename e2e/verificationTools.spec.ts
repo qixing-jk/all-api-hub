@@ -41,6 +41,7 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
+import { expectVerificationResultContract } from "~~/e2e/utils/verificationResultContract"
 import {
   expectVerificationComposerBelowIntroduction,
   expectVerificationMobileEntry,
@@ -115,6 +116,55 @@ for (const { language, copy, questionStart } of [
 }
 
 for (const source of ["profile", "account"] as const) {
+  test(
+    "verification result contract for " + source,
+    async ({ context, page, extensionId }) => {
+      const baseUrl = "https://result.example.test"
+      await stubLlmMetadataIndex(context)
+      await forceExtensionLanguage(page, "en")
+      const worker = await getServiceWorker(context)
+      if (source === "profile") {
+        await seedApiCredentialProfiles(worker, [
+          createStoredApiCredentialProfile({
+            baseUrl,
+            apiKey: "synthetic-key",
+            apiType: "openai-compatible",
+          }),
+        ])
+        await context.route(baseUrl + "/v1/models", (r) =>
+          r.fulfill({ json: { data: [{ id: "gpt-5.4" }] } }),
+        )
+      } else {
+        await stubNewApiSiteRoutes(context, {
+          baseUrl,
+          models: ["gpt-5.4"],
+          initialTokens: [buildNewApiToken({ key: "synthetic-key" })],
+        })
+        await seedStoredAccounts(worker, [
+          createStoredAccount({ site_url: baseUrl }),
+        ])
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      const target =
+        source === "profile"
+          ? "#" + MENU_ITEM_IDS.API_CREDENTIAL_PROFILES
+          : "?accountId=e2e-account-1#" + MENU_ITEM_IDS.MODELS
+      await page.goto(
+        "chrome-extension://" + extensionId + "/" + OPTIONS_PAGE_PATH + target,
+      )
+      await waitForExtensionRoot(page)
+      await page
+        .getByTestId(
+          source === "profile"
+            ? IDS.verifyButton
+            : MODEL_LIST_TEST_IDS.verifyApiButton,
+        )
+        .first()
+        .click()
+      await expectVerificationResultContract(page, baseUrl, source)
+    },
+  )
+
   test(`mobile ${source} toolbar titles and composer fit without wasted space`, async ({
     context,
     extensionId,
@@ -1989,7 +2039,8 @@ test("verification tests run concurrently and cancel independently", async ({
       .evaluateAll((badges) =>
         badges.map((badge) => badge.getBoundingClientRect().right),
       )
-    expect(pendingStatusEdges).toHaveLength(9)
+    await expect(onDemand).toContainText("Model authenticity")
+    expect(pendingStatusEdges).toHaveLength(10)
     expect(
       Math.max(...pendingStatusEdges) - Math.min(...pendingStatusEdges),
     ).toBeLessThanOrEqual(1)

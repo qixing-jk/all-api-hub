@@ -4,6 +4,7 @@ import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorT
 import {
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
+  REQUEST_TIMEOUT_SUMMARY_KEY,
   type ApiVerificationMode,
   type ApiVerificationProbeId,
   type ApiVerificationProbeResult,
@@ -78,8 +79,7 @@ export function summaryKeyFromHttpStatus(
   if (status === 401) return "verifyDialog.summaries.unauthorized"
   if (status === 403) return "verifyDialog.summaries.forbidden"
   if (status === 404) return "verifyDialog.summaries.endpointNotFound"
-  if (status === 408 || status === 504)
-    return "verifyDialog.summaries.requestTimedOut"
+  if (status === 408 || status === 504) return REQUEST_TIMEOUT_SUMMARY_KEY
   return undefined
 }
 
@@ -114,7 +114,7 @@ export function buildSafeProbeFailureDiagnostics(
 
   return {
     summaryKey: isRequestTimeoutError(error)
-      ? "verifyDialog.summaries.requestTimedOut"
+      ? REQUEST_TIMEOUT_SUMMARY_KEY
       : summaryKeyFromHttpStatus(displayStatus),
     summaryParams:
       typeof displayStatus === "number" ? { status: displayStatus } : undefined,

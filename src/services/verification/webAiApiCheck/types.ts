@@ -13,6 +13,10 @@ import type {
   RunContextCapacityParams,
 } from "~/services/verification/modelQuality/contextCapacityRun"
 import type {
+  IdentityReport,
+  IdentityTarget,
+} from "~/services/verification/modelQuality/modelAuthenticity"
+import type {
   NeedleResult,
   RunNeedleParams,
 } from "~/services/verification/modelQuality/needleRun"
@@ -314,6 +318,12 @@ export type ApiCheckRunNeedleResponse =
       errorName?: string
       checkpointLimitReached?: boolean
     }
+
+export type ApiCheckIdentityRequest = Omit<IdentityTarget, "abortSignal"> & {
+  runId: string
+}
+export type ApiCheckIdentityResponse =
+  { success: true; result: IdentityReport } | { success: false }
 
 export type ApiCheckQuestionAnswerRequest = Omit<
   QuestionAnswerRequest,

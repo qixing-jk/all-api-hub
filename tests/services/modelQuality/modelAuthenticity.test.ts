@@ -1,0 +1,842 @@
+import { http, HttpResponse } from "msw"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  API_TYPES,
+  API_VERIFICATION_REQUEST_PROFILES,
+} from "~/services/verification/aiApiVerification/types"
+import { createIdentityDiagnostics } from "~/services/verification/modelQuality/identityDiagnostics"
+import { runIdentityProbe } from "~/services/verification/modelQuality/identityProbe"
+import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+
+import { serveFingerprintDownloads } from "./fingerprintFixtures"
+import { digits, mockBank } from "./mockFingerprints"
+
+vi.mock("~~/vendor/model-fingerprints", () => import("./mockScorers"))
+
+/** Isolate cold-start and failure scenarios from the shared, warm scoring fixtures. */
+async function coldProbe() {
+  vi.resetModules()
+  return (await import("~/services/verification/modelQuality/identityProbe"))
+    .runIdentityProbe
+}
+
+const target = {
+  baseUrl: "https://identity.example.invalid",
+  apiType: API_TYPES.OPENAI_COMPATIBLE,
+  apiKey: "sk-test-key",
+  requestHeaders: { "x-route": "private-route" },
+  modelId: "gpt-5.4",
+} as const
+const route = target.baseUrl + "/v1/chat/completions"
+function completion(model?: string, text = "OK") {
+  return HttpResponse.json({
+    model,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: text },
+        finish_reason: "stop",
+      },
+    ],
+  })
+}
+describe("Model authenticity screening", () => {
+  it("uses one batch for both scorers, comparing the wire IDs only as evidence", async ({
+    onTestFinished,
+  }) => {
+    serveFingerprintDownloads()
+    vi.stubEnv("BROWSER", "firefox")
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const bodies: Record<string, unknown>[] = []
+    const headers: Headers[] = []
+    server.use(
+      http.post(route, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        const i = bodies.length
+        bodies.push(body)
+        headers.push(request.headers)
+        return completion(i === 2 ? undefined : "alias", digits.match[i])
+      }),
+    )
+    const progress = vi.fn()
+    const report = await runIdentityProbe(
+      { ...target, requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex },
+      progress,
+    )
+    expect(bodies).toHaveLength(3)
+    expect(
+      headers.every(
+        (h) =>
+          h.get("x-route") === "private-route" &&
+          h.get("originator") === "codex_cli_rs",
+      ),
+    ).toBe(true)
+    expect(
+      bodies.every(
+        (b) =>
+          b.model === target.modelId && b.stream === true && !b.temperature,
+      ),
+    ).toBe(true)
+    expect(
+      new Set(
+        bodies.map(
+          (b) =>
+            JSON.stringify(b.messages).match(
+              /\b(29[2-9]|3[0-2]\d|33[0-2])\b/,
+            )?.[0],
+        ),
+      ).size,
+    ).toBe(3)
+    expect(progress.mock.calls.map((c) => c[0])).toEqual([1, 2, 3])
+    expect(report).toMatchObject({
+      verdict: "pass",
+      valid: 3,
+      ids: [
+        { model: "alias", count: 2, match: false },
+        { count: 1, match: false },
+      ],
+      dubias: { candidate: "gpt-5.4" },
+      modelTrace: { candidate: "gpt-5.4" },
+    })
+    expect(JSON.stringify(report)).not.toContain(digits.match[0]!)
+    expect(report.requests).toBeUndefined()
+  })
+})
+
+function batch(replies: string[], model: string = target.modelId) {
+  let i = 0
+  server.use(http.post(route, () => completion(model, replies[i++])))
+}
+
+it("downloads once and reuses banks across models but scores each new set of replies", async () => {
+  const runCold = await coldProbe()
+  const reads = serveFingerprintDownloads()
+  batch([...digits.match, ...digits.close])
+  expect(await runCold(target)).toMatchObject({ verdict: "pass" })
+  expect(await runCold({ ...target, modelId: "gpt-5.5" })).toMatchObject({
+    reason: "close",
+    valid: 3,
+  })
+  expect(reads.sort()).toEqual(["dubias.bin", "modeltrace.json"])
+})
+
+it("checks both banks on first use even when only one covers the selected model", async () => {
+  const runCold = await coldProbe()
+  const reads = serveFingerprintDownloads()
+  batch([...digits.conflict, ...digits.match])
+  const first = await runCold({ ...target, modelId: "gpt-6.3-astra" })
+  expect(first).toMatchObject({
+    verdict: "pass",
+    modelTrace: { status: "unsupported" },
+  })
+  expect(reads.sort()).toEqual(["dubias.bin", "modeltrace.json"])
+  expect(await runCold(target)).toMatchObject({
+    verdict: "pass",
+    modelTrace: { status: "ranked" },
+  })
+  expect(reads).toHaveLength(2)
+})
+
+it("uses new ModelTrace coverage on the first run even when Dubias already covers the model", async () => {
+  const runCold = await coldProbe()
+  const modelId = "gpt-6.3-astra"
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", ({ request }) =>
+      HttpResponse.arrayBuffer(mockBank(request.url, modelId)),
+    ),
+  )
+  batch(digits.conflict, modelId)
+  expect(await runCold({ ...target, modelId })).toMatchObject({
+    verdict: "unknown",
+    reason: "conflict",
+    dubias: { candidate: modelId },
+    modelTrace: { candidate: "gpt-5.4" },
+  })
+})
+
+it("expires the banks after five idle minutes and keeps active reads warm", async ({
+  onTestFinished,
+}) => {
+  const runCold = await coldProbe()
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const reads = serveFingerprintDownloads()
+  server.use(http.post(route, () => completion()))
+  await runCold(target)
+  vi.advanceTimersByTime(4 * 60_000)
+  await runCold(target)
+  vi.advanceTimersByTime(2 * 60_000)
+  await runCold(target)
+  expect(reads).toHaveLength(2)
+  vi.advanceTimersByTime(5 * 60_000)
+  await runCold(target)
+  expect(reads).toHaveLength(4)
+})
+
+it("refreshes after 24 hours even for an active bank and keeps valid data on a bad update", async ({
+  onTestFinished,
+}) => {
+  const runCold = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const reads = serveFingerprintDownloads()
+  batch([...digits.match, ...digits.match, ...digits.match, ...digits.match])
+  expect(await runCold(target)).toMatchObject({ verdict: "pass" })
+  vi.setSystemTime(Date.now() + 23 * 3_600_000)
+  expect(await runCold(target)).toMatchObject({ verdict: "pass" })
+  expect(reads).toHaveLength(2)
+  vi.setSystemTime(Date.now() + 3_600_000)
+  let attempts = 0
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", ({ request }) => {
+      attempts++
+      return request.url.endsWith(".bin")
+        ? HttpResponse.error()
+        : HttpResponse.json({ schema: "unknown" })
+    }),
+  )
+  expect(await runCold(target)).toMatchObject({
+    verdict: "pass",
+    dubias: { status: "ranked" },
+    modelTrace: { status: "ranked" },
+  })
+  expect(attempts).toBe(2)
+  server.resetHandlers()
+  const retries = serveFingerprintDownloads()
+  batch(digits.match)
+  expect(await runCold(target)).toMatchObject({ verdict: "pass" })
+  expect(retries).toHaveLength(2)
+})
+
+it("checks again for new coverage without repeatedly downloading both banks on a miss", async ({
+  onTestFinished,
+}) => {
+  const runCold = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const reads = serveFingerprintDownloads()
+  const next = { ...target, modelId: "gpt-9.9" }
+  expect(await runCold(next)).toMatchObject({ reason: "unsupported", valid: 0 })
+  expect(await runCold(next)).toMatchObject({ reason: "unsupported", valid: 0 })
+  expect(reads).toHaveLength(2)
+  vi.setSystemTime(Date.now() + 5 * 60_000)
+  server.use(
+    http.get("https://raw.githubusercontent.com/*/unified_bank.json", () =>
+      HttpResponse.arrayBuffer(mockBank("modeltrace.json", next.modelId)),
+    ),
+  )
+  batch([...digits.match, ...digits.match])
+  expect(await runCold(next)).toMatchObject({
+    valid: 3,
+    modelTrace: { status: "ranked" },
+  })
+  // Once either source covers the new model, the other bank also gets the full 24 hours.
+  const downloads = reads.length
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  expect(await runCold(next)).toMatchObject({ valid: 3 })
+  expect(reads).toHaveLength(downloads)
+})
+
+it("shares pending reads without letting a stopped run cancel another run", async () => {
+  const runCold = await coldProbe()
+  const reads = serveFingerprintDownloads()
+  const started = createDeferred<void>()
+  const release = createDeferred<void>()
+  let attempts = 0
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      async () => {
+        attempts++
+        started.resolve()
+        await release.promise
+        return HttpResponse.error()
+      },
+    ),
+  )
+  batch(digits.match)
+  const controller = new AbortController()
+  const stopped = runCold({ ...target, abortSignal: controller.signal })
+  const continued = runCold(target)
+  await started.promise
+  controller.abort()
+  await expect(stopped).rejects.toMatchObject({ name: "AbortError" })
+  release.resolve()
+  expect(await continued).toMatchObject({
+    verdict: "pass",
+    dubias: { status: "unavailable" },
+  })
+  expect(attempts).toBe(1)
+  expect(reads).toEqual(["modeltrace.json"])
+})
+
+it.each([
+  ["gpt-5.5", digits.match, "suspect", undefined, "gpt-5.4"],
+  ["gpt-5.4", digits.close, "unknown", "close", undefined],
+  ["gpt-5.4", digits.conflict, "unknown", "conflict", undefined],
+  ["gpt-6.1-sol", digits.group, "unknown", "group", undefined],
+  ["gpt-6.3-astra", digits.conflict, "pass", undefined, "gpt-6.3-astra"],
+] as const)(
+  "compares %s only with decisive, compatible candidates",
+  async (modelId, replies, verdict, reason, candidate) => {
+    serveFingerprintDownloads()
+    batch(replies)
+    const report = await runIdentityProbe({ ...target, modelId })
+    expect(report.verdict).toBe(verdict)
+    expect(report.reason).toBe(reason)
+    expect(report.candidate).toBe(candidate)
+    if (modelId === "gpt-6.3-astra")
+      expect(report.modelTrace.status).toBe("unsupported")
+  },
+)
+it("attributes an outside selection only to the shared Astra / Sol group", async () => {
+  serveFingerprintDownloads()
+  batch(digits.group)
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({
+    verdict: "suspect",
+    candidate: "gpt-6-astra / gpt-6.1-sol",
+  })
+  expect(report.dubias.ranking?.[0]).toBe(report.candidate)
+})
+it("does not split the shared Astra / Sol group on ModelTrace fallback", async () => {
+  const runCold = await coldProbe()
+  serveFingerprintDownloads()
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+  )
+  batch(digits.group)
+  const report = await runCold({ ...target, modelId: "gpt-6-astra" })
+  expect(report).toMatchObject({
+    verdict: "unknown",
+    reason: "group",
+    dubias: { status: "unavailable" },
+    modelTrace: { candidate: "gpt-6.1-sol" },
+  })
+  expect(report.candidate).toBeUndefined()
+})
+it("retries only the failed bank after falling back to ModelTrace", async () => {
+  const runCold = await coldProbe()
+  const reads = serveFingerprintDownloads()
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+      { once: true },
+    ),
+  )
+  batch(digits.match)
+  expect(await runCold(target)).toMatchObject({
+    verdict: "pass",
+    candidate: "gpt-5.4",
+    dubias: { status: "unavailable" },
+    modelTrace: { status: "ranked" },
+  })
+  batch(digits.match)
+  expect(await runCold(target)).toMatchObject({
+    dubias: { status: "ranked" },
+    modelTrace: { status: "ranked" },
+  })
+  expect(reads).toEqual(["modeltrace.json", "dubias.bin"])
+})
+it.each([
+  "deepseek/deepseek-v4-pro",
+  "x-ai/grok-4.5",
+  "z-ai/glm-5.3",
+  "qwen/qwen3.8-flash",
+  "moonshotai/kimi-k3",
+  "tencent/hy4-preview",
+  "xiaomi/mimo-v2.5",
+  "meta/muse-spark-1.2",
+  "bytedance-seed/seed-2.0-mini",
+  "minimax/minimax-m4",
+  "stepfun/step-5",
+  "amazon/ergo-1.0",
+])(
+  "uses downloaded references for the verified vendor ID %s without rewriting requests",
+  async (modelId) => {
+    serveFingerprintDownloads()
+    const sent: unknown[] = []
+    server.use(
+      http.post(route, async ({ request }) => {
+        sent.push(((await request.json()) as { model: string }).model)
+        return completion(modelId)
+      }),
+    )
+    const report = await runIdentityProbe({ ...target, modelId })
+    expect(sent).toEqual([modelId, modelId, modelId])
+    expect(report.dubias.status).toBe("partial")
+    expect(report.ids).toEqual([{ model: modelId, count: 3, match: true }])
+  },
+)
+it.each(["private-model", "private/gpt-5.4", "deepseek/gpt-5.4"])(
+  "checks both public data files without credentials or paid calls for unknown %s",
+  async (modelId) => {
+    const runCold = await coldProbe()
+    const seen: Request[] = []
+    server.use(
+      http.get("https://raw.githubusercontent.com/*", ({ request }) => {
+        seen.push(request)
+        return HttpResponse.arrayBuffer(mockBank(request.url))
+      }),
+    )
+    const progress = vi.fn()
+    const report = await runCold({ ...target, modelId }, progress)
+    expect(seen).toHaveLength(2)
+    for (const request of seen) {
+      expect(request.credentials).toBe("omit")
+      expect(request.headers.has("authorization")).toBe(false)
+      expect(request.headers.has("x-route")).toBe(false)
+      expect(request.url).not.toContain(modelId)
+    }
+    expect(progress).not.toHaveBeenCalled()
+    expect(report).toMatchObject({
+      verdict: "unknown",
+      reason: "unsupported",
+      valid: 0,
+    })
+  },
+)
+it("counts hidden wire IDs separately from missing IDs before redacting", async () => {
+  serveFingerprintDownloads()
+  const ids = ["gpt-4.1", "gpt-4.1-mini", undefined]
+  let i = 0
+  server.use(http.post(route, () => completion(ids[i], digits.match[i++])))
+  const report = await runIdentityProbe({
+    ...target,
+    requestHeaders: { "x-tenant-id": "1" },
+  })
+  expect(report.ids).toEqual([
+    { hidden: true, count: 1, match: false },
+    { hidden: true, count: 1, match: false },
+    { count: 1, match: false },
+  ])
+  expect(JSON.stringify(report)).not.toContain("gpt-4.1")
+  expect(report.verdict).toBe("pass")
+})
+it("retains a match and repeat count for a hidden wire ID", async () => {
+  serveFingerprintDownloads()
+  batch(digits.match)
+  const report = await runIdentityProbe({
+    ...target,
+    requestHeaders: { "x-tenant-id": "5" },
+  })
+  expect(report.ids).toEqual([{ hidden: true, count: 3, match: true }])
+})
+it("preserves provider echoes of original and overridden keys in live diagnostics", async () => {
+  serveFingerprintDownloads()
+  const authorization = "bEaReR sk-test-key-override"
+  const apiKeyHeader = "sk-project-override"
+  const response = {
+    error: { message: "Invalid credential test-key-override" },
+    authorization,
+    keys: [
+      "sk-test-key-override",
+      "test-key-override",
+      apiKeyHeader,
+      "project-override",
+      target.apiKey,
+    ],
+    trace: "keep-this-trace",
+  }
+  const sent: (string | null)[] = []
+  server.use(
+    http.post(route, ({ request }) => {
+      sent.push(request.headers.get("authorization"))
+      if (sent.length === 2)
+        return completion("test-key-override", "project-override")
+      return HttpResponse.json(response, { status: 401 })
+    }),
+  )
+  const report = await runIdentityProbe({
+    ...target,
+    requestHeaders: { Authorization: authorization, "X-API-Key": apiKeyHeader },
+  })
+  expect(sent).toEqual([authorization, authorization, authorization])
+  const [failed, successful] = report.requests ?? []
+  expect(failed?.message).toBe(response.error.message)
+  expect(failed?.output).toEqual({ status: 401, body: response })
+  expect(failed?.input).not.toHaveProperty("headers")
+  expect(successful?.message).toBe("project-override")
+  expect(successful?.output.body).toEqual({ text: "project-override" })
+  expect(report.ids).toEqual([{ hidden: true, match: false, count: 1 }])
+})
+
+it.each(["1", "true"])(
+  "preserves JSON types and original strings when a custom header contains %s",
+  async (value) => {
+    serveFingerprintDownloads()
+    const response = {
+      error: { message: "Access denied" },
+      trace: [
+        1,
+        101,
+        true,
+        false,
+        null,
+        { tenant: value, [target.apiKey]: true },
+      ],
+    }
+    server.use(
+      http.post(route, () => HttpResponse.json(response, { status: 401 })),
+    )
+    const report = await runIdentityProbe({
+      ...target,
+      requestHeaders: { "x-tenant-id": value },
+    })
+    expect(report.requests?.[0]?.input.body).toMatchObject({ stream: true })
+    expect(report.requests?.[0]?.output.body).toEqual(response)
+  },
+)
+
+it.each([401, 429, 500])(
+  "keeps partial evidence and safe error categories on HTTP %i",
+  async (status) => {
+    serveFingerprintDownloads()
+    let i = 0
+    let failedBody: unknown
+    server.use(
+      http.post(route, async ({ request }) => {
+        if (++i !== 1)
+          return completion(
+            i === 2 ? "private-route" : "alias",
+            digits.match[i - 1],
+          )
+        failedBody = await request.json()
+        return HttpResponse.json(
+          {
+            error: {
+              message: `Upstream denied ${target.apiKey} via private-route`,
+              code: "denied",
+            },
+            request_id: "trace-42",
+            key_echo: "test-key",
+            client_metadata: {
+              session: "job-123",
+              origin: "https://example.test/path?region=eu",
+            },
+          },
+          { status },
+        )
+      }),
+    )
+    const report = await runIdentityProbe(target)
+    expect(report).toMatchObject({
+      verdict: "unknown",
+      valid: 2,
+      reason: "partial",
+      errorCategory:
+        status === 401 ? "auth" : status === 429 ? "rate_limit" : "server",
+      dubias: { status: "partial" },
+    })
+    expect(
+      report.requests?.map(({ sample, failed, output }) => [
+        sample,
+        failed,
+        output.status,
+      ]),
+    ).toEqual([
+      [1, true, status],
+      [2, false, 200],
+      [3, false, 200],
+    ])
+    expect(report.requests?.[1]?.output.body).toEqual({ text: digits.match[1] })
+    expect(report.requests?.filter((r) => r.failed)).toEqual([
+      expect.objectContaining({
+        sample: 1,
+        latencyMs: expect.any(Number),
+        message: `Upstream denied ${target.apiKey} via private-route`,
+        input: { method: "POST", url: route, body: failedBody },
+        output: {
+          status,
+          body: {
+            error: {
+              message: `Upstream denied ${target.apiKey} via private-route`,
+              code: "denied",
+            },
+            request_id: "trace-42",
+            key_echo: "test-key",
+            client_metadata: {
+              session: "job-123",
+              origin: "https://example.test/path?region=eu",
+            },
+          },
+        },
+      }),
+    ])
+    expect(i).toBe(3)
+    expect(report.ids).toHaveLength(2)
+  },
+)
+it("limits just the summary and retains the full plain response and reflected property names", async () => {
+  serveFingerprintDownloads()
+  const text =
+    "Upstream capacity exhausted. " + "retry later ".repeat(200) + target.apiKey
+  let i = 0
+  server.use(
+    http.post(route, () =>
+      ++i === 1
+        ? HttpResponse.text(text, { status: 503 })
+        : HttpResponse.json(
+            { error: { message: "Request denied" }, [target.apiKey]: true },
+            { status: 403 },
+          ),
+    ),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report.requests?.[0]?.message).toMatch(/^Upstream capacity exhausted/)
+  expect(report.requests?.[0]?.message.length).toBeLessThanOrEqual(400)
+  expect(report.requests?.[0]?.output.body).toBe(text)
+  expect(report.requests?.[1]?.output.body).toEqual({
+    error: { message: "Request denied" },
+    [target.apiKey]: true,
+  })
+})
+
+it("pairs each interrupted request with its actual profile body and no invented HTTP response", async ({
+  onTestFinished,
+}) => {
+  serveFingerprintDownloads()
+  vi.stubEnv("BROWSER", "firefox")
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const sent: unknown[] = []
+  server.use(
+    http.post(target.baseUrl + "/v1/responses", async ({ request }) => {
+      sent.push(await request.json())
+      return HttpResponse.error()
+    }),
+  )
+  const report = await runIdentityProbe({
+    ...target,
+    apiType: API_TYPES.OPENAI,
+    requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+    requestProfileEnhanced: true,
+    requestHeaders: { "session-id": "private-session" },
+  })
+  expect(sent).toHaveLength(3)
+  expect(report.requests?.map((failure) => failure.sample)).toEqual([1, 2, 3])
+  for (const failure of report.requests!) {
+    expect(failure.input.body).toMatchObject({ store: false, stream: true })
+    expect(sent).toContainEqual(failure.input.body)
+    expect(failure.input.body).toMatchObject({
+      client_metadata: { session_id: "private-session" },
+    })
+    expect(failure.output).toEqual({ error: expect.stringMatching(/fetch/i) })
+    expect(failure.message).toBe(failure.output.error)
+  }
+})
+
+it("handles an empty ranking and incomplete output", async () => {
+  serveFingerprintDownloads()
+  batch(digits.invalid)
+  expect(await runIdentityProbe(target)).toMatchObject({
+    verdict: "unknown",
+    reason: "invalid",
+  })
+  batch(["OK", "no numbers", "123"])
+  expect(await runIdentityProbe(target)).toMatchObject({
+    verdict: "unknown",
+    reason: "partial",
+    valid: 0,
+  })
+})
+it.each([
+  [
+    API_TYPES.ANTHROPIC,
+    "claude-opus-4-7",
+    "/v1/messages",
+    {
+      model: "wire",
+      content: [{ type: "text", text: "OK" }],
+      stop_reason: "end_turn",
+    },
+  ],
+  [
+    API_TYPES.OPENAI,
+    "gpt-5.4",
+    "/v1/responses",
+    {
+      model: "wire",
+      output: [
+        { type: "message", content: [{ type: "output_text", text: "OK" }] },
+      ],
+      status: "completed",
+    },
+  ],
+  [
+    API_TYPES.GOOGLE,
+    "models/gemini-2.5-pro",
+    "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
+    {
+      modelVersion: "gemini-2.5-pro",
+      candidates: [
+        { content: { parts: [{ text: "OK" }] }, finishReason: "STOP" },
+      ],
+    },
+  ],
+] as const)(
+  "uses actual %s response metadata on short answers",
+  async (apiType, modelId, path, body) => {
+    serveFingerprintDownloads()
+    server.use(http.post(target.baseUrl + path, () => HttpResponse.json(body)))
+    expect(
+      await runIdentityProbe({ ...target, apiType, modelId }),
+    ).toMatchObject({
+      valid: 0,
+      ids: [
+        {
+          model: apiType === API_TYPES.GOOGLE ? "gemini-2.5-pro" : "wire",
+          match: apiType === API_TYPES.GOOGLE,
+          count: 3,
+        },
+      ],
+    })
+  },
+)
+it("aborts before dispatching any challenge when cancelled", async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const callback = vi.fn()
+  await expect(
+    runIdentityProbe({ ...target, abortSignal: controller.signal }, callback),
+  ).rejects.toMatchObject({ name: "AbortError" })
+  expect(callback).not.toHaveBeenCalled()
+})
+
+it("does not promote ModelTrace's leading candidate after a rejection", async () => {
+  const runCold = await coldProbe()
+  serveFingerprintDownloads()
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+  )
+  batch(digits.close)
+  const report = await runCold(target)
+  expect(report).toMatchObject({
+    verdict: "unknown",
+    reason: "rejected",
+    valid: 3,
+    modelTrace: { status: "rejected" },
+  })
+  expect(report.candidate).toBeUndefined()
+})
+it("uses a compatible download when the other schema is invalid, with no extra generations", async () => {
+  const runCold = await coldProbe()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", ({ request }) =>
+      request.url.endsWith(".bin")
+        ? HttpResponse.arrayBuffer(mockBank(request.url))
+        : HttpResponse.json({ schema: "unsupported" }),
+    ),
+  )
+  batch(digits.match)
+  const progress = vi.fn()
+  expect(await runCold(target, progress)).toMatchObject({
+    verdict: "pass",
+    valid: 3,
+    dubias: { candidate: "gpt-5.4" },
+    modelTrace: { status: "unavailable" },
+  })
+  expect(progress).toHaveBeenCalledTimes(3)
+})
+it("distinguishes a failed refresh from an unsupported model without generation", async () => {
+  const runCold = await coldProbe()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", () => HttpResponse.error()),
+  )
+  const progress = vi.fn()
+  expect(
+    await runCold({ ...target, modelId: "not-in-bank" }, progress),
+  ).toMatchObject({ verdict: "unknown", reason: "unavailable", valid: 0 })
+  expect(progress).not.toHaveBeenCalled()
+})
+
+it("reports incomplete replies with wire IDs and no score", async () => {
+  serveFingerprintDownloads()
+  server.use(
+    http.post(route, () =>
+      HttpResponse.json({
+        model: "replied",
+        choices: [
+          { message: { content: digits.match[0] }, finish_reason: "length" },
+        ],
+      }),
+    ),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({
+    valid: 0,
+    ids: [{ model: "replied", count: 3 }],
+    requests: [
+      expect.objectContaining({ failed: true }),
+      expect.anything(),
+      expect.anything(),
+    ],
+  })
+  expect(report.requests?.[0]?.output).toMatchObject({
+    status: 200,
+    error: expect.any(String),
+  })
+})
+
+it("retains HTTP status text on an unreadable response and never invents a request", async () => {
+  const diagnostics = createIdentityDiagnostics(target, 1)
+  expect(
+    await diagnostics.exchange({ error: new Error("invalid base") }),
+  ).toBeUndefined()
+  const response = new Response("service down", {
+    status: 503,
+    statusText: "Unavailable",
+  })
+  await response.text()
+  await diagnostics.observe(async () => response)(route)
+  expect(
+    await diagnostics.exchange({ error: new Error("failed") }),
+  ).toMatchObject({
+    input: { body: "" },
+    message: "Unavailable",
+    output: { status: 503, body: "" },
+  })
+})
+
+it("keeps a failed clone read from discarding the actual response", async () => {
+  const diagnostics = createIdentityDiagnostics(target, 1)
+  const input = new Request(route, {
+    method: "POST",
+    body: new ReadableStream({
+      start(c) {
+        c.error(new Error("closed"))
+      },
+    }),
+    duplex: "half",
+  } as RequestInit)
+  await diagnostics.observe(async () => new Response("OK"))(input)
+  expect(await diagnostics.exchange({ text: "OK" })).toMatchObject({
+    input: { url: route, body: "" },
+    output: { status: 200, body: { text: "OK" } },
+  })
+})
+
+it("does not invent diagnostics when the endpoint is invalid before dispatch", async () => {
+  serveFingerprintDownloads()
+  const report = await runIdentityProbe({ ...target, baseUrl: "" })
+  expect(report).toMatchObject({ valid: 0, ids: [], verdict: "unknown" })
+  expect(report.requests).toBeUndefined()
+})

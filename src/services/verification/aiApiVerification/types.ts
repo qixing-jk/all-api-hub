@@ -48,6 +48,10 @@ export const API_VERIFICATION_PROBE_IDS = {
 export type ApiVerificationProbeId =
   (typeof API_VERIFICATION_PROBE_IDS)[keyof typeof API_VERIFICATION_PROBE_IDS]
 
+/** A timeout is a request failure even when the provider returned no HTTP status. */
+export const REQUEST_TIMEOUT_SUMMARY_KEY =
+  "verifyDialog.summaries.requestTimedOut"
+
 export const API_VERIFICATION_PROBE_STATUSES = {
   Pass: "pass",
   Fail: "fail",

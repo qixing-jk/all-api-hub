@@ -25,3 +25,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+## Dubias and ModelTrace
+
+The model authenticity tool uses browser modules and reference data distributed under the [MIT license](src/public/licenses/model-fingerprints.txt), copyright (c) 2026 xqy2006. The extension ships the notice in `licenses/model-fingerprints.txt`.
+
+- [Dubias at dbd87fd](https://github.com/Ikaleio/dubias/tree/dbd87fdc57e20a7f4409e54f24009154968ee680) supplies the shared challenge generator, completion helpers, number features, detector codec, positional and shared rankers. The detector data comes from `data/shared_detector.bin`.
+- [ModelTrace at 09a0ae5](https://github.com/xqy2006/ModelTrace/tree/09a0ae5009d943aa6cb5dd3c914b83b7e70826ac) supplies `static/fingerprint-core.js` as `modeltrace.js` and the reference data in `data/unified_bank.json`.
+
+The browser sources are in `vendor/model-fingerprints`. The Dubias JavaScript files are copied from `shared/`. Its TypeScript files are converted with Node 24 `stripTypeScriptTypes` in transform mode, with an explicit `.js` extension on the relative import of `positional.js`. Local adaptations share signed number parsing across the scorers, check stream completion and refusals, and validate detector tensors and ModelTrace scores. ModelTrace’s portable decoder is split into `portable-bank.js` to validate downloads before caching while keeping the scoring engine lazy. The module entry point and its declarations expose the subset used here. The extension bundles the scoring code. The first check downloads both public data files from the upstream default branches and caches them locally. Each file supplies its own model IDs.

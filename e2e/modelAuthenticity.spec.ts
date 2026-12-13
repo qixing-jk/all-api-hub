@@ -1,0 +1,456 @@
+import http from "node:http"
+import type { AddressInfo } from "node:net"
+import type { Page } from "@playwright/test"
+
+import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { API_CREDENTIAL_PROFILES_TEST_IDS as IDS } from "~/features/ApiCredentialProfiles/testIds"
+import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import {
+  createStoredApiCredentialProfile,
+  forceExtensionLanguage,
+  seedApiCredentialProfiles,
+  stubLlmMetadataIndex,
+} from "~~/e2e/utils/commonUserFlows"
+import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { digits } from "~~/tests/services/modelQuality/mockFingerprints"
+
+const DESKTOP = { width: 1440, height: 1000 }
+const identityDetail = (page: Page) =>
+  page.locator("[data-verification-detail]:visible")
+
+/** Save the dialog and its active panel separately, including narrow layouts. */
+async function captureIdentityPanel(
+  page: Page,
+  extensionDir: string,
+  name: string,
+) {
+  const detail = identityDetail(page)
+  const dialog = page.getByRole("dialog", {
+    name: /^(API 测试|API Testing)$/,
+  })
+  await expect(dialog).toBeVisible()
+  const capture = (target: typeof dialog, id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: target,
+      captureTarget: target,
+      id: "identity-" + id,
+      useConfiguredViews: false,
+    })
+  await capture(dialog, name)
+  if (name !== "workspace") {
+    await expect(detail).toBeVisible()
+    expect(
+      await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    ).toBe(true)
+    await capture(detail, name + "-detail")
+  }
+}
+
+test("model authenticity is opt-in and ties findings to observed signals", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  test.setTimeout(150_000)
+  await stubLlmMetadataIndex(context)
+  const bankReads = await serveFingerprintBanks(context)
+  let modelTraceLoads = 0
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith("/chunks/modeltrace-")) modelTraceLoads++
+  })
+  let model = "gpt-5.4"
+  let generations = 0
+  let catalogs = 0
+  let replies: readonly string[] = digits.match
+  let responseIds = ["model-alias", "model-alias"]
+  let holdAt = 0
+  let status = 200
+  let failureMessage = ""
+  let partialFailure = false
+
+  const server = http.createServer((request, response) => {
+    response.setHeader("Content-Type", "application/json")
+    if (request.method === "GET") {
+      catalogs++
+      response.end(JSON.stringify({ data: model ? [{ id: model }] : [] }))
+      return
+    }
+    const index = generations++ % 3
+    if (generations === holdAt) return
+
+    response.statusCode = status
+    if (status !== 200 && (!partialFailure || index === 1)) {
+      response.end(
+        JSON.stringify({
+          error: { message: failureMessage, code: status },
+          request_id: "req-123",
+          key_echo: "synthetic-key",
+        }),
+      )
+      return
+    }
+    response.statusCode = 200
+    const reply = replies[index]
+    response.setHeader("Content-Type", "text/event-stream")
+    const event = {
+      model: responseIds[index],
+      choices: [{ index: 0, delta: { content: reply }, finish_reason: "stop" }],
+    }
+    response.end("data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n")
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize(DESKTOP)
+    await forceExtensionLanguage(page, "zh-CN")
+    await seedApiCredentialProfiles(await getServiceWorker(context), [
+      createStoredApiCredentialProfile({
+        id: "identity",
+        name: "Model API",
+        baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        apiKey: "synthetic-key",
+        apiType: "openai-compatible",
+        telemetryConfig: { mode: "disabled" },
+      }),
+    ])
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`,
+    )
+    await waitForExtensionRoot(page)
+    await page.getByTestId(IDS.verifyButton).click()
+    await expect(page.getByTestId(IDS.verifyModelId)).toContainText(model)
+    const detail = identityDetail(page)
+    const header = page.getByTestId("verification-active-test")
+    const capture = (name: string) =>
+      captureIdentityPanel(page, extensionDir, name)
+    await capture("workspace")
+    const showMobileDetails = async () => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(page.getByTestId("verification-workspace")).toHaveAttribute(
+        "data-layout",
+        "stacked",
+      )
+    }
+    const item = page.getByRole("button", {
+      name: "模型真实性检测",
+      exact: true,
+    })
+    await expect(item).toBeVisible()
+    await item.click()
+    expect(generations).toBe(0)
+    const check = page.getByRole("button", { name: "开始检测" })
+    const retry = page.getByRole("button", { name: "重新检测" })
+    const details = detail.getByText("查看详情", { exact: true })
+    await check.waitFor({ state: "visible" })
+    await expect(detail).toContainText("3 次生成请求")
+    await expect(detail).not.toContainText("声明核验")
+    const initialCatalogs = catalogs
+    await capture("ready")
+    await expect(detail).not.toContainText("GitHub")
+    expect(bankReads).toEqual([])
+    expect(modelTraceLoads).toBe(0)
+    await showMobileDetails()
+    await capture("mobile-ready")
+    await page.setViewportSize(DESKTOP)
+    const downloads = "https://raw.githubusercontent.com/**/HEAD/data/*"
+    await context.route(downloads, (route) => route.abort("failed"), {
+      times: 2,
+    })
+    await check.click()
+    await expect(detail.getByRole("alert")).toContainText("无法获取指纹库")
+    await expect(detail.getByRole("alert")).toContainText("GitHub")
+    await expect(detail.getByRole("alert")).toContainText("未发送生成请求")
+    await expect(details).toHaveCount(0)
+    expect(generations).toBe(0)
+    await capture("unavailable")
+    holdAt = 3
+    await retry.click()
+    await expect(detail).toContainText("已完成 2/3")
+    await expect(detail.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "2",
+    )
+    await capture("running")
+    await showMobileDetails()
+    const stop = page.getByRole("button", { name: "停止", exact: true })
+    await expect(stop).toBeVisible()
+    await capture("mobile-running")
+    await stop.click()
+    await expect(detail).toContainText("已停止")
+    await page.setViewportSize(DESKTOP)
+    await capture("stopped")
+    await retry.click()
+    await expect(detail.getByText("未发现明显偏差")).toBeVisible()
+    await expect(detail.getByText("model-alias")).not.toBeVisible()
+    await expect(header).toContainText("已完成")
+    await capture("pass")
+    await details.click()
+    await expect(detail.getByText("model-alias")).toBeVisible()
+    await expect(detail).toContainText("× 2")
+    await expect(detail).toContainText("未返回")
+    await expect(
+      detail.locator("code").filter({ hasText: "未返回" }),
+    ).toHaveCount(0)
+    await expect(detail.getByText("收起详情")).toBeVisible()
+    await expect(detail).toContainText("指纹库日期")
+    await expect(detail).toContainText("Dubias · 候选排名")
+    await expect(detail).toContainText("ModelTrace · 候选排名")
+    await capture("pass-details")
+    await showMobileDetails()
+    await capture("mobile")
+    await detail.getByText("收起详情").click()
+    await expect(details).toBeVisible()
+    await page.setViewportSize(DESKTOP)
+    expect(generations).toBe(6)
+    expect(bankReads.sort()).toEqual(["dubias.bin", "modeltrace.json"])
+    expect(modelTraceLoads).toBe(1)
+    expect(catalogs).toBe(initialCatalogs)
+    for (const [fixture, summary, name] of [
+      [digits.conflict, "两种方法指向不同的模型", "conflict"],
+      [digits.close, "候选过于接近", "close"],
+      [["1", "2", "3"], "有效回答不足", "partial"],
+      [digits.invalid, "变化规律不符", "invalid"],
+    ] as const) {
+      responseIds = name === "partial" ? [] : ["model-alias", "model-alias"]
+      replies = fixture
+      const before = generations
+      await retry.click()
+      await expect(detail).toContainText(summary)
+      await expect(header).toContainText("无法判断")
+      await expect(detail.getByText("model-alias")).not.toBeVisible()
+      await capture(name)
+      if (name === "partial") {
+        await details.click()
+        await expect(detail).toContainText("未返回 × 3")
+        await capture("partial-ids")
+        await detail.getByText("收起详情").click()
+      }
+      expect(generations).toBe(before + 3)
+    }
+    for (const [code, reason, name, message] of [
+      [401, "鉴权失败", "auth", "Invalid API key for this project"],
+      [
+        429,
+        "请求过于频繁",
+        "limit",
+        "Rate limit exceeded. Retry in 30 seconds.",
+      ],
+      [500, "模型服务异常", "server", "No healthy upstream for gpt-5.4"],
+      [0, "无法连接到模型服务", "network", "Failed to fetch"],
+    ] as const) {
+      // Chromium can retry a socket closed by the server. Count browser dispatches here.
+      if (!code)
+        await context.route("**/v1/chat/completions", async (route) => {
+          generations++
+          await route.abort("failed")
+        })
+      failureMessage = message
+      status = code
+      const before = generations
+      await retry.click()
+      await expect.poll(() => generations).toBe(before + 3)
+      await expect(retry).toBeEnabled()
+      await expect(detail.getByRole("alert")).toContainText(reason)
+      await expect(header).toContainText("请求失败")
+      await expect(header).not.toContainText("无法判断")
+      await expect(details).toHaveCount(0)
+      const request = (number: number) =>
+        detail.getByRole("region", { name: "请求 " + number, exact: true })
+      for (const number of [1, 2, 3]) {
+        const row = request(number)
+        await expect(row).toBeVisible()
+        await expect(row).toContainText(message)
+        if (code) await expect(row).toContainText("HTTP " + code)
+        else await expect(row).not.toContainText("HTTP")
+        await expect(row.getByRole("button", { expanded: false })).toBeVisible()
+      }
+      const toggle = request(1).getByRole("button", { name: /请求 1/ })
+      await capture(name)
+      if (!code) {
+        await showMobileDetails()
+        await capture("mobile-network")
+        await page.setViewportSize(DESKTOP)
+      }
+      await toggle.click()
+      const input = request(1).locator("pre").first()
+      const output = request(1).locator("pre").last()
+      await expect(input).toContainText("/v1/chat/completions")
+      await expect(input).toContainText('"method": "POST"')
+      await expect(input).toContainText('"stream": true')
+      await expect(output).toContainText(message)
+      if (code) {
+        await expect(output).toContainText("req-123")
+        await expect(output).toContainText('"key_echo": "synthetic-key"')
+        await expect(output).toContainText('"status": ' + code)
+      } else {
+        await expect(output).not.toContainText('"status"')
+      }
+      await expect(input).not.toContainText("synthetic-key")
+      await capture(name + "-details")
+      await output.scrollIntoViewIfNeeded()
+      await capture(name + "-reply")
+      if (!code) {
+        await showMobileDetails()
+        await capture("mobile-network-details")
+        await output.scrollIntoViewIfNeeded()
+        await capture("mobile-network-reply")
+        await page.setViewportSize(DESKTOP)
+      }
+      await toggle.click()
+      await request(2).getByRole("button", { expanded: false }).click()
+      await expect(request(2).locator("pre").last()).toContainText(message)
+      await request(2).getByRole("button", { expanded: true }).click()
+      await expect(detail.locator("pre")).toHaveCount(0)
+      expect(generations).toBe(before + 3)
+    }
+    await context.unroute("**/v1/chat/completions")
+    partialFailure = true
+    status = 429
+    failureMessage = "Retry in 30 seconds."
+    replies = digits.match
+    const beforeMixed = generations
+    await retry.click()
+    await expect(detail.getByText("HTTP 200", { exact: true })).toHaveCount(2)
+    await expect(detail.getByText("HTTP 429", { exact: true })).toBeVisible()
+    await expect(details).toBeVisible()
+    await expect(detail.getByRole("alert")).toContainText("2 / 3")
+    await capture("partial-failure")
+    expect(generations).toBe(beforeMixed + 3)
+    partialFailure = false
+    status = 200
+    const reopen = async (id: string) => {
+      model = id
+      await page.reload()
+      await waitForExtensionRoot(page)
+      await page.getByTestId(IDS.verifyButton).click()
+      if (id)
+        await expect(page.getByTestId(IDS.verifyModelId)).toContainText(id)
+      await item.click()
+    }
+    await reopen("")
+    await expect(check).toBeDisabled()
+    await capture("blocked")
+    await reopen("unknown-private-model")
+    bankReads.length = 0
+    const before = generations
+    await check.click()
+    await expect(detail).toContainText("未发送生成请求")
+    await expect(header).toContainText("不支持")
+    await expect(detail).not.toContainText("预计发送")
+    await expect(details).toHaveCount(0)
+    expect(bankReads).toEqual([])
+    expect(generations).toBe(before)
+    await capture("unsupported")
+    // Both snapshots survive page reload. A failed refresh must not evict either.
+    let failures = 0
+    await context.route(downloads, (route) => {
+      failures++
+      return route.abort("failed")
+    })
+    await reopen("gpt-5.5")
+    replies = digits.match
+    await check.click()
+    await expect(detail).toContainText("更接近 gpt-5.4")
+    await expect(header).toContainText("可疑")
+    expect(failures).toBe(0)
+    await capture("suspect")
+    await details.click()
+    await expect(detail.getByText(/检测不能证明模型身份/)).toHaveCount(1)
+    await capture("suspect-details")
+    await reopen("gpt-5.4")
+    await page.clock.setFixedTime(new Date(Date.now() + 25 * 3_600_000))
+    replies = digits.group
+    responseIds = ["synthetic-key-a", "synthetic-key-b"]
+    await check.click()
+    await expect(detail).toContainText("更接近 gpt-6-astra / gpt-6.1-sol")
+    await expect(header).toContainText("可疑")
+    await details.click()
+    await expect(detail).toContainText("已隐藏 ID 1 × 1 · 不同")
+    await expect(detail).toContainText("已隐藏 ID 2 × 1 · 不同")
+    await expect(detail).toContainText("未返回 × 1")
+    await expect(detail).not.toContainText("synthetic-key")
+    expect(failures).toBe(2)
+    await capture("shared-group-hidden-ids")
+    await showMobileDetails()
+    await capture("shared-group-mobile")
+    await page.setViewportSize(DESKTOP)
+    responseIds = ["model-alias", "model-alias"]
+    await page.clock.setFixedTime(new Date())
+    await reopen("gpt-6.1-sol")
+    await check.click()
+    await expect(detail).toContainText("归为一组")
+    await expect(detail).not.toContainText("Dubias")
+    await capture("group")
+    model = "gpt-6.3-astra"
+    bankReads.length = 0
+    modelTraceLoads = 0
+    replies = digits.conflict
+    await forceExtensionLanguage(page, "en")
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
+    await page.reload()
+    await waitForExtensionRoot(page)
+    await page.getByTestId(IDS.verifyButton).click()
+    await page.evaluate(() => document.documentElement.classList.add("dark"))
+    await expect(page.getByTestId(IDS.verifyModelId)).toContainText(model)
+    await page
+      .getByRole("button", { name: "Model authenticity", exact: true })
+      .click()
+    await detail.getByTestId("probe-intro-run-button").click()
+    await expect(detail.getByText("No clear deviation found")).toBeVisible()
+    expect(bankReads).toEqual([])
+    expect(modelTraceLoads).toBe(0)
+    await capture("dark-collapsed")
+    await detail.getByText("View details").click()
+    await expect(detail.getByText("Hide details")).toBeVisible()
+    await expect(detail).toContainText("Not covered")
+    await capture("dark-en")
+    await showMobileDetails()
+    await capture("mobile-dark-en")
+    await page.setViewportSize(DESKTOP)
+    status = 500
+    failureMessage = "No healthy upstream for gpt-6.3-astra"
+    const previous = generations
+    await page.getByRole("button", { name: "Check again" }).click()
+    const firstRequest = detail.getByRole("region", { name: "Request 1" })
+    await expect(firstRequest).toContainText(failureMessage)
+    await firstRequest.getByRole("button", { expanded: false }).click()
+    await capture("dark-en-server")
+    // Exercise clipboard feedback without changing the system clipboard.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            if (!text.includes("req-123")) throw new Error("Permission denied")
+            document.documentElement.dataset.copiedOutput = text
+          },
+        },
+      })
+    })
+    await detail.getByRole("button", { name: "Copy input" }).click()
+    await expect(detail.getByText("Copy failed")).toBeVisible()
+    await capture("dark-en-copy-denied")
+    await detail.getByRole("button", { name: "Copy output" }).click()
+    await expect(detail.getByText("Copied", { exact: true })).toBeVisible()
+    await detail.locator("pre").last().scrollIntoViewIfNeeded()
+    const copied = await page.evaluate(
+      () => document.documentElement.dataset.copiedOutput,
+    )
+    expect(copied).toEqual(
+      await firstRequest.locator("pre").last().textContent(),
+    )
+    expect(JSON.parse(copied!).body.key_echo).toBe("synthetic-key")
+    await capture("dark-en-copied")
+    expect(generations).toBe(previous + 3)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

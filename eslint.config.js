@@ -116,6 +116,7 @@ const dynamicImportAllowlist = [
     file: "src/services/verification/lazyRunners.ts",
     imports: [
       "./aiApiVerification/apiVerificationService",
+      "./modelQuality/identityProbe",
       "./modelQuality/questionAnswer",
       "./modelQuality/contextCapacityRun",
       "./modelQuality/pelican",
@@ -446,6 +447,7 @@ export default defineConfig([
       "playwright-report/**",
       "test-results/**",
       "src/public/react-devtools-backend.js",
+      "vendor/model-fingerprints/*.js",
       ".scratch/**",
     ],
   },

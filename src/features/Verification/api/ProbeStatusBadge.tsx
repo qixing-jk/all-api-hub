@@ -7,6 +7,7 @@ import {
   VerificationStatusBadge,
 } from "~/features/Verification/api/VerificationStatusBadge"
 import type { ApiVerificationProbeResult } from "~/services/verification/aiApiVerification"
+import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
 
 import { VERIFICATION_HISTORY_KINDS } from "./VerificationHistoryBadge"
 
@@ -17,7 +18,7 @@ export function getVerificationProbeStatusLabel(
 ) {
   return result.summaryKey === "verifyDialog.summaries.stopped"
     ? t("verifyDialog.status.stopped")
-    : result.summaryKey === "verifyDialog.summaries.requestTimedOut"
+    : result.summaryKey === REQUEST_TIMEOUT_SUMMARY_KEY
       ? t("verifyDialog.status.timeout")
       : getVerificationStatusLabel(t, result.status)
 }

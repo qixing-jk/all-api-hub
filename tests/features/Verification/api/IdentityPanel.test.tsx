@@ -1,0 +1,391 @@
+import { act, renderHook, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { expect, it, vi } from "vitest"
+
+import { IdentityPanel } from "~/features/Verification/api/IdentityPanel"
+import {
+  IDENTITY_PENDING,
+  useIdentityCheck,
+} from "~/features/Verification/api/useIdentityCheck"
+import en from "~/locales/en/aiApiVerification.json"
+import common from "~/locales/en/common.json"
+import { PRODUCT_ANALYTICS_ERROR_CATEGORIES as ERRORS } from "~/services/productAnalytics/contracts"
+import {
+  FINGERPRINT_STATUSES as FINGERPRINT,
+  IDENTITY_REASONS,
+  IDENTITY_SERVER_ERROR,
+  IDENTITY_VERDICTS,
+} from "~/services/verification/modelQuality/identityConstants"
+import type {
+  IdentityReport,
+  IdentityRunner,
+} from "~/services/verification/modelQuality/modelAuthenticity"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+import { testI18n } from "~~/tests/test-utils/i18n"
+import { render } from "~~/tests/test-utils/render"
+
+testI18n.addResourceBundle("en", "aiApiVerification", en)
+testI18n.addResourceBundle("en", "common", common)
+
+const empty: IdentityReport = {
+  verdict: IDENTITY_VERDICTS.Unknown,
+  reason: IDENTITY_REASONS.Partial,
+  valid: 0,
+  ids: [],
+  dubias: { status: FINGERPRINT.Partial, version: "2026-12-11" },
+  modelTrace: { status: FINGERPRINT.Partial },
+}
+
+async function show(report?: IdentityReport) {
+  const run = vi.fn()
+  render(
+    <IdentityPanel
+      controller={{
+        modelId: "gpt-5.4",
+        report,
+        run,
+        stop: vi.fn(),
+        running: false,
+        overall: report?.verdict ?? IDENTITY_PENDING,
+        completed: 0,
+        canRun: true,
+      }}
+    />,
+  )
+  await screen.findByRole("region", { name: "Model authenticity" })
+  return run
+}
+
+it("uses the shared introduction with the selected model and pricing before running", async () => {
+  const run = await show()
+  expect(screen.getByText("gpt-5.4")).toBeVisible()
+  expect(screen.queryByText(/GitHub/)).toBeNull()
+  expect(screen.getByText(/3 generation requests/)).toBeVisible()
+  expect(run).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", { name: "Run" }))
+  expect(run).toHaveBeenCalledTimes(1)
+})
+it.each([
+  ERRORS.Auth,
+  ERRORS.RateLimit,
+  IDENTITY_SERVER_ERROR,
+  ERRORS.Network,
+] as const)(
+  "shows a failed request and no empty disclosure for %s",
+  async (errorCategory) => {
+    const run = await show({ ...empty, errorCategory })
+    expect(screen.getByText("Request failed")).toBeVisible()
+    expect(screen.getByRole("alert")).toBeVisible()
+    expect(screen.queryByText("Inconclusive")).toBeNull()
+    expect(screen.queryByText("View details")).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }))
+    expect(run).toHaveBeenCalledTimes(1)
+  },
+)
+it("explains a missing fingerprint download only when it blocks generation", async () => {
+  const run = await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Unavailable,
+    dubias: { status: FINGERPRINT.Unavailable },
+    modelTrace: { status: FINGERPRINT.Unavailable },
+  })
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent("GitHub")
+  expect(alert).toHaveTextContent("No generation requests were sent")
+  expect(screen.queryByText(/3 generation requests/)).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Check again" }))
+  expect(run).toHaveBeenCalledTimes(1)
+})
+it("does not report a download failure after replies arrived", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Unavailable,
+    valid: 3,
+    ids: [{ count: 3, match: true, model: "gpt-5.4" }],
+  })
+  expect(screen.getByRole("alert")).not.toHaveTextContent(
+    /GitHub|No generation requests were sent/,
+  )
+})
+it("does not promise three requests for a model with no references", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Unsupported,
+    dubias: { status: FINGERPRINT.Unsupported },
+    modelTrace: { status: FINGERPRINT.Unsupported },
+  })
+  expect(screen.getByText("Unsupported")).toBeVisible()
+  expect(screen.getByText(/No generation requests were sent/)).toBeVisible()
+  expect(screen.queryByText(/3 generation requests/)).toBeNull()
+  expect(screen.queryByText("View details")).toBeNull()
+})
+it("keeps partial evidence behind a reversible disclosure with labeled reference dates", async () => {
+  const run = await show({
+    ...empty,
+    valid: 1,
+    ids: [{ count: 1, match: false }],
+    errorCategory: ERRORS.Auth,
+  })
+  const user = userEvent.setup()
+  const toggle = screen.getByRole("button", { name: "View details" })
+  expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await user.click(toggle)
+  expect(screen.getByText("Not returned").closest("code")).toBeNull()
+  expect(screen.getByText(/Fingerprint library.*2026-12-11/)).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Hide details" }))
+  expect(toggle).toHaveAttribute("aria-expanded", "false")
+  expect(run).not.toHaveBeenCalled()
+})
+
+it("shows each request independently and copies its own exchange without repeating the check", async () => {
+  const user = userEvent.setup()
+  const input = {
+    method: "POST" as const,
+    url: "https://example.test/v1/responses",
+    body: { model: "test" },
+  }
+  const output = {
+    status: 500,
+    body: { error: { message: "No upstream" }, trace: "trace-1" },
+  }
+  const run = await show({
+    ...empty,
+    errorCategory: IDENTITY_SERVER_ERROR,
+    requests: [
+      {
+        sample: 1,
+        failed: true,
+        latencyMs: 182,
+        input,
+        output,
+        message: "No upstream",
+      },
+      {
+        sample: 2,
+        failed: true,
+        latencyMs: 204,
+        input,
+        output,
+        message: "No upstream",
+      },
+      {
+        sample: 3,
+        failed: true,
+        latencyMs: 95,
+        input: { ...input, body: { model: "third" } },
+        output: { error: "Failed to fetch" },
+        message: "Failed to fetch",
+      },
+    ],
+  })
+  const first = screen.getByRole("region", { name: "Request 1" })
+  const second = screen.getByRole("region", { name: "Request 2" })
+  const third = screen.getByRole("region", { name: "Request 3" })
+  for (const item of [first, second]) {
+    expect(item).toHaveTextContent("HTTP 500")
+    expect(item).toHaveTextContent("No upstream")
+  }
+  expect(first).toHaveTextContent("182ms")
+  expect(third).toHaveTextContent("Failed to fetch")
+  expect(third).not.toHaveTextContent("HTTP")
+  expect(screen.queryByText(/trace-1/)).toBeNull()
+  const toggle = within(first).getByRole("button", { expanded: false })
+  await user.click(toggle)
+  expect(within(first).getByText(/trace-1/)).toBeVisible()
+  await user.click(within(first).getByRole("button", { name: "Copy input" }))
+  expect(JSON.parse(await navigator.clipboard.readText())).toEqual(input)
+  await user.click(within(first).getByRole("button", { name: "Copy output" }))
+  expect(JSON.parse(await navigator.clipboard.readText())).toEqual(output)
+  await user.click(within(third).getByRole("button", { expanded: false }))
+  expect(within(third).getByText(/third/)).toBeVisible()
+  await user.click(within(third).getByRole("button", { name: "Copy output" }))
+  expect(JSON.parse(await navigator.clipboard.readText())).toEqual({
+    error: "Failed to fetch",
+  })
+  expect(within(second).getByRole("button", { expanded: false })).toBeVisible()
+  expect(run).not.toHaveBeenCalled()
+})
+
+it("keeps a single failure numbered alongside partial evidence and reports clipboard errors", async () => {
+  const user = userEvent.setup()
+  const write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValueOnce(new Error("Denied"))
+  const success = {
+    failed: false,
+    latencyMs: 175,
+    message: "1,2,3",
+    input: { method: "POST" as const, url: "https://example.test", body: {} },
+    output: { status: 200, body: { text: "1,2,3" } },
+  }
+  const run = await show({
+    ...empty,
+    valid: 2,
+    errorCategory: ERRORS.RateLimit,
+    requests: [
+      { ...success, sample: 1 },
+      {
+        sample: 2,
+        failed: true,
+        latencyMs: 121,
+        message: "Slow down",
+        input: { method: "POST", url: "https://example.test", body: {} },
+        output: { status: 429, body: "Slow down" },
+      },
+      { ...success, sample: 3 },
+    ],
+  })
+  const outcome = screen.getByRole("alert")
+  expect(outcome).toHaveTextContent("Valid replies 2 / 3")
+  const evidence = screen.getByRole("button", { name: "View details" })
+  expect(outcome).toAppearBefore(evidence)
+  expect(evidence).toAppearBefore(
+    screen.getByRole("region", { name: "Request 1" }),
+  )
+  const second = screen.getByRole("region", { name: "Request 2" })
+  expect(screen.getByRole("region", { name: "Request 1" })).toHaveTextContent(
+    "HTTP 200",
+  )
+  expect(second).toHaveTextContent("Slow down")
+  await user.click(within(second).getByRole("button", { expanded: false }))
+  await user.click(screen.getByRole("button", { name: "Copy output" }))
+  expect(await screen.findByText("Copy failed")).toBeVisible()
+  write.mockRestore()
+  expect(run).not.toHaveBeenCalled()
+})
+
+it("discloses missing IDs even when all replies are unusable", async () => {
+  await show({ ...empty, ids: [{ count: 3, match: false }] })
+  await userEvent.click(screen.getByRole("button", { name: "View details" }))
+  expect(screen.getByText("Not returned").parentElement).toHaveTextContent(
+    "× 3",
+  )
+})
+
+it.each(["pass", "suspect"] as const)(
+  "shows the %s verdict, masked IDs and ranked evidence",
+  async (verdict) => {
+    await show({
+      verdict,
+      valid: 3,
+      candidate: "gpt-5.4",
+      ids: [{ hidden: true, match: false, count: 3 }],
+      dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4", "gpt-5.5"] },
+      modelTrace: { status: FINGERPRINT.Unsupported },
+    })
+    expect(
+      screen.getByText(
+        verdict === "pass"
+          ? "No clear deviation found"
+          : /more closely resemble gpt-5.4/,
+      ),
+    ).toBeVisible()
+    await userEvent.click(screen.getByRole("button", { name: "View details" }))
+    expect(screen.getByText("Hidden ID 1")).toBeVisible()
+    expect(screen.getByText("2. gpt-5.5")).toBeVisible()
+  },
+)
+
+const request = {
+  baseUrl: "https://example.invalid",
+  apiKey: "key",
+  apiType: "openai-compatible",
+  modelId: "gpt-5.4",
+  mode: "streaming",
+  requestProfile: "default",
+  requestProfileEnhanced: false,
+  secrets: [] as string[],
+} as const
+const options = {
+  contextKey: "current",
+  enabled: true,
+  blocked: false,
+  modelId: request.modelId,
+}
+
+it.each([null, { ...request, modelId: "different" }])(
+  "does not dispatch when credentials or the model changed: %j",
+  async (resolved) => {
+    const runner = vi.fn()
+    const { result } = renderHook(() =>
+      useIdentityCheck({
+        ...options,
+        resolveRequest: async () => resolved,
+        runner,
+      }),
+    )
+    await act(() => result.current.run())
+    expect(runner).not.toHaveBeenCalled()
+    render(<IdentityPanel controller={result.current} />)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.verifyDialog.tools.identity.retryHint,
+    )
+  },
+)
+
+it("blocks duplicate dispatch, ignores stopped progress and allows retry after failure", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new Error("closed"))
+    .mockResolvedValueOnce(empty)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  let operation!: Promise<void>
+  await act(async () => {
+    operation = result.current.run()
+    await result.current.run()
+  })
+  expect(runner).toHaveBeenCalledOnce()
+  const [target, progress] = runner.mock.calls[0]!
+  const runningPanel = render(<IdentityPanel controller={result.current} />)
+  expect(await screen.findByRole("progressbar")).toBeVisible()
+  runningPanel.unmount()
+  act(() => progress!(1))
+  act(() => result.current.stop())
+  expect(target.abortSignal?.aborted).toBe(true)
+  await act(async () => {
+    progress!(3)
+    pending.resolve(empty)
+    await operation
+  })
+  expect(result.current).toMatchObject({ stopped: true, completed: 1 })
+  expect(result.current.report).toBeUndefined()
+  const panel = render(<IdentityPanel controller={result.current} />)
+  expect(
+    await screen.findByText(en.verifyDialog.tools.identity.stopped),
+  ).toBeVisible()
+  panel.unmount()
+  await act(() => result.current.run())
+  expect(result.current.failed).toBe(true)
+  await act(() => result.current.run())
+  expect(result.current.report).toEqual(empty)
+})
+
+it("does not replace a stopped state with a late transport error", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner: () => pending.promise,
+    }),
+  )
+  let run!: Promise<void>
+  await act(async () => {
+    run = result.current.run()
+  })
+  await act(async () => {
+    result.current.stop()
+    pending.reject(new Error("aborted"))
+    await run
+  })
+  expect(result.current.stopped).toBe(true)
+  expect(result.current.failed).toBeUndefined()
+})

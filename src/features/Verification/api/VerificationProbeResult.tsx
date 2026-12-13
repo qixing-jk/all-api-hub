@@ -1,22 +1,15 @@
 import { useContext, type ComponentProps, type ReactNode } from "react"
-import { useTranslation } from "react-i18next"
 
-import { Heading6 } from "~/components/ui"
-import type { ApiVerificationProbeResult } from "~/services/verification/aiApiVerification/types"
-
-import { safeJsonStringify } from "./utils"
+import {
+  getProbeResultPresentation,
+  type ProbeDetailsResult,
+} from "./probeResultPresentation"
 import { VerificationGenerationOutput } from "./VerificationGenerationOutput"
 import { VerificationMediaPreview } from "./VerificationMediaPreview"
-import { VerificationOutputText } from "./VerificationOutputText"
 import { VerificationResultCard } from "./VerificationResultCard"
 import { VerificationDetailContext } from "./VerificationSelectionContext"
 
-export type ProbeDetailsResult = Pick<
-  ApiVerificationProbeResult,
-  "input" | "output" | "media" | "summary" | "metrics" | "generation"
-> & {
-  status?: ApiVerificationProbeResult["status"]
-}
+export type { ProbeDetailsResult } from "./probeResultPresentation"
 export type ProbeGenerationState = Pick<
   ComponentProps<typeof VerificationGenerationOutput>,
   "progress" | "running" | "startedAt" | "partial"
@@ -40,44 +33,19 @@ export function VerificationProbeResult({
   selected: boolean
   question?: string
 }) {
-  const { t } = useTranslation("aiApiVerification")
   const detail = useContext(VerificationDetailContext)
   if (!(result || detailsContent || generation || resultSummary || question))
     return null
-  const output = result?.output
-  const text =
-    typeof output === "string"
-      ? output
-      : output &&
-          typeof output === "object" &&
-          "text" in output &&
-          typeof output.text === "string"
-        ? output.text
-        : undefined
-  const hasMedia = Boolean(
-    result?.media || (output && typeof output === "object" && "url" in output),
-  )
-  const requestDetails =
-    result?.input !== undefined || output !== undefined ? (
-      <>
-        {result?.input !== undefined ? (
-          <section className="space-y-2">
-            <Heading6 className="text-xs text-muted-foreground">
-              {t("verifyDialog.details.input")}
-            </Heading6>
-            <VerificationOutputText text={safeJsonStringify(result.input)} />
-          </section>
-        ) : null}
-        {output !== undefined ? (
-          <section className="space-y-2">
-            <Heading6 className="text-xs text-muted-foreground">
-              {t("verifyDialog.details.output")}
-            </Heading6>
-            <VerificationOutputText text={safeJsonStringify(output)} />
-          </section>
-        ) : null}
-      </>
-    ) : undefined
+  const { text, hasMedia, requestDetails, progress, failure, partial } =
+    getProbeResultPresentation(result, generation, Boolean(detailsContent))
+  const summary =
+    resultSummary ?? (!detailsContent ? result?.summary : undefined)
+  // Keep the raw message for matching a duplicate stream error. The localized
+  // summary can also include guidance alongside the original HTTP diagnostic.
+  const displayedFailure =
+    failure && typeof summary === "string" && summary
+      ? { ...failure, displayMessage: summary }
+      : failure
   const hasEvidence = Boolean(
     question || detailsContent || generation || requestDetails || hasMedia,
   )
@@ -86,21 +54,23 @@ export function VerificationProbeResult({
     <VerificationResultCard
       bodyHidden={Boolean(detail?.headerTarget) && !hasEvidence}
       status={status}
-      summary={resultSummary ?? (!detailsContent ? result?.summary : undefined)}
+      summary={failure ? undefined : summary}
     >
       {hasDetails
         ? (detailsContent ?? (
             <VerificationGenerationOutput
               {...generation}
-              progress={generation?.progress ?? result?.generation}
+              partial={partial}
+              progress={progress}
               question={question}
               text={generation?.running ? undefined : text}
               metrics={result?.metrics}
+              failure={displayedFailure}
               requestDetails={requestDetails}
             >
               {hasMedia ? (
                 <VerificationMediaPreview
-                  output={output}
+                  output={result?.output}
                   media={result?.media}
                   active={selected}
                 />

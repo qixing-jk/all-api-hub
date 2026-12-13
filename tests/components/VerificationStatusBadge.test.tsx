@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { ProbeStatusBadge } from "~/features/Verification/api/ProbeStatusBadge"
 import { VerificationStatusBadge } from "~/features/Verification/api/VerificationStatusBadge"
+import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>()
@@ -130,11 +131,7 @@ describe("ProbeStatusBadge", () => {
       "verifyDialog.status.stopped",
       "unsupported",
     ],
-    [
-      "verifyDialog.summaries.requestTimedOut",
-      "verifyDialog.status.timeout",
-      "fail",
-    ],
+    [REQUEST_TIMEOUT_SUMMARY_KEY, "verifyDialog.status.timeout", "fail"],
   ] as const)(
     "shows the specific result for %s",
     (summaryKey, label, status) => {

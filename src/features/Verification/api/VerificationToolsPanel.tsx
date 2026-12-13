@@ -1,4 +1,5 @@
 import { ContextCapacityPanel } from "./ContextCapacityPanel"
+import { IdentityPanel } from "./IdentityPanel"
 import { NeedlePanel } from "./NeedlePanel"
 import { PelicanPanel } from "./PelicanPanel"
 import type { SanitizedPelicanSvg } from "./pelicanSvgSanitizer"
@@ -21,6 +22,9 @@ export function VerificationToolsPanel({
     <>
       {controller.questionAnswer ? (
         <QuestionAnswerPanel controller={controller.questionAnswer} />
+      ) : null}
+      {controller.identity ? (
+        <IdentityPanel controller={controller.identity} />
       ) : null}
       <PelicanPanel
         controller={controller}

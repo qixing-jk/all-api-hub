@@ -1,6 +1,7 @@
 import {
   generateText,
   streamText,
+  type FinishReason,
   type GenerateTextResult,
   type Output,
   type ToolSet,
@@ -10,7 +11,10 @@ import {
   getGenerationMetrics,
   type VerificationGenerationMetrics,
 } from "../generationMetrics"
-import type { VerificationProgressCallback } from "../generationProgress"
+import {
+  VERIFICATION_FINISH_REASONS,
+  type VerificationProgressCallback,
+} from "../generationProgress"
 import { createGenerationTrace } from "../generationTrace"
 import { API_VERIFICATION_MODES, type ApiVerificationMode } from "../types"
 
@@ -60,6 +64,23 @@ export async function runProbeGeneration<
     : runStreamingProbeGeneration(options, generationOptions, onProgress)
 }
 
+/** Publish the finish reason only once the full generation has settled. */
+function createProbeProgress(
+  abortSignal?: AbortSignal,
+  onProgress?: VerificationProgressCallback,
+) {
+  const trace = createGenerationTrace()
+  const publish = (completion?: {
+    finishReason: FinishReason
+    metrics?: VerificationGenerationMetrics[]
+    text?: string
+  }) => {
+    if (!abortSignal?.aborted)
+      onProgress?.({ ...trace.snapshot(), ...completion })
+  }
+  return { trace, publish }
+}
+
 /** Preserve step callbacks and aggregate evidence for a non-streaming request. */
 async function runNonStreamingProbeGeneration<
   TOOLS extends ToolSet,
@@ -69,19 +90,11 @@ async function runNonStreamingProbeGeneration<
   generationOptions: ProbeGenerationOptions<TOOLS, OUTPUT>,
   onProgress?: VerificationProgressCallback,
 ): Promise<ProbeGenerationResult<TOOLS, OUTPUT>> {
-  const trace = createGenerationTrace()
+  const { trace, publish } = createProbeProgress(
+    options.abortSignal,
+    onProgress,
+  )
   let completedSteps = 0
-  const publish = (
-    metrics?: VerificationGenerationMetrics[],
-    text?: string,
-  ) => {
-    if (!options.abortSignal?.aborted)
-      onProgress?.({
-        ...trace.snapshot(),
-        ...(text !== undefined ? { text } : {}),
-        metrics,
-      })
-  }
   try {
     const result = await generateText({
       ...generationOptions,
@@ -95,7 +108,12 @@ async function runNonStreamingProbeGeneration<
     options.abortSignal?.throwIfAborted()
     for (const step of (result.steps ?? []).slice(completedSteps))
       trace.addStep(step.content ?? [])
-    publish(getGenerationMetrics(result.steps), result.text ?? "")
+    const metrics = getGenerationMetrics(result.steps)
+    publish({
+      metrics,
+      text: result.text ?? "",
+      finishReason: result.finishReason,
+    })
     return {
       // The SDK's default output getter throws for a tool-only final turn.
       // Only structured-output probes require that getter to be evaluated.
@@ -107,7 +125,7 @@ async function runNonStreamingProbeGeneration<
       usage: result.usage,
       finishReason: result.finishReason,
       rawFinishReason: result.rawFinishReason,
-      metrics: getGenerationMetrics(result.steps),
+      metrics,
     }
   } catch (error) {
     options.abortSignal?.throwIfAborted()
@@ -127,13 +145,11 @@ async function runStreamingProbeGeneration<
   onProgress?: VerificationProgressCallback,
 ): Promise<ProbeGenerationResult<TOOLS, OUTPUT>> {
   let hasStreamError = false
-  const trace = createGenerationTrace()
+  const { trace, publish } = createProbeProgress(
+    options.abortSignal,
+    onProgress,
+  )
   let streamError: unknown
-  let metrics: VerificationGenerationMetrics[] | undefined
-  const publish = () => {
-    if (!options.abortSignal?.aborted)
-      onProgress?.({ ...trace.snapshot(), metrics })
-  }
   const result = streamText({
     ...generationOptions,
     onChunk: async (event) => {
@@ -174,14 +190,14 @@ async function runStreamingProbeGeneration<
     ])
 
     options.abortSignal?.throwIfAborted()
-    metrics = getGenerationMetrics(steps)
-    publish()
+    const metrics = getGenerationMetrics(steps)
+    publish({ metrics, finishReason })
     // The SDK preserves partial output for interrupted streams without onError.
     // A probe must receive a complete response before treating it as success.
     if (
       hasStreamError ||
-      finishReason === "error" ||
-      finishReason === "interrupted"
+      finishReason === VERIFICATION_FINISH_REASONS.Error ||
+      finishReason === VERIFICATION_FINISH_REASONS.Interrupted
     ) {
       throw streamError ?? new Error("AI generation stream failed")
     }
@@ -195,7 +211,7 @@ async function runStreamingProbeGeneration<
       finishReason,
       usage,
       rawFinishReason,
-      metrics: getGenerationMetrics(steps),
+      metrics,
     }
   } catch (error) {
     options.abortSignal?.throwIfAborted()

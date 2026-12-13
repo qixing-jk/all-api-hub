@@ -4,7 +4,10 @@ import {
   MODEL_LIST_FAILURE_KINDS,
   type ModelsProbeOutput,
 } from "~/services/verification/aiApiVerification/modelsProbeOutput"
-import type { ApiVerificationProbeResult } from "~/services/verification/aiApiVerification/types"
+import {
+  REQUEST_TIMEOUT_SUMMARY_KEY,
+  type ApiVerificationProbeResult,
+} from "~/services/verification/aiApiVerification/types"
 import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorText"
 
 /** Older results can identify an HTTP failure only by its summary key. */
@@ -21,7 +24,7 @@ function legacyHttpStatus(summaryKey: string | undefined) {
 
 /** Preserve the display fallback for results predating structured failure kinds. */
 function legacyFailureKind(result: ApiVerificationProbeResult) {
-  if (result.summaryKey === "verifyDialog.summaries.requestTimedOut")
+  if (result.summaryKey === REQUEST_TIMEOUT_SUMMARY_KEY)
     return MODEL_LIST_FAILURE_KINDS.Timeout
   const summary = result.summary ?? ""
   if (

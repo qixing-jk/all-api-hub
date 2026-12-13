@@ -7,6 +7,7 @@ import type {
 } from "~/services/verification/aiApiVerification/types"
 import type { runContextCapacity } from "~/services/verification/modelQuality/contextCapacityRun"
 import type { getModelContextInfo } from "~/services/verification/modelQuality/contextTokens"
+import type { IdentityRunner } from "~/services/verification/modelQuality/modelAuthenticity"
 import type {
   PelicanExecutionMode,
   PelicanTestResult,
@@ -27,6 +28,7 @@ import {
   type ContextCapacityController,
   type ContextCapacityHistoryRequestResolver,
 } from "./useContextCapacity"
+import { useIdentityCheck, type IdentityController } from "./useIdentityCheck"
 import {
   useNeedleTest,
   type NeedleController,
@@ -48,6 +50,7 @@ export {
   type VerificationToolStatus,
 } from "./types"
 export type VerificationToolsController = {
+  identity?: IdentityController
   questionAnswer?: QuestionAnswerController
   needle?: NeedleController
   contextCapacity?: ContextCapacityController
@@ -70,6 +73,7 @@ export type VerificationToolsController = {
 } & ReturnType<typeof useVerificationPrompts>
 
 export type UseVerificationToolsOptions = {
+  runIdentityRequest?: IdentityRunner
   runQuestionAnswerRequest: typeof runQuestionAnswerTest
   modelId?: string
   runNeedleRequest?: NeedleRunner
@@ -127,6 +131,7 @@ export function useVerificationTools({
   loadNeedleCounter,
   needleHistoryAccess,
   discardNeedleCheckpoints = discardNeedleCheckpointsInBackground,
+  runIdentityRequest,
   runQuestionAnswerRequest,
 }: UseVerificationToolsOptions): VerificationToolsController {
   const prompts = useVerificationPrompts()
@@ -143,6 +148,14 @@ export function useVerificationTools({
     pelicanPrompt,
     runPelicanRequest,
     promptDraft: prompts.promptDraft,
+  })
+  const identity = useIdentityCheck({
+    contextKey,
+    modelId,
+    enabled: isSupported,
+    blocked: isBlocked,
+    resolveRequest,
+    runner: runIdentityRequest,
   })
   const questionAnswer = useQuestionAnswerTest({
     contextKey,
@@ -198,11 +211,13 @@ export function useVerificationTools({
         contextCapacity.clearHistory()
         needle.clearHistory()
       },
+      identity: isSupported && runIdentityRequest ? identity : undefined,
       questionAnswer: isSupported ? questionAnswer : undefined,
       isRunning:
         drawing.isPelicanRunning ||
         contextCapacity.running ||
         needle.running ||
+        identity.running ||
         questionAnswer.running,
       needle: enableContextCapacity && isSupported ? needle : undefined,
       contextCapacity,
@@ -218,6 +233,8 @@ export function useVerificationTools({
       isSupported,
       historyTarget,
       questionAnswer,
+      identity,
+      runIdentityRequest,
     ],
   )
 }

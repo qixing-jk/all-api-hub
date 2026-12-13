@@ -413,7 +413,7 @@ it("resets removed request details for a new run without reopening them on compl
       <VerificationGenerationOutput
         text="OK"
         running={running}
-        requestDetails={running ? undefined : <p>Raw request</p>}
+        requestDetails={running ? undefined : { input: "Raw request" }}
       />
     </I18nextProvider>
   )

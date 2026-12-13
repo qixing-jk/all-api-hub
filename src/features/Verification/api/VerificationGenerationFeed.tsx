@@ -14,7 +14,7 @@ import {
 } from "~/components/ai-elements/reasoning"
 import { Tool, ToolContent, ToolHeader } from "~/components/ai-elements/tool"
 import { MarkdownContent } from "~/components/MarkdownContent"
-import { Badge, InlineMessage } from "~/components/ui"
+import { Badge } from "~/components/ui"
 import { Message, MessageContent } from "~/components/ui/message"
 import {
   VERIFICATION_GENERATION_PART_TYPES,
@@ -23,16 +23,22 @@ import {
 import type { VerificationGenerationPart } from "~/services/verification/aiApiVerification/generationProgress"
 
 import { VerificationOutputText } from "./VerificationOutputText"
+import {
+  VerificationResultMessage,
+  type VerificationFailure,
+} from "./VerificationResultMessage"
 
 /** Present each received block once; late results stay attached to their tool call. */
 export function VerificationGenerationFeed({
   parts,
+  failure,
   running,
   partial,
   activity,
   question,
 }: {
   parts: VerificationGenerationPart[]
+  failure?: VerificationFailure
   running: boolean
   partial: boolean
   activity?: ReactNode
@@ -101,9 +107,7 @@ export function VerificationGenerationFeed({
                     </ReasoningContent>
                   </Reasoning>
                 ) : part.type === VERIFICATION_GENERATION_PART_TYPES.Error ? (
-                  <InlineMessage tone="warning" role="alert">
-                    {part.text}
-                  </InlineMessage>
+                  <VerificationResultMessage message={part.text} />
                 ) : (
                   <Tool>
                     <ToolHeader
@@ -159,6 +163,12 @@ export function VerificationGenerationFeed({
               </li>
             ))}
           </ol>
+          {failure && (
+            <VerificationResultMessage
+              message={failure.displayMessage ?? failure.message}
+              httpStatus={failure.httpStatus}
+            />
+          )}
           {activity}
         </ConversationContent>
         <ConversationScrollButton>

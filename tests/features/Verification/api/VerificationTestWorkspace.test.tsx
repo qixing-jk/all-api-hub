@@ -23,6 +23,7 @@ import {
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "~/services/verification/aiApiVerification"
+import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 
 const viewport = vi.hoisted(() => ({ wide: true }))
@@ -263,7 +264,7 @@ describe("Verification test workspace", () => {
     { status: "unsupported" as const, summaryKey: undefined, label: "不支持" },
     {
       status: "fail" as const,
-      summaryKey: "verifyDialog.summaries.requestTimedOut" as const,
+      summaryKey: REQUEST_TIMEOUT_SUMMARY_KEY,
       label: "请求超时",
     },
     {

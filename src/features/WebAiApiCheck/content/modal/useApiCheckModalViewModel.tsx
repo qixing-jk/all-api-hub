@@ -46,6 +46,7 @@ import {
 } from "~/services/verification/aiApiVerification"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
+import { runIdentityInBackground } from "~/services/verification/webAiApiCheck/identityClient"
 import {
   discardNeedleCheckpointsInBackground,
   loadNeedleCounterInBackground,
@@ -227,6 +228,7 @@ export function useApiCheckModalViewModel() {
     ])
 
   const verificationTools = useVerificationTools({
+    runIdentityRequest: runIdentityInBackground,
     runQuestionAnswerRequest: runQuestionAnswerInBackground,
     modelId: modelId,
     runNeedleRequest: runNeedleInBackground,

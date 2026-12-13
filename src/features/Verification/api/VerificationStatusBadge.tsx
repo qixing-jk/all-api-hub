@@ -21,8 +21,12 @@ import {
   type VerificationHistoryKind,
 } from "./VerificationHistoryBadge"
 
+type ResultStatus =
+  ApiVerificationProbeStatus | ApiVerificationHistoryDisplayStatus
+
 export type VerificationStatusBadgeProps = {
-  status: ApiVerificationProbeStatus | ApiVerificationHistoryDisplayStatus
+  status?: ResultStatus
+  warning?: boolean
   latencyMs?: number | null
   mode?: ApiVerificationMode
   className?: string
@@ -33,7 +37,7 @@ export type VerificationStatusBadgeProps = {
 /** Resolve the same default outcome label for badges and compact navigation. */
 export function getVerificationStatusLabel(
   t: TFunction<"aiApiVerification">,
-  status: VerificationStatusBadgeProps["status"],
+  status: ResultStatus,
 ) {
   return status === API_VERIFICATION_PROBE_STATUSES.Pass
     ? t("verifyDialog.status.pass")
@@ -51,6 +55,7 @@ export function getVerificationStatusLabel(
  */
 export function VerificationStatusBadge({
   status,
+  warning,
   latencyMs,
   mode,
   className,
@@ -58,6 +63,17 @@ export function VerificationStatusBadge({
   historyKind,
 }: VerificationStatusBadgeProps) {
   const { t } = useTranslation("aiApiVerification")
+  if (!status)
+    return (
+      <Badge
+        data-verification-status={warning ? "warning" : "neutral"}
+        size="sm"
+        className={className}
+        variant={warning ? "warning" : "outline"}
+      >
+        {label}
+      </Badge>
+    )
   const statusLabel = label ?? getVerificationStatusLabel(t, status)
   if (historyKind) {
     return (
@@ -84,7 +100,12 @@ export function VerificationStatusBadge({
     const latencyText =
       latencyMs != null && latencyMs > 0 ? formatLatency(latencyMs) : null
     return (
-      <Badge variant="success" size="sm" className={className}>
+      <Badge
+        data-verification-status={status}
+        variant="success"
+        size="sm"
+        className={className}
+      >
         <span className="flex items-center gap-x-1 gap-y-density-1">
           <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{statusLabel}</span>
@@ -100,6 +121,7 @@ export function VerificationStatusBadge({
   if (status === API_VERIFICATION_PROBE_STATUSES.Unsupported) {
     return (
       <Badge
+        data-verification-status={status}
         variant="outline"
         size="sm"
         className={cn(
@@ -115,7 +137,12 @@ export function VerificationStatusBadge({
 
   if (status === API_VERIFICATION_HISTORY_STATUSES.Unverified) {
     return (
-      <Badge variant="outline" size="sm" className={className}>
+      <Badge
+        data-verification-status={status}
+        variant="outline"
+        size="sm"
+        className={className}
+      >
         {statusLabel}
         {modeContent}
       </Badge>
@@ -123,7 +150,12 @@ export function VerificationStatusBadge({
   }
 
   return (
-    <Badge variant="destructive" size="sm" className={className}>
+    <Badge
+      data-verification-status={status}
+      variant="destructive"
+      size="sm"
+      className={className}
+    >
       <span className="flex items-center gap-x-1 gap-y-density-1">
         <CircleX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         {statusLabel}

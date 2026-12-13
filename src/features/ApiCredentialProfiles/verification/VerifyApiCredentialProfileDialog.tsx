@@ -91,6 +91,7 @@ export function VerifyApiCredentialProfileDialog(
       isOpen={isOpen}
       onClose={canClose ? onClose : () => {}}
       headerTestId="verification-header"
+      title={t("aiApiVerification:verifyDialog.title")}
       header={
         <VerificationDialogHeader
           title={t("aiApiVerification:verifyDialog.title")}

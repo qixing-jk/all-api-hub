@@ -97,7 +97,11 @@ export function VerificationProbeDetails({
   )
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null)
   const register = selection?.register
-  useEffect(() => register?.(id, label), [register, id, label])
+  const resolvedTestId = testId ?? probeId
+  useEffect(
+    () => register?.(id, label, resolvedTestId),
+    [register, id, label, resolvedTestId],
+  )
   const headerActionsTarget = selection?.isWide
     ? headerTarget
     : (selection?.headerStatusTarget ?? headerTarget)
@@ -118,7 +122,6 @@ export function VerificationProbeDetails({
         running={generation?.running}
       />
     ) : null)
-  const resolvedTestId = testId ?? probeId
   const isRunning = Boolean(running || generation?.running)
   const resolvedStatusVariant =
     statusVariant ??
