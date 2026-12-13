@@ -10,12 +10,14 @@ import {
 import { useTranslation } from "react-i18next"
 
 import { hasOpenFloatingLayer } from "~/components/ui/floating-layer"
+import { IDENTITY_TEST_ID } from "~/services/verification/modelQuality/identityConstants"
 
 import { useVerificationWorkspaceHeight } from "./useVerificationWorkspaceHeight"
 import {
   VERIFICATION_SETTINGS_TARGETS,
   type VerificationSettingsTarget,
 } from "./VerificationSelectionContext"
+import type { VerificationTestId } from "./VerificationTestLabel"
 
 /** Own selection, persistent portal targets and sidebar focus within one workspace. */
 export function useVerificationWorkspace({
@@ -30,7 +32,13 @@ export function useVerificationWorkspace({
   const { frameRef, isWide, isThreeColumn, availableHeight } =
     useVerificationWorkspaceHeight(selectedId)
   const [manualListCollapsed, setListCollapsed] = useState<boolean>()
-  const listCollapsed = manualListCollapsed ?? false
+  const items = useRef(
+    new Map<string, { label?: string; testId?: VerificationTestId }>(),
+  )
+  const currentTest = items.current.get(selectedId ?? "")
+  const selectedTestId = currentTest?.testId
+  const listCollapsed =
+    manualListCollapsed ?? (!isWide && selectedTestId === IDENTITY_TEST_ID)
   const listToggleRef = useRef<HTMLButtonElement>(null)
   const selectTest = useCallback(
     (id: string) => {
@@ -154,27 +162,33 @@ export function useVerificationWorkspace({
     },
     [closeSettings, isWide],
   )
-  const items = useRef(new Map<string, string | undefined>())
-  const currentTestLabel = items.current.get(selectedId ?? "")
+  const currentTestLabel = currentTest?.label
   // Keep the selected identity while either mobile sidebar covers the detail.
-  const mobileTestSwitcher = !isWide && manualListCollapsed !== undefined
+  const mobileTestSwitcher =
+    !isWide && (manualListCollapsed !== undefined || listCollapsed)
   const listToggleText =
     mobileTestSwitcher && currentTestLabel
       ? currentTestLabel
       : t("verifyDialog.workspace.tests")
-  const register = useCallback((id: string, label?: string) => {
-    items.current.set(id, label)
-    select((current) => current ?? id)
-    return () => {
-      items.current.delete(id)
-      select((current) =>
-        current === id ? (items.current.keys().next().value ?? null) : current,
-      )
-    }
-  }, [])
+  const register = useCallback(
+    (id: string, label?: string, testId?: VerificationTestId) => {
+      items.current.set(id, { label, testId })
+      select((current) => current ?? id)
+      return () => {
+        items.current.delete(id)
+        select((current) =>
+          current === id
+            ? (items.current.keys().next().value ?? null)
+            : current,
+        )
+      }
+    },
+    [],
+  )
   const selection = useMemo(
     () => ({
       selectedId,
+      selectedTestId,
       select: selectTest,
       register,
       isWide,
@@ -190,6 +204,7 @@ export function useVerificationWorkspace({
     }),
     [
       selectedId,
+      selectedTestId,
       selectTest,
       register,
       isWide,

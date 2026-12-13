@@ -2,7 +2,6 @@ import { Bot } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
-import { CollapsibleSection } from "~/components/ui"
 import type { VerificationGenerationMetrics } from "~/services/verification/aiApiVerification/generationMetrics"
 import {
   VERIFICATION_GENERATION_PART_TYPES,
@@ -19,6 +18,11 @@ import {
   useVerificationGenerationStatistics,
   VerificationGenerationStatistics,
 } from "./VerificationGenerationStatistics"
+import {
+  VerificationRequestDetails,
+  type VerificationRequestDetailsProps,
+} from "./VerificationRequestDetails"
+import type { VerificationFailure } from "./VerificationResultMessage"
 
 /** Ordered process evidence with independent, optional diagnostics. */
 export function VerificationGenerationOutput({
@@ -29,6 +33,7 @@ export function VerificationGenerationOutput({
   startedAt,
   partial = false,
   requestDetails,
+  failure,
   question,
   children,
 }: {
@@ -38,7 +43,8 @@ export function VerificationGenerationOutput({
   running?: boolean
   startedAt?: number
   partial?: boolean
-  requestDetails?: ReactNode
+  failure?: VerificationFailure
+  requestDetails?: VerificationRequestDetailsProps
   question?: string
   children?: ReactNode
 }) {
@@ -94,6 +100,13 @@ export function VerificationGenerationOutput({
       ]
   }
   const lastPart = parts.at(-1)
+  // A final stream error can also be the probe failure. Announce it only once.
+  if (
+    failure &&
+    lastPart?.type === VERIFICATION_GENERATION_PART_TYPES.Error &&
+    lastPart.text === failure.message
+  )
+    parts = parts.slice(0, -1)
   const activity = running ? (
     <p
       className="mt-3 flex items-center gap-2.5 text-sm text-muted-foreground"
@@ -131,6 +144,7 @@ export function VerificationGenerationOutput({
     running ||
     partial ||
     steps?.length ||
+    failure ||
     requestDetails ||
     question
   ))
@@ -140,10 +154,11 @@ export function VerificationGenerationOutput({
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 [&>*:not([data-slot=verification-feed])]:shrink-0 [@container(min-width:52rem)]:overflow-y-auto"
       data-testid="verification-generation-output"
     >
-      {parts.length || running || question ? (
+      {parts.length || running || question || failure ? (
         <VerificationGenerationFeed
           key={startedAt}
           parts={parts}
+          failure={failure}
           running={running}
           partial={partial}
           activity={activity}
@@ -164,15 +179,7 @@ export function VerificationGenerationOutput({
           controller={statistics}
         />
       ) : null}
-      {requestDetails ? (
-        <CollapsibleSection
-          title={t("verifyDialog.generation.requestDetails")}
-          buttonClassName="px-0 py-2"
-          panelClassName="space-y-4 rounded-none border-0 bg-transparent px-0"
-        >
-          {requestDetails}
-        </CollapsibleSection>
-      ) : null}
+      {requestDetails && <VerificationRequestDetails {...requestDetails} />}
     </div>
   )
 }

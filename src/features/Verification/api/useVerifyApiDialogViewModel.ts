@@ -61,6 +61,7 @@ import { VERIFICATION_CONCURRENCY_KINDS } from "~/services/verification/concurre
 import {
   runApiVerificationProbe,
   runContextCapacity,
+  runIdentityProbe,
   runPelicanTest,
   runQuestionAnswerTest,
 } from "~/services/verification/lazyRunners"
@@ -236,6 +237,7 @@ export function useVerifyApiDialogViewModel({
   const tools = useVerificationTools({
     runPelicanRequest: runPelicanTest,
     runContextCapacityRequest: runContextCapacity,
+    runIdentityRequest: runIdentityProbe,
     runQuestionAnswerRequest: runQuestionAnswerTest,
     modelId: requestedModelId || tokenModelHint || "",
     enableContextCapacity: isOpen,

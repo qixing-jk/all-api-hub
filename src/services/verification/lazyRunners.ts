@@ -5,6 +5,13 @@ export const runApiVerificationProbe: typeof import("./aiApiVerification/apiVeri
     return runner.runApiVerificationProbe(...args)
   }
 
+/** Leave the provider SDK behind the same lazy boundary as other quality tests. */
+export const runIdentityProbe: typeof import("./modelQuality/identityProbe").runIdentityProbe =
+  async (...args) => {
+    const runner = await import("./modelQuality/identityProbe")
+    return runner.runIdentityProbe(...args)
+  }
+
 /** Preserve the streaming and cancellation contract across the loading boundary. */
 export const runQuestionAnswerTest: typeof import("./modelQuality/questionAnswer").runQuestionAnswerTest =
   async (...args) => {

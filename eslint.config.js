@@ -116,6 +116,7 @@ const dynamicImportAllowlist = [
     file: "src/services/verification/lazyRunners.ts",
     imports: [
       "./aiApiVerification/apiVerificationService",
+      "./modelQuality/identityProbe",
       "./modelQuality/questionAnswer",
       "./modelQuality/contextCapacityRun",
       "./modelQuality/pelican",

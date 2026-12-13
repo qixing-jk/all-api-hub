@@ -1,0 +1,240 @@
+import { createAnthropicSdkAuth } from "~/services/aiApi/anthropic/auth"
+import { createGoogleSdkAuth } from "~/services/aiApi/google/auth"
+import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
+import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
+import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
+import { isRecord } from "~/utils/core/object"
+import {
+  completionBody,
+  completionHeaders,
+  generateChallenges,
+  parseNumbers,
+  readCompletion,
+} from "~~/vendor/model-fingerprints"
+
+import {
+  createVerificationProfileFetch,
+  createVerificationProfileHeaders,
+} from "../aiApiVerification/requestProfiles"
+import { API_TYPES } from "../aiApiVerification/types"
+import { toSanitizedErrorSummary } from "../aiApiVerification/utils"
+import { compareFingerprints, getReferences } from "./fingerprintBanks"
+import { IDENTITY_SERVER_ERROR } from "./identityConstants"
+import {
+  createIdentityDiagnostics,
+  identitySecrets,
+} from "./identityDiagnostics"
+import type {
+  IdentityExchange,
+  IdentityReport,
+  IdentityRunner,
+  IdentityTarget,
+} from "./modelAuthenticity"
+
+const GENERATION_TIMEOUT_MS = 120_000
+const MAX_MODEL_ID_LENGTH = 200
+// Match the minimum for an individual sequence in Dubias analyzeSharedOutputs.
+const MIN_NUMBERS = 80
+const MIN_NUMBER_FRACTION = 0.55
+
+const formats = {
+  [API_TYPES.OPENAI_COMPATIBLE]: "openai",
+  [API_TYPES.OPENAI]: "responses",
+  [API_TYPES.GOOGLE]: "gemini",
+  [API_TYPES.ANTHROPIC]: "anthropic",
+} as const
+
+/** Google accepts the same model with or without the resource prefix. */
+function googleModelName(id: string) {
+  return id.replace(/^models\//, "")
+}
+
+/** Only expose a safe wire ID. Never use the SDK's fallback to the requested model. */
+function safeModel(target: IdentityTarget, id?: string) {
+  if (!id || id.length > MAX_MODEL_ID_LENGTH || !/^[-\w.:/@+]+$/u.test(id))
+    return
+  const secrets = identitySecrets(target)
+  return toSanitizedErrorSummary(id, secrets) === id ? id : undefined
+}
+
+/** Use the selected connection and profile for Dubias' default streaming challenge. */
+async function collect(
+  target: IdentityTarget,
+  { prompt, expected_count }: ReturnType<typeof generateChallenges>[number],
+  diagnostics: ReturnType<typeof createIdentityDiagnostics>,
+) {
+  const { baseUrl, apiType, apiKey, modelId, abortSignal } = target
+  const mount = toVersionedProtocolMount(apiType, baseUrl)
+  if (!mount) throw new Error("Invalid protocol API base URL")
+  const requestHeaders = createVerificationProfileHeaders(
+    target.requestProfile,
+    target.requestHeaders,
+    modelId,
+    target.requestProfileEnhanced,
+  )
+  const transport =
+    apiType === API_TYPES.ANTHROPIC
+      ? createAnthropicSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+      : apiType === API_TYPES.GOOGLE
+        ? createGoogleSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+        : createHeaderOverrideFetch(requestHeaders)
+  const send = createVerificationProfileFetch(diagnostics.observe(transport), {
+    ...target,
+    requestHeaders,
+  })
+  const format = formats[apiType]
+  const config = { format, model: modelId, effort: "" }
+  const paths = {
+    [API_TYPES.OPENAI_COMPATIBLE]: "/chat/completions",
+    [API_TYPES.OPENAI]: "/responses",
+    [API_TYPES.ANTHROPIC]: "/messages",
+    [API_TYPES.GOOGLE]:
+      "/models/" +
+      encodeURIComponent(googleModelName(modelId)) +
+      ":streamGenerateContent?alt=sse",
+  }
+  const body = completionBody(config, prompt)
+  if (apiType === API_TYPES.OPENAI) delete body.max_output_tokens
+  if (apiType === API_TYPES.OPENAI_COMPATIBLE) {
+    delete body.max_tokens
+    body.stream_options = { include_usage: true }
+  }
+  const timeout = AbortSignal.timeout(GENERATION_TIMEOUT_MS)
+  const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
+  const response = await send(mount + paths[apiType], {
+    method: "POST",
+    headers: completionHeaders(config, apiKey, true),
+    body: JSON.stringify(body),
+    signal,
+    redirect: "error",
+  })
+  if (!response.ok)
+    throw Object.assign(new Error("Generation failed"), {
+      status: response.status,
+    })
+  const result = await readCompletion(
+    response,
+    format,
+    undefined,
+    undefined,
+    expected_count,
+  )
+  return {
+    text: result.text,
+    expected_count,
+    model: result.responseModel,
+  }
+}
+
+type Sample = {
+  text: string
+  expected_count: number
+  valid: boolean
+  received: boolean
+  model?: string
+  errorCategory?: IdentityReport["errorCategory"]
+  exchange?: IdentityExchange
+}
+
+/** Only a failed request has no response evidence. Incomplete replies may still carry a model. */
+async function sampleChallenge(
+  target: IdentityTarget,
+  challenge: Parameters<typeof collect>[1],
+  index: number,
+): Promise<Sample> {
+  const diagnostics = createIdentityDiagnostics(target, index + 1)
+  try {
+    const sample = await collect(target, challenge, diagnostics)
+    const valid =
+      parseNumbers(sample.text).length >=
+      Math.max(
+        MIN_NUMBERS,
+        Math.ceil(challenge.expected_count * MIN_NUMBER_FRACTION),
+      )
+    return {
+      ...sample,
+      valid,
+      received: true,
+      exchange: await diagnostics.exchange({ text: sample.text }),
+    }
+  } catch (error) {
+    target.abortSignal?.throwIfAborted()
+    const details =
+      isRecord(error) && isRecord(error.completionDetails)
+        ? error.completionDetails
+        : undefined
+    const model =
+      typeof details?.responseModel === "string"
+        ? details.responseModel
+        : undefined
+    return {
+      text: "",
+      expected_count: challenge.expected_count,
+      valid: false,
+      received: !!details,
+      model,
+      exchange: await diagnostics.exchange({ error }),
+      errorCategory:
+        isRecord(error) &&
+        typeof error.status === "number" &&
+        error.status >= 500
+          ? IDENTITY_SERVER_ERROR
+          : resolveProductAnalyticsErrorCategoryFromError(error),
+    }
+  }
+}
+
+/** Count and compare raw IDs locally before redacting them for display. */
+function summarizeResponseIds(
+  target: IdentityTarget,
+  samples: Sample[],
+): IdentityReport["ids"] {
+  const counts = new Map<string | undefined, number>()
+  for (const { model, received } of samples) {
+    if (!received) continue
+    const id = model?.trim() || undefined
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  const comparable = (id: string) =>
+    target.apiType === API_TYPES.GOOGLE ? googleModelName(id) : id
+  return Array.from(counts, ([id, count]) => {
+    const match = !!id && comparable(id) === comparable(target.modelId)
+    const model = safeModel(target, id)
+    return id && !model
+      ? { hidden: true, count, match }
+      : { model, count, match }
+  })
+}
+
+export const runIdentityProbe: IdentityRunner = async (target, progress) => {
+  target.abortSignal?.throwIfAborted()
+  const refs = await getReferences(target.modelId, target.abortSignal)
+  if (!refs.covered)
+    return { ...(await compareFingerprints(refs, [])), valid: 0, ids: [] }
+  let completed = 0
+  const samples = await Promise.all(
+    generateChallenges().map(async (challenge, index) => {
+      const sample = await sampleChallenge(target, challenge, index)
+      target.abortSignal?.throwIfAborted()
+      progress?.(++completed)
+      return sample
+    }),
+  )
+  const ids = summarizeResponseIds(target, samples)
+  const valid = samples.filter((s) => s.valid).length
+  const errorCategory = samples.find((s) => s.errorCategory)?.errorCategory
+  const requests = errorCategory ? samples.flatMap((s) => s.exchange ?? []) : []
+  const outputs = samples.map(({ valid, text, expected_count }) => ({
+    text: valid ? text : "",
+    expected_count,
+  }))
+  const comparison = await compareFingerprints(refs, outputs)
+  target.abortSignal?.throwIfAborted()
+  return {
+    ...comparison,
+    valid,
+    errorCategory,
+    ids,
+    ...(requests.length ? { requests } : {}),
+  }
+}

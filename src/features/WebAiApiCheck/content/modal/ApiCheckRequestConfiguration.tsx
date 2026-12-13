@@ -9,6 +9,7 @@ import {
 } from "~/components/ui"
 import { getSelectFetchResult } from "~/components/ui/SelectFetchFeedback"
 import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
+import { VerificationModeHint } from "~/features/Verification/api/VerificationMode"
 import {
   VerificationRequestProfileEnhancement,
   VerificationRequestProfileSelect,
@@ -252,6 +253,7 @@ export function ApiCheckRequestConfiguration({
                 disabled={!view.canClose}
                 portalContainer={view.popoverPortalContainer ?? undefined}
               />
+              <VerificationModeHint />
             </div>
           ) : null}
 

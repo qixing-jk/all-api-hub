@@ -25,6 +25,8 @@ import type {
   ApiCheckFetchModelsResponse,
   ApiCheckGetBaseUrlHistorySuggestionsRequest,
   ApiCheckGetBaseUrlHistorySuggestionsResponse,
+  ApiCheckIdentityRequest,
+  ApiCheckIdentityResponse,
   ApiCheckListTagsRequest,
   ApiCheckListTagsResponse,
   ApiCheckQuestionAnswerRequest,
@@ -51,6 +53,7 @@ import type {
 
 export const WebAiApiCheckMessageTypes = {
   GenerationProgress: "webAiApiCheck:generationProgress",
+  RunIdentityProbe: "webAiApiCheck:runIdentityProbe",
   RunQuestionAnswer: "webAiApiCheck:runQuestionAnswer",
   ContextCounter: "webAiApiCheck:contextCounter",
   NeedleHistory: "webAiApiCheck:needleHistory",
@@ -100,6 +103,9 @@ interface WebAiApiCheckProtocolMap {
     runId: string
     progress: VerificationGenerationProgress
   }): void
+  [WebAiApiCheckMessageTypes.RunIdentityProbe](
+    data: ApiCheckIdentityRequest,
+  ): ApiCheckIdentityResponse
   [WebAiApiCheckMessageTypes.RunQuestionAnswer](
     data: ApiCheckQuestionAnswerRequest,
   ): ApiCheckQuestionAnswerResponse

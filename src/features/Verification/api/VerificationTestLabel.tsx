@@ -2,6 +2,7 @@ import {
   ArrowDownUp,
   Binary,
   Braces,
+  Fingerprint,
   FlaskConical,
   GitBranch,
   Globe,
@@ -24,6 +25,7 @@ import {
 } from "~/services/verification/aiApiVerification"
 import { PELICAN_PROMPT_ID } from "~/services/verification/modelQuality/constants"
 import { CONTEXT_CAPACITY_TEST_ID } from "~/services/verification/modelQuality/contextCapacityConstants"
+import { IDENTITY_TEST_ID } from "~/services/verification/modelQuality/identityConstants"
 import { NEEDLE_TEST_ID } from "~/services/verification/modelQuality/needleConstants"
 import { QUESTION_ANSWER_TEST_ID } from "~/services/verification/modelQuality/questionAnswerConstants"
 
@@ -32,6 +34,7 @@ export type VerificationTestId =
   | typeof PELICAN_PROMPT_ID
   | typeof CONTEXT_CAPACITY_TEST_ID
   | typeof NEEDLE_TEST_ID
+  | typeof IDENTITY_TEST_ID
   | typeof QUESTION_ANSWER_TEST_ID
 
 const TEST_ICONS: Record<VerificationTestId, LucideIcon> = {
@@ -48,6 +51,7 @@ const TEST_ICONS: Record<VerificationTestId, LucideIcon> = {
   [PELICAN_PROMPT_ID]: Palette,
   [CONTEXT_CAPACITY_TEST_ID]: ScanText,
   [NEEDLE_TEST_ID]: Search,
+  [IDENTITY_TEST_ID]: Fingerprint,
   [QUESTION_ANSWER_TEST_ID]: MessageCircleQuestionMark,
 }
 

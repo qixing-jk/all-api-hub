@@ -157,6 +157,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
       isOpen={isOpen}
       onClose={canClose ? onClose : () => {}}
       headerTestId="verification-header"
+      title={t("verifyDialog.title")}
       header={
         <VerificationDialogHeader
           title={t("verifyDialog.title")}

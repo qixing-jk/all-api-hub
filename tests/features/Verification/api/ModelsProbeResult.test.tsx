@@ -8,6 +8,7 @@ import { VerificationModelContext } from "~/features/Verification/api/Verificati
 import { VerificationSelectionContext } from "~/features/Verification/api/VerificationSelectionContext"
 import en from "~/locales/en/aiApiVerification.json"
 import { modelMetadataService } from "~/services/models/modelMetadata"
+import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 it("renders the current model as a closed selected row and available models as outline actions", async () => {
@@ -919,7 +920,7 @@ it.each([
   {
     name: "timeout",
     summary: "Request timed out",
-    summaryKey: "verifyDialog.summaries.requestTimedOut",
+    summaryKey: REQUEST_TIMEOUT_SUMMARY_KEY,
     output: {},
     message: /model-list request timed out/i,
     recovery: /retry/i,
@@ -970,6 +971,7 @@ it.each([
     </I18nextProvider>,
   )
 
+  expect(screen.getByRole("alert")).toHaveAttribute("data-verification-message")
   expect(screen.getByText(scenario.message)).toBeVisible()
   expect(screen.getByText(scenario.recovery)).toBeVisible()
   if (scenario.diagnostic) {

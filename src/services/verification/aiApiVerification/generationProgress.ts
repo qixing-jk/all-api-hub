@@ -1,5 +1,15 @@
+import type { FinishReason } from "ai"
+
 import type { VerificationGenerationMetrics } from "./generationMetrics"
 import { toSanitizedErrorSummary } from "./utils"
+
+/** SDK finish reasons that change how the probe handles retained output. */
+export const VERIFICATION_FINISH_REASONS = {
+  Length: "length",
+  ContentFilter: "content-filter",
+  Error: "error",
+  Interrupted: "interrupted",
+} as const satisfies Record<string, FinishReason>
 
 export const VERIFICATION_GENERATION_PART_TYPES = {
   Text: "text",
@@ -44,6 +54,8 @@ export type VerificationGenerationProgress = {
   step: number
   /** Blocks in first-observed order; tool results update the matching call. */
   parts?: VerificationGenerationPart[]
+  /** Final SDK reason, independent of the probe’s capability verdict. */
+  finishReason?: FinishReason
   metrics?: VerificationGenerationMetrics[]
 }
 export type VerificationProgressCallback = (

@@ -12,6 +12,7 @@ import { cn } from "~/lib/utils"
 import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
 import { PELICAN_PROMPT_ID } from "~/services/verification/modelQuality/constants"
 import { CONTEXT_CAPACITY_TEST_ID } from "~/services/verification/modelQuality/contextCapacityConstants"
+import { IDENTITY_TEST_ID } from "~/services/verification/modelQuality/identityConstants"
 import { NEEDLE_TEST_ID } from "~/services/verification/modelQuality/needleConstants"
 import { QUESTION_ANSWER_TEST_ID } from "~/services/verification/modelQuality/questionAnswerConstants"
 
@@ -19,6 +20,8 @@ const descriptionTranslators: Record<
   VerificationTestId,
   (t: TFunction) => string
 > = {
+  [IDENTITY_TEST_ID]: (t) =>
+    t("aiApiVerification:verifyDialog.tools.identity.description"),
   [QUESTION_ANSWER_TEST_ID]: (t) =>
     t("aiApiVerification:verifyDialog.tools.questionAnswer.description"),
   [NEEDLE_TEST_ID]: (t) =>
@@ -65,6 +68,7 @@ export function VerificationProbeIntroduction({
 }) {
   const { t } = useTranslation("aiApiVerification")
   const primaryRun =
+    probeId === IDENTITY_TEST_ID ||
     probeId === API_VERIFICATION_PROBE_IDS.Models ||
     probeId === CONTEXT_CAPACITY_TEST_ID
 

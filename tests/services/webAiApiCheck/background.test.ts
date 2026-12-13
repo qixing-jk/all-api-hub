@@ -2671,6 +2671,7 @@ describe("webAiApiCheck background handlers", () => {
       WebAiApiCheckMessageTypes.RunProbe,
       WebAiApiCheckMessageTypes.RunPelican,
       WebAiApiCheckMessageTypes.RunQuestionAnswer,
+      WebAiApiCheckMessageTypes.RunIdentityProbe,
       WebAiApiCheckMessageTypes.ContextCounter,
       WebAiApiCheckMessageTypes.NeedleHistory,
       WebAiApiCheckMessageTypes.RunNeedle,
@@ -2694,6 +2695,22 @@ describe("webAiApiCheck background handlers", () => {
       success: false,
       error: "Invalid question test request",
     })
+
+    const identity = webAiApiCheckMessageHandlers.get(
+      WebAiApiCheckMessageTypes.RunIdentityProbe,
+    )
+    await expect(
+      identity?.({
+        data: {
+          apiType: "openai",
+          runId: "id-1",
+          baseUrl: "https://identity.example.invalid",
+          modelId: "gpt-4",
+          apiKey: "fake-key",
+          probe: "invalid",
+        },
+      }),
+    ).resolves.toEqual({ success: false })
 
     const cancelHandler = webAiApiCheckMessageHandlers.get(
       WebAiApiCheckMessageTypes.CancelRunProbe,

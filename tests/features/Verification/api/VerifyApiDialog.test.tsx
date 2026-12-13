@@ -33,6 +33,7 @@ import {
   verificationResultHistoryStorage,
 } from "~/services/verification/verificationResultHistory"
 import { server } from "~~/tests/msw/server"
+import { serveFingerprintDownloads } from "~~/tests/services/modelQuality/fingerprintFixtures"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
@@ -267,8 +268,12 @@ describe("VerifyApiDialog", () => {
     const i18n = await createResourceTestI18n({
       en: { aiApiVerification: enVerification, common: enCommon },
     })
+    const first = createDeferred<void>()
     mockFetchDisplayAccountRuntimeKeys
-      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockImplementationOnce(async () => {
+        await first.promise
+        throw new Error("Unavailable")
+      })
       .mockResolvedValue([])
     render(
       <I18nextProvider i18n={i18n}>
@@ -280,7 +285,8 @@ describe("VerifyApiDialog", () => {
         />
       </I18nextProvider>,
     )
-    const failure = await screen.findByText(
+    await act(async () => first.resolve())
+    const failure = screen.getByText(
       "Could not load API keys. Retry to retrieve the key list.",
     )
     expect(failure).toBeVisible()
@@ -299,7 +305,8 @@ describe("VerifyApiDialog", () => {
     const i18n = await createResourceTestI18n({
       en: { aiApiVerification: enVerification, common: enCommon },
     })
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
+    const initial = createDeferred<AccountRuntimeKey[]>()
+    mockFetchDisplayAccountRuntimeKeys.mockReturnValueOnce(initial.promise)
     const onManageModelKey = vi.fn()
     render(
       <I18nextProvider i18n={i18n}>
@@ -312,10 +319,9 @@ describe("VerifyApiDialog", () => {
         />
       </I18nextProvider>,
     )
+    await act(async () => initial.resolve([]))
     expect(
-      await screen.findByText(
-        "Select an API key in configuration to run tests.",
-      ),
+      screen.getByText("Select an API key in configuration to run tests."),
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", { name: "Expand configuration" }),
@@ -356,6 +362,71 @@ describe("VerifyApiDialog", () => {
     })
     await verificationResultHistoryStorage.clearAllData()
     mockRunPelicanTest.mockReset()
+  })
+
+  it("checks the selected runtime credential only on demand and discloses IDs without another call", async () => {
+    const url = await import("~/utils/browser/extensionResourceUrl")
+    vi.spyOn(url, "getExtensionResourceUrl").mockImplementation(
+      (path) => "https://extension.invalid/" + path,
+    )
+    serveFingerprintDownloads()
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData({
+      baseUrl: "https://authenticity.example.invalid",
+    })
+    const key = buildNewApiRuntimeKey(
+      account,
+      buildNewApiToken({ key: "sk-runtime" }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+    const auth: string[] = []
+    server.use(
+      http.get(account.baseUrl + "/v1/models", () =>
+        HttpResponse.json({ data: [{ id: "gpt-4o" }] }),
+      ),
+      http.post(account.baseUrl + "/v1/chat/completions", ({ request }) => {
+        auth.push(request.headers.get("Authorization")!)
+        return HttpResponse.json({
+          model: "gpt-4",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
+          ],
+        })
+      }),
+    )
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="gpt-4o"
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /identity\.title$/ }),
+    )
+    const run = await screen.findByRole("button", { name: /identity\.run$/ })
+    expect(await screen.findByText(/identity\.fixedMode$/)).toBeVisible()
+    await waitFor(() => expect(run).toBeEnabled())
+    expect(auth).toHaveLength(0)
+    await user.click(run)
+    await waitFor(
+      () => expect(auth).toEqual(Array(3).fill("Bearer sk-runtime")),
+      { timeout: 10000 },
+    )
+    const disclosure = await screen.findByText(/identity\.details$/)
+    expect(screen.queryByText("gpt-4")).not.toBeInTheDocument()
+    await user.click(disclosure)
+    expect(await screen.findByText(/identity\.hideDetails$/)).toBeVisible()
+    expect(screen.getByText("gpt-4")).toBeVisible()
+    expect(screen.queryByText(/identity\.declaration$/)).not.toBeInTheDocument()
+    expect(auth).toHaveLength(3)
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
   })
 
   it("offers models discovered by the Models probe in the prompt selector", async () => {

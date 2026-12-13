@@ -21,6 +21,7 @@ import {
   resolveWebAiApiCheckRunContextCapacityMessage,
 } from "./backgroundModelQualityHandlers"
 import {
+  resolveIdentityProbe,
   resolveWebAiApiCheckCancelRunProbeMessage,
   resolveWebAiApiCheckQuestionAnswerMessage,
   resolveWebAiApiCheckRunPelicanMessage,
@@ -122,6 +123,10 @@ export function setupWebAiApiCheckMessagingListeners() {
       WebAiApiCheckMessageTypes.RunQuestionAnswer,
       async ({ data, sender }) =>
         resolveWebAiApiCheckQuestionAnswerMessage(data, sender?.tab?.id),
+    ),
+    onWebAiApiCheckMessage(
+      WebAiApiCheckMessageTypes.RunIdentityProbe,
+      async ({ data, sender }) => resolveIdentityProbe(data, sender?.tab?.id),
     ),
     onWebAiApiCheckMessage(
       WebAiApiCheckMessageTypes.ContextCounter,

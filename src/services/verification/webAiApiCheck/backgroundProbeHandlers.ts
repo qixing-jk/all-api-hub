@@ -17,6 +17,7 @@ import {
 } from "~/services/verification/aiApiVerification/utils"
 import {
   runApiVerificationProbe,
+  runIdentityProbe,
   runPelicanTest,
   runQuestionAnswerTest,
 } from "~/services/verification/lazyRunners"
@@ -33,6 +34,8 @@ import { forwardGenerationProgress } from "./generationProgress"
 import type {
   ApiCheckCancelRunProbeRequest,
   ApiCheckCancelRunProbeResponse,
+  ApiCheckIdentityRequest,
+  ApiCheckIdentityResponse,
   ApiCheckQuestionAnswerRequest,
   ApiCheckQuestionAnswerResponse,
   ApiCheckRunPelicanRequest,
@@ -40,6 +43,61 @@ import type {
   ApiCheckRunProbeRequest,
   ApiCheckRunProbeResponse,
 } from "./types"
+
+/** Score in the background. Failed batches also return live diagnostics to the requesting tab. */
+export async function resolveIdentityProbe(
+  request: ApiCheckIdentityRequest,
+  ownerTabId?: number,
+): Promise<ApiCheckIdentityResponse> {
+  const {
+    runId,
+    apiKey,
+    apiType,
+    modelId,
+    requestHeaders,
+    requestProfile,
+    requestProfileEnhanced,
+  } = request
+  if (
+    "probe" in request ||
+    "prompt" in request ||
+    !Object.values(API_TYPES).includes(apiType) ||
+    ![runId, apiKey, modelId, request.baseUrl].every(
+      (value) => typeof value === "string" && value.trim(),
+    ) ||
+    !hasValidRequestHeaders(requestHeaders) ||
+    (requestProfile !== undefined &&
+      !isVerificationRequestProfile(requestProfile))
+  )
+    return { success: false }
+  const baseUrl = normalizeProbeBaseUrl(request)
+  if (!baseUrl) return { success: false }
+  try {
+    const result = await probeRuns.run(
+      runId,
+      (abortSignal) => {
+        const notify = forwardGenerationProgress(runId, ownerTabId, abortSignal)
+        return runIdentityProbe(
+          {
+            baseUrl,
+            apiKey,
+            apiType,
+            modelId,
+            requestHeaders,
+            requestProfile,
+            requestProfileEnhanced,
+            abortSignal,
+          },
+          (step) => notify({ step, text: "", reasoning: "", tools: [] }),
+        )
+      },
+      ownerTabId,
+    )
+    return { success: true, result }
+  } catch {
+    return { success: false }
+  }
+}
 
 /** Run on-demand questions for webpage callers using the existing cancellation registry. */
 export async function resolveWebAiApiCheckQuestionAnswerMessage(

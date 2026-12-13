@@ -97,7 +97,15 @@ Click the verification icon on a model card:
 - **Test API**: Open the testing dialog to run an individual probe or routine tests and check whether the model or endpoint currently works and whether its response matches expectations.
 - **CLI compatibility test**: Evaluate whether the model is suitable for CLI tools, such as support for streaming and text generation.
 
-In the **`API Testing`** dialog, choose **`Streaming`** (the default) or **`Non-streaming`** under **`Test mode`**. Generation tests use the selected mode, and their results and newly saved history show that mode. If the endpoint rejects a request, you can switch modes and test again; tests do not switch automatically. Fetching the model list is unaffected by this option.
+In the **`API Testing`** dialog, choose **`Streaming`** (the default) or **`Non-streaming`** under **`Test mode`**. Standard generation tests use the selected mode and show it in the results and newly saved history. If the endpoint rejects a request, you can switch modes and try again. The mode never changes automatically. This setting has no effect on model list retrieval or the model authenticity check.
+
+Under **`Model authenticity`**, confirm the selected text model and click **`Run`**. Expect three parallel streaming requests to generate number sequences. Each request may incur a charge, even if you stop the check or it fails. Routine and bulk tests never start this check automatically. Running it again starts a new set of requests.
+
+The first check downloads the public Dubias and ModelTrace fingerprint libraries from GitHub in parallel and caches each one locally. The extension checks each library for the selected model. It sends no API credentials, model names or replies to GitHub. For covered models, the extension reuses the data for 24 hours and checks for updates the next time you run the check. For an unlisted model, you can retry after 5 minutes to check for new coverage.
+
+The extension compares number patterns locally. When both libraries cover the model, they check the same replies. If an update fails, the extension can still use a compatible cached version. One available library is enough to run the check. If neither has a usable reference, the extension skips generation and tells you whether the model is unlisted or the reference data could not be retrieved.
+
+Click **`View details`** to see the number of valid replies, candidate rankings, fingerprint library versions and how often each model ID appeared in the three responses. Opening the details sends no additional requests. An ID mismatch is only a clue. Close rankings, conflicting evidence or incomplete replies make it difficult to distinguish models reliably. Aliases, routing, system prompts and reasoning settings can also affect the result. The check cannot prove which model handled the requests or whether the provider substituted another model. Results are available only during the current test session.
 
 **`CLI compatibility test`** opens the same **`API Testing`** dialog with a client simulation preset. You can still choose the client, API type and **`Streaming`** (the default) or **`Non-streaming`** mode. Results show the selected mode, and failures do not trigger an automatic mode switch.
 

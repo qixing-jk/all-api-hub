@@ -14,6 +14,11 @@ import {
   PELICAN_EXECUTION_MODES,
 } from "~/services/verification/modelQuality/constants"
 import { runContextCapacity } from "~/services/verification/modelQuality/contextCapacityRun"
+import {
+  FINGERPRINT_STATUSES as FINGERPRINT,
+  IDENTITY_VERDICTS,
+} from "~/services/verification/modelQuality/identityConstants"
+import type { IdentityReport } from "~/services/verification/modelQuality/modelAuthenticity"
 import { runQuestionAnswerTest } from "~/services/verification/modelQuality/questionAnswer"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
@@ -110,6 +115,65 @@ const buildPelicanResult = () => ({
 })
 
 describe("useVerificationTools", () => {
+  const report: IdentityReport = {
+    verdict: IDENTITY_VERDICTS.Unknown,
+    valid: 0,
+    ids: [],
+    dubias: { status: FINGERPRINT.Unsupported },
+    modelTrace: { status: FINGERPRINT.Unsupported },
+  }
+  it("keeps identity progress on stop and starts fresh on retry", async () => {
+    const pending = createDeferred<IdentityReport>()
+    const { result } = renderHook(() =>
+      useVerificationTools({
+        modelId: "gpt-test",
+        isSupported: true,
+        isBlocked: false,
+        resolveRequest: async () => buildRequest(),
+        runIdentityRequest: async (_, notify) => {
+          notify?.(2)
+          return pending.promise
+        },
+      }),
+    )
+    const tool = () => result.current.identity!
+    act(() => void tool().run())
+    await waitFor(() => expect(tool().completed).toBe(2))
+    act(() => tool().stop())
+    await act(async () => pending.resolve(report))
+    expect(tool().stopped).toBe(true)
+    expect(tool().completed).toBe(2)
+    expect(tool().report).toBeUndefined()
+    await act(() => tool().run())
+    expect(tool().report).toEqual(report)
+  })
+
+  it("keeps authenticity checks manual and discards stale credential results", async () => {
+    const pending = createDeferred<IdentityReport>()
+    const runner = vi.fn(() => pending.promise)
+    const { result, rerender } = renderHook(
+      (modelId: string) =>
+        useVerificationTools({
+          modelId,
+          contextCapacityKey: modelId,
+          isSupported: true,
+          isBlocked: false,
+          resolveRequest: async () => ({ ...buildRequest(), modelId }),
+          runIdentityRequest: runner,
+        }),
+      { initialProps: "one" },
+    )
+    expect(runner).not.toHaveBeenCalled()
+    act(() => void result.current.identity!.run())
+    await waitFor(() => expect(runner).toHaveBeenCalledTimes(1))
+    expect(result.current.isRunning).toBe(true)
+    rerender("two")
+    await act(async () => pending.resolve(report))
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.identity!.report).toBeUndefined()
+    expect(runner).toHaveBeenCalledTimes(1)
+  })
+
   it("preserves stopped drawing output and rejects superseded progress and completion", async () => {
     const first = createDeferred<Awaited<ReturnType<PelicanRunner>>>()
     const second = createDeferred<Awaited<ReturnType<PelicanRunner>>>()

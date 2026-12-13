@@ -1,5 +1,7 @@
 import { createContext, useContext, type KeyboardEventHandler } from "react"
 
+import type { VerificationTestId } from "./VerificationTestLabel"
+
 /** Targeted settings disclosures shared by the workspace and composers. */
 export const VERIFICATION_SETTINGS_TARGETS = {
   ReferenceAnswer: "reference-answer",
@@ -10,6 +12,7 @@ export type VerificationSettingsTarget =
 /** Viewing a test is independent from its controller's execution state. */
 export const VerificationSelectionContext = createContext<{
   selectedId: string | null
+  selectedTestId?: VerificationTestId
   isWide: boolean
   availableHeight: number
   detailTarget?: HTMLElement | null
@@ -21,7 +24,11 @@ export const VerificationSelectionContext = createContext<{
   onSettingsKeyDown?: KeyboardEventHandler<HTMLElement>
   openSettings?: (target?: VerificationSettingsTarget) => void
   select: (id: string) => void
-  register: (id: string, label?: string) => () => void
+  register: (
+    id: string,
+    label?: string,
+    testId?: VerificationTestId,
+  ) => () => void
 } | null>(null)
 
 /** Header ownership follows the detail even when its content renders through portals. */

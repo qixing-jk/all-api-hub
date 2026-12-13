@@ -1,5 +1,6 @@
 [
   "src",
+  "vendor/model-fingerprints",
   "e2e/fixtures/accountDetectionProbe.ts",
   "e2e/fixtures/accountDetectionProbeSources.ts",
   "public",

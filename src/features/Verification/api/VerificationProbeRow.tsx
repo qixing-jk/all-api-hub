@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Badge } from "~/components/ui"
 import { ModelsProbeResult } from "~/features/Verification/api/ModelsProbeResult"
 import { ProbeStatusBadge } from "~/features/Verification/api/ProbeStatusBadge"
 import { VERIFICATION_RAIL_STATUS_VARIANTS } from "~/features/Verification/api/types"
@@ -24,6 +23,7 @@ import {
 import { getVerificationProbeStatusLabel } from "./ProbeStatusBadge"
 import { VERIFICATION_PROBE_INTERRUPTION_STATUSES } from "./types"
 import { useVerificationRunPrompt } from "./useVerificationRunPrompt"
+import { VerificationStatusBadge } from "./VerificationStatusBadge"
 
 /** Shared test presentation; each workspace retains request and cancellation ownership. */
 export function VerificationProbeRow({
@@ -181,16 +181,16 @@ export function VerificationProbeRow({
       }
       action={<VerificationRunButton {...runButtonProps} />}
       status={
-        isRunning ? (
-          <Badge variant="outline" size="sm">
-            {t("verifyDialog.actions.running")}
-          </Badge>
-        ) : result ? (
+        !isRunning && result ? (
           <ProbeStatusBadge result={result} historical={historical} />
         ) : (
-          <Badge variant="outline" size="sm">
-            {t("verifyDialog.status.pending")}
-          </Badge>
+          <VerificationStatusBadge
+            label={
+              isRunning
+                ? t("verifyDialog.actions.running")
+                : t("verifyDialog.status.pending")
+            }
+          />
         )
       }
       statusInteractive={!isRunning && Boolean(result) && historical}

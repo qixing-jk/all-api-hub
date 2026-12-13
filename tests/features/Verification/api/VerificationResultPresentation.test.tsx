@@ -10,6 +10,12 @@ import { VerificationProbeDetails } from "~/features/Verification/api/Verificati
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
 import { VerificationSettingsCard } from "~/features/Verification/api/VerificationSettingsCard"
 import en from "~/locales/en/aiApiVerification.json"
+import zh from "~/locales/zh-CN/aiApiVerification.json"
+import { translateApiVerificationSummary } from "~/services/verification/aiApiVerification/i18n"
+import {
+  API_VERIFICATION_PROBE_IDS as PROBE,
+  API_VERIFICATION_PROBE_STATUSES as STATUS,
+} from "~/services/verification/aiApiVerification/types"
 import { CONTEXT_CAPACITY_REASONS } from "~/services/verification/modelQuality/contextCapacityConstants"
 import { CONTEXT_TOKEN_ENCODINGS } from "~/services/verification/modelQuality/contextTokenConstants"
 import {
@@ -520,4 +526,96 @@ it("separates cumulative matches from the latest run and keeps cancelled request
     within(card).getByRole("button", { name: "16384 tokens · 10%: Cancelled" }),
   ).toHaveAttribute("aria-pressed", "true")
   expect(within(details).getByText("Expected: sample-answer")).toBeVisible()
+})
+
+it("renders a translated verdict once while retaining an actual upstream failure in Chinese", async () => {
+  const i18n = await createResourceTestI18n(
+    { "zh-CN": { aiApiVerification: zh } },
+    "zh-CN",
+  )
+  const renderProbe = (
+    summaryKey: string,
+    summary: string,
+    output: unknown,
+  ) => (
+    <I18nextProvider i18n={i18n}>
+      <VerificationProbeRow
+        probeId={PROBE.TextGeneration}
+        progress={{ text: "", reasoning: "", tools: [], step: 1 }}
+        result={{
+          id: PROBE.TextGeneration,
+          status: STATUS.Fail,
+          latencyMs: 25,
+          summaryKey,
+          summary,
+          output,
+        }}
+        summary={translateApiVerificationSummary(
+          i18n.t,
+          summaryKey,
+          undefined,
+          summary,
+        )}
+        runButtonProps={{ children: "重试" }}
+      />
+    </I18nextProvider>
+  )
+  const view = render(
+    renderProbe(
+      "verifyDialog.summaries.textGenerationUnexpectedResponse",
+      "Unexpected response text",
+      { text: "not the expected reply" },
+    ),
+  )
+  expect(
+    screen.getByText(
+      zh.verifyDialog.summaries.textGenerationUnexpectedResponse,
+    ),
+  ).toBeVisible()
+  expect(screen.getByText("not the expected reply")).toBeVisible()
+  expect(screen.queryByText(/Unexpected response text/)).not.toBeInTheDocument()
+  expect(
+    screen.queryByText(zh.verifyDialog.generation.partial),
+  ).not.toBeInTheDocument()
+  view.rerender(
+    renderProbe("verifyDialog.summaries.unauthorized", "Credential expired", {
+      inferredHttpStatus: 401,
+    }),
+  )
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent("HTTP 401")
+  expect(alert).toHaveTextContent("Credential expired")
+})
+
+it("shows the same copyable request details for text generation failures", async () => {
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const input = { prompt: "Reply OK" }
+  const output = { inferredHttpStatus: 500 }
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationProbeRow
+        probeId={PROBE.TextGeneration}
+        result={{
+          id: PROBE.TextGeneration,
+          status: STATUS.Fail,
+          latencyMs: 10,
+          summary: "Upstream unavailable",
+          input,
+          output,
+        }}
+        runButtonProps={{ children: "Run" }}
+      />
+    </I18nextProvider>,
+  )
+  const error = screen.getByRole("alert")
+  expect(error).toHaveTextContent("HTTP 500")
+  expect(error).toHaveTextContent("Upstream unavailable")
+  const details = screen.getByRole("button", { name: "Request details" })
+  expect(error).toAppearBefore(details)
+  await user.click(details)
+  await user.click(screen.getByRole("button", { name: "Copy input" }))
+  expect(JSON.parse(await navigator.clipboard.readText())).toEqual(input)
+  await user.click(screen.getByRole("button", { name: "Copy output" }))
+  expect(JSON.parse(await navigator.clipboard.readText())).toEqual(output)
 })

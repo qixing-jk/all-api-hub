@@ -1,7 +1,8 @@
-import { useId } from "react"
+import { useContext, useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
+  InlineMessage,
   Select,
   SelectContent,
   SelectItem,
@@ -14,6 +15,20 @@ import {
   type ApiVerificationMode,
 } from "~/services/verification/aiApiVerification"
 import { getApiVerificationModeLabel } from "~/services/verification/aiApiVerification/i18n"
+import { IDENTITY_TEST_ID } from "~/services/verification/modelQuality/identityConstants"
+
+import { VerificationSelectionContext } from "./VerificationSelectionContext"
+
+/** The shared preference remains editable for ordinary generation tests. */
+export function VerificationModeHint() {
+  const { t } = useTranslation("aiApiVerification")
+  const selection = useContext(VerificationSelectionContext)
+  return selection?.selectedTestId === IDENTITY_TEST_ID ? (
+    <InlineMessage role="note" size="sm">
+      {t("verifyDialog.tools.identity.fixedMode")}
+    </InlineMessage>
+  ) : null
+}
 
 /** Select the generation mode to test without automatic mode negotiation. */
 export function VerificationModeSelect({
@@ -39,7 +54,7 @@ export function VerificationModeSelect({
   return (
     <div className="space-y-density-1-5">
       <div className={cn("flex items-center", labelRowClassName)}>
-        <label htmlFor={id} className="text-muted-foreground text-xs">
+        <label htmlFor={id} className="text-xs text-muted-foreground">
           {t("verifyDialog.meta.mode")}
         </label>
       </div>
@@ -59,6 +74,7 @@ export function VerificationModeSelect({
           ))}
         </SelectContent>
       </Select>
+      <VerificationModeHint />
     </div>
   )
 }
