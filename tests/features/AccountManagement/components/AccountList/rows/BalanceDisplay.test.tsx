@@ -8,6 +8,8 @@ import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
 import { CURRENCIES, CURRENCY_DISPLAY_MODES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import BalanceDisplay from "~/features/AccountManagement/components/AccountList/rows/BalanceDisplay"
+import { NetInflowEstimateDisplay } from "~/features/AccountManagement/components/NetInflowEstimateDisplay"
+import { buildDevAllowanceStateScenarios } from "~/features/DevPanel/fixtureSiteBalances"
 import enAccount from "~/locales/en/account.json"
 import enBalanceHistory from "~/locales/en/balanceHistory.json"
 import type { AccountData } from "~/services/accounts/accountDataModel"
@@ -61,6 +63,8 @@ import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
 } from "~/types/accountTodayStats"
+import { toggleDevUnlocked } from "~/utils/core/devMode"
+import * as sitePages from "~/utils/navigation/sitePages"
 import { server } from "~~/tests/msw/server"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
@@ -1671,7 +1675,38 @@ describe("BalanceDisplay", () => {
     ).toBeGreaterThan(0)
   })
 
-  it("shows known site-day cost and activity in the account row", () => {
+  it("opens the provider site for an unreported allowance without refreshing", async () => {
+    const visit = vi
+      .spyOn(sitePages, "openAccountBaseUrl")
+      .mockRejectedValue(new Error("Tab closed"))
+    onTestFinished(() => {
+      visit.mockRestore()
+    })
+    const site = buildDisplaySiteData({
+      allowances: buildDevAllowanceStateScenarios(Date.now()).find(
+        (scenario) => scenario.label === "allowance · unreported",
+      )!.allowances,
+    })
+    render(<BalanceDisplay site={site} />)
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "account:actions.openSite" }),
+    )
+    expect(visit).toHaveBeenCalledExactlyOnceWith(site)
+    expect(
+      mockUseAccountActionsContext().handleRefreshAccount,
+    ).not.toHaveBeenCalled()
+  })
+
+  it("shows known site-day cost and exposes its source only in expanded debug details", () => {
+    window.localStorage.removeItem("aah_dev_features_unlocked")
+    toggleDevUnlocked()
+    onTestFinished(() => {
+      window.localStorage.removeItem("aah_dev_features_unlocked")
+    })
     const observedAt = Date.now()
     render(
       <BalanceDisplay
@@ -1710,6 +1745,9 @@ describe("BalanceDisplay", () => {
     expect(screen.getByText("123", { exact: true })).toBeVisible()
     expect(usage).toHaveTextContent("4")
     expect(usage).toHaveTextContent("10")
+    expect(screen.getByText(/rightcode\/usage@1/)).not.toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: /technicalDetails/ }))
+    expect(screen.getByText(/rightcode\/usage@1/)).toBeVisible()
   })
 
   it.each([true, false])(
@@ -1833,7 +1871,7 @@ describe("BalanceDisplay", () => {
     ).toBeVisible()
     expect(
       screen.getByRole("button", {
-        name: testI18n.t("account:financial.details"),
+        name: /ui:dialog.collapse.*account:financial.details/,
       }),
     ).toBeVisible()
   })
@@ -2078,6 +2116,42 @@ describe("BalanceDisplay", () => {
       screen.getByRole("button", { name: "account:financial.refreshAccount" }),
     )
     expect(handleRefreshAccount).toHaveBeenCalledWith(site, true)
+  })
+
+  it("distinguishes a positive change, a missing estimate and an absent history", () => {
+    const { rerender } = render(
+      <NetInflowEstimateDisplay
+        compact
+        estimate={{
+          status: "available",
+          estimates: [buildNetInflowItem(buildNetInflow("5"))],
+        }}
+      />,
+    )
+    expect(screen.getByRole("group")).toHaveTextContent(/\+.*5/)
+    const missing = buildNetInflowItem()
+    delete missing.netInflow
+    missing.status = "missing_baseline"
+    rerender(
+      <NetInflowEstimateDisplay
+        compact
+        estimate={{
+          status: "available",
+          estimates: [missing, buildNetInflowItem(buildNetInflow("8"))],
+        }}
+      />,
+    )
+    expect(screen.getByRole("group")).toHaveTextContent(/\+.*8.*\+1/)
+    rerender(<NetInflowEstimateDisplay compact estimate={undefined} />)
+    expect(screen.getByRole("group")).toHaveTextContent(
+      "account:financial.noEstimate",
+    )
+    rerender(
+      <NetInflowEstimateDisplay
+        estimate={{ status: "missing_baseline", estimates: [] }}
+      />,
+    )
+    expect(screen.getByText("account:netInflow.reasons.baseline")).toBeVisible()
   })
 
   it("renders native negative net inflow separately from confirmed income", async () => {
@@ -2957,6 +3031,7 @@ describe("BalanceDisplay", () => {
 
   it.each([
     { firstId: undefined, nextId: undefined, nextName: "Pro", changed: false },
+    { firstId: "123", nextId: undefined, nextName: "New", changed: true },
     { firstId: "123", nextId: "456", nextName: "New", changed: true },
     { firstId: "123", nextId: "456", nextName: "Pro", changed: true },
     { firstId: 123, nextId: 456, nextName: "New", changed: true },
@@ -3003,6 +3078,17 @@ describe("BalanceDisplay", () => {
       )
     },
   )
+
+  it("expires an inferred SharedChat activation at the saved plan deadline", async () => {
+    const { save, fetchPlan } = await sharedChatRefresh()
+    const site = await save(await fetchPlan("123", "Pro", true))
+    site.subscription!.expireTime = new Date(Date.now() - 1000).toISOString()
+    expect(
+      openSubscriptionDetails(site).getByTitle(
+        "account:stats.subscriptionStatus",
+      ),
+    ).toHaveTextContent("account:stats.subscriptionState.expired")
+  })
 
   function openSubscriptionDetails(
     site: Pick<DisplaySiteData, "siteType" | "subscription" | "allowances">,
@@ -3083,6 +3169,7 @@ describe("BalanceDisplay", () => {
     "failed",
     "failed without billing status",
     "failed with active billing",
+    "changed plan",
   ] as const)(
     "preserves independent FreeModel billing observations through storage alongside %s usage",
     async (usage) => {
@@ -3114,22 +3201,40 @@ describe("BalanceDisplay", () => {
       onTestFinished(() => {
         clock.mockRestore()
       })
-      await save(await fetchFreeModel(request))
+      // Use a distinct tick per response regardless of which request finishes first.
+      let tick = first
+      clock.mockImplementation(() => tick++)
+      const initial = await fetchFreeModel(request)
+      const activation = initial.subscription?.activation
+      if (activation?.status !== OBSERVATION_STATUSES.Known)
+        throw new Error("Missing billing observation")
+      const billingTime = activation.observedAt
+      for (const entry of initial.allowances!.entries) {
+        expect(entry.constraint.enabled).toMatchObject({
+          observedAt: billingTime,
+        })
+        expect(entry.constraint.remaining).toMatchObject({
+          observedAt: initial.allowances!.capturedAt,
+        })
+        expect(initial.allowances!.capturedAt).not.toBe(billingTime)
+      }
+      await save(initial)
       clock.mockReturnValue(first + 60000)
       const missing = usage === "failed without billing status"
       const active = usage === "failed with active billing"
-      if (missing || active)
+      const switched = usage === "changed plan"
+      if (missing || active || switched)
         server.use(
           http.get(`${baseUrl}/api/billing`, () =>
             HttpResponse.json({
               subscription: {
-                planId: "pro",
+                planId: switched ? "max" : "pro",
                 ...(active && { status: "active" }),
               },
             }),
           ),
         )
-      if (usage !== "available")
+      if (usage !== "available" && !switched)
         server.use(
           http.get(
             `${baseUrl}/api/usage`,
@@ -3137,11 +3242,17 @@ describe("BalanceDisplay", () => {
           ),
         )
       const site = await save(await fetchFreeModel(request))
+      if (switched) {
+        expect(site.subscription?.activation).toBeUndefined()
+        expect(site.subscription?.isActive).toBeUndefined()
+        expect(site.subscription?.activationPlanId).toBe("max")
+        return
+      }
       const details = openSubscriptionDetails(site)
       const inactive = "account:stats.subscriptionState.inactive"
       expect(site.subscription?.activation).toMatchObject({
         source: { operation: "/api/billing" },
-        observedAt: missing ? first : first + 60000,
+        observedAt: missing ? billingTime : first + 60000,
         status: missing ? "stale" : "known",
         value: active,
       })
@@ -3151,7 +3262,7 @@ describe("BalanceDisplay", () => {
       for (const entry of site.allowances!.entries)
         expect(entry.constraint.enabled).toMatchObject({
           source: { operation: "/api/billing" },
-          observedAt: usage === "available" ? first + 60000 : first,
+          observedAt: usage === "available" ? first + 60000 : billingTime,
           status: usage === "available" ? "known" : "stale",
         })
       if (active)
@@ -3164,7 +3275,7 @@ describe("BalanceDisplay", () => {
       )
       for (const label of historical)
         expect(label).toHaveTextContent(
-          new Date(first).toLocaleString(testI18n.language),
+          new Date(billingTime).toLocaleString(testI18n.language),
         )
       if (!active && !missing)
         expect(

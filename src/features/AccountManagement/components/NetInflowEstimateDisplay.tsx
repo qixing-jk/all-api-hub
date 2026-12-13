@@ -31,9 +31,9 @@ export function NetInflowEstimateDisplay({
   const label = t("stats.estimatedNetInflow")
   const estimates = estimate?.estimates ?? []
   if (compact) {
-    const first = estimates[0]?.netInflow
-    const available =
-      first?.status === NET_INFLOW_STATUSES.Available ? first : undefined
+    const available = estimates
+      .map((item) => item.netInflow)
+      .find((reading) => reading?.status === NET_INFLOW_STATUSES.Available)
     const value = available?.amount
     return (
       <span role="group" aria-label={label} className="truncate">

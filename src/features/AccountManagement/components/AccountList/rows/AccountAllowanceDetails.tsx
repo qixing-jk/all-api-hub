@@ -30,7 +30,6 @@ import {
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
-import { isSeparateObservation } from "../../FinancialObservationTime"
 import { AllowanceAmounts, getSecondaryMetrics } from "./AllowanceAmounts"
 import { sharesRemainingObservation } from "./allowanceObservation"
 import {
@@ -154,23 +153,18 @@ export function AccountAllowanceDetails({
                 {line}
               </dd>
             ))}
-            {updated &&
-              isSeparateObservation(
-                updated.observedAt,
-                ledgerTime,
-                reset || updated.status === OBSERVATION_STATUSES.Stale,
-              ) && (
-                <dd className="text-xs text-muted-foreground">
-                  <DateTime
-                    value={new Date(updated.observedAt)}
-                    mode={TIME_DISPLAY_MODES.Relative}
-                  >
-                    {ledgerTime === undefined
-                      ? (time) => t("common:time.updatedAt", { time })
-                      : undefined}
-                  </DateTime>
-                </dd>
-              )}
+            {updated && updated.observedAt !== ledgerTime && (
+              <dd className="text-xs text-muted-foreground">
+                <DateTime
+                  value={new Date(updated.observedAt)}
+                  mode={TIME_DISPLAY_MODES.Relative}
+                >
+                  {ledgerTime === undefined
+                    ? (time) => t("common:time.updatedAt", { time })
+                    : undefined}
+                </DateTime>
+              </dd>
+            )}
             {ledgerTime === undefined && (
               <dd>
                 <FinancialObservationDetails>

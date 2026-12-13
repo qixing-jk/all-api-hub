@@ -270,6 +270,51 @@ it("announces a reset NanoGPT management window without inventing a saved readin
   expect(daily).not.toHaveTextContent(/Last known value|Saved/)
 })
 
+it("keeps a native EUR balance and its own timestamp without a fictitious USD approximation", async () => {
+  const now = Date.now()
+  const scope = accountBalanceScope({ baseUrl: "https://wallet.example" })
+  const position = balancePosition({
+    id: "wallet",
+    scope,
+    source: {
+      adapter: "fixture",
+      operation: "balance",
+      contractVersion: "1",
+      kind: EVIDENCE_KINDS.Reported,
+    },
+    observedAt: now - 30000,
+    value: "7",
+    asset: { kind: ASSET_KINDS.Currency, code: "EUR" },
+  })
+  render(
+    <FinancialBalanceDisplay
+      snapshot={accountBalanceSnapshot(
+        scope,
+        [position],
+        now,
+        FINANCIAL_COVERAGE.Complete,
+      )}
+      syncedAt={now}
+      currencyType={CURRENCIES.USD}
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "account:financial.details" }))
+  const details = screen.getByRole("region")
+  expect(details).toHaveTextContent(/EUR\s+7/)
+  expect(details).not.toHaveTextContent("≈")
+  expect(
+    details.querySelector(
+      'time[datetime="' + new Date(now - 30000).toISOString() + '"]',
+    ),
+  ).not.toBeNull()
+})
+
 it("uses one live compact age for stale balance and plan while retaining both observation times", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
   onTestFinished(() => {
@@ -1201,13 +1246,13 @@ it.each([
     asset: CURRENCIES.USD,
     value: "8",
     currency: CURRENCIES.CNY,
-    expected: "$8.00",
+    expected: "¥57.60",
   },
   {
     asset: CURRENCIES.CNY,
     value: "8",
     currency: CURRENCIES.USD,
-    expected: "¥8.00",
+    expected: "$1.11",
   },
   { asset: CURRENCIES.CNY, value: "8", currency: undefined, expected: "¥8.00" },
   { asset: CURRENCIES.USD, value: "8", currency: undefined, expected: "$8.00" },
@@ -2247,6 +2292,14 @@ it.each([true, false])(
     const data = buildDevSiteFinancialScenarios(now).find(
       (entry) => entry.siteType === SITE_TYPES.FREEMODEL,
     )!
+    const firstPlan = data.allowances!.entries[0]!
+    if (dev) {
+      firstPlan.constraint = staleBudgetConstraint(firstPlan.constraint)
+      firstPlan.constraint.remaining.source = {
+        ...firstPlan.constraint.remaining.source,
+        operation: "cached-remaining",
+      }
+    }
     const user = userEvent.setup()
     render(
       <FinancialBalanceDisplay
@@ -2266,12 +2319,16 @@ it.each([true, false])(
     expect(details.getByText("account:financial.purchased")).toBeVisible()
     expect(details.getByText("account:financial.granted")).toBeVisible()
     expect(details.getAllByRole("time")).toHaveLength(1)
-    expect(details.getAllByRole("meter")).toHaveLength(2)
+    expect(details.getAllByRole("meter")).toHaveLength(dev ? 1 : 2)
     const debug = details.queryAllByText(/technicalDetails/)
     expect(debug).toHaveLength(dev ? 1 : 0)
     if (dev) {
       expect(debug[0]?.closest("button")).toHaveTextContent("5")
       await user.click(debug[0]!)
+      expect(details.getByText(/cached-remaining@1/)).toBeVisible()
+      expect(
+        details.getAllByText(/account:financial.lastKnown/).length,
+      ).toBeGreaterThan(1)
       expect(details.getAllByText(/dev-fixture.*@1/)[0]).toBeVisible()
     } else expect(details.queryAllByText(/dev-fixture.*@1/)).toHaveLength(0)
   },

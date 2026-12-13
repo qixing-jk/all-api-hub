@@ -34,6 +34,7 @@ function getAllowanceExplanationKey(
     return ALLOWANCE_EXPLANATIONS.Stale
   if (remaining.status === OBSERVATION_STATUSES.Known) return undefined
   if (
+    remaining.status !== OBSERVATION_STATUSES.Unavailable &&
     isKnownOrStaleObservation(entry.constraint.stateObservation) &&
     (entry.constraint.limitState === BUDGET_LIMIT_STATES.Unlimited ||
       entry.constraint.limitState === BUDGET_LIMIT_STATES.Unconfigured ||

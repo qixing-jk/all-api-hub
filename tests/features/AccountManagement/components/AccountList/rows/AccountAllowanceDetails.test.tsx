@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
@@ -42,6 +42,14 @@ import {
 } from "~/services/amounts/financialConstants"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { render as renderApp, screen, within } from "~~/tests/test-utils/render"
+
+function render(content: Parameters<typeof renderApp>[0]) {
+  return renderApp(content, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+}
 
 const scope = {
   ...accountBalanceScope({
@@ -339,6 +347,7 @@ describe("AccountAllowanceDetails", () => {
     { limit: "0" },
     { used: undefined },
     { used: "-1" },
+    { limit: "0." + "0".repeat(199) + "1", used: "1" + "0".repeat(200) },
   ])(
     "does not invent a percentage for an unbounded or non-comparable plan (%j)",
     async (overrides) => {

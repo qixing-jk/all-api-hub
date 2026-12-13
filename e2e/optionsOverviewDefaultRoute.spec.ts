@@ -6,7 +6,10 @@ import {
   ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
   ACCOUNT_MANAGEMENT_ROUTE_PARAMS,
 } from "~/features/AccountManagement/routeParams"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementListItemTestId,
+} from "~/features/AccountManagement/testIds"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import {
   KEY_MANAGEMENT_GUIDED_IMPORT_TARGETS,
@@ -184,9 +187,17 @@ testInUtc(
     await expect(
       providerSummary.getByText("Partial daily statistic", { exact: true }),
     ).toBeVisible()
-    const partialRow = page
-      .getByRole("group", { name: "Usage by site day", exact: true })
-      .filter({ has: page.getByText("Partial", { exact: true }) })
+    const account = page.getByTestId(
+      getAccountManagementListItemTestId("partial-usage"),
+    )
+    await account
+      .getByRole("button", { name: "Balance details", exact: true })
+      .click()
+    const partialRow = account.getByRole("group", {
+      name: "Usage by site day",
+      exact: true,
+    })
+    await expect(partialRow).toContainText(/USD\s+3\.50/)
     await expect(partialRow.getByText("Partial", { exact: true })).toBeVisible()
     await captureVisualViews({
       page,

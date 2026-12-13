@@ -24,10 +24,7 @@ import { useDevUnlocked } from "~/utils/core/devMode"
 import { convertCurrencyAmount } from "~/utils/core/money"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
-import {
-  FinancialObservationTime,
-  isSeparateObservation,
-} from "../../FinancialObservationTime"
+import { FinancialObservationTime } from "../../FinancialObservationTime"
 import { formatFinancialDetailAmount } from "../../formatFinancialDetailAmount"
 
 /** Emphasize balances over their components; keep classification in diagnostics. */
@@ -89,27 +86,23 @@ export function BalancePositionDetails({
           i18n.language,
         )
       : undefined
-  const converted =
+  const conversion =
     observation &&
     p.asset.kind === ASSET_KINDS.Currency &&
     currencyType &&
     p.asset.code !== currencyType
-      ? formatFinancialDetailAmount(
-          convertCurrencyAmount(
-            { asset: p.asset, value: observation.value },
-            currencyType,
-            exchangeRate,
-          ),
-          i18n.language,
+      ? convertCurrencyAmount(
+          { asset: p.asset, value: observation.value },
+          currencyType,
+          exchangeRate,
         )
       : undefined
-  const showTime =
-    observation &&
-    isSeparateObservation(
-      observation.observedAt,
-      ledgerTime,
-      reset || observation.status === OBSERVATION_STATUSES.Stale,
-    )
+  const converted =
+    conversion?.asset.kind === ASSET_KINDS.Currency &&
+    conversion.asset.code === currencyType
+      ? formatFinancialDetailAmount(conversion, i18n.language)
+      : undefined
+  const showTime = observation && observation.observedAt !== ledgerTime
   return (
     <div
       className={cn(

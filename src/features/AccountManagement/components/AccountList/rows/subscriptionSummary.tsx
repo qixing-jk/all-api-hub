@@ -34,11 +34,10 @@ const SAVED_SUBSCRIPTION = "saved"
  * Only SharedChat's singleton quota response mirrors the subscription flag
  * into the same plan. Independent billing and usage reads need both labels.
  */
-function getSubscriptionStatus({
-  siteType,
-  subscription,
-  allowances,
-}: SubscriptionSite) {
+function getSubscriptionStatus(
+  { siteType, subscription, allowances }: SubscriptionSite,
+  asOf: number,
+) {
   const activation = subscription?.activation
   if (subscription?.status) return subscription.status
   if (
@@ -47,6 +46,12 @@ function getSubscriptionStatus({
     isUnboundSharedChatSummary(siteType, subscription)
   )
     return SAVED_SUBSCRIPTION
+  if (
+    subscription?.isActive &&
+    subscription.expireTime &&
+    Date.parse(subscription.expireTime) <= asOf
+  )
+    return subscriptionStatuses.Expired
   if (subscription?.isActive !== false)
     return subscription?.isActive ? subscriptionStatuses.Active : undefined
 
@@ -118,7 +123,7 @@ export function renderSubscriptionSummary(
   t: TFunction<"account">,
   language: string,
 ) {
-  const subscriptionStatus = getSubscriptionStatus(site)
+  const subscriptionStatus = getSubscriptionStatus(site, asOf)
   const subscriptionStatusLabel = getSubscriptionStatusText(
     subscriptionStatus,
     site.subscription?.activation,

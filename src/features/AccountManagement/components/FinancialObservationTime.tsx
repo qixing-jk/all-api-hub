@@ -32,19 +32,6 @@ export function FinancialObservationTime({
   )
 }
 
-/** Keep independent historical readings precise even within one sync minute. */
-export function isSeparateObservation(
-  observedAt: number,
-  ledgerTime: number | undefined,
-  historical: boolean,
-) {
-  if (historical) return observedAt !== ledgerTime
-  return (
-    ledgerTime === undefined ||
-    Math.abs(ledgerTime - observedAt) >= MILLISECONDS_PER_MINUTE
-  )
-}
-
 export interface SummaryHistory {
   reset: boolean
   time?: { timestamp: number; dateTime: string; absolute: string }

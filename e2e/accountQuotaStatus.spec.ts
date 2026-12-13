@@ -113,10 +113,12 @@ const extraLedgerViews = [320, 620].flatMap((width) =>
 )
 
 test("Dev Panel allowance mocks render all quota states in the real account list", async ({
+  context,
   page,
   extensionId,
   extensionDir,
 }) => {
+  await stubLlmMetadataIndex(context)
   await forceExtensionLanguage(page, "en")
   await page.addInitScript(() =>
     localStorage.setItem("aah_dev_features_unlocked", "true"),

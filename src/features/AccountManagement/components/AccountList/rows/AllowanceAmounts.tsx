@@ -62,12 +62,10 @@ function getUsagePercentage({
   const ceiling = Number(limit.value)
   const consumption = Number(used.value)
   // The meter caps its fill at 100%. Keep actual overages in the visible label.
-  return Number.isFinite(ceiling) &&
-    ceiling > 0 &&
-    Number.isFinite(consumption) &&
-    consumption >= 0
-    ? (consumption / ceiling) * 100
-    : undefined
+  if (!Number.isFinite(ceiling) || ceiling <= 0 || consumption < 0)
+    return undefined
+  const percentage = (consumption / ceiling) * 100
+  return Number.isFinite(percentage) ? percentage : undefined
 }
 
 /** Render a usable meter or the individual amounts when their sources do not align. */

@@ -141,7 +141,9 @@ test("dev balance scenarios keep hover feedback aligned and free of extra blocks
     await expect(preview).toHaveCount(0)
     await detailsTrigger.click()
     await expect(preview).toBeVisible()
-    await detailsTrigger.click()
+    await wallet
+      .getByRole("button", { name: "Collapse · Balance details", exact: true })
+      .click()
     await expect(preview).toHaveCount(0)
   }
 })
@@ -503,13 +505,12 @@ test("dev native observation states persist for every type and distinguish missi
     return row
   }
   for (const type of ACCOUNT_SITE_TYPE_VALUES) {
-    // All three states fit together; one real search avoids repeating its debounce.
-    await search.fill(`Dev Balance: ${type} ·`)
+    // A type search can also match another site (one-hub and done-hub).
+    // Filter by state so virtualized rows stay mounted at narrow heights.
     const missingHasPlan = fixtures.find(
       (a) => a.site_name === `Dev Balance: ${type} · missing`,
     )!.account_info.allowances?.entries.length
-    const zero = stateRow(`${type} · zero`)
-    await expect(zero).toBeVisible()
+    const zero = await show(`${type} · zero`)
     await expect(zero).not.toContainText("Unavailable")
     const zeroAccount = fixtures.find(
       (account) => account.site_name === `Dev Balance: ${type} · zero`,
@@ -531,15 +532,13 @@ test("dev native observation states persist for every type and distinguish missi
     await expect(
       zero.getByText(expectedZero, { exact: true }).first(),
     ).toBeVisible()
-    const missing = stateRow(`${type} · missing`)
-    await expect(missing).toBeVisible()
+    const missing = await show(`${type} · missing`)
     await expect(missing).toContainText(
       missingHasPlan
         ? /Not reported|Amount unavailable|Not read yet|Refresh failed/
         : "Unavailable",
     )
-    const stale = stateRow(`${type} · stale`)
-    await expect(stale).toBeVisible()
+    const stale = await show(`${type} · stale`)
     await expect(
       stale.getByRole("img", { name: "Last known value", exact: true }),
     ).toBeVisible()

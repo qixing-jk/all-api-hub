@@ -30,12 +30,10 @@ export function AccountActionSubmenu({
         const rightSpace = window.innerWidth - bounds.right
         const menuWidth =
           12 * parseFloat(getComputedStyle(document.documentElement).fontSize)
-        // Overlap the parent only when neither side has room for readable labels.
-        // Radix can flip either way, so the overlap must fit the narrower side.
+        // Radix flips to the roomier side. Overlapping by the narrower side's
+        // deficit can push a submenu past the opposite edge of a short trigger.
         setSideOffset(
-          Math.max(leftSpace, rightSpace) >= menuWidth + 8
-            ? 0
-            : Math.min(leftSpace, rightSpace) - menuWidth - 8,
+          Math.min(0, Math.max(leftSpace, rightSpace) - menuWidth - 8),
         )
       }}
     >

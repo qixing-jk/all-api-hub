@@ -138,7 +138,11 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
             size="sm"
             ref={toggle}
             {...disclosure}
-            aria-label={t("financial.details")}
+            aria-label={
+              expanded
+                ? `${t("ui:dialog.collapse")} · ${t("financial.details")}`
+                : t("financial.details")
+            }
             aria-description={alert ? t("financial.attention") : undefined}
             className="relative h-6 min-h-6 shrink-0 gap-0.5 px-1 text-xs text-muted-foreground has-[>svg]:px-1"
           >

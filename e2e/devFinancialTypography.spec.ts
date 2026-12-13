@@ -980,7 +980,9 @@ test("currency symbols and native allowance units stay consistent across account
       await expect(nano.getByRole("region")).toContainText("1.25 XNO")
       await page.keyboard.press("Escape")
       const plan = row("symbol-plan")
-      await expect(plan).toContainText("$8.00")
+      await expect(plan).toContainText(
+        currencyType === "USD" ? "$8.00" : "¥57.60",
+      )
       await expect(plan).not.toContainText("USD")
       await expect(row("symbol-wallet")).toContainText(
         currencyType === "USD" ? "$12.34" : "¥88.85",

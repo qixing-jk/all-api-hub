@@ -451,7 +451,7 @@ test("shows New API income recorded only in log text after refresh", async ({
     .getByRole("button", { name: "Refresh account", exact: true })
     .click()
   await row
-    .getByRole("button", { name: "Balance details", exact: true })
+    .getByRole("button", { name: "Collapse · Balance details", exact: true })
     .click()
   await expect(income).toHaveText("+$1.00")
   const summary = page.getByRole("region", {

@@ -51,6 +51,7 @@ describe("native site balance examples", () => {
     expect(constraint(3).remaining).toMatchObject({
       status: "stale",
       value: "64.8",
+      observedAt: NOW - 3_600_000,
     })
     expect(constraint(4).remaining).toMatchObject({
       status: "unknown",

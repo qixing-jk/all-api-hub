@@ -35,7 +35,10 @@ export function previousActivation(
     source.operation === FREEMODEL_USAGE_ENDPOINT
   )
     return label
-  return `${label} (${new Date(observedAt).toLocaleString(language)})`
+  const date = new Date(observedAt)
+  return Number.isFinite(date.getTime())
+    ? `${label} (${date.toLocaleString(language)})`
+    : label
 }
 
 /** The remaining amount already carries the history marker for this exact observation. */

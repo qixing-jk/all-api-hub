@@ -83,7 +83,9 @@ it("opens an explanation for an unreported allowance without refreshing the acco
   })
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(
-    screen.getByRole("button", { name: "account:financial.details" }),
+    screen.getByRole("button", {
+      name: /ui:dialog.collapse.*account:financial.details/,
+    }),
   ).toHaveAttribute("aria-expanded", "true")
   expect(details).toHaveTextContent(
     "account:financial.allowanceExplanation.notReported",
@@ -115,6 +117,7 @@ it.each([
     OBSERVATION_STATUSES.Unavailable,
     "incomplete",
   ],
+  ["legacy outage", OBSERVATION_STATUSES.Unavailable, "unavailable"],
 ] as const)(
   "explains a missing amount recorded as %s",
   async (reason, status, message) => {
@@ -219,6 +222,64 @@ it("uses a neutral explanation for an unrecognized historical reason", async () 
   expect(details).not.toHaveTextContent("fixture/plans@1")
 })
 
+it("does not show an invalid observation date for imported inactivity", async () => {
+  const budget = constraint()
+  budget.enabled = {
+    status: OBSERVATION_STATUSES.Stale,
+    reason: FINANCIAL_OBSERVATION_REASONS.RefreshFailed,
+    value: false,
+    observedAt: 8640000000000001,
+    source,
+  }
+  render(
+    <FinancialBalanceDisplay
+      allowances={allowances(budget)}
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "account:financial.details" }))
+  const details = screen.getByRole("region")
+  expect(details).toHaveTextContent("previouslyInactive")
+  expect(details).not.toHaveTextContent("Invalid Date")
+})
+
+it("explains a failed read even if the plan inherits its limit", async () => {
+  const budget = budgetConstraint({
+    scope,
+    source,
+    observedAt: 100,
+    limitState: BUDGET_LIMIT_STATES.Inherited,
+    asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+  })
+  budget.remaining = {
+    status: OBSERVATION_STATUSES.Unavailable,
+    reason: FINANCIAL_OBSERVATION_REASONS.RefreshFailed,
+    source,
+  }
+  render(
+    <FinancialBalanceDisplay
+      allowances={allowances(budget)}
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole("button", { name: /allowanceStatus.refreshFailed/ }),
+    )
+  expect(screen.getByRole("region")).toHaveTextContent(
+    "account:financial.allowanceExplanation.refreshFailed",
+  )
+})
+
 it("preserves an observed unlimited allowance instead of treating its amount as missing", async () => {
   const budget = budgetConstraint({
     scope,
@@ -239,7 +300,9 @@ it("preserves an observed unlimited allowance instead of treating its amount as 
   const trigger = await screen.findByRole("button", {
     name: /unlimitedQuota/i,
   })
-  expect(trigger).not.toHaveTextContent("Not reported")
+  expect(trigger).not.toHaveTextContent(
+    "account:financial.allowanceStatus.notReported",
+  )
 })
 
 it.each([

@@ -147,8 +147,8 @@ export function getFinancialSummary(
               formatBalanceAmount(
                 value,
                 language,
-                undefined,
-                undefined,
+                currencyType,
+                exchangeRate,
                 COMPACT_FINANCIAL_AMOUNT,
               ),
           },

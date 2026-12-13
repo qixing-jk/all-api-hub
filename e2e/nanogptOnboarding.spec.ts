@@ -230,9 +230,17 @@ for (const mismatchedRefresh of [false, true]) {
         },
       },
     })
+    const balanceDetails = row.getByRole("button", {
+      name: "Balance details",
+      exact: true,
+    })
+    await balanceDetails.click()
     await expect(
-      row.getByText("Subscription active", { exact: true }),
+      row
+        .getByRole("region", { name: "Balance details" })
+        .getByText("Subscription active", { exact: true }),
     ).toBeVisible()
+    await row.getByRole("button", { name: /Collapse.*Balance details/ }).click()
     await row.hover()
     await row.getByTestId(accounts.rowEditButton).click()
     await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveValue(KEY)

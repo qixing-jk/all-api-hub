@@ -228,7 +228,12 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
           }
           if (account.site_type === SITE_TYPES.NANOGPT)
             await expect(details).toContainText("1.25 XNO")
-          await toggle.click()
+          await visibleRow
+            .getByRole("button", {
+              name: "Collapse · Balance details",
+              exact: true,
+            })
+            .click()
         }
         await captureVisualViews({
           page,
@@ -401,10 +406,9 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
           const { amounts } = nativeRowExpectations(account.site_type)
           for (const text of amounts) {
             const match = /^\$([\d,.]+)$/.exec(text)
-            const converted =
-              match && account.account_info.balance?.positions.length
-                ? `¥${(Number(match[1]!.replaceAll(",", "")) * 7.2).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                : text
+            const converted = match
+              ? `¥${(Number(match[1]!.replaceAll(",", "")) * 7.2).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : text
             await expect(visibleRow).toContainText(converted)
           }
         }

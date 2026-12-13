@@ -124,10 +124,12 @@ export function buildDevAllowanceStateScenarios(now: number) {
       operation: `dev-fixture/allowance/${label}`,
     }
     const unlimited = state === BUDGET_LIMIT_STATES.Unlimited
+    const observedAt =
+      state === OBSERVATION_STATUSES.Stale ? now - STALE_AGE_MS : now
     const allowance = budgetConstraint({
       scope,
       source,
-      observedAt: now,
+      observedAt,
       asset: USD,
       limitState: unlimited
         ? BUDGET_LIMIT_STATES.Unlimited
@@ -196,13 +198,12 @@ export function buildDevAllowanceStateScenarios(now: number) {
           ],
         },
       ],
-      now,
+      observedAt,
     )
     return {
       ...base,
       label: `allowance · ${label}`,
-      observedAt:
-        state === OBSERVATION_STATUSES.Stale ? now - STALE_AGE_MS : now,
+      observedAt,
       allowances: plan.allowances,
       balance: {
         ...base.balance,

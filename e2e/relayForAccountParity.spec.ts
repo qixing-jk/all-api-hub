@@ -175,8 +175,7 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   const closedHeight = (await row.boundingBox())!.height
   await row.screenshot({ path: testInfo.outputPath("allowances.png") })
   const allowanceTrigger = row.getByRole("button", {
-    name: "Balance details",
-    exact: true,
+    name: /^(?:Collapse · )?Balance details$/,
   })
   await allowanceTrigger.hover()
   const allowances = page.getByRole("region", { name: "Balance details" })
