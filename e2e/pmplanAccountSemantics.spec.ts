@@ -273,13 +273,19 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
   }
   // The first failed read must not invent a zero cash balance or native data.
   await expect(
-    card.getByRole("group", { name: "Unavailable", exact: true }),
+    card.getByRole("button", { name: "Unavailable", exact: true }),
   ).toBeVisible()
-  const unavailableBalance = card.getByTitle("Click to refresh balance")
+  const unavailableBalance = card.getByRole("button", {
+    name: "Unavailable",
+    exact: true,
+  })
   await expect(unavailableBalance).not.toContainText("$0")
   const beforeFirstRead = await stored()
   const previousReads = dashboardReads
   await unavailableBalance.click()
+  await card
+    .getByRole("button", { name: "Refresh account", exact: true })
+    .click()
   await expect.poll(() => dashboardReads).toBeGreaterThan(previousReads)
   await expect.poll(async () => (await stored()).health.reason).toContain("401")
   const firstFailure = await stored()
@@ -292,7 +298,7 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
     page.getByText("PM-Plan fixture refreshed successfully!", { exact: true }),
   ).toHaveCount(0)
   await expect(
-    card.getByRole("group", { name: "Unavailable", exact: true }),
+    card.getByRole("button", { name: "Unavailable", exact: true }),
   ).toBeVisible()
   await expect(unavailableBalance).not.toContainText("$0")
   await card.screenshot({
@@ -305,12 +311,13 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
     id: "pmplan-first-refresh-unavailable",
     extensionDir,
   })
+  await unavailableBalance.click()
   responseStatus = 200
   body = dashboard()
   await refresh()
-  await expect(card.getByRole("group", { name: /Lite · 5H/ })).toContainText(
-    "$0.75",
-  )
+  await expect(
+    card.getByRole("button", { name: /Lite · 5H.*\$/ }),
+  ).toContainText("$0.75")
   expect((await stored()).account_info.today_requests_count).toBe(3)
   expect((await stored()).account_info.todayStatsAvailability.tokens).toEqual({
     status: "unavailable",
@@ -319,7 +326,7 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
   await card
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const detail = page.getByRole("dialog", {
+  const detail = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })
@@ -353,7 +360,7 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
   }
   await refresh()
   await expect(
-    card.getByRole("group", { name: /Standard · 5H/ }),
+    card.getByRole("button", { name: /Standard · 5H.*\$/ }),
   ).toContainText("$9.75")
   await card
     .getByRole("button", { name: "Balance details", exact: true })
@@ -387,9 +394,9 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
   responseStatus = 200
   body = dashboard()
   await refresh()
-  await expect(card.getByRole("group", { name: /Lite · 5H/ })).toContainText(
-    "$0.75",
-  )
+  await expect(
+    card.getByRole("button", { name: /Lite · 5H.*\$/ }),
+  ).toContainText("$0.75")
   await card.getByTestId(accounts.rowMoreActionsButton).click()
   await expect(page.getByTestId(accounts.rowRedeemMenuItem)).toHaveCount(0)
 })

@@ -349,7 +349,7 @@ for (const { path, width } of [
         .getByTestId(getAccountManagementListItemTestId(detailsId))
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })

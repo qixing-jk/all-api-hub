@@ -83,6 +83,17 @@ const samples = [
   },
 ] as const
 
+/** Match the amount used by both the content and geometry checks for this sample. */
+function expectedBalance(sample: (typeof samples)[number]) {
+  return "expected" in sample
+    ? sample.expected
+    : sample.id === "dahl"
+      ? "0 M Token"
+      : sample.id === "kimi"
+        ? "¥0.00"
+        : `${Number(sample.value).toFixed(2)}`
+}
+
 test("compares native site amounts in matched account rows and balance details", async ({
   page,
   context,
@@ -214,15 +225,7 @@ test("compares native site amounts in matched account rows and balance details",
   }
   for (const sample of samples) {
     const row = await show(sample.id)
-    await expect(row).toContainText(
-      "expected" in sample
-        ? sample.expected
-        : sample.id === "dahl"
-          ? "0 M Token"
-          : sample.id === "kimi"
-            ? "¥0.00"
-            : `$${Number(sample.value).toFixed(2)}`,
-    )
+    await expect(row).toContainText(expectedBalance(sample))
     await captureVisualViews({
       page,
       ready: row,
@@ -250,7 +253,7 @@ test("compares native site amounts in matched account rows and balance details",
       await row
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })
@@ -263,8 +266,8 @@ test("compares native site amounts in matched account rows and balance details",
                 ["Timed credit", `USD ${sample.extra}`],
               ]
             : [
-                ["Normal balance", `USD ${sample.value}`],
-                ["Charity balance", `USD ${sample.extra}`],
+                ["Normal balance", `USD ${Number(sample.value).toFixed(2)}`],
+                ["Charity balance", `USD ${Number(sample.extra).toFixed(2)}`],
               ]
         for (const [label, amount] of positions) {
           await expect(
@@ -305,9 +308,9 @@ test("compares native site amounts in matched account rows and balance details",
       const actions = row
         .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowCopyUrlButton)
         .locator("..")
-      const balance = row.getByRole("button").filter({
-        has: page.getByRole("group"),
-      })
+      const balance = row
+        .getByRole("button", { expanded: false })
+        .filter({ hasText: expectedBalance(sample) })
       await expect(balance).toBeVisible()
       const actionBox = (await actions.boundingBox())!
       const balanceBox = (await balance.boundingBox())!

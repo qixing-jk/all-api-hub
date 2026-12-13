@@ -311,6 +311,7 @@
     "rolling": "Móvil",
     "stale": "Desactualizado",
     "unconfigured": "Sin presupuesto configurado",
+    "unknownEnforcement": "Se desconoce qué ocurre al alcanzar el límite",
     "unknownWindow": "Período desconocido",
     "used": "Usado"
   },

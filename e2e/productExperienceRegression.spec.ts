@@ -682,7 +682,7 @@ for (const { path, width } of [
       await row
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })
@@ -781,7 +781,7 @@ for (const { path, width } of [
         .getByTestId(getAccountManagementListItemTestId(id))
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })

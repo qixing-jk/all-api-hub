@@ -291,9 +291,31 @@
     "income": "Heutiges Einkommen"
   },
   "financial": {
+    "activityHeading": "Heutige Umsätze",
+    "activitySources": "Ausgaben und Einnahmen im Detail",
     "allocatedTokens": "Token auf Schlüsseln",
     "allowance": "Verbleibendes Kontingent",
+    "allowanceExplanation": {
+      "incomplete": "Die Kontingentliste wurde nicht vollständig gelesen. Möglicherweise fehlen Einträge. Aktualisieren Sie das Konto erneut.",
+      "notRead": "Es wurde noch kein verbleibendes Kontingent gelesen. Aktualisieren Sie das Konto, um es erneut zu versuchen.",
+      "notReported": "Die Quelle hat kein verbleibendes Kontingent gemeldet. Weitere Informationen finden Sie möglicherweise auf der Website.",
+      "partialCoverage": "Die gespeicherte Liste enthält nur einen Teil der Kontingente.",
+      "refreshFailed": "Bei der letzten Aktualisierung wurde kein verbleibendes Kontingent abgerufen. Aktualisieren Sie das Konto erneut.",
+      "stale": "Da die letzte Aktualisierung keinen neuen Wert bestätigt hat, wird der zuletzt gemeldete Betrag angezeigt.",
+      "unavailable": "Die gespeicherten Beobachtungen reichen nicht aus, um den fehlenden Betrag zu erklären."
+    },
+    "allowanceStatus": {
+      "incomplete": "Unvollständig gelesen",
+      "notRead": "Noch nicht gelesen",
+      "notReported": "Nicht gemeldet",
+      "previouslyInactive": "Zuvor inaktiv",
+      "refreshFailed": "Aktualisierung fehlgeschlagen",
+      "stale": "Letzter bekannter Wert",
+      "unavailable": "Kein Betrag verfügbar"
+    },
     "assetCount": "Guthabenarten · {{total}}",
+    "assetsHeading": "Guthaben und Vermögen",
+    "attention": "Finanzinformationen prüfen",
     "available": "Verfügbares Kontingent",
     "availableTotal": "Guthaben",
     "basicBalance": "Basisguthaben",
@@ -341,6 +363,7 @@
     "manualSelection": "Manueller Kontostand ausgewählt; gemeldete Anbieterwerte bleiben unten erhalten.",
     "mixedFunding": "Gemischte Finanzierungsquellen",
     "mixedNature": "Gemischte Guthabenarten",
+    "noEstimate": "k. A.",
     "normalBalance": "Reguläres Guthaben",
     "observationReasons": {
       "identityChanged": "Die Kontodaten wurden geändert. Dieser Wert gehört zum vorherigen Konto. Aktualisiere das Konto zur Bestätigung.",
@@ -357,21 +380,28 @@
     "olderRecord": "Von einer älteren Version aufgezeichnet",
     "pendingCharge": "Ausstehende Gebühren",
     "permanentBalance": "Unbefristetes Guthaben",
+    "plansHeading": "Tarifkontingente",
     "poolTokens": "Token-Pool",
     "potentialDuplicates_one": "Möglicherweise doppelte Guthaben: {{count}}",
     "potentialDuplicates_other": "Möglicherweise doppelte Guthaben: {{count}}",
     "prepaid": "Vorausbezahltes Guthaben",
     "prepaidTotal": "Vorausbezahltes Guthaben gesamt",
     "purchased": "Gekauft",
+    "refreshAccount": "Konto aktualisieren",
     "remainingOnly": "Nur das verbleibende Kontingent wird angegeben",
     "reported": "Vom Anbieter gemeldet",
     "reportedIncome": "Gemeldete Gutschrift",
     "reserved": "Reserviert",
     "resetsAt": "Zurücksetzung am",
     "restricted": "Nutzungsbeschränkungen gelten",
+    "saved": "Gespeichert",
     "scopeUnknown": "Nutzungsumfang ungeprüft",
     "settled": "Abgerechnet",
     "settlementUnknown": "Abrechnung ungeprüft",
+    "shortDetails": "Details",
+    "shortNet": "Netto",
+    "shortPlan": "Tarif",
+    "shortPreviouslyInactive": "Zuvor inaktiv",
     "startsAt": "Beginn",
     "subscription": "Abonnementkontingent",
     "summary": "Finanzübersicht",
@@ -379,11 +409,11 @@
     "technicalDetails": "Technische Details (Debug)",
     "timedBalance": "Befristetes Guthaben",
     "timingUnknown": "Zeitgrenze oder Zeitzone unbekannt",
+    "today": "Heute",
     "totalTokens": "Token insgesamt",
     "unavailable": "Nicht verfügbar",
     "unknownFunding": "Finanzierungsquelle nicht bestätigt",
     "unknownNature": "Guthabenart nicht bestätigt",
-    "usageDetails": "Nutzungsdetails",
     "usageLifetime": "Gesamtverbrauch",
     "usagePeriod": "Verbrauch im Zeitraum",
     "validityUnknown": "Gültigkeit ungeprüft",
@@ -449,11 +479,6 @@
     "title": "Einladungslink manuell kopieren"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "Klicken Sie hier, um den Kontostand zu aktualisieren",
-      "refreshCashflow": "Klicken Sie hier, um den heutigen Verbrauch zu aktualisieren",
-      "refreshIncome": "Klicken Sie hier, um das heutige Einkommen zu aktualisieren"
-    },
     "dragHandle": "Zum Neuanordnen ziehen",
     "header": {
       "account": "Konto",
@@ -591,6 +616,7 @@
       "expired": "Abonnement abgelaufen",
       "grace": "Abonnement in der Kulanzfrist",
       "inactive": "Kein aktives Abonnement",
+      "previouslyActive": "Zuvor aktiv",
       "unavailable": "Abonnementstatus nicht verfügbar"
     },
     "subscriptionStatus": "Abonnementstatus",
@@ -603,14 +629,12 @@
   },
   "title": "Kontoverwaltung",
   "todayMetricAvailability": {
-    "clickToRefresh": "Zum Aktualisieren klicken",
     "coverage": "Vollständig {{complete}} · Teilweise {{partial}} · Berechtigt {{eligible}}",
     "coverageWithRefresh": "Vollständig {{complete}} · Teilweise {{partial}} · Aktualisierung erforderlich {{refresh}} · Berechtigt {{eligible}}",
     "includesPendingRefresh": "Einschließlich ausstehender Aktualisierung",
     "partial": "Teilweise Tagesstatistik",
     "pendingRefresh": "Aktualisierung steht aus",
     "pendingRefreshHelp": "Die heutigen Statistiken wurden nicht bestätigt. Aktualisieren Sie das entsprechende Konto aus der Kontenliste.",
-    "refreshActionHelp": "Die heutigen Statistiken wurden nicht bestätigt. Klicken Sie hier, um dieses Konto zu aktualisieren.",
     "unavailable": "Nicht verfügbar"
   },
   "unifiedApiGuidance": {

@@ -110,7 +110,7 @@ test("explains expired and reset plans without presenting their retained amounts
     .getByTestId(getAccountManagementListItemTestId("elapsed-plan"))
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const details = page.getByRole("dialog", {
+  const details = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })
@@ -120,8 +120,8 @@ test("explains expired and reset plans without presenting their retained amounts
   await expect(
     reset.getByText("Reset · Last known value", { exact: true }),
   ).toBeVisible()
-  await expect(expired.getByText("USD 5", { exact: true })).toBeVisible()
-  await expect(reset.getByText("USD 21", { exact: true })).toBeVisible()
+  await expect(expired.getByText("USD 5.00", { exact: true })).toBeVisible()
+  await expect(reset.getByText("USD 21.00", { exact: true })).toBeVisible()
   await expect(details.getByRole("meter")).toHaveCount(0)
   await captureVisualViews({
     page,
@@ -274,7 +274,7 @@ test("preserves independent plan windows through account reload and native histo
   await row
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const details = page.getByRole("dialog", {
+  const details = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })

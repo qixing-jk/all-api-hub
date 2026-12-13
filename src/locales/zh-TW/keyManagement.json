@@ -295,6 +295,7 @@
     "rolling": "滾動視窗",
     "stale": "舊值",
     "unconfigured": "未設定預算",
+    "unknownEnforcement": "額度限制的執行方式未知",
     "unknownWindow": "週期未知",
     "used": "已用"
   },

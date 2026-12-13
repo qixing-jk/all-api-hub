@@ -275,9 +275,31 @@
     "income": "今日收入"
   },
   "financial": {
+    "activityHeading": "今日收支",
+    "activitySources": "收支紀錄與來源",
     "allocatedTokens": "金鑰上的 Token",
     "allowance": "權益餘量",
+    "allowanceExplanation": {
+      "incomplete": "額度清單未完整讀取，可能有部分額度尚未顯示。請更新帳戶重試。",
+      "notRead": "尚無剩餘額度的讀取記錄。請更新帳戶重試。",
+      "notReported": "來源未回報剩餘額度。請前往網站查看是否有更多資訊。",
+      "partialCoverage": "已儲存的方案清單涵蓋範圍不完整。",
+      "refreshFailed": "最近一次更新未取得剩餘額度。請重新更新帳戶。",
+      "stale": "最近一次更新未確認新數值，目前顯示上次記錄的額度。",
+      "unavailable": "現有記錄不足以說明剩餘額度無法取得的具體原因。"
+    },
+    "allowanceStatus": {
+      "incomplete": "讀取不完整",
+      "notRead": "尚未讀取",
+      "notReported": "來源未提供",
+      "previouslyInactive": "上次未啟用",
+      "refreshFailed": "更新失敗",
+      "stale": "上次記錄",
+      "unavailable": "尚無數值"
+    },
     "assetCount": "資產 · {{total}}",
+    "assetsHeading": "餘額與資產",
+    "attention": "財務資訊需留意",
     "available": "可用額度",
     "availableTotal": "餘額",
     "basicBalance": "基礎餘額",
@@ -323,6 +345,7 @@
     "manualSelection": "目前選擇手填餘額；以下保留網站回報值。",
     "mixedFunding": "混合資金來源",
     "mixedNature": "混合資金性質",
+    "noEstimate": "暫無",
     "normalBalance": "普通餘額",
     "observationReasons": {
       "identityChanged": "帳號資訊已更改；此數值屬於之前的帳號，請重新整理確認。",
@@ -339,20 +362,27 @@
     "olderRecord": "舊版儲存的記錄",
     "pendingCharge": "待入帳費用",
     "permanentBalance": "永久額度",
+    "plansHeading": "權益餘額與週期進度",
     "poolTokens": "池內 Token",
     "potentialDuplicates_other": "可能重複的餘額：{{count}} 項",
     "prepaid": "預付信用",
     "prepaidTotal": "預付餘額合計",
     "purchased": "購入",
+    "refreshAccount": "重新整理帳戶",
     "remainingOnly": "僅提供剩餘額度",
     "reported": "站點回報",
     "reportedIncome": "已回報入帳",
     "reserved": "預留中",
     "resetsAt": "重設時間",
     "restricted": "有使用範圍限制",
+    "saved": "上次記錄",
     "scopeUnknown": "使用範圍未核實",
     "settled": "已結算",
     "settlementUnknown": "結算狀態未確認",
+    "shortDetails": "明細",
+    "shortNet": "淨流入",
+    "shortPlan": "套餐",
+    "shortPreviouslyInactive": "上次未啟用",
     "startsAt": "開始時間",
     "subscription": "訂閱權益",
     "summary": "財務統計",
@@ -360,11 +390,11 @@
     "technicalDetails": "技術資訊（偵錯）",
     "timedBalance": "限時額度",
     "timingUnknown": "時間邊界或時區未知",
+    "today": "今日",
     "totalTokens": "Token 總量",
     "unavailable": "無法取得",
     "unknownFunding": "資金來源未核實",
     "unknownNature": "資金性質未核實",
-    "usageDetails": "用量明細",
     "usageLifetime": "累計消耗",
     "usagePeriod": "區間消耗",
     "validityUnknown": "有效期未核實",
@@ -418,11 +448,6 @@
     "title": "手動複製邀請連結"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "點擊重新整理餘額",
-      "refreshCashflow": "點擊重新整理今日消費",
-      "refreshIncome": "點擊重新整理今日收入"
-    },
     "dragHandle": "拖動排序",
     "header": {
       "account": "帳號",
@@ -559,6 +584,7 @@
       "expired": "訂閱已過期",
       "grace": "訂閱寬限期",
       "inactive": "目前無生效訂閱",
+      "previouslyActive": "上次已啟用",
       "unavailable": "無法取得訂閱狀態"
     },
     "subscriptionStatus": "訂閱狀態",
@@ -571,14 +597,12 @@
   },
   "title": "帳戶管理",
   "todayMetricAvailability": {
-    "clickToRefresh": "點擊重新整理",
     "coverage": "完整 {{complete}} · 部分 {{partial}} · 符合條件 {{eligible}}",
     "coverageWithRefresh": "完整 {{complete}} · 部分 {{partial}} · 待重新整理 {{refresh}} · 符合條件 {{eligible}}",
     "includesPendingRefresh": "含待重新整理",
     "partial": "部分日級統計",
     "pendingRefresh": "待重新整理",
     "pendingRefreshHelp": "今日統計狀態尚未確認。請前往帳號清單重新整理相關帳號。",
-    "refreshActionHelp": "今日統計狀態尚未確認。點擊重新整理帳號後即可更新。",
     "unavailable": "不可用"
   },
   "unifiedApiGuidance": {

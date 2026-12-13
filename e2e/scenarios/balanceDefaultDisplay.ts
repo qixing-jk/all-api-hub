@@ -284,11 +284,11 @@ export function registerBalanceDefaultDisplayTests(
               await accountRow
                 .getByRole("button", { name: "Balance details", exact: true })
                 .click()
-              const details = page.getByRole("dialog", {
+              const details = page.getByRole("region", {
                 name: "Balance details",
                 exact: true,
               })
-              const exactUsd = `USD ${Number(observation.raw).toLocaleString("en-US", { maximumFractionDigits: 20 })}`
+              const exactUsd = `USD ${Number(observation.raw).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 20 })}`
               await expect(
                 details.getByText(exactUsd, { exact: true }),
               ).toHaveCount(1)
@@ -313,7 +313,7 @@ export function registerBalanceDefaultDisplayTests(
                 ],
               })
               await details
-                .getByRole("button", { name: "Close", exact: true })
+                .getByRole("button", { name: "Collapse", exact: true })
                 .click()
               await page.mouse.move(0, 0)
             }
@@ -327,7 +327,7 @@ export function registerBalanceDefaultDisplayTests(
             .getByTestId(getAccountManagementListItemTestId(target.type))
             .getByRole("button", { name: "Balance details", exact: true })
             .click()
-          const details = page.getByRole("dialog", {
+          const details = page.getByRole("region", {
             name: "Balance details",
             exact: true,
           })

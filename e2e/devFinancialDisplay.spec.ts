@@ -86,7 +86,7 @@ for (const [siteType, label] of [
       await row
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })
@@ -241,11 +241,12 @@ test("keeps narrow balances beside account identity with compact row actions", a
       ).toBeLessThanOrEqual(1)
       expect(
         copy.x,
-        "Row actions form a trailing group rather than a detached left toolbar",
-      ).toBeGreaterThan(name.x + name.width)
+        "Compact row actions start beneath the account identity",
+      ).toBeLessThanOrEqual(name.x + 8)
       const user = (await row
         .getByText("e2e-user", { exact: true })
         .boundingBox())!
+      expect(edit.x + edit.width).toBeLessThanOrEqual(user.x)
       expect(
         Math.abs(copy.y + copy.height / 2 - user.y - user.height / 2),
         "Actions align with the account metadata row",
@@ -355,7 +356,7 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
           row.getByRole("button").filter({ hasText: /\+\$2\.50/ }),
         ).toBeVisible()
         await expect(
-          row.getByText("Estimated net inflow", { exact: true }),
+          row.getByRole("group", { name: "Estimated net inflow" }),
         ).toBeVisible()
         await captureVisualViews({
           page,
@@ -440,8 +441,10 @@ for (const phase of [
           await expect(
             row.getByText("Normal balance", { exact: true }),
           ).toBeVisible()
+          await row.getByRole("button", { name: "Balance details" }).click()
+          const ledger = row.getByRole("region", { name: "Balance details" })
           for (const name of ["Normal balance", "Charity balance"]) {
-            const lines = await row
+            const lines = await ledger
               .getByText(name, { exact: true })
               .evaluate((element) => {
                 const range = document.createRange()
@@ -455,6 +458,7 @@ for (const phase of [
               `${name} remains readable beside its amount at 320px`,
             ).toBe(1)
           }
+          await page.keyboard.press("Escape")
           for (const type of [
             SITE_TYPES.FREEMODEL,
             SITE_TYPES.GRSAI,

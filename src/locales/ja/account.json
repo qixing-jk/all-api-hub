@@ -275,9 +275,31 @@
     "income": "本日の収入"
   },
   "financial": {
+    "activityHeading": "本日の収支",
+    "activitySources": "収支の記録と出所",
     "allocatedTokens": "キーに割り当てた Token",
     "allowance": "残り利用枠",
+    "allowanceExplanation": {
+      "incomplete": "利用枠一覧を最後まで取得できず、一部が表示されていない可能性があります。アカウントを更新して再試行してください。",
+      "notRead": "残りの利用枠の取得記録がありません。アカウントを更新して再試行してください。",
+      "notReported": "提供元は残りの利用枠を報告していません。詳しい情報はサイトでご確認ください。",
+      "partialCoverage": "保存された利用枠一覧の網羅性は不完全です。",
+      "refreshFailed": "直近の更新で残りの利用枠を取得できませんでした。アカウントを更新して再試行してください。",
+      "stale": "直近の更新で新しい値を確認できなかったため、前回取得した利用枠を表示しています。",
+      "unavailable": "保存された記録だけでは、残りの利用枠を取得できない理由を特定できません。"
+    },
+    "allowanceStatus": {
+      "incomplete": "一部取得",
+      "notRead": "未取得",
+      "notReported": "提供元の報告なし",
+      "previouslyInactive": "前回は無効",
+      "refreshFailed": "更新失敗",
+      "stale": "前回の記録",
+      "unavailable": "金額未取得"
+    },
     "assetCount": "資産 · {{total}}",
+    "assetsHeading": "残高と資産",
+    "attention": "財務情報の確認が必要です",
     "available": "利用可能枠",
     "availableTotal": "残高",
     "basicBalance": "基本残高",
@@ -323,6 +345,7 @@
     "manualSelection": "手入力残高を選択中です。以下にサイトの報告値を保持しています。",
     "mixedFunding": "複数の資金源",
     "mixedNature": "複数の残高種別",
+    "noEstimate": "不明",
     "normalBalance": "通常残高",
     "observationReasons": {
       "identityChanged": "アカウント情報が変更されました。この値は以前のアカウントのものです。更新して確認してください。",
@@ -339,20 +362,27 @@
     "olderRecord": "旧バージョンで記録された値",
     "pendingCharge": "未確定請求",
     "permanentBalance": "無期限クレジット",
+    "plansHeading": "プラン残量と利用状況",
     "poolTokens": "プール内 Token",
     "potentialDuplicates_other": "重複の可能性がある残高：{{count}} 件",
     "prepaid": "前払い残高",
     "prepaidTotal": "前払残高の合計",
     "purchased": "購入分",
+    "refreshAccount": "アカウントを更新",
     "remainingOnly": "残りの利用枠のみ提供されています",
     "reported": "サイト報告値",
     "reportedIncome": "報告された入金",
     "reserved": "予約済み",
     "resetsAt": "リセット日時",
     "restricted": "利用範囲に制限あり",
+    "saved": "保存済み",
     "scopeUnknown": "利用範囲は未確認",
     "settled": "決済済み",
     "settlementUnknown": "決済状況は未確認",
+    "shortDetails": "明細",
+    "shortNet": "純流入",
+    "shortPlan": "プラン",
+    "shortPreviouslyInactive": "前回は無効",
     "startsAt": "開始",
     "subscription": "サブスクリプション枠",
     "summary": "残高と収支",
@@ -360,11 +390,11 @@
     "technicalDetails": "技術情報（デバッグ）",
     "timedBalance": "期限付きクレジット",
     "timingUnknown": "期間境界またはタイムゾーン不明",
+    "today": "本日",
     "totalTokens": "Token 合計",
     "unavailable": "取得不可",
     "unknownFunding": "資金源未確認",
     "unknownNature": "残高種別未確認",
-    "usageDetails": "使用量の詳細",
     "usageLifetime": "累計消費量",
     "usagePeriod": "期間消費量",
     "validityUnknown": "有効期間は未確認",
@@ -418,11 +448,6 @@
     "title": "招待リンクを手動でコピー"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "クリックして残高を更新",
-      "refreshCashflow": "クリックして本日の消費を更新",
-      "refreshIncome": "クリックして本日の収入を更新"
-    },
     "dragHandle": "ドラッグして並び替え",
     "header": {
       "account": "アカウント",
@@ -559,6 +584,7 @@
       "expired": "サブスクリプション期限切れ",
       "grace": "サブスクリプション猶予期間",
       "inactive": "有効なサブスクリプションなし",
+      "previouslyActive": "前回は有効",
       "unavailable": "サブスクリプション状態を取得できません"
     },
     "subscriptionStatus": "サブスクリプション状態",
@@ -571,14 +597,12 @@
   },
   "title": "アカウント管理",
   "todayMetricAvailability": {
-    "clickToRefresh": "クリックして更新",
     "coverage": "完全 {{complete}}・一部 {{partial}}・対象 {{eligible}}",
     "coverageWithRefresh": "完全 {{complete}}・一部 {{partial}}・更新待ち {{refresh}}・対象 {{eligible}}",
     "includesPendingRefresh": "更新待ちを含む",
     "partial": "一部の日次統計",
     "pendingRefresh": "更新待ち",
     "pendingRefreshHelp": "今日の統計はまだ確認されていません。アカウント一覧で対象のアカウントを更新してください。",
-    "refreshActionHelp": "今日の統計はまだ確認されていません。クリックしてアカウントを更新してください。",
     "unavailable": "利用不可"
   },
   "unifiedApiGuidance": {

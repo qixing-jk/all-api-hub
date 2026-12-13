@@ -295,6 +295,7 @@
     "rolling": "滚动窗口",
     "stale": "旧值",
     "unconfigured": "未配置预算",
+    "unknownEnforcement": "限额执行方式未知",
     "unknownWindow": "周期未知",
     "used": "已用"
   },

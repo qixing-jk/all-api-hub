@@ -130,7 +130,7 @@ describe("saved release cashflow details", () => {
       providers,
     )
     expect(screen.getByText(/3\.25/)).toBeVisible()
-    expect(screen.getByText("account:financial.legacy")).toBeVisible()
+    expect(screen.getByText("account:financial.olderRecord")).toBeVisible()
     expect(screen.getByText("account:financial.lastKnown")).toBeVisible()
     expect(
       screen.getByRole("group", {
@@ -153,7 +153,7 @@ describe("saved release cashflow details", () => {
     )
     expect(screen.getByText(/3\.25/)).toBeVisible()
     expect(screen.getByText(/2\.5/)).toBeVisible()
-    expect(screen.getAllByText("account:financial.legacy")).toHaveLength(2)
+    expect(screen.getAllByText("account:financial.olderRecord")).toHaveLength(2)
     expect(screen.getAllByText("account:financial.lastKnown")).toHaveLength(2)
   })
 })

@@ -95,10 +95,10 @@ test("renders signed and sub-cent native cashflow without changing its stored am
     await page.setViewportSize({ width: 390, height: 900 })
     await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
     await waitForExtensionRoot(page)
-    const consumption = row.getByRole("button", {
-      name: /refresh today's consumption/i,
+    const consumption = row.getByRole("group", {
+      name: /Today's consumption/i,
     })
-    const income = row.getByRole("button", { name: /refresh today's income/i })
+    const income = row.getByRole("group", { name: /Today's income/i })
     await expect(consumption).toHaveText(
       id === "refund" ? /^\+\s*\$0\.25$/u : /^-\s*<\s*\$0\.01$/u,
     )
@@ -365,8 +365,9 @@ test("keeps expiry, archived components and provider-day figures usable through 
     getAccountManagementListItemTestId("expired-voucher"),
   )
   await expect(expiredRow).toContainText("Expired")
+  await expiredRow.getByRole("button", { name: "Balance details" }).click()
   await expect(expiredRow).toContainText("Reset")
-  await expect(expiredRow).toContainText("88.00")
+  await expect(expiredRow).toContainText("USD 88")
   await expect(expiredRow).toContainText("100.00")
   await captureVisualViews({
     page,
@@ -375,11 +376,12 @@ test("keeps expiry, archived components and provider-day figures usable through 
     id: "expired-native-voucher",
     extensionDir,
   })
+  await page.keyboard.press("Escape")
   await page
     .getByTestId(getAccountManagementListItemTestId("legacy-details"))
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const details = page.getByRole("dialog", {
+  const details = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })
@@ -966,7 +968,10 @@ test("keeps native balance rows readable and uses available width without repeat
     const amount = row.getByText("$12.50", { exact: true })
     await expect(label).toBeVisible()
     await expect(amount).toBeVisible()
-    await expect(row.getByText("$9.00", { exact: true })).toBeVisible()
+    await expect(row).toContainText("+1")
+    await row.getByRole("button", { name: "余额明细" }).click()
+    await expect(row.getByRole("region")).toContainText("USD 9")
+    await page.keyboard.press("Escape")
     const labelBox = (await label.boundingBox())!
     const amountBox = (await amount.boundingBox())!
     checks.push({
@@ -994,11 +999,10 @@ test("keeps native balance rows readable and uses available width without repeat
     })
   }
   for (const check of checks) {
-    if (check.width >= 560)
-      expect(
-        check.gap,
-        "Labels and amounts share one line when the balance column has room",
-      ).toBeLessThan(5)
+    expect(
+      check.gap,
+      "The secondary asset label stays in the summary",
+    ).toBeGreaterThan(5)
     expect(
       check.wallets,
       "Account rows do not repeat a wallet for every balance",
@@ -1157,17 +1161,18 @@ testInUtc(
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
-    const details = page.getByRole("dialog", {
+    const details = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })
+    await details.getByText("Spending and income records").click()
     await expect(details).toContainText("USD 0.12")
     await expect(details).not.toContainText("0.123456789012345678")
     await expect(details).toContainText("12 Credits")
     await expect(details).toContainText("25 Credits")
     await expect(details).toContainText("UTC")
     const bounds = await details.boundingBox()
-    expect(bounds!.width).toBeGreaterThan(390 * 0.85)
+    expect(bounds!.width).toBeCloseTo((await row.boundingBox())!.width, 0)
     expect(
       await details.evaluate(
         (element) => element.scrollWidth <= element.clientWidth + 1,
@@ -1278,6 +1283,7 @@ testInUtc(
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
+    await details.getByText("Spending and income records").click()
     await observation
       .getByRole("button", { name: "View details", exact: true })
       .click()

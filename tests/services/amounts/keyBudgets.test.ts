@@ -112,7 +112,11 @@ describe("source-backed key budgets", () => {
       OBSERVATION_STATUSES.Unsupported,
       OBSERVATION_STATUSES.Unavailable,
     ]) {
-      const observation = { status, source, reason: "not-reported" }
+      const observation = {
+        status,
+        source,
+        reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
+      }
       expect(
         budgetConstraintSchema.safeParse({ ...budget, enabled: observation })
           .success,
@@ -145,7 +149,7 @@ describe("source-backed key budgets", () => {
         stateObservation: {
           status: OBSERVATION_STATUSES.Unsupported,
           source,
-          reason: "not-reported",
+          reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
         },
       }).success,
     ).toBe(false)
@@ -166,7 +170,7 @@ describe("source-backed key budgets", () => {
     ).toEqual({
       status: "unknown",
       source,
-      reason: "not-reported",
+      reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
     })
   })
   it("retains authoritative remaining, reserved and separate BYOK counter semantics across all windows", () => {
@@ -312,6 +316,29 @@ describe("key budget presentation", () => {
         false,
       ),
     ).toEqual(["year"])
+  })
+
+  it("labels unverified enforcement only in detailed budget rules", () => {
+    const budget = budgetConstraint({
+      ...base,
+      limitState: BUDGET_LIMIT_STATES.Finite,
+      remaining: "18",
+      enforcement: BUDGET_ENFORCEMENT.Hard,
+      window: {
+        kind: BUDGET_WINDOW_KINDS.Periodic,
+        period: BUDGET_PERIODS.Month,
+      },
+    })
+    budget.stateObservation = {
+      status: OBSERVATION_STATUSES.Unknown,
+      source,
+      reason: FINANCIAL_OBSERVATION_REASONS.IncompleteEnumeration,
+    }
+    expect(formatBudgetRules(budget, t)).toEqual([
+      "month",
+      "unknownEnforcement",
+    ])
+    expect(formatBudgetRules(budget, t, false)).toEqual(["month"])
   })
 
   it("distinguishes absent limits from unbounded budgets without showing invented zeroes", () => {

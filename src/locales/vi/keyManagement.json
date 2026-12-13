@@ -295,6 +295,7 @@
     "rolling": "Luân phiên",
     "stale": "Giá trị cũ",
     "unconfigured": "Chưa đặt ngân sách",
+    "unknownEnforcement": "Chưa rõ cách xử lý khi đạt giới hạn",
     "unknownWindow": "Chưa rõ chu kỳ",
     "used": "Đã dùng"
   },

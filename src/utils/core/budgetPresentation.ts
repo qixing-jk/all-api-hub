@@ -219,6 +219,7 @@ export function formatBudgetRules(
   budget: BudgetConstraint,
   t: TFunction,
   includeUnknown = true,
+  options: Pick<BudgetAmountFormatOptions, "showStatus"> = {},
 ): string[] {
   const parts: string[] = []
   const window = budget.window
@@ -245,21 +246,22 @@ export function formatBudgetRules(
     !budget.enabled.value
   )
     parts.push(t("keyManagement:financial.disabled"))
-  if (
-    budget.enforcement !== BUDGET_ENFORCEMENT.Unknown &&
-    (includeUnknown ||
-      budget.stateObservation.status === OBSERVATION_STATUSES.Known ||
-      budget.stateObservation.status === OBSERVATION_STATUSES.Stale)
-  )
-    parts.push(
-      formatBudgetState(
-        budget,
-        budget.enforcement === BUDGET_ENFORCEMENT.Hard
-          ? t("keyManagement:financial.hardLimit")
-          : t("keyManagement:financial.alertOnly"),
-        t,
-      ),
-    )
+  if (budget.enforcement !== BUDGET_ENFORCEMENT.Unknown) {
+    if (isKnownOrStaleObservation(budget.stateObservation)) {
+      parts.push(
+        formatBudgetState(
+          budget,
+          budget.enforcement === BUDGET_ENFORCEMENT.Hard
+            ? t("keyManagement:financial.hardLimit")
+            : t("keyManagement:financial.alertOnly"),
+          t,
+          options,
+        ),
+      )
+    } else if (includeUnknown) {
+      parts.push(t("keyManagement:financial.unknownEnforcement"))
+    }
+  }
   if (budget.includesByok.status === OBSERVATION_STATUSES.Known)
     parts.push(
       budget.includesByok.value
