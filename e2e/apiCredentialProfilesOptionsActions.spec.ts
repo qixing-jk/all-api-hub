@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import type { BrowserContext, Locator, Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
+import { ChannelType } from "~/constants/newApi"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import { POPUP_TEST_IDS } from "~/entrypoints/popup/testIds"
@@ -152,7 +153,7 @@ function batchImportDialog(page: Page) {
 }
 
 function kiloBatchDialog(page: Page) {
-  return page.getByRole("dialog").filter({ hasText: "Export Kilo Code JSON" })
+  return page.getByRole("dialog", { name: "Export Kilo Code JSON" })
 }
 
 function kiloModelSearch(page: Page) {
@@ -249,6 +250,7 @@ test("batch imports selected credentials across endpoints and retries only faile
       id: "backup",
       name: "Team backup",
       baseUrl: backup,
+      apiType: API_TYPES.ANTHROPIC,
       apiKey: "sk-backup",
     }),
   ])
@@ -351,8 +353,16 @@ test("batch imports selected credentials across endpoints and retries only faile
   expect(writes).toHaveLength(2)
   expect(writes).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ key: "sk-primary", base_url: primary }),
-      expect.objectContaining({ key: "sk-backup", base_url: backup }),
+      expect.objectContaining({
+        key: "sk-primary",
+        base_url: primary,
+        type: ChannelType.OpenAI,
+      }),
+      expect.objectContaining({
+        key: "sk-backup",
+        base_url: backup,
+        type: ChannelType.Anthropic,
+      }),
     ]),
   )
   await dialog.getByRole("button", { name: "Retry failed keys" }).click()
@@ -363,7 +373,11 @@ test("batch imports selected credentials across endpoints and retries only faile
   await submit()
   await expect(dialog).toContainText("2 imported, 0 failed")
   expect(writes).toHaveLength(3)
-  expect(writes[2]).toMatchObject({ key: "sk-backup", base_url: backup })
+  expect(writes[2]).toMatchObject({
+    key: "sk-backup",
+    base_url: backup,
+    type: ChannelType.Anthropic,
+  })
   await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0)
   await capture("batch-success", dialog, true)
 })
@@ -523,7 +537,7 @@ test("invalidates credential batch confirmation when another context deletes and
   await start.click()
   const confirm = page.getByRole("dialog", { name: "Import selected keys" })
   await expect(confirm).toBeVisible()
-  await seedApiCredentialProfiles(worker, [{ ...second, apiKey: "sk-rotated" }])
+  await seedApiCredentialProfiles(worker, [second])
   await expect(confirm).toHaveCount(0)
   await expect(preview).toHaveCount(0)
   await expect(open).toHaveAccessibleName(/\(1\)/)
@@ -1126,6 +1140,7 @@ test("exports a cross-endpoint credential selection to both Kilo Code formats", 
         ).toHaveCount(0)
       },
       views: lightAndDarkViews(narrow ? 360 : 1440, narrow ? 600 : 900),
+      useConfiguredViews: !narrow,
     })
   const select = async (profile: typeof atlas) => {
     await page
@@ -1393,6 +1408,7 @@ test("shows cross-endpoint details and opens the gateway list directly in the po
       apiKey: "sk-" + name,
     }),
   )
+  await seedUserPreferences(worker, { managedSiteType: SITE_TYPES.NEW_API })
   await seedApiCredentialProfiles(worker, profiles)
   await openProfilesPopup(page, extensionId)
   for (const profile of profiles) {
@@ -1412,6 +1428,7 @@ test("shows cross-endpoint details and opens the gateway list directly in the po
       id,
       ready,
       views: lightAndDarkViews(width, 600),
+      useConfiguredViews: width !== 320,
     })
   const name = "2 credentials selected across 2 endpoints"
   const dock = page.getByRole("group", { name })
@@ -1651,6 +1668,7 @@ test("recovers missing batch models and invalidates discovery when request heade
   await page.getByRole("option", { name: "b2" }).click()
   await expect(defaultModel).toContainText("b2")
   await dialog.getByRole("button", { name: "Remove manual model" }).click()
+  await expect(manualModel).toBeFocused()
   await expect(download).toBeDisabled()
   await manualModel.click()
   await kiloModelSearch(page).fill("a2")

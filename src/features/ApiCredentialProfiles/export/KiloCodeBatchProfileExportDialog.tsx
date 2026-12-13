@@ -75,6 +75,7 @@ export function KiloCodeBatchProfileExportDialog({
   const { isKiloV7Export, canExport, isExporting } = actions
   return (
     <Modal
+      title={t("exportTools:kiloCode.title")}
       restoreDeferredFocus
       isOpen
       onClose={actions.invalidateAndClose}

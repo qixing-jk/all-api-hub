@@ -57,6 +57,21 @@ describe("public batch import plan", () => {
       name: "Second",
     }
     const input = item("a", ["m1"])
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: false, target: undefined })
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+        { a: first.ref },
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: true, target: undefined })
     input.existingImportTargets = [first, second]
     expect(
       planManagedSiteTokenBatchImport(

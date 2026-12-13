@@ -1,11 +1,12 @@
 import userEvent from "@testing-library/user-event"
 import type { ComponentProps } from "react"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import {
   API_CREDENTIAL_PROFILE_ASSOCIATION_AVAILABILITY,
   API_CREDENTIAL_PROFILE_ASSOCIATION_STATUSES,
+  API_CREDENTIAL_PROFILES_VIEW_VARIANTS,
 } from "~/features/ApiCredentialProfiles/contracts"
 import type { ApiCredentialProfileListItem } from "~/features/ApiCredentialProfiles/list/ApiCredentialProfileListItem"
 import { ApiCredentialProfilesList as ApiCredentialProfilesListComponent } from "~/features/ApiCredentialProfiles/list/ApiCredentialProfilesList"
@@ -14,17 +15,31 @@ import type { ApiCredentialProfilesController } from "~/features/ApiCredentialPr
 import type { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog"
 import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
-import type { PreferenceWriteResult } from "~/services/preferences/preferencesStore"
+import {
+  PREFERENCE_WRITE_FAILURE_TYPES,
+  type PreferenceWriteResult,
+} from "~/services/preferences/preferencesStore"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
   API_CREDENTIAL_PROFILE_LINK_STATES,
   type ApiCredentialProfile,
 } from "~/types/apiCredentialProfiles"
 import { createDeferred } from "~~/tests/test-utils/deferred"
-import { act, render, screen, within } from "~~/tests/test-utils/render"
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 
-const { useIsDesktopMock } = vi.hoisted(() => ({
+const { useIsDesktopMock, fetchModels } = vi.hoisted(() => ({
   useIsDesktopMock: vi.fn(() => true),
+  fetchModels: vi.fn(),
+}))
+
+vi.mock("~/services/aiApi/openaiCompatible", () => ({
+  fetchOpenAICompatibleModelIds: fetchModels,
 }))
 
 function ApiCredentialProfilesList(
@@ -54,9 +69,11 @@ vi.mock(
   () => ({
     ManagedSiteTokenBatchExportDialog: ({
       items,
+      onClose,
     }: ComponentProps<typeof ManagedSiteTokenBatchExportDialog>) => (
       <div role="dialog" aria-label="Import preview">
         {items.length}
+        <button onClick={onClose}>Cancel preview</button>
       </div>
     ),
   }),
@@ -142,7 +159,279 @@ function createController(): Partial<ApiCredentialProfilesController> {
   }
 }
 
+async function openEndpointKiloExport(
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  await user.click(
+    await screen.findByRole("checkbox", {
+      name: "apiCredentialProfiles:grouping.selection",
+    }),
+  )
+  await user.click(
+    screen.getByRole("button", {
+      name: "apiCredentialProfiles:grouping.batchKilo",
+    }),
+  )
+  return within(await screen.findByRole("dialog"))
+}
+
 describe("ApiCredentialProfilesList endpoint navigation", () => {
+  beforeEach(() => {
+    fetchModels.mockReset()
+  })
+
+  it("keeps duplicate names tied to the selected keys in both Kilo formats", async () => {
+    const user = userEvent.setup()
+    const first = createProfile("z", "Shared", "https://first.invalid")
+    const second = createProfile("a", "Shared", first.baseUrl)
+    const reserved = createProfile("b", "Shared #1", "https://other.invalid")
+    fetchModels.mockResolvedValue(["one", "two"])
+    render(
+      <ApiCredentialProfilesList
+        controller={createController()}
+        profiles={[first, second, reserved]}
+      />,
+    )
+    const dialog = await openEndpointKiloExport(user)
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(
+      "exportTools:kiloCode.title",
+    )
+    const copy = dialog.getByRole("button", {
+      name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+    })
+    await waitFor(() => expect(copy).toBeEnabled())
+    await user.click(
+      dialog.getByRole("combobox", { name: /providerProtocol Shared #3/ }),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: "exportTools:kiloCode.protocols.openAIResponses",
+      }),
+    )
+    await user.click(copy)
+    const { provider } = JSON.parse(await navigator.clipboard.readText())
+    expect(Object.values(provider)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "Shared #3",
+          npm: "@ai-sdk/openai",
+          options: expect.objectContaining({ apiKey: first.apiKey }),
+        }),
+        expect.objectContaining({
+          name: "Shared #2",
+          npm: "@ai-sdk/openai-compatible",
+          options: expect.objectContaining({ apiKey: second.apiKey }),
+        }),
+      ]),
+    )
+    expect(Object.keys(provider)).toHaveLength(2)
+    await user.click(
+      dialog.getByRole("combobox", {
+        name: "exportTools:kiloCode.labels.exportTarget",
+      }),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: "exportTools:kiloCode.targets.legacy",
+      }),
+    )
+    await user.click(
+      dialog.getByRole("combobox", { name: /modelId Shared #2/ }),
+    )
+    await user.click(await screen.findByRole("option", { name: "two" }))
+    await user.click(
+      dialog.getByRole("button", {
+        name: "exportTools:kiloCode.actions.copyLegacyApiConfigs",
+      }),
+    )
+    const legacy = JSON.parse(await navigator.clipboard.readText())
+    expect(legacy["Shared #2 - common:labels.apiKey"]).toMatchObject({
+      openAiApiKey: second.apiKey,
+      openAiModelId: "two",
+    })
+    await user.click(
+      dialog.getByRole("button", { name: "common:actions.cancel" }),
+    )
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("warns when the popup settings exceed Kilo's import limit and leaves copy available", async () => {
+    const user = userEvent.setup()
+    fetchModels.mockResolvedValue(["one"])
+    const profile = createProfile("a", "Alpha", "https://one.invalid")
+    render(
+      <ApiCredentialProfilesList
+        controller={createController()}
+        variant={API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup}
+        profiles={[{ ...profile, apiKey: "x".repeat(1_048_577) }]}
+      />,
+    )
+    const dialog = await openEndpointKiloExport(user)
+    const download = dialog.getByRole("button", {
+      name: "exportTools:kiloCode.actions.downloadKiloV7Settings",
+    })
+    await waitFor(() => expect(download).toBeEnabled())
+    await user.click(download)
+    expect(
+      await dialog.findByText(
+        "exportTools:kiloCode.messages.settingsFileTooLargeMultiple",
+      ),
+    ).toBeVisible()
+    expect(
+      dialog.getByRole("button", {
+        name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+      }),
+    ).toBeEnabled()
+  })
+
+  it("recovers missing models and drops the open Kilo session if request headers change", async () => {
+    const user = userEvent.setup()
+    const profile = {
+      ...createProfile("a", "Alpha", "https://one.invalid"),
+      requestHeaders: { "X-Team": "a" },
+    }
+    fetchModels
+      .mockRejectedValueOnce(new Error("discovery failed"))
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(["ready"])
+    const controller = createController()
+    const { rerender } = render(
+      <ApiCredentialProfilesList
+        controller={controller}
+        profiles={[profile]}
+      />,
+    )
+    const dialog = await openEndpointKiloExport(user)
+    const download = dialog.getByRole("button", {
+      name: "exportTools:kiloCode.actions.downloadKiloV7Settings",
+    })
+    const retry = await dialog.findByRole("button", {
+      name: /retryModels Alpha/,
+    })
+    await waitFor(() => expect(retry).toBeEnabled())
+    expect(download).toBeDisabled()
+    const addManualModel = async () => {
+      await user.click(dialog.getByRole("combobox", { name: /modelId Alpha/ }))
+      await user.type(
+        await screen.findByPlaceholderText(
+          "ui:searchableSelect.searchPlaceholder",
+        ),
+        "manual",
+      )
+      await user.click(
+        screen.getByRole("option", { name: "ui:searchableSelect.useValue" }),
+      )
+    }
+    await addManualModel()
+    expect(download).toBeEnabled()
+    await user.click(
+      dialog.getByRole("combobox", {
+        name: "exportTools:kiloCode.labels.defaultModel",
+      }),
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "common:actions.retry" }),
+    )
+    await waitFor(() => expect(fetchModels).toHaveBeenCalledTimes(2))
+    await user.keyboard("{Escape}")
+    expect(download).toBeEnabled()
+    dialog
+      .getByRole("button", {
+        name: "exportTools:kiloCode.actions.removeManualModel",
+      })
+      .focus()
+    await user.keyboard("{Enter}")
+    expect(
+      dialog.getByRole("combobox", { name: /modelId Alpha/ }),
+    ).toHaveFocus()
+    expect(download).toBeDisabled()
+    await addManualModel()
+    await user.click(retry)
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    await user.click(
+      dialog.getByRole("button", {
+        name: "exportTools:kiloCode.actions.removeManualModel",
+      }),
+    )
+    expect(
+      dialog.getByRole("combobox", { name: /providerProtocol Alpha/ }),
+    ).toHaveFocus()
+    expect(download).toBeEnabled()
+    expect(fetchModels).toHaveBeenLastCalledWith({
+      apiKey: profile.apiKey,
+      baseUrl: profile.baseUrl,
+      requestHeaders: profile.requestHeaders,
+    })
+    rerender(
+      <ApiCredentialProfilesList
+        controller={controller}
+        profiles={[{ ...profile, requestHeaders: { "X-Team": "b" } }]}
+      />,
+    )
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps the gateway chooser open after a failed preference write and invalidates a retried preview on rotation", async () => {
+    const user = userEvent.setup()
+    const profile = createProfile("a", "Alpha", "https://one.invalid")
+    const controller = createController()
+    controller.updateManagedSiteType = vi
+      .fn<NonNullable<typeof controller.updateManagedSiteType>>()
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: {
+          type: PREFERENCE_WRITE_FAILURE_TYPES.StorageError,
+          error: new Error("write failed"),
+        },
+      })
+      .mockResolvedValueOnce({ ok: true, preferences: DEFAULT_PREFERENCES })
+    const { rerender } = render(
+      <ApiCredentialProfilesList
+        controller={controller}
+        profiles={[profile]}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "apiCredentialProfiles:grouping.selection",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.target.change",
+      }),
+    )
+    const target = await screen.findByRole("button", {
+      name: /settings:managedSite\.doneHub/,
+    })
+    await user.click(target)
+    expect(target).toBeEnabled()
+    expect(
+      screen.queryByRole("dialog", { name: "Import preview" }),
+    ).not.toBeInTheDocument()
+    await user.click(target)
+    expect(
+      await screen.findByRole("dialog", { name: "Import preview" }),
+    ).toHaveTextContent("1")
+    await user.click(screen.getByRole("button", { name: "Cancel preview" }))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.open",
+      }),
+    )
+    expect(
+      await screen.findByRole("dialog", { name: "Import preview" }),
+    ).toBeVisible()
+    rerender(
+      <ApiCredentialProfilesList
+        controller={controller}
+        profiles={[{ ...profile, apiKey: "rotated" }]}
+      />,
+    )
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("selects every endpoint in one step and keeps endpoint and detail changes in sync", async () => {
     const user = userEvent.setup()
     const profiles = [
@@ -882,7 +1171,9 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it("keeps an invalid Base URL selectable with its original label", async () => {
+  it("keeps invalid URLs selectable but prevents exporting them to Kilo", async () => {
+    const user = userEvent.setup()
+    fetchModels.mockResolvedValue(["one"])
     const invalidBaseUrl = "not a valid URL"
     render(
       <ApiCredentialProfilesList
@@ -891,7 +1182,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
           createProfile(
             "valid",
             "Valid endpoint",
-            "https://valid.example.invalid",
+            "https://valid.example.invalid/api",
           ),
         ]}
         controller={createController()}
@@ -901,5 +1192,20 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     expect(
       await screen.findByRole("button", { name: invalidBaseUrl }),
     ).toBeVisible()
+    expect(screen.getByText("valid.example.invalid/api")).toBeVisible()
+    const dialog = await openEndpointKiloExport(user)
+    expect(
+      await dialog.findByText("exportTools:kiloCode.messages.invalidProfile"),
+    ).toBeVisible()
+    expect(
+      dialog.getByRole("button", {
+        name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+      }),
+    ).toBeDisabled()
+    expect(
+      dialog.getByRole("button", {
+        name: "exportTools:kiloCode.actions.downloadKiloV7Settings",
+      }),
+    ).toBeDisabled()
   })
 })

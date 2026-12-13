@@ -20,6 +20,32 @@ const baseSelection: KiloCodeV7ProviderSelection = {
 }
 
 describe("prepareKiloCodeV7Catalog", () => {
+  it("reserves existing names before numbering providers with matching host labels", () => {
+    const selections = [
+      ["a", "Shared"],
+      ["b", "Shared"],
+      ["c", "Shared (a.invalid)"],
+      ["d", "Shared (a.invalid) #1"],
+    ].map(([host, providerName], index) => ({
+      ...baseSelection,
+      accountId: String(index),
+      selectionId: String(index),
+      providerName,
+      baseUrl: "https://" + host + ".invalid",
+    }))
+    const labels = (items: typeof selections) =>
+      Object.fromEntries(
+        prepareKiloCodeV7Catalog(items).providers.map((p) => [
+          p.selectionId,
+          p.providerName,
+        ]),
+      )
+    const names = labels(selections)
+    expect(new Set(Object.values(names)).size).toBe(4)
+    expect(names["3"]).toBe("Shared (a.invalid) #1")
+    expect(labels([...selections].reverse())).toEqual(names)
+  })
+
   it("prepares model choices before a native credential is resolved", () => {
     const catalog = prepareKiloCodeV7Catalog([
       {

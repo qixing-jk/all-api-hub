@@ -179,7 +179,16 @@ export function KiloCodeBatchProfileModels({
                       variant="link"
                       size="xs"
                       className="justify-self-start px-0"
-                      onClick={() => discovery.removeV7ManualModel(selectionId)}
+                      onClick={(event) => {
+                        // A successful retry hides the manual picker on removal.
+                        const field = inventory.modelIds.length
+                          ? "protocol-"
+                          : "model-"
+                        event.currentTarget.ownerDocument
+                          .getElementById(field + selectionId)
+                          ?.focus()
+                        discovery.removeV7ManualModel(selectionId)
+                      }}
                     >
                       {t("exportTools:kiloCode.actions.removeManualModel")}
                     </Button>

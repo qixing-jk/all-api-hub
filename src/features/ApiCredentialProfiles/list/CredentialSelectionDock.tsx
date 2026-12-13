@@ -65,7 +65,7 @@ export function CredentialSelectionDock({
       <div
         role="group"
         aria-label={summary}
-        className="fixed bottom-3 z-30 flex max-w-[calc(100vw-1rem)] items-center gap-1 rounded-full bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border max-[360px]:gap-0.5"
+        className="fixed bottom-3 z-30 flex max-w-[calc(100vw-1rem)] items-center gap-1 rounded-full bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border max-[360px]:gap-0.5 max-[360px]:px-1"
       >
         <CredentialSelectionDetails
           groups={groups}
@@ -89,7 +89,10 @@ export function CredentialSelectionDock({
         >
           <KiloCodeIcon size="sm" />
         </IconButton>
-        <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+        <span
+          className="mx-0.5 h-5 w-px bg-border max-[360px]:mx-0"
+          aria-hidden="true"
+        />
         <IconButton
           type="button"
           size="none"
@@ -236,7 +239,7 @@ function CredentialSelectionDetails({
           type="button"
           size="sm"
           variant="ghost"
-          className="group/summary h-9 min-w-0 rounded-full bg-primary-soft px-2.5 text-primary-soft-foreground tabular-nums hover:bg-primary-soft-hover hover:text-primary-soft-foreground aria-expanded:bg-primary aria-expanded:text-primary-foreground max-[360px]:has-[>svg]:px-1.5 dark:hover:bg-primary-soft-hover dark:aria-expanded:bg-primary"
+          className="group/summary h-9 min-w-0 rounded-full bg-primary-soft px-2.5 text-primary-soft-foreground tabular-nums hover:bg-primary-soft-hover hover:text-primary-soft-foreground aria-expanded:bg-primary aria-expanded:text-primary-foreground max-[360px]:gap-1 max-[360px]:has-[>svg]:px-1 dark:hover:bg-primary-soft-hover dark:aria-expanded:bg-primary"
           aria-label={summary}
           title={summary}
         >

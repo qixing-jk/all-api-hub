@@ -8,6 +8,10 @@ import { isManagedSiteAdminUserId } from "~/services/managedSites/utils/adminUse
 import { fetchManagedSiteImportModels } from "~/services/managedSites/utils/fetchManagedSiteImportModels"
 import { type UserPreferences } from "~/services/preferences/preferencesSchema"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import {
+  API_TYPES,
+  type ApiVerificationApiType,
+} from "~/services/verification/aiApiVerification/types"
 import { AuthTypeEnum } from "~/types"
 import type {
   ManagedSiteChannelDraft,
@@ -28,6 +32,13 @@ import { normalizeList } from "~/utils/core/string"
  * Unified logger scoped to the New API integration and auto-config flows.
  */
 const logger = createLogger("NewApiService")
+
+const batchChannelTypes = {
+  [API_TYPES.OPENAI]: ChannelType.OpenAI,
+  [API_TYPES.OPENAI_COMPATIBLE]: ChannelType.OpenAI,
+  [API_TYPES.ANTHROPIC]: ChannelType.Anthropic,
+  [API_TYPES.GOOGLE]: ChannelType.Gemini,
+} as const satisfies Record<ApiVerificationApiType, number>
 
 const toNewApiRequestConfig = (config: NewApiConfig) => ({
   directRequestReason: API_DIRECT_REQUEST_REASONS.CredentialIsolation,
@@ -125,7 +136,10 @@ export async function prepareChannelFormData(
 
   return {
     name: source.name,
-    type: ChannelType.OpenAI,
+    type:
+      source.isBatchCredential && source.apiType
+        ? batchChannelTypes[source.apiType]
+        : ChannelType.OpenAI,
     key: source.apiKey,
     base_url: source.baseUrl,
     models: normalizeList(availableModels),

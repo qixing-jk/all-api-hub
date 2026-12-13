@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ChannelType } from "~/constants/newApi"
 import { SITE_TYPES } from "~/constants/siteType"
 import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
-import { buildManagedSiteChannelDraftSource } from "~/services/managedSites/configuration/channelDraftSource"
+import {
+  buildManagedSiteChannelDraftSource,
+  buildManagedSiteCredentialDraftSource,
+  CREDENTIAL_DRAFT_MODES,
+} from "~/services/managedSites/configuration/channelDraftSource"
 import { MANAGED_SITE_CHANNEL_MATCH_UNRESOLVED_REASONS } from "~/services/managedSites/matching/channelMatch"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import type { DisplaySiteData } from "~/types"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import type { CreateChannelPayload } from "~/types/newApi"
@@ -1043,6 +1049,50 @@ describe("newApiService", () => {
   describe("prepareChannelFormData", () => {
     beforeEach(() => {
       mockFetchOpenAICompatibleModelIds.mockReset()
+    })
+
+    it.each([
+      [API_TYPES.ANTHROPIC, ChannelType.Anthropic],
+      [API_TYPES.GOOGLE, ChannelType.Gemini],
+      [API_TYPES.OPENAI, ChannelType.OpenAI],
+      [API_TYPES.OPENAI_COMPATIBLE, ChannelType.OpenAI],
+    ] as const)(
+      "maps %s credentials to their native batch channel type",
+      async (apiType, expected) => {
+        const { prepareChannelFormData } =
+          await import("~/services/managedSites/providers/newApi")
+        const source = buildManagedSiteCredentialDraftSource(
+          {
+            name: "Library",
+            baseUrl: "https://gateway.invalid/team",
+            apiKey: "test-key",
+            apiType,
+          },
+          CREDENTIAL_DRAFT_MODES.BATCH,
+        )
+        mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["model"])
+        expect(await prepareChannelFormData(source)).toMatchObject({
+          type: expected,
+          models: ["model"],
+          base_url: source.baseUrl,
+          key: source.apiKey,
+        })
+      },
+    )
+
+    it("preserves the editable single-credential channel default", async () => {
+      const { prepareChannelFormData } =
+        await import("~/services/managedSites/providers/newApi")
+      const source = buildManagedSiteCredentialDraftSource({
+        name: "Library",
+        baseUrl: "https://gateway.invalid/team",
+        apiKey: "test-key",
+        apiType: API_TYPES.ANTHROPIC,
+      })
+      mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["model"])
+      expect((await prepareChannelFormData(source)).type).toBe(
+        ChannelType.OpenAI,
+      )
     })
 
     it("skips destination group requests when preparing a status check", async () => {

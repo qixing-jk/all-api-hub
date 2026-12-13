@@ -53,6 +53,9 @@ export function buildManagedSiteCredentialDraftSource(
     baseUrl: credentials.baseUrl.trim(),
     apiKey: credentials.apiKey,
     ...(credentials.apiType ? { apiType: credentials.apiType } : {}),
+    ...(mode === CREDENTIAL_DRAFT_MODES.BATCH
+      ? { isBatchCredential: true }
+      : {}),
     modelHints: [],
   }
 }
