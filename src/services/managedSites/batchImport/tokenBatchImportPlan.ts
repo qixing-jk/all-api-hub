@@ -4,6 +4,7 @@ import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/manage
 import { supportsNativeManagedChannelMultiKeyImport } from "~/services/apiAdapters/managedResources/channelImport"
 import { areManagedResourceRefsEqual } from "~/services/managedSites/managedResourceIdentity"
 import type { ManagedSiteChannelDraft } from "~/types/managedSiteChannelDraft"
+import { MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES } from "~/types/managedSiteTokenBatchExport"
 import type {
   ExecutableManagedSiteTokenBatchExportPreviewItem,
   ManagedSiteTokenBatchExportMatchedChannel,
@@ -50,7 +51,7 @@ export function planManagedSiteTokenBatchImport(
       item.draft,
     )
     const key =
-      mode !== "independent" && supported
+      mode !== IMPORT_MODES.INDEPENDENT && supported
         ? JSON.stringify([
             endpointIdentity(item.draft.base_url),
             String(item.draft.type),
@@ -66,7 +67,7 @@ export function planManagedSiteTokenBatchImport(
   return [...buckets.values()].map((members) => {
     const first = members[0]!
     const existingTargets =
-      mode === "reuse"
+      mode === IMPORT_MODES.REUSE
         ? (first.existingImportTargets ?? []).filter((candidate) =>
             members.every((member) =>
               member.existingImportTargets?.some((other) =>
@@ -102,7 +103,7 @@ export function planManagedSiteTokenBatchImport(
       target,
       existingTargets,
       requiresTargetSelection:
-        mode === "reuse" &&
+        mode === IMPORT_MODES.REUSE &&
         selected !== null &&
         !target &&
         (existingTargets.length > 1 || selected !== undefined),

@@ -6,6 +6,8 @@ export interface ManagedSiteChannelDraftSource {
   baseUrl: string
   apiKey: string
   apiType?: ApiVerificationApiType
+  /** Batch imports create channels without a per-credential editor. */
+  isBatchCredential?: true
   /** Existing source model hints; each destination decides whether to use them. */
   modelHints: readonly string[]
 }

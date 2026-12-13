@@ -271,12 +271,10 @@ const executeSingleNativeBatchImport = async (
   managedSite = buildAxonHubImportService(),
 ) => {
   configureManagedSiteCapabilities(managedSite)
-  const { prepareManagedSiteTokenBatchExportPreview } = await import(
-    "~/services/managedSites/batchImport/tokenBatchImportPreview"
-  )
-  const { executeManagedSiteTokenBatchExport } = await import(
-    "~/services/managedSites/batchImport/tokenBatchImportExecution"
-  )
+  const { prepareManagedSiteTokenBatchExportPreview } =
+    await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+  const { executeManagedSiteTokenBatchExport } =
+    await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
   const input = buildAccountTokenInput()
   const preview = await prepareManagedSiteTokenBatchExportPreview({
     items: [input],
@@ -390,12 +388,10 @@ describe("managed-site token batch export", () => {
         submit,
         reconcile: vi.fn(),
       })
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
-      const { executeManagedSiteTokenBatchExport } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportExecution"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
       const account = buildDisplaySiteData()
       const runtimeKey = buildNewApiRuntimeKey(
         account,
@@ -475,9 +471,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [],
@@ -496,12 +491,10 @@ describe("managed-site token batch export", () => {
   it("imports same-site keys into one named native resource while returning results for every source key", async () => {
     const managedSite = buildAxonHubImportService()
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(
@@ -549,12 +542,10 @@ describe("managed-site token batch export", () => {
       diagnostic: { message: "Failed after key-first and key-second" },
     })
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(
@@ -611,9 +602,8 @@ describe("managed-site token batch export", () => {
         key: { comparable: true, matched: true, reason: "matched", channel },
       }),
     )
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -632,9 +622,8 @@ describe("managed-site token batch export", () => {
   it("keeps the first executable batch credential and skips its duplicate across accounts", async () => {
     const managedSite = buildService()
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(
@@ -680,12 +669,10 @@ describe("managed-site token batch export", () => {
       },
     })
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [11, 12, 13].map((id) =>
         buildAccountTokenInput(
@@ -744,9 +731,8 @@ describe("managed-site token batch export", () => {
         },
       })
       configureManagedSiteCapabilities(managedSite)
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [
           buildAccountTokenInput(),
@@ -779,9 +765,8 @@ describe("managed-site token batch export", () => {
       },
     })
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [11, 12, 13].map((id) =>
         buildAccountTokenInput(
@@ -809,12 +794,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
 
     const account = buildDisplaySiteData({
       id: "account-1",
@@ -970,9 +953,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const input = buildAccountTokenInput()
     await prepareManagedSiteTokenBatchExportPreview({
@@ -1001,9 +983,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const account = buildDisplaySiteData({
       id: "sharedchat-account",
@@ -1056,9 +1037,8 @@ describe("managed-site token batch export", () => {
   it("keeps native key identities and one-time secrets distinct across scopes", async () => {
     const managedSite = buildService()
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const account = buildDisplaySiteData({
       siteType: SITE_TYPES.OPENROUTER,
       baseUrl: "https://dashboard.example.invalid",
@@ -1108,9 +1088,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const account = buildDisplaySiteData({
       id: "account-1",
@@ -1138,9 +1117,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const account = buildDisplaySiteData({
       id: "account-1",
@@ -1177,9 +1155,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const account = buildDisplaySiteData({
       id: "sharedchat-account",
@@ -1228,12 +1205,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -1286,12 +1261,10 @@ describe("managed-site token batch export", () => {
       })
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
       mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
-      const { executeManagedSiteTokenBatchExport } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportExecution"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
       })
@@ -1344,12 +1317,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
@@ -1436,12 +1407,10 @@ describe("managed-site token batch export", () => {
     })
     configureManagedSiteCapabilities(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(),
@@ -1499,12 +1468,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -1544,12 +1511,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const inputs = Array.from({ length: 6 }, (_, index) => {
       const accountId = `account-${index + 1}`
       return buildAccountTokenInput(
@@ -1594,12 +1559,10 @@ describe("managed-site token batch export", () => {
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
     mockGetManagedSiteCapabilitiesForType.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(),
@@ -1651,9 +1614,8 @@ describe("managed-site token batch export", () => {
       }),
     )
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -1719,9 +1681,8 @@ describe("managed-site token batch export", () => {
       })
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [
           buildAccountTokenInput(
@@ -1774,9 +1735,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
@@ -1832,9 +1792,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
       intent: repairTrustedNewIntent,
@@ -1855,9 +1814,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -1916,9 +1874,8 @@ describe("managed-site token batch export", () => {
       })
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
         intent: repairTrustedNewIntent,
@@ -2064,9 +2021,8 @@ describe("managed-site token batch export", () => {
       )
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
@@ -2162,9 +2118,8 @@ describe("managed-site token batch export", () => {
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
       mockResolveManagedSiteChannelMatch.mockResolvedValue(resolution)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
@@ -2213,9 +2168,8 @@ describe("managed-site token batch export", () => {
       })
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [
@@ -2287,9 +2241,8 @@ describe("managed-site token batch export", () => {
       }),
     )
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -2331,9 +2284,8 @@ describe("managed-site token batch export", () => {
       })
       mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [
@@ -2423,9 +2375,8 @@ describe("managed-site token batch export", () => {
         key: "token-secret",
       })
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [
@@ -2474,9 +2425,8 @@ describe("managed-site token batch export", () => {
       new Error("secret lookup failed"),
     )
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -2498,9 +2448,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
@@ -2540,9 +2489,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -2579,9 +2527,8 @@ describe("managed-site token batch export", () => {
     })
     mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -2590,6 +2537,27 @@ describe("managed-site token batch export", () => {
       "Failed to prepare this key for batch import",
     )
     expect(JSON.stringify(preview)).not.toContain(providerText)
+
+    const input = buildAccountTokenInput()
+    mockResolveDisplayAccountRuntimeKeySecret.mockRejectedValueOnce(
+      new Error(providerText),
+    )
+    const unresolved = await prepareManagedSiteTokenBatchExportPreview({
+      items: [
+        {
+          ...input,
+          account: { ...input.account, name: "" },
+          runtimeKey: { ...input.runtimeKey, accountName: "" },
+        },
+      ],
+    })
+    expect(atIndex(unresolved.items, 0)).toMatchObject({
+      accountName: input.account.id,
+      blockingReasonCode:
+        MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.SECRET_RESOLUTION_FAILED,
+      blockingMessage: "Failed to prepare this key for batch import",
+    })
+    expect(JSON.stringify(unresolved)).not.toContain(providerText)
   })
 
   it("redacts provider-derived draft secrets from later preview failures", async () => {
@@ -2616,9 +2584,8 @@ describe("managed-site token batch export", () => {
       new Error(providerText),
     )
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -2658,9 +2625,8 @@ describe("managed-site token batch export", () => {
       new Error(providerText),
     )
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [buildAccountTokenInput()],
     })
@@ -2682,9 +2648,8 @@ describe("managed-site token batch export", () => {
       const managedSite = buildService()
       configureManagedSiteCapabilities(managedSite)
 
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
@@ -2723,9 +2688,8 @@ describe("managed-site token batch export", () => {
     })
     configureManagedSiteCapabilities(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const account = buildDisplaySiteData()
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       intent: repairTrustedNewIntent,
@@ -2756,9 +2720,8 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     configureManagedSiteCapabilities(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       intent: repairTrustedNewIntent,
       items: [
@@ -2795,12 +2758,10 @@ describe("managed-site token batch export", () => {
     async (intent) => {
       const managedSite = buildService()
       configureManagedSiteCapabilities(managedSite)
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
-      const { executeManagedSiteTokenBatchExport } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportExecution"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
         intent,
@@ -2828,12 +2789,10 @@ describe("managed-site token batch export", () => {
   it("returns execution items and counts only for selected attempted rows", async () => {
     const managedSite = buildService()
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [
         buildAccountTokenInput(),
@@ -2903,12 +2862,10 @@ describe("managed-site token batch export", () => {
     })
     const managedSite = buildService({ submit })
     configureManagedSiteCapabilities(managedSite)
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
     const account = buildDisplaySiteData()
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       intent: repairTrustedNewIntent,
@@ -2963,12 +2920,10 @@ describe("managed-site token batch export", () => {
         }),
       })
       configureManagedSiteCapabilities(managedSite)
-      const { prepareManagedSiteTokenBatchExportPreview } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportPreview"
-      )
-      const { executeManagedSiteTokenBatchExport } = await import(
-        "~/services/managedSites/batchImport/tokenBatchImportExecution"
-      )
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
       const preview = await prepareManagedSiteTokenBatchExportPreview({
         items: [buildAccountTokenInput()],
       })
@@ -2990,12 +2945,10 @@ describe("managed-site token batch export", () => {
     const managedSite = buildService()
     configureManagedSiteCapabilities(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportPreview"
-    )
-    const { executeManagedSiteTokenBatchExport } = await import(
-      "~/services/managedSites/batchImport/tokenBatchImportExecution"
-    )
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
 
     const preview = await prepareManagedSiteTokenBatchExportPreview({
       items: [

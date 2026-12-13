@@ -92,7 +92,7 @@
       "groups": "Nhóm",
       "models": "Mô hình"
     },
-    "gatewayDescription": "Thao tác này nhập key tài khoản làm kênh của AI gateway tự triển khai. Sau khi nhập, nhiều key có thể được client sử dụng thông qua một AI API.",
+    "gatewayDescription": "Thao tác này nhập API key làm kênh của AI gateway tự triển khai. Sau khi nhập, nhiều key có thể được client sử dụng thông qua một AI API.",
     "importMode": {
       "appendTo": "Thêm vào kênh hiện có: {{name}}",
       "chooseTarget": "Chọn kênh cho các khóa này",

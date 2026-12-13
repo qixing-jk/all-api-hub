@@ -200,6 +200,7 @@ export async function openNativeManagedChannelImportSession(
     },
     submit: async (draft, submitOptions) => {
       const prepared = await openEditor(draft, submitOptions)
+      submitOptions?.signal?.throwIfAborted()
       return await prepared.editor.submit(
         prepared.editor.initialValues,
         submitOptions,

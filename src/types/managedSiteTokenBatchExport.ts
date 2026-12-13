@@ -6,12 +6,17 @@ import type {
   ManagedSiteVerifiedKeyAssessment,
 } from "~/services/managedSites/matching/verifiedChannelKeyAssessment"
 import type { DisplaySiteData } from "~/types"
+import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import type { ManagedSiteChannelDraft } from "~/types/managedSiteChannelDraft"
 
+export const MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES = {
+  INDEPENDENT: "independent",
+  GROUPED: "grouped",
+  REUSE: "reuse",
+} as const
+
 export type ManagedSiteTokenBatchImportMode =
-  | "independent"
-  | "grouped"
-  | "reuse"
+  (typeof MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES)[keyof typeof MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES]
 
 export const MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES = {
   MANUAL_SELECTION: "manual-selection",
@@ -82,6 +87,7 @@ export type ManagedSiteTokenBatchExportBlockedDetailCode =
 
 export const MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS = {
   RESOLVED: "resolved",
+  CREDENTIAL: "credential",
   BLOCKED_REFERENCE: "blocked-reference",
 } as const
 
@@ -101,14 +107,24 @@ export interface BlockedManagedSiteTokenBatchExportItemInput {
   blockingDetailCode: ManagedSiteTokenBatchExportBlockedDetailCode
 }
 
+export type CredentialBatchExportItemInput = Pick<
+  ApiCredentialProfile,
+  "id" | "name" | "apiKey" | "baseUrl" | "apiType"
+> & {
+  kind: typeof MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.CREDENTIAL
+  apiTypeLabel: string
+}
+
 export type ManagedSiteTokenBatchExportItemInput =
+  | CredentialBatchExportItemInput
   | ResolvedManagedSiteTokenBatchExportItemInput
   | BlockedManagedSiteTokenBatchExportItemInput
 
 export const isResolvedManagedSiteTokenBatchExportItemInput = (
   input: ManagedSiteTokenBatchExportItemInput,
 ): input is ResolvedManagedSiteTokenBatchExportItemInput =>
-  input.kind !== MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.BLOCKED_REFERENCE
+  input.kind === undefined ||
+  input.kind === MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.RESOLVED
 
 export type ManagedSiteTokenBatchExportMatchedChannel =
   ManagedSiteAssessmentChannel
@@ -117,6 +133,8 @@ export type ManagedSiteTokenBatchExportAssessment =
   ManagedSiteVerifiedKeyAssessment<ManagedSiteTokenBatchExportMatchedChannel>
 
 export interface ManagedSiteTokenBatchExportPreviewItem {
+  /** Original library endpoint and protocol. The draft may normalize both. */
+  credentialSource?: Pick<CredentialBatchExportItemInput, "baseUrl" | "apiType">
   existingImportTargets?: ManagedSiteTokenBatchExportMatchedChannel[]
   id: string
   accountId: string

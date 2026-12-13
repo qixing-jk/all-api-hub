@@ -1,14 +1,11 @@
-import { ChevronDown, ChevronUp, Info, Library } from "lucide-react"
+import { ChevronDown, ChevronUp, Library } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { ManagedSiteIcon } from "~/components/icons/ManagedSiteIcon"
 import {
   Badge,
   Button,
   Card,
   CardList,
-  Checkbox,
-  IconButton,
   InlineMessage,
   Notice,
   NoticeActionButton,
@@ -46,6 +43,8 @@ import {
   MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS,
   type ManagedSiteBatchImportIntent,
 } from "~/types/managedSiteTokenBatchExport"
+
+import { BatchExportToolbar } from "./BatchExportToolbar"
 
 const MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT = {
   source: MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES.MANUAL_SELECTION,
@@ -176,17 +175,15 @@ export function TokenList(props: TokenListProps) {
     batchExportOpen,
     batchExportItems,
     isBatchApiProfilesSaving,
-    selectedEntryIds,
+    getGroupSelection,
     filteredEligibleEntries,
     selectedVisibleCount,
     visibleSelectionChecked,
-    selectedEntries,
     selectedManagedSiteBatchItems,
-    selectedApiProfileItems,
+    selectedEntries,
     isBatchExportSnapshotEligible,
     getSelectionProps,
     toggleFilteredSelection,
-    toggleGroupSelection,
     clearSelection,
     openBatchExportDialog,
     closeBatchExportDialog,
@@ -381,80 +378,37 @@ export function TokenList(props: TokenListProps) {
       {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
-        <div className="mb-density-4 flex flex-wrap items-center justify-between gap-density-2 rounded-md border px-3 py-density-3">
-          <div className="flex items-center gap-density-1">
-            <label className="flex items-center gap-density-2 text-sm">
-              <Checkbox
-                checked={visibleSelectionChecked}
-                onCheckedChange={toggleFilteredSelection}
-              />
-              {t("batchManagedSiteExport.selection.visible", {
-                selected: selectedVisibleCount,
-                total: filteredEligibleEntries.length,
-              })}
-            </label>
-            {filteredEligibleEntries.length < filteredActionEntries.length ? (
-              <IconButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={t("batchSelection.helpLabel")}
-                tooltip={t("batchSelection.eligibilityHint")}
-              >
-                <Info
-                  className="h-4 w-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </IconButton>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-density-2">
-            <Button
-              size="sm"
-              variant="outline"
-              type="button"
-              disabled={selectedEntries.length === 0}
-              onClick={clearSelection}
-            >
-              {t("batchManagedSiteExport.actions.clearSelection")}
-            </Button>
-
-            <Button
-              size="sm"
-              type="button"
-              data-testid={KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton}
-              loading={isBatchApiProfilesSaving}
-              disabled={selectedApiProfileItems.length === 0}
-              variant="outline"
-              onClick={() => void handleBatchSaveToApiProfiles()}
-              leftIcon={<Library className="h-4 w-4" />}
-            >
-              {isBatchApiProfilesSaving
-                ? t("common:status.saving")
-                : t("batchApiCredentialProfiles.actions.open", {
-                    selectedCount: selectedApiProfileItems.length,
-                  })}
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              disabled={selectedManagedSiteBatchItems.length === 0}
-              onClick={openBatchExportDialog}
-              leftIcon={
-                <span aria-hidden="true">
-                  <ManagedSiteIcon siteType={managedSiteType} size="sm" />
-                </span>
-              }
-            >
-              <span className="inline-flex items-center gap-density-1">
-                {t("batchManagedSiteExport.actions.open", {
-                  site: managedSiteLabel,
-                  selectedCount: selectedManagedSiteBatchItems.length,
+        <BatchExportToolbar
+          managedSiteType={managedSiteType}
+          managedSiteLabel={managedSiteLabel}
+          visibleCount={filteredEligibleEntries.length}
+          selectedVisibleCount={selectedVisibleCount}
+          visibleSelectionChecked={visibleSelectionChecked}
+          selectedCount={selectedManagedSiteBatchItems.length}
+          showEligibilityHint={
+            filteredEligibleEntries.length < filteredActionEntries.length
+          }
+          toggleFilteredSelection={toggleFilteredSelection}
+          clearSelection={clearSelection}
+          openBatchExportDialog={openBatchExportDialog}
+        >
+          <Button
+            size="sm"
+            type="button"
+            data-testid={KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton}
+            loading={isBatchApiProfilesSaving}
+            disabled={selectedEntries.length === 0}
+            variant="outline"
+            onClick={() => void handleBatchSaveToApiProfiles()}
+            leftIcon={<Library className="h-4 w-4" />}
+          >
+            {isBatchApiProfilesSaving
+              ? t("common:status.saving")
+              : t("batchApiCredentialProfiles.actions.open", {
+                  selectedCount: selectedEntries.length,
                 })}
-              </span>
-            </Button>
-          </div>
-        </div>
+          </Button>
+        </BatchExportToolbar>
       ) : null}
 
       {isReloading && (
@@ -513,15 +467,7 @@ export function TokenList(props: TokenListProps) {
                 const groupEligibleEntries = filteredEligibleEntries.filter(
                   (entry) => entry.runtimeKey.accountId === account.id,
                 )
-                const selectedGroupVisibleCount = groupEligibleEntries.filter(
-                  (entry) => selectedEntryIds.has(entry.id),
-                ).length
-                const groupSelectionChecked =
-                  selectedGroupVisibleCount === 0
-                    ? false
-                    : selectedGroupVisibleCount === groupEligibleEntries.length
-                      ? true
-                      : "indeterminate"
+                const groupSelection = getGroupSelection(groupEligibleEntries)
 
                 return (
                   <Card
@@ -538,18 +484,14 @@ export function TokenList(props: TokenListProps) {
                       )}
                     >
                       <BatchSelectionControl
-                        checked={groupSelectionChecked}
+                        checked={groupSelection.checked}
                         label={t(
                           "batchManagedSiteExport.selection.accountGroup",
                           { name: account.name },
                         )}
                         onSelectionChange={
                           groupEligibleEntries.length > 0
-                            ? (checked) =>
-                                toggleGroupSelection(
-                                  groupEligibleEntries,
-                                  checked,
-                                )
+                            ? groupSelection.onSelectionChange
                             : undefined
                         }
                         disabledReason={

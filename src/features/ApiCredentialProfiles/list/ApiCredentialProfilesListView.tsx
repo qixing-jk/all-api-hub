@@ -514,7 +514,9 @@ export function ApiCredentialProfilesListView({
             />
           </div>
         )
-      ) : (
+      ) : null}
+
+      {showFilters && (
         <ApiCredentialProfilesList
           profiles={filteredProfiles}
           controller={controller}

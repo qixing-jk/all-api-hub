@@ -43,6 +43,7 @@ import type {
   ManagedSiteTokenBatchImportMode,
 } from "~/types/managedSiteTokenBatchExport"
 import {
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
   isExecutableManagedSiteTokenBatchExportPreviewItem,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
@@ -50,6 +51,7 @@ import {
 
 export interface ManagedSiteTokenBatchExportDialogProps {
   isOpen: boolean
+  isPopup?: boolean
   onClose: () => void
   items: ManagedSiteTokenBatchExportItemInput[]
   intent?: ManagedSiteBatchImportIntent
@@ -64,15 +66,21 @@ export interface ManagedSiteTokenBatchExportCompletionContext {
   alreadyPresentItemIds: string[]
 }
 
-interface UseManagedSiteTokenBatchExportDialogParams
-  extends ManagedSiteTokenBatchExportDialogProps {
+interface UseManagedSiteTokenBatchExportDialogParams extends ManagedSiteTokenBatchExportDialogProps {
   t: TFunction
 }
 
-const getBatchExportAnalyticsContext = () => ({
+const isImportMode = (
+  value: unknown,
+): value is ManagedSiteTokenBatchImportMode =>
+  Object.values(IMPORT_MODES).some((mode) => mode === value)
+
+const getBatchExportAnalyticsContext = (isPopup: boolean) => ({
   featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ManagedSiteChannels,
   actionId: PRODUCT_ANALYTICS_ACTION_IDS.ExportManagedSiteTokenChannels,
-  entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+  entrypoint: isPopup
+    ? PRODUCT_ANALYTICS_ENTRYPOINTS.Popup
+    : PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
 })
 
 const getBatchExportAnalyticsSource = (
@@ -87,6 +95,7 @@ const getBatchExportAnalyticsSource = (
  */
 export function useManagedSiteTokenBatchExportDialog({
   isOpen,
+  isPopup = false,
   onClose,
   items,
   intent = DEFAULT_MANAGED_SITE_TOKEN_BATCH_IMPORT_INTENT,
@@ -157,11 +166,7 @@ export function useManagedSiteTokenBatchExportDialog({
     preferences?.managedSiteTokenBatchImportModes?.[targetIdentity]
   const importMode =
     modeOverrides[targetIdentity] ??
-    (savedMode === "reuse"
-      ? "reuse"
-      : savedMode === "grouped"
-        ? "grouped"
-        : "independent")
+    (isImportMode(savedMode) ? savedMode : IMPORT_MODES.INDEPENDENT)
   const canReuse = Boolean(
     preview && supportsNativeManagedChannelExistingImport(preview.siteType),
   )
@@ -169,12 +174,12 @@ export function useManagedSiteTokenBatchExportDialog({
     .filter(isExecutableManagedSiteTokenBatchExportPreviewItem)
     .filter((item) => selectedIds.has(item.id))
   const canGroup =
-    Boolean(preview) &&
+    preview !== null &&
     executableItems.some(
       (item) =>
         item.draft &&
         supportsNativeManagedChannelMultiKeyImport(
-          preview!.siteType,
+          preview.siteType,
           item.draft,
         ),
     )
@@ -206,7 +211,7 @@ export function useManagedSiteTokenBatchExportDialog({
     },
   }))
   const hasInvalidImportGroups =
-    importMode !== "independent" &&
+    importMode !== IMPORT_MODES.INDEPENDENT &&
     importGroups.some(
       (group) =>
         group.requiresTargetSelection ||
@@ -234,8 +239,8 @@ export function useManagedSiteTokenBatchExportDialog({
       !targetIdentity ||
       isRunning ||
       executionResult ||
-      (mode !== "independent" && mode !== "grouped" && mode !== "reuse") ||
-      (mode === "reuse" && !canReuse)
+      !isImportMode(mode) ||
+      (mode === IMPORT_MODES.REUSE && !canReuse)
     )
       return
     setModeOverrides((current) => ({ ...current, [targetIdentity]: mode }))
@@ -262,7 +267,7 @@ export function useManagedSiteTokenBatchExportDialog({
     requestedItem: ManagedSiteTokenBatchExportPreviewItem,
     requestedCandidate: ManagedSiteTokenBatchExportMatchedChannel,
   ) => {
-    const isActive = session.captureWorkflow()
+    const { isActive } = session.captureWorkflow()
     if (
       !isActive() ||
       !preview ||
@@ -305,7 +310,7 @@ export function useManagedSiteTokenBatchExportDialog({
   }
 
   const handleConfirm = async () => {
-    const isActive = session.captureWorkflow()
+    const { isActive, signal } = session.captureWorkflow()
     if (
       !isActive() ||
       !preview ||
@@ -316,7 +321,7 @@ export function useManagedSiteTokenBatchExportDialog({
     }
 
     session.beginExecution()
-    const analyticsContext = getBatchExportAnalyticsContext()
+    const analyticsContext = getBatchExportAnalyticsContext(isPopup)
     const managedSiteBatchImportSource = getBatchExportAnalyticsSource(
       activeIntent.source,
     )
@@ -325,10 +330,13 @@ export function useManagedSiteTokenBatchExportDialog({
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: selectedExecutionIds,
-        ...(importMode !== "independent"
+        ...(signal && preview.items.some((item) => item.credentialSource)
+          ? { credentialSessionSignal: signal }
+          : {}),
+        ...(importMode !== IMPORT_MODES.INDEPENDENT
           ? {
               mode: importMode,
-              ...(importMode === "reuse"
+              ...(importMode === IMPORT_MODES.REUSE
                 ? {
                     targetsByGroupId: Object.fromEntries(
                       importGroups.map((group) => [
@@ -370,9 +378,15 @@ export function useManagedSiteTokenBatchExportDialog({
           )
           .map((item) => item.id),
       })
-      toast.success(
+      const notify =
+        cumulativeResult.failedCount || cumulativeResult.uncertainCount
+          ? cumulativeResult.createdCount
+            ? toast.warning
+            : toast.error
+          : toast.success
+      notify(
         t(
-          importMode !== "independent"
+          importMode !== IMPORT_MODES.INDEPENDENT
             ? "keyManagement:batchManagedSiteExport.importMode.resultSummary"
             : "keyManagement:batchManagedSiteExport.messages.completed",
           {
@@ -405,7 +419,7 @@ export function useManagedSiteTokenBatchExportDialog({
 
   const handleStart = () => {
     if (
-      !session.captureWorkflow()() ||
+      !session.captureWorkflow().isActive() ||
       !preview ||
       selectedExecutionIds.length === 0 ||
       hasInvalidImportGroups
@@ -438,7 +452,7 @@ export function useManagedSiteTokenBatchExportDialog({
               "keyManagement:batchManagedSiteExport.messages.verificationFailed",
               { error: executionFailure.message },
             )
-          : executionFailure?.message ?? null,
+          : (executionFailure?.message ?? null),
     isTargetChanged,
     isLoadingPreview,
     isManualPreviewRefresh: previewLoadOrigin === PREVIEW_LOAD_ORIGINS.MANUAL,

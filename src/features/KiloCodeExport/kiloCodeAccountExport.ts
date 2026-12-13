@@ -17,11 +17,12 @@ export interface KiloCodeAccountExportSelection {
   /** Opaque input snapshots used only to invalidate pending export actions. */
   sourceSnapshots: readonly object[]
   providerName: string
+  /** A display-only name for legacy profiles. Keep the original site name in V7 provider IDs. */
+  legacySiteName?: string
   runtimeKey: KiloCodeRuntimeKeyExportInput
 }
 
-export interface KiloCodeAccountLegacySelection
-  extends KiloCodeLegacySelection {
+export interface KiloCodeAccountLegacySelection extends KiloCodeLegacySelection {
   selectionId: string
 }
 
@@ -31,15 +32,13 @@ interface ResolveKiloCodeAccountExportOutputBaseOptions {
   secretSourcesBySelectionId: ReadonlyMap<string, KiloCodeAccountSecretSource>
 }
 
-interface ResolveKiloCodeAccountV7ExportOutputOptions
-  extends ResolveKiloCodeAccountExportOutputBaseOptions {
+interface ResolveKiloCodeAccountV7ExportOutputOptions extends ResolveKiloCodeAccountExportOutputBaseOptions {
   target: typeof KILO_CODE_EXPORT_TARGETS.KiloV7
   selections: KiloCodeV7ProviderSelection[]
   defaultModel: KiloCodeDefaultModelSelection
 }
 
-interface ResolveKiloCodeAccountLegacyExportOutputOptions
-  extends ResolveKiloCodeAccountExportOutputBaseOptions {
+interface ResolveKiloCodeAccountLegacyExportOutputOptions extends ResolveKiloCodeAccountExportOutputBaseOptions {
   target: typeof KILO_CODE_EXPORT_TARGETS.Legacy
   selections: KiloCodeAccountLegacySelection[]
   currentLegacyProfileName: string

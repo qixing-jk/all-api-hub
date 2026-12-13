@@ -96,7 +96,7 @@
       "groups": "Gruppen",
       "models": "Modelle"
     },
-    "gatewayDescription": "Dadurch werden Kontoschlüssel als selbstgehostete AI-Gateway-Kanäle importiert. Nach dem Import können mehrere Schlüssel von Clients über eine AI-API verwendet werden.",
+    "gatewayDescription": "Dadurch werden API-Schlüssel als selbstgehostete AI-Gateway-Kanäle importiert. Nach dem Import können mehrere Schlüssel von Clients über eine AI-API verwendet werden.",
     "importMode": {
       "appendTo": "Zu bestehendem Kanal hinzufügen: {{name}}",
       "chooseTarget": "Kanal für diese Schlüssel auswählen",

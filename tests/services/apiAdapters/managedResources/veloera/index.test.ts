@@ -595,6 +595,21 @@ describe("Veloera native managed resource", () => {
     await expect(operations.update(channel, draft)).resolves.toBe(rejected)
   })
 
+  it("stops creation if the session is cancelled during inventory loading", async () => {
+    const controller = new AbortController()
+    mocks.list.mockImplementationOnce(async () => {
+      controller.abort()
+      return { items: [channel], total: 1 }
+    })
+    const operations = await openVeloeraNativeResourceOperations()
+    await expect(
+      operations.create(createDraft("Cancelled"), {
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" })
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
   it("attributes a confirmed create by complete inventory identity", async () => {
     const created = {
       ...channel,

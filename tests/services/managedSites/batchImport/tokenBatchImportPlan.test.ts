@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { planManagedSiteTokenBatchImport } from "~/services/managedSites/batchImport/tokenBatchImportPlan"
+import { MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES } from "~/types/managedSiteTokenBatchExport"
 import type { ExecutableManagedSiteTokenBatchExportPreviewItem } from "~/types/managedSiteTokenBatchExport"
 
 const item = (
@@ -36,7 +37,7 @@ describe("public batch import plan", () => {
         item("b", [], "invalid-one"),
         item("c", [], "invalid-two"),
       ],
-      "grouped",
+      IMPORT_MODES.GROUPED,
     )
     expect(plan.map((group) => group.itemIds)).toEqual([["a", "b"], ["c"]])
   })
@@ -56,24 +57,58 @@ describe("public batch import plan", () => {
       name: "Second",
     }
     const input = item("a", ["m1"])
-    input.existingImportTargets = [first, second]
     expect(
-      planManagedSiteTokenBatchImport(SITE_TYPES.MAGPIE, [input], "reuse")[0],
-    ).toMatchObject({ requiresTargetSelection: true, target: undefined })
-    expect(
-      planManagedSiteTokenBatchImport(SITE_TYPES.MAGPIE, [input], "reuse", {
-        a: second.ref,
-      })[0],
-    ).toMatchObject({ requiresTargetSelection: false, target: second })
-    expect(
-      planManagedSiteTokenBatchImport(SITE_TYPES.MAGPIE, [input], "reuse", {
-        a: null,
-      })[0],
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+      )[0],
     ).toMatchObject({ requiresTargetSelection: false, target: undefined })
     expect(
-      planManagedSiteTokenBatchImport(SITE_TYPES.MAGPIE, [input], "reuse", {
-        a: { ...first.ref, scopeKey: "http://different.test" },
-      })[0],
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+        { a: first.ref },
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: true, target: undefined })
+    input.existingImportTargets = [first, second]
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: true, target: undefined })
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+        {
+          a: second.ref,
+        },
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: false, target: second })
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+        {
+          a: null,
+        },
+      )[0],
+    ).toMatchObject({ requiresTargetSelection: false, target: undefined })
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [input],
+        IMPORT_MODES.REUSE,
+        {
+          a: { ...first.ref, scopeKey: "http://different.test" },
+        },
+      )[0],
     ).toMatchObject({ requiresTargetSelection: true, target: undefined })
   })
   it("targets an existing same-endpoint channel while preserving the new-key group", () => {
@@ -89,7 +124,11 @@ describe("public batch import plan", () => {
     const inputs = [item("a", ["m1"]), item("b", ["m2"])]
     for (const input of inputs) input.existingImportTargets = [target]
     expect(
-      planManagedSiteTokenBatchImport(SITE_TYPES.MAGPIE, inputs, "reuse"),
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        inputs,
+        IMPORT_MODES.REUSE,
+      ),
     ).toMatchObject([
       {
         itemIds: ["a", "b"],
@@ -108,7 +147,7 @@ describe("public batch import plan", () => {
       planManagedSiteTokenBatchImport(
         SITE_TYPES.MAGPIE,
         [first, second],
-        "grouped",
+        IMPORT_MODES.GROUPED,
       )[0],
     ).toMatchObject({
       itemIds: ["a", "b"],
@@ -124,14 +163,14 @@ describe("public batch import plan", () => {
       planManagedSiteTokenBatchImport(
         SITE_TYPES.MAGPIE,
         [first, second],
-        "grouped",
+        IMPORT_MODES.GROUPED,
       ),
     ).toHaveLength(2)
     expect(
       planManagedSiteTokenBatchImport(
         SITE_TYPES.SUB2API,
         [first, item("c", ["m1"])],
-        "grouped",
+        IMPORT_MODES.GROUPED,
       ),
     ).toMatchObject([
       { itemIds: ["a"], supportsMultipleCredentials: false },
@@ -146,7 +185,7 @@ describe("public batch import plan", () => {
         item("b", ["m2", "m1"]),
         item("c", ["m3"], "https://relay.test/tenant/v1"),
       ],
-      "grouped",
+      IMPORT_MODES.GROUPED,
     )
     expect(groups).toHaveLength(2)
     expect(groups[0]).toMatchObject({
@@ -162,7 +201,7 @@ describe("public batch import plan", () => {
       planManagedSiteTokenBatchImport(
         SITE_TYPES.MAGPIE,
         [item("a", ["m1"]), item("b", ["m2"])],
-        "independent",
+        IMPORT_MODES.INDEPENDENT,
       ),
     ).toHaveLength(2)
   })

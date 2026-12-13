@@ -14,6 +14,8 @@ import type {
 } from "~/types/managedSiteTokenBatchExport"
 import { isExecutableManagedSiteTokenBatchExportPreviewItem as isExecutablePreviewItem } from "~/types/managedSiteTokenBatchExport"
 
+import { isMissingGatewayConfiguration } from "./managedSiteTokenBatchExportPreview"
+
 interface ManagedSiteTokenBatchExportPreviewListProps {
   t: TFunction
   preview: ManagedSiteTokenBatchExportPreview
@@ -85,50 +87,70 @@ export function ManagedSiteTokenBatchExportPreviewList({
     [retainedExecutionItems],
   )
 
+  const refreshButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      leftIcon={<RefreshCw className="h-4 w-4" />}
+      loading={isManualPreviewRefresh}
+      disabled={isLoadingPreview || isRunning || isVerificationPending}
+      onClick={onRefreshPreview}
+    >
+      {isManualPreviewRefresh
+        ? t("keyManagement:batchManagedSiteExport.preview.loading")
+        : t("keyManagement:batchManagedSiteExport.actions.refreshPreview")}
+    </Button>
+  )
+  if (
+    preview.items.length &&
+    preview.items.every(isMissingGatewayConfiguration)
+  ) {
+    return (
+      <>
+        <ul className="divide-y text-sm">
+          {preview.items.map((item) => (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-2 py-2 wrap-anywhere"
+            >
+              <span className="font-medium">{item.accountName}</span>
+              <span className="text-xs text-muted-foreground">
+                {item.runtimeKeyName}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {refreshButton}
+      </>
+    )
+  }
+  const selectAllLabel = t(
+    "keyManagement:batchManagedSiteExport.actions.selectAll",
+    {
+      selected: executableSelection.selectedCount,
+      total: executableSelection.itemCount,
+    },
+  )
   return (
     <>
       {!executionResult ? (
-        <div className="gap-density-2 py-density-3 flex flex-wrap items-center justify-between rounded-md border px-3">
-          <div className="gap-density-2 flex items-center text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-density-2 rounded-md border px-3 py-density-3">
+          <div className="flex items-center gap-density-2 text-sm">
             <Checkbox
               id={selectAllId}
               checked={executableSelection.checked}
               disabled={isRunning || executableSelection.itemCount === 0}
-              aria-label={t(
-                "keyManagement:batchManagedSiteExport.actions.selectAll",
-                {
-                  selected: executableSelection.selectedCount,
-                  total: executableSelection.itemCount,
-                },
-              )}
+              aria-label={selectAllLabel}
               onCheckedChange={onToggleAll}
             />
-            <label htmlFor={selectAllId}>
-              {t("keyManagement:batchManagedSiteExport.actions.selectAll", {
-                selected: executableSelection.selectedCount,
-                total: executableSelection.itemCount,
-              })}
-            </label>
+            <label htmlFor={selectAllId}>{selectAllLabel}</label>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-            loading={isManualPreviewRefresh}
-            disabled={isLoadingPreview || isRunning || isVerificationPending}
-            onClick={onRefreshPreview}
-          >
-            {isManualPreviewRefresh
-              ? t("keyManagement:batchManagedSiteExport.preview.loading")
-              : t(
-                  "keyManagement:batchManagedSiteExport.actions.refreshPreview",
-                )}
-          </Button>
+          {refreshButton}
         </div>
       ) : null}
 
-      <div className="space-y-density-3 py-density-3 max-h-[60vh] overflow-y-auto rounded-md border px-3 md:max-h-[min(70vh,48rem)]">
+      <div className="space-y-density-3 sm:max-h-[60vh] sm:overflow-y-auto sm:rounded-md sm:border sm:px-3 sm:py-density-3 md:max-h-[min(70vh,48rem)]">
         {preview.items.map((item) => {
           const retainedResult = retainedExecutionItemById.get(item.id)
           const result = executionItemById.get(item.id) ?? retainedResult
@@ -141,9 +163,9 @@ export function ManagedSiteTokenBatchExportPreviewList({
               result={result}
               isNotSelected={Boolean(
                 executionResult &&
-                  !result &&
-                  isExecutablePreviewItem(item) &&
-                  !selectedIds.has(item.id),
+                !result &&
+                isExecutablePreviewItem(item) &&
+                !selectedIds.has(item.id),
               )}
               modelOptions={modelOptions}
               isSelected={selectedIds.has(item.id)}

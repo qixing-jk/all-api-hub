@@ -62,6 +62,8 @@ Cursor++ 当前支持以下协议类型：
 
 ## Kilo Code / Roo Code 导出
 
+在 API 凭据库勾选一条或多条凭据，再点击底部浮动工具栏中的 Kilo Code 图标。切换端点会保留选区，点击已选数量可按端点查看和移除凭据。
+
 ### Kilo Code 7.x
 
 选择 Kilo Code 7.x 后，每个账号密钥或 API 凭据会导出为一个名称易读的 `provider`。每个 `provider` 都包含从对应接口发现并规范化的全部模型 ID，以及为该 `provider` 手动输入并保留的模型 ID。无论模型 ID 来自接口还是手动输入，被包含在导出中都不代表 All API Hub 验证了该模型适用于所有工作流。请先选择默认 `model`；导出多个 `provider` 时，还需选择默认 `provider`。
@@ -79,7 +81,7 @@ Cursor++ 当前支持以下协议类型：
 - **下载设置文件**：点击“下载 Kilo 7.x 设置”，再到 Kilo Code 的设置 → About Kilo Code → Import 中选择下载的 `kilo-settings.json`，确认内容后保存。下载文件是可直接走当前 Kilo Code 导入流程的设置文件。
 - **复制配置**：点击“复制 provider 配置”会得到顶层 `{ provider, model }` 片段。请把这两个字段合并到现有设置 JSON 的同名顶层字段；这个片段本身不是完整的导入文件。
 
-Kilo Code 当前的设置导入大小上限为 1 MiB。文件超出限制时，单个 API 凭据导出需改用复制配置并手动合并；账号密钥批量导出可减少选中的 `provider`，或改用复制配置并手动合并。
+Kilo Code 当前的设置导入大小上限为 1 MiB。文件超出限制时，单个 API 凭据导出需改用复制配置并手动合并；批量导出账号密钥或 API 凭据时，可减少选中的 `provider`，或改用复制配置并手动合并。
 
 ::: tip 导入后 API 密钥字段可能为空
 导入包含内联 API 密钥的设置后，Kilo Code 的 `provider` 编辑页可能仍将 API 密钥字段显示为空。这是 Kilo Code 当前的界面限制，不表示导出失败：导入的内联密钥与编辑器认证状态分开存储，运行时仍可使用该密钥。

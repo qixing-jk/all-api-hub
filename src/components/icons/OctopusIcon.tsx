@@ -21,7 +21,7 @@ export function OctopusIcon({ size = "sm", className }: OctopusIconProps) {
       alt="Octopus"
       className={cn(
         ICON_SIZE_CLASSNAME[size],
-        "inline-flex items-center justify-center object-contain",
+        "inline-flex items-center justify-center object-contain dark:brightness-200",
         className,
       )}
     />

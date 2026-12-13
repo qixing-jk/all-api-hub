@@ -62,6 +62,8 @@ The exported JSON contains the API key in plain text. Do not paste it into publi
 
 ## Kilo Code / Roo Code Export
 
+In the API credentials library, select one or more credentials and click the Kilo Code icon in the floating toolbar at the bottom. Switching endpoints preserves your selection. Click the selection count to review or remove credentials by endpoint.
+
 ### Kilo Code 7.x
 
 When you select Kilo Code 7.x, each account key or API credential is exported as a clearly named `provider`. Each `provider` contains every model ID discovered and normalized from its endpoint, plus any model IDs manually entered and retained for that provider. Inclusion in the export does not mean All API Hub has verified that the model works in every workflow. Select the default `model` first; when exporting multiple providers, also select the default `provider`.
@@ -79,7 +81,7 @@ Choose either of these methods:
 - **Download settings file**: Select **Download Kilo 7.x Settings**, then in Kilo Code go to Settings → About Kilo Code → Import, choose the downloaded `kilo-settings.json`, review it, and save. The download is a settings file that can be used directly with Kilo Code's current import flow.
 - **Copy configuration**: Select **Copy Provider Configuration** to copy a top-level `{ provider, model }` fragment. Merge those two fields into the corresponding top-level fields of your existing settings JSON. The fragment is not a complete import file.
 
-Kilo Code currently limits settings imports to 1 MiB. If the file exceeds that limit, export a single API credential by copying and manually merging its configuration. For a batch account-key export, select fewer providers or copy and merge the configuration manually.
+Kilo Code currently limits settings imports to 1 MiB. If the file exceeds that limit, export a single API credential by copying and manually merging its configuration. For a batch of account keys or API credentials, select fewer providers or copy and merge the configuration manually.
 
 ::: tip The API key field may look empty after import
 After importing settings with an inline API key, Kilo Code's provider editor may still show an empty API-key field. This is a current UI limitation, not an export failure: the imported inline key and the editor's authentication state are stored separately, and the key remains available at runtime.

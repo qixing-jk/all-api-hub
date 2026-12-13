@@ -37,6 +37,10 @@ export function useSafeExportAction({
     if (previous.isOpen !== isOpen || previous.signature !== signature) {
       invalidate()
     }
+    // Closing a selection can unmount the action owner without an isOpen=false render.
+    return () => {
+      runningRef.current = false
+    }
   }, [invalidate, isOpen, signature])
 
   const begin = useCallback((): SafeExportActionToken | null => {

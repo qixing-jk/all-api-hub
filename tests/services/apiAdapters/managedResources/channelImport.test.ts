@@ -339,5 +339,10 @@ describe("native managed-channel import", () => {
     expect(submit).toHaveBeenCalledWith(initialValues, {
       signal: controller.signal,
     })
+
+    const pending = session.submit(draft, { signal: controller.signal })
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    expect(submit).toHaveBeenCalledOnce()
   })
 })

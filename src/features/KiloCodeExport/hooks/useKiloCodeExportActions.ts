@@ -80,7 +80,11 @@ export function useKiloCodeExportActions({
   accountExportSelections,
   selectedSiteIds,
   modelDiscovery,
+  profileEntrypoint,
 }: {
+  profileEntrypoint?:
+    | typeof PRODUCT_ANALYTICS_ENTRYPOINTS.Options
+    | typeof PRODUCT_ANALYTICS_ENTRYPOINTS.Popup
   isOpen: boolean
   onClose: () => void
   exportTarget: KiloCodeExportTarget
@@ -89,6 +93,18 @@ export function useKiloCodeExportActions({
   modelDiscovery: ReturnType<typeof useKiloCodeAccountModelDiscovery>
 }) {
   const { t } = useTranslation(["exportTools", "common", "messages"])
+  const analyticsContext = profileEntrypoint
+    ? {
+        entrypoint: profileEntrypoint,
+        featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
+        ...(profileEntrypoint === PRODUCT_ANALYTICS_ENTRYPOINTS.Options
+          ? {
+              surfaceId:
+                PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesExportDialog,
+            }
+          : {}),
+      }
+    : kiloCodeAccountExportAnalyticsContext
   const {
     invalidSelection,
     legacySelections,
@@ -302,8 +318,10 @@ export function useKiloCodeExportActions({
     if (!action) return
 
     const tracker = startProductAnalyticsAction({
-      ...kiloCodeAccountExportAnalyticsContext,
-      actionId: PRODUCT_ANALYTICS_ACTION_IDS.CopyKiloCodeAccountExportConfig,
+      ...analyticsContext,
+      actionId: profileEntrypoint
+        ? PRODUCT_ANALYTICS_ACTION_IDS.CopyApiCredentialExportConfig
+        : PRODUCT_ANALYTICS_ACTION_IDS.CopyKiloCodeAccountExportConfig,
     })
 
     let actionInsights = exportInsights
@@ -351,8 +369,10 @@ export function useKiloCodeExportActions({
     if (!action) return
 
     const tracker = startProductAnalyticsAction({
-      ...kiloCodeAccountExportAnalyticsContext,
-      actionId: PRODUCT_ANALYTICS_ACTION_IDS.ExportKiloCodeAccountSettingsFile,
+      ...analyticsContext,
+      actionId: profileEntrypoint
+        ? PRODUCT_ANALYTICS_ACTION_IDS.ExportApiCredentialSettingsFile
+        : PRODUCT_ANALYTICS_ACTION_IDS.ExportKiloCodeAccountSettingsFile,
     })
 
     let actionInsights = exportInsights

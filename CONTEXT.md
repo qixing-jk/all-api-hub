@@ -212,8 +212,10 @@ publish results or clear a newer batch's running state.
 _Avoid_: CLI configuration export, API Verification Probe Session
 
 **Managed Site Batch Import Session**:
-A batch of Account Runtime Keys selected for import into one managed-site target,
-together with its preview, user edits and cumulative execution results. Retrying
+A batch of Account Runtime Keys or API Credential Profiles selected for import
+into one managed-site target, together with its preview, user edits and cumulative
+execution results. Changes to a selected profile’s key, endpoint or protocol, or
+its removal, invalidate the credential batch and cancel pending writes. Retrying
 failed entries retains the successful results; changing the target invalidates
 the previous target's preview and pending feedback.
 _Avoid_: account save, single import attempt

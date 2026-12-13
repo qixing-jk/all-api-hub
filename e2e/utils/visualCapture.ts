@@ -99,6 +99,16 @@ type VisualView = {
   theme: "light" | "dark"
 }
 
+/** Capture both themes at the same viewport with stable checkpoint suffixes. */
+export function lightAndDarkViews(width: number, height: number): VisualView[] {
+  return (["light", "dark"] as const).map((theme) => ({
+    id: theme,
+    theme,
+    width,
+    height,
+  }))
+}
+
 /** Opt-in capture matrix for any asserted extension workflow; normal tests do nothing. */
 export async function captureVisualViews({
   page,

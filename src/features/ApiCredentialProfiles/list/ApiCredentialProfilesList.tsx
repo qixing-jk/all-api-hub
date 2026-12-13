@@ -1,17 +1,7 @@
 import { Copy, Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import {
-  Badge,
-  Button,
-  CardList,
-  IconButton,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui"
+import { Badge, Button, CardList, Checkbox, IconButton } from "~/components/ui"
 import {
   API_CREDENTIAL_PROFILES_VIEW_VARIANTS,
   type ApiCredentialProfileAssociatedKeyStateByProfileId,
@@ -19,18 +9,19 @@ import {
   type ApiCredentialProfilesViewVariant,
 } from "~/features/ApiCredentialProfiles/contracts"
 import { ApiCredentialProfileListItem } from "~/features/ApiCredentialProfiles/list/ApiCredentialProfileListItem"
-import {
-  useApiCredentialEndpointListViewModel,
-  type ApiCredentialEndpointGroup,
-} from "~/features/ApiCredentialProfiles/list/useApiCredentialEndpointListViewModel"
-import {
-  API_CREDENTIAL_PROFILES_TEST_IDS,
-  getApiCredentialEndpointOptionTestId,
-} from "~/features/ApiCredentialProfiles/testIds"
+import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import type { ApiCredentialProfilesController } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfilesController"
+import { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog"
+import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
 import { cn } from "~/lib/utils"
 import { PRODUCT_ANALYTICS_ACTION_IDS } from "~/services/productAnalytics/contracts"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
+
+import { KiloCodeBatchProfileExportDialog } from "../export/KiloCodeBatchProfileExportDialog"
+import { ApiCredentialEndpointNavigation } from "./ApiCredentialEndpointNavigation"
+import { CredentialSelectionDock } from "./CredentialSelectionDock"
+import { useApiCredentialEndpointListViewModel } from "./useApiCredentialEndpointListViewModel"
+import { useCredentialBatchExport } from "./useCredentialBatchExport"
 
 interface ApiCredentialProfilesListProps {
   profiles: ApiCredentialProfile[]
@@ -53,6 +44,11 @@ interface ApiCredentialProfilesListProps {
 }
 
 interface EndpointHeaderProps {
+  selection: {
+    label: string
+    checked: boolean | "indeterminate"
+    onSelectionChange: (checked: boolean) => void
+  }
   baseUrl: string
   credentialCount: number
   onAddCredential?: (baseUrl: string) => void
@@ -60,43 +56,21 @@ interface EndpointHeaderProps {
   className?: string
 }
 
-interface EndpointSelectionProps {
-  groups: ApiCredentialEndpointGroup[]
-  selectedBaseUrl: string
-  onSelectBaseUrl: (baseUrl: string) => void
-  onAddCredential: (baseUrl: string) => void
-}
-
-interface EndpointProfileListProps {
-  profiles: ApiCredentialProfile[]
-  controller: ApiCredentialProfilesController
-  guidedImportEntry?: ApiCredentialProfilesListProps["guidedImportEntry"]
-  targetProfile?: ApiCredentialProfilesListProps["targetProfile"]
-  associatedKeyStateByProfileId?: ApiCredentialProfileAssociatedKeyStateByProfileId
-  associationAvailability: ApiCredentialProfileAssociationAvailability
-  onOpenAssociatedKey?: (associationId: string) => void
-  onConfirmAssociatedKey?: (associationId: string) => void
-  onUnlinkAssociatedKey?: (associationId: string) => void
-}
-
-const API_CREDENTIAL_ENDPOINT_SELECT_ID = "api-credential-endpoint-select"
-/**
- * Renders a compact endpoint label without hiding path-level distinctions.
- */
-function getEndpointLabel(baseUrl: string): string {
-  try {
-    const parsed = new URL(baseUrl)
-    const pathname = parsed.pathname === "/" ? "" : parsed.pathname
-    return `${parsed.host}${pathname}`
-  } catch {
-    return baseUrl
-  }
+interface EndpointProfileListProps extends Omit<
+  ApiCredentialProfilesListProps,
+  "variant" | "isFiltering"
+> {
+  getDisplayName: (profile: ApiCredentialProfile) => string
+  getSelectionProps: ReturnType<
+    typeof useCredentialBatchExport
+  >["selection"]["getSelectionProps"]
 }
 
 /**
  * Shows the shared endpoint once per group and owns its copy action.
  */
 function EndpointHeader({
+  selection,
   baseUrl,
   credentialCount,
   onAddCredential,
@@ -107,10 +81,11 @@ function EndpointHeader({
 
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="gap-density-1 flex min-w-0 items-center">
-        <div className="gap-density-2 flex min-w-0 flex-1 items-center">
+      <div className="flex min-w-0 items-center gap-density-1">
+        <div className="flex min-w-0 flex-1 items-center gap-density-2">
+          <BatchSelectionControl {...selection} />
           <code
-            className="text-foreground min-w-0 truncate font-mono text-xs font-semibold sm:text-sm"
+            className="min-w-0 truncate font-mono text-xs font-semibold text-foreground sm:text-sm"
             title={baseUrl}
             data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.endpointBaseUrl}
           >
@@ -138,7 +113,7 @@ function EndpointHeader({
               API_CREDENTIAL_PROFILES_TEST_IDS.endpointAddCredentialButton
             }
             aria-label={t("apiCredentialProfiles:grouping.addCredential")}
-            className="gap-density-1-5 min-h-(--density-control-sm) shrink-0 px-2 text-xs"
+            className="min-h-(--density-control-sm) shrink-0 gap-density-1-5 px-2 text-xs"
             leftIcon={<Plus className="h-4 w-4" />}
             analyticsAction={
               PRODUCT_ANALYTICS_ACTION_IDS.OpenCreateApiCredentialProfileDialog
@@ -167,128 +142,6 @@ function EndpointHeader({
   )
 }
 
-/** Renders the endpoint switcher used by the full options-page layout. */
-function DesktopEndpointNavigation({
-  groups,
-  selectedBaseUrl,
-  onSelectBaseUrl,
-  onAddCredential,
-}: EndpointSelectionProps) {
-  const { t } = useTranslation(["apiCredentialProfiles"])
-
-  return (
-    <nav
-      aria-label={t("apiCredentialProfiles:grouping.navigationLabel")}
-      data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.endpointNavigation}
-      className="border-border bg-surface-subtle/70 dark:border-border-subtle dark:bg-background/50 py-density-2 max-h-(--api-credential-panel-max-height) overflow-y-auto overscroll-contain border-r px-2"
-    >
-      <div className="text-muted-foreground pt-density-1 pb-density-2 px-2 text-xs font-semibold tracking-wide uppercase">
-        {t("apiCredentialProfiles:grouping.baseUrls")}
-      </div>
-      <div className="space-y-density-1">
-        {groups.map((group) => {
-          const selected = group.baseUrl === selectedBaseUrl
-          return (
-            <div
-              key={group.baseUrl}
-              className={cn(
-                "flex min-w-0 items-center rounded-lg border transition-colors",
-                selected
-                  ? "border-primary-soft-border bg-primary-soft text-primary-soft-foreground"
-                  : "text-secondary-foreground hover:bg-card dark:hover:bg-background border-transparent",
-              )}
-            >
-              <button
-                type="button"
-                aria-current={selected ? "true" : undefined}
-                aria-label={group.baseUrl}
-                className="focus-visible:ring-ring py-density-2-5 min-w-0 flex-1 rounded-lg px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                onClick={() => onSelectBaseUrl(group.baseUrl)}
-              >
-                <span
-                  className="block truncate text-sm font-medium"
-                  title={group.baseUrl}
-                >
-                  {getEndpointLabel(group.baseUrl)}
-                </span>
-                <span className="text-muted-foreground mt-density-1 block text-xs">
-                  {t("apiCredentialProfiles:grouping.credentialCount", {
-                    count: group.profiles.length,
-                  })}
-                </span>
-              </button>
-              <IconButton
-                variant="ghost"
-                size="sm"
-                onClick={() => onAddCredential(group.baseUrl)}
-                data-testid={
-                  API_CREDENTIAL_PROFILES_TEST_IDS.endpointNavigationAddCredentialButton
-                }
-                aria-label={`${t("apiCredentialProfiles:grouping.addCredential")}: ${group.baseUrl}`}
-                className="mr-1 shrink-0"
-                analyticsAction={
-                  PRODUCT_ANALYTICS_ACTION_IDS.OpenCreateApiCredentialProfileDialog
-                }
-              >
-                <Plus className="h-4 w-4" />
-              </IconButton>
-            </div>
-          )
-        })}
-      </div>
-    </nav>
-  )
-}
-
-/** Renders the endpoint switcher used by popup and narrow layouts. */
-function CompactEndpointSelector({
-  groups,
-  selectedBaseUrl,
-  onSelectBaseUrl,
-}: Omit<EndpointSelectionProps, "onAddCredential">) {
-  const { t } = useTranslation(["apiCredentialProfiles"])
-
-  return (
-    <div className="border-border bg-surface-subtle/70 dark:border-border-subtle dark:bg-background/50 py-density-3 border-b px-3">
-      <label
-        htmlFor={API_CREDENTIAL_ENDPOINT_SELECT_ID}
-        className="text-muted-foreground mb-density-1-5 block text-xs font-medium"
-      >
-        {t("apiCredentialProfiles:grouping.baseUrlSelector")}
-      </label>
-      <Select value={selectedBaseUrl} onValueChange={onSelectBaseUrl}>
-        <SelectTrigger
-          id={API_CREDENTIAL_ENDPOINT_SELECT_ID}
-          size="sm"
-          data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.endpointSelector}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start">
-          {groups.map((group) => (
-            <SelectItem
-              key={group.baseUrl}
-              value={group.baseUrl}
-              data-testid={getApiCredentialEndpointOptionTestId(
-                group.profiles[0]!.id,
-              )}
-            >
-              <span className="min-w-0 truncate">
-                {getEndpointLabel(group.baseUrl)}
-              </span>
-              <span className="text-muted-foreground shrink-0 text-xs">
-                {t("apiCredentialProfiles:grouping.credentialCount", {
-                  count: group.profiles.length,
-                })}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
 /** Narrows configured tag lookups while preserving the existing empty filter. */
 function isTagName(value: string | undefined): value is string {
   return Boolean(value)
@@ -296,6 +149,8 @@ function isTagName(value: string | undefined): value is string {
 
 /** Connects endpoint-group profiles to their row actions and display metadata. */
 function EndpointProfileList({
+  getDisplayName,
+  getSelectionProps,
   profiles,
   controller,
   guidedImportEntry,
@@ -310,6 +165,8 @@ function EndpointProfileList({
     <ApiCredentialProfileListItem
       key={profile.id}
       profile={profile}
+      displayName={getDisplayName(profile)}
+      {...getSelectionProps(profile.id)}
       verificationSummary={controller.getProfileVerificationSummary(profile.id)}
       tagNames={(profile.tagIds ?? [])
         .map((id) => controller.tagNameById.get(id))
@@ -365,11 +222,12 @@ export function ApiCredentialProfilesList({
   onConfirmAssociatedKey,
   onUnlinkAssociatedKey,
 }: ApiCredentialProfilesListProps) {
-  const { t } = useTranslation(["apiCredentialProfiles"])
+  const { t } = useTranslation(["apiCredentialProfiles", "aiApiVerification"])
   const {
     panelRef,
     groups,
     useViewportCap,
+    showEndpointNavigation,
     useSidebar,
     setSelectedBaseUrl,
     selectedGroup,
@@ -383,109 +241,160 @@ export function ApiCredentialProfilesList({
   const handleAddCredential = (baseUrl: string) =>
     controller.openAddDialog({ baseUrl })
 
-  if (!selectedGroup) {
-    return null
-  }
+  const {
+    selection,
+    getDisplayName,
+    kiloProfiles,
+    openKiloExport,
+    closeKiloExport,
+    batchItems,
+    openBatchExportDialog,
+    closeBatchExportDialog,
+  } = useCredentialBatchExport(
+    controller.profiles,
+    isFiltering ? profiles : (selectedGroup?.profiles ?? []),
+    t,
+  )
 
-  if (isFiltering) {
-    return (
-      <div
-        ref={panelRef}
-        className={cn(
-          "space-y-density-4",
-          useViewportCap &&
-            "max-h-(--api-credential-panel-max-height) overflow-y-auto overscroll-contain [--api-credential-panel-max-height:min(70vh,48rem)]",
-        )}
-      >
-        {groups.map((group) => (
-          <section
-            key={group.baseUrl}
-            aria-label={t("apiCredentialProfiles:grouping.selectedEndpoint", {
-              baseUrl: group.baseUrl,
-            })}
-            className="border-border bg-card dark:border-border-subtle dark:bg-surface-deep overflow-hidden rounded-lg border"
-          >
-            <EndpointHeader
-              baseUrl={group.baseUrl}
-              credentialCount={group.profiles.length}
-              onCopyBaseUrl={controller.handleCopyBaseUrl}
-              className="border-border bg-surface-subtle/70 dark:border-border-subtle dark:bg-background/50 py-density-2-5 border-b px-3 sm:px-4"
-            />
-            <CardList className="dark:divide-border-subtle">
-              <EndpointProfileList
-                profiles={group.profiles}
-                controller={controller}
-                guidedImportEntry={guidedImportEntry}
-                targetProfile={targetProfile}
-                associatedKeyStateByProfileId={associatedKeyStateByProfileId}
-                associationAvailability={associationAvailability}
-                onOpenAssociatedKey={onOpenAssociatedKey}
-                onConfirmAssociatedKey={onConfirmAssociatedKey}
-                onUnlinkAssociatedKey={onUnlinkAssociatedKey}
-              />
-            </CardList>
-          </section>
-        ))}
-      </div>
-    )
-  }
+  const isPopup = variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup
+  const dock = selection.selectedEntries.length > 0 && (
+    <CredentialSelectionDock
+      selection={selection}
+      getDisplayName={getDisplayName}
+      managedSiteType={controller.managedSiteType}
+      managedSiteLabel={controller.managedSiteLabel}
+      updateManagedSiteType={controller.updateManagedSiteType}
+      onImport={openBatchExportDialog}
+      onKilo={openKiloExport}
+    />
+  )
 
-  const hasMultipleGroups = groups.length > 1
+  const visibleGroups = isFiltering || !selectedGroup ? groups : [selectedGroup]
+  const selectionLabel = t("apiCredentialProfiles:grouping.selection", {
+    selected: selection.selectedVisibleCount,
+    total: selection.filteredEligibleEntries.length,
+  })
   return (
-    <div
-      ref={panelRef}
-      className={cn(
-        "border-border bg-card dark:border-border-subtle dark:bg-surface-deep overflow-hidden rounded-lg border",
-        useViewportCap && "[--api-credential-panel-max-height:min(70vh,48rem)]",
-        useSidebar && "grid grid-cols-[15rem_minmax(0,1fr)]",
+    <>
+      {kiloProfiles.length > 0 && (
+        <KiloCodeBatchProfileExportDialog
+          profiles={kiloProfiles}
+          getDisplayName={getDisplayName}
+          onClose={closeKiloExport}
+          isPopup={isPopup}
+        />
       )}
-    >
-      {useSidebar ? (
-        <DesktopEndpointNavigation
-          groups={groups}
-          selectedBaseUrl={selectedGroup.baseUrl}
-          onSelectBaseUrl={setSelectedBaseUrl}
-          onAddCredential={handleAddCredential}
+      {batchItems.length > 0 && (
+        <ManagedSiteTokenBatchExportDialog
+          isOpen
+          items={batchItems}
+          onClose={closeBatchExportDialog}
+          isPopup={isPopup}
         />
-      ) : hasMultipleGroups ? (
-        <CompactEndpointSelector
-          groups={groups}
-          selectedBaseUrl={selectedGroup.baseUrl}
-          onSelectBaseUrl={setSelectedBaseUrl}
-        />
-      ) : null}
+      )}
+      {selectedGroup && (
+        <>
+          {isFiltering && (
+            <label className="flex w-fit items-center gap-2 pb-density-2 text-sm text-muted-foreground">
+              <Checkbox
+                checked={selection.visibleSelectionChecked}
+                onCheckedChange={selection.toggleFilteredSelection}
+              />
+              {selectionLabel}
+            </label>
+          )}
+          <div
+            ref={panelRef}
+            className={cn(
+              isFiltering
+                ? "space-y-density-4"
+                : "overflow-hidden rounded-lg border border-border bg-card dark:border-border-subtle dark:bg-surface-deep",
+              isFiltering &&
+                useViewportCap &&
+                "max-h-(--api-credential-list-height) overflow-y-auto overscroll-contain",
+              useViewportCap &&
+                "[--api-credential-panel-max-height:min(70vh,48rem)]",
+              dock
+                ? "[--api-credential-list-height:calc(var(--api-credential-panel-max-height)-3rem)]"
+                : "[--api-credential-list-height:var(--api-credential-panel-max-height)]",
+              useSidebar && "grid grid-cols-[15rem_minmax(0,1fr)]",
+            )}
+          >
+            {showEndpointNavigation && (
+              <ApiCredentialEndpointNavigation
+                useSidebar={useSidebar}
+                profiles={profiles}
+                groups={groups}
+                getGroupSelection={selection.getGroupSelection}
+                selectedBaseUrl={selectedGroup.baseUrl}
+                onSelectBaseUrl={setSelectedBaseUrl}
+                onAddCredential={handleAddCredential}
+              />
+            )}
 
-      <section
-        aria-label={t("apiCredentialProfiles:grouping.selectedEndpoint", {
-          baseUrl: selectedGroup.baseUrl,
-        })}
-        className={cn(
-          "min-w-0",
-          useViewportCap &&
-            "max-h-(--api-credential-panel-max-height) overflow-y-auto overscroll-contain",
-        )}
-      >
-        <EndpointHeader
-          baseUrl={selectedGroup.baseUrl}
-          credentialCount={selectedGroup.profiles.length}
-          onAddCredential={handleAddCredential}
-          onCopyBaseUrl={controller.handleCopyBaseUrl}
-          className="border-border dark:border-border-subtle py-density-3 border-b px-3 sm:px-4"
-        />
-        <CardList className="dark:divide-border-subtle">
-          <EndpointProfileList
-            profiles={selectedGroup.profiles}
-            controller={controller}
-            guidedImportEntry={guidedImportEntry}
-            targetProfile={targetProfile}
-            associatedKeyStateByProfileId={associatedKeyStateByProfileId}
-            associationAvailability={associationAvailability}
-            onOpenAssociatedKey={onOpenAssociatedKey}
-            onConfirmAssociatedKey={onConfirmAssociatedKey}
-            onUnlinkAssociatedKey={onUnlinkAssociatedKey}
-          />
-        </CardList>
-      </section>
-    </div>
+            {visibleGroups.map((group) => (
+              <section
+                key={group.baseUrl}
+                aria-label={t(
+                  "apiCredentialProfiles:grouping.selectedEndpoint",
+                  {
+                    baseUrl: group.baseUrl,
+                  },
+                )}
+                className={cn(
+                  isFiltering
+                    ? "overflow-hidden rounded-lg border border-border bg-card dark:border-border-subtle dark:bg-surface-deep"
+                    : "min-w-0",
+                  !isFiltering &&
+                    useViewportCap &&
+                    "max-h-(--api-credential-list-height) overflow-y-auto overscroll-contain",
+                )}
+              >
+                <EndpointHeader
+                  baseUrl={group.baseUrl}
+                  credentialCount={group.profiles.length}
+                  selection={{
+                    ...selection.getGroupSelection(group.profiles),
+                    label: isFiltering
+                      ? t("apiCredentialProfiles:grouping.selectEntry", {
+                          name: group.baseUrl,
+                        })
+                      : selectionLabel,
+                  }}
+                  onAddCredential={
+                    isFiltering ? undefined : handleAddCredential
+                  }
+                  onCopyBaseUrl={controller.handleCopyBaseUrl}
+                  className={cn(
+                    "border-b border-border px-3 sm:px-4 dark:border-border-subtle",
+                    isFiltering
+                      ? "bg-surface-subtle/70 py-density-2-5 dark:bg-background/50"
+                      : "py-density-3",
+                  )}
+                />
+                <CardList className="dark:divide-border-subtle">
+                  <EndpointProfileList
+                    getDisplayName={getDisplayName}
+                    getSelectionProps={selection.getSelectionProps}
+                    profiles={group.profiles}
+                    controller={controller}
+                    guidedImportEntry={guidedImportEntry}
+                    targetProfile={targetProfile}
+                    associatedKeyStateByProfileId={
+                      associatedKeyStateByProfileId
+                    }
+                    associationAvailability={associationAvailability}
+                    onOpenAssociatedKey={onOpenAssociatedKey}
+                    onConfirmAssociatedKey={onConfirmAssociatedKey}
+                    onUnlinkAssociatedKey={onUnlinkAssociatedKey}
+                  />
+                </CardList>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      {dock}
+    </>
   )
 }

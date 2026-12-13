@@ -1,4 +1,12 @@
 import {
+  SELECT_FETCH_STATUSES,
+  type SelectFetchResult,
+} from "~/components/ui/SelectFetchFeedback"
+import {
+  PROVIDER_MODEL_DISCOVERY_STATUSES,
+  type ProviderModelDiscoveryInventory,
+} from "~/features/CredentialExport/useProviderModelDiscovery"
+import {
   getAccountRuntimeKeyExportId,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -24,6 +32,26 @@ export interface TokenInventoryState {
 export type DefaultTokenCreateContext = {
   siteId: string
   account: DisplaySiteData
+}
+
+/** A manual model is usable, but it did not come from the upstream request. */
+export function getKiloModelFetchResult(
+  inventory: ProviderModelDiscoveryInventory | null,
+  modelId?: string,
+): SelectFetchResult | null {
+  if (inventory?.status === PROVIDER_MODEL_DISCOVERY_STATUSES.Error) {
+    return { status: SELECT_FETCH_STATUSES.Error }
+  }
+  if (
+    inventory?.status !== PROVIDER_MODEL_DISCOVERY_STATUSES.Loaded ||
+    (modelId && !inventory.modelIds.length)
+  ) {
+    return null
+  }
+  return {
+    status: SELECT_FETCH_STATUSES.Success,
+    count: inventory.modelIds.length,
+  }
 }
 
 export const KILO_CODE_PROTOCOL_OPTIONS = [

@@ -14,11 +14,13 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
-import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import {
+  captureVisualViews,
+  lightAndDarkViews,
+} from "~~/e2e/utils/visualCapture"
 
 test.beforeEach(async ({ page }) => {
   installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "en")
 })
 
 test("groups credentials by Base URL while preserving each credential entry", async ({
@@ -28,6 +30,7 @@ test("groups credentials by Base URL while preserving each credential entry", as
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
+  await forceExtensionLanguage(page, "en")
   const firstBaseUrl = "https://team-gateway.example.invalid"
   const secondBaseUrl = "https://backup-gateway.example.invalid"
   const serviceWorker = await getServiceWorker(context)
@@ -107,12 +110,28 @@ test("groups credentials by Base URL while preserving each credential entry", as
     ready: page.getByText("Team primary", { exact: true }),
     id: "endpoint-credentials-options",
     extensionDir,
-    views: [
-      { id: "light", width: 1920, height: 1080, theme: "light" },
-      { id: "dark", width: 1920, height: 1080, theme: "dark" },
-    ],
+    views: lightAndDarkViews(1920, 1080),
   })
 
+  await page.getByRole("checkbox", { name: /Select Team primary/ }).check()
+  await page.setViewportSize({ width: 1440, height: 720 })
+  const dock = page.getByRole("group", { name: "1 credential selected" })
+  await expect(dock).toBeInViewport()
+  const region = page.getByRole("region", {
+    name: "Credentials for " + firstBaseUrl,
+  })
+  await region.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect
+    .poll(
+      async () =>
+        await credentialRows
+          .last()
+          .evaluate((el) => el.getBoundingClientRect().bottom),
+    )
+    .toBeLessThanOrEqual((await dock.boundingBox())!.y)
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await endpointNavigation
     .getByRole("button", {
       name: "https://backup-gateway.example.invalid",
@@ -128,6 +147,23 @@ test("groups credentials by Base URL while preserving each credential entry", as
     page.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.editButton),
   ).toBeVisible()
 
+  const selectedTeam = endpointNavigation.getByRole("button", {
+    name: firstBaseUrl,
+    exact: true,
+  })
+  await expect(selectedTeam).toContainText("1/2 selected")
+  await expect(
+    page.getByRole("region", { name: "Credentials for " + secondBaseUrl }),
+  ).toContainText(secondBaseUrl)
+  await expect(
+    page.getByRole("checkbox", { name: "0/1 credentials selected" }),
+  ).not.toBeChecked()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: selectedTeam,
+    id: "batch-other-endpoint",
+  })
   await page.setViewportSize({ width: 420, height: 900 })
   await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
   await waitForExtensionRoot(page)
@@ -160,6 +196,121 @@ test("groups credentials by Base URL while preserving each credential entry", as
       { id: "dark", width: 320, height: 1100, theme: "dark" },
     ],
   })
+  await page.setViewportSize({ width: 320, height: 600 })
+  const allEndpoints = page.getByRole("checkbox", {
+    name: "Select all endpoints",
+  })
+  const capturePopup = (id: string) =>
+    captureVisualViews({
+      page,
+      ready: endpointSelector,
+      beforeCapture: async () =>
+        endpointSelector.evaluate((element) =>
+          element.scrollIntoView({ block: "center" }),
+        ),
+      id,
+      views: lightAndDarkViews(320, 600),
+      extensionDir,
+    })
+  await expect(allEndpoints).not.toBeChecked()
+  await capturePopup("select-popup-none")
+  await page.getByText("Select all endpoints", { exact: true }).click()
+  await expect(allEndpoints).toBeChecked()
+  const summary = page.getByRole("button", {
+    name: "3 credentials selected across 2 endpoints",
+  })
+  await expect(summary).toBeInViewport()
+  await capturePopup("select-popup-all")
+  await summary.click()
+  const details = page.getByRole("dialog", {
+    name: "3 credentials selected across 2 endpoints",
+  })
+  await expect(details.getByText(secondBaseUrl)).toBeVisible()
+  await capturePopup("select-popup-details")
+  await details
+    .getByRole("button", { name: "Remove Backup endpoint key" })
+    .click()
+  await page.keyboard.press("Escape")
+  await expect(allEndpoints).toBeChecked({ indeterminate: true })
+  const currentEndpoint = page.getByRole("checkbox", {
+    name: /credentials selected/,
+  })
+  await expect(currentEndpoint).toBeChecked()
+  await page
+    .getByRole("group", { name: "2 credentials selected" })
+    .getByRole("button", { name: "Clear selection" })
+    .click()
+  await expect(allEndpoints).not.toBeChecked()
+  await currentEndpoint.check()
+  await expect(allEndpoints).toBeChecked({ indeterminate: true })
+  const openBatch = page.getByRole("button", {
+    name: /Batch import to .*\(2\)/,
+  })
+  await capturePopup("batch-popup-selection")
+  await endpointSelector.click()
+  const selectedOption = page.getByRole("option", {
+    name: /team-gateway.*2\/2 selected/,
+  })
+  await expect(selectedOption).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: selectedOption,
+    id: "batch-popup-endpoints",
+  })
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 360, height: 600 })
+  await openBatch.click()
+  const batch = page
+    .getByRole("dialog")
+    .filter({ hasText: "Batch import to self-hosted AI gateway" })
+  await expect(batch).toContainText("2 blocked")
+  const switcher = batch.getByRole("combobox", { name: "Change target" })
+  await expect(switcher).toBeVisible()
+  const configure = batch.getByRole("button", {
+    name: "Configure self-hosted AI gateway",
+  })
+  await expect(configure).toBeVisible()
+  await expect(
+    batch.getByText("Self-hosted AI gateway admin configuration is missing."),
+  ).toHaveCount(1)
+  await expect(
+    batch.getByText("Team primary", { exact: true }),
+  ).toBeInViewport()
+  await expect(
+    batch.getByText("Team fallback", { exact: true }),
+  ).toBeInViewport()
+  const close = batch.getByRole("button", { name: "Close", exact: true })
+  const titleRight = await batch
+    .getByText("Batch import to self-hosted AI gateway", { exact: true })
+    .evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return range.getBoundingClientRect().right
+    })
+  expect(titleRight).toBeLessThanOrEqual((await close.boundingBox())!.x)
+  const start = batch.getByRole("button", { name: "Start import" })
+  await expect(start).toBeDisabled()
+  await expect(
+    batch.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeHidden()
+  expect(
+    await start.evaluate(
+      (button) =>
+        button.getBoundingClientRect().width ===
+        button.parentElement!.getBoundingClientRect().width,
+    ),
+  ).toBe(true)
+  await captureVisualViews({
+    page,
+    ready: batch,
+    id: "batch-popup-unconfigured",
+    views: lightAndDarkViews(360, 600),
+    extensionDir,
+  })
+  await close.click()
+  await expect(batch).toHaveCount(0)
+  await expect(openBatch).toBeEnabled()
   await page.setViewportSize({ width: 320, height: 1100 })
   // Responsive layout can settle after setViewportSize resolves. Keep the
   // no-overflow requirement, but observe it through the resize update.
@@ -225,4 +376,121 @@ test("groups credentials by Base URL while preserving each credential entry", as
     element.style.removeProperty("max-width")
   })
   await expectSeparatorRows()
+  await openBatch.click()
+  const settingsPagePromise = context.waitForEvent("page")
+  await configure.click()
+  const settings = await settingsPagePromise
+  await expect(settings).toHaveURL(
+    /tab=managedSite.*anchor=managed-site-selector/,
+  )
+  await settings.close()
+})
+
+test("keeps Chinese selection counts readable across three endpoints", async ({
+  page,
+  context,
+  extensionId,
+  extensionDir,
+}) => {
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const worker = await getServiceWorker(context)
+  await seedApiCredentialProfiles(
+    worker,
+    ["atlas", "atlas", "boreal", "coral"].map((host, index) =>
+      createStoredApiCredentialProfile({
+        id: "team-" + index,
+        name: "Team " + (index + 1),
+        baseUrl: "https://" + host + ".example.invalid",
+        apiKey: "sk-team-" + index,
+      }),
+    ),
+  )
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`,
+  )
+  await waitForExtensionRoot(page)
+  await expectPermissionOnboardingHidden(page)
+  const search = page.getByPlaceholder(/按名称、Base URL/)
+  const atlas = "https://atlas.example.invalid"
+  await page.getByRole("button", { name: atlas, exact: true }).click()
+  const current = page.getByRole("checkbox", { name: /已选 \d\/2 条凭据/ })
+  const captureSelection = (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: current,
+      beforeCapture: async () =>
+        current.evaluate((element) =>
+          element.scrollIntoView({ block: "center" }),
+        ),
+      views: [
+        ...lightAndDarkViews(1440, 900),
+        ...lightAndDarkViews(320, 600).map((view) => ({
+          ...view,
+          id: "compact-" + view.id,
+        })),
+      ],
+    })
+  await expect(current).not.toBeChecked()
+  await captureSelection("select-none")
+  await current.check()
+  await expect(page.getByRole("group", { name: "已选 2 条凭据" })).toBeVisible()
+  await captureSelection("select-endpoint")
+  const all = page.getByRole("checkbox", { name: "跨端点全选" })
+  await expect(all).toBeChecked({ indeterminate: true })
+  await all.click()
+  await expect(all).toBeChecked()
+  const summary = page.getByRole("button", {
+    name: "已选 4 条凭据 跨 3 个端点",
+  })
+  await expect(summary).toBeVisible()
+  await captureSelection("select-library")
+  await search.fill("Team 1")
+  await expect(all).toHaveCount(0)
+  await page.getByRole("checkbox", { name: "已选 1/1 条凭据" }).uncheck()
+  await expect(
+    page.getByRole("group", { name: "已选 3 条凭据 跨 3 个端点" }),
+  ).toBeVisible()
+  await search.clear()
+  await expect(all).toBeChecked({ indeterminate: true })
+  await expect(current).toBeChecked({ indeterminate: true })
+  await all.click()
+  await all.uncheck()
+  await expect(current).not.toBeChecked()
+  await search.fill("Team")
+  await page.getByRole("checkbox", { name: "已选 0/4 条凭据" }).check()
+  const count = summary.getByText("已选 4 条", { exact: true })
+  const scope = summary.getByText("跨 3 个端点", { exact: true })
+  for (const width of [1440, 380, 320]) {
+    const height = width === 1440 ? 900 : 600
+    await page.setViewportSize({ width, height })
+    for (const part of [count, scope]) {
+      await expect(part).toBeInViewport()
+      expect(
+        await part.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true)
+    }
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: "dock-zh-" + width,
+      ready: summary,
+      views: lightAndDarkViews(width, height),
+    })
+  }
+  await page.getByRole("button", { name: "更换目标", exact: true }).click()
+  const gateways = page.getByRole("dialog", { name: "更换目标" })
+  await expect(
+    gateways.getByText("自建 AI 网关", { exact: true }),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "dock-zh-gateways",
+    ready: gateways,
+    views: lightAndDarkViews(380, 600),
+  })
 })

@@ -48,6 +48,7 @@ const unresolvedCreatedIdentity = <T>(
 /** Attributes one create response that omitted its new resource identity. */
 export async function attributeCreatedNativeResource<T>(input: {
   attributionKey: string
+  signal?: AbortSignal
   listInventory(): Promise<readonly T[]>
   create(): Promise<ManagedSiteMutationResult<unknown>>
   identity(item: T): string | number
@@ -55,8 +56,10 @@ export async function attributeCreatedNativeResource<T>(input: {
   return await withSerializedCreateAttribution(
     input.attributionKey,
     async () => {
+      input.signal?.throwIfAborted()
       const before = await input.listInventory()
       const existingIds = new Set(before.map(input.identity))
+      input.signal?.throwIfAborted()
       const result = await input.create()
       if (result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Rejected) {
         return result

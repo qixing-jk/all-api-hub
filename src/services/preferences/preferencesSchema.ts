@@ -29,6 +29,7 @@ import type { LegacyCliProxyApiConfig } from "~/types/legacyCliProxyApiConfig"
 import { type LoggingPreferences } from "~/types/logging"
 import type { MagpieConfig } from "~/types/magpieConfig"
 import { type ModelRedirectPreferences } from "~/types/managedSiteModelRedirect"
+import type { ManagedSiteTokenBatchImportMode } from "~/types/managedSiteTokenBatchExport"
 import { type NewApiConfig } from "~/types/newApiConfig"
 import { type OctopusConfig } from "~/types/octopusConfig"
 import { type OmniRouteConfig } from "~/types/omnirouteConfig"
@@ -322,7 +323,7 @@ export interface UserPreferences {
   /** Batch import choices keyed by the hashed target connection identity. */
   managedSiteTokenBatchImportModes?: Record<
     string,
-    "independent" | "grouped" | "reuse"
+    ManagedSiteTokenBatchImportMode
   >
 
   // Released integration configuration: read only by the migration.

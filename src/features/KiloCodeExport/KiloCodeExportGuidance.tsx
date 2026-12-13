@@ -7,12 +7,14 @@ import {
 } from "~/services/integrations/kiloCode/kiloCodeExport"
 
 interface KiloCodeExportGuidanceProps {
+  collapsible?: boolean
   target: KiloCodeExportTarget
 }
 
 /** Target-aware instructions for using a Kilo Code export. */
 export function KiloCodeExportGuidance({
   target,
+  collapsible = false,
 }: KiloCodeExportGuidanceProps) {
   const { t } = useTranslation("exportTools")
   const instructions =
@@ -50,13 +52,26 @@ export function KiloCodeExportGuidance({
           },
         ]
 
+  const content = (
+    <div className="space-y-density-2 text-sm">
+      {instructions.map(({ id, text }) => (
+        <p key={id}>{text}</p>
+      ))}
+    </div>
+  )
+  const title = t("exportTools:kiloCode.help.usageTitle")
+  if (collapsible)
+    return (
+      <details className="text-sm text-muted-foreground">
+        <summary className="cursor-pointer py-1 font-medium text-foreground">
+          {title}
+        </summary>
+        {content}
+      </details>
+    )
   return (
-    <Alert variant="primary" title={t("exportTools:kiloCode.help.usageTitle")}>
-      <div className="space-y-density-2 text-sm">
-        {instructions.map(({ id, text }) => (
-          <p key={id}>{text}</p>
-        ))}
-      </div>
+    <Alert variant="primary" title={title}>
+      {content}
     </Alert>
   )
 }

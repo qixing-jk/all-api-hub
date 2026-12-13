@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import {
   PREVIEW_LOAD_ORIGINS,
@@ -26,6 +19,7 @@ import {
   selectManagedSiteTokenBatchPreviewInputs,
   type ManagedSiteBatchExecutionFailure,
 } from "~/features/KeyManagement/batchExport/managedSiteTokenBatchExportSession"
+import { getBatchSelectionChecked } from "~/features/KeyManagement/batchSelection"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
   MANAGED_SITE_TOKEN_BATCH_IMPORT_TARGET_CHANGED_ERROR_CODE,
@@ -105,8 +99,7 @@ export function useManagedSiteTokenBatchSession({
   const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
   const [refreshKey, setRefreshKey] = useState(0)
   const [verifyingItemId, setVerifyingItemId] = useState<string | null>(null)
-  const workflowEpochCounterRef = useRef(0)
-  const activeWorkflowEpochRef = useRef<number | null>(null)
+  const workflowSignalRef = useRef<AbortSignal | null>(null)
   const resolvedChannelKeysByItemIdRef = useRef<
     Record<string, Record<string, string>>
   >({})
@@ -163,27 +156,16 @@ export function useManagedSiteTokenBatchSession({
       closeVerificationDialog()
     }
 
-    if (!isOpen) {
-      activeWorkflowEpochRef.current = null
-      return
-    }
+    if (!isOpen) return
 
-    const ownedEpoch = workflowEpochCounterRef.current + 1
-    workflowEpochCounterRef.current = ownedEpoch
-    activeWorkflowEpochRef.current = ownedEpoch
-
+    // The signal also invalidates credential writes waiting inside a native adapter.
+    const controller = new AbortController()
+    workflowSignalRef.current = controller.signal
     return () => {
-      if (activeWorkflowEpochRef.current === ownedEpoch) {
-        activeWorkflowEpochRef.current = null
-      }
+      workflowSignalRef.current = null
+      controller.abort()
     }
   }, [closeVerificationDialog, isOpen, managedSiteConfigFingerprint])
-
-  const isCurrentWorkflow = useCallback(
-    (epoch: number | null) =>
-      epoch !== null && activeWorkflowEpochRef.current === epoch,
-    [],
-  )
 
   useEffect(() => {
     if (!isOpen && isVerificationDialogOpen) {
@@ -220,7 +202,6 @@ export function useManagedSiteTokenBatchSession({
       wasOpenRef.current = true
     }
 
-    let cancelled = false
     const previewController = new AbortController()
     const requestOrigin =
       pendingPreviewLoadOriginRef.current ?? PREVIEW_LOAD_ORIGINS.AUTOMATIC
@@ -236,7 +217,9 @@ export function useManagedSiteTokenBatchSession({
     setIsTargetChanged(false)
     setExecutionResult(null)
     setIsLoadingPreview(true)
-    const previewWorkflowEpoch = activeWorkflowEpochRef.current
+    const workflow = workflowSignalRef.current
+    const isPreviewActive = () =>
+      !previewController.signal.aborted && workflow?.aborted === false
     const retryBaseline = retryBaselineRef.current
     const retryIds = retryBaseline
       ? new Set(getManagedSiteTokenBatchExportRetryItemIds(retryBaseline))
@@ -274,7 +257,7 @@ export function useManagedSiteTokenBatchSession({
                   PROTECTION_BYPASS_SURFACES.Options,
                 ),
               )
-        if (cancelled || !isCurrentWorkflow(previewWorkflowEpoch)) return
+        if (!isPreviewActive()) return
         const previousPreview = retryIds
           ? retryBaselinePreviewRef.current
           : previewRef.current
@@ -299,27 +282,18 @@ export function useManagedSiteTokenBatchSession({
         setPreview(reconciled.preview)
         setSelectedIds(reconciled.selectedIds)
       } catch (error) {
-        if (cancelled || !isCurrentWorkflow(previewWorkflowEpoch)) return
+        if (!isPreviewActive()) return
         setPreviewError(getErrorMessage(error))
       } finally {
-        if (!cancelled && isCurrentWorkflow(previewWorkflowEpoch)) {
+        if (isPreviewActive()) {
           setIsLoadingPreview(false)
           setPreviewLoadOrigin(null)
         }
       }
     })()
 
-    return () => {
-      cancelled = true
-      previewController.abort()
-    }
-  }, [
-    activeIntent,
-    isCurrentWorkflow,
-    isOpen,
-    managedSiteConfigFingerprint,
-    refreshKey,
-  ])
+    return () => previewController.abort()
+  }, [activeIntent, isOpen, managedSiteConfigFingerprint, refreshKey])
 
   const executableItems = useMemo(
     () =>
@@ -333,15 +307,11 @@ export function useManagedSiteTokenBatchSession({
   const selectedExecutableCount = executableItems.filter((item) =>
     selectedIds.has(item.id),
   ).length
-  const allExecutableSelected =
-    executableItems.length > 0 &&
-    selectedExecutableCount === executableItems.length
-  const executableSelectionChecked: boolean | "indeterminate" =
-    selectedExecutableCount === 0
-      ? false
-      : selectedExecutableCount === executableItems.length
-        ? true
-        : "indeterminate"
+  const executableSelectionChecked = getBatchSelectionChecked(
+    selectedExecutableCount,
+    executableItems.length,
+  )
+  const allExecutableSelected = executableSelectionChecked === true
 
   const selectedExecutionIds = useMemo(
     () => Array.from(selectedIds),
@@ -582,8 +552,8 @@ export function useManagedSiteTokenBatchSession({
   }
 
   const captureWorkflow = () => {
-    const epoch = activeWorkflowEpochRef.current
-    return () => isCurrentWorkflow(epoch)
+    const signal = workflowSignalRef.current
+    return { signal, isActive: () => signal?.aborted === false }
   }
   const beginExecution = () => {
     setIsConfirmOpen(false)

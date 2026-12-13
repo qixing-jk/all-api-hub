@@ -1,8 +1,11 @@
 import fs from "node:fs/promises"
-import type { BrowserContext, Page } from "@playwright/test"
+import type { BrowserContext, Locator, Page } from "@playwright/test"
 
-import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
+import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
+import { ChannelType } from "~/constants/newApi"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
+import { POPUP_TEST_IDS } from "~/entrypoints/popup/testIds"
 import {
   API_CREDENTIAL_PROFILES_TEST_IDS,
   getApiCredentialProfileRowTestId,
@@ -46,7 +49,11 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
-import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import {
+  captureVisualViews,
+  lightAndDarkViews,
+} from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const CLIPBOARD_WRITES_KEY = "__aah_e2e_profile_clipboard_writes__"
@@ -97,6 +104,12 @@ async function openProfilesPage(page: Page, extensionId: string) {
   await expectPermissionOnboardingHidden(page)
 }
 
+async function openProfilesPopup(page: Page, extensionId: string) {
+  await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
+  await waitForExtensionRoot(page)
+  await page.getByTestId(POPUP_TEST_IDS.apiCredentialProfilesTab).click()
+}
+
 async function installOpenAiCompatibleModelsRoute(
   context: BrowserContext,
   params: {
@@ -123,6 +136,510 @@ test.beforeEach(async ({ context, page }) => {
   await forceExtensionLanguage(page, "en")
   await installClipboardRecorder(page)
   await stubLlmMetadataIndex(context)
+})
+
+const BATCH_GATEWAY = {
+  baseUrl: "https://gateway.example.invalid",
+  adminToken: "fixture-admin",
+  userId: "1",
+}
+
+type BatchChannel = { key: string; base_url: string; name: string }
+
+function batchImportDialog(page: Page) {
+  return page
+    .getByRole("dialog")
+    .filter({ hasText: "Batch import to self-hosted AI gateway" })
+}
+
+function kiloBatchDialog(page: Page) {
+  return page.getByRole("dialog", { name: "Export Kilo Code JSON" })
+}
+
+function kiloModelSearch(page: Page) {
+  return page.getByPlaceholder("Search...", { exact: true })
+}
+
+function kiloBatchButton(page: Page) {
+  return page.getByRole("button", {
+    name: /^Batch export to Kilo Code \(\d+\)$/,
+  })
+}
+
+function rejectFirstBackupWrite(pending?: Promise<void>) {
+  let rejected = false
+  return async (key: string) => {
+    if (pending) await pending
+    if (key !== "sk-backup" || rejected) return false
+    rejected = true
+    return true
+  }
+}
+
+async function installBatchGateway(
+  context: BrowserContext,
+  rejectWrite?: (key: string) => Promise<boolean>,
+) {
+  const writes: BatchChannel[] = []
+  const channels: (BatchChannel & { id: number; status: number })[] = []
+  await context.route(BATCH_GATEWAY.baseUrl + "/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === "POST" && path === "/api/channel/") {
+      const { channel }: { channel: BatchChannel } = request.postDataJSON()
+      writes.push(channel)
+      if (await rejectWrite?.(channel.key)) {
+        return route.fulfill({
+          json: { success: false, message: "Channel name already exists" },
+        })
+      }
+      channels.push({ ...channel, id: channels.length + 1, status: 1 })
+      return route.fulfill({ json: { success: true, message: "created" } })
+    }
+    if (
+      request.method() === "GET" &&
+      ["/api/channel/", "/api/channel/search"].includes(path)
+    ) {
+      return route.fulfill({
+        json: {
+          success: true,
+          data: { items: channels, total: channels.length, type_counts: {} },
+        },
+      })
+    }
+    const created = channels.find(
+      (channel) => path === "/api/channel/" + channel.id,
+    )
+    if (request.method() === "GET" && created) {
+      return route.fulfill({ json: { success: true, data: created } })
+    }
+    throw new Error("Unexpected gateway request " + path)
+  })
+  return writes
+}
+
+test("batch imports selected credentials across endpoints and retries only failed writes", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  const worker = await getServiceWorker(context)
+  const primary = "https://primary.example.invalid"
+  const backup = "https://backup.example.invalid"
+  await seedUserPreferences(worker, {
+    managedSiteType: SITE_TYPES.NEW_API,
+    newApi: BATCH_GATEWAY,
+  })
+  await seedApiCredentialProfiles(worker, [
+    createStoredApiCredentialProfile({
+      id: "primary",
+      name: "Team primary",
+      baseUrl: primary,
+      apiKey: "sk-primary",
+    }),
+    createStoredApiCredentialProfile({
+      id: "unused",
+      name: "Unused",
+      baseUrl: primary,
+      apiKey: "sk-unused",
+    }),
+    createStoredApiCredentialProfile({
+      id: "backup",
+      name: "Team backup",
+      baseUrl: backup,
+      apiType: API_TYPES.ANTHROPIC,
+      apiKey: "sk-backup",
+    }),
+  ])
+  for (const baseUrl of [primary, backup]) {
+    await installOpenAiCompatibleModelsRoute(context, {
+      baseUrl,
+      modelId: "gpt-4o-mini",
+    })
+  }
+  const { promise: pending, resolve: resumeWrites } = createDeferred<void>()
+  const writes = await installBatchGateway(
+    context,
+    rejectFirstBackupWrite(pending),
+  )
+  await openProfilesPage(page, extensionId)
+  const open = page.getByRole("button", { name: /Batch import to New API/ })
+  await expect(open).toHaveCount(0)
+  const all = page.getByRole("checkbox", { name: /credentials selected/ })
+  await page.getByRole("button", { name: primary, exact: true }).click()
+  const first = page.getByRole("checkbox", { name: /Select Team primary/ })
+  await first.check()
+  await expect(all).toBeChecked({ indeterminate: true })
+  await all.click()
+  await expect(all).toBeChecked()
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  await expect(open).toHaveCount(0)
+  await first.check()
+  await page.getByRole("button", { name: backup, exact: true }).click()
+  await expect(all).not.toBeChecked()
+  await all.check()
+  await expect(open).toHaveAccessibleName(/\(2\)/)
+  const search = page.getByPlaceholder(/Search by name, base URL/)
+  await search.fill("no matching credentials")
+  await expect(open).toHaveAccessibleName(/\(2\)/)
+  await search.fill("Team")
+  await expect(all).toBeChecked()
+  const capture = async (id: string, ready: Locator, focusDialog = false) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      captureTarget: focusDialog ? ready : undefined,
+      views: lightAndDarkViews(1440, 1050),
+    })
+  const group = page.getByRole("checkbox", {
+    name: "Select " + primary,
+  })
+  await expect(group).toBeChecked()
+  await group.uncheck()
+  await expect(open).toHaveAccessibleName(/\(1\)/)
+  await expect(first).not.toBeChecked()
+  await group.check()
+  await capture("batch-selection", open)
+  await open.click()
+  const dialog = batchImportDialog(page)
+  const start = dialog.getByRole("button", { name: "Start import" })
+  await expect(start).toBeEnabled()
+  await expect(dialog).toContainText(BATCH_GATEWAY.baseUrl)
+  await expect(dialog).not.toContainText("sk-")
+  await expect(dialog).not.toContainText("Unused")
+  await expect(dialog).not.toContainText("Team backup | Team backup")
+  await capture("batch-preview", dialog, true)
+  await dialog.getByRole("combobox", { name: "Change target" }).click()
+  const alternative = page.getByRole("option", {
+    name: "Done Hub",
+    exact: true,
+  })
+  await expect(alternative).toBeVisible()
+  await capture("batch-targets", alternative)
+  await page.keyboard.press("Escape")
+  await start.click()
+  const confirm = page.getByRole("dialog", { name: "Import selected keys" })
+  await expect(confirm).toContainText(BATCH_GATEWAY.baseUrl)
+  await expect(confirm).toContainText("New API")
+  await expect(confirm).toContainText("Import the selected keys (2)?")
+  await capture("batch-confirm", confirm, true)
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toHaveAccessibleName(/\(2\)/)
+  expect(writes).toEqual([])
+  await capture("batch-cancel", open)
+  await open.click()
+  const submit = async () => {
+    await start.click()
+    await confirm.getByRole("button", { name: "Start import" }).click()
+  }
+  await submit()
+  try {
+    await expect.poll(() => writes.length).toBeGreaterThan(0)
+    await expect(dialog).not.toContainText("Preview:")
+    await expect(dialog.getByText("Ready", { exact: true })).toHaveCount(0)
+    await capture("batch-running", dialog, true)
+  } finally {
+    resumeWrites()
+  }
+  await expect(dialog).toContainText("1 imported, 1 failed")
+  await capture("batch-partial", dialog, true)
+  expect(writes).toHaveLength(2)
+  expect(writes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        key: "sk-primary",
+        base_url: primary,
+        type: ChannelType.OpenAI,
+      }),
+      expect.objectContaining({
+        key: "sk-backup",
+        base_url: backup,
+        type: ChannelType.Anthropic,
+      }),
+    ]),
+  )
+  await dialog.getByRole("button", { name: "Retry failed keys" }).click()
+  await expect(start).toBeEnabled()
+  await expect(dialog).toContainText("Preview: 1 ready")
+  await expect(dialog).toContainText("Review the selected keys (1)")
+  await capture("batch-retry", dialog, true)
+  await submit()
+  await expect(dialog).toContainText("2 imported, 0 failed")
+  expect(writes).toHaveLength(3)
+  expect(writes[2]).toMatchObject({
+    key: "sk-backup",
+    base_url: backup,
+    type: ChannelType.Anthropic,
+  })
+  await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0)
+  await capture("batch-success", dialog, true)
+})
+
+test("switches from a missing target to a configured gateway popup and recovers a partial import", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 360, height: 600 })
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://team.example.invalid"
+  await seedUserPreferences(worker, {
+    managedSiteType: SITE_TYPES.DONE_HUB,
+    newApi: BATCH_GATEWAY,
+  })
+  await seedApiCredentialProfiles(
+    worker,
+    ["primary", "backup"].map((key) =>
+      createStoredApiCredentialProfile({
+        id: key,
+        name: "Team " + key,
+        apiKey: "sk-" + key,
+        baseUrl,
+      }),
+    ),
+  )
+  await installOpenAiCompatibleModelsRoute(context, {
+    baseUrl,
+    modelId: "gpt-4o-mini",
+  })
+  const writes = await installBatchGateway(context, rejectFirstBackupWrite())
+  await openProfilesPopup(page, extensionId)
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  const capture = async (id: string, ready: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready,
+      id: "batch-popup-" + id,
+      views: lightAndDarkViews(360, 600),
+    })
+  const open = page.getByRole("button", { name: /Batch import to Done Hub/ })
+  await capture("toolbar", open)
+  const dock = page.getByRole("group", { name: "2 credentials selected" })
+  await expect(
+    dock.getByRole("button", { name: "Export", exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    dock.getByRole("button", { name: "2 credentials selected" }),
+  ).toHaveText("2 selected")
+  await dock
+    .getByRole("button", { name: "Batch export to Kilo Code (2)" })
+    .click()
+  const kilo = kiloBatchDialog(page)
+  await expect(
+    kilo.getByRole("button", { name: "Download Kilo 7.x settings" }),
+  ).toBeEnabled()
+  await capture("kilo", kilo)
+  await page.keyboard.press("Escape")
+  await expect(kilo).toHaveCount(0)
+  await open.click()
+  const dialog = batchImportDialog(page)
+  await expect(dialog).toContainText("2 blocked")
+  const switcher = dialog.getByRole("combobox", { name: "Change target" })
+  await switcher.click()
+  const newApi = page.getByRole("option", { name: "New API", exact: true })
+  await capture("targets", newApi)
+  await newApi.click()
+  const start = dialog.getByRole("button", { name: "Start import" })
+  await expect(start).toBeEnabled()
+  await expect(dialog).toContainText(BATCH_GATEWAY.baseUrl)
+  const notices = page.locator('[data-slot="toaster-portal-host"]')
+  await expect(notices.getByText(/Gateway type Update successful/)).toHaveCount(
+    0,
+  )
+  await capture("preview", switcher)
+  const models = dialog.getByLabel(/Edit models for Team backup/)
+  await expect(models).toBeVisible()
+  await capture("models", models)
+  const confirm = page.getByRole("dialog", { name: "Import selected keys" })
+  const submit = confirm.getByRole("button", { name: "Start import" })
+  await start.click()
+  await expect(confirm).toContainText(BATCH_GATEWAY.baseUrl)
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeHidden()
+  await capture("confirm", confirm)
+  await submit.click()
+  const retry = dialog.getByRole("button", { name: "Retry failed keys" })
+  await expect(retry).toBeInViewport()
+  await expect(
+    dialog.getByRole("button", { name: "View channels" }),
+  ).toBeInViewport()
+  await expect(dialog).toContainText("1 imported, 1 failed")
+  await expect(notices.getByText(/1 imported, 1 failed/)).toHaveCount(0)
+  await expect(
+    dialog.getByRole("group").getByRole("button", { name: "Close" }),
+  ).toBeInViewport()
+  await capture("partial", dialog.getByText(/Channel name already exists/))
+  await retry.click()
+  await expect(start).toBeEnabled()
+  await expect(dialog).toContainText("Preview: 0 ready, 1 flagged")
+  await expect(dialog).toContainText("1 total.")
+  const warning = dialog.getByText(/A similar channel exists/)
+  await expect(warning).toBeVisible()
+  await capture("retry", models)
+  await start.click()
+  await submit.click()
+  await expect(dialog).toContainText("2 imported, 0 failed")
+  expect(writes).toHaveLength(3)
+  expect(writes[2]).toMatchObject({
+    key: "sk-backup",
+    name: "Team backup (auto)",
+  })
+  await expect(notices.getByText(/2 imported, 0 failed/)).toHaveCount(0)
+  await expect(warning).toHaveCount(0)
+  await capture("success", dialog.getByText("Imported", { exact: true }).last())
+})
+
+test("invalidates credential batch confirmation when another context deletes and rotates keys", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://team.example.invalid"
+  const first = createStoredApiCredentialProfile({
+    id: "first",
+    name: "First",
+    baseUrl,
+    apiKey: "sk-first",
+  })
+  const second = createStoredApiCredentialProfile({
+    id: "second",
+    name: "Second",
+    baseUrl,
+    apiKey: "sk-second",
+  })
+  await seedUserPreferences(worker, {
+    managedSiteType: SITE_TYPES.NEW_API,
+    newApi: BATCH_GATEWAY,
+  })
+  await seedApiCredentialProfiles(worker, [first, second])
+  await installOpenAiCompatibleModelsRoute(context, {
+    baseUrl,
+    modelId: "gpt-4o-mini",
+  })
+  const writes = await installBatchGateway(context)
+  await openProfilesPage(page, extensionId)
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  const open = page.getByRole("button", { name: /Batch import to New API/ })
+  await open.click()
+  const preview = batchImportDialog(page)
+  const start = preview.getByRole("button", { name: "Start import" })
+  await start.click()
+  const confirm = page.getByRole("dialog", { name: "Import selected keys" })
+  await expect(confirm).toBeVisible()
+  await seedApiCredentialProfiles(worker, [second])
+  await expect(confirm).toHaveCount(0)
+  await expect(preview).toHaveCount(0)
+  await expect(open).toHaveAccessibleName(/\(1\)/)
+  expect(writes).toEqual([])
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "batch-invalidated",
+    ready: open,
+  })
+  await open.click()
+  await expect(start).toBeEnabled()
+  const latest = { ...second, apiKey: "sk-latest" }
+  await seedApiCredentialProfiles(worker, [latest])
+  await expect(preview).toHaveCount(0)
+  expect(writes).toEqual([])
+  await open.click()
+  await expect(preview).not.toContainText("First")
+  await start.click()
+  // A new, unselected entry and a notes update do not change the approved draft.
+  await seedApiCredentialProfiles(worker, [
+    { ...latest, notes: "updated" },
+    first,
+  ])
+  await expect(
+    page.getByTestId(getApiCredentialProfileRowTestId(first.id)),
+  ).toBeAttached()
+  await confirm.getByRole("button", { name: "Start import" }).click()
+  await expect(preview).toContainText("1 imported, 0 failed")
+  expect(writes).toEqual([
+    expect.objectContaining({ key: "sk-latest", base_url: baseUrl }),
+  ])
+})
+
+test("drops a queued credential write when its key rotates during another create", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://team.example.invalid"
+  const profiles = ["First", "Second"].map((name) =>
+    createStoredApiCredentialProfile({
+      id: name,
+      name,
+      baseUrl,
+      apiKey: "sk-" + name,
+    }),
+  )
+  await seedUserPreferences(worker, {
+    managedSiteType: SITE_TYPES.NEW_API,
+    newApi: BATCH_GATEWAY,
+  })
+  await seedApiCredentialProfiles(worker, profiles)
+  await installOpenAiCompatibleModelsRoute(context, {
+    baseUrl,
+    modelId: "gpt-4o-mini",
+  })
+  const { promise: pending, resolve: release } = createDeferred<void>()
+  const writes = await installBatchGateway(context, async () => {
+    await pending
+    return false
+  })
+  await openProfilesPage(page, extensionId)
+  const dialog = batchImportDialog(page)
+  const submit = async (count: number) => {
+    await page.getByRole("button", { name: /Batch import to New API/ }).click()
+    // A similar channel may already exist after the first write.
+    await dialog.getByRole("checkbox", { name: /selected$/ }).check()
+    await expect(dialog).toContainText(`${count}/${count} selected`)
+    await dialog.getByRole("button", { name: "Start import" }).click()
+    await page
+      .getByRole("dialog", { name: "Import selected keys" })
+      .getByRole("button", { name: "Start import" })
+      .click()
+  }
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  await submit(2)
+  try {
+    await expect.poll(() => writes.length).toBe(1)
+    const firstKey = writes[0]!.key
+    await seedApiCredentialProfiles(
+      worker,
+      profiles.map((profile) =>
+        profile.apiKey === firstKey
+          ? profile
+          : { ...profile, apiKey: "sk-rotated" },
+      ),
+    )
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    release()
+  }
+
+  // A fresh import through the same attribution queue drains any older work.
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  const first = profiles.find((profile) => profile.apiKey === writes[0]!.key)!
+  const rotated = profiles.find((profile) => profile.id !== first.id)!
+  await page.getByRole("checkbox", { name: "Select " + rotated.name }).check()
+  await submit(1)
+  await expect(dialog).toContainText("1 imported, 0 failed")
+  expect(writes.map(({ key }) => key)).toEqual([first.apiKey, "sk-rotated"])
 })
 
 test("creates an API credential profile from the options page and persists it", async ({
@@ -579,6 +1096,623 @@ test("exports the default CC Switch API format for an API credential profile", a
       }
     },
   })
+})
+
+test("exports a cross-endpoint credential selection to both Kilo Code formats", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const worker = await getServiceWorker(context)
+  const profiles = ["Atlas", "Boreal", "Unused"].map((name) =>
+    createStoredApiCredentialProfile({
+      id: name,
+      name,
+      baseUrl:
+        "https://" + (name === "Boreal" ? "b" : "a") + ".example.invalid",
+      apiKey: "sk-" + name,
+    }),
+  )
+  const atlas = atIndex(profiles, 0)
+  const boreal = atIndex(profiles, 1)
+  await seedApiCredentialProfiles(worker, profiles)
+  for (const profile of [atlas, boreal]) {
+    await installOpenAiCompatibleModelsRoute(context, {
+      baseUrl: profile.baseUrl,
+      modelId: "model-" + profile.name,
+    })
+  }
+  await openProfilesPage(page, extensionId)
+  const capture = (id: string, ready: Locator, narrow = false) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      beforeCapture: async () => {
+        await expect(
+          page.getByText(
+            /Settings file downloaded|Export configuration copied/,
+          ),
+        ).toHaveCount(0)
+      },
+      views: lightAndDarkViews(narrow ? 360 : 1440, narrow ? 600 : 900),
+      useConfiguredViews: !narrow,
+    })
+  const select = async (profile: typeof atlas) => {
+    await page
+      .getByRole("button", { name: profile.baseUrl, exact: true })
+      .click()
+    await page.getByRole("checkbox", { name: "Select " + profile.name }).check()
+  }
+  await select(atlas)
+  const single = page.getByRole("group", { name: "1 credential selected" })
+  await expect(
+    single.getByRole("button", { name: "1 credential selected" }),
+  ).toHaveText("1 selected")
+  await capture("dock-single", single)
+  await select(boreal)
+  const summary = page.getByRole("button", {
+    name: "2 credentials selected across 2 endpoints",
+  })
+  await expect(summary).toBeInViewport()
+  await capture("dock-cross", summary)
+  await summary.click()
+  const details = page.getByRole("dialog", {
+    name: "2 credentials selected across 2 endpoints",
+  })
+  await expect(details).toContainText(atlas.baseUrl)
+  await expect(details).toContainText(boreal.baseUrl)
+  await expect(details).not.toContainText("sk-")
+  await capture("dock-details", details)
+  await page.keyboard.press("Escape")
+  const kilo = kiloBatchButton(page)
+  await expect(kilo).toBeVisible()
+  await kilo.click()
+  const dialog = kiloBatchDialog(page)
+  const download = dialog.getByRole("button", {
+    name: "Download Kilo 7.x settings",
+  })
+  await expect(download).toBeEnabled()
+  await expect(dialog).not.toContainText("sk-")
+  await expect(dialog).not.toContainText("Unused")
+  const provider = dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultProvider)
+  await provider.click()
+  await page.getByRole("option", { name: /Boreal/ }).click()
+  await expect(
+    dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultModel),
+  ).toContainText("model-Boreal")
+  await capture("dock-kilo", dialog)
+  await capture("dock-kilo-narrow", dialog, true)
+  const exportFile = async (button: Locator, filename: string) => {
+    const pending = page.waitForEvent("download")
+    await button.click()
+    const file = await pending
+    expect(file.suggestedFilename()).toBe(filename)
+    return JSON.parse(await fs.readFile(await file.path(), "utf8"))
+  }
+  const settings = await exportFile(download, "kilo-settings.json")
+  await dialog.getByRole("button", { name: "Copy provider config" }).click()
+  await expect.poll(() => readClipboardWrites(page)).toHaveLength(1)
+  expect(JSON.parse(atIndex(await readClipboardWrites(page), 0))).toEqual({
+    provider: settings.provider,
+    model: settings.model,
+  })
+  const providers = Object.entries(settings.provider) as [
+    string,
+    { name: string },
+  ][]
+  expect(providers).toHaveLength(2)
+  for (const profile of [atlas, boreal]) {
+    const entry = providers.find(([, value]) => value.name === profile.name)
+    expect(entry?.[1]).toMatchObject({
+      options: { apiKey: profile.apiKey, baseURL: profile.baseUrl + "/v1" },
+      models: { ["model-" + profile.name]: { name: "model-" + profile.name } },
+    })
+    if (profile === boreal)
+      expect(settings.model).toBe(entry?.[0] + "/model-Boreal")
+  }
+  await dialog.getByRole("combobox", { name: "Export target" }).click()
+  await page.getByRole("option", { name: /Roo Code/ }).click()
+  const legacy = dialog.getByRole("button", {
+    name: "Download legacy settings",
+  })
+  await expect(legacy).toBeEnabled()
+  await expect(dialog.getByText("Model ID", { exact: true })).toHaveCount(2)
+  await capture("dock-legacy", dialog)
+  const { providerProfiles } = await exportFile(
+    legacy,
+    "kilo-code-settings.json",
+  )
+  await dialog.getByRole("button", { name: "Copy legacy apiConfigs" }).click()
+  await expect.poll(() => readClipboardWrites(page)).toHaveLength(2)
+  const legacyCopy = JSON.parse(atIndex(await readClipboardWrites(page), 1))
+  expect(Object.keys(legacyCopy)).toEqual(
+    Object.keys(providerProfiles.apiConfigs),
+  )
+  expect(Object.values(providerProfiles.apiConfigs)).toHaveLength(2)
+  for (const profile of [atlas, boreal]) {
+    expect(legacyCopy[profile.name + " - API Key"]).toMatchObject({
+      openAiApiKey: profile.apiKey,
+      openAiModelId: "model-" + profile.name,
+    })
+    expect(
+      providerProfiles.apiConfigs[profile.name + " - API Key"],
+    ).toMatchObject({
+      openAiApiKey: profile.apiKey,
+      openAiModelId: "model-" + profile.name,
+    })
+  }
+  await seedApiCredentialProfiles(worker, [
+    atlas,
+    { ...boreal, apiKey: "sk-replaced" },
+  ])
+  await expect(dialog).toHaveCount(0)
+  await expect(summary).toBeVisible()
+  const dock = page.getByRole("group", {
+    name: "2 credentials selected across 2 endpoints",
+  })
+  await dock.getByRole("button", { name: "Change target" }).click()
+  const targetMenu = page.getByRole("dialog", { name: "Change target" })
+  await capture("dock-targets", targetMenu)
+  await targetMenu.getByRole("button", { name: "Done Hub" }).click()
+  const batch = batchImportDialog(page)
+  await expect(
+    batch.getByRole("combobox", { name: "Change target" }),
+  ).toContainText("Done Hub")
+  await expect(batch).toContainText("2 blocked")
+})
+
+test("keeps duplicate credential labels aligned with each key across the dock and Kilo selectors", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://shared.example.invalid"
+  // Storage lists the newest first, opposite to stable ID order.
+  const first = createStoredApiCredentialProfile({
+    id: "z-id",
+    name: "Shared",
+    baseUrl,
+    apiKey: "sk-second-private",
+    updatedAt: 2000,
+  })
+  const second = createStoredApiCredentialProfile({
+    id: "a-id",
+    name: "Shared",
+    baseUrl,
+    apiKey: "sk-first-private",
+    updatedAt: 1000,
+  })
+  await seedApiCredentialProfiles(worker, [first, second])
+  await installOpenAiCompatibleModelsRoute(context, {
+    baseUrl,
+    modelId: "same-model",
+  })
+  await openProfilesPage(page, extensionId)
+  const capture = (id: string, ready: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      beforeCapture: async () => {
+        await expect(
+          page.getByText("Export configuration copied to clipboard"),
+        ).toHaveCount(0)
+      },
+      views: [
+        { id: "light", width: 1440, height: 900, theme: "light" },
+        { id: "narrow", width: 360, height: 600, theme: "dark" },
+      ],
+    })
+  const row = (id: string) =>
+    page.getByTestId(getApiCredentialProfileRowTestId(id))
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  const summary = page.getByRole("button", { name: "2 credentials selected" })
+  await summary.click()
+  const details = page.getByRole("dialog", { name: "2 credentials selected" })
+  await expect(
+    details.getByRole("button", { name: "Remove Shared #2" }),
+  ).toBeVisible()
+  await expect(
+    details.getByRole("button", { name: "Remove Shared #1" }),
+  ).toBeVisible()
+  await expect(details).not.toContainText(/private|sk-|a-id|z-id/)
+  await capture("duplicate-dock", details)
+  await details.getByRole("button", { name: "Remove Shared #2" }).click()
+  await expect(
+    page
+      .getByRole("dialog", { name: "1 credential selected" })
+      .getByRole("button", { name: "Remove Shared #1" }),
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
+  const newest = row(first.id).getByRole("checkbox", {
+    name: "Select Shared #2",
+  })
+  await expect(newest).not.toBeChecked()
+  await expect(
+    row(second.id).getByRole("checkbox", { name: "Select Shared #1" }),
+  ).toBeChecked()
+  await newest.check()
+  await kiloBatchButton(page).click()
+  const dialog = kiloBatchDialog(page)
+  const provider = dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultProvider)
+  await expect(provider).toBeEnabled()
+  await expect(dialog).not.toContainText(/private|sk-|a-id|z-id/)
+  await expect(dialog.getByRole("listitem").first()).toContainText("Shared #2")
+  await dialog.getByRole("combobox", { name: "API protocol Shared #2" }).click()
+  await page.getByRole("option", { name: "OpenAI Responses" }).click()
+  await provider.click()
+  await page.getByRole("option", { name: "Shared #1", exact: true }).click()
+  await expect(provider).toContainText("Shared #1")
+  await capture("duplicate-kilo", dialog)
+  await dialog.getByRole("button", { name: "Copy provider config" }).click()
+  await expect.poll(() => readClipboardWrites(page)).toHaveLength(1)
+  const output = JSON.parse(atIndex(await readClipboardWrites(page), 0))
+  const selectedId = output.model.split("/")[0]
+  expect(output.provider[selectedId]).toMatchObject({
+    name: "Shared #1",
+    options: { apiKey: second.apiKey },
+    npm: "@ai-sdk/openai-compatible",
+  })
+  expect(Object.values(output.provider)).toContainEqual(
+    expect.objectContaining({
+      name: "Shared #2",
+      options: expect.objectContaining({ apiKey: first.apiKey }),
+      npm: "@ai-sdk/openai",
+    }),
+  )
+  await dialog.getByRole("combobox", { name: "Export target" }).click()
+  await page.getByRole("option", { name: /Roo Code/ }).click()
+  await expect(
+    dialog.getByRole("combobox", { name: "Model ID Shared #2" }),
+  ).toBeVisible()
+  await dialog.getByText("Shared #1 - API Key", { exact: true }).click()
+  await page.getByRole("option", { name: "Shared #2 - API Key" }).click()
+  await capture("duplicate-legacy", dialog)
+  const pending = page.waitForEvent("download")
+  await dialog.getByRole("button", { name: "Download legacy settings" }).click()
+  const file = await pending
+  const { providerProfiles } = JSON.parse(
+    await fs.readFile(await file.path(), "utf8"),
+  )
+  expect(providerProfiles.currentApiConfigName).toBe("Shared #2 - API Key")
+  expect(
+    providerProfiles.apiConfigs[providerProfiles.currentApiConfigName]
+      .openAiApiKey,
+  ).toBe(first.apiKey)
+})
+
+test("shows cross-endpoint details and opens the gateway list directly in the popup", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 360, height: 600 })
+  const worker = await getServiceWorker(context)
+  const profiles = ["Atlas", "Boreal"].map((name) =>
+    createStoredApiCredentialProfile({
+      id: name,
+      name,
+      baseUrl: "https://" + name.toLowerCase() + ".example.invalid",
+      apiKey: "sk-" + name,
+    }),
+  )
+  await seedUserPreferences(worker, { managedSiteType: SITE_TYPES.NEW_API })
+  await seedApiCredentialProfiles(worker, profiles)
+  await openProfilesPopup(page, extensionId)
+  for (const profile of profiles) {
+    await page
+      .getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.endpointSelector)
+      .click()
+    await page
+      .getByRole("option")
+      .filter({ hasText: profile.name.toLowerCase() })
+      .click()
+    await page.getByRole("checkbox", { name: "Select " + profile.name }).check()
+  }
+  const capture = (id: string, ready: Locator, width = 360) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      views: lightAndDarkViews(width, 600),
+      useConfiguredViews: width !== 320,
+    })
+  const name = "2 credentials selected across 2 endpoints"
+  const dock = page.getByRole("group", { name })
+  const summary = dock.getByRole("button", { name })
+  await expect(
+    summary.getByText("2 selected", { exact: true }),
+  ).toBeInViewport()
+  const scope = summary.getByText("across 2 endpoints")
+  await page.setViewportSize({ width: 320, height: 600 })
+  await expect(scope).toBeInViewport()
+  expect(await scope.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await capture("batch-popup-cross-compact", summary, 320)
+  await page.setViewportSize({ width: 360, height: 600 })
+  await capture("batch-popup-cross", summary)
+  await summary.click()
+  const details = page.getByRole("dialog", { name })
+  for (const profile of profiles) {
+    await expect(details.getByText(profile.baseUrl)).toBeInViewport()
+    await expect(
+      details.getByRole("button", { name: "Remove " + profile.name }),
+    ).toBeInViewport()
+  }
+  await expect(summary).toHaveAttribute("aria-expanded", "true")
+  await capture("batch-popup-details", details)
+  await page.keyboard.press("Escape")
+  await expect(summary).toHaveAttribute("aria-expanded", "false")
+  const change = dock.getByRole("button", { name: "Change target" })
+  await change.click()
+  const sites = page.getByRole("dialog", { name: "Change target" })
+  await expect(
+    sites.getByText("Self-hosted AI gateway", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    sites.getByText(/set it as the default and preview the import/),
+  ).toBeVisible()
+  await expect(sites.getByRole("button")).toHaveCount(MANAGED_SITE_TYPES.length)
+  await expect(sites.locator('[aria-current="true"]')).toContainText("New API")
+  await expect(sites.getByRole("button", { name: /Done Hub/ })).toBeInViewport()
+  await capture("batch-popup-gateways", sites)
+  await page.keyboard.press("Escape")
+  await expect(change).toBeFocused()
+  await expect(dock).toBeVisible()
+})
+
+for (const action of ["confirm", "dismiss"] as const) {
+  test(`keeps a Kilo model draft when discovery returns models before ${action}`, async ({
+    context,
+    page,
+    extensionId,
+    extensionDir,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const worker = await getServiceWorker(context)
+    const baseUrl = "https://slow.example.invalid"
+    await seedApiCredentialProfiles(worker, [
+      createStoredApiCredentialProfile({
+        id: "slow",
+        name: "Slow",
+        baseUrl,
+        apiKey: "sk-slow",
+      }),
+    ])
+    const { promise: pending, resolve: release } = createDeferred<void>()
+    await context.route(baseUrl + "/v1/models", async (route) => {
+      await pending
+      await route.fulfill({ json: { data: [{ id: "upstream" }] } })
+    })
+    await openProfilesPage(page, extensionId)
+    await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+    await kiloBatchButton(page).click()
+    const dialog = kiloBatchDialog(page)
+    const model = dialog.getByRole("combobox", { name: "Model ID Slow" })
+    const draft = kiloModelSearch(page)
+    try {
+      await expect(model).toHaveAttribute("aria-busy", "true")
+      await model.click()
+      await draft.fill("custom-draft")
+      await expect(draft).toBeFocused()
+    } finally {
+      release()
+    }
+    await expect(dialog.getByText("1 model", { exact: true })).toBeVisible()
+    if (action === "confirm") {
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: dialog,
+        id: "dock-draft",
+        views: lightAndDarkViews(1440, 900),
+      })
+    }
+    await expect(draft).toHaveValue("custom-draft")
+    await expect(draft).toBeFocused()
+    if (action === "confirm") {
+      await page.getByRole("option", { name: /custom-draft/ }).click()
+      await expect(model).toContainText("custom-draft")
+    } else {
+      await page.keyboard.press("Escape")
+      await expect(model).toHaveCount(0)
+    }
+    await expect(draft).toHaveCount(0)
+    await dialog.getByRole("button", { name: "Copy provider config" }).click()
+    await expect.poll(() => readClipboardWrites(page)).toHaveLength(1)
+    const config = JSON.parse(atIndex(await readClipboardWrites(page), 0))
+    expect(Object.values(config.provider)).toEqual([
+      expect.objectContaining({
+        models: {
+          upstream: { name: "upstream" },
+          ...(action === "confirm"
+            ? { "custom-draft": { name: "custom-draft" } }
+            : {}),
+        },
+      }),
+    ])
+  })
+}
+
+test("recovers missing batch models and invalidates discovery when request headers change", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://manual.example.invalid"
+  const manual = createStoredApiCredentialProfile({
+    id: "manual",
+    name: "Manual",
+    baseUrl,
+    apiKey: "sk-manual",
+    requestHeaders: { "X-Workspace": "private-fixture" },
+  })
+  const ready = createStoredApiCredentialProfile({
+    id: "ready",
+    name: "Ready",
+    baseUrl,
+    apiKey: "sk-ready",
+  })
+  await seedApiCredentialProfiles(worker, [manual, ready])
+  const seen: string[] = []
+  let failManualRetry = false
+  await context.route(baseUrl + "/v1/models", async (route) => {
+    const headers = route.request().headers()
+    seen.push(headers["x-workspace"] ?? "")
+    if (failManualRetry && headers["x-workspace"]) {
+      await route.fulfill({ json: { error: "Invalid model list" } })
+      return
+    }
+    await route.fulfill({
+      json: {
+        data:
+          headers.authorization === "Bearer sk-ready"
+            ? [{ id: "auto-model" }, { id: "b2" }]
+            : [],
+      },
+    })
+  })
+  await openProfilesPage(page, extensionId)
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  await kiloBatchButton(page).click()
+  const dialog = kiloBatchDialog(page)
+  const download = dialog.getByRole("button", {
+    name: "Download Kilo 7.x settings",
+  })
+  await expect(dialog.getByText("2 models", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("0 models", { exact: true })).toBeVisible()
+  expect(seen.sort()).toEqual(["", "private-fixture"])
+  await expect(download).toBeDisabled()
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: dialog,
+      captureTarget: dialog,
+      views: lightAndDarkViews(1440, 900),
+    })
+  await capture("dock-missing")
+  await expect(dialog.getByText(/deselect this provider/)).toHaveCount(0)
+  await expect(dialog.getByText("API protocol", { exact: true })).toHaveCount(2)
+  await expect(dialog.getByText("Model ID", { exact: true })).toBeVisible()
+  const retry = dialog.getByRole("button", { name: /Retry model discovery/ })
+  await expect(retry).toBeInViewport()
+  await retry.click()
+  await expect
+    .poll(() => seen.filter(Boolean))
+    .toEqual(["private-fixture", "private-fixture"])
+  await expect(retry).toBeEnabled()
+  await dialog.getByRole("combobox", { name: "API protocol Manual" }).click()
+  await page.getByRole("option", { name: "OpenAI Responses" }).click()
+  const manualModel = dialog.getByRole("combobox", { name: "Model ID Manual" })
+  await manualModel.click()
+  await kiloModelSearch(page).fill("manual-model")
+  await page.getByRole("option", { name: /manual-model/ }).click()
+  await expect(download).toBeEnabled()
+  await expect(dialog.getByText("1 model", { exact: true })).toBeVisible()
+  await capture("dock-recovery")
+  await expect(dialog.getByText("Empty list")).toHaveCount(0)
+  await manualModel.click()
+  await expect(
+    page.getByRole("option", { name: "manual-model", exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(
+    dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultModel),
+  ).toContainText("manual-model")
+  await dialog.getByRole("button", { name: "Copy provider config" }).click()
+  await expect.poll(() => readClipboardWrites(page)).toHaveLength(1)
+  const text = atIndex(await readClipboardWrites(page), 0)
+  expect(text).not.toContain("private-fixture")
+  expect(Object.values(JSON.parse(text).provider)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "Manual",
+        npm: "@ai-sdk/openai",
+        models: { "manual-model": { name: "manual-model" } },
+      }),
+      expect.objectContaining({
+        name: "Ready",
+        npm: "@ai-sdk/openai-compatible",
+        models: { "auto-model": { name: "auto-model" }, b2: { name: "b2" } },
+      }),
+    ]),
+  )
+  // A missing model makes the catalog incomplete, but does not invalidate Ready/b2.
+  await dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultProvider).click()
+  await page.getByRole("option", { name: "Ready" }).click()
+  const defaultModel = dialog.getByTestId(
+    KILO_CODE_EXPORT_TEST_IDS.defaultModel,
+  )
+  await defaultModel.click()
+  await page.getByRole("option", { name: "b2" }).click()
+  await expect(defaultModel).toContainText("b2")
+  await dialog.getByRole("button", { name: "Remove manual model" }).click()
+  await expect(manualModel).toBeFocused()
+  await expect(download).toBeDisabled()
+  await manualModel.click()
+  await kiloModelSearch(page).fill("a2")
+  await page.getByRole("option", { name: /a2/ }).click()
+  await expect(download).toBeEnabled()
+  await dialog.getByRole("button", { name: "Copy provider config" }).click()
+  await expect.poll(() => readClipboardWrites(page)).toHaveLength(2)
+  const repaired = JSON.parse(atIndex(await readClipboardWrites(page), 1))
+  const readyId = Object.keys(repaired.provider).find(
+    (id) => repaired.provider[id].name === "Ready",
+  )
+  expect(readyId).toBeDefined()
+  expect(repaired.model).toBe(readyId + "/b2")
+  await expect(defaultModel).toContainText("b2")
+  failManualRetry = true
+  await retry.click()
+  const error = manualModel.getByLabel("Failed to fetch the list.")
+  await expect(error).toBeVisible()
+  await expect(manualModel).toContainText("a2")
+  await expect(download).toBeEnabled()
+  await capture("dock-retry-error")
+  failManualRetry = false
+  await retry.click()
+  await expect(error).toHaveCount(0)
+  await expect(retry).toBeEnabled()
+  await expect(manualModel).toContainText("a2")
+  await expect(dialog.getByText("Empty list")).toHaveCount(0)
+  await dialog.getByRole("combobox", { name: "Export target" }).click()
+  await page.getByRole("option", { name: /Roo Code/ }).click()
+  await expect(manualModel).toContainText("Empty list")
+  await manualModel.click()
+  await kiloModelSearch(page).fill("legacy-manual")
+  await page.getByRole("option", { name: /legacy-manual/ }).click()
+  await expect(manualModel).not.toContainText("Empty list")
+  await expect(manualModel).toContainText("legacy-manual")
+  await expect(
+    dialog.getByRole("button", { name: "Download legacy settings" }),
+  ).toBeEnabled()
+  await capture("dock-legacy-recovery")
+  await seedApiCredentialProfiles(worker, [
+    { ...manual, requestHeaders: { "X-Workspace": "replaced" } },
+    ready,
+  ])
+  await expect(dialog).toHaveCount(0)
 })
 
 test("downloads Kilo Code settings for an API credential profile", async ({
