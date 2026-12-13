@@ -4,15 +4,19 @@ import { ManagedSiteIcon } from "~/components/icons/ManagedSiteIcon"
 import {
   Button,
   ConfirmDialog,
+  InlineMessage,
   Input,
   Modal,
+  NoticeActionButton,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "~/components/ui"
+import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { ManagedSiteTokenBatchExportFooter } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportFooter"
 import { ManagedSiteTokenBatchExportPreviewList } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportPreviewList"
 import { ManagedSiteTokenBatchExportStatusPanels } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportStatusPanels"
@@ -23,19 +27,34 @@ import {
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { NewApiManagedVerificationDialog } from "~/features/ManagedSiteVerification/NewApiManagedVerificationDialog"
 import ManagedSiteTypeSwitcher from "~/features/ManagedSiteWidgets/ManagedSiteTypeSwitcher"
+import toast from "~/lib/notify"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
 import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 import {
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS,
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS,
 } from "~/types/managedSiteTokenBatchExport"
+import {
+  openManagedSiteChannelsPage,
+  openSettingsTabInNewTab,
+} from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import {
+  getBatchPreviewSummary,
+  isMissingGatewayConfiguration,
+} from "./managedSiteTokenBatchExportPreview"
+
+const NEW_IMPORT_TARGET = "new"
+
 /**
- * Preview and execute selected Key Management tokens as managed-site channels.
+ * Preview and execute selected keys as managed-site channels.
  */
 export function ManagedSiteTokenBatchExportDialog({
   isOpen,
+  isPopup,
   onClose,
   items,
   intent,
@@ -49,16 +68,40 @@ export function ManagedSiteTokenBatchExportDialog({
   ])
   const dialog = useManagedSiteTokenBatchExportDialog({
     isOpen,
+    isPopup,
     onClose,
     items,
     intent,
     onCompleted,
     t,
   })
+  const { preview, retryItemIds } = dialog
+  const summary = getBatchPreviewSummary(preview, retryItemIds)
+  const targetTitle = t("keyManagement:batchManagedSiteExport.target.title", {
+    site: getManagedSiteLabel(t, preview?.siteType ?? dialog.managedSiteType),
+  })
+  const missingConfig = preview?.items.some(isMissingGatewayConfiguration)
+  const openConfiguration = async () => {
+    try {
+      await openSettingsTabInNewTab(BASIC_SETTINGS_TAB_IDS.ManagedSite, {
+        anchor: SETTINGS_ANCHORS.MANAGED_SITE_SELECTOR,
+      })
+    } catch {
+      toast.error(
+        t(
+          "keyManagement:repairMissingKeys.managedSiteImport.configurationOpenFailed",
+        ),
+      )
+    }
+  }
   const verificationState = dialog.verification.dialogState
   const isVerificationDialogVisible = isOpen && verificationState.isOpen
   const handleViewChannels = () => {
     dialog.actions.close()
+    if (isPopup) {
+      void openManagedSiteChannelsPage()
+      return
+    }
     pushWithinOptionsPage(`#${MENU_ITEM_IDS.MANAGED_SITE_CHANNELS}`)
   }
   return (
@@ -72,20 +115,25 @@ export function ManagedSiteTokenBatchExportDialog({
         size="lg"
         header={
           <div className="space-y-density-1">
-            <div className="text-base font-semibold">
+            <div className="pr-8 text-base font-semibold">
               {t("keyManagement:batchManagedSiteExport.title")}
             </div>
-            <div className="text-muted-foreground text-sm">
-              {dialog.preview
-                ? t("keyManagement:batchManagedSiteExport.description", {
-                    site: getManagedSiteLabel(t, dialog.preview.siteType),
-                    selectedCount: dialog.preview.totalCount,
-                  })
-                : t("keyManagement:batchManagedSiteExport.loadingDescription", {
-                    selectedCount: items.length,
-                  })}
-            </div>
-            <div className="text-muted-foreground text-sm">
+            {!dialog.isRunning && !dialog.executionResult && (
+              <div className="text-sm text-muted-foreground">
+                {summary
+                  ? t("keyManagement:batchManagedSiteExport.description", {
+                      site: getManagedSiteLabel(t, summary.siteType),
+                      selectedCount: summary.totalCount,
+                    })
+                  : t(
+                      "keyManagement:batchManagedSiteExport.loadingDescription",
+                      {
+                        selectedCount: items.length,
+                      },
+                    )}
+              </div>
+            )}
+            <div className="hidden text-sm text-muted-foreground sm:block">
               {t("keyManagement:batchManagedSiteExport.gatewayDescription")}
             </div>
           </div>
@@ -95,7 +143,7 @@ export function ManagedSiteTokenBatchExportDialog({
             t={t}
             siteType={dialog.managedSiteType}
             selectedItemCount={items.length}
-            preview={dialog.preview}
+            preview={summary}
             previewError={dialog.previewError}
             executionResult={dialog.executionResult}
             isLoadingPreview={dialog.isLoadingPreview}
@@ -118,24 +166,29 @@ export function ManagedSiteTokenBatchExportDialog({
         }
       >
         <div className="space-y-density-4">
-          {dialog.preview?.targetSummary ? (
-            <div className="gap-y-density-3 py-density-3 flex flex-wrap items-start justify-between gap-x-3 rounded-md border px-3 text-sm">
-              <div className="min-w-0">
-                <div className="font-medium">
-                  {t("keyManagement:batchManagedSiteExport.target.title", {
-                    site: getManagedSiteLabel(t, dialog.preview.siteType),
-                  })}
-                </div>
-                <div className="text-muted-foreground text-xs break-all">
-                  {dialog.preview.targetSummary.baseUrl}
-                </div>
+          {preview ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm sm:rounded-md sm:border sm:px-3 sm:py-density-3">
+              <div
+                className={
+                  preview.targetSummary
+                    ? "min-w-0 max-sm:order-1"
+                    : "hidden sm:block"
+                }
+              >
+                <div className="hidden font-medium sm:block">{targetTitle}</div>
+                {preview.targetSummary && (
+                  <div className="text-xs break-all text-muted-foreground">
+                    {preview.targetSummary.baseUrl}
+                  </div>
+                )}
               </div>
               <ManagedSiteTypeSwitcher
                 ariaLabel={t(
                   "keyManagement:batchManagedSiteExport.target.change",
                 )}
                 size="sm"
-                triggerClassName="w-auto min-w-[172px]"
+                wrapperClassName="w-full sm:w-auto"
+                triggerClassName="w-full sm:w-auto sm:min-w-[172px]"
                 triggerTestId={
                   KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportTargetSwitcher
                 }
@@ -144,8 +197,24 @@ export function ManagedSiteTokenBatchExportDialog({
             </div>
           ) : null}
 
-          {dialog.preview &&
-          (dialog.canGroup || dialog.importMode !== "independent") ? (
+          {missingConfig && (
+            <InlineMessage role="status" size="sm" tone="warning">
+              <span>
+                {t(
+                  "keyManagement:batchManagedSiteExport.blockedReasons.configMissing",
+                )}{" "}
+                <NoticeActionButton onClick={() => void openConfiguration()}>
+                  {t(
+                    "keyManagement:managedSiteSetupRecovery.configureManagedSite",
+                  )}
+                </NoticeActionButton>
+              </span>
+            </InlineMessage>
+          )}
+
+          {preview &&
+          (dialog.canGroup ||
+            dialog.importMode !== IMPORT_MODES.INDEPENDENT) ? (
             <div className="space-y-density-2 rounded-md border p-3 text-sm">
               <p className="font-medium">
                 {t("keyManagement:batchManagedSiteExport.importMode.label")}
@@ -169,18 +238,21 @@ export function ManagedSiteTokenBatchExportDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="independent">
+                  <SelectItem value={IMPORT_MODES.INDEPENDENT}>
                     {t(
                       "keyManagement:batchManagedSiteExport.importMode.independent",
                     )}
                   </SelectItem>
-                  <SelectItem value="grouped" disabled={!dialog.canGroup}>
+                  <SelectItem
+                    value={IMPORT_MODES.GROUPED}
+                    disabled={!dialog.canGroup}
+                  >
                     {t(
                       "keyManagement:batchManagedSiteExport.importMode.grouped",
                     )}
                   </SelectItem>
                   {dialog.canReuse ? (
-                    <SelectItem value="reuse">
+                    <SelectItem value={IMPORT_MODES.REUSE}>
                       {t(
                         "keyManagement:batchManagedSiteExport.importMode.reuse",
                       )}
@@ -188,14 +260,14 @@ export function ManagedSiteTokenBatchExportDialog({
                   ) : null}
                 </SelectContent>
               </Select>
-              {dialog.importMode === "reuse" ? (
+              {dialog.importMode === IMPORT_MODES.REUSE ? (
                 <p className="text-muted-foreground">
                   {t(
                     "keyManagement:batchManagedSiteExport.importMode.reuseHelp",
                   )}
                 </p>
               ) : null}
-              {dialog.importMode !== "independent" ? (
+              {dialog.importMode !== IMPORT_MODES.INDEPENDENT ? (
                 <>
                   <p className="text-muted-foreground">
                     {t(
@@ -203,7 +275,7 @@ export function ManagedSiteTokenBatchExportDialog({
                     )}
                   </p>
                   <p>
-                    {dialog.importMode === "reuse"
+                    {dialog.importMode === IMPORT_MODES.REUSE
                       ? t(
                           "keyManagement:batchManagedSiteExport.importMode.reuseSummary",
                           {
@@ -239,9 +311,9 @@ export function ManagedSiteTokenBatchExportDialog({
                           { count: group.draft.credentials?.length ?? 1 },
                         )}
                       </summary>
-                      <div className="text-muted-foreground mt-2 space-y-1">
+                      <div className="mt-2 space-y-1 text-muted-foreground">
                         <p className="break-all">{group.draft.base_url}</p>
-                        {dialog.importMode === "reuse" &&
+                        {dialog.importMode === IMPORT_MODES.REUSE &&
                         group.existingTargets.length ? (
                           <Select
                             value={
@@ -249,7 +321,7 @@ export function ManagedSiteTokenBatchExportDialog({
                                 ? getManagedResourceRefKey(group.target.ref)
                                 : group.requiresTargetSelection
                                   ? ""
-                                  : "new"
+                                  : NEW_IMPORT_TARGET
                             }
                             onValueChange={(value) =>
                               dialog.actions.changeImportGroupTarget(
@@ -278,7 +350,7 @@ export function ManagedSiteTokenBatchExportDialog({
                               />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="new">
+                              <SelectItem value={NEW_IMPORT_TARGET}>
                                 {t(
                                   "keyManagement:batchManagedSiteExport.importMode.createNew",
                                 )}
@@ -371,10 +443,11 @@ export function ManagedSiteTokenBatchExportDialog({
             </div>
           ) : null}
 
-          {dialog.intent.source === "repair-created" &&
+          {dialog.intent.source ===
+            MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES.REPAIR_CREATED &&
           dialog.intent.verification ===
             MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS.TRUSTED_NEW ? (
-            <div className="border-primary-soft-border bg-primary-soft space-y-density-2 py-density-3 rounded-md border px-3 text-sm">
+            <div className="space-y-density-2 rounded-md border border-primary-soft-border bg-primary-soft px-3 py-density-3 text-sm">
               <div>
                 {t(
                   "keyManagement:batchManagedSiteExport.repairTrusted.description",
@@ -405,16 +478,16 @@ export function ManagedSiteTokenBatchExportDialog({
             isLoadingPreview={dialog.isLoadingPreview}
             isManualPreviewRefresh={dialog.isManualPreviewRefresh}
             showPreviewLoadingStatus={
-              !dialog.isManualPreviewRefresh || !dialog.preview
+              !dialog.isManualPreviewRefresh || !preview
             }
             isRunning={dialog.isRunning}
             onRefreshPreview={dialog.actions.retryPreview}
           />
 
-          {dialog.preview && !dialog.previewError ? (
+          {preview && !dialog.previewError ? (
             <ManagedSiteTokenBatchExportPreviewList
               t={t}
-              preview={dialog.preview}
+              preview={preview}
               selectedIds={dialog.selectedIds}
               executableSelection={dialog.executableSelection}
               modelOptions={dialog.modelOptions}
@@ -439,7 +512,7 @@ export function ManagedSiteTokenBatchExportDialog({
         intent="confirm"
         icon={
           <ManagedSiteIcon
-            siteType={dialog.preview?.siteType ?? dialog.managedSiteType}
+            siteType={preview?.siteType ?? dialog.managedSiteType}
             size="md"
           />
         }
@@ -447,6 +520,13 @@ export function ManagedSiteTokenBatchExportDialog({
         onClose={dialog.actions.closeConfirm}
         onConfirm={dialog.actions.confirm}
         title={t("keyManagement:batchManagedSiteExport.confirm.title")}
+        hideCancelOnNarrow
+        warningTitle={targetTitle}
+        details={
+          preview?.targetSummary && (
+            <p className="text-sm break-all">{preview.targetSummary.baseUrl}</p>
+          )
+        }
         description={t(
           "keyManagement:batchManagedSiteExport.confirm.description",
           {

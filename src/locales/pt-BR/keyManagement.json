@@ -100,7 +100,7 @@
       "groups": "Grupos",
       "models": "Modelos"
     },
-    "gatewayDescription": "Isso importa chaves de contas como canais de um gateway de IA auto-hospedado. Após a importação, os clientes poderão usar várias chaves por meio de uma única API de IA.",
+    "gatewayDescription": "Isso importa chaves de API como canais de um gateway de IA auto-hospedado. Após a importação, os clientes poderão usar várias chaves por meio de uma única API de IA.",
     "importMode": {
       "appendTo": "Adicionar ao canal existente: {{name}}",
       "chooseTarget": "Escolha um canal para estas chaves",

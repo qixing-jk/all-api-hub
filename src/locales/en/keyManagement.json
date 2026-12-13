@@ -83,10 +83,10 @@
       "secretResolutionFailed": "Could not resolve the real token secret."
     },
     "confirm": {
-      "description": "This will create channels for {{selectedCount}} selected keys. Existing exact matches and blocked rows will not be created.",
+      "description": "Import the selected keys ({{selectedCount}})? Exact matches and blocked rows will be skipped.",
       "title": "Import selected keys"
     },
-    "description": "Review {{selectedCount}} selected keys before creating channels in {{site}}.",
+    "description": "Review the selected keys ({{selectedCount}}) before importing to {{site}}.",
     "fallbackLabels": {
       "createdKey": "Created key"
     },
@@ -96,7 +96,7 @@
       "groups": "Groups",
       "models": "Models"
     },
-    "gatewayDescription": "This imports account keys as self-hosted AI gateway channels. After import, multiple keys can be used by clients through one AI API.",
+    "gatewayDescription": "This imports API keys as self-hosted AI gateway channels. After import, multiple keys can be used by clients through one AI API.",
     "importMode": {
       "appendTo": "Add to existing channel: {{name}}",
       "chooseTarget": "Choose a channel for these keys",
@@ -120,7 +120,7 @@
       "target": "Channel to add keys to",
       "unsupported": "This resource type does not support combined keys and will be created separately."
     },
-    "loadingDescription": "Preparing preview for {{selectedCount}} selected keys.",
+    "loadingDescription": "Preparing a preview for the selected keys ({{selectedCount}}).",
     "messages": {
       "batchDuplicate": "Duplicates {{item}} in this batch and has been skipped.",
       "completed": "Keys: {{created}} imported, {{failed}} failed, {{uncertain}} uncertain, {{skipped}} skipped.",
@@ -134,7 +134,7 @@
       "loading": "Preparing channel preview...",
       "selected_one": "{{count}} key selected",
       "selected_other": "{{count}} keys selected",
-      "summary": "Preview: {{ready}} ready, {{warning}} warnings, {{skipped}} skipped, {{blocked}} blocked, {{total}} total."
+      "summary": "Preview: {{ready}} ready, {{warning}} flagged, {{skipped}} skipped, {{blocked}} blocked, {{total}} total."
     },
     "repairTrusted": {
       "description": "These keys were just created. The simplified review omits duplicate and exact-key checks; use complete checks if you want to verify them before importing.",

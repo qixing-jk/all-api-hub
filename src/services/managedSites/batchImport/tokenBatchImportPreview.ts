@@ -18,7 +18,11 @@ import {
   createManagedSiteTokenBatchImportTarget,
   type ManagedSiteTokenBatchImportTarget,
 } from "~/services/managedSites/batchImport/tokenBatchImportTarget"
-import { buildManagedSiteChannelDraftSource } from "~/services/managedSites/configuration/channelDraftSource"
+import {
+  buildManagedSiteChannelDraftSource,
+  buildManagedSiteCredentialDraftSource,
+  CREDENTIAL_DRAFT_MODES,
+} from "~/services/managedSites/configuration/channelDraftSource"
 import {
   getCurrentManagedSiteRuntimeConfig,
   getCurrentManagedSiteType,
@@ -46,15 +50,21 @@ import {
 } from "~/services/managedSites/utils/resourceSecrets"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerification/utils"
-import type { ManagedSiteChannelDraft } from "~/types/managedSiteChannelDraft"
+import type {
+  ManagedSiteChannelDraft,
+  ManagedSiteChannelDraftSource,
+} from "~/types/managedSiteChannelDraft"
 import {
   countPreviewItems,
   isResolvedManagedSiteTokenBatchExportItemInput,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES,
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS,
+  type BlockedManagedSiteTokenBatchExportItemInput,
+  type CredentialBatchExportItemInput,
   type ManagedSiteBatchImportIntent,
   type ManagedSiteTokenBatchExportBlockedReasonCode,
   type ManagedSiteTokenBatchExportItemInput,
@@ -97,26 +107,46 @@ const getVerificationCandidate = (
   return candidate ? toManagedSiteAssessmentChannel(candidate) : undefined
 }
 
+type PreviewInput =
+  ResolvedManagedSiteTokenBatchExportItemInput | CredentialBatchExportItemInput
+
 const buildBasePreviewItem = (
-  input: ResolvedManagedSiteTokenBatchExportItemInput,
+  input: PreviewInput,
 ): Pick<
   ManagedSiteTokenBatchExportPreviewItem,
-  "id" | "accountId" | "accountName" | "runtimeKeyId" | "runtimeKeyName"
-> => ({
-  id: input.runtimeKey.id,
-  accountId: input.account.id,
-  accountName:
-    input.account.name || input.runtimeKey.accountName || input.account.id,
-  runtimeKeyId: input.runtimeKey.id,
-  runtimeKeyName: input.runtimeKey.label,
-})
+  | "id"
+  | "accountId"
+  | "accountName"
+  | "runtimeKeyId"
+  | "runtimeKeyName"
+  | "credentialSource"
+> =>
+  input.kind === MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.CREDENTIAL
+    ? {
+        id: input.id,
+        credentialSource: { baseUrl: input.baseUrl, apiType: input.apiType },
+        accountId: input.id,
+        accountName: input.name,
+        runtimeKeyId: input.id,
+        runtimeKeyName: input.apiTypeLabel,
+      }
+    : {
+        id: input.runtimeKey.id,
+        accountId: input.account.id,
+        accountName:
+          input.account.name ||
+          input.runtimeKey.accountName ||
+          input.account.id,
+        runtimeKeyId: input.runtimeKey.id,
+        runtimeKeyName: input.runtimeKey.label,
+      }
 
 const buildBlockedPreviewItem = (
-  input: ResolvedManagedSiteTokenBatchExportItemInput,
+  base: ReturnType<typeof buildBasePreviewItem>,
   reason: ManagedSiteTokenBatchExportBlockedReasonCode,
   blockingMessage?: string,
 ): ManagedSiteTokenBatchExportPreviewItem => ({
-  ...buildBasePreviewItem(input),
+  ...base,
   draft: null,
   status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.BLOCKED,
   warningCodes: [],
@@ -125,10 +155,7 @@ const buildBlockedPreviewItem = (
 })
 
 const buildExplicitBlockedPreviewItem = (
-  input: Exclude<
-    ManagedSiteTokenBatchExportItemInput,
-    ResolvedManagedSiteTokenBatchExportItemInput
-  >,
+  input: BlockedManagedSiteTokenBatchExportItemInput,
 ): ManagedSiteTokenBatchExportPreviewItem => ({
   id: input.id,
   accountId: input.id,
@@ -243,11 +270,11 @@ const buildInputDraftSource = (
 }
 
 const preparePreviewItem = async (params: {
-  input: ResolvedManagedSiteTokenBatchExportItemInput
+  input: PreviewInput
   managedSite: ManagedSiteCapabilities
   managedConfig: ManagedSiteRuntimeConfigValue
   verification: ManagedSiteBatchImportIntent["verification"]
-  resolvedChannelKeysByResourceKey?: Record<string, string>
+  resolvedChannelKeysByItemId?: Record<string, Record<string, string>>
   operationContext?: ManagedSiteOperationContext
   protectionBypassExecution?: ProtectionBypassExecution
   signal?: AbortSignal
@@ -256,42 +283,55 @@ const preparePreviewItem = async (params: {
   const { input, managedSite, managedConfig } = params
   let secretCollection = collectManagedResourceSecrets(input, managedConfig)
 
-  let resolvedRuntimeKey: AccountRuntimeKey
+  const base = buildBasePreviewItem(input)
+  const resolvedChannelKeysByResourceKey =
+    params.resolvedChannelKeysByItemId?.[base.id]
+  const logContext = {
+    accountId: base.accountId,
+    runtimeKeyId: base.runtimeKeyId,
+    runtimeKeySource: isResolvedManagedSiteTokenBatchExportItemInput(input)
+      ? input.runtimeKey.source
+      : input.kind,
+    siteType: managedSite.siteType,
+  }
+  let buildSource: () => ManagedSiteChannelDraftSource
+  if (isResolvedManagedSiteTokenBatchExportItemInput(input)) {
+    try {
+      const resolvedRuntimeKey =
+        await resolveInputRuntimeKeyForManagedSiteExport(
+          input,
+          params.protectionBypassExecution,
+          params.signal,
+        )
+      params.signal?.throwIfAborted()
+      secretCollection = mergeManagedResourceSecretCollections(
+        secretCollection,
+        collectManagedResourceSecrets(resolvedRuntimeKey),
+      )
+      buildSource = () => buildInputDraftSource(input, resolvedRuntimeKey)
+    } catch (error) {
+      params.signal?.throwIfAborted()
+      const diagnostic = toSafePreviewDiagnostic(error, secretCollection)
+      logger.warn("Managed-site token batch secret resolution failed", {
+        ...logContext,
+        diagnostic,
+      })
 
-  try {
-    resolvedRuntimeKey = await resolveInputRuntimeKeyForManagedSiteExport(
-      input,
-      params.protectionBypassExecution,
-      params.signal,
-    )
-    params.signal?.throwIfAborted()
-    secretCollection = mergeManagedResourceSecretCollections(
-      secretCollection,
-      collectManagedResourceSecrets(resolvedRuntimeKey),
-    )
-  } catch (error) {
-    params.signal?.throwIfAborted()
-    const diagnostic = toSafePreviewDiagnostic(error, secretCollection)
-    logger.warn("Managed-site token batch secret resolution failed", {
-      accountId: input.account.id,
-      runtimeKeyId: input.runtimeKey.id,
-      runtimeKeySource: input.runtimeKey.source,
-      siteType: managedSite.siteType,
-      diagnostic,
-    })
-
-    return buildBlockedPreviewItem(
-      input,
-      MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.SECRET_RESOLUTION_FAILED,
-      diagnostic || FALLBACK_BLOCKING_MESSAGE,
-    )
+      return buildBlockedPreviewItem(
+        base,
+        MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.SECRET_RESOLUTION_FAILED,
+        diagnostic || FALLBACK_BLOCKING_MESSAGE,
+      )
+    }
+  } else {
+    buildSource = () =>
+      buildManagedSiteCredentialDraftSource(input, CREDENTIAL_DRAFT_MODES.BATCH)
   }
 
   try {
-    const source = buildInputDraftSource(input, resolvedRuntimeKey)
     const { draft, resolution, creationSkipped } =
       await prepareManagedSiteChannelMatch({
-        source,
+        source: buildSource(),
         managedSite,
         managedConfig,
         purpose: MANAGED_SITE_CHANNEL_DRAFT_PURPOSES.NATIVE_EDITOR,
@@ -301,8 +341,7 @@ const preparePreviewItem = async (params: {
         verifyExisting:
           params.verification ===
           MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS.COMPLETE,
-        resolvedChannelKeysByResourceKey:
-          params.resolvedChannelKeysByResourceKey,
+        resolvedChannelKeysByResourceKey,
         operationContext: params.operationContext,
         protectionBypassExecution: params.protectionBypassExecution,
         signal: params.signal,
@@ -320,7 +359,7 @@ const preparePreviewItem = async (params: {
         managedSite.matching,
       )!
       return {
-        ...buildBasePreviewItem(input),
+        ...base,
         draft: null,
         status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.SKIPPED,
         warningCodes: [],
@@ -332,7 +371,7 @@ const preparePreviewItem = async (params: {
 
     if (blockedReason) {
       return {
-        ...buildBasePreviewItem(input),
+        ...base,
         draft,
         status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.BLOCKED,
         warningCodes: [],
@@ -352,7 +391,7 @@ const preparePreviewItem = async (params: {
       MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS.TRUSTED_NEW
     ) {
       return {
-        ...buildBasePreviewItem(input),
+        ...base,
         draft,
         ...buildExecutableWarningState(warningCodes),
       }
@@ -364,7 +403,7 @@ const preparePreviewItem = async (params: {
       )
 
       return {
-        ...buildBasePreviewItem(input),
+        ...base,
         draft,
         ...buildExecutableWarningState(warningCodes),
       }
@@ -385,7 +424,7 @@ const preparePreviewItem = async (params: {
 
     if (exactMatch) {
       return {
-        ...buildBasePreviewItem(input),
+        ...base,
         draft,
         status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.SKIPPED,
         warningCodes: uniqueWarningCodes(warningCodes),
@@ -413,7 +452,7 @@ const preparePreviewItem = async (params: {
     }
 
     return {
-      ...buildBasePreviewItem(input),
+      ...base,
       draft,
       ...buildExecutableWarningState(warningCodes),
       assessment,
@@ -432,15 +471,12 @@ const preparePreviewItem = async (params: {
     params.signal?.throwIfAborted()
     const diagnostic = toSafePreviewDiagnostic(error, secretCollection)
     logger.warn("Managed-site token batch preview item failed", {
-      accountId: input.account.id,
-      runtimeKeyId: input.runtimeKey.id,
-      runtimeKeySource: input.runtimeKey.source,
-      siteType: managedSite.siteType,
+      ...logContext,
       diagnostic,
     })
 
     return buildBlockedPreviewItem(
-      input,
+      base,
       MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.INPUT_PREPARATION_FAILED,
       diagnostic || FALLBACK_BLOCKING_MESSAGE,
     )
@@ -467,7 +503,7 @@ const buildPreview = (
 }
 
 /**
- * Builds a non-mutating preview for creating selected account tokens as
+ * Builds a non-mutating preview for creating selected keys as
  * channels in the currently selected managed site.
  */
 export async function prepareManagedSiteTokenBatchExportPreview(params: {
@@ -489,9 +525,10 @@ export async function prepareManagedSiteTokenBatchExportPreview(params: {
     return buildPreview(
       { intent, siteType: managedSite.siteType, target: null },
       params.items.map((input) =>
-        isResolvedManagedSiteTokenBatchExportItemInput(input)
+        input.kind !==
+        MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.BLOCKED_REFERENCE
           ? buildBlockedPreviewItem(
-              input,
+              buildBasePreviewItem(input),
               MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.CONFIG_MISSING,
             )
           : buildExplicitBlockedPreviewItem(input),
@@ -507,7 +544,10 @@ export async function prepareManagedSiteTokenBatchExportPreview(params: {
   const items = await mapBatchImportWithConcurrency(
     params.items,
     (input) => {
-      if (!isResolvedManagedSiteTokenBatchExportItemInput(input)) {
+      if (
+        input.kind ===
+        MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.BLOCKED_REFERENCE
+      ) {
         return Promise.resolve(buildExplicitBlockedPreviewItem(input))
       }
 
@@ -516,8 +556,7 @@ export async function prepareManagedSiteTokenBatchExportPreview(params: {
         managedSite: target.managedSite,
         managedConfig: target.config,
         verification: intent.verification,
-        resolvedChannelKeysByResourceKey:
-          params.resolvedChannelKeysByItemId?.[input.runtimeKey.id],
+        resolvedChannelKeysByItemId: params.resolvedChannelKeysByItemId,
         operationContext,
         protectionBypassExecution: params.protectionBypassExecution,
         signal: params.signal,

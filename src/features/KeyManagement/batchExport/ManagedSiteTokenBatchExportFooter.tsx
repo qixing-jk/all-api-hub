@@ -4,17 +4,19 @@ import { ManagedSiteIcon } from "~/components/icons/ManagedSiteIcon"
 import { ActionGroup, Button } from "~/components/ui"
 import type { ManagedSiteType } from "~/constants/siteType"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
+import { MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES } from "~/types/managedSiteTokenBatchExport"
 import type {
   ManagedSiteTokenBatchExportExecutionResult,
-  ManagedSiteTokenBatchExportPreview,
   ManagedSiteTokenBatchImportMode,
 } from "~/types/managedSiteTokenBatchExport"
+
+import type { getBatchPreviewSummary } from "./managedSiteTokenBatchExportPreview"
 
 interface ManagedSiteTokenBatchExportFooterProps {
   t: TFunction
   siteType?: ManagedSiteType
   selectedItemCount: number
-  preview: ManagedSiteTokenBatchExportPreview | null
+  preview: ReturnType<typeof getBatchPreviewSummary>
   previewError: string | null
   executionResult: ManagedSiteTokenBatchExportExecutionResult | null
   isLoadingPreview: boolean
@@ -43,7 +45,7 @@ export function ManagedSiteTokenBatchExportFooter({
   isRunning,
   selectedExecutableCount,
   hasInvalidImportGroups = false,
-  importMode = "independent",
+  importMode = IMPORT_MODES.INDEPENDENT,
   canRetry,
   onClose,
   onStart,
@@ -53,10 +55,10 @@ export function ManagedSiteTokenBatchExportFooter({
   const targetSiteType = preview?.siteType ?? siteType
   if (executionResult) {
     return (
-      <div className="gap-y-density-3 flex flex-wrap items-center justify-between gap-x-3">
-        <div className="text-muted-foreground min-w-0 flex-1 text-sm break-words">
+      <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 text-sm break-words text-muted-foreground">
           {t(
-            importMode !== "independent"
+            importMode !== IMPORT_MODES.INDEPENDENT
               ? "keyManagement:batchManagedSiteExport.importMode.resultSummary"
               : "keyManagement:batchManagedSiteExport.results.summary",
             {
@@ -68,7 +70,7 @@ export function ManagedSiteTokenBatchExportFooter({
             },
           )}
         </div>
-        <ActionGroup className="min-w-0">
+        <ActionGroup className="min-w-0 max-sm:[&>button]:grow">
           {canRetry ? (
             <Button
               type="button"
@@ -108,23 +110,33 @@ export function ManagedSiteTokenBatchExportFooter({
   }
 
   return (
-    <div className="gap-y-density-3 flex flex-col items-stretch justify-between gap-x-3 sm:flex-row sm:items-center">
-      <div className="text-muted-foreground min-w-0 text-sm break-words">
-        {preview
-          ? t("keyManagement:batchManagedSiteExport.preview.summary", {
-              ready: preview.readyCount,
-              warning: preview.warningCount,
-              skipped: preview.skippedCount,
-              blocked: preview.blockedCount,
-              total: preview.totalCount,
-            })
-          : t("keyManagement:batchManagedSiteExport.preview.selected", {
-              count: selectedItemCount,
+    <div className="flex flex-col items-stretch justify-between gap-x-3 gap-y-density-3 sm:flex-row sm:items-center">
+      <div className="min-w-0 text-sm break-words text-muted-foreground">
+        {isRunning ? (
+          <span role="status">
+            {t("keyManagement:batchManagedSiteExport.actions.running")}{" "}
+            {t("keyManagement:batchManagedSiteExport.preview.selected", {
+              count: selectedExecutableCount,
             })}
+          </span>
+        ) : preview ? (
+          t("keyManagement:batchManagedSiteExport.preview.summary", {
+            ready: preview.readyCount,
+            warning: preview.warningCount,
+            skipped: preview.skippedCount,
+            blocked: preview.blockedCount,
+            total: preview.totalCount,
+          })
+        ) : (
+          t("keyManagement:batchManagedSiteExport.preview.selected", {
+            count: selectedItemCount,
+          })
+        )}
       </div>
       <ActionGroup>
         <Button
           type="button"
+          className="hidden sm:inline-flex"
           variant="outline"
           onClick={onClose}
           disabled={isRunning}
@@ -136,6 +148,7 @@ export function ManagedSiteTokenBatchExportFooter({
         </Button>
         <Button
           type="button"
+          className="w-full sm:w-auto"
           leftIcon={
             targetSiteType ? (
               <span aria-hidden="true">

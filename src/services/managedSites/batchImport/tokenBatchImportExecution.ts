@@ -5,6 +5,8 @@ import {
   type ResourceFailure,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { openNativeManagedChannelImportSession } from "~/services/apiAdapters/managedResources/channelImport"
+import { readApiCredentialProfilesConfig } from "~/services/apiCredentialProfiles/storage/configReader"
+import { areCredentialSourcesCurrent } from "~/services/managedSites/batchImport/credentialSources"
 import { mapBatchImportWithConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
 import { skipManagedSiteBatchDuplicates } from "~/services/managedSites/batchImport/tokenBatchImportDuplicates"
 import { planManagedSiteTokenBatchImport } from "~/services/managedSites/batchImport/tokenBatchImportPlan"
@@ -21,6 +23,7 @@ import {
 } from "~/services/managedSites/mutations/disclosure"
 import { collectManagedResourceSecrets } from "~/services/managedSites/utils/resourceSecrets"
 import {
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
   isExecutableManagedSiteTokenBatchExportPreviewItem,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS,
   type ManagedSiteTokenBatchExportExecutionItem,
@@ -66,6 +69,7 @@ export class ManagedSiteTokenBatchImportTargetChangedError extends Error {
 export async function executeManagedSiteTokenBatchExport(params: {
   preview: ManagedSiteTokenBatchExportPreview
   selectedItemIds: string[]
+  credentialSessionSignal?: AbortSignal
   mode?: ManagedSiteTokenBatchImportMode
   resourceNamesByItemId?: Readonly<Record<string, string>>
   targetsByGroupId?: Readonly<Record<string, ManagedResourceRef | null>>
@@ -94,7 +98,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
   const groups = planManagedSiteTokenBatchImport(
     target.managedSite.siteType,
     executableItems,
-    params.mode ?? "independent",
+    params.mode ?? IMPORT_MODES.INDEPENDENT,
     params.targetsByGroupId,
   )
   if (groups.some((group) => group.requiresTargetSelection))
@@ -120,6 +124,21 @@ export async function executeManagedSiteTokenBatchExport(params: {
         (error: unknown) => ({ session: null, error }),
       )
     : { session: null, error: null }
+  // Storage notifications may not have reached the list yet. Check every member
+  // of grouped imports before the first write, using the pre-normalization URL.
+  const sources = executableItems.flatMap(({ credentialSource, id, draft }) =>
+    credentialSource ? [{ ...credentialSource, id, apiKey: draft.key }] : [],
+  )
+  if (sources.length) {
+    const { profiles } = await readApiCredentialProfilesConfig()
+    if (!areCredentialSourcesCurrent(sources, profiles)) {
+      throw new ManagedResourceError({
+        code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
+      })
+    }
+  }
+  const signal = sources.length ? params.credentialSessionSignal : undefined
+  const writeOptions = signal ? [{ signal }] : []
   const reconcileBestEffort = async () => {
     try {
       await nativeImportSessionResult.session?.reconcile()
@@ -168,10 +187,12 @@ export async function executeManagedSiteTokenBatchExport(params: {
             mutation = await nativeImportSessionResult.session.append(
               item.importTarget.ref,
               item.draft,
+              ...writeOptions,
             )
           } else {
             mutation = await nativeImportSessionResult.session.submit(
               item.draft,
+              ...writeOptions,
             )
           }
         } catch (error) {
@@ -255,6 +276,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
             }
         }
       },
+      { signal },
     )
     const groupResults = new Map(executedItems.map((item) => [item.id, item]))
     const resultByItemId = new Map(
@@ -270,6 +292,11 @@ export async function executeManagedSiteTokenBatchExport(params: {
     }))
   } catch (error) {
     await reconcileBestEffort()
+    if (signal?.aborted) {
+      throw new ManagedResourceError({
+        code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
+      })
+    }
     throw error
   }
 

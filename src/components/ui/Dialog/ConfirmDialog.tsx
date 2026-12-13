@@ -49,6 +49,7 @@ interface ConfirmDialogProps {
    * Label for the cancel button.
    */
   cancelLabel: string
+  hideCancelOnNarrow?: boolean
   /**
    * Called when the user confirms the action.
    */
@@ -115,6 +116,7 @@ export function ConfirmDialog({
   confirmDisabled = false,
   workingLabel,
   cancelLabel,
+  hideCancelOnNarrow,
   onConfirm,
   details,
   isWorking = false,
@@ -126,7 +128,7 @@ export function ConfirmDialog({
   const presentation = intentPresentation[intent]
   const Icon = isValidElement(icon)
     ? presentation.icon
-    : icon ?? presentation.icon
+    : (icon ?? presentation.icon)
 
   return (
     <Modal
@@ -153,7 +155,7 @@ export function ConfirmDialog({
                 aria-hidden="true"
               />
             )}
-            <h2 className="text-foreground min-w-0 text-lg font-semibold break-words">
+            <h2 className="min-w-0 text-lg font-semibold break-words text-foreground">
               {title}
             </h2>
           </div>
@@ -162,13 +164,15 @@ export function ConfirmDialog({
       footer={
         <ActionGroup
           layout="stack-on-narrow"
-          className="gap-y-density-3 gap-x-3"
+          className="gap-x-3 gap-y-density-3"
         >
           <Button
             type="button"
             onClick={onClose}
             variant="secondary"
-            className="flex-1"
+            className={
+              hideCancelOnNarrow ? "hidden flex-1 sm:inline-flex" : "flex-1"
+            }
             disabled={isWorking}
             data-testid={cancelButtonTestId}
           >
@@ -184,7 +188,7 @@ export function ConfirmDialog({
             data-testid={confirmButtonTestId}
             data-variant={presentation.confirmVariant}
           >
-            {isWorking ? workingLabel ?? confirmLabel : confirmLabel}
+            {isWorking ? (workingLabel ?? confirmLabel) : confirmLabel}
           </Button>
         </ActionGroup>
       }
@@ -193,11 +197,11 @@ export function ConfirmDialog({
         <div className="flex space-x-3">
           <div className="flex-1">
             {warningTitle && (
-              <h3 className="text-foreground mb-density-2 text-sm font-medium">
+              <h3 className="mb-density-2 text-sm font-medium text-foreground">
                 {warningTitle}
               </h3>
             )}
-            <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {description}
             </p>
           </div>

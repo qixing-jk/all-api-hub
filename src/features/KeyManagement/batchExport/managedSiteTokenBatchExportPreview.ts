@@ -8,11 +8,32 @@ import type {
   ManagedSiteTokenBatchExportWarningCode,
 } from "~/types/managedSiteTokenBatchExport"
 import {
+  countPreviewItems,
   isExecutableManagedSiteTokenBatchExportPreviewItem as isExecutablePreviewItem,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES,
 } from "~/types/managedSiteTokenBatchExport"
+
+export const isMissingGatewayConfiguration = (
+  item: ManagedSiteTokenBatchExportPreviewItem,
+) =>
+  item.blockingReasonCode ===
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.CONFIG_MISSING
+
+/** Retain completed rows in the list while counting only the current retry. */
+export function getBatchPreviewSummary(
+  preview: ManagedSiteTokenBatchExportPreview | null,
+  retryItemIds: ReadonlySet<string>,
+) {
+  if (!preview || !retryItemIds.size) return preview
+  const retryItems = preview.items.filter((item) => retryItemIds.has(item.id))
+  return {
+    siteType: preview.siteType,
+    ...countPreviewItems(retryItems),
+    totalCount: retryItems.length,
+  }
+}
 
 export const canEditItemModels = (
   item: ManagedSiteTokenBatchExportPreviewItem,

@@ -100,7 +100,7 @@
       "groups": "Grupos",
       "models": "Modelos"
     },
-    "gatewayDescription": "Esto importa claves de cuenta como canales del AI gateway autohospedado. Después de importar, los clientes pueden usar varias claves mediante una AI API.",
+    "gatewayDescription": "Esto importa claves de API como canales del AI gateway autohospedado. Después de importar, los clientes pueden usar varias claves mediante una AI API.",
     "importMode": {
       "appendTo": "Agregar al canal existente: {{name}}",
       "chooseTarget": "Elige un canal para estas claves",

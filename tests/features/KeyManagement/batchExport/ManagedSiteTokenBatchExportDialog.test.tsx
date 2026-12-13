@@ -34,10 +34,12 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
 import {
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_DETAIL_CODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES,
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
   type ManagedSiteTokenBatchExportExecutionResult,
   type ManagedSiteTokenBatchExportPreview,
   type ManagedSiteTokenBatchExportPreviewItem,
@@ -66,7 +68,7 @@ const manualPreviewTarget = {
 }
 
 const trustedRepairIntent = {
-  source: "repair-created",
+  source: MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES.REPAIR_CREATED,
   verification: "trusted-new",
 } as const
 
@@ -85,6 +87,7 @@ const {
   mockTrackProductAnalyticsActionCompleted,
   mockTrackProductAnalyticsActionStarted,
   mockToastSuccess,
+  mockToastWarning,
   mockToastError,
   mockUserPreferencesContextValue,
   mockVerificationDialogState,
@@ -107,6 +110,7 @@ const {
   mockTrackProductAnalyticsActionCompleted: vi.fn(),
   mockTrackProductAnalyticsActionStarted: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockToastWarning: vi.fn(),
   mockToastError: vi.fn(),
   mockUserPreferencesContextValue: {
     current: {} as Record<string, unknown>,
@@ -238,6 +242,7 @@ vi.mock("~/services/productAnalytics/actions", () => ({
 vi.mock("~/lib/notify", () => ({
   default: {
     success: mockToastSuccess,
+    warning: mockToastWarning,
     error: mockToastError,
   },
 }))
@@ -791,7 +796,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         ...(mockUserPreferencesContextValue.current
           .preferences as Partial<UserPreferences>),
         managedSiteTokenBatchImportModes: {
-          [manualPreviewTarget.targetFingerprint]: "grouped",
+          [manualPreviewTarget.targetFingerprint]: IMPORT_MODES.GROUPED,
         },
       }
       mockPreparePreview.mockResolvedValue(preview)
@@ -858,7 +863,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     await user.click(getBatchImportConfirmButton())
     expect(mockExecuteBatchExport).toHaveBeenCalledWith(
       expect.objectContaining({
-        mode: "reuse",
+        mode: IMPORT_MODES.REUSE,
         targetsByGroupId: { [preview.items[0]!.id]: target.ref },
       }),
     )
@@ -888,7 +893,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         ...(mockUserPreferencesContextValue.current
           .preferences as Partial<UserPreferences>),
         managedSiteTokenBatchImportModes: {
-          [manualPreviewTarget.targetFingerprint]: "reuse",
+          [manualPreviewTarget.targetFingerprint]: IMPORT_MODES.REUSE,
         },
       }
       renderDialog()
@@ -921,7 +926,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
       await user.click(getBatchImportConfirmButton())
       expect(mockExecuteBatchExport).toHaveBeenCalledWith(
         expect.objectContaining({
-          mode: "reuse",
+          mode: IMPORT_MODES.REUSE,
           targetsByGroupId: {
             [preview.items[0]!.id]:
               choice === "existing" ? targets[1]!.ref : null,
@@ -1000,7 +1005,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     await waitFor(() =>
       expect(mockExecuteBatchExport).toHaveBeenCalledWith(
         expect.objectContaining({
-          mode: "grouped",
+          mode: IMPORT_MODES.GROUPED,
           resourceNamesByItemId: { [preview.items[0]!.id]: "Shared provider" },
         }),
       ),
@@ -1012,7 +1017,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     ).toBeVisible()
   })
 
-  it.each(["grouped", "independent"] as const)(
+  it.each([IMPORT_MODES.GROUPED, IMPORT_MODES.INDEPENDENT] as const)(
     "restores %s only for the current target connection",
     async (mode) => {
       const preferences = mockUserPreferencesContextValue.current
@@ -1023,7 +1028,10 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
           ...preferences,
           managedSiteTokenBatchImportModes: {
             "test-target-fingerprint": mode,
-            "different-target": mode === "grouped" ? "independent" : "grouped",
+            "different-target":
+              mode === IMPORT_MODES.GROUPED
+                ? IMPORT_MODES.INDEPENDENT
+                : IMPORT_MODES.GROUPED,
           },
         },
       }
@@ -1379,7 +1387,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
   it("keeps selection and edited models when repair review switches to complete checks", async () => {
     const user = userEvent.setup()
     const completeIntent = {
-      source: "repair-created",
+      source: MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES.REPAIR_CREATED,
       verification: "complete",
     } as const
     const trustedPreview = {
@@ -3886,6 +3894,10 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         "key-management-managed-site-batch-export-retry-button",
       ),
     ).toBeInTheDocument()
+    expect(mockToastWarning).toHaveBeenCalledWith(
+      "keyManagement:batchManagedSiteExport.messages.completed",
+    )
+    expect(mockToastSuccess).not.toHaveBeenCalled()
     await user.click(
       screen.getByTestId(
         "key-management-managed-site-batch-export-retry-button",
@@ -3929,6 +3941,10 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         "keyManagement:batchManagedSiteExport.results.status.success",
       ),
     ).toHaveLength(2)
+    expect(mockToastSuccess).toHaveBeenCalledOnce()
+    for (const name of ["Account 1 / Token 1", "Account 1 / Token 2"]) {
+      expect(screen.getByRole("checkbox", { name })).not.toBeChecked()
+    }
     expect(
       screen.queryByTestId(
         "key-management-managed-site-batch-export-retry-button",
