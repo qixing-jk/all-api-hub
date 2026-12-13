@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
+import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import {
   API_CREDENTIAL_PROFILE_ASSOCIATION_AVAILABILITY,
   API_CREDENTIAL_PROFILE_ASSOCIATION_STATUSES,
@@ -19,6 +20,7 @@ import {
   PREFERENCE_WRITE_FAILURE_TYPES,
   type PreferenceWriteResult,
 } from "~/services/preferences/preferencesStore"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
   API_CREDENTIAL_PROFILE_LINK_STATES,
@@ -67,15 +69,18 @@ function ApiCredentialProfilesList(
 vi.mock(
   "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog",
   () => ({
-    ManagedSiteTokenBatchExportDialog: ({
+    ManagedSiteTokenBatchExportDialog: function Preview({
       items,
       onClose,
-    }: ComponentProps<typeof ManagedSiteTokenBatchExportDialog>) => (
-      <div role="dialog" aria-label="Import preview">
-        {items.length}
-        <button onClick={onClose}>Cancel preview</button>
-      </div>
-    ),
+    }: ComponentProps<typeof ManagedSiteTokenBatchExportDialog>) {
+      const { managedSiteType } = useUserPreferencesContext()
+      return (
+        <div role="dialog" aria-label="Import preview">
+          {managedSiteType} ({items.length})
+          <button onClick={onClose}>Cancel preview</button>
+        </div>
+      )
+    },
   }),
 )
 
@@ -245,7 +250,14 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       }),
     )
     const legacy = JSON.parse(await navigator.clipboard.readText())
-    expect(legacy["Shared #2 - common:labels.apiKey"]).toMatchObject({
+    const unchanged = "Shared #3 - common:labels.apiKey"
+    const edited = "Shared #2 - common:labels.apiKey"
+    expect(Object.keys(legacy).sort()).toEqual([edited, unchanged])
+    expect(legacy[unchanged]).toMatchObject({
+      openAiApiKey: first.apiKey,
+      openAiModelId: "one",
+    })
+    expect(legacy[edited]).toMatchObject({
       openAiApiKey: second.apiKey,
       openAiModelId: "two",
     })
@@ -371,12 +383,14 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
-  it("keeps the gateway chooser open after a failed preference write and invalidates a retried preview on rotation", async () => {
+  it("keeps the gateway chooser open after a failed preference write and invalidates a retried preview on rotation", async ({
+    onTestFinished,
+  }) => {
     const user = userEvent.setup()
     const profile = createProfile("a", "Alpha", "https://one.invalid")
     const controller = createController()
-    controller.updateManagedSiteType = vi
-      .fn<NonNullable<typeof controller.updateManagedSiteType>>()
+    const write = vi
+      .spyOn(userPreferences, "updateManagedSiteType")
       .mockResolvedValueOnce({
         ok: false,
         reason: {
@@ -384,13 +398,31 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
           error: new Error("write failed"),
         },
       })
-      .mockResolvedValueOnce({ ok: true, preferences: DEFAULT_PREFERENCES })
-    const { rerender } = render(
-      <ApiCredentialProfilesList
-        controller={controller}
-        profiles={[profile]}
-      />,
-    )
+      .mockResolvedValueOnce({
+        ok: true,
+        preferences: {
+          ...DEFAULT_PREFERENCES,
+          managedSiteType: SITE_TYPES.DONE_HUB,
+        },
+      })
+    onTestFinished(() => {
+      write.mockRestore()
+    })
+    function ConnectedList({
+      credential,
+    }: {
+      credential: ApiCredentialProfile
+    }) {
+      const { managedSiteType, updateManagedSiteType } =
+        useUserPreferencesContext()
+      return (
+        <ApiCredentialProfilesList
+          controller={{ ...controller, managedSiteType, updateManagedSiteType }}
+          profiles={[credential]}
+        />
+      )
+    }
+    const { rerender } = render(<ConnectedList credential={profile} />)
     await user.click(
       await screen.findByRole("checkbox", {
         name: "apiCredentialProfiles:grouping.selection",
@@ -410,9 +442,13 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       screen.queryByRole("dialog", { name: "Import preview" }),
     ).not.toBeInTheDocument()
     await user.click(target)
+    expect(write.mock.calls).toEqual([
+      [SITE_TYPES.DONE_HUB],
+      [SITE_TYPES.DONE_HUB],
+    ])
     expect(
       await screen.findByRole("dialog", { name: "Import preview" }),
-    ).toHaveTextContent("1")
+    ).toHaveTextContent(SITE_TYPES.DONE_HUB + " (1)")
     await user.click(screen.getByRole("button", { name: "Cancel preview" }))
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     await user.click(
@@ -422,13 +458,9 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     )
     expect(
       await screen.findByRole("dialog", { name: "Import preview" }),
-    ).toBeVisible()
-    rerender(
-      <ApiCredentialProfilesList
-        controller={controller}
-        profiles={[{ ...profile, apiKey: "rotated" }]}
-      />,
-    )
+    ).toHaveTextContent(SITE_TYPES.DONE_HUB + " (1)")
+    expect(write).toHaveBeenCalledTimes(2)
+    rerender(<ConnectedList credential={{ ...profile, apiKey: "rotated" }} />)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
