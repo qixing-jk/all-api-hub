@@ -153,9 +153,10 @@ export function acceptAccountAllowances(
     }),
     ...retained,
   ]
-  const enumeration = retained.length
-    ? FINANCIAL_ENUMERATION.Partial
-    : allowanceEnumeration(parts ?? [])
+  const enumeration =
+    retained.length || (attempted && !snapshot && !parts)
+      ? FINANCIAL_ENUMERATION.Partial
+      : allowanceEnumeration(parts ?? [])
   return accountAllowanceSnapshotSchema.parse({
     schemaVersion: 1,
     subject: { kind: FINANCIAL_SUBJECT_KINDS.Account, accountId },

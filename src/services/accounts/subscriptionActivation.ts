@@ -66,9 +66,10 @@ export function acceptSubscriptionActivation(
   previous: AccountSubscriptionSummary | undefined,
   incoming: DeepPartial<AccountSubscriptionSummary> | undefined,
 ) {
+  // No response keeps historical evidence. A replacement summary must
+  // match the previous plan before it can reuse an identified flag.
   const switched =
-    !!incoming?.activationPlanId &&
-    incoming.activationPlanId !== previous?.activationPlanId
+    !!incoming && incoming.activationPlanId !== previous?.activationPlanId
   // Resolve the name before handling a fresh flag. Both write paths use this
   // decision even if the response omitted the name but supplied activation.
   const summary = incoming?.activationPlanId

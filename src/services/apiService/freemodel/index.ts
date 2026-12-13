@@ -219,7 +219,9 @@ export async function fetchAccountData(
     operation: FREEMODEL_USAGE_ENDPOINT,
     contractVersion: "allowance-cents/v1",
   }
-  const planId = typeof plan?.planId === "string" ? plan.planId : "current-plan"
+  const billingPlanId =
+    typeof plan?.planId === "string" ? plan.planId : undefined
+  const planId = billingPlanId ?? "current-plan"
   const allowanceEntries: AccountAllowanceEntry[] = (
     ["5h", "week"] as const
   ).map((period) => {
@@ -301,7 +303,8 @@ export async function fetchAccountData(
     todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
     checkIn: request.checkIn,
     subscription: {
-      name: typeof plan?.planId === "string" ? plan.planId : undefined,
+      name: billingPlanId,
+      activationPlanId: billingPlanId,
       ...subscription,
       billingType: "amount",
     },

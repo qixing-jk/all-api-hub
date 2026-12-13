@@ -213,39 +213,43 @@ describe("native financial input boundaries", () => {
     },
   )
 
-  it("invalidates enumeration after a failed refresh and recovers after a complete read", () => {
-    const observation = accountAllowanceObservation(
-      scope,
-      [
-        {
-          source,
-          collectionKey: "plans",
-          enumeration: FINANCIAL_ENUMERATION.Complete,
-          entries: [entry()],
-        },
-      ],
-      100,
-    )
-    const failed = acceptAccountAllowances(
-      observation.allowances,
-      undefined,
-      undefined,
-      "native-account",
-      true,
-      200,
-    )
-    expect(failed).toMatchObject({ enumeration: "partial" })
-    expect(failed?.entries[0]?.constraint.remaining.status).toBe("stale")
-    const recovered = acceptAccountAllowances(
-      failed,
-      observation.allowances,
-      observation.allowanceRefreshParts,
-      "native-account",
-      true,
-      300,
-    )
-    expect(recovered).toMatchObject({ enumeration: "complete" })
-  })
+  it.each([true, false])(
+    "invalidates enumeration after a failed refresh and recovers after a complete read (empty %s)",
+    (empty) => {
+      const observation = accountAllowanceObservation(
+        scope,
+        [
+          {
+            source,
+            collectionKey: "plans",
+            enumeration: FINANCIAL_ENUMERATION.Complete,
+            entries: empty ? [] : [entry()],
+          },
+        ],
+        100,
+      )
+      const failed = acceptAccountAllowances(
+        observation.allowances,
+        undefined,
+        undefined,
+        "native-account",
+        true,
+        200,
+      )
+      expect(failed).toMatchObject({ enumeration: "partial" })
+      if (empty) expect(failed?.entries).toEqual([])
+      else expect(failed?.entries[0]?.constraint.remaining.status).toBe("stale")
+      const recovered = acceptAccountAllowances(
+        failed,
+        observation.allowances,
+        observation.allowanceRefreshParts,
+        "native-account",
+        true,
+        300,
+      )
+      expect(recovered).toMatchObject({ enumeration: "complete" })
+    },
+  )
 
   it("keeps enumeration unknown when a historical snapshot only has combined coverage", () => {
     const observation = accountAllowanceObservation(

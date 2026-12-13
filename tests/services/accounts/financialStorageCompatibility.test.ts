@@ -1042,12 +1042,14 @@ it.each(["identity", "editor partial", "editor failure", "legacy write"])(
     }
     account.account_info.subscription = {
       name: "Pro",
+      nameObserved: true,
       isActive: false,
       activation,
     }
     const id = await accountMutations.addAccount(account)
     const request = (await accountQueries.getAccountById(id))!
     expect(request.account_info.subscription?.activation).toEqual(activation)
+    expect(request.account_info.subscription?.nameObserved).toBe(true)
     if (mode === "identity" || mode === "legacy write") {
       await accountMutations.updateAccount(
         id,
@@ -1085,6 +1087,7 @@ it.each(["identity", "editor partial", "editor failure", "legacy write"])(
     const saved = (await accountDataTransfer.exportData()).accounts.find(
       (item) => item.id === id,
     )!.account_info.subscription
+    if (mode === "identity") expect(saved?.nameObserved).toBe(false)
     if (mode === "legacy write") {
       expect(saved?.isActive).toBe(true)
       expect(saved?.activation).toBeUndefined()
