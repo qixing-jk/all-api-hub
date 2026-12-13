@@ -3,22 +3,31 @@ export const VALUE_MAX = 355;
 export const DIMENSION = VALUE_MAX - VALUE_MIN + 1;
 export const ALPHA = 0.5;
 
-export function parseNumbers(text) {
-  const runs = [];
-  let current = [];
-  let previousEnd = 0;
-  for (const match of String(text).matchAll(/\d+/g)) {
-    const separator = String(text).slice(previousEnd, match.index);
-    const value = Number(match[0]);
-    if (current.length && /\p{L}/u.test(separator)) {
-      runs.push(current);
-      current = [];
+// Both scorers and the streaming cap use the same signed, longest-run parser.
+// Keep an unfinished integer between deltas so each character is scanned once.
+export function numberRun(limit = Infinity) {
+  let best = [], current = [], value = null, negative = false;
+  return (chunk) => {
+    for (const char of chunk) {
+      if (char >= "0" && char <= "9") {
+        value = (value ?? 0) * 10 + Number(char);
+        continue;
+      }
+      if (!negative && value >= VALUE_MIN && value <= VALUE_MAX) {
+        current.push(value);
+        if (current.length > best.length) best = current;
+        if (best.length >= limit) break;
+      }
+      value = null;
+      negative = char === "-";
+      if (current.length && /\p{L}/u.test(char)) current = [];
     }
-    if (value >= VALUE_MIN && value <= VALUE_MAX) current.push(value);
-    previousEnd = match.index + match[0].length;
-  }
-  if (current.length) runs.push(current);
-  return runs.reduce((best, run) => run.length > best.length ? run : best, []);
+    return best;
+  };
+}
+
+export function parseNumbers(text) {
+  return numberRun()(String(text) + " ");
 }
 
 /**

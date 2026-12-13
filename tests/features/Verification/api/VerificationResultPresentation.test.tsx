@@ -7,6 +7,7 @@ import { ContextCapacityPanel } from "~/features/Verification/api/ContextCapacit
 import { NeedleResultView } from "~/features/Verification/api/NeedleResultView"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import { VerificationProbeDetails } from "~/features/Verification/api/VerificationProbeDetails"
+import { VerificationProbeResult } from "~/features/Verification/api/VerificationProbeResult"
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
 import { VerificationSettingsCard } from "~/features/Verification/api/VerificationSettingsCard"
 import en from "~/locales/en/aiApiVerification.json"
@@ -585,6 +586,19 @@ it("renders a translated verdict once while retaining an actual upstream failure
   const alert = screen.getByRole("alert")
   expect(alert).toHaveTextContent("HTTP 401")
   expect(alert).toHaveTextContent("Credential expired")
+  view.rerender(
+    renderProbe(
+      "verifyDialog.summaries.requestTimedOut",
+      "HTTP 408: too slow",
+      {
+        inferredHttpStatus: 408,
+      },
+    ),
+  )
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    zh.verifyDialog.summaries.requestTimedOut,
+  )
+  expect(screen.getAllByText(/HTTP 408: too slow/)).toHaveLength(1)
 })
 
 it("shows the same copyable request details for text generation failures", async () => {
@@ -618,4 +632,38 @@ it("shows the same copyable request details for text generation failures", async
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(input)
   await user.click(screen.getByRole("button", { name: "Copy output" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(output)
+})
+
+it("shows retained reasoning and the localized failure once after a filtered stream", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  const summary = "HTTP 408: timeout"
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationProbeResult
+        selected
+        resultSummary={"Please retry. " + summary}
+        result={{
+          status: STATUS.Fail,
+          summary,
+          input: {},
+          generation: {
+            finishReason: "content-filter",
+            step: 1,
+            text: "",
+            reasoning: "",
+            tools: [],
+            parts: [
+              { type: "reasoning", text: "Thinking", step: 1, id: "first" },
+              { type: "error", text: summary, step: 1, id: "error" },
+            ],
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Please retry. HTTP 408: timeout",
+  )
+  expect(screen.getAllByText(/HTTP 408/)).toHaveLength(1)
+  expect(screen.getByText(en.verifyDialog.generation.partial)).toBeVisible()
 })

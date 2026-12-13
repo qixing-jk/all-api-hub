@@ -5,6 +5,7 @@ import {
   API_TYPES,
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification/types"
+import { createIdentityDiagnostics } from "~/services/verification/modelQuality/identityDiagnostics"
 import { runIdentityProbe } from "~/services/verification/modelQuality/identityProbe"
 import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -765,4 +766,77 @@ it("distinguishes a failed refresh from an unsupported model without generation"
     await runCold({ ...target, modelId: "not-in-bank" }, progress),
   ).toMatchObject({ verdict: "unknown", reason: "unavailable", valid: 0 })
   expect(progress).not.toHaveBeenCalled()
+})
+
+it("reports incomplete replies with wire IDs and no score", async () => {
+  serveFingerprintDownloads()
+  server.use(
+    http.post(route, () =>
+      HttpResponse.json({
+        model: "replied",
+        choices: [
+          { message: { content: digits.match[0] }, finish_reason: "length" },
+        ],
+      }),
+    ),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({
+    valid: 0,
+    ids: [{ model: "replied", count: 3 }],
+    requests: [
+      expect.objectContaining({ failed: true }),
+      expect.anything(),
+      expect.anything(),
+    ],
+  })
+  expect(report.requests?.[0]?.output).toMatchObject({
+    status: 200,
+    error: expect.any(String),
+  })
+})
+
+it("retains HTTP status text on an unreadable response and never invents a request", async () => {
+  const diagnostics = createIdentityDiagnostics(target, 1)
+  expect(
+    await diagnostics.exchange({ error: new Error("invalid base") }),
+  ).toBeUndefined()
+  const response = new Response("service down", {
+    status: 503,
+    statusText: "Unavailable",
+  })
+  await response.text()
+  await diagnostics.observe(async () => response)(route)
+  expect(
+    await diagnostics.exchange({ error: new Error("failed") }),
+  ).toMatchObject({
+    input: { body: "" },
+    message: "Unavailable",
+    output: { status: 503, body: "" },
+  })
+})
+
+it("keeps a failed clone read from discarding the actual response", async () => {
+  const diagnostics = createIdentityDiagnostics(target, 1)
+  const input = new Request(route, {
+    method: "POST",
+    body: new ReadableStream({
+      start(c) {
+        c.error(new Error("closed"))
+      },
+    }),
+    duplex: "half",
+  } as RequestInit)
+  await diagnostics.observe(async () => new Response("OK"))(input)
+  expect(await diagnostics.exchange({ text: "OK" })).toMatchObject({
+    input: { url: route, body: "" },
+    output: { status: 200, body: { text: "OK" } },
+  })
+})
+
+it("does not invent diagnostics when the endpoint is invalid before dispatch", async () => {
+  serveFingerprintDownloads()
+  const report = await runIdentityProbe({ ...target, baseUrl: "" })
+  expect(report).toMatchObject({ valid: 0, ids: [], verdict: "unknown" })
+  expect(report.requests).toBeUndefined()
 })

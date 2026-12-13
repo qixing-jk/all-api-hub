@@ -36,6 +36,7 @@ export type Bank = {
   v6_portable?: { M: number; present_sources: string[] }
 }
 export function decodeDetector(bytes: Uint8Array): Detector
+export function validateModelTraceBank(bank: Bank): void
 type Analysis = {
   results: { model: string; probability: number | null }[]
   decision?: string

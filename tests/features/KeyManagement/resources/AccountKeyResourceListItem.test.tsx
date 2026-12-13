@@ -952,7 +952,9 @@ describe("AccountKeyResourceListItem", () => {
           }),
         )
         expect(
-          await screen.findByRole("dialog", { name: "Dialog" }),
+          await screen.findByRole("dialog", {
+            name: "aiApiVerification:verifyDialog.title",
+          }),
         ).toBeVisible()
       })
     },

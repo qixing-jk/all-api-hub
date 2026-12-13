@@ -1,4 +1,4 @@
-import { parseNumbers } from './fingerprint-core.js';
+import { numberRun, parseNumbers } from './fingerprint-core.js';
 import { readBefore, USAGE_GRACE_MS } from './throughput.js';
 const coded = (message, code, extra)=>Object.assign(new Error(message), {
         code
@@ -15,7 +15,11 @@ function array(value) {
 function string(value) {
     return typeof value === 'string' ? value : '';
 }
-const outputText = (response)=>array(response.output).filter((x)=>x.type === 'message').flatMap((x)=>array(x.content)).filter((x)=>x.type === 'output_text').map((x)=>string(x.text)).join('');
+function outputText(response) {
+    const parts = array(response.output).filter((x)=>x.type === 'message').flatMap((x)=>array(x.content));
+    if (parts.some((x)=>x.type === 'refusal')) throw coded('渠道拒绝了此请求', 'refused');
+    return parts.filter((x)=>x.type === 'output_text').map((x)=>string(x.text)).join('');
+}
 const GEMINI_BLOCK_REASONS = [
     'SAFETY',
     'RECITATION',
@@ -54,7 +58,7 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
             providerReported,
             finishReason: finish || undefined,
             capped,
-            completion: capped ? 'truncated' : terminal && [
+            completion: terminal && [
                 'stop',
                 'end_turn',
                 'completed'
@@ -84,15 +88,15 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
         };
         else if (d.usage) usage = d.usage;
     };
+    const appendNumbers = numberRun(maxNumbers);
     const emit = (part)=>{
-        raw += part;
-        meter?.update(raw);
+        if (meter) meter.update(raw += part);
         if (capped) return;
         text += part;
         onText?.(text);
         report();
         if (maxNumbers === undefined) return;
-        const numbers = parseNumbers(text.replace(/\d+$/, ''));
+        const numbers = appendNumbers(part);
         if (numbers.length >= maxNumbers) {
             text = numbers.slice(0, maxNumbers).join(', ');
             capped = true;
@@ -149,7 +153,7 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
             const reader = response.body.getReader(), decoder = new TextDecoder();
             let buffer = '';
             const event = (frame)=>{
-                const payload = frame.split(/\r?\n/).filter((l)=>l.startsWith('data:')).map((l)=>l.slice(5).replace(/^ /, '')).join('\n');
+                const payload = frame.split('\n').filter((l)=>l.startsWith('data:')).map((l)=>l.slice(5).replace(/^ /, '')).join('\n');
                 if (!payload) return;
                 if (payload.trim() === '[DONE]') {
                     terminal = true;
@@ -169,7 +173,7 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                 if (format === 'openai') {
                     const choices = array(d.choices), c = choices.find((c)=>c.index === 0) ?? choices[0] ?? {}, delta = object(c.delta);
                     if (delta.reasoning_content || delta.reasoning) meter?.reasoning();
-                    if (delta.refusal) finish = 'refusal';
+                    if (delta.refusal) throw coded('渠道拒绝了此请求', 'refused');
                     if (c.finish_reason) finish = string(c.finish_reason);
                     if (typeof delta.content === 'string') emit(delta.content);
                 } else if (format === 'anthropic') {
@@ -197,13 +201,14 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                 } else {
                     if (string(d.type).startsWith('response.reasoning')) meter?.reasoning();
                     if (d.type === 'response.output_text.delta') emit(string(d.delta));
-                    if (d.type === 'response.output_item.done' && !text) {
+                    if (string(d.type).startsWith('response.refusal.')) throw coded('渠道拒绝了此请求', 'refused');
+                    if (d.type === 'response.output_item.done') {
                         const fallback = outputText({
                             output: [
                                 d.item
                             ]
                         });
-                        if (fallback) emit(fallback);
+                        if (!text && fallback) emit(fallback);
                     }
                     const type = string(d.type), response = object(d.response);
                     if ([
@@ -224,39 +229,30 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                 }
                 report();
             };
-            let deadline = Infinity, draining = true, finishAtCap = '';
-            const reading = ()=>!terminal && (!capped || !!meter && draining);
-            const handle = (frame)=>{
-                if (!capped) return event(frame);
-                try {
-                    event(frame);
-                } catch  {
-                    draining = false;
-                }
-            };
+            let deadline = Infinity, previousCR = false;
             try {
-                while(reading()){
-                    if (capped && deadline === Infinity) {
-                        deadline = performance.now() + USAGE_GRACE_MS;
-                        finishAtCap = finish;
-                    }
+                while (!terminal && performance.now() < deadline) {
                     const chunk = await readBefore(reader, deadline);
                     if (!chunk) break;
                     const { done, value } = chunk;
-                    buffer += done ? decoder.decode() : decoder.decode(value, {
-                        stream: true
-                    });
-                    let match;
-                    while(reading() && (match = /\r?\n\r?\n/.exec(buffer))){
-                        handle(buffer.slice(0, match.index));
-                        buffer = buffer.slice(match.index + match[0].length);
+                    let part = done ? decoder.decode() : decoder.decode(value, { stream: true });
+                    // Normalize once for both frame boundaries and data fields.
+                    if (part) {
+                        if (previousCR && part.startsWith('\n')) part = part.slice(1);
+                        previousCR = part.endsWith('\r');
+                        buffer += part.replace(/\r\n?/g, '\n');
+                    }
+                    let boundary;
+                    while (!terminal && (boundary = buffer.indexOf('\n\n')) !== -1) {
+                        event(buffer.slice(0, boundary));
+                        buffer = buffer.slice(boundary + 2);
+                        if (capped && deadline === Infinity) deadline = performance.now() + USAGE_GRACE_MS;
                     }
                     if (done) {
-                        if (reading() && buffer.trim()) handle(buffer);
+                        if (!terminal && buffer.trim()) event(buffer);
                         break;
                     }
                 }
-                if (deadline !== Infinity) finish = finishAtCap;
             } finally{
                 void reader.cancel().catch(()=>{});
                 reader.releaseLock();
@@ -267,7 +263,7 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
             'refusal',
             'content_filter'
         ].includes(finish)) throw coded('渠道拒绝了此请求', 'refused');
-        if (!capped && snapshot().completion !== 'complete') throw coded('输出未完整结束，本条不计入检测或入库', 'incomplete');
+        if (snapshot().completion !== 'complete') throw coded('输出未完整结束，本条不计入检测或入库', 'incomplete');
         if (maxNumbers !== undefined && !capped) {
             const numbers = parseNumbers(text);
             if (numbers.length > maxNumbers) {

@@ -163,7 +163,12 @@ export function VerificationGenerationFeed({
               </li>
             ))}
           </ol>
-          {failure && <VerificationResultMessage {...failure} />}
+          {failure && (
+            <VerificationResultMessage
+              message={failure.displayMessage ?? failure.message}
+              httpStatus={failure.httpStatus}
+            />
+          )}
           {activity}
         </ConversationContent>
         <ConversationScrollButton>

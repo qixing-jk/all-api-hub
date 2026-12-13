@@ -48,3 +48,14 @@ export const loadModelTrace: typeof vendor.loadModelTrace = async () => {
     },
   }
 }
+
+/** Only synthetic scores omit the portable tensors. */
+export function validateModelTraceBank(bank: vendor.Bank) {
+  if (
+    bank.v6_portable &&
+    "mock" in bank.v6_portable &&
+    bank.v6_portable.mock === true
+  )
+    return
+  vendor.validateModelTraceBank(bank)
+}

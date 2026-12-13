@@ -3,7 +3,11 @@ import type { ReactNode } from "react"
 import { InlineMessage } from "~/components/ui"
 import type { FeedbackTone } from "~/components/ui/feedbackTone"
 
-export type VerificationFailure = { message: string; httpStatus?: number }
+export type VerificationFailure = {
+  message: string
+  displayMessage?: string
+  httpStatus?: number
+}
 
 /** The result precedes optional evidence and raw exchanges in every host. */
 export function VerificationResultMessage({
@@ -25,7 +29,9 @@ export function VerificationResultMessage({
         {httpStatus ? (
           <span className="mr-2 tabular-nums">HTTP {httpStatus}</span>
         ) : null}
-        <span dir="auto">{message}</span>
+        <span dir="auto" className="whitespace-pre-line">
+          {message}
+        </span>
       </p>
       {children}
     </InlineMessage>

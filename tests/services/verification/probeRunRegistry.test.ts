@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { createApiCheckProbeRunRegistry } from "~/services/verification/webAiApiCheck/probeRunRegistry"
 
@@ -84,4 +84,24 @@ describe("api check probe run registry", () => {
     expect(registry.cancel("senderless")).toBe(true)
     await expect(senderless).rejects.toThrow("aborted")
   })
+})
+
+it("stops late dispatch before execution and expires unmatched cancellations", async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const registry = createApiCheckProbeRunRegistry()
+  const execute = vi.fn(async () => "sent")
+  expect(registry.cancel("late")).toBe(false)
+  await expect(registry.run("late", execute)).rejects.toMatchObject({
+    name: "AbortError",
+  })
+  expect(execute).not.toHaveBeenCalled()
+  registry.cancel("expired")
+  expect(registry.cancel("expired")).toBe(false)
+  vi.advanceTimersByTime(60_000)
+  await expect(registry.run("expired", execute)).resolves.toBe("sent")
 })

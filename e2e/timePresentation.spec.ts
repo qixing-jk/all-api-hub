@@ -263,7 +263,7 @@ test("discloses exact verification time in the list and verification dialog", as
     .getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyButton)
     .first()
     .click()
-  const dialog = page.getByRole("dialog", { name: "Dialog", exact: true })
+  const dialog = page.getByRole("dialog", { name: "API Testing", exact: true })
   const verifiedTime = dialog
     .getByRole("time")
     .filter({ hasText: "5 minutes ago" })

@@ -3,6 +3,7 @@ import {
   analyzeSharedOutputs,
   decodeDetector,
   loadModelTrace,
+  validateModelTraceBank,
   type Bank,
   type Output,
 } from "~~/vendor/model-fingerprints"
@@ -142,9 +143,12 @@ function modelTraceReference(bytes: ArrayBuffer): Reference | undefined {
     !bank.models.length ||
     !portable ||
     portable.M !== bank.models.length ||
+    portable.present_sources.length !== portable.M ||
+    new Set(bank.models.map((m) => m.id)).size !== portable.M ||
     !bank.models.every((m) => portable.present_sources.includes(m.id))
   )
     return
+  validateModelTraceBank(bank)
   return {
     version: bank.built_at,
     ids: bank.models.map((m) => m.id),

@@ -26,7 +26,7 @@ export function getIdentityPresentation(
   const hasEvidence =
     report &&
     (report.valid > 0 ||
-      report.ids.some((row) => row.model || row.hidden) ||
+      report.ids.length > 0 ||
       report.dubias.ranking?.length ||
       report.modelTrace.ranking?.length)
   const pass = overall === VERDICT.Pass

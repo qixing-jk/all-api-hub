@@ -120,8 +120,8 @@ for (const source of ["profile", "account"] as const) {
     "verification result contract for " + source,
     async ({ context, page, extensionId }) => {
       const baseUrl = "https://result.example.test"
-      await forceExtensionLanguage(page, "en")
       await stubLlmMetadataIndex(context)
+      await forceExtensionLanguage(page, "en")
       const worker = await getServiceWorker(context)
       if (source === "profile") {
         await seedApiCredentialProfiles(worker, [
@@ -2039,7 +2039,8 @@ test("verification tests run concurrently and cancel independently", async ({
       .evaluateAll((badges) =>
         badges.map((badge) => badge.getBoundingClientRect().right),
       )
-    expect(pendingStatusEdges).toHaveLength(9)
+    await expect(onDemand).toContainText("Model authenticity")
+    expect(pendingStatusEdges).toHaveLength(10)
     expect(
       Math.max(...pendingStatusEdges) - Math.min(...pendingStatusEdges),
     ).toBeLessThanOrEqual(1)

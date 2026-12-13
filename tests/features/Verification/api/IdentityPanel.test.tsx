@@ -1,9 +1,12 @@
-import { screen, within } from "@testing-library/react"
+import { act, renderHook, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 
 import { IdentityPanel } from "~/features/Verification/api/IdentityPanel"
-import { IDENTITY_PENDING } from "~/features/Verification/api/useIdentityCheck"
+import {
+  IDENTITY_PENDING,
+  useIdentityCheck,
+} from "~/features/Verification/api/useIdentityCheck"
 import en from "~/locales/en/aiApiVerification.json"
 import common from "~/locales/en/common.json"
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES as ERRORS } from "~/services/productAnalytics/contracts"
@@ -13,7 +16,11 @@ import {
   IDENTITY_SERVER_ERROR,
   IDENTITY_VERDICTS,
 } from "~/services/verification/modelQuality/identityConstants"
-import type { IdentityReport } from "~/services/verification/modelQuality/modelAuthenticity"
+import type {
+  IdentityReport,
+  IdentityRunner,
+} from "~/services/verification/modelQuality/modelAuthenticity"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { render } from "~~/tests/test-utils/render"
 
@@ -245,4 +252,140 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
   expect(await screen.findByText("Copy failed")).toBeVisible()
   write.mockRestore()
   expect(run).not.toHaveBeenCalled()
+})
+
+it("discloses missing IDs even when all replies are unusable", async () => {
+  await show({ ...empty, ids: [{ count: 3, match: false }] })
+  await userEvent.click(screen.getByRole("button", { name: "View details" }))
+  expect(screen.getByText("Not returned").parentElement).toHaveTextContent(
+    "× 3",
+  )
+})
+
+it.each(["pass", "suspect"] as const)(
+  "shows the %s verdict, masked IDs and ranked evidence",
+  async (verdict) => {
+    await show({
+      verdict,
+      valid: 3,
+      candidate: "gpt-5.4",
+      ids: [{ hidden: true, match: false, count: 3 }],
+      dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4", "gpt-5.5"] },
+      modelTrace: { status: FINGERPRINT.Unsupported },
+    })
+    expect(
+      screen.getByText(
+        verdict === "pass"
+          ? "No clear deviation found"
+          : /more closely resemble gpt-5.4/,
+      ),
+    ).toBeVisible()
+    await userEvent.click(screen.getByRole("button", { name: "View details" }))
+    expect(screen.getByText("Hidden ID 1")).toBeVisible()
+    expect(screen.getByText("2. gpt-5.5")).toBeVisible()
+  },
+)
+
+const request = {
+  baseUrl: "https://example.invalid",
+  apiKey: "key",
+  apiType: "openai-compatible",
+  modelId: "gpt-5.4",
+  mode: "streaming",
+  requestProfile: "default",
+  requestProfileEnhanced: false,
+  secrets: [] as string[],
+} as const
+const options = {
+  contextKey: "current",
+  enabled: true,
+  blocked: false,
+  modelId: request.modelId,
+}
+
+it.each([null, { ...request, modelId: "different" }])(
+  "does not dispatch when credentials or the model changed: %j",
+  async (resolved) => {
+    const runner = vi.fn()
+    const { result } = renderHook(() =>
+      useIdentityCheck({
+        ...options,
+        resolveRequest: async () => resolved,
+        runner,
+      }),
+    )
+    await act(() => result.current.run())
+    expect(runner).not.toHaveBeenCalled()
+    render(<IdentityPanel controller={result.current} />)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.verifyDialog.tools.identity.retryHint,
+    )
+  },
+)
+
+it("blocks duplicate dispatch, ignores stopped progress and allows retry after failure", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new Error("closed"))
+    .mockResolvedValueOnce(empty)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  let operation!: Promise<void>
+  await act(async () => {
+    operation = result.current.run()
+    await result.current.run()
+  })
+  expect(runner).toHaveBeenCalledOnce()
+  const [target, progress] = runner.mock.calls[0]!
+  const runningPanel = render(<IdentityPanel controller={result.current} />)
+  expect(await screen.findByRole("progressbar")).toBeVisible()
+  runningPanel.unmount()
+  act(() => progress!(1))
+  act(() => result.current.stop())
+  expect(target.abortSignal?.aborted).toBe(true)
+  await act(async () => {
+    progress!(3)
+    pending.resolve(empty)
+    await operation
+  })
+  expect(result.current).toMatchObject({ stopped: true, completed: 1 })
+  expect(result.current.report).toBeUndefined()
+  const panel = render(<IdentityPanel controller={result.current} />)
+  expect(
+    await screen.findByText(en.verifyDialog.tools.identity.stopped),
+  ).toBeVisible()
+  panel.unmount()
+  await act(() => result.current.run())
+  expect(result.current.failed).toBe(true)
+  await act(() => result.current.run())
+  expect(result.current.report).toEqual(empty)
+})
+
+it("does not replace a stopped state with a late transport error", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner: () => pending.promise,
+    }),
+  )
+  let run!: Promise<void>
+  await act(async () => {
+    run = result.current.run()
+  })
+  await act(async () => {
+    result.current.stop()
+    pending.reject(new Error("aborted"))
+    await run
+  })
+  expect(result.current.stopped).toBe(true)
+  expect(result.current.failed).toBeUndefined()
 })

@@ -15,6 +15,7 @@ import {
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { digits } from "~~/tests/services/modelQuality/mockFingerprints"
 
 const DESKTOP = { width: 1440, height: 1000 }
@@ -22,35 +23,43 @@ const identityDetail = (page: Page) =>
   page.locator("[data-verification-detail]:visible")
 
 /** Save the dialog and its active panel separately, including narrow layouts. */
-async function captureIdentityPanel(page: Page, name: string) {
+async function captureIdentityPanel(
+  page: Page,
+  extensionDir: string,
+  name: string,
+) {
   const detail = identityDetail(page)
   const dialog = page.getByRole("dialog", {
     name: /^(API 测试|API Testing)$/,
   })
   await expect(dialog).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
-  await dialog.screenshot({
-    path: test.info().outputPath(name + ".png"),
-    animations: "disabled",
-  })
+  const capture = (target: typeof dialog, id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: target,
+      captureTarget: target,
+      id: "identity-" + id,
+      useConfiguredViews: false,
+    })
+  await capture(dialog, name)
   if (name !== "workspace") {
     await expect(detail).toBeVisible()
     expect(
       await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true)
-    await detail.screenshot({
-      path: test.info().outputPath(name + "-detail.png"),
-      animations: "disabled",
-    })
+    await capture(detail, name + "-detail")
   }
 }
 
 test("model authenticity is opt-in and ties findings to observed signals", async ({
   context,
   extensionId,
+  extensionDir,
   page,
 }) => {
   test.setTimeout(150_000)
+  await stubLlmMetadataIndex(context)
   const bankReads = await serveFingerprintBanks(context)
   let modelTraceLoads = 0
   page.on("request", (request) => {
@@ -101,7 +110,6 @@ test("model authenticity is opt-in and ties findings to observed signals", async
   try {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize(DESKTOP)
-    await stubLlmMetadataIndex(context)
     await forceExtensionLanguage(page, "zh-CN")
     await seedApiCredentialProfiles(await getServiceWorker(context), [
       createStoredApiCredentialProfile({
@@ -121,7 +129,8 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(page.getByTestId(IDS.verifyModelId)).toContainText(model)
     const detail = identityDetail(page)
     const header = page.getByTestId("verification-active-test")
-    const capture = (name: string) => captureIdentityPanel(page, name)
+    const capture = (name: string) =>
+      captureIdentityPanel(page, extensionDir, name)
     await capture("workspace")
     const showMobileDetails = async () => {
       await page.setViewportSize({ width: 390, height: 844 })
@@ -210,6 +219,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       [["1", "2", "3"], "有效回答不足", "partial"],
       [digits.invalid, "变化规律不符", "invalid"],
     ] as const) {
+      responseIds = name === "partial" ? [] : ["model-alias", "model-alias"]
       replies = fixture
       const before = generations
       await retry.click()
@@ -217,6 +227,12 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       await expect(header).toContainText("无法判断")
       await expect(detail.getByText("model-alias")).not.toBeVisible()
       await capture(name)
+      if (name === "partial") {
+        await details.click()
+        await expect(detail).toContainText("未返回 × 3")
+        await capture("partial-ids")
+        await detail.getByText("收起详情").click()
+      }
       expect(generations).toBe(before + 3)
     }
     for (const [code, reason, name, message] of [

@@ -40,6 +40,12 @@ export function VerificationProbeResult({
     getProbeResultPresentation(result, generation, Boolean(detailsContent))
   const summary =
     resultSummary ?? (!detailsContent ? result?.summary : undefined)
+  // Keep the raw message for matching a duplicate stream error. The localized
+  // summary can also include guidance alongside the original HTTP diagnostic.
+  const displayedFailure =
+    failure && typeof summary === "string" && summary
+      ? { ...failure, displayMessage: summary }
+      : failure
   const hasEvidence = Boolean(
     question || detailsContent || generation || requestDetails || hasMedia,
   )
@@ -48,7 +54,7 @@ export function VerificationProbeResult({
     <VerificationResultCard
       bodyHidden={Boolean(detail?.headerTarget) && !hasEvidence}
       status={status}
-      summary={summary === failure?.message ? undefined : summary}
+      summary={failure ? undefined : summary}
     >
       {hasDetails
         ? (detailsContent ?? (
@@ -59,7 +65,7 @@ export function VerificationProbeResult({
               question={question}
               text={generation?.running ? undefined : text}
               metrics={result?.metrics}
-              failure={failure}
+              failure={displayedFailure}
               requestDetails={requestDetails}
             >
               {hasMedia ? (

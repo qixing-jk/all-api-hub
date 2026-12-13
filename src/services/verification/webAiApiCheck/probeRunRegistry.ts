@@ -3,6 +3,8 @@ type ActiveRun = { controller: AbortController; ownerTabId?: number }
 /** Owns cancellable background runs without allowing predecessors to release successors. */
 export function createApiCheckProbeRunRegistry() {
   const active = new Map<string, ActiveRun>()
+  // Independent runtime messages can arrive out of order during worker startup.
+  const earlyStops = new Map<string, ReturnType<typeof setTimeout>>()
 
   const release = (runId: string, run: ActiveRun) => {
     if (active.get(runId) === run) active.delete(runId)
@@ -18,6 +20,11 @@ export function createApiCheckProbeRunRegistry() {
       execute: (signal: AbortSignal | undefined) => Promise<T>,
       ownerTabId?: number,
     ): Promise<T> {
+      if (runId && earlyStops.has(runId)) {
+        clearTimeout(earlyStops.get(runId))
+        earlyStops.delete(runId)
+        throw new DOMException("Probe cancelled", "AbortError")
+      }
       const controller = runId ? new AbortController() : undefined
       const entry = controller ? { controller, ownerTabId } : undefined
       if (runId && entry) active.set(runId, entry)
@@ -29,7 +36,15 @@ export function createApiCheckProbeRunRegistry() {
     },
     cancel(runId: string): boolean {
       const entry = active.get(runId)
-      if (!entry) return false
+      if (!entry) {
+        if (!earlyStops.has(runId)) {
+          earlyStops.set(
+            runId,
+            setTimeout(() => earlyStops.delete(runId), 30_000),
+          )
+        }
+        return false
+      }
       entry.controller.abort()
       release(runId, entry)
       return true
