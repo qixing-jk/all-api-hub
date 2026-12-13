@@ -71,6 +71,7 @@ function unpackMatI16(obj) {
   const isI8 = width === 1;
   for (let r = 0; r < rows; r += 1) {
     const sc = sView.getFloat32(r * 4, true);
+    if (!Number.isFinite(sc)) throw new Error("Invalid ModelTrace matrix scale.");
     const rowOff = r * cols;
     if (isI8) {
       for (let c = 0; c < cols; c += 1) {
@@ -154,6 +155,16 @@ export function decodePortableBank(portable) {
     HRbf: unpackMatI16(kr.H_rbf),
     HLap: unpackMatI16(kr.H_lap),
   };
+
+  // Kernel scores index one coefficient per landmark and model, with both
+  // kernels sharing the same projected landmarks and normalization features.
+  const { nLm, bw, mu, sd, PKrr, ZLm, HRbf, HLap } = krMm;
+  if (!Number.isSafeInteger(nLm) || nLm <= 0 || !Number.isFinite(bw) || bw <= 0 ||
+      !mu.length || sd.includes(0) || !PKrr.rows || PKrr.cols !== mu.length ||
+      ZLm.rows !== nLm || ZLm.cols !== PKrr.rows ||
+      [HRbf, HLap].some((matrix) => matrix.rows !== nLm || matrix.cols !== nLm)) {
+    throw new Error("Invalid ModelTrace kernel dimensions.");
+  }
 
   const ref = portable.ref_et;
   const refEt = {
@@ -247,6 +258,8 @@ export function decodePortableBank(portable) {
     [arB0, 355], [arA0, 20], [decoded.hazard, 355],
     [decoded.rvCoefs, M * 355], [decoded.rvShared, 355],
     [decoded.theta1, 13], [decoded.theta3, 13],
+    [mu, PKrr.cols], [sd, PKrr.cols],
+    [krMm.alphaRbf, nLm * M], [krMm.alphaLap, nLm * M],
   ];
   const pairs = M * (M - 1) / 2;
   for (const pv of pvs) {
