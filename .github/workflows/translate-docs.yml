@@ -22,6 +22,10 @@ on:
           - changed
           - force_all
           - missing_only
+      verify_commit:
+        description: "仅验证指定提交的文档变更（changed 模式，不创建 PR）"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -53,6 +57,7 @@ jobs:
         id: changed-files
         env:
           TRANSLATION_MODE: ${{ github.event.inputs.mode }}
+          VERIFY_COMMIT: ${{ inputs.verify_commit }}
           EVENT_DIFF_BASE: ${{ github.event.before }}
           EVENT_DIFF_HEAD: ${{ github.sha }}
         run: |
@@ -75,7 +80,17 @@ jobs:
               ;;
           esac
 
-          if [ "$MODE" = "force_all" ] || [ "$MODE" = "missing_only" ]; then
+          if [ -n "$VERIFY_COMMIT" ]; then
+            if [ "$MODE" != "changed" ]; then
+              echo "验证提交仅支持 changed 模式" >&2
+              exit 1
+            fi
+            DIFF_HEAD=$(git rev-parse --verify --end-of-options "$VERIFY_COMMIT^{commit}")
+            git merge-base --is-ancestor "$DIFF_HEAD" HEAD
+            DIFF_BASE="$DIFF_HEAD^"
+            echo "仅验证 $DIFF_HEAD 的 Markdown 变更，不创建 PR"
+            git restore --source="$DIFF_HEAD" -- ':(glob)docs/docs/**/*.md'
+          elif [ "$MODE" = "force_all" ] || [ "$MODE" = "missing_only" ]; then
             # 全量/补缺模式不应把上一提交中的译文误判为本次手动翻译。
             DIFF_BASE="$DIFF_HEAD"
           elif [ -z "$DIFF_BASE" ]; then
@@ -250,7 +265,7 @@ jobs:
         run: pnpm run docs:check
 
       - name: Create Pull Request
-        if: steps.generated-changes.outputs.has_changes == 'true'
+        if: steps.generated-changes.outputs.has_changes == 'true' && !inputs.verify_commit
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}

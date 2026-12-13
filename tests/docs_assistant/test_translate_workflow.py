@@ -43,6 +43,15 @@ class TranslationWorkflowSafetyTests(unittest.TestCase):
         self.assertIn('"${files[@]}"', step["run"])
         self.assertNotIn("steps.changed-files.outputs.files }}", step["run"])
 
+    def test_replay_uses_historical_markdown_and_never_publishes(self):
+        inputs = load_workflow(WORKFLOW_PATH)["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["verify_commit"]["required"], "false")
+        discovery = self.get_step("Get files to translate")
+        self.assertEqual(discovery["env"]["VERIFY_COMMIT"], "${{ inputs.verify_commit }}")
+        self.assertIn('git restore --source="$DIFF_HEAD"', discovery["run"])
+        self.assertIn('DIFF_BASE="$DIFF_HEAD^"', discovery["run"])
+        self.assertIn("!inputs.verify_commit", self.get_step("Create Pull Request")["if"])
+
     def test_pull_request_requires_generated_translation_changes(self):
         detection_step = self.get_step("Detect generated translation changes")
         detection_script = detection_step["run"]
@@ -62,7 +71,6 @@ class TranslationWorkflowSafetyTests(unittest.TestCase):
             "Setup Node.js for docs check",
             "Install docs dependencies",
             "Check generated docs",
-            "Create Pull Request",
         ):
             self.assertEqual(
                 self.get_step(step_name)["if"],
@@ -70,6 +78,10 @@ class TranslationWorkflowSafetyTests(unittest.TestCase):
             )
 
         pull_request_step = self.get_step("Create Pull Request")
+        self.assertEqual(
+            pull_request_step["if"],
+            generated_change_condition + " && !inputs.verify_commit",
+        )
         add_paths = pull_request_step["with"]["add-paths"].splitlines()
         self.assertEqual(
             [path.strip() for path in add_paths if path.strip()],

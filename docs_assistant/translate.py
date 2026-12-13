@@ -7,12 +7,14 @@
 import os
 import sys
 import logging
+import math
 import time
 import re
 import subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from openai import OpenAI
+from email.utils import parsedate_to_datetime
+from openai import OpenAI, RateLimitError
 
 # 配置日志
 logging.basicConfig(
@@ -64,7 +66,8 @@ if not OPENAI_API_KEY:
 # 初始化 OpenAI 客户端
 client = OpenAI(
     api_key=OPENAI_API_KEY,
-    base_url=OPENAI_BASE_URL
+    base_url=OPENAI_BASE_URL,
+    max_retries=0,  # translate_content owns the retry budget.
 )
 
 MARKDOWN_IMAGE_PATTERN = re.compile(r'!\[([^\]]*)\]\(([^)\n]+)\)')
@@ -458,6 +461,27 @@ def get_source_diff(source_file: Path) -> str:
     return result.stdout.strip()
 
 
+def rate_limit_delay(error: RateLimitError, retry_count: int) -> float:
+    """Honor server cooldowns or spread the default retries across a minute."""
+    headers = error.response.headers
+    for key, divisor in (("retry-after-ms", 1000), ("retry-after", 1)):
+        value = headers.get(key)
+        if not value:
+            continue
+        try:
+            delay = float(value) / divisor
+        except ValueError:
+            if key != "retry-after":
+                continue
+            try:
+                delay = parsedate_to_datetime(value).timestamp() - time.time()
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+        if math.isfinite(delay) and delay > 0:
+            return delay
+    return max(15, RETRY_DELAY) * RETRY_BACKOFF ** (retry_count - 1)
+
+
 def translate_content(
     content: str,
     target_language: str,
@@ -528,6 +552,8 @@ def translate_content(
             if retry_count <= MAX_RETRIES:
                 # 计算退避延迟时间（指数退避）
                 delay = RETRY_DELAY * (RETRY_BACKOFF ** (retry_count - 1))
+                if isinstance(e, RateLimitError):
+                    delay = rate_limit_delay(e, retry_count)
                 logger.warning(
                     f"翻译失败: {str(e)}, "
                     f"将在 {delay:.1f} 秒后进行第 {retry_count} 次重试 "
