@@ -118,27 +118,81 @@ it.each([
   expect(() => decodeDetector(bytes)).toThrow()
 })
 
-it("releases a stuck reader without scoring a capped answer", async ({
+it("accepts a normal terminal event after a pause past the usage grace period", async ({
   onTestFinished,
 }) => {
   vi.useFakeTimers()
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  const cancel = vi.fn()
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(chat("1,2,3,4")))
+        setTimeout(() => {
+          if (controller.desiredSize) {
+            controller.enqueue(
+              new TextEncoder().encode(chat("", "stop") + done),
+            )
+            controller.close()
+          }
+        }, 2000)
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  )
+  const check = expect(read(response)).resolves.toMatchObject({
+    text: "1, 2, 3",
+  })
+  await vi.advanceTimersByTimeAsync(2000)
+  await check
+})
+
+it("propagates generation timeout after the stream reaches its number cap", async () => {
   const response = new Response(
     new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(chat("1,2,3,4")))
       },
-      cancel,
+      pull(controller) {
+        controller.error(new DOMException("timeout", "TimeoutError"))
+      },
     }),
     { headers: { "Content-Type": "text/event-stream" } },
   )
-  const check = expect(read(response)).rejects.toMatchObject({
-    code: "incomplete",
-  })
-  await vi.advanceTimersByTimeAsync(2000)
-  await check
-  expect(cancel).toHaveBeenCalledOnce()
+  await expect(read(response)).rejects.toMatchObject({ name: "TimeoutError" })
 })
+
+it("chooses the same longest sequence for capped streaming and JSON replies", async () => {
+  const sse = stream(chat("1 2 3 x "), chat("4 5 6 "), chat("7", "stop"), done)
+  const json = Response.json({
+    choices: [
+      { message: { content: "1 2 3 x 4 5 6 7" }, finish_reason: "stop" },
+    ],
+  })
+  for (const response of [json, sse])
+    expect((await read(response)).text).toBe("4, 5, 6")
+})
+
+it("excludes decimal tokens even across deltas without rejecting comma-separated integers", async () => {
+  expect(parseNumbers("1.5, 2.66, -3.1, 1, 5, 7.")).toEqual([1, 5, 7])
+  const sse = stream(chat("1"), chat("."), chat("5, 1, 5, 7, 8", "stop"), done)
+  expect((await read(sse)).text).toBe("1, 5, 7")
+})
+
+it.each([NaN, Infinity, -Infinity, 1.5])(
+  "checks referenced tensor values (%s)",
+  (value) => {
+    const header = new TextEncoder().encode(
+      JSON.stringify({ ranker: { $f32: 0, n: 1 } }),
+    )
+    const bytes = new Uint8Array(Math.ceil((header.length + 4) / 4) * 4 + 4)
+    const view = new DataView(bytes.buffer)
+    view.setUint32(0, header.length, true)
+    bytes.set(header, 4)
+    view.setFloat32(bytes.length - 4, value, true)
+    if (Number.isFinite(value))
+      expect(decodeDetector(bytes).ranker).toEqual([value])
+    else expect(() => decodeDetector(bytes)).toThrow()
+  },
+)

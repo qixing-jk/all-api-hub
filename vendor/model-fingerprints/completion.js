@@ -1,5 +1,4 @@
 import { numberRun, parseNumbers } from './fingerprint-core.js';
-import { readBefore, USAGE_GRACE_MS } from './throughput.js';
 const coded = (message, code, extra)=>Object.assign(new Error(message), {
         code
     }, extra);
@@ -91,14 +90,15 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
     const appendNumbers = numberRun(maxNumbers);
     const emit = (part)=>{
         if (meter) meter.update(raw += part);
+        // Keep comparing run lengths after capping captured text. A later run
+        // may win, even when its stored prefix has the same length.
+        const numbers = maxNumbers === undefined ? undefined : appendNumbers(part);
         if (capped) return;
         text += part;
         onText?.(text);
         report();
-        if (maxNumbers === undefined) return;
-        const numbers = appendNumbers(part);
-        if (numbers.length >= maxNumbers) {
-            text = numbers.slice(0, maxNumbers).join(', ');
+        if (numbers && numbers.length >= maxNumbers) {
+            text = numbers.join(', ');
             capped = true;
         }
     };
@@ -219,7 +219,8 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                         finish = string(response.status) || type.slice(9);
                         terminal = type === 'response.completed';
                         const full = outputText(response);
-                        if (full && !capped) {
+                        if (full) {
+                            capped = false;
                             text = full;
                             onText?.(text);
                         }
@@ -229,12 +230,11 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                 }
                 report();
             };
-            let deadline = Infinity, previousCR = false;
+            let previousCR = false;
             try {
-                while (!terminal && performance.now() < deadline) {
-                    const chunk = await readBefore(reader, deadline);
-                    if (!chunk) break;
-                    const { done, value } = chunk;
+                // The generation request already owns its timeout and cancellation.
+                while (!terminal) {
+                    const { done, value } = await reader.read();
                     let part = done ? decoder.decode() : decoder.decode(value, { stream: true });
                     // Normalize once for both frame boundaries and data fields.
                     if (part) {
@@ -246,7 +246,6 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
                     while (!terminal && (boundary = buffer.indexOf('\n\n')) !== -1) {
                         event(buffer.slice(0, boundary));
                         buffer = buffer.slice(boundary + 2);
-                        if (capped && deadline === Infinity) deadline = performance.now() + USAGE_GRACE_MS;
                     }
                     if (done) {
                         if (!terminal && buffer.trim()) event(buffer);
@@ -264,7 +263,8 @@ export async function readCompletion(response, format, onText, onProgress, maxNu
             'content_filter'
         ].includes(finish)) throw coded('渠道拒绝了此请求', 'refused');
         if (snapshot().completion !== 'complete') throw coded('输出未完整结束，本条不计入检测或入库', 'incomplete');
-        if (maxNumbers !== undefined && !capped) {
+        if (capped) text = appendNumbers(' ').join(', ');
+        else if (maxNumbers !== undefined) {
             const numbers = parseNumbers(text);
             if (numbers.length > maxNumbers) {
                 text = numbers.slice(0, maxNumbers).join(', ');

@@ -40,6 +40,8 @@ export function decodeDetector(data) {
         const { $f32: offset, n } = value;
         if (!Number.isInteger(offset) || !Number.isInteger(n) || offset < 0 || n < 0 || offset + n > count)
             throw new Error('Invalid detector tensor range.');
-        return Array.from(floats.subarray(offset, offset + n));
+        const tensor = floats.subarray(offset, offset + n);
+        if (!tensor.every(Number.isFinite)) throw new Error('Detector parameters must be finite.');
+        return Array.from(tensor);
     });
 }

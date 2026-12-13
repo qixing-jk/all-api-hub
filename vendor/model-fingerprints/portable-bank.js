@@ -14,16 +14,22 @@ function decodeBase64Bytes(b64) {
   return out;
 }
 
+function tensorBytes(encoded, width) {
+  const bytes = decodeBase64Bytes(encoded);
+  if (bytes.byteLength % width !== 0) throw new Error("Truncated ModelTrace tensor.");
+  return bytes;
+}
+
 function unpackF64(val) {
   if (val && typeof val === "object" && typeof val.f32 === "string") {
-    const bytes = decodeBase64Bytes(val.f32);
+    const bytes = tensorBytes(val.f32, 4);
     const n = bytes.byteLength >>> 2;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const out = new Float64Array(n);
     for (let i = 0; i < n; i += 1) out[i] = view.getFloat32(i * 4, true);
     return out;
   }
-  const bytes = decodeBase64Bytes(val);
+  const bytes = tensorBytes(val, 8);
   const n = bytes.byteLength >>> 3;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const out = new Float64Array(n);
@@ -32,12 +38,22 @@ function unpackF64(val) {
 }
 
 function unpackI32(b64) {
-  const bytes = decodeBase64Bytes(b64);
+  const bytes = tensorBytes(b64, 4);
   const n = bytes.byteLength >>> 2;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const out = new Int32Array(n);
   for (let i = 0; i < n; i += 1) out[i] = view.getInt32(i * 4, true);
   return out;
+}
+
+function unpackEvents(pair) {
+  const indices = unpackI32(pair.wi);
+  const weights = unpackF64(pair.wv);
+  if (indices.length !== weights.length || !weights.every(Number.isFinite))
+    throw new Error("Invalid ModelTrace event weights.");
+  const events = new Map();
+  for (let i = 0; i < indices.length; i += 1) events.set(indices[i], weights[i]);
+  return events;
 }
 
 function unpackMatI16(obj) {
@@ -52,7 +68,7 @@ function unpackMatI16(obj) {
   const sView = new DataView(sBytes.buffer, sBytes.byteOffset, sBytes.byteLength);
   const qBytes = decodeBase64Bytes(obj.data);
   const qView = new DataView(qBytes.buffer, qBytes.byteOffset, qBytes.byteLength);
-  const isI8 = Number(obj.bits || 16) === 8;
+  const isI8 = width === 1;
   for (let r = 0; r < rows; r += 1) {
     const sc = sView.getFloat32(r * 4, true);
     const rowOff = r * cols;
@@ -146,16 +162,12 @@ export function decodePortableBank(portable) {
     muG: unpackF64(ref.mu_g),
     scG: unpackF64(ref.sc_g),
     pairs: ref.pairs.map((pm) => {
-      const wi = unpackI32(pm.wi);
-      const wv = unpackF64(pm.wv);
-      const wMap = new Map();
-      for (let i = 0; i < wi.length; i += 1) wMap.set(wi[i], wv[i]);
       return {
         a: Number(pm.a),
         b: Number(pm.b),
         w1: unpackF64(pm.w1),
         m1: unpackF64(pm.m1),
-        wMap,
+        wMap: unpackEvents(pm),
         emid: Number(pm.emid),
         w2: unpackF64(pm.w2),
         m2: unpackF64(pm.m2),
@@ -192,16 +204,12 @@ export function decodePortableBank(portable) {
       };
     }),
     pairs: sb4.pairs.map((pm) => {
-      const wi = unpackI32(pm.wi);
-      const wv = unpackF64(pm.wv);
-      const wMap = new Map();
-      for (let i = 0; i < wi.length; i += 1) wMap.set(wi[i], wv[i]);
       return {
         a: Number(pm.a),
         b: Number(pm.b),
         ws: pm.ws.map((w) => unpackF64(w)),
         mids: pm.mids.map((m) => unpackF64(m)),
-        wMap,
+        wMap: unpackEvents(pm),
         emidS: Number(pm.emid_s),
         bias: Number(pm.bias),
         rel: Number(pm.rel),
@@ -251,13 +259,17 @@ export function decodePortableBank(portable) {
     }
   }
   for (const vm of vmfs) {
+    // Two-reply estimates interpolate the one- and three-reply vectors.
+    for (const key of ["kap1", "ln1", "kh1", "lnh1", "kap3", "ln3", "kh3", "lnh3"]) {
+      vectors.push([vm.openEst[key], M]);
+    }
     vectors.push([vm.sc, vm.mu0.length], [vm.offsetSub, vm.r], [vm.MUnitBase, M * vm.r],
       [vm.kappaC, M], [vm.rhoC, M], [vm.rhoSib, M], [vm.effN, M]);
   }
   if (pvs.length !== 5 || vmfs.length !== 6 ||
       vmfs.some((vm) => !vm.mu0.length || vm.PProj.rows !== vm.r || vm.PProj.cols !== vm.mu0.length || !vm.spline || !vm.spline.y.length || vm.spline.y.length !== vm.spline.dy.length) ||
       ![tau1, tau2, tau3].every(Number.isFinite) ||
-      vectors.some(([values, size]) => values.length !== size || !values.every(Number.isFinite))) {
+      vectors.some(([values, size]) => values?.length !== size || !values.every(Number.isFinite))) {
     throw new Error("Invalid ModelTrace v6 parameters.");
   }
   DECODED_BANK_CACHE.set(portable, decoded);

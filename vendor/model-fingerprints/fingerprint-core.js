@@ -6,21 +6,35 @@ export const ALPHA = 0.5;
 // Both scorers and the streaming cap use the same signed, longest-run parser.
 // Keep an unfinished integer between deltas so each character is scanned once.
 export function numberRun(limit = Infinity) {
-  let best = [], current = [], value = null, negative = false;
+  let best = [], current = [], bestLength = 0, length = 0;
+  let value = null, negative = false, dot = false, decimal = false;
   return (chunk) => {
     for (const char of chunk) {
       if (char >= "0" && char <= "9") {
+        if (dot) decimal = true;
         value = (value ?? 0) * 10 + Number(char);
         continue;
       }
-      if (!negative && value >= VALUE_MIN && value <= VALUE_MAX) {
-        current.push(value);
-        if (current.length > best.length) best = current;
-        if (best.length >= limit) break;
+      // Delay committing a trailing period until we know whether a fraction follows.
+      if (char === ".") {
+        dot = true;
+        continue;
+      }
+      if (!negative && !decimal && value >= VALUE_MIN && value <= VALUE_MAX) {
+        if (length < limit) current.push(value);
+        length++;
+        if (length > bestLength) {
+          bestLength = length;
+          best = current;
+        }
       }
       value = null;
+      dot = decimal = false;
       negative = char === "-";
-      if (current.length && /\p{L}/u.test(char)) current = [];
+      if (length && /\p{L}/u.test(char)) {
+        current = [];
+        length = 0;
+      }
     }
     return best;
   };
