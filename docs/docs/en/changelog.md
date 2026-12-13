@@ -8,6 +8,27 @@ This page records major updates for general users (feature changes / experience 
 - **Troubleshooting**: You can enable console logs in "Settings → General → Logs" and report reproduction steps to [Issues](https://github.com/qixing-jk/all-api-hub/issues).
 :::
 
+## 4.14.0
+The new model authenticity check helps you assess whether the model you're using matches the one your provider advertises. With batch export in API Credential Profiles, you can import credentials from multiple sites into a self-hosted AI gateway at once or generate a single Kilo Code configuration file.
+
+- **New Features:**
+  - **Model authenticity check**: Compare responses with the expected behavior of the selected model and see why a test failed. The check runs only when you start it, may incur charges, and cannot prove model identity. See [Model List](./model-list.md).
+  - **Batch export for API credentials**: Import credentials from multiple sites into a self-hosted AI gateway in one go or combine them into a single Kilo Code configuration file. See [API Credential Profiles](./api-credential-profiles.md).
+  - **Export filtered recent logs**: Under **Settings → General → Logging**, filter logs by time or keyword and download matching entries to help troubleshoot and report problems.
+
+- **Experience Improvements:**
+  - **Expandable financial details**: Click an account balance to see today's income and spending and the remaining allowance for each plan. If the latest allowance is unavailable, the details explain why and flag older values. See [Account Management](./account-management.md).
+  - **Search and filter the Key List**: Open an account's Key List and search or filter by status and group to find and copy a key. See [Key Management](./key-management.md).
+  - **Search site types by name**: When adding or editing an account, you can search for a site type by name. If your selection differs from the detected type, you can restore it with one click. See [Add Account](./add-account.md).
+  - **Account migration summary**: After a site update, select **Re-detect** to review the account, sign-in method, and settings that will carry over before migrating. See [Auto-Detection Troubleshooting](./auto-detect.md).
+  - **API format selection for CC Switch**: The export dialog lists supported formats for the target app and explains which connect directly and which require extra setup. See [Quick Export Site Configuration](./quick-export.md).
+
+- **Bug Fixes:**
+  - **Restored daily check-ins on the main AnyRouter site**: If your site type still says AnyRouter, sign in to the same account in your browser. Select **Re-detect** in **Edit Account** and follow the migration prompts. See [FAQ](./faq.md).
+  - **Fixed issues with AnyRouter migration**: The migration announcement now opens Account Management directly. If the site returns too little information to verify your identity, you can review the details and choose **Migrate anyway**.
+  - **Restored account detection and daily check-ins for Genius Programmer Relay**: Sign-in no longer gets stuck at the region confirmation prompt. See [Automatic Check-in](./auto-checkin.md).
+  - **Fewer false matches in web API tests**: The extension now skips filenames when looking for API addresses in page text. See [Web API Testing](./web-ai-api-check.md).
+
 ## 4.13.0
 This release brings major enhancements to the model catalog and price comparison: rates reflect actual site billing more accurately, a new "Free models only" filter makes finding free resources effortless, and browsing large catalogs is significantly smoother. The popup now features a quick site usage summary, Key Management supports full local key search, and API testing allows browsing discovered candidate models as well as automated AI question-and-answer evaluation. Account support expands to Refable AI, MidCode, and Router Park alongside 6 new daily check-in sites, with stability improvements for sign-in, check-in, and account recovery across AnyRouter, Firefox, Sub2API, and more.
 
