@@ -184,6 +184,13 @@ This only uses the credential as a data source for the model catalog. It is not 
 
 ### 4. Quick Export
 
+To export credentials in bulk, select them on the settings page or in the extension popup. Use the checkbox next to an endpoint URL to select all credentials for that endpoint. To select every credential across all endpoints, click **Select all endpoints** above the endpoint list or dropdown. Click it again to clear the selection.
+
+Your selection is preserved when you switch endpoints or search. When a filter is active, the checkbox above the list affects only matching credentials. Click the selection count in the floating toolbar at the bottom to review your selection by endpoint or remove credentials from it.
+
+- Click the current gateway's icon to preview the channels to import. To switch gateways, use the dropdown next to the icon. The extension writes to the gateway only after you review the destination URL and confirm the import. If some imports fail, you can retry just those items.
+- Click the Kilo Code icon and choose the Kilo Code 7.x format or the legacy Kilo Code / Roo Code format. If no models were found for a credential, retry under that credential or enter model IDs manually. Then copy the configuration or download the settings file.
+
 Supports direct export from a single credential to:
 
 - **Self-hosted site**: The actions area shows the currently configured self-hosted site icon. Selecting it opens a prefilled new-channel flow; nothing is written until you review and submit it. Even when a matching channel is detected, the extension only warns about the duplicate risk and does not update or overwrite the existing channel. Fields and failure results vary by managed site, and a failed write is not rolled back automatically.

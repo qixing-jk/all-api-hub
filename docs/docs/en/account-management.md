@@ -50,6 +50,10 @@ As your account list grows, use the following features to keep it organized.
 
 ### 2.4 Balance and Today's Income Totals
 
+Click the amount, the allowance status, or **Details** in an account row. The panel below the row shows balances and assets, today's income and spending, and the remaining allowance for each plan. On narrow screens, click the arrow next to the amount to expand the panel. Press Esc to collapse it.
+
+If the allowance shows **Not reported**, check the provider's site. For **Not read yet** or **Refresh failed**, select **Refresh account** in the details to try again. Values marked **Last known** come from an earlier reading. A plan's active status and remaining allowance may update at different times, so check the message for each.
+
 - When adding or editing an account, enable **"Exclude from Total Balance"** to omit it from total balance calculations in the popup, account list, and shared overview snapshots. This does not affect account refresh, check-in, or list visibility.
 - Enable **"Exclude from Today's Income"** when an account's income should not count toward today's total. This affects only today's income total in the popup, account list, and shared overview snapshots; it does not hide the account or stop refresh and check-in.
 
