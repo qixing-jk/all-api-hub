@@ -446,6 +446,7 @@ export default defineConfig([
       "playwright-report/**",
       "test-results/**",
       "src/public/react-devtools-backend.js",
+      "vendor/model-fingerprints/*.js",
       ".scratch/**",
     ],
   },

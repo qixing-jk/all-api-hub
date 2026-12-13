@@ -6,3 +6,5 @@ docs
 coverage
 *.md
 pnpm-lock.yaml
+
+vendor/model-fingerprints/*.js
