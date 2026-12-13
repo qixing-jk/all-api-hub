@@ -121,6 +121,7 @@ export function useKiloCodeAccountModelDiscovery({
           cacheKey: sourceFingerprintById.get(selection.selectionId)!,
           baseUrl: selection.runtimeKey.baseUrl,
           resolveApiKey: selection.credential.resolveApiKey,
+          requestHeaders: selection.runtimeKey.requestHeaders,
         })),
     [selections, sourceFingerprintById],
   )
@@ -218,6 +219,7 @@ export function useKiloCodeAccountModelDiscovery({
     () =>
       selections.map((selection) => ({
         ...selection.runtimeKey,
+        siteName: selection.legacySiteName ?? selection.runtimeKey.siteName,
         selectionId: selection.selectionId,
         legacyModelId:
           legacyModelIdByToken[selection.selectionId]?.trim() || undefined,
@@ -240,12 +242,18 @@ export function useKiloCodeAccountModelDiscovery({
   )
 
   useEffect(() => {
-    setV7DefaultModel((current) =>
-      preparedV7.catalog
-        ? reconcileKiloCodeV7DefaultSelection(preparedV7.catalog, current)
-        : undefined,
-    )
-  }, [preparedV7.catalog])
+    // A different provider can temporarily lack models. Keep the user's choice
+    // while it is still selected, but expose only a validated default above.
+    setV7DefaultModel((current) => {
+      if (preparedV7.catalog) {
+        return reconcileKiloCodeV7DefaultSelection(preparedV7.catalog, current)
+      }
+      return current &&
+        selections.some((item) => item.selectionId === current.selectionId)
+        ? current
+        : undefined
+    })
+  }, [preparedV7.catalog, selections])
 
   const selectV7DefaultProvider = useCallback(
     (selectionId: string) => {

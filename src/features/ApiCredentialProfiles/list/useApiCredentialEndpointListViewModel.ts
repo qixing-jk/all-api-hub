@@ -24,7 +24,7 @@ const DESKTOP_PANEL_MIN_HEIGHT_PX = 240
 /**
  * Groups the already-normalized persisted profiles by their canonical Base URL.
  */
-function groupProfilesByBaseUrl(
+export function groupProfilesByBaseUrl(
   profiles: ApiCredentialProfile[],
 ): ApiCredentialEndpointGroup[] {
   const groups = new Map<string, ApiCredentialEndpointGroup>()
@@ -57,7 +57,7 @@ export function useApiCredentialEndpointListViewModel({
   const groups = useMemo(() => groupProfilesByBaseUrl(profiles), [profiles])
   const useViewportCap =
     variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Options && isDesktop
-  const useSidebar = groups.length > 1 && useViewportCap && !isFiltering
+  const showEndpointNavigation = groups.length > 1 && !isFiltering
   const [selectedBaseUrl, setSelectedBaseUrl] = useState(
     () => groups[0]?.baseUrl ?? "",
   )
@@ -155,7 +155,8 @@ export function useApiCredentialEndpointListViewModel({
     panelRef,
     groups,
     useViewportCap,
-    useSidebar,
+    showEndpointNavigation,
+    useSidebar: showEndpointNavigation && useViewportCap,
     setSelectedBaseUrl,
     selectedGroup,
   }

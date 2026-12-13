@@ -92,7 +92,7 @@ export function useApiCredentialProfilesController() {
     "messages",
     "settings",
   ])
-  const { managedSiteType } = useUserPreferencesContext()
+  const { managedSiteType, updateManagedSiteType } = useUserPreferencesContext()
 
   const managedSiteLabel = getManagedSiteLabel(t, managedSiteType)
 
@@ -278,6 +278,7 @@ export function useApiCredentialProfilesController() {
     toggleKeyVisibility,
 
     managedSiteType,
+    updateManagedSiteType,
     managedSiteLabel,
 
     isEditorOpen,

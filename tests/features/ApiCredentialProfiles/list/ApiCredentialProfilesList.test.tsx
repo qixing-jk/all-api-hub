@@ -2,10 +2,26 @@ import userEvent from "@testing-library/user-event"
 import type { ComponentProps } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { API_CREDENTIAL_PROFILE_ASSOCIATION_AVAILABILITY } from "~/features/ApiCredentialProfiles/contracts"
+import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
+import {
+  API_CREDENTIAL_PROFILE_ASSOCIATION_AVAILABILITY,
+  API_CREDENTIAL_PROFILE_ASSOCIATION_STATUSES,
+} from "~/features/ApiCredentialProfiles/contracts"
+import type { ApiCredentialProfileListItem } from "~/features/ApiCredentialProfiles/list/ApiCredentialProfileListItem"
 import { ApiCredentialProfilesList as ApiCredentialProfilesListComponent } from "~/features/ApiCredentialProfiles/list/ApiCredentialProfilesList"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
-import { render, screen, within } from "~~/tests/test-utils/render"
+import type { ApiCredentialProfilesController } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfilesController"
+import type { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog"
+import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import type { PreferenceWriteResult } from "~/services/preferences/preferencesStore"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_CREDENTIAL_PROFILE_LINK_STATES,
+  type ApiCredentialProfile,
+} from "~/types/apiCredentialProfiles"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+import { act, render, screen, within } from "~~/tests/test-utils/render"
 
 const { useIsDesktopMock } = vi.hoisted(() => ({
   useIsDesktopMock: vi.fn(() => true),
@@ -14,8 +30,8 @@ const { useIsDesktopMock } = vi.hoisted(() => ({
 function ApiCredentialProfilesList(
   props: Omit<
     ComponentProps<typeof ApiCredentialProfilesListComponent>,
-    "associationAvailability"
-  >,
+    "associationAvailability" | "controller"
+  > & { controller: Partial<ApiCredentialProfilesController> },
 ) {
   return (
     <ApiCredentialProfilesListComponent
@@ -23,9 +39,28 @@ function ApiCredentialProfilesList(
         API_CREDENTIAL_PROFILE_ASSOCIATION_AVAILABILITY.Known
       }
       {...props}
+      controller={
+        {
+          ...props.controller,
+          profiles: props.profiles,
+        } as ApiCredentialProfilesController
+      }
     />
   )
 }
+
+vi.mock(
+  "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog",
+  () => ({
+    ManagedSiteTokenBatchExportDialog: ({
+      items,
+    }: ComponentProps<typeof ManagedSiteTokenBatchExportDialog>) => (
+      <div role="dialog" aria-label="Import preview">
+        {items.length}
+      </div>
+    ),
+  }),
+)
 
 vi.mock("~/hooks/useMediaQuery", () => ({
   useIsDesktop: () => useIsDesktopMock(),
@@ -40,7 +75,7 @@ vi.mock(
       focusRequest,
       associatedKeyState,
       onOpenAssociatedKey,
-    }: any) => (
+    }: ComponentProps<typeof ApiCredentialProfileListItem>) => (
       <article
         aria-label={profile.name}
         data-focus-request={focusRequest}
@@ -50,11 +85,12 @@ vi.mock(
         <button type="button" onClick={() => onEdit(profile)}>
           Edit {profile.name}
         </button>
-        {associatedKeyState?.status === "linked" ? (
+        {associatedKeyState?.status ===
+        API_CREDENTIAL_PROFILE_ASSOCIATION_STATUSES.Linked ? (
           <button
             type="button"
             onClick={() =>
-              onOpenAssociatedKey(associatedKeyState.items[0].associationId)
+              onOpenAssociatedKey?.(associatedKeyState.items[0]!.associationId)
             }
           >
             Open associated key {profile.name}
@@ -65,21 +101,25 @@ vi.mock(
   }),
 )
 
-function createProfile(id: string, name: string, baseUrl: string) {
+function createProfile(
+  id: string,
+  name: string,
+  baseUrl: string,
+): ApiCredentialProfile {
   return {
     id,
     name,
-    apiType: "openai",
+    apiType: API_TYPES.OPENAI,
     baseUrl,
     apiKey: `sk-${id}`,
     tagIds: [],
     notes: "",
     createdAt: 1,
     updatedAt: 1,
-  } as any
+  }
 }
 
-function createController() {
+function createController(): Partial<ApiCredentialProfilesController> {
   return {
     getProfileVerificationSummary: vi.fn(() => null),
     tagNameById: new Map<string, string>(),
@@ -93,16 +133,264 @@ function createController() {
     handleRefreshTelemetry: vi.fn(),
     handleExport: vi.fn(),
     refreshingTelemetryProfileIds: [],
-    managedSiteType: "new-api",
+    managedSiteType: SITE_TYPES.NEW_API,
     managedSiteLabel: "New API",
     setVerifyingProfile: vi.fn(),
     setCliVerifyingProfile: vi.fn(),
     openEditDialog: vi.fn(),
     handleRequestDelete: vi.fn(),
-  } as any
+  }
 }
 
 describe("ApiCredentialProfilesList endpoint navigation", () => {
+  it("selects every endpoint in one step and keeps endpoint and detail changes in sync", async () => {
+    const user = userEvent.setup()
+    const profiles = [
+      createProfile("a", "Alpha", "https://first.invalid"),
+      createProfile("b", "Beta", "https://first.invalid"),
+      createProfile("c", "Gamma", "https://second.invalid"),
+      createProfile("d", "Delta", "https://third.invalid"),
+    ]
+    render(
+      <ApiCredentialProfilesList
+        profiles={profiles}
+        controller={createController()}
+      />,
+    )
+    const all = await screen.findByRole("checkbox", {
+      name: "apiCredentialProfiles:grouping.selectAllEndpoints",
+    })
+    const current = screen.getByRole("checkbox", {
+      name: "apiCredentialProfiles:grouping.selection",
+    })
+    const summary = () =>
+      screen.getByRole("button", {
+        name: /apiCredentialProfiles:grouping\.selectionSummary/,
+      })
+
+    await user.click(all)
+    expect(all).toBeChecked()
+    expect(current).toBeChecked()
+    await user.click(summary())
+    const details = within(await screen.findByRole("dialog"))
+    for (const profile of profiles) {
+      expect(details.getByText(profile.name)).toBeVisible()
+    }
+    await user.click(details.getByRole("button", { name: /Alpha/ }))
+    await user.keyboard("{Escape}")
+    expect(current).toBePartiallyChecked()
+    expect(all).toBePartiallyChecked()
+
+    await user.click(current)
+    expect(all).toBeChecked()
+    await user.click(current)
+    expect(current).not.toBeChecked()
+    expect(all).toBePartiallyChecked()
+    await user.click(summary())
+    const remaining = within(await screen.findByRole("dialog"))
+    expect(remaining.queryByText(profiles[0]!.baseUrl)).not.toBeInTheDocument()
+    expect(remaining.getByText("Gamma")).toBeVisible()
+    expect(remaining.getByText("Delta")).toBeVisible()
+    await user.keyboard("{Escape}")
+    await user.click(all)
+    expect(all).toBeChecked()
+    await user.click(all)
+    expect(current).not.toBeChecked()
+    expect(all).not.toBeChecked()
+    expect(
+      screen.queryByRole("group", {
+        name: /apiCredentialProfiles:grouping\.selectionSummary/,
+      }),
+    ).not.toBeInTheDocument()
+    await user.click(all)
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.clearSelection",
+      }),
+    )
+    expect(all).not.toBeChecked()
+    expect(current).not.toBeChecked()
+  })
+
+  it("drops a selected credential when it leaves the library", async () => {
+    const user = userEvent.setup()
+    const first = createProfile("one", "First", "https://one.invalid")
+    const second = createProfile("two", "Second", "https://two.invalid")
+    const controller = createController()
+    const { rerender } = render(
+      <ApiCredentialProfilesList
+        profiles={[first, second]}
+        controller={controller}
+      />,
+    )
+    const select = () =>
+      screen.findByRole("checkbox", {
+        name: "apiCredentialProfiles:grouping.selection",
+      })
+    const open = () =>
+      screen.queryByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.open",
+      })
+    expect(open()).not.toBeInTheDocument()
+    await user.click(await select())
+    expect(open()).toBeEnabled()
+    rerender(
+      <ApiCredentialProfilesList profiles={[second]} controller={controller} />,
+    )
+    expect(open()).not.toBeInTheDocument()
+    expect(await select()).not.toBeChecked()
+  })
+
+  it.each(["clear", "escape"])(
+    "discards a pending gateway preview after %s",
+    async (cancel) => {
+      const user = userEvent.setup()
+      const profiles = ["one", "two"].map((id) =>
+        createProfile(id, id, "https://shared.invalid"),
+      )
+      const controller = createController()
+      const pending = createDeferred<PreferenceWriteResult>()
+      controller.updateManagedSiteType = vi.fn(() => pending.promise)
+      render(
+        <ApiCredentialProfilesList
+          profiles={profiles}
+          controller={controller}
+        />,
+      )
+      await user.click(
+        await screen.findByRole("checkbox", {
+          name: "apiCredentialProfiles:grouping.selection",
+        }),
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: "keyManagement:batchManagedSiteExport.target.change",
+        }),
+      )
+      const sites = within(await screen.findByRole("dialog"))
+      await user.click(
+        sites.getByRole("button", { name: /settings:managedSite\.doneHub/ }),
+      )
+      expect(controller.updateManagedSiteType).toHaveBeenCalledExactlyOnceWith(
+        SITE_TYPES.DONE_HUB,
+      )
+      await user.keyboard("{Escape}")
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      if (cancel === "clear") {
+        await user.click(
+          screen.getByRole("button", {
+            name: "keyManagement:batchManagedSiteExport.actions.clearSelection",
+          }),
+        )
+        expect(
+          screen.queryByRole("button", {
+            name: "apiCredentialProfiles:grouping.selectionSummary",
+          }),
+        ).not.toBeInTheDocument()
+      }
+      await act(async () => {
+        pending.resolve({ ok: true, preferences: DEFAULT_PREFERENCES })
+        await pending.promise
+      })
+      expect(
+        screen.queryByRole("dialog", { name: "Import preview" }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it("offers one direct gateway chooser and a separate Kilo batch action", async () => {
+    const user = userEvent.setup()
+    const profile = createProfile("one", "First", "https://one.invalid")
+    render(
+      <ApiCredentialProfilesList
+        profiles={[profile]}
+        controller={createController()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "apiCredentialProfiles:grouping.selection",
+      }),
+    )
+    const dock = within(
+      screen.getByRole("group", {
+        name: "apiCredentialProfiles:grouping.selectionSummary",
+      }),
+    )
+    expect(
+      dock.queryByRole("button", { name: "common:actions.export" }),
+    ).not.toBeInTheDocument()
+    expect(
+      dock.getByRole("button", {
+        name: "apiCredentialProfiles:grouping.batchKilo",
+      }),
+    ).toBeVisible()
+    const change = dock.getByRole("button", {
+      name: "keyManagement:batchManagedSiteExport.target.change",
+    })
+    await user.click(change)
+    const sites = within(await screen.findByRole("dialog"))
+    expect(
+      sites.getByText("apiCredentialProfiles:grouping.gatewayHint"),
+    ).toBeVisible()
+    expect(sites.getAllByRole("button")).toHaveLength(MANAGED_SITE_TYPES.length)
+    expect(sites.getByRole("button", { current: true })).toHaveAccessibleName(
+      /settings:managedSite\.newApi/,
+    )
+    expect(
+      sites.getByRole("button", { name: /settings:managedSite\.doneHub/ }),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(change).toHaveFocus()
+  })
+
+  it("reviews and removes credentials from another endpoint without clearing the current one", async () => {
+    const user = userEvent.setup()
+    const first = createProfile("one", "First", "https://one.invalid")
+    const second = createProfile("two", "Second", "https://two.invalid")
+    render(
+      <ApiCredentialProfilesList
+        profiles={[first, second]}
+        controller={createController()}
+      />,
+    )
+    const select = () =>
+      screen.findByRole("checkbox", {
+        name: "apiCredentialProfiles:grouping.selection",
+      })
+    await user.click(await select())
+    const summary = () =>
+      screen.getByRole("button", {
+        name: /apiCredentialProfiles:grouping\.selectionSummary/,
+      })
+    expect(summary()).toHaveTextContent(
+      "apiCredentialProfiles:grouping.selectedCount",
+    )
+    expect(summary()).not.toHaveTextContent(
+      "apiCredentialProfiles:grouping.endpointScope",
+    )
+    await user.click(screen.getByRole("button", { name: second.baseUrl }))
+    await user.click(await select())
+    expect(summary()).toHaveTextContent(
+      "apiCredentialProfiles:grouping.endpointScope",
+    )
+    await user.click(summary())
+    const details = within(await screen.findByRole("dialog"))
+    expect(details.getByText(first.baseUrl)).toBeVisible()
+    expect(details.getByText(second.baseUrl)).toBeVisible()
+    expect(details.queryByText(/sk-/)).not.toBeInTheDocument()
+    await user.click(details.getByRole("button", { name: /First/ }))
+    expect(details.queryByText(first.baseUrl)).not.toBeInTheDocument()
+    expect(details.getByText(second.baseUrl)).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(summary()).not.toHaveTextContent(
+      "apiCredentialProfiles:grouping.endpointScope",
+    )
+    expect(await select()).toBeChecked()
+    await user.click(screen.getByRole("button", { name: first.baseUrl }))
+    expect(await select()).not.toBeChecked()
+  })
+
   it("uses the viewport space below the desktop list and updates on scroll and resize", async () => {
     vi.stubGlobal("innerHeight", 800)
     let top = 300
@@ -224,11 +512,11 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     })
 
     expect(navigation).toHaveClass(
-      "max-h-(--api-credential-panel-max-height)",
+      "max-h-(--api-credential-list-height)",
       "overflow-y-auto",
     )
     expect(credentials).toHaveClass(
-      "max-h-(--api-credential-panel-max-height)",
+      "max-h-(--api-credential-list-height)",
       "overflow-y-auto",
     )
   })
@@ -323,11 +611,16 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
 
     expect(await screen.findByText("First key")).toBeVisible()
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "apiCredentialProfiles:grouping.selectAllEndpoints",
+      }),
+    ).not.toBeInTheDocument()
     const credentials = screen.getByRole("region", {
       name: "apiCredentialProfiles:grouping.selectedEndpoint",
     })
     expect(credentials).toHaveClass(
-      "max-h-(--api-credential-panel-max-height)",
+      "max-h-(--api-credential-list-height)",
       "overflow-y-auto",
     )
     expect(screen.getByText("Second key")).toBeVisible()
@@ -371,7 +664,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       screen.getByRole("region", {
         name: "apiCredentialProfiles:grouping.selectedEndpoint",
       }),
-    ).not.toHaveClass("max-h-(--api-credential-panel-max-height)")
+    ).not.toHaveClass("max-h-(--api-credential-list-height)")
     expect(screen.getByText("Popup first")).toBeVisible()
     expect(screen.queryByText("Popup second")).not.toBeInTheDocument()
     await user.click(
@@ -512,17 +805,17 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
         controller={createController()}
         associatedKeyStateByProfileId={{
           [profile.id]: {
-            status: "linked",
+            status: API_CREDENTIAL_PROFILE_ASSOCIATION_STATUSES.Linked,
             items: [
               {
                 associationId: "association-1",
                 locator: {
-                  source: "account_token",
+                  source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountToken,
                   accountId: "account-example",
-                  siteType: "new-api",
+                  siteType: SITE_TYPES.NEW_API,
                   tokenId: 1,
                 },
-                state: "active",
+                state: API_CREDENTIAL_PROFILE_LINK_STATES.Active,
               },
             ],
           },
@@ -568,7 +861,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       name: "apiCredentialProfiles:grouping.selectedEndpoint",
     })[0]!
     expect(firstGroup.parentElement).toHaveClass(
-      "max-h-(--api-credential-panel-max-height)",
+      "max-h-(--api-credential-list-height)",
       "overflow-y-auto",
     )
     expect(

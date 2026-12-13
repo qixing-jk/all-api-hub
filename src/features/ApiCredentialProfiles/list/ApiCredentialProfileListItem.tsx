@@ -39,6 +39,7 @@ import {
   getApiCredentialProfileRowTargetId,
   getApiCredentialProfileRowTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
+import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
 import { VerificationHistorySummary } from "~/features/Verification/api/VerificationHistorySummary"
 import { cn } from "~/lib/utils"
 import { isPmplanModelOnlyTelemetry } from "~/services/apiCredentialProfiles/telemetry/modePlanner"
@@ -70,6 +71,9 @@ import {
 
 interface ApiCredentialProfileListItemProps {
   profile: ApiCredentialProfile
+  displayName?: string
+  isSelected?: boolean
+  onSelectionChange?: (checked: boolean) => void
   verificationSummary: ApiVerificationHistorySummary | null
   tagNames: string[]
   visibleKeys: Set<string>
@@ -227,6 +231,9 @@ const rowActionsSurface =
  */
 export function ApiCredentialProfileListItem({
   profile,
+  displayName = profile.name,
+  isSelected,
+  onSelectionChange,
   verificationSummary,
   tagNames,
   visibleKeys,
@@ -370,6 +377,7 @@ export function ApiCredentialProfileListItem({
         aria-labelledby={rowHeadingId}
         className={cn(
           "text-foreground transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          isSelected && "bg-primary-soft/40",
           isTargetHighlighted &&
             "ring-2 ring-theme-500 ring-inset dark:ring-theme-400",
         )}
@@ -379,11 +387,18 @@ export function ApiCredentialProfileListItem({
             <div className="flex min-w-0 flex-1 flex-col gap-density-2">
               <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-density-3 gap-y-density-2">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-density-2">
+                  <BatchSelectionControl
+                    checked={isSelected}
+                    label={t("apiCredentialProfiles:grouping.selectEntry", {
+                      name: displayName,
+                    })}
+                    onSelectionChange={onSelectionChange}
+                  />
                   <Heading6
                     id={rowHeadingId}
                     className="max-w-full min-w-0 truncate"
                   >
-                    {profile.name}
+                    {displayName}
                   </Heading6>
                   <Badge
                     variant="outline"

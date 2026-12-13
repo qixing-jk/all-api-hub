@@ -8,24 +8,16 @@ import {
   CompactMultiSelect,
   FormField,
   Modal,
-  SearchableSelect,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "~/components/ui"
 import { DialogClose } from "~/components/ui/dialog"
-import { SELECT_FETCH_STATUSES } from "~/components/ui/SelectFetchFeedback"
 import type { CompactMultiSelectOption } from "~/components/ui/useCompactMultiSelectModel"
 import { useAccountData } from "~/features/AccountManagement/data/useAccountData"
 import { KiloCodeAccountExportCard } from "~/features/KiloCodeExport/components/KiloCodeAccountExportCard"
+import { KiloCodeBatchSettings } from "~/features/KiloCodeExport/components/KiloCodeBatchSettings"
 import { useKiloCodeExportActions } from "~/features/KiloCodeExport/hooks/useKiloCodeExportActions"
 import { useKiloCodeTokenInventory } from "~/features/KiloCodeExport/hooks/useKiloCodeTokenInventory"
 import { type KiloCodeAccountExportSelection } from "~/features/KiloCodeExport/kiloCodeAccountExport"
-import { KiloCodeDefaultModelSelect } from "~/features/KiloCodeExport/KiloCodeDefaultModelSelect"
 import { KiloCodeExportGuidance } from "~/features/KiloCodeExport/KiloCodeExportGuidance"
-import { KILO_CODE_EXPORT_TEST_IDS } from "~/features/KiloCodeExport/kiloCodeExportTestIds"
 import {
   getSiteDisplayName,
   getTokenLabel,
@@ -41,7 +33,6 @@ import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDis
 import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
 import { buildCredentialExportDisplayName } from "~/services/integrations/credentialExport"
 import {
-  KILO_CODE_EXPORT_TARGET_OPTIONS,
   KILO_CODE_EXPORT_TARGETS,
   type KiloCodeExportTarget,
 } from "~/services/integrations/kiloCode/kiloCodeExport"
@@ -257,30 +248,10 @@ export function KiloCodeExportDialog({
     invalidSelection,
     loadModels,
     getModelInventory,
-    v7DefaultModel,
     v7Selections,
-    preparedCatalog,
     removeV7ManualModel,
-    selectV7DefaultProvider,
-    selectV7DefaultModel,
   } = modelDiscovery
-  const {
-    profileNames,
-    effectiveCurrentApiConfigName,
-    setCurrentApiConfigName,
-    isKiloV7Export,
-    isExporting,
-    canExport,
-    missingModelIdCount,
-    hasExportableProfiles,
-    legacyFilename,
-    selectionSummary,
-    isDownloadTooLarge,
-    invalidateAndClose,
-    handleCopyApiConfigs,
-    handleDownloadSettings,
-    clearDownloadError,
-  } = useKiloCodeExportActions({
+  const actions = useKiloCodeExportActions({
     isOpen,
     onClose,
     exportTarget,
@@ -288,6 +259,19 @@ export function KiloCodeExportDialog({
     selectedSiteIds,
     modelDiscovery,
   })
+  const {
+    isKiloV7Export,
+    isExporting,
+    canExport,
+    missingModelIdCount,
+    hasExportableProfiles,
+    selectionSummary,
+    isDownloadTooLarge,
+    invalidateAndClose,
+    handleCopyApiConfigs,
+    handleDownloadSettings,
+    clearDownloadError,
+  } = actions
   const v7SelectionById = useMemo(
     () =>
       new Map(
@@ -295,17 +279,6 @@ export function KiloCodeExportDialog({
       ),
     [v7Selections],
   )
-  const defaultProviderOptions =
-    preparedCatalog?.providers.map((provider) => ({
-      value: provider.selectionId,
-      label: provider.providerName,
-    })) ?? []
-  const selectedDefaultProvider = preparedCatalog?.providers.find(
-    (provider) => provider.selectionId === v7DefaultModel?.selectionId,
-  )
-  const selectedDefaultInventory = selectedDefaultProvider
-    ? getModelInventory(selectedDefaultProvider.selectionId)
-    : null
   const copyActionLabel = isKiloV7Export
     ? t("exportTools:kiloCode.actions.copyKiloV7Provider")
     : t("exportTools:kiloCode.actions.copyLegacyApiConfigs")
@@ -459,125 +432,13 @@ export function KiloCodeExportDialog({
           </div>
         )}
 
-        <FormField
-          label={t("exportTools:kiloCode.labels.exportTarget")}
-          htmlFor="kilo-code-account-export-target"
-        >
-          <Select
-            value={exportTarget}
-            onValueChange={(value) => {
-              const target = KILO_CODE_EXPORT_TARGET_OPTIONS.find(
-                (candidate) => candidate === value,
-              )
-              if (target) {
-                setExportTarget(target)
-              }
-            }}
-          >
-            <SelectTrigger id="kilo-code-account-export-target">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={KILO_CODE_EXPORT_TARGETS.KiloV7}>
-                {t("exportTools:kiloCode.targets.kiloV7")}
-              </SelectItem>
-              <SelectItem value={KILO_CODE_EXPORT_TARGETS.Legacy}>
-                {t("exportTools:kiloCode.targets.legacy")}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </FormField>
-
-        {isKiloV7Export && (
-          <div className="grid gap-x-3 gap-y-density-3 sm:grid-cols-2">
-            <FormField
-              label={t("exportTools:kiloCode.labels.defaultProvider")}
-              htmlFor="kilo-code-account-default-provider"
-            >
-              <SearchableSelect
-                id="kilo-code-account-default-provider"
-                aria-label={t("exportTools:kiloCode.labels.defaultProvider")}
-                data-testid={KILO_CODE_EXPORT_TEST_IDS.defaultProvider}
-                value={v7DefaultModel?.selectionId ?? ""}
-                options={defaultProviderOptions}
-                onChange={(selectionId) => {
-                  selectV7DefaultProvider(selectionId)
-                }}
-                placeholder={t("exportTools:kiloCode.labels.defaultProvider")}
-                disabled={!preparedCatalog}
-              />
-            </FormField>
-
-            <FormField label={t("exportTools:kiloCode.labels.defaultModel")}>
-              <KiloCodeDefaultModelSelect
-                aria-label={t("exportTools:kiloCode.labels.defaultModel")}
-                value={v7DefaultModel?.modelId ?? ""}
-                modelIds={selectedDefaultProvider?.modelIds ?? []}
-                loading={
-                  selectedDefaultInventory?.status ===
-                  KILO_CODE_ACCOUNT_MODEL_STATUSES.Loading
-                }
-                onRetryFetch={
-                  selectedDefaultProvider
-                    ? () =>
-                        handleRetryModels(selectedDefaultProvider.selectionId)
-                    : undefined
-                }
-                fetchResult={
-                  selectedDefaultInventory?.status ===
-                  KILO_CODE_ACCOUNT_MODEL_STATUSES.Error
-                    ? { status: SELECT_FETCH_STATUSES.Error }
-                    : selectedDefaultInventory?.status ===
-                        KILO_CODE_ACCOUNT_MODEL_STATUSES.Loaded
-                      ? {
-                          status: SELECT_FETCH_STATUSES.Success,
-                          count: selectedDefaultInventory.modelIds.length,
-                        }
-                      : null
-                }
-                onChange={(modelId) => {
-                  selectV7DefaultModel(modelId)
-                }}
-                placeholder={t("exportTools:kiloCode.placeholders.modelId")}
-                allowCustomValue
-                disabled={!selectedDefaultProvider}
-              />
-            </FormField>
-          </div>
-        )}
-
-        {!isKiloV7Export && (
-          <FormField
-            label={t("exportTools:kiloCode.labels.currentApiConfigName")}
-            description={t(
-              "exportTools:kiloCode.descriptions.currentApiConfigName",
-              {
-                filename: legacyFilename,
-              },
-            )}
-          >
-            <Select
-              value={effectiveCurrentApiConfigName}
-              onValueChange={setCurrentApiConfigName}
-              disabled={!hasExportableProfiles}
-            >
-              <SelectTrigger className="min-w-[240px]">
-                <SelectValue
-                  placeholder={t(
-                    "exportTools:kiloCode.placeholders.currentApiConfigName",
-                  )}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {profileNames.map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-        )}
+        <KiloCodeBatchSettings
+          exportTarget={exportTarget}
+          setExportTarget={setExportTarget}
+          modelDiscovery={modelDiscovery}
+          actions={actions}
+          handleRetryModels={handleRetryModels}
+        />
 
         {invalidSelection && hasExportableProfiles && (
           <Alert
