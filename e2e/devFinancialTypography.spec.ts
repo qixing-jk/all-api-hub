@@ -107,11 +107,10 @@ test("balance value typography follows hierarchy across availability and native 
         getAccountManagementListItemTestId(account.id),
       )
       await expect(row).toBeVisible()
-      await expect(row.getByRole("group").first()).toBeVisible()
       if (index === 0)
         await expect(row.getByText("$12.50", { exact: true })).toBeVisible()
       const values = await row
-        .getByRole("group")
+        .getByRole("button")
         .locator("span.tabular-nums")
         .evaluateAll((elements) =>
           elements.map((element) => ({
@@ -122,6 +121,11 @@ test("balance value typography follows hierarchy across availability and native 
       const nameSize = await row
         .getByText(account.site_name, { exact: true })
         .evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+      // A missing allowance has a status chip in place of a monetary value.
+      if (account.account_info.allowances?.entries.length && !values.length) {
+        await expect(row.getByText("暂无数值", { exact: true })).toBeVisible()
+        continue
+      }
       if (index === 0) reference = values
       observations.push({ width, index, values, nameSize })
       const primary = values[0]
@@ -140,18 +144,10 @@ test("balance value typography follows hierarchy across availability and native 
           `${account.site_name}: primary is distinct from account identity`,
         )
         .toBeGreaterThan(nameSize)
-      const secondary = values[1]
-      if (secondary) {
-        const numericSecondary = reference[1]
-        if (!numericSecondary)
-          throw new Error("Missing reference secondary balance value")
-        expect
-          .soft(
-            secondary.size,
-            `${account.site_name}: secondary shares the numeric scale`,
-          )
-          .toBe(numericSecondary.size)
-      }
+      expect(
+        values,
+        "Only the primary asset occupies the amount line",
+      ).toHaveLength(1)
       if (index === 3 || index === accounts.length - 1)
         await captureVisualViews({
           page,
@@ -169,7 +165,7 @@ test("balance value typography follows hierarchy across availability and native 
   console.log("value-typography-hierarchy", JSON.stringify(observations))
 })
 
-test("balance tooltip arrows point to the hovered amount rather than its wide column", async ({
+test("balance details open inline and update in place when another asset disappears", async ({
   page,
   context,
   extensionId,
@@ -203,7 +199,6 @@ test("balance tooltip arrows point to the hovered amount rather than its wide co
     autoRefresh: false,
     showTodayCashflow: false,
   })
-  const measured: { width: number; value: string; delta: number }[] = []
   for (const [width, dark] of [
     [320, false],
     [390, true],
@@ -218,80 +213,42 @@ test("balance tooltip arrows point to the hovered amount rather than its wide co
       (dark) => document.documentElement.classList.toggle("dark", dark),
       dark,
     )
-    for (const [step, id, value, dismissAfter] of [
-      ["single", 1, "$17.34", true],
-      ["primary", 0, "$12.50", false],
-      ["secondary", 0, "$9.00", false],
-      ["return", 0, "$12.50", true],
-      ["secondary-fresh", 0, "$9.00", true],
-      ["keyboard", 0, "$12.50", true],
+    for (const [id, value] of [
+      [1, "$17.34"],
+      [0, "$12.50"],
     ] as const) {
       const row = page.getByTestId(
         getAccountManagementListItemTestId(`arrow-${id}`),
       )
       const amount = row.getByText(value, { exact: true })
-      if (step === "keyboard") {
-        await row
-          .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowMoreActionsButton)
-          .focus()
-        await page.keyboard.press("Tab")
-        await expect(amount.locator("xpath=ancestor::button[1]")).toBeFocused()
-      } else {
-        await amount.hover()
-      }
-      const hint = page.getByRole("tooltip")
+      await amount.hover()
+      await expect(page.getByRole("tooltip")).toHaveCount(0)
+      await amount.click()
+      const ledger = row.getByRole("region", { name: "余额明细" })
+      await expect(ledger).toBeVisible()
       await expect(
-        hint,
-        `balance hint at ${width}px for ${step} (${value})`,
+        ledger.getByRole("button", { name: "刷新账户" }),
       ).toBeVisible()
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      )
-      const arrow = hint.locator('[aria-hidden="true"][data-side]')
-      const a = (await amount.boundingBox())!,
-        tip = (await arrow.boundingBox())!
-      const side = await arrow.getAttribute("data-side")
-      const vertical = side === "top" || side === "bottom"
-      measured.push({
-        width,
-        value,
-        delta: vertical
-          ? Math.abs(a.x + a.width / 2 - tip.x - tip.width / 2)
-          : Math.abs(a.y + a.height / 2 - tip.y - tip.height / 2),
-      })
       await captureVisualViews({
         page,
-        ready: hint,
-        id: `arrow-${step}-${id}-${value.replace(/\W/g, "")}-${width}`,
+        ready: ledger,
+        captureTarget: row,
+        id: `inline-ledger-${id}-${width}`,
         extensionDir,
       })
-      if (dismissAfter) {
-        await page.mouse.move(0, 0)
-        await page.keyboard.press("Escape")
-        await expect(hint).toHaveCount(0)
-      }
+      await page.keyboard.press("Escape")
+      await expect(ledger).toHaveCount(0)
     }
   }
-  // An observation update can remove the hovered amount while retaining its
-  // primary and refresh button. Exercise the normal background completion event.
+  // The open disclosure must survive a background observation update.
   const updatingRow = page.getByTestId(
     getAccountManagementListItemTestId("arrow-0"),
   )
   const primary = updatingRow.getByText("$12.50", { exact: true })
-  const secondary = updatingRow.getByText("$9.00", { exact: true })
   const refresh = primary.locator("xpath=ancestor::button[1]")
-  await updatingRow
-    .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowMoreActionsButton)
-    .focus()
-  await page.keyboard.press("Tab")
-  await expect(refresh).toBeFocused()
-  await secondary.hover()
-  const bounds = (await refresh.boundingBox())!
-  // Keep the pointer over the retained status column, without entering primary.
-  await refresh.hover({ position: { x: bounds.width - 2, y: 3 } })
+  await refresh.click()
+  const secondary = updatingRow.getByRole("region").getByText(/^USD\s*9\.00$/)
+  await expect(secondary).toBeVisible()
   const oldPrimary = (await primary.elementHandle())!
   const oldSecondary = (await secondary.elementHandle())!
   const oldRefresh = (await refresh.elementHandle())!
@@ -318,44 +275,8 @@ test("balance tooltip arrows point to the hovered amount rather than its wide co
     false,
   )
   expect(await oldRefresh.evaluate((element) => element.isConnected)).toBe(true)
-  const updatedHint = page.getByRole("tooltip")
-  await expect(updatedHint).toBeVisible()
-  await expect
-    .poll(async () => {
-      const arrow = updatedHint.locator('[aria-hidden="true"][data-side]')
-      const side = await arrow.getAttribute("data-side")
-      const amountBounds = (await primary.boundingBox())!
-      const arrowBounds = (await arrow.boundingBox())!
-      return side === "top" || side === "bottom"
-        ? Math.abs(
-            amountBounds.x +
-              amountBounds.width / 2 -
-              arrowBounds.x -
-              arrowBounds.width / 2,
-          )
-        : Math.abs(
-            amountBounds.y +
-              amountBounds.height / 2 -
-              arrowBounds.y -
-              arrowBounds.height / 2,
-          )
-    })
-    .toBeLessThanOrEqual(2)
-  await captureVisualViews({
-    page,
-    ready: updatedHint,
-    id: "arrow-update-primary",
-    extensionDir,
-  })
-  await page.mouse.move(0, 0)
-  await page.keyboard.press("Escape")
-  await expect(updatedHint).toHaveCount(0)
-  console.log("balance-arrow-alignment", JSON.stringify(measured))
-  for (const item of measured)
-    expect(
-      item.delta,
-      `${item.width}/${item.value} arrow points at the visible amount`,
-    ).toBeLessThanOrEqual(2)
+  await expect(updatingRow.getByRole("region")).toBeVisible()
+  await expect(refresh).toHaveAttribute("aria-expanded", "true")
 })
 
 test("ordinary zero and small balances expose their complete known amounts", async ({
@@ -479,14 +400,15 @@ test("ordinary zero and small balances expose their complete known amounts", asy
       const row = page.getByTestId(
         getAccountManagementListItemTestId(`known-${sample.id}`),
       )
-      await row.getByText(sample.summary, { exact: true }).hover()
-      const hint = page.getByRole("tooltip")
+      await row.getByText(sample.summary, { exact: true }).click()
+      const hint = row.getByRole("region", { name: "余额明细" })
       await expect(hint).toBeVisible()
+      await expect(hint.getByRole("button", { name: "刷新账户" })).toBeVisible()
       inspected.push({ text: await hint.innerText(), exact: sample.exact })
       await captureVisualViews({
         page,
         ready: hint,
-        id: `known-hint-${sample.id}-${width}`,
+        id: `known-details-${sample.id}-${width}`,
         extensionDir,
       })
       await page.mouse.move(0, 0)
@@ -495,15 +417,15 @@ test("ordinary zero and small balances expose their complete known amounts", asy
         .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowMoreActionsButton)
         .focus()
       await page.keyboard.press("Tab")
+      await page.keyboard.press("Enter")
       await expect(hint).toBeVisible()
+      await expect(hint.getByRole("button", { name: "刷新账户" })).toBeVisible()
       inspected.push({ text: await hint.innerText(), exact: sample.exact })
       await page.keyboard.press("Escape")
     }
   }
   for (const hint of inspected) {
-    expect(hint.text).toContain("精确金额")
     expect(hint.text.replace(/\s+/g, " ")).toContain(hint.exact)
-    expect(hint.text).toContain("点击刷新余额")
   }
 })
 
@@ -687,7 +609,7 @@ test("bounds long native account amounts while retaining exact ordinary details"
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
-    const dialog = page.getByRole("dialog", {
+    const dialog = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })
@@ -719,15 +641,15 @@ test("bounds long native account amounts while retaining exact ordinary details"
     const row = page.getByTestId(
       getAccountManagementListItemTestId(`magnitude-${id}`),
     )
-    await row.getByText(summary, { exact: true }).hover()
-    const hint = page.getByRole("tooltip").filter({ hasText: "Exact amount" })
+    await row.getByText(summary, { exact: true }).click()
+    const hint = row.getByRole("region", { name: "Balance details" })
     await expect(hint).toBeVisible()
     await expect(hint).toContainText(full)
-    await expect(hint).toContainText("Click to refresh balance")
+    await expect(hint).toContainText("Refresh account")
     await captureVisualViews({
       page,
       ready: hint,
-      id: `magnitude-hint-${id}`,
+      id: `magnitude-inline-${id}`,
       extensionDir,
     })
     await page.mouse.move(0, 0)
@@ -741,6 +663,7 @@ test("bounds long native account amounts while retaining exact ordinary details"
       .getByRole("button")
       .filter({ has: page.getByText(summary, { exact: true }) })
     await expect(refresh).toBeFocused()
+    await page.keyboard.press("Enter")
     await expect(hint).toBeVisible()
     await expect(hint).toContainText(full)
     await page.keyboard.press("Escape")
@@ -901,7 +824,7 @@ test("balance amounts and observation controls share a consistent alignment", as
   }[] = [
     { id: "align-wallet", value: "$12.34" },
     { id: "align-assets", value: "$42.75", secondary: "1.25 XNO" },
-    { id: "align-stale", value: "$8.00", status: /Last known value/ },
+    { id: "align-stale", value: "$8.00", status: /1h ago/ },
     { id: "align-expired", value: "$15.00", status: /Expired/ },
     { id: "align-reset", value: "$8.00", status: /Reset/ },
   ]
@@ -921,14 +844,17 @@ test("balance amounts and observation controls share a consistent alignment", as
       const details = (await row
         .getByRole("button", { name: "Balance details", exact: true })
         .boundingBox())!
-      const status = item.status
-        ? row.getByRole("img", { name: item.status })
-        : null
+      const status = item.status ? row.getByText(item.status) : null
       const indicator =
         status && (await status.count()) ? await status.boundingBox() : null
-      const secondary = item.secondary
-        ? await row.getByText(item.secondary, { exact: true }).boundingBox()
-        : null
+      if (item.secondary) {
+        await expect(
+          row.getByText(item.secondary, { exact: true }),
+        ).toHaveCount(0)
+        await row.getByRole("button", { name: "Balance details" }).click()
+        await expect(row.getByRole("region")).toContainText(item.secondary)
+        await page.keyboard.press("Escape")
+      }
       metrics.push({
         surface,
         id: item.id,
@@ -938,7 +864,6 @@ test("balance amounts and observation controls share a consistent alignment", as
         statusLeft: indicator?.x ?? null,
         statusCenter: indicator ? indicator.y + indicator.height / 2 : null,
         statusRequired: Boolean(item.status),
-        secondaryRight: secondary ? secondary.x + secondary.width : null,
       })
     }
     const list = page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountListView)
@@ -973,23 +898,17 @@ test("balance amounts and observation controls share a consistent alignment", as
     const wallet = metrics.find(
       (other) => other.surface === item.surface && other.id === "align-wallet",
     )!
-    expect(
-      Math.abs(item.amountRight - wallet.amountRight),
-      `${item.surface}/${item.id}: amount column aligns`,
-    ).toBeLessThanOrEqual(1)
-    if (item.secondaryRight !== null)
+    if (!item.statusRequired)
       expect(
-        Math.abs(item.amountRight - item.secondaryRight),
+        Math.abs(item.amountRight - wallet.amountRight),
+        `${item.surface}/${item.id}: amount column aligns`,
       ).toBeLessThanOrEqual(1)
     if (item.statusRequired) {
       expect(
         item.statusLeft,
         `${item.surface}/${item.id}: status remains visible`,
       ).not.toBeNull()
-      expect(item.statusLeft!).toBeGreaterThan(item.amountRight)
-      expect(
-        Math.abs(item.statusCenter! - item.detailsCenter),
-      ).toBeLessThanOrEqual(1)
+      expect(item.statusCenter!).toBeGreaterThan(item.detailsCenter)
     }
   }
 })
@@ -1056,7 +975,10 @@ test("currency symbols and native allowance units stay consistent across account
       await expect(row("symbol-cny")).toContainText(
         currencyType === "USD" ? "$1.11" : "¥8.00",
       )
-      await expect(row("symbol-xno")).toContainText("1.25 XNO")
+      const nano = row("symbol-xno")
+      await nano.getByRole("button", { name: "Balance details" }).click()
+      await expect(nano.getByRole("region")).toContainText("1.25 XNO")
+      await page.keyboard.press("Escape")
       const plan = row("symbol-plan")
       await expect(plan).toContainText(
         currencyType === "USD" ? "$8.00" : "¥57.60",
@@ -1088,7 +1010,7 @@ test("currency symbols and native allowance units stay consistent across account
       await plan
         .getByRole("button", { name: "Balance details", exact: true })
         .click()
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })
@@ -1162,17 +1084,14 @@ test("account balance rows remain readable across compact extension surfaces", a
     const row = page.getByTestId(
       getAccountManagementListItemTestId("compact-balance-2"),
     )
-    await expect(row.getByRole("group", { name: /1.25 XNO/ })).toBeVisible()
+    await expect(row.getByText("1.25 XNO")).toHaveCount(0)
     const balanceBox = (await row
       .getByText("$42.75", { exact: true })
       .boundingBox())!
     const incomeBox = (await row
-      .getByRole("button", { name: /Click to refresh today's income/ })
+      .getByRole("group", { name: /Today's income/i })
       .boundingBox())!
-    expect(
-      Math.abs(balanceBox.x + balanceBox.width - incomeBox.x - incomeBox.width),
-      "Balance and cashflow share the same right edge",
-    ).toBeLessThanOrEqual(1)
+    expect(incomeBox.y).toBeGreaterThan(balanceBox.y)
     await expect(
       row.getByText("Available credit", { exact: true }),
     ).toHaveCount(0)
@@ -1213,7 +1132,7 @@ test("account balance rows remain readable across compact extension surfaces", a
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
-    const details = page.getByRole("dialog", {
+    const details = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })

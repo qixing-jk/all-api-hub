@@ -295,6 +295,7 @@
     "rolling": "ローリング",
     "stale": "古い値",
     "unconfigured": "予算未設定",
+    "unknownEnforcement": "上限到達時の動作は不明です",
     "unknownWindow": "期間不明",
     "used": "使用済み"
   },

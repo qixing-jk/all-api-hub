@@ -288,7 +288,7 @@ export default function SiteInfo({
           </div>
         </div>
 
-        <div className="min-w-0 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-2 @max-sm/account-row:self-start">
+        <div className="min-w-0 @max-sm/account-row:col-span-2 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-2 @max-sm/account-row:self-start @max-sm/account-row:pl-36">
           <SiteInfoDetails
             site={site}
             highlights={highlights}

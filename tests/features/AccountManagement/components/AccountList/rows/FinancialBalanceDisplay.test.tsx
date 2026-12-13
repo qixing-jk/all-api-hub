@@ -1,5 +1,6 @@
 import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw"
 import { I18nextProvider } from "react-i18next"
 import { expect, it, onTestFinished, vi } from "vitest"
 
@@ -13,6 +14,7 @@ import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteB
 import enAccount from "~/locales/en/account.json"
 import enBalanceHistory from "~/locales/en/balanceHistory.json"
 import common from "~/locales/en/common.json"
+import keyManagement from "~/locales/en/keyManagement.json"
 import {
   accountBalanceScope,
   accountBalanceSnapshot,
@@ -35,6 +37,7 @@ import {
   BUDGET_WINDOW_KINDS,
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
+  FINANCIAL_ENUMERATION,
   FINANCIAL_OBSERVATION_REASONS,
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
@@ -42,12 +45,17 @@ import {
   KIMI_FINANCIAL_SOURCES,
   parseKimiFinancialData,
 } from "~/services/apiService/kimiOpenPlatform/balance"
+import { fetchAccountData } from "~/services/apiService/nanogpt"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
+import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   buildAccountShareSnapshotPayload,
   generateShareSnapshotCaption,
 } from "~/services/sharing/shareSnapshots"
+import { AuthTypeEnum } from "~/types"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import { server } from "~~/tests/msw/server"
+import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen, within } from "~~/tests/test-utils/render"
 
@@ -124,7 +132,7 @@ it.each([
     "Account details changed; this value belongs to the earlier account. Refresh to confirm.",
   ],
 ])(
-  "explains %s and the actual amount time in hover, keyboard and details without changing refresh",
+  "explains %s and the actual amount time in keyboard-accessible inline details",
   async (reason, explanation) => {
     const observedAt = Date.parse("2026-11-18T03:55:00Z")
     const scope = accountBalanceScope({ baseUrl: "https://wallet.example" })
@@ -175,18 +183,15 @@ it.each([
     const amount = screen.getByText("$7.00", { exact: true })
     expect(screen.queryByText(explanation)).not.toBeInTheDocument()
     await user.hover(amount)
-    const hint = await screen.findByRole("tooltip")
-    expect(hint).toHaveTextContent(explanation)
-    expect(hint).toHaveTextContent(new Date(observedAt).toLocaleString("en"))
-    await user.unhover(amount)
+    expect(screen.queryByRole("tooltip")).toBeNull()
     await user.tab()
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(explanation)
     await user.keyboard("{Enter}")
-    expect(refresh).toHaveBeenCalledOnce()
+    expect(refresh).not.toHaveBeenCalled()
     await user.click(
-      screen.getByRole("button", { name: enAccount.financial.details }),
+      screen.getByRole("button", { name: enAccount.financial.refreshAccount }),
     )
-    const details = screen.getByRole("dialog")
+    expect(refresh).toHaveBeenCalledOnce()
+    const details = screen.getByRole("region")
     expect(within(details).getByText(explanation)).toBeVisible()
     expect(details.querySelector("time")).toHaveAttribute(
       "datetime",
@@ -194,6 +199,345 @@ it.each([
     )
   },
 )
+
+it("announces a reset NanoGPT management window without inventing a saved reading", async () => {
+  const baseUrl = "https://nano-gpt.com"
+  server.use(
+    http.get(baseUrl + "/api/management/v1/subscription/usage", () =>
+      HttpResponse.json({
+        active: true,
+        dailyInputTokens: {
+          used: null,
+          remaining: null,
+          resetAt: Date.now() - 60_000,
+        },
+        weeklyInputTokens: {
+          used: 1,
+          remaining: 500,
+          resetAt: Date.now() + 60_000,
+        },
+      }),
+    ),
+  )
+  const data = await fetchAccountData({
+    baseUrl,
+    directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+    auth: {
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "sk-nano-mgmt-fixture",
+    },
+    checkIn: buildCheckInConfig(),
+  })
+  const i18n = await createResourceTestI18n({
+    en: {
+      account: enAccount,
+      balanceHistory: enBalanceHistory,
+      common,
+      keyManagement,
+    },
+  })
+  const { container } = render(
+    <I18nextProvider i18n={i18n}>
+      <FinancialBalanceDisplay
+        snapshot={data.balance}
+        allowances={data.allowances}
+        disabled={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+      />
+    </I18nextProvider>,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const primary = screen.getByRole("button", {
+    name: /Remaining allowance.*Daily.*Reset/,
+  })
+  expect(primary).toHaveAccessibleName(
+    "Remaining allowance · Daily · Reset · Not reported",
+  )
+  expect(primary).toHaveTextContent("Reset · Not reported")
+  expect(primary).toHaveAttribute("title", "Reset · Not reported")
+  expect(container).not.toHaveTextContent(/Last known value|Saved/)
+  expect(screen.queryByRole("img", { name: "Last known value" })).toBeNull()
+  expect(screen.queryByRole("time")).toBeNull()
+  await userEvent.setup().click(primary)
+  const daily = screen.getByRole("group", {
+    name: "Remaining allowance · Daily",
+  })
+  expect(daily).toHaveTextContent("Reset")
+  expect(daily).toHaveTextContent(
+    enAccount.financial.allowanceExplanation.notReported,
+  )
+  expect(daily).not.toHaveTextContent(/Last known value|Saved/)
+})
+
+it("keeps a native EUR balance and its own timestamp without a fictitious USD approximation", async () => {
+  const now = Date.now()
+  const scope = accountBalanceScope({ baseUrl: "https://wallet.example" })
+  const position = balancePosition({
+    id: "wallet",
+    scope,
+    source: {
+      adapter: "fixture",
+      operation: "balance",
+      contractVersion: "1",
+      kind: EVIDENCE_KINDS.Reported,
+    },
+    observedAt: now - 30000,
+    value: "7",
+    asset: { kind: ASSET_KINDS.Currency, code: "EUR" },
+  })
+  render(
+    <FinancialBalanceDisplay
+      snapshot={accountBalanceSnapshot(
+        scope,
+        [position],
+        now,
+        FINANCIAL_COVERAGE.Complete,
+      )}
+      syncedAt={now}
+      currencyType={CURRENCIES.USD}
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "account:financial.details" }))
+  const details = screen.getByRole("region")
+  expect(details).toHaveTextContent(/EUR\s+7/)
+  expect(details).not.toHaveTextContent("≈")
+  expect(
+    details.querySelector(
+      'time[datetime="' + new Date(now - 30000).toISOString() + '"]',
+    ),
+  ).not.toBeNull()
+})
+
+it("uses one live compact age for stale balance and plan while retaining both observation times", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const now = Date.parse("2026-11-18T04:00:00Z")
+  vi.setSystemTime(now)
+  const hour = 3_600_000
+  const scenario = buildDevSiteFinancialScenarios(
+    now - 2 * hour,
+    DEV_SITE_FINANCIAL_STATES.Stale,
+  ).find((entry) => entry.siteType === SITE_TYPES.NANOGPT)!
+  const remaining = scenario.allowances!.entries[0]!.constraint.remaining
+  if (remaining.status !== OBSERVATION_STATUSES.Stale)
+    throw new Error("Expected a retained plan")
+  remaining.observedAt = now - 2 * hour
+  const i18n = await createResourceTestI18n({
+    en: {
+      account: enAccount,
+      balanceHistory: enBalanceHistory,
+      common,
+      keyManagement,
+    },
+  })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <FinancialBalanceDisplay
+        snapshot={scenario.balance}
+        allowances={scenario.allowances}
+        syncedAt={remaining.observedAt + 30_000}
+        disabled={false}
+        refreshing={false}
+        onRefresh={() => {}}
+      />
+    </I18nextProvider>,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const summary = screen.getByRole("button", { name: /8 Input Token/ })
+  expect(summary).toHaveTextContent(/3h ago.*Plan 8 Input Token.*\+3/)
+  expect(summary).not.toHaveTextContent(/Last known|Saved/)
+  expect(
+    within(summary).getByRole("img", { name: "Last known value" }),
+  ).toBeVisible()
+  const time = within(summary).getByRole("time")
+  const observed = new Date(now - 3 * hour)
+  expect(time).toHaveAttribute("datetime", observed.toISOString())
+  expect(time.title).toContain(observed.toLocaleString("en"))
+  expect(within(summary).getByText(/Plan 8 Input Token/).title).toContain(
+    new Date(remaining.observedAt).toLocaleString("en"),
+  )
+  expect(
+    screen.getByRole("button", { name: /42\.75.*Last known/ }).title,
+  ).toContain(observed.toLocaleString("en"))
+  expect(
+    screen.getByRole("button", { name: enAccount.financial.details }),
+  ).not.toHaveAccessibleDescription()
+  act(() => vi.advanceTimersByTime(hour))
+  expect(time).toHaveTextContent("4h ago")
+  await userEvent.setup().click(summary)
+  const details = screen.getByRole("region")
+  for (const date of [observed, new Date(remaining.observedAt)]) {
+    expect(
+      details.querySelector('time[datetime="' + date.toISOString() + '"]'),
+    ).toHaveAttribute("title", date.toLocaleString("en"))
+  }
+})
+
+it.each([
+  [59_999, "59s ago"],
+  [60_000, "1m ago"],
+  [3_599_999, "59m ago"],
+  [3_600_000, "1h ago"],
+  [86_399_999, "23h ago"],
+  [86_400_000, "1d ago"],
+] as const)("formats a saved balance aged %i ms as %s", (age, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const now = Date.parse("2026-11-18T04:00:00Z")
+  vi.setSystemTime(now)
+  const scenario = buildDevSiteFinancialScenarios(
+    now,
+    DEV_SITE_FINANCIAL_STATES.Stale,
+  ).find((entry) => entry.siteType === SITE_TYPES.NANOGPT)!
+  const amount = scenario.balance.positions[0]!.amount
+  if (amount.status !== OBSERVATION_STATUSES.Stale)
+    throw new Error("Expected a retained balance")
+  amount.observedAt = now - age
+  render(
+    <FinancialBalanceDisplay
+      snapshot={scenario.balance}
+      disabled={false}
+      refreshing={false}
+      onRefresh={vi.fn()}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  expect(screen.getByRole("time")).toHaveTextContent(expected)
+})
+
+it("keeps a reset balance and a stale plan separate when their ages match", () => {
+  const now = Date.now()
+  const scenario = buildDevSiteFinancialScenarios(
+    now,
+    DEV_SITE_FINANCIAL_STATES.Stale,
+  ).find((entry) => entry.siteType === SITE_TYPES.NANOGPT)!
+  scenario.balance.positions[0]!.window = {
+    start: now - 86_400_000,
+    end: now - 1,
+    resetsAt: now - 1,
+    timeZone: "UTC",
+  }
+  render(
+    <FinancialBalanceDisplay
+      snapshot={scenario.balance}
+      allowances={scenario.allowances}
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const summary = screen.getByRole("button", { name: /8 Input Token/ })
+  expect(within(summary).getAllByRole("time")).toHaveLength(2)
+  expect(summary).toHaveTextContent(
+    /balanceHistory:native.reset.*8 Input Token/,
+  )
+  expect(
+    screen.getByRole("button", { name: "account:financial.details" }),
+  ).not.toHaveAccessibleDescription()
+})
+
+it.each(["partial", "failed"] as const)(
+  "keeps a %s plan read visible beside the retained balance",
+  (kind) => {
+    const scenario = buildDevSiteFinancialScenarios(
+      Date.now(),
+      DEV_SITE_FINANCIAL_STATES.Stale,
+    ).find((entry) => entry.siteType === SITE_TYPES.NANOGPT)!
+    const allowances = scenario.allowances!
+    const constraint = allowances.entries[0]!.constraint
+    if (kind === "partial")
+      allowances.enumeration = FINANCIAL_ENUMERATION.Partial
+    else
+      constraint.remaining = {
+        source: constraint.remaining.source,
+        status: OBSERVATION_STATUSES.Unavailable,
+        reason: FINANCIAL_OBSERVATION_REASONS.RefreshFailed,
+      }
+    render(
+      <FinancialBalanceDisplay
+        snapshot={scenario.balance}
+        allowances={allowances}
+        disabled={false}
+        refreshing={false}
+        onRefresh={() => {}}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("img", { name: "account:financial.lastKnown" }),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        kind === "partial"
+          ? "account:financial.allowanceStatus.incomplete"
+          : "account:financial.allowanceStatus.refreshFailed",
+      ),
+    ).toHaveClass("text-warning-text")
+    expect(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    ).toHaveAccessibleDescription("account:financial.attention")
+  },
+)
+
+it("keeps a reset visible without a history marker for an unavailable wallet", async () => {
+  const now = Date.now()
+  const scope = accountBalanceScope({ baseUrl: "https://wallet.example" })
+  const position = balancePosition({
+    id: "wallet",
+    scope,
+    value: undefined,
+    observedAt: now,
+    source: {
+      adapter: "fixture",
+      operation: "wallet",
+      contractVersion: "1",
+      kind: EVIDENCE_KINDS.Reported,
+    },
+    asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+    window: {
+      start: now - 60_000,
+      end: now - 1000,
+      resetsAt: now - 1000,
+      timeZone: "UTC",
+    },
+  })
+  const { container } = render(
+    <FinancialBalanceDisplay
+      snapshot={accountBalanceSnapshot(
+        scope,
+        [position],
+        now,
+        FINANCIAL_COVERAGE.Partial,
+      )}
+      disabled={false}
+      refreshing={false}
+      onRefresh={vi.fn()}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const button = screen.getByRole("button", {
+    name: /financial.unavailable.*native.reset/,
+  })
+  expect(button).not.toHaveAccessibleName(/lastKnown/)
+  expect(container).toHaveTextContent("balanceHistory:native.reset")
+  expect(container).not.toHaveTextContent("account:financial.saved")
+  await userEvent.setup().click(button)
+  expect(screen.getByRole("region")).not.toHaveTextContent(
+    "account:financial.lastKnown",
+  )
+})
 
 it("keeps a readable stale balance when its saved observation time is outside the Date range", async () => {
   const scope = accountBalanceScope({ baseUrl: "https://wallet.example" })
@@ -232,12 +576,14 @@ it("keeps a readable stale balance when its saved observation time is outside th
     />,
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
-  await user.hover(screen.getByText("$7.00", { exact: true }))
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("USD 7")
-  expect(screen.getByRole("tooltip").querySelector("time")).toBeNull()
+  expect(screen.getByText("account:financial.saved")).toBeVisible()
+  expect(screen.queryByRole("time")).toBeNull()
+  await user.click(screen.getByText("$7.00", { exact: true }))
+  expect(screen.getByRole("region")).toHaveTextContent("USD 7")
+  expect(screen.getByRole("region").querySelector("dl time")).toBeNull()
 })
 
-it("shows the complete known zero balance in its hover and keyboard hint", async () => {
+it("shows the complete known zero balance in keyboard-accessible details", async () => {
   const scenario = buildDevSiteFinancialScenarios(Date.now(), "zero").find(
     (entry) => entry.siteType === SITE_TYPES.NEW_API,
   )!
@@ -253,17 +599,10 @@ it("shows the complete known zero balance in its hover and keyboard hint", async
   const user = userEvent.setup()
   const amount = await screen.findByText("$0.00", { exact: true })
   await user.hover(amount)
-  const hint = await screen.findByRole("tooltip")
-  expect(hint).toHaveTextContent(testI18n.t("account:financial.exactAmount"))
-  expect(hint).toHaveTextContent("USD 0")
-  expect(
-    screen.getByRole("button", { name: /\$0\.00/ }),
-  ).toHaveAccessibleDescription(
-    testI18n.t("account:list.balance.refreshBalance"),
-  )
-  await user.unhover(amount)
+  expect(screen.queryByRole("tooltip")).toBeNull()
   await user.tab()
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("USD 0")
+  await user.keyboard("{Enter}")
+  expect(screen.getByRole("region")).toHaveTextContent("USD 0")
 })
 
 it.each([
@@ -275,9 +614,37 @@ it.each([
     inactive: true,
     cachedInactive: true,
   },
+  {
+    value: "9.25",
+    summary: "$9.25",
+    inactive: true,
+    cachedInactive: true,
+    cachedAmount: true,
+  },
+  {
+    value: "8.25",
+    summary: "$8.25",
+    inactive: true,
+    cachedInactive: true,
+    cachedAmount: true,
+    expired: true,
+  },
+  {
+    value: "7.25",
+    summary: "$7.25",
+    inactive: true,
+    cachedAmount: true,
+  },
 ])(
-  "names the $summary allowance amount and preserves its inactive status",
-  async ({ value, summary, inactive, cachedInactive }) => {
+  "distinguishes SharedChat allowance $summary freshness from cached inactivity ($cachedInactive)",
+  async ({
+    value,
+    summary,
+    inactive,
+    cachedInactive,
+    cachedAmount,
+    expired,
+  }) => {
     const now = Date.now()
     const scenario = buildDevSiteFinancialScenarios(now).find(
       (entry) => entry.siteType === SITE_TYPES.SHAREDCHAT,
@@ -287,23 +654,31 @@ it.each([
     entry.constraint.remaining = {
       ...entry.constraint.remaining,
       status: OBSERVATION_STATUSES.Known,
-      observedAt: now,
+      observedAt: cachedAmount ? now - 60_000 : now,
       value,
     }
     entry.constraint.enabled = {
       ...entry.constraint.enabled,
       status: OBSERVATION_STATUSES.Known,
-      observedAt: now,
+      observedAt: cachedInactive ? now - 60_000 : now,
       value: !inactive,
     }
-    if (cachedInactive)
-      entry.constraint.enabled = {
-        ...entry.constraint.enabled,
-        status: OBSERVATION_STATUSES.Stale,
-        reason: "not-reported",
-      }
+    if (expired)
+      entry.validity = { kind: BALANCE_VALIDITY_KINDS.Expires, at: now - 1 }
+    const currentEnabled = entry.constraint.enabled
+    const cached = staleBudgetConstraint(
+      entry.constraint,
+      FINANCIAL_OBSERVATION_REASONS.NotReported,
+    )
+    if (cachedAmount) entry.constraint = cached
+    entry.constraint.enabled = cachedInactive ? cached.enabled : currentEnabled
     const i18n = await createResourceTestI18n({
-      en: { account: enAccount, balanceHistory: enBalanceHistory, common },
+      en: {
+        account: enAccount,
+        balanceHistory: enBalanceHistory,
+        common,
+        keyManagement,
+      },
     })
     render(
       <I18nextProvider i18n={i18n}>
@@ -319,15 +694,98 @@ it.each([
     const button = await screen.findByRole("button", {
       name: new RegExp(summary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
     })
+    const { lastKnown, allowanceExplanation } = enAccount.financial
+    const currentInactive = enAccount.stats.subscriptionState.inactive
+    const inactiveLabel = cachedInactive
+      ? `Previously inactive (${new Date(now - 60_000).toLocaleString(i18n.language)})`
+      : currentInactive
+    expect(button).toHaveTextContent(summary)
     if (inactive)
       expect(button).toHaveAccessibleName(
-        expect.stringContaining(enAccount.stats.subscriptionState.inactive),
+        expect.stringContaining(inactiveLabel),
       )
-    await userEvent.setup().hover(screen.getByText(summary, { exact: true }))
-    if (inactive)
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(
-        enAccount.stats.subscriptionState.inactive,
-      )
+    if (expired)
+      expect(
+        screen.getByText(enBalanceHistory.native.expired, { exact: false }),
+      ).toBeVisible()
+    if (cachedInactive || cachedAmount) {
+      expect(button).not.toHaveTextContent(inactiveLabel)
+      if (cachedInactive)
+        expect(screen.getByText("Prev. inactive")).toHaveAttribute(
+          "title",
+          inactiveLabel,
+        )
+      else expect(screen.getByText(inactiveLabel)).toBeVisible()
+    }
+    expect(screen.queryByText(lastKnown, { exact: false })).toBeNull()
+    if (cachedAmount)
+      expect(button).toHaveAccessibleName(expect.stringContaining(lastKnown))
+    if (cachedAmount && !expired)
+      expect(screen.getByRole("img", { name: lastKnown })).toBeVisible()
+    await userEvent.setup().click(button)
+    const details = screen.getByRole("region")
+    expect(
+      within(details).getByText(
+        `USD ${value === "0" ? "0.00" : value}${cachedAmount ? " (Stale)" : ""}`,
+      ),
+    ).toBeVisible()
+    if (inactive) expect(details).toHaveTextContent(inactiveLabel)
+    if (cachedInactive) {
+      expect(button).not.toHaveTextContent(currentInactive)
+      expect(details).not.toHaveTextContent(currentInactive)
+    }
+    if (cachedAmount)
+      expect(details).toHaveTextContent(allowanceExplanation.stale)
+    else expect(details).not.toHaveTextContent(allowanceExplanation.stale)
+  },
+)
+
+it.each(["known first", "unreported first", "all unreported"])(
+  "offers FoxCode refresh for a wallet-free plan list only when useful (%s)",
+  async (order) => {
+    const scenario = buildDevSiteFinancialScenarios(Date.now()).find(
+      (entry) => entry.siteType === SITE_TYPES.FOXCODE,
+    )!
+    const entries = structuredClone(scenario.allowances!.entries.slice(0, 2))
+    for (const [index, entry] of entries.entries()) {
+      if (index === 0 && order !== "all unreported") continue
+      entry.constraint.remaining = {
+        status: OBSERVATION_STATUSES.Unknown,
+        reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
+        source: entry.constraint.remaining.source,
+      }
+    }
+    if (order === "unreported first") entries.reverse()
+    const refresh = vi.fn()
+    const visit = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <FinancialBalanceDisplay
+        allowances={{ ...scenario.allowances!, entries }}
+        disabled={false}
+        refreshing={false}
+        onRefresh={refresh}
+        onVisit={visit}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    )
+    const details = within(screen.getByRole("region"))
+    await user.click(
+      details.getByRole("button", { name: "account:actions.openSite" }),
+    )
+    expect(visit).toHaveBeenCalledOnce()
+    expect(refresh).not.toHaveBeenCalled()
+    const retry = { name: "account:financial.refreshAccount" }
+    if (order === "all unreported") {
+      expect(details.queryByRole("button", retry)).toBeNull()
+    } else {
+      expect(details.getByText("USD 8.00")).toBeVisible()
+      await user.click(details.getByRole("button", retry))
+      expect(refresh).toHaveBeenCalledOnce()
+    }
   },
 )
 
@@ -354,21 +812,13 @@ it("abbreviates a large wallet while preserving its exact value and original ref
   )
   const summary = await screen.findByText("$1.23M", { exact: true })
   const user = userEvent.setup()
-  await user.hover(summary)
-  const hint = await screen.findByRole("tooltip")
-  expect(hint).toHaveTextContent("1,234,567.891")
-  expect(hint).toHaveTextContent(testI18n.t("account:financial.exactAmount"))
-  await user.unhover(summary)
-  await user.tab()
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("1,234,567.891")
-  await userEvent.setup().click(summary)
-  expect(onRefresh).toHaveBeenCalledOnce()
-  await userEvent.setup().click(
-    screen.getByRole("button", {
-      name: testI18n.t("account:financial.details"),
-    }),
+  await user.click(summary)
+  expect(onRefresh).not.toHaveBeenCalled()
+  await user.click(
+    screen.getByRole("button", { name: "account:financial.refreshAccount" }),
   )
-  expect(screen.getByRole("dialog")).toHaveTextContent("1,234,567.891")
+  expect(onRefresh).toHaveBeenCalledOnce()
+  expect(screen.getByRole("region")).toHaveTextContent("1,234,567.891")
 })
 
 it("retains keyboard focus when a refreshed balance stops needing abbreviation", async () => {
@@ -402,7 +852,7 @@ it("retains keyboard focus when a refreshed balance stops needing abbreviation",
 })
 
 it.each(["expired", "reset"] as const)(
-  "retains %s allowance warnings in the full-amount hint",
+  "retains %s allowance warnings in inline details",
   async (state) => {
     const now = Date.now()
     const scenario = independentPlans(now)
@@ -436,10 +886,12 @@ it.each(["expired", "reset"] as const)(
       </I18nextProvider>,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    await userEvent
-      .setup()
-      .hover(await screen.findByText("$1.23M", { exact: true }))
-    const hint = await screen.findByRole("tooltip")
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: /Daily plan.*(?:\$|¥|unlimitedQuota)/,
+      }),
+    )
+    const hint = await screen.findByRole("region")
     expect(hint).toHaveTextContent("1,234,567.891")
     expect(hint).toHaveTextContent(
       state === "expired"
@@ -464,10 +916,8 @@ it("expands the normal M Token display scale without requiring a long integer", 
   )
   await userEvent
     .setup()
-    .hover(await screen.findByText("2.5 M Token", { exact: true }))
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "2,500,000 Token",
-  )
+    .click(await screen.findByText("2.5 M Token", { exact: true }))
+  expect(screen.getByRole("region")).toHaveTextContent("2,500,000 Token")
 })
 
 it.each([false, true])(
@@ -525,10 +975,10 @@ it.each([false, true])(
         name: i18n.t("account:financial.details"),
       }),
     )
-    const dialog = within(screen.getByRole("dialog"))
-    expect(dialog.getByText("CNY 8")).toBeVisible()
-    expect(dialog.getByText("-CNY 2")).toBeVisible()
-    expect(dialog.getByText("CNY 10")).toBeVisible()
+    const dialog = within(screen.getByRole("region"))
+    expect(dialog.getByText("CNY 8.00")).toBeVisible()
+    expect(dialog.getByText("-CNY 2.00")).toBeVisible()
+    expect(dialog.getByText("CNY 10.00")).toBeVisible()
     expect(
       dialog.getAllByText(i18n.t("account:financial.lastKnown"))[0],
     ).toBeVisible()
@@ -595,18 +1045,21 @@ it.each([0, 100000])(
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     const amount = cur === 0 ? "$0.00" : "$1.00"
-    const row = await screen.findByRole("group", {
+    const row = await screen.findByRole("button", {
       name: new RegExp(amount.replace(/[$.]/g, "\\$&")),
     })
-    expect(row).toHaveTextContent(i18n.t("account:financial.ledger"))
+    expect(row).toHaveAccessibleName(
+      expect.stringContaining(i18n.t("account:financial.ledger")),
+    )
     await user.click(row)
-    expect(onRefresh).toHaveBeenCalledOnce()
+    expect(onRefresh).not.toHaveBeenCalled()
     await user.click(
       screen.getByRole("button", {
-        name: i18n.t("account:financial.details"),
+        name: i18n.t("account:financial.refreshAccount"),
       }),
     )
-    expect(screen.getByRole("dialog")).toHaveTextContent(
+    expect(onRefresh).toHaveBeenCalledOnce()
+    expect(screen.getByRole("region")).toHaveTextContent(
       i18n.t("account:financial.unavailable"),
     )
   },
@@ -659,8 +1112,10 @@ it("names a granted credit component when the full wallet total is missing", asy
     </I18nextProvider>,
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
-  const row = await screen.findByRole("group", { name: /\$0\.50/ })
-  expect(row).toHaveTextContent(i18n.t("account:financial.granted"))
+  const row = await screen.findByRole("button", { name: /\$0\.50/ })
+  expect(row).toHaveAccessibleName(
+    expect.stringContaining(i18n.t("account:financial.granted")),
+  )
 })
 
 it("shows the newly refreshed Kimi component before its retained stale total", async () => {
@@ -701,14 +1156,16 @@ it("shows the newly refreshed Kimi component before its retained stale total", a
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
   expect(
-    await screen.findByRole("group", { name: /\$1\.00/ }),
-  ).toHaveTextContent(i18n.t("account:financial.ledger"))
+    await screen.findByRole("button", { name: /\$1\.00/ }),
+  ).toHaveAccessibleName(
+    expect.stringContaining(i18n.t("account:financial.ledger")),
+  )
   await user.click(
     screen.getByRole("button", {
       name: i18n.t("account:financial.details"),
     }),
   )
-  const details = screen.getByRole("dialog")
+  const details = screen.getByRole("region")
   expect(details).toHaveTextContent(/USD\s*12/)
   expect(details).toHaveTextContent(i18n.t("account:financial.lastKnown"))
 })
@@ -756,16 +1213,24 @@ it.each(["expired", "reset"] as const)(
       </I18nextProvider>,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    const row = await screen.findByRole("group", { name: /Daily plan/ })
+    const row = await screen.findByRole("button", {
+      name: /Daily plan.*(?:\$|¥|unlimitedQuota)/,
+    })
     expect(row).toHaveTextContent("$8.00")
-    const indicator = within(row).getByRole("img", {
-      name:
+    expect(
+      screen.getByText(
         state === "expired"
           ? enBalanceHistory.native.expired
-          : `${enBalanceHistory.native.reset} · ${enAccount.financial.lastKnown}`,
-    })
-    expect(indicator).toBeVisible()
-    await userEvent.setup().click(indicator)
+          : enBalanceHistory.native.reset,
+        { exact: false },
+      ),
+    ).toBeVisible()
+    await userEvent.setup().click(row)
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: enAccount.financial.refreshAccount,
+      }),
+    )
     expect(onRefresh).toHaveBeenCalledOnce()
   },
 )
@@ -834,13 +1299,15 @@ it.each([
       </I18nextProvider>,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    const row = await screen.findByRole("group", { name: /Daily plan/ })
+    const row = await screen.findByRole("button", {
+      name: /Daily plan.*(?:\$|¥|unlimitedQuota)/,
+    })
     expect(row).toHaveTextContent(expected)
     expect(row).not.toHaveTextContent(asset)
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "Balance details" }))
-    const details = screen.getByRole("dialog", { name: "Balance details" })
+    const details = screen.getByRole("region", { name: "Balance details" })
     expect(details).toHaveTextContent(asset)
     if (value === "8.123456") expect(details).toHaveTextContent("8.123456")
     if (asset === CURRENCIES.USD && currency === CURRENCIES.CNY)
@@ -864,25 +1331,25 @@ it.each([SITE_TYPES.NEW_API, SITE_TYPES.NANOGPT, SITE_TYPES.FREEMODEL])(
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    const amount = await screen.findByRole("group", {
+    const amount = await screen.findByRole("button", {
       name: /10.00|42.75|17.34/,
     })
     expect(
       within(amount).queryByText(testI18n.t("account:financial.available")),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("group", { name: /5 hours|Daily plan/ }),
+      screen.queryByRole("button", { name: /5 hours|Daily plan/ }),
     ).not.toBeInTheDocument()
     await userEvent.setup().click(
       screen.getByRole("button", {
         name: testI18n.t("account:financial.details"),
       }),
     )
-    expect(screen.getByRole("dialog")).toHaveTextContent(
+    expect(screen.getByRole("region")).toHaveTextContent(
       testI18n.t("account:financial.available"),
     )
     if (siteType === SITE_TYPES.FREEMODEL)
-      expect(screen.getByRole("dialog")).toHaveTextContent("freemodel")
+      expect(screen.getByRole("region")).toHaveTextContent("freemodel")
   },
 )
 
@@ -908,9 +1375,12 @@ it.each([BUDGET_LIMIT_STATES.Finite, BUDGET_LIMIT_STATES.Unlimited])(
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    const row = await screen.findByRole("group", { name: /Daily plan/ })
+    const row = await screen.findByRole("button", {
+      name: /Daily plan.*(?:\$|¥|unlimitedQuota)/,
+    })
+    expect(row).not.toHaveTextContent(testI18n.t("account:financial.lastKnown"))
     expect(
-      within(row).getByRole("img", {
+      screen.getByRole("img", {
         name: testI18n.t("account:financial.lastKnown"),
       }),
     ).toBeVisible()
@@ -925,7 +1395,7 @@ it.each([BUDGET_LIMIT_STATES.Finite, BUDGET_LIMIT_STATES.Unlimited])(
         name: testI18n.t("account:financial.details"),
       }),
     )
-    expect(screen.getByRole("dialog")).toHaveTextContent(
+    expect(screen.getByRole("region")).toHaveTextContent(
       "keyManagement:financial.stale",
     )
   },
@@ -993,9 +1463,9 @@ it.each(["wallet", "source"] as const)(
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    expect(await screen.findByRole("group", { name: /\$7\.00/ })).toBeVisible()
+    expect(await screen.findByRole("button", { name: /\$7\.00/ })).toBeVisible()
     expect(
-      screen.queryByRole("group", { name: /\$3\.00/ }),
+      screen.queryByRole("button", { name: /\$3\.00/ }),
     ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("button", {
@@ -1003,7 +1473,7 @@ it.each(["wallet", "source"] as const)(
       }),
     )
     expect(
-      within(screen.getByRole("dialog")).getByText("Nested available detail"),
+      within(screen.getByRole("region")).getByText("Nested available detail"),
     ).toBeVisible()
   },
 )
@@ -1062,25 +1532,16 @@ it("shows a missing native asset's saved legacy amount before an unavailable inl
     />,
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
-  const usd = await screen.findByRole("group", { name: /\$12\.00/ })
-  const xno = screen.getByRole("group", { name: /26\.72 XNO/ })
-  expect(xno).toHaveTextContent(testI18n.t("account:financial.lastKnown"))
-  expect(
-    within(xno).getByRole("img", {
-      name: testI18n.t("account:financial.lastKnown"),
-    }),
-  ).toBeVisible()
-  expect(within(usd).queryByRole("img")).not.toBeInTheDocument()
-  expect(
-    usd.compareDocumentPosition(xno) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
+  const usd = await screen.findByRole("button", { name: /\$12\.00/ })
+  expect(usd).not.toHaveTextContent(testI18n.t("account:financial.lastKnown"))
+  expect(screen.queryByText(/26.72 XNO/)).toBeNull()
   await userEvent.setup().click(
     screen.getByRole("button", {
       name: testI18n.t("account:financial.details"),
     }),
   )
   expect(
-    within(screen.getByRole("dialog")).getByText(/26\.71801147/),
+    within(screen.getByRole("region")).getByText(/26\.71801147/),
   ).toBeVisible()
 })
 
@@ -1139,13 +1600,13 @@ it.each(["expired", "reset"] as const)(
         : enBalanceHistory.native.reset
     expect(screen.getByText(label, { exact: false })).toBeVisible()
     expect(
-      screen.getByRole("group", { name: new RegExp(label) }),
+      screen.getByRole("button", { name: new RegExp("100.*" + label) }),
     ).toHaveTextContent("100.00")
   },
 )
 
 it.each([
-  { siteType: SITE_TYPES.NEW_API, exact: "USD 10" },
+  { siteType: SITE_TYPES.NEW_API, exact: "USD 10.00" },
   { siteType: SITE_TYPES.SUB2API, exact: "USD 12.34" },
 ])(
   "shows a default $siteType balance without inventing financial metadata or exposing adapter diagnostics",
@@ -1170,7 +1631,7 @@ it.each([
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "Balance details" }))
-    const details = screen.getByRole("dialog", { name: "Balance details" })
+    const details = screen.getByRole("region", { name: "Balance details" })
     expect(within(details).getByText(exact)).toBeVisible()
     expect(details).not.toHaveTextContent(/unverified|@standard-usd|\/api\//i)
     expect(
@@ -1263,7 +1724,7 @@ it("keeps the exact native currency in details while the row uses console displa
   )
   expect(screen.getByText("¥26.4K")).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Balance details" }))
-  const details = screen.getByRole("dialog", { name: "Balance details" })
+  const details = screen.getByRole("region", { name: "Balance details" })
   expect(within(details).getByText(/USD.*3,671\.208938/)).toBeVisible()
 })
 
@@ -1334,7 +1795,7 @@ it.each([true, false])(
     await user.click(
       screen.getByRole("button", { name: enAccount.financial.details }),
     )
-    const details = screen.getByRole("dialog", {
+    const details = screen.getByRole("region", {
       name: enAccount.financial.details,
     })
     const manualSection = within(details).getByRole("region", {
@@ -1372,15 +1833,16 @@ it("identifies each plan's period in its accessible name without repeating it be
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
   expect(
-    await screen.findByRole("group", {
+    await screen.findByRole("button", {
       name: `Daily plan · ${testI18n.t("keyManagement:financial.period.day")} · $8.00`,
     }),
   ).toBeVisible()
-  expect(
-    screen.getByRole("group", {
-      name: `Weekly plan · ${testI18n.t("keyManagement:financial.period.week")} · $65.00`,
-    }),
-  ).toBeVisible()
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "account:financial.details" }))
+  expect(screen.getByRole("group", { name: /Weekly plan/ })).toHaveTextContent(
+    "65",
+  )
 })
 
 it("keeps a readable plan inline when the balance has no readable amount", async () => {
@@ -1405,7 +1867,9 @@ it("keeps a readable plan inline when the balance has no readable amount", async
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
   expect(
-    await screen.findByRole("group", { name: /Daily plan/ }),
+    await screen.findByRole("button", {
+      name: /Daily plan.*(?:\$|¥|unlimitedQuota)/,
+    }),
   ).toHaveTextContent("$8.00")
 })
 
@@ -1448,10 +1912,10 @@ it("identifies the fund beneath an unavailable amount without repeating its stat
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
   const fund = within(
-    screen.getByRole("group", { name: /Available credit · Unavailable/ }),
+    screen.getByRole("button", { name: /Available credit · Unavailable/ }),
   )
   expect(fund.getAllByText("Unavailable")).toHaveLength(1)
-  expect(fund.getByText("Wallet credit")).toBeVisible()
+  expect(screen.getByText("Wallet credit")).toBeVisible()
 })
 
 it("shows named timed funds and the original zone-less expiry without inventing an instant", async () => {
@@ -1496,7 +1960,7 @@ it("shows named timed funds and the original zone-less expiry without inventing 
     .click(
       screen.getByRole("button", { name: i18n.t("account:financial.details") }),
     )
-  const dialog = within(screen.getByRole("dialog"))
+  const dialog = within(screen.getByRole("region"))
   expect(dialog.getByText("Weekly gift")).toBeVisible()
   const expiry = dialog.getByText(/2027-01-04/)
   expect(expiry.querySelector("time[datetime]")).toBeNull()
@@ -1530,7 +1994,7 @@ it("identifies Kimi vouchers consistently in account details and sharing without
       name: testI18n.t("account:financial.details"),
     }),
   )
-  const dialog = within(screen.getByRole("dialog"))
+  const dialog = within(screen.getByRole("region"))
   expect(
     dialog.getByText(testI18n.t("account:financial.voucher")),
   ).toBeVisible()
@@ -1612,31 +2076,20 @@ it("labels each current and stale source on the main card while retaining stale 
     />,
     { withUserPreferencesProvider: false, withThemeProvider: false },
   )
-  const consoleFact = await screen.findByRole("group", {
-    name: /¥8\.00/,
-  })
-  expect(consoleFact).toHaveTextContent("¥8.00")
-  expect(consoleFact).not.toHaveTextContent("console/account")
-  expect(consoleFact).toHaveTextContent(
-    testI18n.t("account:financial.lastKnown"),
-  )
-  const inferenceFact = screen.getByRole("group", {
-    name: /¥10\.00/,
-  })
-  expect(inferenceFact).toHaveTextContent("¥10.00")
-  expect(inferenceFact).toHaveAccessibleName(
-    expect.stringContaining(testI18n.t("account:financial.available")),
-  )
-  expect(inferenceFact).not.toHaveTextContent(
-    testI18n.t("account:financial.lastKnown"),
-  )
-  expect(screen.queryByRole("group", { name: /XNO/ })).not.toBeInTheDocument()
+  expect(
+    await screen.findByRole("button", { name: /¥10\.00/ }),
+  ).not.toHaveTextContent(testI18n.t("account:financial.lastKnown"))
+  expect(screen.queryByText(/XNO/)).toBeNull()
   const detailsButton = screen.getByRole("button", {
     name: testI18n.t("account:financial.details"),
   })
-  expect(detailsButton).toHaveTextContent("+1")
+  expect(screen.getByText("+2")).toBeVisible()
   await userEvent.setup().click(detailsButton)
-  expect(within(screen.getByRole("dialog")).getByText(/XNO/)).toBeVisible()
+  expect(screen.getByRole("region")).toHaveTextContent(
+    testI18n.t("account:financial.lastKnown"),
+  )
+  expect(screen.getByRole("region")).toHaveTextContent(/CNY\s*8/)
+  expect(within(screen.getByRole("region")).getByText(/XNO/)).toBeVisible()
 })
 
 it("shows relative observation time beside the amount while preserving its exact timestamp", async () => {
@@ -1680,7 +2133,7 @@ it("shows relative observation time beside the amount while preserving its exact
       name: testI18n.t("account:financial.details"),
     }),
   )
-  const time = within(screen.getByRole("dialog")).getByText("5 minutes ago")
+  const time = within(screen.getByRole("region")).getByText("5 minutes ago")
   expect(time.tagName).toBe("TIME")
   expect(time).toHaveAttribute("datetime", new Date(observedAt).toISOString())
   expect(time).toHaveAttribute(
@@ -1696,7 +2149,7 @@ it("shows relative observation time beside the amount while preserving its exact
   expect(time).toHaveTextContent("6 minutes ago")
   await userEvent.setup().keyboard("{Escape}")
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
-  expect(screen.getByRole("dialog")).toBeVisible()
+  expect(screen.getByRole("region")).toBeVisible()
 })
 
 it("shows the observation window and its reset separately from expiry in details and sharing", async () => {
@@ -1749,7 +2202,7 @@ it("shows the observation window and its reset separately from expiry in details
       name: i18n.t("account:financial.details"),
     }),
   )
-  const dialog = screen.getByRole("dialog")
+  const dialog = screen.getByRole("region")
   expect(dialog).toHaveTextContent(
     `${i18n.t("account:financial.resetsAt")}: 1/3/2026, 8:00:00 AM GMT+8 · Asia/Shanghai`,
   )
@@ -1815,8 +2268,8 @@ it("keeps balance composition readable and reveals source contracts only after d
       name: testI18n.t("account:financial.details"),
     }),
   )
-  const dialog = within(screen.getByRole("dialog"))
-  expect(dialog.getByText("USD 93")).toBeVisible()
+  const dialog = within(screen.getByRole("region"))
+  expect(dialog.getByText("USD 93.00")).toBeVisible()
   expect(dialog.getByText(/fixture\/wallet-contract@2/)).not.toBeVisible()
   await user.click(
     dialog.getByText(testI18n.t("account:financial.technicalDetails")),
@@ -1826,3 +2279,57 @@ it("keeps balance composition readable and reveals source contracts only after d
     dialog.getByTitle(new Date(1767225600000).toLocaleString("en")),
   ).toBeVisible()
 })
+
+it.each([true, false])(
+  "groups FreeModel components, plan evidence and sync time with dev mode %s",
+  async (dev) => {
+    window.localStorage.removeItem("aah_dev_features_unlocked")
+    if (dev) toggleDevUnlocked()
+    onTestFinished(() => {
+      window.localStorage.removeItem("aah_dev_features_unlocked")
+    })
+    const now = Date.now()
+    const data = buildDevSiteFinancialScenarios(now).find(
+      (entry) => entry.siteType === SITE_TYPES.FREEMODEL,
+    )!
+    const firstPlan = data.allowances!.entries[0]!
+    if (dev) {
+      firstPlan.constraint = staleBudgetConstraint(firstPlan.constraint)
+      firstPlan.constraint.remaining.source = {
+        ...firstPlan.constraint.remaining.source,
+        operation: "cached-remaining",
+      }
+    }
+    const user = userEvent.setup()
+    render(
+      <FinancialBalanceDisplay
+        snapshot={data.balance}
+        allowances={data.allowances}
+        disabled={false}
+        refreshing={false}
+        onRefresh={() => {}}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    )
+    const details = within(screen.getByRole("region"))
+    expect(details.getAllByText("account:financial.available")).toHaveLength(1)
+    expect(details.getByText("account:financial.purchased")).toBeVisible()
+    expect(details.getByText("account:financial.granted")).toBeVisible()
+    expect(details.getAllByRole("time")).toHaveLength(1)
+    expect(details.getAllByRole("meter")).toHaveLength(dev ? 1 : 2)
+    const debug = details.queryAllByText(/technicalDetails/)
+    expect(debug).toHaveLength(dev ? 1 : 0)
+    if (dev) {
+      expect(debug[0]?.closest("button")).toHaveTextContent("5")
+      await user.click(debug[0]!)
+      expect(details.getByText(/cached-remaining@1/)).toBeVisible()
+      expect(
+        details.getAllByText(/account:financial.lastKnown/).length,
+      ).toBeGreaterThan(1)
+      expect(details.getAllByText(/dev-fixture.*@1/)[0]).toBeVisible()
+    } else expect(details.queryAllByText(/dev-fixture.*@1/)).toHaveLength(0)
+  },
+)

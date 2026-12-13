@@ -28,6 +28,10 @@ import {
 } from "~/services/accounts/refresh/balanceAcceptance"
 import { acceptPeriodAmounts } from "~/services/accounts/refresh/periodAmountAcceptance"
 import { acceptUsageState } from "~/services/accounts/refresh/usageAcceptance"
+import {
+  acceptSubscriptionActivation,
+  isUnboundSharedChatSummary,
+} from "~/services/accounts/subscriptionActivation"
 import { assetIdentity } from "~/services/amounts/assets"
 import {
   balancePositionKey,
@@ -79,6 +83,21 @@ import { accountConfigStore } from "./accountConfigStore"
 import { createAccountDeletedEntryRecord } from "./configPolicies"
 
 const logger = createLogger("AccountMutations")
+
+/** Exclude unbound history before either write path merges a successful refresh. */
+function subscriptionRefreshBase(account: SiteAccount) {
+  if (
+    !isUnboundSharedChatSummary(
+      account.site_type,
+      account.account_info.subscription,
+    )
+  )
+    return account
+  return {
+    ...account,
+    account_info: { ...account.account_info, subscription: undefined },
+  }
+}
 
 /** Provider cleanup follows the committed write and never changes its outcome. */
 async function cleanupDeletedAccounts(accounts: SiteAccount[]): Promise<void> {
@@ -439,9 +458,12 @@ class AccountMutations {
               )
             ) {
               const data = financial.data
+              const base = data
+                ? subscriptionRefreshBase(nextAccount)
+                : nextAccount
               const prior = {
-                ...nextAccount,
-                account_info: { ...nextAccount.account_info },
+                ...base,
+                account_info: { ...base.account_info },
               }
               acceptedFinancial = true
               if (data)
@@ -468,6 +490,15 @@ class AccountMutations {
                 true,
                 Date.now(),
               )
+              const subscription = acceptSubscriptionActivation(
+                prior.account_info.subscription,
+                data?.subscription,
+              )
+              if (subscription)
+                nextAccount.account_info.subscription = {
+                  ...nextAccount.account_info.subscription,
+                  ...subscription,
+                }
               nextAccount.account_info.balance = acceptedFinancialSnapshot(
                 prior,
                 data ? nextAccount.account_info.balance : undefined,
@@ -617,8 +648,17 @@ class AccountMutations {
         if (balance !== undefined)
           effectiveUpdates.account_info.balance = balance
         effectiveUpdates.account_info.allowances = allowances
+        // Only a successful refresh includes an account_info patch.
+        const base =
+          balanceGeneration !== undefined && updates.account_info
+            ? subscriptionRefreshBase(account)
+            : account
         if (balanceGeneration !== undefined) {
           const info = effectiveUpdates.account_info
+          info.subscription = acceptSubscriptionActivation(
+            base.account_info.subscription,
+            info.subscription,
+          )
           Object.assign(
             info,
             acceptUsageState(account.account_info, {
@@ -687,7 +727,7 @@ class AccountMutations {
         }
 
         const nextAccount = applySiteAccountUpdates({
-          account,
+          account: base,
           updates: { ...effectiveUpdates, checkIn },
           now: Date.now(),
           userTimestampMode: AccountUpdateUserTimestampMode.Preserve,

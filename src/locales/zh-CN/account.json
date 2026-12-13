@@ -272,9 +272,31 @@
     "income": "今日收入"
   },
   "financial": {
+    "activityHeading": "今日收支",
+    "activitySources": "收支记录与来源",
     "allocatedTokens": "密钥上的 Token",
     "allowance": "权益余量",
+    "allowanceExplanation": {
+      "incomplete": "额度列表未完整读取，可能有额度尚未显示。可刷新账户重试。",
+      "notRead": "尚无剩余额度的读取记录。可刷新账户重试。",
+      "notReported": "来源没有报告剩余额度。可前往站点查看是否有更多信息。",
+      "partialCoverage": "当前额度列表的覆盖范围不完整。",
+      "refreshFailed": "最近一次刷新未获取到剩余额度。可刷新账户重试。",
+      "stale": "最近一次刷新未确认新数值，当前显示上次记录的额度。",
+      "unavailable": "现有记录不足以说明剩余额度不可用的具体原因。"
+    },
+    "allowanceStatus": {
+      "incomplete": "读取不完整",
+      "notRead": "尚未读取",
+      "notReported": "来源未提供",
+      "previouslyInactive": "上次未激活",
+      "refreshFailed": "刷新失败",
+      "stale": "上次记录",
+      "unavailable": "暂无数值"
+    },
     "assetCount": "资产 · {{total}}",
+    "assetsHeading": "余额与资产",
+    "attention": "财务信息需留意",
     "available": "可用额度",
     "availableTotal": "可用余额",
     "basicBalance": "基础余额",
@@ -320,6 +342,7 @@
     "manualSelection": "当前选择手填余额；以下保留站点报告值。",
     "mixedFunding": "混合资金来源",
     "mixedNature": "混合资金性质",
+    "noEstimate": "暂无",
     "normalBalance": "普通余额",
     "observationReasons": {
       "identityChanged": "账号信息已更改；此数值属于之前的账号，请刷新确认。",
@@ -336,20 +359,27 @@
     "olderRecord": "旧版保存的记录",
     "pendingCharge": "待入账费用",
     "permanentBalance": "永久额度",
+    "plansHeading": "权益余量与周期进度",
     "poolTokens": "池内 Token",
     "potentialDuplicates": "可能重复的余额：{{count}} 项",
     "prepaid": "预付信用",
     "prepaidTotal": "预付余额合计",
     "purchased": "购入",
+    "refreshAccount": "刷新账户",
     "remainingOnly": "仅提供剩余额度",
     "reported": "站点报告",
     "reportedIncome": "已报告入账",
     "reserved": "预留中",
     "resetsAt": "重置时间",
     "restricted": "有使用范围限制",
+    "saved": "上次记录",
     "scopeUnknown": "使用范围未核实",
     "settled": "已结算",
     "settlementUnknown": "结算状态未确认",
+    "shortDetails": "明细",
+    "shortNet": "净流入",
+    "shortPlan": "套餐",
+    "shortPreviouslyInactive": "上次未激活",
     "startsAt": "开始时间",
     "subscription": "订阅权益",
     "summary": "财务统计",
@@ -357,11 +387,11 @@
     "technicalDetails": "技术信息（调试）",
     "timedBalance": "限时额度",
     "timingUnknown": "时间边界或时区未知",
+    "today": "今日",
     "totalTokens": "Token 总量",
     "unavailable": "不可用",
     "unknownFunding": "资金来源未核实",
     "unknownNature": "资金性质未核实",
-    "usageDetails": "用量明细",
     "usageLifetime": "累计消耗",
     "usagePeriod": "区间消耗",
     "validityUnknown": "有效期未核实",
@@ -415,11 +445,6 @@
     "title": "手动复制邀请链接"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "点击刷新余额",
-      "refreshCashflow": "点击刷新今日消费",
-      "refreshIncome": "点击刷新今日收入"
-    },
     "dragHandle": "拖动排序",
     "header": {
       "account": "账号",
@@ -556,6 +581,7 @@
       "expired": "订阅已过期",
       "grace": "订阅宽限期",
       "inactive": "当前无生效订阅",
+      "previouslyActive": "上次已激活",
       "unavailable": "订阅状态无法获取"
     },
     "subscriptionStatus": "订阅状态",
@@ -568,14 +594,12 @@
   },
   "title": "账户管理",
   "todayMetricAvailability": {
-    "clickToRefresh": "点击刷新",
     "coverage": "完整 {{complete}} · 部分 {{partial}} · 符合条件 {{eligible}}",
     "coverageWithRefresh": "完整 {{complete}} · 部分 {{partial}} · 待刷新 {{refresh}} · 符合条件 {{eligible}}",
     "includesPendingRefresh": "含待刷新",
     "partial": "部分日级统计",
     "pendingRefresh": "待刷新",
     "pendingRefreshHelp": "今日统计状态尚未确认。请前往账号列表刷新相关账号。",
-    "refreshActionHelp": "今日统计状态尚未确认。点击刷新账号后即可更新。",
     "unavailable": "不可用"
   },
   "unifiedApiGuidance": {

@@ -27,8 +27,33 @@ const DEV_FIXTURE_ACCOUNT_KINDS = {
   Checkin: "checkin",
   Balance: "balance",
   SiteBalance: "site-balance",
-  SiteStates: "site-states",
+  SiteStates: DEV_FINANCIAL_FIXTURE_KINDS.SiteStates,
+  AllowanceStates: DEV_FINANCIAL_FIXTURE_KINDS.AllowanceStates,
 } as const
+
+const FIXTURE_ACTIONS = { Add: "add", Clear: "clear" } as const
+
+type FixtureKind =
+  (typeof DEV_FIXTURE_ACCOUNT_KINDS)[keyof typeof DEV_FIXTURE_ACCOUNT_KINDS]
+
+/** Only basic fixtures use the requested count. Other actions add a complete scenario set. */
+function addFixtures(kind: FixtureKind, count: number) {
+  switch (kind) {
+    case DEV_FIXTURE_ACCOUNT_KINDS.SiteStates:
+    case DEV_FIXTURE_ACCOUNT_KINDS.AllowanceStates:
+      return addDevFinancialFixtureAccounts(kind)
+    case DEV_FIXTURE_ACCOUNT_KINDS.SiteBalance:
+      return addDevFinancialFixtureAccounts(
+        DEV_FINANCIAL_FIXTURE_KINDS.SiteTypes,
+      )
+    case DEV_FIXTURE_ACCOUNT_KINDS.Balance:
+      return addDevFinancialFixtureAccounts()
+    case DEV_FIXTURE_ACCOUNT_KINDS.Checkin:
+      return addDevCheckInFixtureAccounts()
+    case DEV_FIXTURE_ACCOUNT_KINDS.Basic:
+      return addDevFixtureAccounts(count)
+  }
+}
 
 /**
  * Local fixture-account management for the dev panel. The count refreshes
@@ -38,9 +63,9 @@ export function useFixtureAccountsDevSection(
   isPanelOpen: boolean,
 ): DevPanelSection {
   const [fixtureCount, setFixtureCount] = useState<number | null>(null)
-  const [pendingAction, setPendingAction] = useState<"add" | "clear" | null>(
-    null,
-  )
+  const [pendingAction, setPendingAction] = useState<
+    (typeof FIXTURE_ACTIONS)[keyof typeof FIXTURE_ACTIONS] | null
+  >(null)
 
   const refreshCount = useCallback(async () => {
     setFixtureCount(await countDevFixtureAccounts())
@@ -53,26 +78,10 @@ export function useFixtureAccountsDevSection(
   }, [isPanelOpen, refreshCount])
 
   const handleAdd = useCallback(
-    async (
-      kind: (typeof DEV_FIXTURE_ACCOUNT_KINDS)[keyof typeof DEV_FIXTURE_ACCOUNT_KINDS],
-      count = 1,
-    ) => {
-      setPendingAction("add")
+    async (kind: FixtureKind, count = 1) => {
+      setPendingAction(FIXTURE_ACTIONS.Add)
       try {
-        const added =
-          kind === DEV_FIXTURE_ACCOUNT_KINDS.SiteStates
-            ? await addDevFinancialFixtureAccounts(
-                DEV_FINANCIAL_FIXTURE_KINDS.SiteStates,
-              )
-            : kind === DEV_FIXTURE_ACCOUNT_KINDS.SiteBalance
-              ? await addDevFinancialFixtureAccounts(
-                  DEV_FINANCIAL_FIXTURE_KINDS.SiteTypes,
-                )
-              : kind === DEV_FIXTURE_ACCOUNT_KINDS.Balance
-                ? await addDevFinancialFixtureAccounts()
-                : kind === DEV_FIXTURE_ACCOUNT_KINDS.Checkin
-                  ? await addDevCheckInFixtureAccounts()
-                  : await addDevFixtureAccounts(count)
+        const added = await addFixtures(kind, count)
         toast.success(
           kind === DEV_FIXTURE_ACCOUNT_KINDS.Balance
             ? `Dev: added ${added} balance scenario account(s)`
@@ -96,7 +105,7 @@ export function useFixtureAccountsDevSection(
   )
 
   const handleClear = useCallback(async () => {
-    setPendingAction("clear")
+    setPendingAction(FIXTURE_ACTIONS.Clear)
     try {
       const deletedCount = await clearDevFixtureAccounts()
       toast.success(`Dev: removed ${deletedCount} fixture account(s)`)
@@ -118,7 +127,7 @@ export function useFixtureAccountsDevSection(
       title: "Fixture accounts",
       icon: Users,
       description:
-        "Add local balance/plan examples, then View account list to reload saved data. Includes zero, negative, multiple assets, vouchers, restricted, stale and missing amounts. For check-in scenarios, refresh then redetect from More or Readiness; method selection persists. Automatic check-in stays off. Clear removes registered fixtures only.",
+        "Add local balance, plan and quota-state examples, then View account list to reload saved data. Includes zero, negative, multiple assets, vouchers, restricted, stale and missing amounts, plus known, zero, large, last-known, unread, unreported, failed, incomplete and unlimited allowances. For check-in scenarios, refresh then redetect from More or Readiness; method selection persists. Automatic check-in stays off. Clear removes registered fixtures only.",
       pages: [
         MENU_ITEM_IDS.ACCOUNT,
         MENU_ITEM_IDS.OVERVIEW,
@@ -130,7 +139,7 @@ export function useFixtureAccountsDevSection(
           id: "add-site-state-scenarios",
           label: "Dev: Add native zero, missing and stale scenarios",
           icon: Wallet,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.SiteStates),
         },
@@ -138,15 +147,23 @@ export function useFixtureAccountsDevSection(
           id: "add-site-balance-scenarios",
           label: "Dev: Add native site balance scenarios",
           icon: Wallet,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.SiteBalance),
+        },
+        {
+          id: "add-allowance-state-scenarios",
+          label: "Dev: Add allowance display states (9)",
+          icon: Wallet,
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
+          disabled: pendingAction !== null,
+          run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.AllowanceStates),
         },
         {
           id: "add-balance-scenarios",
           label: "Dev: Add balance and plan scenarios",
           icon: Wallet,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.Balance),
         },
@@ -164,7 +181,7 @@ export function useFixtureAccountsDevSection(
           id: "add-checkin-scenarios",
           label: "Dev: Add check-in discovery scenarios",
           icon: CalendarCheck2,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.Checkin),
         },
@@ -172,7 +189,7 @@ export function useFixtureAccountsDevSection(
           id: "add-five",
           label: "Dev: Add 5 fixture accounts",
           icon: ListPlus,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.Basic, 5),
         },
@@ -180,18 +197,18 @@ export function useFixtureAccountsDevSection(
           id: "add-one",
           label: "Dev: Add 1 fixture account",
           icon: Plus,
-          loading: pendingAction === "add",
+          loading: pendingAction === FIXTURE_ACTIONS.Add,
           disabled: pendingAction !== null,
           run: () => handleAdd(DEV_FIXTURE_ACCOUNT_KINDS.Basic, 1),
         },
         {
-          id: "clear",
+          id: FIXTURE_ACTIONS.Clear,
           label:
             fixtureCount === null
               ? "Dev: Clear fixture accounts"
               : `Dev: Clear fixture accounts (${fixtureCount})`,
           icon: Trash2,
-          loading: pendingAction === "clear",
+          loading: pendingAction === FIXTURE_ACTIONS.Clear,
           disabled: pendingAction !== null || fixtureCount === 0,
           run: handleClear,
         },

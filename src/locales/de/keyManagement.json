@@ -303,6 +303,7 @@
     "rolling": "Rollierend",
     "stale": "Veraltet",
     "unconfigured": "Kein Budget konfiguriert",
+    "unknownEnforcement": "Verhalten bei Erreichen des Limits unbekannt",
     "unknownWindow": "Zeitraum unbekannt",
     "used": "Verbraucht"
   },

@@ -100,10 +100,13 @@ test("pinned account rows never create an inner vertical scrollbar", async ({
           await expect(pin).toBeVisible()
           await expect(row.getByTestId(ids.rowOpenButton)).toBeVisible()
         }
-        // Horizontal clipping must still keep long names out of the actions column.
+        // Compact rows move actions below the site name. Neither layout may overlap.
         const name = await row.getByTestId(ids.rowOpenButton).boundingBox()
         const action = await row.getByTestId(ids.rowCopyKeyButton).boundingBox()
-        expect(name!.x + name!.width).toBeLessThanOrEqual(action!.x)
+        expect(
+          name!.x + name!.width <= action!.x ||
+            name!.y + name!.height <= action!.y,
+        ).toBe(true)
         await pin.blur()
         await page.mouse.move(0, 0)
         if (process.env.AAH_VISUAL_CAPTURE_DIR)

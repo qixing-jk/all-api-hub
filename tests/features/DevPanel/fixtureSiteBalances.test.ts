@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import { ACCOUNT_SITE_TYPE_VALUES, SITE_TYPES } from "~/constants/siteType"
 import { DEV_SITE_FINANCIAL_STATES } from "~/features/DevPanel/fixtureScenarioKinds"
-import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteBalances"
+import {
+  buildDevAllowanceStateScenarios,
+  buildDevSiteFinancialScenarios,
+} from "~/features/DevPanel/fixtureSiteBalances"
 import { accountAllowanceSnapshotSchema } from "~/services/accounts/allowances"
 import { balanceSnapshotSchema } from "~/services/amounts/balance"
 
@@ -11,6 +14,64 @@ const NOW = Date.UTC(2026, 10, 17, 12)
 describe("native site balance examples", () => {
   const scenarios = buildDevSiteFinancialScenarios(NOW)
   const find = (type: string) => scenarios.find((s) => s.siteType === type)!
+
+  it("builds the complete account allowance display state matrix", () => {
+    const examples = buildDevAllowanceStateScenarios(NOW)
+    expect(examples.map(({ label }) => label)).toEqual([
+      "allowance · normal",
+      "allowance · zero",
+      "allowance · large",
+      "allowance · last-known",
+      "allowance · unread",
+      "allowance · unreported",
+      "allowance · refresh-failed",
+      "allowance · incomplete",
+      "allowance · unlimited",
+    ])
+    const constraint = (index: number) =>
+      examples[index]!.allowances!.entries[0]!.constraint
+    expect(constraint(0).remaining).toMatchObject({
+      status: "known",
+      value: "42",
+    })
+    expect(constraint(0).limit).toMatchObject({ status: "known", value: "100" })
+    expect(constraint(0).used).toMatchObject({ status: "known", value: "17" })
+    expect(constraint(1).remaining).toMatchObject({
+      status: "known",
+      value: "0",
+    })
+    expect(constraint(2).remaining).toMatchObject({
+      status: "known",
+      value: "987654321",
+    })
+    expect(constraint(2).limit).toMatchObject({
+      status: "known",
+      value: "2000000000",
+    })
+    expect(constraint(3).remaining).toMatchObject({
+      status: "stale",
+      value: "64.8",
+      observedAt: NOW - 3_600_000,
+    })
+    expect(constraint(4).remaining).toMatchObject({
+      status: "unknown",
+      reason: "not-requested",
+    })
+    expect(constraint(5).remaining).toMatchObject({
+      status: "unknown",
+      reason: "not-reported",
+    })
+    expect(constraint(6).remaining).toMatchObject({
+      status: "unavailable",
+      reason: "refresh-failed",
+    })
+    expect(constraint(7).remaining).toMatchObject({
+      status: "known",
+      value: "18",
+    })
+    expect(examples[7]!.allowances!.enumeration).toBe("partial")
+    expect(constraint(8).limitState).toBe("unlimited")
+  })
 
   it("covers exactly the registered account types", () => {
     expect(scenarios.map((s) => s.siteType).sort()).toEqual(

@@ -1,6 +1,8 @@
 import {
   accountAllowanceEntryKey,
   accountAllowanceSnapshotSchema,
+  allowanceCoverage,
+  allowanceEnumeration,
   bindAccountAllowances,
   type AccountAllowanceEntry,
   type AccountAllowanceRefreshPart,
@@ -18,11 +20,11 @@ import {
   BUDGET_AMOUNT_FIELDS,
   BUDGET_LIMIT_STATES,
   BUDGET_OBSERVATION_FIELDS,
-  FINANCIAL_COVERAGE,
   FINANCIAL_ENUMERATION,
   FINANCIAL_SUBJECT_KINDS,
-  OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
+
+const COLLECTION_MISMATCH = "allowance_collection_mismatch"
 
 const collectionKey = (
   entry: Pick<AccountAllowanceEntry, "collectionKey" | "constraint">,
@@ -30,6 +32,16 @@ const collectionKey = (
   const source = entry.constraint.stateObservation.source
   return financialCollectionKey(entry.collectionKey, source)
 }
+
+/** Retain old fields only within the same period and validity interval. */
+function allowanceWindowKey(entry: AccountAllowanceEntry) {
+  return JSON.stringify([
+    entry.constraint.window,
+    entry.validity,
+    entry.reportedTiming,
+  ])
+}
+
 /** Preserve missing budget fields independently, without recomputing mixed-time amounts. */
 export const retainUnknownBudgetFields = (
   previous: BudgetConstraint,
@@ -85,7 +97,7 @@ export function acceptAccountAllowances(
   for (const part of parts ?? []) {
     const key = financialCollectionKey(part.collectionKey, part.source)
     if (part.entries.some((entry) => collectionKey(entry) !== key))
-      throw new Error("allowance_collection_mismatch")
+      throw new Error(COLLECTION_MISMATCH)
   }
   const nextEntries = (
     parts
@@ -129,19 +141,7 @@ export function acceptAccountAllowances(
   const entries = [
     ...nextEntries.map((entry) => {
       const old = oldEntries.get(accountAllowanceEntryKey(entry))
-      const sameWindow =
-        old &&
-        JSON.stringify([
-          old.constraint.window,
-          old.validity,
-          old.reportedTiming,
-        ]) ===
-          JSON.stringify([
-            entry.constraint.window,
-            entry.validity,
-            entry.reportedTiming,
-          ])
-      return sameWindow
+      return old && allowanceWindowKey(old) === allowanceWindowKey(entry)
         ? {
             ...entry,
             constraint: retainUnknownBudgetFields(
@@ -153,23 +153,17 @@ export function acceptAccountAllowances(
     }),
     ...retained,
   ]
+  const enumeration =
+    retained.length || (attempted && !snapshot && !parts)
+      ? FINANCIAL_ENUMERATION.Partial
+      : allowanceEnumeration(parts ?? [])
   return accountAllowanceSnapshotSchema.parse({
     schemaVersion: 1,
     subject: { kind: FINANCIAL_SUBJECT_KINDS.Account, accountId },
     capturedAt,
     entries,
-    coverage:
-      parts?.length &&
-      parts.every(
-        (part) => part.enumeration === FINANCIAL_ENUMERATION.Complete,
-      ) &&
-      !retained.length &&
-      entries.every(
-        (entry) =>
-          entry.constraint.stateObservation.status ===
-          OBSERVATION_STATUSES.Known,
-      )
-        ? FINANCIAL_COVERAGE.Complete
-        : FINANCIAL_COVERAGE.Partial,
+    enumeration: enumeration ?? snapshot?.enumeration,
+    // Snapshot-only imports retain enumeration but do not prove complete refresh coverage.
+    coverage: allowanceCoverage(enumeration, entries),
   })
 }

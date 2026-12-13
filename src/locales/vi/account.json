@@ -275,9 +275,31 @@
     "income": "Thu nhập hôm nay"
   },
   "financial": {
+    "activityHeading": "Thu chi hôm nay",
+    "activitySources": "Lịch sử thu chi",
     "allocatedTokens": "Token trên khóa",
     "allowance": "Hạn mức còn lại",
+    "allowanceExplanation": {
+      "incomplete": "Danh sách hạn mức chưa được đọc đầy đủ nên có thể thiếu một số mục. Hãy làm mới tài khoản để thử lại.",
+      "notRead": "Hạn mức còn lại chưa được đọc. Hãy làm mới tài khoản để thử lại.",
+      "notReported": "Nguồn không báo cáo hạn mức còn lại. Hãy truy cập trang web để xem thêm thông tin.",
+      "partialCoverage": "Danh sách gói đã lưu chưa bao gồm đầy đủ dữ liệu.",
+      "refreshFailed": "Lần làm mới gần nhất không lấy được hạn mức còn lại. Hãy làm mới tài khoản để thử lại.",
+      "stale": "Hiển thị hạn mức được báo cáo gần nhất vì lần làm mới mới đây chưa xác nhận giá trị mới.",
+      "unavailable": "Dữ liệu đã lưu chưa đủ để giải thích vì sao không có hạn mức còn lại."
+    },
+    "allowanceStatus": {
+      "incomplete": "Đọc chưa đầy đủ",
+      "notRead": "Chưa đọc",
+      "notReported": "Chưa được báo cáo",
+      "previouslyInactive": "Trước đó không hoạt động",
+      "refreshFailed": "Làm mới thất bại",
+      "stale": "Giá trị gần nhất",
+      "unavailable": "Không có số liệu"
+    },
     "assetCount": "Tài sản · {{total}}",
+    "assetsHeading": "Số dư và tài sản",
+    "attention": "Cần kiểm tra thông tin tài chính",
     "available": "Hạn mức khả dụng",
     "availableTotal": "Số dư",
     "basicBalance": "Số dư cơ bản",
@@ -323,6 +345,7 @@
     "manualSelection": "Đang chọn số dư nhập tay; giá trị nhà cung cấp báo cáo được giữ bên dưới.",
     "mixedFunding": "Nhiều nguồn tiền",
     "mixedNature": "Nhiều loại tín dụng",
+    "noEstimate": "Chưa có",
     "normalBalance": "Số dư thông thường",
     "observationReasons": {
       "identityChanged": "Thông tin tài khoản đã thay đổi. Giá trị này thuộc tài khoản trước đó. Hãy làm mới để xác nhận.",
@@ -339,20 +362,27 @@
     "olderRecord": "Được ghi lại bởi phiên bản cũ",
     "pendingCharge": "Phí chờ ghi nhận",
     "permanentBalance": "Hạn mức vĩnh viễn",
+    "plansHeading": "Hạn mức gói",
     "poolTokens": "Token trong nhóm",
     "potentialDuplicates_other": "Số dư có thể bị trùng: {{count}}",
     "prepaid": "Tín dụng trả trước",
     "prepaidTotal": "Tổng số dư trả trước",
     "purchased": "Đã mua",
+    "refreshAccount": "Làm mới tài khoản",
     "remainingOnly": "Chỉ cung cấp hạn mức còn lại",
     "reported": "Trang web báo cáo",
     "reportedIncome": "Khoản ghi có được báo cáo",
     "reserved": "Đã giữ chỗ",
     "resetsAt": "Thời điểm đặt lại",
     "restricted": "Có giới hạn phạm vi sử dụng",
+    "saved": "Đã lưu",
     "scopeUnknown": "Phạm vi sử dụng chưa xác minh",
     "settled": "Đã quyết toán",
     "settlementUnknown": "Quyết toán chưa xác minh",
+    "shortDetails": "Chi tiết",
+    "shortNet": "Ròng",
+    "shortPlan": "Gói",
+    "shortPreviouslyInactive": "Trước đó không hoạt động",
     "startsAt": "Bắt đầu",
     "subscription": "Hạn mức đăng ký",
     "summary": "Tổng tài chính",
@@ -360,11 +390,11 @@
     "technicalDetails": "Thông tin kỹ thuật (gỡ lỗi)",
     "timedBalance": "Hạn mức có thời hạn",
     "timingUnknown": "Chưa rõ ranh giới thời gian hoặc múi giờ",
+    "today": "Hôm nay",
     "totalTokens": "Tổng Token",
     "unavailable": "Không khả dụng",
     "unknownFunding": "Chưa xác minh nguồn tiền",
     "unknownNature": "Chưa xác minh loại tín dụng",
-    "usageDetails": "Chi tiết sử dụng",
     "usageLifetime": "Tổng mức sử dụng",
     "usagePeriod": "Mức sử dụng trong kỳ",
     "validityUnknown": "Thời hạn chưa xác minh",
@@ -418,11 +448,6 @@
     "title": "Sao chép liên kết mời thủ công"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "Nhấp để làm mới số dư",
-      "refreshCashflow": "Nhấp để làm mới tiêu dùng hôm nay",
-      "refreshIncome": "Nhấp để làm mới thu nhập hôm nay"
-    },
     "dragHandle": "Kéo để sắp xếp",
     "header": {
       "account": "Tài khoản",
@@ -559,6 +584,7 @@
       "expired": "Gói đăng ký đã hết hạn",
       "grace": "Gói đăng ký trong thời gian gia hạn",
       "inactive": "Không có gói đăng ký đang hoạt động",
+      "previouslyActive": "Trước đó đã kích hoạt",
       "unavailable": "Không thể lấy trạng thái gói đăng ký"
     },
     "subscriptionStatus": "Trạng thái gói đăng ký",
@@ -571,14 +597,12 @@
   },
   "title": "Quản lý tài khoản",
   "todayMetricAvailability": {
-    "clickToRefresh": "Nhấp để làm mới",
     "coverage": "Đầy đủ {{complete}} · một phần {{partial}} · đủ điều kiện {{eligible}}",
     "coverageWithRefresh": "Đầy đủ {{complete}} · Một phần {{partial}} · Cần làm mới {{refresh}} · Đủ điều kiện {{eligible}}",
     "includesPendingRefresh": "Có mục chờ làm mới",
     "partial": "Thống kê ngày một phần",
     "pendingRefresh": "Chờ làm mới",
     "pendingRefreshHelp": "Số liệu thống kê hôm nay chưa được xác nhận. Hãy làm mới tài khoản liên quan trong danh sách tài khoản.",
-    "refreshActionHelp": "Số liệu thống kê hôm nay chưa được xác nhận. Nhấp để làm mới tài khoản.",
     "unavailable": "Không khả dụng"
   },
   "unifiedApiGuidance": {

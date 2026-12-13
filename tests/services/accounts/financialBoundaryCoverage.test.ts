@@ -139,6 +139,144 @@ const entry = () => ({
 })
 
 describe("native financial input boundaries", () => {
+  it("preserves saved enumeration without treating an imported snapshot as a complete refresh", () => {
+    const { allowances, allowanceRefreshParts } = accountAllowanceObservation(
+      scope,
+      [
+        {
+          source,
+          collectionKey: "plans",
+          enumeration: FINANCIAL_ENUMERATION.Complete,
+          entries: [entry()],
+        },
+      ],
+      100,
+    )
+    const accept = (parts?: typeof allowanceRefreshParts) =>
+      acceptAccountAllowances(
+        undefined,
+        allowances,
+        parts,
+        "native-account",
+        true,
+        200,
+      )
+    expect(accept(allowanceRefreshParts)).toMatchObject({
+      enumeration: "complete",
+      coverage: "complete",
+    })
+    expect(accept()).toMatchObject({
+      enumeration: "complete",
+      coverage: "partial",
+    })
+  })
+
+  it.each([
+    FINANCIAL_ENUMERATION.Complete,
+    FINANCIAL_ENUMERATION.Partial,
+  ] as const)(
+    "retains %s enumeration independently of unknown plan amounts during acceptance",
+    (enumeration) => {
+      const known = entry()
+      const unknown = entry()
+      unknown.id = "unknown-plan"
+      unknown.constraint = budgetConstraint({
+        scope,
+        source,
+        observedAt: 100,
+        asset,
+        limitState: BUDGET_LIMIT_STATES.Unknown,
+      })
+      const observation = accountAllowanceObservation(
+        scope,
+        [
+          {
+            source,
+            collectionKey: "plans",
+            enumeration,
+            entries: [known, unknown],
+          },
+        ],
+        100,
+      )
+      for (const parts of [observation.allowanceRefreshParts, undefined]) {
+        const accepted = acceptAccountAllowances(
+          undefined,
+          observation.allowances,
+          parts,
+          "native-account",
+          true,
+          100,
+        )
+        expect(accepted).toMatchObject({ coverage: "partial", enumeration })
+      }
+    },
+  )
+
+  it.each([true, false])(
+    "invalidates enumeration after a failed refresh and recovers after a complete read (empty %s)",
+    (empty) => {
+      const observation = accountAllowanceObservation(
+        scope,
+        [
+          {
+            source,
+            collectionKey: "plans",
+            enumeration: FINANCIAL_ENUMERATION.Complete,
+            entries: empty ? [] : [entry()],
+          },
+        ],
+        100,
+      )
+      const failed = acceptAccountAllowances(
+        observation.allowances,
+        undefined,
+        undefined,
+        "native-account",
+        true,
+        200,
+      )
+      expect(failed).toMatchObject({ enumeration: "partial" })
+      if (empty) expect(failed?.entries).toEqual([])
+      else expect(failed?.entries[0]?.constraint.remaining.status).toBe("stale")
+      const recovered = acceptAccountAllowances(
+        failed,
+        observation.allowances,
+        observation.allowanceRefreshParts,
+        "native-account",
+        true,
+        300,
+      )
+      expect(recovered).toMatchObject({ enumeration: "complete" })
+    },
+  )
+
+  it("keeps enumeration unknown when a historical snapshot only has combined coverage", () => {
+    const observation = accountAllowanceObservation(
+      scope,
+      [
+        {
+          source,
+          collectionKey: "plans",
+          enumeration: FINANCIAL_ENUMERATION.Partial,
+          entries: [entry()],
+        },
+      ],
+      100,
+    )
+    delete observation.allowances.enumeration
+    expect(
+      acceptAccountAllowances(
+        undefined,
+        observation.allowances,
+        undefined,
+        "native-account",
+        true,
+        200,
+      )?.enumeration,
+    ).toBeUndefined()
+  })
+
   it("builds the same financial scope for a bare hostname and its normalized HTTPS URL", () => {
     expect(
       accountBalanceScope({

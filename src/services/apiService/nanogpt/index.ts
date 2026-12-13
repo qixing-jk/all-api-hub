@@ -15,7 +15,11 @@ import {
   accountBalanceScope,
 } from "~/services/accounts/balanceSnapshot"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
-import { NANOGPT_API_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { subscriptionActivation } from "~/services/accounts/subscriptionActivation"
+import {
+  NANOGPT_API_ORIGIN,
+  SITE_TYPES,
+} from "~/services/accountSiteDefinitions/identifiers"
 import {
   balancePosition,
   observeAmount,
@@ -28,6 +32,7 @@ import {
   BALANCE_ROLES,
   BALANCE_VALIDITY_KINDS,
   BUDGET_LIMIT_STATES,
+  BUDGET_PERIODS,
   BUDGET_WINDOW_KINDS,
   EVIDENCE_KINDS,
   FINANCIAL_ENUMERATION,
@@ -124,6 +129,19 @@ export async function fetchNanoGptSubscription(
   return parseNanoGptSubscription(body, NANOGPT_ENDPOINTS.subscriptionUsage)
 }
 
+const SUBSCRIPTION_COLLECTION = "subscription"
+const BALANCE_COLLECTION = "balance"
+const QUOTA_ASSETS = {
+  InputToken: { id: "nanogpt:input-token", label: "Input Token" },
+  Image: { id: "nanogpt:image", label: "Image" },
+} as const
+
+const SUBSCRIPTION_WINDOWS = [
+  ["dailyInputTokens", BUDGET_PERIODS.Day, QUOTA_ASSETS.InputToken],
+  ["weeklyInputTokens", BUDGET_PERIODS.Week, QUOTA_ASSETS.InputToken],
+  ["dailyImages", BUDGET_PERIODS.Day, QUOTA_ASSETS.Image],
+] as const
+
 /** Each upstream quota window is a constraint, never an additional wallet balance. */
 function subscriptionAllowances(
   scope: UsageScope,
@@ -131,30 +149,26 @@ function subscriptionAllowances(
   management: boolean,
   capturedAt: number,
 ) {
+  const operation = management
+    ? NANOGPT_ENDPOINTS.managementSubscriptionUsage
+    : NANOGPT_ENDPOINTS.subscriptionUsage
   const source = {
-    adapter: "nanogpt",
+    adapter: SITE_TYPES.NANOGPT,
     operation: NANOGPT_ENDPOINTS.subscriptionUsage,
     contractVersion: "1",
     kind: EVIDENCE_KINDS.Reported,
-    inputs: [
-      management
-        ? "/api/management/v1/subscription/usage"
-        : NANOGPT_ENDPOINTS.subscriptionUsage,
-    ],
+    inputs: [operation],
   }
   const allowanceScope = { ...scope, authority: NANOGPT_API_ORIGIN }
   const entries: AccountAllowanceRefreshPart["entries"] = []
-  for (const [id, quota, period, label] of [
-    ["dailyInputTokens", snapshot?.dailyInputTokens, "day", "Input Token"],
-    ["weeklyInputTokens", snapshot?.weeklyInputTokens, "week", "Input Token"],
-    ["dailyImages", snapshot?.dailyImages, "day", "Image"],
-  ] as const) {
+  for (const [id, period, asset] of SUBSCRIPTION_WINDOWS) {
+    const quota = snapshot?.[id]
     if (!quota) continue
     const resetsAt = parseAllowanceInstant(quota.resetAt)
     entries.push({
       id,
       identityKind: ALLOWANCE_IDENTITY_KINDS.SourceSlot,
-      collectionKey: "subscription",
+      collectionKey: SUBSCRIPTION_COLLECTION,
       validity: { kind: BALANCE_VALIDITY_KINDS.Unknown },
       constraint: budgetConstraint({
         source,
@@ -162,10 +176,9 @@ function subscriptionAllowances(
         observedAt: capturedAt,
         asset: {
           kind: ASSET_KINDS.Quota,
-          id: `nanogpt:${label === "Image" ? "image" : "input-token"}`,
-          label,
+          ...asset,
           displayScale: 1,
-          displayLabel: label,
+          displayLabel: asset.label,
         },
         limitState:
           quota.remaining === undefined
@@ -182,20 +195,38 @@ function subscriptionAllowances(
       }),
     })
   }
-  return accountAllowanceObservation(
-    allowanceScope,
-    [
-      {
-        source,
-        collectionKey: "subscription",
-        enumeration: snapshot
-          ? FINANCIAL_ENUMERATION.Complete
-          : FINANCIAL_ENUMERATION.Unavailable,
-        entries,
-      },
-    ],
-    capturedAt,
-  )
+  return {
+    ...accountAllowanceObservation(
+      allowanceScope,
+      [
+        {
+          source,
+          collectionKey: SUBSCRIPTION_COLLECTION,
+          enumeration: snapshot
+            ? FINANCIAL_ENUMERATION.Complete
+            : FINANCIAL_ENUMERATION.Unavailable,
+          entries,
+        },
+      ],
+      capturedAt,
+    ),
+    subscription: {
+      status: snapshot
+        ? snapshot.state === subscriptionStatuses.Grace
+          ? subscriptionStatuses.Grace
+          : snapshot.active
+            ? subscriptionStatuses.Active
+            : subscriptionStatuses.Inactive
+        : subscriptionStatuses.Unavailable,
+      ...(snapshot
+        ? subscriptionActivation(
+            snapshot.active,
+            { ...source, operation },
+            capturedAt,
+          )
+        : {}),
+    },
+  }
 }
 
 /**
@@ -219,10 +250,10 @@ export async function fetchAccountData(
         [
           balancePosition({
             id: "usd_balance",
-            collectionKey: "balance",
+            collectionKey: BALANCE_COLLECTION,
             scope: baseScope,
             source: {
-              adapter: "nanogpt",
+              adapter: SITE_TYPES.NANOGPT,
               operation: NANOGPT_ENDPOINTS.checkBalance,
               contractVersion: "1",
               kind: EVIDENCE_KINDS.Reported,
@@ -242,16 +273,6 @@ export async function fetchAccountData(
       today_requests_count: 0,
       today_income: 0,
       todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
-      subscription: {
-        status: snapshot
-          ? snapshot.state === "grace"
-            ? subscriptionStatuses.Grace
-            : snapshot.active
-              ? subscriptionStatuses.Active
-              : subscriptionStatuses.Inactive
-          : subscriptionStatuses.Unavailable,
-        ...(snapshot ? { isActive: snapshot.active } : {}),
-      },
       checkIn: request.checkIn,
     }
   }
@@ -277,7 +298,7 @@ export async function fetchAccountData(
   const usage = usageResult.value
   const scope = { ...baseScope, walletId: balance.depositAddress }
   const source = {
-    adapter: "nanogpt",
+    adapter: SITE_TYPES.NANOGPT,
     operation: NANOGPT_ENDPOINTS.checkBalance,
     contractVersion: "1",
     kind: EVIDENCE_KINDS.Reported,
@@ -289,7 +310,7 @@ export async function fetchAccountData(
       [
         balancePosition({
           id: "usd_balance",
-          collectionKey: "balance",
+          collectionKey: BALANCE_COLLECTION,
           scope,
           source,
           observedAt,
@@ -300,7 +321,7 @@ export async function fetchAccountData(
         }),
         balancePosition({
           id: "nano_balance",
-          collectionKey: "balance",
+          collectionKey: BALANCE_COLLECTION,
           scope,
           source,
           observedAt,
@@ -335,16 +356,6 @@ export async function fetchAccountData(
         ),
         scope,
       },
-    },
-    subscription: {
-      status: subscription
-        ? subscription.state === "grace"
-          ? subscriptionStatuses.Grace
-          : subscription.active
-            ? subscriptionStatuses.Active
-            : subscriptionStatuses.Inactive
-        : subscriptionStatuses.Unavailable,
-      ...(subscription ? { isActive: subscription.active } : {}),
     },
     checkIn: request.checkIn,
   }

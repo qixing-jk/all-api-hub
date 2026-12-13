@@ -90,7 +90,7 @@ test("Novita balance details distinguish zero top-up funds from available balanc
     getAccountManagementListItemTestId("novita-balance"),
   )
   await row.getByRole("button", { name: /额度明细|余额明细/ }).click()
-  const details = page.getByRole("dialog", { name: /额度明细|余额明细/ })
+  const details = row.getByRole("region", { name: "余额明细", exact: true })
   await expect(details).toBeVisible()
   await details.screenshot({
     path: testInfo.outputPath("balance-details.png"),
@@ -102,11 +102,8 @@ test("Novita balance details distinguish zero top-up funds from available balanc
     ["现金余额", /^USD\s+0(?:\.0+)?$/],
     ["授信上限", /^USD\s+20(?:\.0+)?$/],
   ] as const) {
-    const item = details
-      .locator("dt")
-      .getByText(label, { exact: true })
-      .locator("..")
-    await expect(item.locator("dd").first()).toHaveText(amount)
+    const item = details.getByRole("term").filter({ hasText: label })
+    await expect(item.locator("+ dd").first()).toHaveText(amount)
   }
   await expect(details).not.toContainText("永久额度")
   await expect(details).not.toContainText("分组和套餐")

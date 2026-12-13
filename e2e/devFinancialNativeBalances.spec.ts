@@ -37,6 +37,20 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 // retain file order because their browser storage belongs to one shared profile.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
+/** Native and converted rows both disclose secondary balances in the ledger. */
+function nativeRowExpectations(siteType: string) {
+  const type = siteType as AccountSiteType
+  const expected = nativeBalanceExpectations[type]
+  expect(expected, siteType).toBeDefined()
+  const categories = categorizedNativeBalances[type]
+  const multiple = !!categories || type === SITE_TYPES.NANOGPT
+  return {
+    categories,
+    multiple,
+    amounts: multiple ? expected.slice(0, 1) : expected,
+  }
+}
+
 const NATIVE_BALANCE_PHASES = {
   Rows: "native balance rows",
   Details: "native balance details",
@@ -191,21 +205,35 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
     if (phase === NATIVE_BALANCE_PHASES.Rows) {
       for (const account of config.accounts) {
         const visibleRow = await show(account.site_type)
-        const expected =
-          nativeBalanceExpectations[
-            account.site_type as keyof typeof nativeBalanceExpectations
-          ]
-        expect(expected, account.site_type).toBeDefined()
-        for (const text of expected)
-          await expect(visibleRow).toContainText(text)
-        for (const [category, amount] of categorizedNativeBalances[
-          account.site_type as keyof typeof categorizedNativeBalances
-        ] ?? []) {
-          await expect(
-            visibleRow
-              .getByRole("group", { name: new RegExp(category, "u") })
-              .getByText(amount, { exact: true }),
-          ).toBeVisible()
+        const { categories, multiple, amounts } = nativeRowExpectations(
+          account.site_type,
+        )
+        for (const text of amounts) await expect(visibleRow).toContainText(text)
+        if (multiple) {
+          const toggle = visibleRow.getByRole("button", {
+            name: "Balance details",
+            exact: true,
+          })
+          await toggle.click()
+          const details = visibleRow.getByRole("region", {
+            name: "Balance details",
+          })
+          for (const [category, amount] of categories ?? []) {
+            const position = details
+              .getByText(category, { exact: true })
+              .locator("..")
+            await expect(position).toContainText(
+              `USD ${Number(amount.slice(1))}`,
+            )
+          }
+          if (account.site_type === SITE_TYPES.NANOGPT)
+            await expect(details).toContainText("1.25 XNO")
+          await visibleRow
+            .getByRole("button", {
+              name: "Collapse · Balance details",
+              exact: true,
+            })
+            .click()
         }
         await captureVisualViews({
           page,
@@ -265,7 +293,7 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
         ],
         [SITE_TYPES.NOVITA]: ["Pending charges", "Debt", "3.7"],
       }
-      const details = page.getByRole("dialog", {
+      const details = page.getByRole("region", {
         name: "Balance details",
         exact: true,
       })
@@ -355,10 +383,9 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
           await page.keyboard.press("Escape")
         } else {
           await details
-            .getByRole("button", { name: "Close", exact: true })
+            .getByRole("button", { name: "Collapse", exact: true })
             .click()
         }
-        // A newly filtered row can appear beneath the old cursor and open its hover preview.
         await page.mouse.move(0, 0)
         await search.focus()
         await expect(details).not.toBeVisible()
@@ -376,11 +403,8 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
           siteTypes.some((type) => type === account.site_type),
         )) {
           const visibleRow = await show(account.site_type)
-          const expected =
-            nativeBalanceExpectations[
-              account.site_type as keyof typeof nativeBalanceExpectations
-            ]
-          for (const text of expected) {
+          const { amounts } = nativeRowExpectations(account.site_type)
+          for (const text of amounts) {
             const match = /^\$([\d,.]+)$/.exec(text)
             const converted = match
               ? `¥${(Number(match[1]!.replaceAll(",", "")) * 7.2).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

@@ -25,10 +25,11 @@ import {
   formatBalanceSource,
   formatBalanceWindow,
 } from "~/utils/core/balancePresentation"
-import { formatAssetAmount, formatCompactAssetAmount } from "~/utils/core/money"
+import { formatCompactAssetAmount } from "~/utils/core/money"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
 import { FinancialObservationTime } from "../../FinancialObservationTime"
+import { formatFinancialDetailAmount } from "../../formatFinancialDetailAmount"
 
 type ConsumptionObservation = AccountUsageSummary & {
   income?: boolean
@@ -36,20 +37,23 @@ type ConsumptionObservation = AccountUsageSummary & {
   settlement?: (typeof FINANCIAL_SETTLEMENT_STATUSES)[keyof typeof FINANCIAL_SETTLEMENT_STATUSES]
 }
 
-/** Individual observations stay visible even when their period cannot enter today's totals. */
-export function AccountConsumptionDetails({
-  site,
-}: {
-  site: Pick<
-    DisplaySiteData,
-    | "usage"
-    | "usageObservations"
-    | "settledConsumption"
-    | "reportedIncome"
-    | "referenceConsumption"
-    | "referenceIncome"
-  >
-}) {
+type CostObservation = ConsumptionObservation & {
+  cost: NonNullable<AccountUsageSummary["cost"]>
+}
+
+type ActivitySite = Pick<
+  DisplaySiteData,
+  | "usage"
+  | "usageObservations"
+  | "settledConsumption"
+  | "reportedIncome"
+  | "referenceConsumption"
+  | "referenceIncome"
+>
+
+/** Share the original reported sources with the panel diagnostics. */
+export function getActivityObservations(site: ActivitySite): CostObservation[] {
+  const seen = new Set<string>()
   const observations: ConsumptionObservation[] = [
     ...(site.usageObservations ?? []),
     ...(site.usage ? [site.usage] : []),
@@ -76,7 +80,31 @@ export function AccountConsumptionDetails({
       },
     })),
   ]
-  const seen = new Set<string>()
+  return observations.filter((usage): usage is CostObservation => {
+    const cost = usage.cost
+    if (!cost) return false
+    const fingerprint = JSON.stringify([
+      usage.income,
+      usage.scope,
+      usage.coverage,
+      usage.settlement,
+      cost,
+    ])
+    if (seen.has(fingerprint)) return false
+    seen.add(fingerprint)
+    return true
+  })
+}
+
+/** Individual observations stay visible even when their period cannot enter today's totals. */
+export function AccountConsumptionDetails({
+  site,
+  inLedger = false,
+}: {
+  inLedger?: boolean
+  site: ActivitySite
+}) {
+  const observations = getActivityObservations(site)
   const occurrences = new Map<string, number>()
   return (
     <div className="w-full max-w-full min-w-0 divide-y divide-border/60">
@@ -86,18 +114,8 @@ export function AccountConsumptionDetails({
       {site.referenceIncome && (
         <ReferenceCashflowRow reference={site.referenceIncome} income />
       )}
-      {observations.flatMap((usage) => {
-        const cost = usage.cost
-        if (!cost) return []
-        const fingerprint = JSON.stringify([
-          usage.income,
-          usage.scope,
-          usage.coverage,
-          usage.settlement,
-          cost,
-        ])
-        if (seen.has(fingerprint)) return []
-        seen.add(fingerprint)
+      {observations.map((usage) => {
+        const { cost } = usage
         const { adapter, operation, contractVersion } = cost.amount.source
         const stream = JSON.stringify([
           usage.income,
@@ -111,13 +129,13 @@ export function AccountConsumptionDetails({
         ])
         const occurrence = occurrences.get(stream) ?? 0
         occurrences.set(stream, occurrence + 1)
-        return [
+        return (
           <ConsumptionObservationRow
             key={`${stream}:${occurrence}`}
+            inLedger={inLedger}
             usage={usage}
-            cost={cost}
-          />,
-        ]
+          />
+        )
       })}
     </div>
   )
@@ -146,7 +164,7 @@ function ReferenceCashflowRow({
           {t(income ? "financial.reportedIncome" : "stats.todayConsumption")}
         </FinancialMetricLabel>
         <span className="text-sm font-semibold break-words text-foreground tabular-nums">
-          {formatAssetAmount(
+          {formatFinancialDetailAmount(
             {
               asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
               value: String(reference.amount.USD),
@@ -157,10 +175,10 @@ function ReferenceCashflowRow({
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge size="sm" variant="secondary">
-          {t("financial.legacy")}
+          {t("financial.olderRecord")}
         </Badge>
         {reference.lastKnown && (
-          <Badge size="sm" variant="warning">
+          <Badge size="sm" variant="secondary">
             {t("financial.lastKnown")}
           </Badge>
         )}
@@ -179,11 +197,12 @@ function ReferenceCashflowRow({
 /** A readable amount row with explicitly requested precision and observation details. */
 function ConsumptionObservationRow({
   usage,
-  cost,
+  inLedger,
 }: {
-  usage: ConsumptionObservation
-  cost: NonNullable<AccountUsageSummary["cost"]>
+  inLedger: boolean
+  usage: CostObservation
 }) {
+  const { cost } = usage
   const { t, i18n } = useTranslation(["account", "keyManagement", "common"])
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
@@ -201,7 +220,7 @@ function ConsumptionObservationRow({
     ? formatCompactAssetAmount(knownAmount, i18n.language)
     : t("financial.unavailable")
   const exact = knownAmount
-    ? formatAssetAmount(knownAmount, i18n.language)
+    ? formatFinancialDetailAmount(knownAmount, i18n.language)
     : t("financial.unavailable")
   const coverage = usage.coverage ?? cost.coverage
   return (
@@ -306,9 +325,11 @@ function ConsumptionObservationRow({
                 <p key={index}>{line}</p>
               ))}
           </div>
-          <FinancialObservationDetails>
-            <p>{formatBalanceSource(cost.amount.source, t, true)}</p>
-          </FinancialObservationDetails>
+          {!inLedger && (
+            <FinancialObservationDetails>
+              <p>{formatBalanceSource(cost.amount.source, t, true)}</p>
+            </FinancialObservationDetails>
+          )}
         </div>
       )}
     </div>

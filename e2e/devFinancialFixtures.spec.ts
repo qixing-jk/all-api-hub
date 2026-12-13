@@ -65,38 +65,22 @@ for (const width of [1440, 390, 320] as const) {
     const accountSearch = page.getByRole("textbox", {
       name: "Enter site information or account information to search",
     })
-    // Amounts and supplemental cashflow share the same value edge.
+    // The disclosure stays aligned across all primary asset and status variants.
     const contentEdges: number[] = []
     for (const account of fixtures) {
       await accountSearch.fill(account.site_name)
       const accountRow = page.getByTestId(
         getAccountManagementListItemTestId(account.id),
       )
-      await accountRow.scrollIntoViewIfNeeded()
-      const primary = await accountRow
-        .getByRole("group")
-        .first()
-        .getByText(/.+/)
-        .first()
-        .boundingBox()
-      const income = await accountRow
-        .getByRole("button", { name: /Click to refresh today's income/ })
-        .boundingBox()
-      const detailsButton = await accountRow
-        .getByRole("button", { name: "Balance details", exact: true })
-        .boundingBox()
-      if (!primary || !income || !detailsButton)
-        throw new Error("Missing financial row layout")
-      const contentRight = primary.x + primary.width
-      contentEdges.push(contentRight)
-      expect(
-        Math.abs(income.x + income.width - contentRight),
-        `${account.site_name} cashflow at ${width}px`,
-      ).toBeLessThanOrEqual(1)
-      expect(
-        detailsButton.width,
-        `${account.site_name} details width at ${width}px`,
-      ).toBeCloseTo(20, 0)
+      const toggle = accountRow.getByRole("button", {
+        name: "Balance details",
+        exact: true,
+      })
+      const bounds = (await toggle.boundingBox())!
+      contentEdges.push(bounds.x + bounds.width)
+      expect(bounds.width).toBeGreaterThanOrEqual(20)
+      const income = accountRow.getByRole("group", { name: /Today's income/i })
+      await expect(income).toHaveCount(0)
     }
     expect(
       Math.max(...contentEdges) - Math.min(...contentEdges),
@@ -131,28 +115,18 @@ test("dev balance scenarios keep hover feedback aligned and free of extra blocks
     await waitForExtensionRoot(page)
     const wallet = row()
     await wallet.scrollIntoViewIfNeeded()
-    for (const button of [
-      wallet.getByRole("button").filter({ has: page.getByRole("group") }),
-      wallet.getByRole("button", {
-        name: /Click to refresh today's income/,
-      }),
-    ]) {
-      await page.mouse.move(0, 0)
-      const before = await button.boundingBox()
-      const color = await button.evaluate((el) => getComputedStyle(el).color)
-      await button.hover()
-      await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
-      await expect(button).toHaveCSS("color", color)
-      const after = await button.boundingBox()
-      expect(after!.x).toBeCloseTo(before!.x, 1)
-      expect(after!.width).toBeCloseTo(before!.width, 1)
-    }
+    const button = wallet.getByRole("button", { name: /120\.50/ })
+    await page.mouse.move(0, 0)
+    const before = await button.boundingBox()
+    const color = await button.evaluate((el) => getComputedStyle(el).color)
+    await button.hover()
+    await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await expect(button).toHaveCSS("color", color)
+    const after = await button.boundingBox()
+    expect(after!.x).toBeCloseTo(before!.x, 1)
+    expect(after!.width).toBeCloseTo(before!.width, 1)
     const hint = page.getByRole("tooltip")
-    await expect(hint).toBeVisible()
-    // Tailwind composes cleared shadows as transparent zero-sized entries.
-    const noVisibleShadow =
-      /^none$|^(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+$/
-    await expect(hint).toHaveCSS("box-shadow", noVisibleShadow)
+    await expect(hint).toHaveCount(0)
     await page.mouse.move(0, 0)
     await expect(hint).toHaveCount(0)
     const detailsTrigger = wallet.getByRole("button", {
@@ -160,13 +134,16 @@ test("dev balance scenarios keep hover feedback aligned and free of extra blocks
       exact: true,
     })
     await detailsTrigger.hover()
-    const preview = page.getByRole("dialog", {
+    const preview = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })
+    await expect(preview).toHaveCount(0)
+    await detailsTrigger.click()
     await expect(preview).toBeVisible()
-    await expect(preview).toHaveCSS("box-shadow", noVisibleShadow)
-    await page.mouse.move(0, 0)
+    await wallet
+      .getByRole("button", { name: "Collapse · Balance details", exact: true })
+      .click()
     await expect(preview).toHaveCount(0)
   }
 })
@@ -210,17 +187,20 @@ test("dev balance scenarios expose availability and plan details without overflo
   await expect(row("USD wallet")).toContainText("120.5")
   await expect(row("Zero balance")).toContainText("0")
   await expect(row("Negative balance")).toContainText("-$8.25")
-  await expect(row("Multiple assets")).toContainText("GBP")
+  const multi = row("Multiple assets")
+  await multi.getByRole("button", { name: "Balance details" }).click()
+  await expect(multi.getByRole("region")).toContainText("GBP")
+  await page.keyboard.press("Escape")
   await expect(
-    row("Stale balance").getByRole("group", { name: /Last known value/ }),
+    row("Stale balance").getByRole("button", { name: /\$.*Last known value/ }),
   ).toBeVisible()
   await expect(
-    row("Unavailable balance").getByRole("group", {
+    row("Unavailable balance").getByRole("button", {
       name: /^Available credit · Unavailable/,
     }),
   ).toBeVisible()
   await expect(
-    row("Independent plans").getByRole("group", {
+    row("Independent plans").getByRole("button", {
       name: "Daily plan · Daily · $8.00",
       exact: true,
     }),
@@ -255,7 +235,7 @@ test("dev balance scenarios expose availability and plan details without overflo
   await row("Independent plans")
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const details = page.getByRole("dialog", {
+  const details = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })
@@ -408,15 +388,19 @@ test("dev balance scenarios persist, open in the real account UI and clean up wi
   await expect(panel).not.toBeVisible()
   const later = page.getByRole("button", { name: "Later", exact: true })
   if (await later.isVisible()) await later.click()
-  await expect(accountSearch).toBeVisible()
-  await accountSearch.fill("Dev Balance: Multiple assets")
-  await expect(row("Multiple assets")).toContainText("GBP")
-  await accountSearch.clear()
+  const expectMultipleAssets = async () => {
+    await expect(accountSearch).toBeVisible()
+    await accountSearch.fill("Dev Balance: Multiple assets")
+    const multiple = row("Multiple assets")
+    await expect(multiple).toContainText("+2")
+    await multiple.getByRole("button", { name: "Balance details" }).click()
+    await expect(multiple.getByRole("region")).toContainText("GBP")
+    await page.keyboard.press("Escape")
+    await accountSearch.clear()
+  }
+  await expectMultipleAssets()
   await page.reload()
-  await expect(accountSearch).toBeVisible()
-  await accountSearch.fill("Dev Balance: Multiple assets")
-  await expect(row("Multiple assets")).toContainText("GBP")
-  await accountSearch.clear()
+  await expectMultipleAssets()
   await openPanel.click()
   await panel
     .getByRole("button", { name: "Dev: Clear fixture accounts (9)" })
@@ -521,13 +505,12 @@ test("dev native observation states persist for every type and distinguish missi
     return row
   }
   for (const type of ACCOUNT_SITE_TYPE_VALUES) {
-    // All three states fit together; one real search avoids repeating its debounce.
-    await search.fill(`Dev Balance: ${type} ·`)
-    const allowanceOnly =
-      fixtures.find((a) => a.site_name === `Dev Balance: ${type} · missing`)!
-        .account_info.balance!.positions.length === 0
-    const zero = stateRow(`${type} · zero`)
-    await expect(zero).toBeVisible()
+    // A type search can also match another site (one-hub and done-hub).
+    // Filter by state so virtualized rows stay mounted at narrow heights.
+    const missingHasPlan = fixtures.find(
+      (a) => a.site_name === `Dev Balance: ${type} · missing`,
+    )!.account_info.allowances?.entries.length
+    const zero = await show(`${type} · zero`)
     await expect(zero).not.toContainText("Unavailable")
     const zeroAccount = fixtures.find(
       (account) => account.site_name === `Dev Balance: ${type} · zero`,
@@ -549,16 +532,16 @@ test("dev native observation states persist for every type and distinguish missi
     await expect(
       zero.getByText(expectedZero, { exact: true }).first(),
     ).toBeVisible()
-    const missing = stateRow(`${type} · missing`)
-    await expect(missing).toBeVisible()
+    const missing = await show(`${type} · missing`)
+    await expect(missing).toContainText(
+      missingHasPlan
+        ? /Not reported|Amount unavailable|Not read yet|Refresh failed/
+        : "Unavailable",
+    )
+    const stale = await show(`${type} · stale`)
     await expect(
-      missing.getByRole("button").filter({ has: page.getByRole("group") }),
-    ).toContainText(allowanceOnly ? "N/A" : "Unavailable")
-    const stale = stateRow(`${type} · stale`)
-    await expect(stale).toBeVisible()
-    await expect(
-      stale.getByRole("button").filter({ has: page.getByRole("group") }),
-    ).toContainText("Last known")
+      stale.getByRole("img", { name: "Last known value", exact: true }),
+    ).toBeVisible()
   }
   const requests = await show(`${SITE_TYPES.SHAREDCHAT} · requests`)
   await expect(requests).toContainText("requests")

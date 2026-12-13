@@ -150,6 +150,12 @@ describe("Krill AI account console", () => {
       enumeration: FINANCIAL_ENUMERATION.Complete,
       retainPlans: false,
     },
+    {
+      subscriptions: subscription.subscriptions,
+      summary: { ...subscription.summary, total_remaining_usd: "333.25" },
+      enumeration: FINANCIAL_ENUMERATION.Complete,
+      retainPlans: true,
+    },
   ])(
     "persists independent wallet and daily cost while respecting subscription-list coverage: %j",
     async ({ subscriptions, summary, enumeration, retainPlans }) => {
@@ -216,6 +222,9 @@ describe("Krill AI account console", () => {
       ).not.toBeNull()
       const saved = (await accountQueries.getAccountById(id))!
       const display = accountPresentation.convertToDisplayData(saved)
+      expect(display.allowances?.enumeration).toBe(
+        enumeration === FINANCIAL_ENUMERATION.Complete ? "complete" : "partial",
+      )
       expect(display.balanceSnapshot?.positions[0]?.amount).toMatchObject({
         status: "known",
         value: "12.5",
@@ -235,7 +244,11 @@ describe("Krill AI account console", () => {
         saved.account_info.allowances?.entries.find(
           (entry) => entry.id === "22",
         )?.constraint.enabled,
-      ).toMatchObject({ status: "stale", value: true })
+      ).toMatchObject({
+        status:
+          enumeration === FINANCIAL_ENUMERATION.Complete ? "known" : "stale",
+        value: true,
+      })
       expect(
         saved.account_info.allowances?.entries.find(
           (entry) => entry.id === "summary",

@@ -175,19 +175,20 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   const closedHeight = (await row.boundingBox())!.height
   await row.screenshot({ path: testInfo.outputPath("allowances.png") })
   const allowanceTrigger = row.getByRole("button", {
-    name: "Balance details",
-    exact: true,
+    name: /^(?:Collapse · )?Balance details$/,
   })
   await allowanceTrigger.hover()
-  const allowances = page.getByRole("dialog", { name: "Balance details" })
+  const allowances = page.getByRole("region", { name: "Balance details" })
+  await expect(allowances).toHaveCount(0)
+  await allowanceTrigger.click()
   await expect(allowances).toBeVisible()
   await expect(allowances).toContainText("premium-only")
   await expect(allowances).toContainText("gpt-4o")
-  await expect(allowanceTrigger).not.toBeFocused()
+  await expect(allowanceTrigger).toHaveAttribute("aria-expanded", "true")
   await allowances.hover()
   await expect(allowances).toBeVisible()
   await page.mouse.move(0, 0)
-  await expect(allowances).not.toBeVisible()
+  await expect(allowances).toBeVisible()
   await allowanceTrigger.focus()
   await expect(allowances).toBeVisible()
   await page.keyboard.press("Escape")
@@ -198,7 +199,7 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   await expect(allowances).toContainText("premium")
   await expect(allowances).toContainText("Unlimited")
   await expect(allowances).toContainText("2099")
-  expect((await row.boundingBox())!.height).toBe(closedHeight)
+  expect((await row.boundingBox())!.height).toBeGreaterThan(closedHeight)
   await allowances.screenshot({
     path: testInfo.outputPath("allowance-details.png"),
   })
@@ -213,9 +214,9 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   await expect(allowances).not.toBeVisible()
   await allowanceTrigger.click()
   await expect(allowances).toBeVisible()
-  // The narrow dialog can cover the header, so pick a viewport edge outside it.
-  const openBounds = (await allowances.boundingBox())!
-  await page.mouse.click(1, openBounds.y > 1 ? 1 : 799)
+  await allowances
+    .getByRole("button", { name: "Collapse", exact: true })
+    .click()
   await expect(allowances).not.toBeVisible()
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.reload()

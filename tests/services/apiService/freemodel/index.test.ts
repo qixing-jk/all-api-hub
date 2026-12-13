@@ -127,7 +127,11 @@ describe("FreeModel integration", () => {
       http.get(`${origin}/api/usage`, () =>
         HttpResponse.json({
           window5h: { limitCents: 500, usedCents: 100, resetsAt: 1790000000 },
-          windowWeek: { limitCents: 2000, usedCents: 1700 },
+          windowWeek: {
+            limitCents: 2000,
+            usedCents: 1700,
+            resetsAt: 1790600000,
+          },
         }),
       ),
     )
@@ -166,7 +170,7 @@ describe("FreeModel integration", () => {
           limit: { value: "20" },
           used: { value: "17" },
           remaining: { status: "unknown" },
-          window: { kind: "unknown", period: "week" },
+          window: { kind: "periodic", period: "week", resetsAt: 1790600000000 },
         },
       },
     ])

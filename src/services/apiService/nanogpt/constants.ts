@@ -22,6 +22,7 @@ export const NANOGPT_ENDPOINTS = {
   usage: "/api/v1/usage",
   /** Inference host: subscription quotas and routing advice. */
   subscriptionUsage: "/api/subscription/v1/usage",
+  managementSubscriptionUsage: "/api/management/v1/subscription/usage",
   /** Inference host: provider-wide catalog; `detailed=true` adds pricing. */
   detailedModels: "/api/v1/models?detailed=true",
 } as const

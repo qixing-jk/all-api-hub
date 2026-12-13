@@ -30,6 +30,7 @@ import {
   staleBalancePosition,
 } from "~/services/accounts/refresh/balanceAcceptance"
 import { staleUsageSummary } from "~/services/accounts/refresh/usageAcceptance"
+import { readSubscriptionActivation } from "~/services/accounts/subscriptionActivation"
 import {
   ANYROUTER_CONSOLE,
   isAnyRouterConsole,
@@ -188,8 +189,12 @@ const normalizeAccountSubscriptionSummary = (
   raw: AccountSubscriptionSummary | undefined,
 ): AccountSubscriptionSummary | undefined => {
   if (!raw || typeof raw !== "object") return undefined
+  const activation = readSubscriptionActivation(raw)
   return {
     name: coerceOptionalString(raw.name),
+    ...(typeof raw.nameObserved === "boolean"
+      ? { nameObserved: raw.nameObserved }
+      : {}),
     billingType: coerceOptionalString(raw.billingType),
     limit: coerceOptionalNumber(raw.limit),
     amountLimit: coerceOptionalNumber(raw.amountLimit),
@@ -202,7 +207,9 @@ const normalizeAccountSubscriptionSummary = (
     periodResetTime: coerceOptionalString(raw.periodResetTime),
     expireTime: coerceOptionalString(raw.expireTime),
     isLongTerm: coerceOptionalBoolean(raw.isLongTerm),
-    isActive: coerceOptionalBoolean(raw.isActive),
+    isActive: activation?.value ?? coerceOptionalBoolean(raw.isActive),
+    activationPlanId: coerceOptionalString(raw.activationPlanId),
+    activation,
     status: (
       Object.values(ACCOUNT_SUBSCRIPTION_STATUSES) as readonly string[]
     ).includes(raw.status ?? "")
@@ -710,6 +717,24 @@ export function applySiteAccountUpdates(params: {
       ? {}
       : { user_updated_at: params.now }),
   } as DeepPartial<SiteAccount>)
+  // Replace the flag and its evidence together. A deep merge could revive a stale
+  // reason, source or timestamp on a later observation.
+  const subscription = params.updates.account_info?.subscription
+  if (
+    subscription &&
+    merged.account_info.subscription &&
+    (Object.hasOwn(subscription, "activation") ||
+      Object.hasOwn(subscription, "isActive"))
+  ) {
+    // The accepted plan may explicitly clear an old name on a switch.
+    if (subscription.activationPlanId && Object.hasOwn(subscription, "name"))
+      merged.account_info.subscription.name = subscription.name
+    merged.account_info.subscription.activationPlanId =
+      subscription.activationPlanId
+    merged.account_info.subscription.activation =
+      readSubscriptionActivation(subscription)
+    merged.account_info.subscription.isActive = subscription.isActive
+  }
   const previousManual = normalizeManualBalanceUsd(normalized.manualBalanceUsd)
   const nextManual = normalizeManualBalanceUsd(merged.manualBalanceUsd)
   merged.manualBalanceObservation =
@@ -821,6 +846,19 @@ export function applySiteAccountUpdates(params: {
           constraint: staleBudgetConstraint(entry.constraint),
         })),
       }
+    if (
+      !subscription?.nameObserved &&
+      result.account_info.subscription?.nameObserved
+    )
+      result.account_info.subscription.nameObserved = false
+    if (
+      !subscription?.activation &&
+      result.account_info.subscription?.activation
+    )
+      result.account_info.subscription.activation = staleObservation(
+        result.account_info.subscription.activation,
+        BALANCE_IDENTITY_CHANGED_REASON,
+      )
     if (
       params.updates.account_info?.usage === undefined &&
       result.account_info.usage

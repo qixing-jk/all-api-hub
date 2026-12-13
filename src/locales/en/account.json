@@ -291,9 +291,31 @@
     "income": "Today's income"
   },
   "financial": {
+    "activityHeading": "Today's activity",
+    "activitySources": "Spending and income records",
     "allocatedTokens": "Tokens on keys",
     "allowance": "Remaining allowance",
+    "allowanceExplanation": {
+      "incomplete": "The plan list was not read completely, so some allowances may be missing. Refresh this account to try again.",
+      "notRead": "A remaining allowance has not been read yet. Refresh this account to try again.",
+      "notReported": "The source did not report a remaining allowance. Visit the site to check for more detail.",
+      "partialCoverage": "The saved plan list has partial coverage.",
+      "refreshFailed": "The latest refresh did not provide a remaining allowance. Refresh this account to try again.",
+      "stale": "The last reported allowance is shown because the latest refresh did not confirm a new value.",
+      "unavailable": "The saved observation does not contain enough information to explain why the remaining allowance is unavailable."
+    },
+    "allowanceStatus": {
+      "incomplete": "Incomplete read",
+      "notRead": "Not read yet",
+      "notReported": "Not reported",
+      "previouslyInactive": "Previously inactive",
+      "refreshFailed": "Refresh failed",
+      "stale": "Last known",
+      "unavailable": "Amount unavailable"
+    },
     "assetCount": "Assets · {{total}}",
+    "assetsHeading": "Balances and assets",
+    "attention": "Financial details need attention",
     "available": "Available credit",
     "availableTotal": "Balance",
     "basicBalance": "Basic balance",
@@ -341,6 +363,7 @@
     "manualSelection": "Manual balance selected; provider-reported values are retained below.",
     "mixedFunding": "Mixed funding sources",
     "mixedNature": "Mixed credit types",
+    "noEstimate": "N/A",
     "normalBalance": "Normal balance",
     "observationReasons": {
       "identityChanged": "Account details changed; this value belongs to the earlier account. Refresh to confirm.",
@@ -357,21 +380,28 @@
     "olderRecord": "Recorded by an older version",
     "pendingCharge": "Pending charges",
     "permanentBalance": "Permanent credit",
+    "plansHeading": "Plan allowances",
     "poolTokens": "Token pool",
     "potentialDuplicates_one": "Possible duplicate balances: {{count}}",
     "potentialDuplicates_other": "Possible duplicate balances: {{count}}",
     "prepaid": "Prepaid credit",
     "prepaidTotal": "Total prepaid balance",
     "purchased": "Purchased",
+    "refreshAccount": "Refresh account",
     "remainingOnly": "Only the remaining allowance is provided",
     "reported": "Reported by site",
     "reportedIncome": "Reported income",
     "reserved": "Reserved",
     "resetsAt": "Resets at",
     "restricted": "Usage restrictions apply",
+    "saved": "Saved",
     "scopeUnknown": "Usage scope unverified",
     "settled": "Settled",
     "settlementUnknown": "Settlement unverified",
+    "shortDetails": "Details",
+    "shortNet": "Net",
+    "shortPlan": "Plan",
+    "shortPreviouslyInactive": "Prev. inactive",
     "startsAt": "Starts",
     "subscription": "Subscription allowance",
     "summary": "Financial totals",
@@ -379,11 +409,11 @@
     "technicalDetails": "Technical details (debug)",
     "timedBalance": "Timed credit",
     "timingUnknown": "Time boundary or timezone unknown",
+    "today": "Today",
     "totalTokens": "Total Token",
     "unavailable": "Unavailable",
     "unknownFunding": "Funding source unverified",
     "unknownNature": "Credit type unverified",
-    "usageDetails": "Usage details",
     "usageLifetime": "Lifetime consumption",
     "usagePeriod": "Period consumption",
     "validityUnknown": "Validity unverified",
@@ -449,11 +479,6 @@
     "title": "Copy invite link manually"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "Click to refresh balance",
-      "refreshCashflow": "Click to refresh today's consumption",
-      "refreshIncome": "Click to refresh today's income"
-    },
     "dragHandle": "Drag to reorder",
     "header": {
       "account": "Account",
@@ -591,6 +616,7 @@
       "expired": "Subscription expired",
       "grace": "Subscription grace period",
       "inactive": "No active subscription",
+      "previouslyActive": "Previously active",
       "unavailable": "Subscription status unavailable"
     },
     "subscriptionStatus": "Subscription status",
@@ -603,14 +629,12 @@
   },
   "title": "Account Management",
   "todayMetricAvailability": {
-    "clickToRefresh": "Click to refresh",
     "coverage": "Complete {{complete}} · Partial {{partial}} · Eligible {{eligible}}",
     "coverageWithRefresh": "Complete {{complete}} · Partial {{partial}} · Refresh needed {{refresh}} · Eligible {{eligible}}",
     "includesPendingRefresh": "Includes pending refresh",
     "partial": "Partial daily statistic",
     "pendingRefresh": "Refresh pending",
     "pendingRefreshHelp": "Today's statistics have not been confirmed. Refresh the relevant account from the Accounts list.",
-    "refreshActionHelp": "Today's statistics have not been confirmed. Click to refresh this account.",
     "unavailable": "Unavailable"
   },
   "unifiedApiGuidance": {

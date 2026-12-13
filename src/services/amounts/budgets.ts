@@ -48,7 +48,7 @@ const budgetStateObservationSchema = z.discriminatedUnion("status", [
   ),
 ])
 
-const observedBooleanSchema = observedValueSchema(z.boolean())
+export const observedBooleanSchema = observedValueSchema(z.boolean())
 
 /** Recurrence may be known while actual period boundaries and reset zone are not reported. */
 const budgetWindowSchema = z.discriminatedUnion("kind", [
@@ -137,7 +137,7 @@ export function budgetConstraint(input: {
   const unknown = (): Observed<never> => ({
     status: OBSERVATION_STATUSES.Unknown,
     source,
-    reason: "not-reported",
+    reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
   })
   const amount = (value: unknown, amountSource = source) =>
     value === undefined || value === null
@@ -165,7 +165,7 @@ export function budgetConstraint(input: {
         ? {
             status: OBSERVATION_STATUSES.Unknown,
             source,
-            reason: "not-reported",
+            reason: FINANCIAL_OBSERVATION_REASONS.NotReported,
           }
         : { status: OBSERVATION_STATUSES.Known, source, observedAt },
     limit: unbounded ? unknown() : amount(input.limit),

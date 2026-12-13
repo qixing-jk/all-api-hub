@@ -310,9 +310,31 @@
     "income": "Ingresos de hoy"
   },
   "financial": {
+    "activityHeading": "Movimientos de hoy",
+    "activitySources": "Registros de gastos e ingresos",
     "allocatedTokens": "Tokens en claves",
     "allowance": "Cuota restante",
+    "allowanceExplanation": {
+      "incomplete": "La lista de cuotas no se leyó por completo y es posible que falten algunas. Actualiza la cuenta para volver a intentarlo.",
+      "notRead": "Aún no se ha leído el saldo disponible de la cuota. Actualiza la cuenta para volver a intentarlo.",
+      "notReported": "La fuente no informó el saldo disponible de la cuota. Consulta el sitio para ver si hay más detalles.",
+      "partialCoverage": "La lista de planes guardada tiene una cobertura parcial.",
+      "refreshFailed": "La última actualización no obtuvo el saldo disponible de la cuota. Actualiza la cuenta para volver a intentarlo.",
+      "stale": "Se muestra la última cuota informada porque la actualización reciente no confirmó un valor nuevo.",
+      "unavailable": "Los datos guardados no bastan para explicar por qué el saldo disponible no está disponible."
+    },
+    "allowanceStatus": {
+      "incomplete": "Lectura incompleta",
+      "notRead": "Aún no leído",
+      "notReported": "No reportado",
+      "previouslyInactive": "Antes inactivo",
+      "refreshFailed": "Error al actualizar",
+      "stale": "Último dato",
+      "unavailable": "Importe no disponible"
+    },
     "assetCount": "Activos · {{total}}",
+    "assetsHeading": "Saldos y activos",
+    "attention": "Revisa los datos financieros",
     "available": "Crédito disponible",
     "availableTotal": "Saldo",
     "basicBalance": "Saldo básico",
@@ -362,6 +384,7 @@
     "manualSelection": "Saldo manual seleccionado; se conservan abajo los valores del proveedor.",
     "mixedFunding": "Fuentes de fondos mixtas",
     "mixedNature": "Tipos de crédito mixtos",
+    "noEstimate": "N/D",
     "normalBalance": "Saldo normal",
     "observationReasons": {
       "identityChanged": "Los datos de la cuenta cambiaron. Este valor pertenece a la cuenta anterior. Actualiza para confirmarlo.",
@@ -378,6 +401,7 @@
     "olderRecord": "Registrado por una versión anterior",
     "pendingCharge": "Cargos pendientes",
     "permanentBalance": "Crédito permanente",
+    "plansHeading": "Cuotas de los planes",
     "poolTokens": "Pool de tokens",
     "potentialDuplicates_one": "Posibles saldos duplicados: {{count}}",
     "potentialDuplicates_many": "Posibles saldos duplicados: {{count}}",
@@ -385,15 +409,21 @@
     "prepaid": "Crédito prepagado",
     "prepaidTotal": "Saldo prepagado total",
     "purchased": "Comprado",
+    "refreshAccount": "Actualizar cuenta",
     "remainingOnly": "Solo se informa el cupo restante",
     "reported": "Reportado por el sitio",
     "reportedIncome": "Ingreso reportado",
     "reserved": "Reservado",
     "resetsAt": "Se restablece el",
     "restricted": "Se aplican restricciones de uso",
+    "saved": "Guardado",
     "scopeUnknown": "Alcance de uso sin verificar",
     "settled": "Liquidado",
     "settlementUnknown": "Liquidación sin verificar",
+    "shortDetails": "Detalles",
+    "shortNet": "Neto",
+    "shortPlan": "Plan",
+    "shortPreviouslyInactive": "Antes inactivo",
     "startsAt": "Inicio",
     "subscription": "Cupo de suscripción",
     "summary": "Totales financieros",
@@ -401,11 +431,11 @@
     "technicalDetails": "Detalles técnicos (depuración)",
     "timedBalance": "Crédito temporal",
     "timingUnknown": "Límite temporal o zona horaria desconocidos",
+    "today": "Hoy",
     "totalTokens": "Total de tokens",
     "unavailable": "No disponible",
     "unknownFunding": "Fuente de fondos sin verificar",
     "unknownNature": "Tipo de crédito sin verificar",
-    "usageDetails": "Detalles de uso",
     "usageLifetime": "Consumo acumulado",
     "usagePeriod": "Consumo del período",
     "validityUnknown": "Vigencia sin verificar",
@@ -483,11 +513,6 @@
     "title": "Copiar enlace de invitación manualmente"
   },
   "list": {
-    "balance": {
-      "refreshBalance": "Haz clic para actualizar el saldo",
-      "refreshCashflow": "Haz clic para actualizar el consumo de hoy",
-      "refreshIncome": "Haz clic para actualizar los ingresos de hoy"
-    },
     "dragHandle": "Arrastra para reordenar",
     "header": {
       "account": "Cuenta",
@@ -626,6 +651,7 @@
       "expired": "Suscripción vencida",
       "grace": "Periodo de gracia de la suscripción",
       "inactive": "Sin suscripción activa",
+      "previouslyActive": "Antes activa",
       "unavailable": "Estado de suscripción no disponible"
     },
     "subscriptionStatus": "Estado de suscripción",
@@ -638,14 +664,12 @@
   },
   "title": "Administración de cuentas",
   "todayMetricAvailability": {
-    "clickToRefresh": "Actualizar",
     "coverage": "Completas {{complete}} · Parciales {{partial}} · Elegibles {{eligible}}",
     "coverageWithRefresh": "Completas {{complete}} · Parciales {{partial}} · Requieren actualización {{refresh}} · Elegibles {{eligible}}",
     "includesPendingRefresh": "Incluye actualizaciones pendientes",
     "partial": "Estadística diaria parcial",
     "pendingRefresh": "Actualización pendiente",
     "pendingRefreshHelp": "Las estadísticas de hoy aún no se han confirmado. Actualiza la cuenta correspondiente desde la lista de cuentas.",
-    "refreshActionHelp": "Las estadísticas de hoy aún no se han confirmado. Actualiza esta cuenta.",
     "unavailable": "No disponible"
   },
   "unifiedApiGuidance": {

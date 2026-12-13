@@ -303,6 +303,7 @@
     "rolling": "Rolling",
     "stale": "Stale",
     "unconfigured": "No budget configured",
+    "unknownEnforcement": "Limit enforcement unknown",
     "unknownWindow": "Window unknown",
     "used": "Used"
   },

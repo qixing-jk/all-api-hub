@@ -61,6 +61,7 @@ export const OBSERVATION_STATUSES = {
 export const FINANCIAL_OBSERVATION_REASONS = {
   LegacySemantics: "legacy-semantics",
   LegacySuperseded: "legacy-superseded-details",
+  NotReported: "not-reported",
   NotRequested: "not-requested",
   IncompleteEnumeration: "incomplete-enumeration",
   RefreshUnavailable: "refresh-unavailable",

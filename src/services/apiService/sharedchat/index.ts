@@ -13,6 +13,7 @@ import {
   accountBalanceScope,
   LEGACY_STORED_ACCOUNT_BALANCE_COLLECTION,
 } from "~/services/accounts/balanceSnapshot"
+import { subscriptionActivation } from "~/services/accounts/subscriptionActivation"
 import { SHAREDCHAT_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { fetchOpenAICompatibleModelIds } from "~/services/aiApi/openaiCompatible"
 import { observeAmount } from "~/services/amounts/balance"
@@ -45,13 +46,17 @@ import { isPlainObject } from "~/utils/core/object"
 import { t } from "~/utils/i18n/core"
 
 import {
+  SHAREDCHAT_BILLING_TYPES,
   SHAREDCHAT_CODEX_BASE_URL,
   SHAREDCHAT_CODEX_INVITE_OVERVIEW_ENDPOINT,
   SHAREDCHAT_CODEX_QUOTA_ENDPOINT,
   SHAREDCHAT_CODEX_RESET_KEY_ENDPOINT,
   SHAREDCHAT_GETME_ENDPOINT,
+  SHAREDCHAT_SUBSCRIPTION_COLLECTION,
 } from "./constants"
 import { decodeSharedChatResponseError } from "./responseError"
+
+const CURRENT_SUBSCRIPTION_SLOT = "codex-current"
 
 type SharedChatEnvelope<T> = {
   code?: unknown
@@ -296,12 +301,21 @@ export async function fetchAccountData(
         }
       : { kind: BUDGET_WINDOW_KINDS.Unknown }
   const expiry = parseAllowanceInstant(subscription?.expireTime)
-  const countBilling = subscription?.billingType === "count"
+  const planName = toOptionalString(subscription?.subTypeName)
+  const countBilling =
+    subscription?.billingType === SHAREDCHAT_BILLING_TYPES.Count
+  const planId =
+    typeof subscription?.id === "number" &&
+    Number.isSafeInteger(subscription.id)
+      ? String(subscription.id)
+      : toOptionalString(subscription?.id)
+  const isActive = toOptionalBoolean(subscription?.isActive)
+  const entryId = `${planId ?? CURRENT_SUBSCRIPTION_SLOT}:${countBilling ? SHAREDCHAT_BILLING_TYPES.Count : SHAREDCHAT_BILLING_TYPES.Amount}`
   const allowances = accountAllowanceObservation(
     scope,
     [
       {
-        collectionKey: "codex-subscription",
+        collectionKey: SHAREDCHAT_SUBSCRIPTION_COLLECTION,
         source,
         // A missing member is not evidence that the current plan was removed.
         enumeration: subscription
@@ -311,12 +325,12 @@ export async function fetchAccountData(
           ? [
               {
                 // The endpoint's singleton source slot is used only when no plan id is reported.
-                id: `${toOptionalString(subscription.id) ?? "codex-current"}:${countBilling ? "count" : "amount"}`,
-                identityKind: toOptionalString(subscription.id)
+                id: entryId,
+                identityKind: planId
                   ? ALLOWANCE_IDENTITY_KINDS.Upstream
                   : ALLOWANCE_IDENTITY_KINDS.SourceSlot,
-                collectionKey: "codex-subscription",
-                label: toOptionalString(subscription.subTypeName),
+                collectionKey: SHAREDCHAT_SUBSCRIPTION_COLLECTION,
+                label: planName,
                 validity:
                   expiry !== undefined
                     ? { kind: BALANCE_VALIDITY_KINDS.Expires, at: expiry }
@@ -341,7 +355,8 @@ export async function fetchAccountData(
                         displayLabel: "requests",
                         displayScale: 1,
                       }
-                    : subscription?.billingType === "amount"
+                    : subscription?.billingType ===
+                        SHAREDCHAT_BILLING_TYPES.Amount
                       ? { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD }
                       : { kind: ASSET_KINDS.Unknown },
                   limitState: BUDGET_LIMIT_STATES.Finite,
@@ -354,7 +369,7 @@ export async function fetchAccountData(
                   remaining: countBilling
                     ? subscription.remainingCount
                     : subscription.remainingAmount,
-                  enabled: toOptionalBoolean(subscription.isActive),
+                  enabled: isActive,
                   window,
                 }),
               },
@@ -394,13 +409,15 @@ export async function fetchAccountData(
     },
     subscription: subscription
       ? {
-          name: toOptionalString(subscription.subTypeName),
+          name: planName,
+          nameObserved: planName !== undefined,
+          activationPlanId: planId ? entryId : undefined,
           billingType: toOptionalString(subscription.billingType),
           period: toOptionalString(subscription.period),
           periodResetTime: toOptionalString(subscription.periodResetTime),
           expireTime: toOptionalString(subscription.expireTime),
           isLongTerm: toOptionalBoolean(subscription.isLongTerm),
-          isActive: toOptionalBoolean(subscription.isActive),
+          ...subscriptionActivation(isActive, source, observedAt),
         }
       : undefined,
     recentUsageRecords: mapRecentRecords(codex.recentRecords),

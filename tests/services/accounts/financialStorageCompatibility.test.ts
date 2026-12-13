@@ -46,6 +46,7 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { SHAREDCHAT_CODEX_QUOTA_ENDPOINT } from "~/services/apiService/sharedchat/constants"
 import {
   ACCOUNT_STORAGE_KEYS,
   STORAGE_LOCKS,
@@ -1023,6 +1024,81 @@ function usageFixture(
     },
   }
 }
+
+it.each(["identity", "editor partial", "editor failure", "legacy write"])(
+  "keeps subscription activation evidence atomic after %s",
+  async (mode) => {
+    const account = buildSiteAccount()
+    const activation = {
+      value: false,
+      observedAt: 100,
+      status: OBSERVATION_STATUSES.Known,
+      source: {
+        adapter: "sharedchat",
+        operation: SHAREDCHAT_CODEX_QUOTA_ENDPOINT,
+        contractVersion: "subscription/v1",
+        kind: EVIDENCE_KINDS.Reported,
+      },
+    }
+    account.account_info.subscription = {
+      name: "Pro",
+      nameObserved: true,
+      isActive: false,
+      activation,
+    }
+    const id = await accountMutations.addAccount(account)
+    const request = (await accountQueries.getAccountById(id))!
+    expect(request.account_info.subscription?.activation).toEqual(activation)
+    expect(request.account_info.subscription?.nameObserved).toBe(true)
+    if (mode === "identity" || mode === "legacy write") {
+      await accountMutations.updateAccount(
+        id,
+        mode === "identity"
+          ? { site_url: "https://new-identity.example" }
+          : { account_info: { subscription: { isActive: true } } },
+        { userTimestampMode: AccountUpdateUserTimestampMode.Touch },
+      )
+    } else {
+      const generation = (await accountMutations.beginBalanceRefresh(
+        id,
+        request,
+      ))!
+      await accountMutations.updateAccountWithCheckInDraft(
+        id,
+        {},
+        request.checkIn,
+        {
+          userTimestampMode: AccountUpdateUserTimestampMode.Preserve,
+          balanceRefresh: {
+            generation,
+            requestSnapshot: request,
+            data:
+              mode === "editor failure"
+                ? undefined
+                : {
+                    ...request.account_info,
+                    subscription: { name: "Pro" },
+                    checkIn: request.checkIn,
+                  },
+          },
+        },
+      )
+    }
+    const saved = (await accountDataTransfer.exportData()).accounts.find(
+      (item) => item.id === id,
+    )!.account_info.subscription
+    if (mode === "identity") expect(saved?.nameObserved).toBe(false)
+    if (mode === "legacy write") {
+      expect(saved?.isActive).toBe(true)
+      expect(saved?.activation).toBeUndefined()
+    } else {
+      expect(saved?.activation).toMatchObject({
+        ...activation,
+        status: "stale",
+      })
+    }
+  },
+)
 
 it.each(["identity", "failure"])(
   "preserves original allowance and usage evidence as stale after %s",

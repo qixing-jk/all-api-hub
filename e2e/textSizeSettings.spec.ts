@@ -455,8 +455,8 @@ for (const width of [1280, 390, 320]) {
       await expect(
         view
           .getByTestId(getAccountManagementListItemTestId("text-size-account"))
-          .getByRole("button", {
-            name: /^Click to refresh today's consumption/,
+          .getByRole("group", {
+            name: /Today's consumption/i,
           }),
       ).toHaveCSS("font-size", "16px")
       await expectPageToFit(view)

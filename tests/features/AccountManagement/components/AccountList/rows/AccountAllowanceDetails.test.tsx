@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
@@ -21,12 +21,16 @@ import {
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
 import { balancePosition } from "~/services/amounts/balance"
-import { budgetConstraint } from "~/services/amounts/budgets"
+import {
+  budgetConstraint,
+  staleBudgetConstraint,
+} from "~/services/amounts/budgets"
 import {
   ASSET_KINDS,
   BALANCE_NATURES,
   BALANCE_ROLES,
   BALANCE_VALIDITY_KINDS,
+  BUDGET_ENFORCEMENT,
   BUDGET_LIMIT_STATES,
   BUDGET_PERIODS,
   BUDGET_WINDOW_KINDS,
@@ -38,6 +42,14 @@ import {
 } from "~/services/amounts/financialConstants"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { render as renderApp, screen, within } from "~~/tests/test-utils/render"
+
+function render(content: Parameters<typeof renderApp>[0]) {
+  return renderApp(content, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+}
 
 const scope = {
   ...accountBalanceScope({
@@ -165,7 +177,7 @@ describe("AccountAllowanceDetails", () => {
           <AccountAllowanceDetails snapshot={snapshot([plan])} />
         </I18nextProvider>,
       )
-      expect(screen.getByText("USD 1")).toBeVisible()
+      expect(screen.getByText("USD 1.00")).toBeVisible()
       expect(
         screen.getByText(
           state === "expired" ? "Expired" : "Reset · Last known value",
@@ -184,7 +196,7 @@ describe("AccountAllowanceDetails", () => {
         />
       </I18nextProvider>,
     )
-    expect(screen.getByText("USD 1")).toBeVisible()
+    expect(screen.getByText("USD 1.00")).toBeVisible()
     expect(screen.queryByText("N/A")).not.toBeInTheDocument()
     expect(
       screen.getByText("Only the remaining allowance is provided"),
@@ -221,6 +233,11 @@ describe("AccountAllowanceDetails", () => {
         `Pro plan · ${i18n.t("keyManagement:financial.period.5h")}`,
       ),
     ).toBeVisible()
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: i18n.t("account:financial.details"),
+      }),
+    )
     expect(
       screen.getByText(
         `Pro plan · ${i18n.t("keyManagement:financial.period.week")}`,
@@ -294,6 +311,8 @@ describe("AccountAllowanceDetails", () => {
     )
     const meter = screen.getByRole("meter", { name: "Daily plan" })
     expect(meter).toHaveAttribute("aria-valuenow", "60")
+    expect(screen.getByText("Used 60%")).toBeVisible()
+    expect(screen.getByText("USD 3.00")).toBeVisible()
     expect(meter.getAttribute("aria-valuetext")).toMatch(/USD\s*12 \/ USD\s*20/)
     expect(screen.getByText(/USD\s*3/)).toBeVisible()
   })
@@ -328,6 +347,7 @@ describe("AccountAllowanceDetails", () => {
     { limit: "0" },
     { used: undefined },
     { used: "-1" },
+    { limit: "0." + "0".repeat(199) + "1", used: "1" + "0".repeat(200) },
   ])(
     "does not invent a percentage for an unbounded or non-comparable plan (%j)",
     async (overrides) => {
@@ -352,6 +372,64 @@ describe("AccountAllowanceDetails", () => {
     },
   )
 
+  it.each([
+    ["0", "Used 0%"],
+    ["17", "Used <0.1%"],
+  ])(
+    "distinguishes %s usage against a large limit from rounded zero",
+    async (used, label) => {
+      const i18n = await englishI18n()
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AccountAllowanceDetails
+            snapshot={snapshot([
+              entry("large", "Large plan", {
+                limit: "2000000000",
+                used,
+                enabled: true,
+              }),
+            ])}
+          />
+        </I18nextProvider>,
+      )
+      expect(screen.getByText(label)).toBeVisible()
+    },
+  )
+
+  it.each([false, true])(
+    "marks shared stale evidence once and preserves independent usage (separate clock %s)",
+    async (separate) => {
+      const i18n = await englishI18n()
+      const plan = entry("daily", "Daily plan", {
+        limit: "20",
+        used: "12",
+        remaining: "8",
+        enabled: true,
+        enforcement: BUDGET_ENFORCEMENT.Hard,
+      })
+      plan.constraint = staleBudgetConstraint(plan.constraint)
+      if (
+        separate &&
+        plan.constraint.used.status === OBSERVATION_STATUSES.Stale
+      )
+        plan.constraint.used.observedAt = 10
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AccountAllowanceDetails
+            snapshot={snapshot([plan])}
+            showExplanation
+          />
+        </I18nextProvider>,
+      )
+      expect(screen.getByText("USD 8.00 (Stale)")).toBeVisible()
+      expect(screen.getAllByText(/\(Stale\)/)).toHaveLength(separate ? 2 : 1)
+      expect(
+        screen.getByText(separate ? "USD 12.00 (Stale)" : "USD 12.00"),
+      ).toBeVisible()
+      expect(screen.getByText("Hard limit")).toBeVisible()
+    },
+  )
+
   it("bounds the visual fill for an overrun while keeping the actual used and remaining amounts", async () => {
     const i18n = await englishI18n()
     render(
@@ -370,6 +448,7 @@ describe("AccountAllowanceDetails", () => {
     )
     const meter = screen.getByRole("meter", { name: "Daily plan" })
     expect(meter).toHaveAttribute("aria-valuenow", "100")
+    expect(screen.getByText("Used 150%")).toBeVisible()
     expect(meter.getAttribute("aria-valuetext")).toMatch(/USD\s*30 \/ USD\s*20/)
     expect(screen.getByText(/-USD\s*10/)).toBeVisible()
   })
@@ -499,7 +578,7 @@ describe("AccountAllowanceDetails", () => {
         </I18nextProvider>,
       )
       await user.click(screen.getByRole("button", { name: "余额明细" }))
-      const details = screen.getByRole("dialog", { name: "余额明细" })
+      const details = screen.getByRole("region", { name: "余额明细" })
       expect(details).toHaveTextContent("可用额度USD 93")
       expect(details).toHaveTextContent(`现金余额USD ${cash}`)
       expect(details).toHaveTextContent("授信上限USD 20")

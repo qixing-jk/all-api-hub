@@ -83,6 +83,19 @@ const realAccount = {
 }
 
 describe("dev fixture accounts", () => {
+  it("persists all nine allowance scenarios and registers them for cleanup", async () => {
+    await expect(
+      addDevFinancialFixtureAccounts(
+        DEV_FINANCIAL_FIXTURE_KINDS.AllowanceStates,
+      ),
+    ).resolves.toBe(9)
+    const accounts = addAccountsMock.mock.calls.flatMap(([items]) => items)
+    expect(accounts).toHaveLength(9)
+    for (const account of accounts) {
+      expect(account.account_info.allowances.entries).toHaveLength(1)
+    }
+    expect(readRegistry()).toHaveLength(9)
+  })
   it("creates native zero, missing and stale examples through the dev generator", async () => {
     await expect(addDevFinancialFixtureAccounts("site-states")).resolves.toBe(
       ACCOUNT_SITE_TYPE_VALUES.length * 3 + 1,

@@ -4,7 +4,10 @@ import {
   SITE_TYPES,
   type AccountSiteType,
 } from "~/constants/siteType"
-import { DEV_SITE_FINANCIAL_STATES } from "~/features/DevPanel/fixtureScenarioKinds"
+import {
+  DEV_ALLOWANCE_STATES,
+  DEV_SITE_FINANCIAL_STATES,
+} from "~/features/DevPanel/fixtureScenarioKinds"
 import {
   accountAllowanceObservation,
   ALLOWANCE_IDENTITY_KINDS,
@@ -23,6 +26,7 @@ import {
 } from "~/services/amounts/balance"
 import {
   budgetConstraint,
+  budgetConstraintSchema,
   staleBudgetConstraint,
 } from "~/services/amounts/budgets"
 import {
@@ -34,12 +38,15 @@ import {
   BALANCE_RELATIONS,
   BALANCE_ROLES,
   BALANCE_VALIDITY_KINDS,
+  BUDGET_ENFORCEMENT,
   BUDGET_LIMIT_STATES,
   BUDGET_PERIODS,
   BUDGET_WINDOW_KINDS,
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
   FINANCIAL_ENUMERATION,
+  FINANCIAL_OBSERVATION_REASONS,
+  OBSERVATION_STATUSES,
   WALLET_BALANCE_COLLECTION_KEY,
 } from "~/services/amounts/financialConstants"
 import { DAHL_TOKEN_ASSET } from "~/services/apiService/dahl/constants"
@@ -67,9 +74,145 @@ const STANDARD_QUOTA_TYPES = new Set<AccountSiteType>([
   SITE_TYPES.UNKNOWN,
 ])
 const USD = { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD } as const
+const FIXTURE_PLAN_COLLECTION = "plans"
+const STALE_AGE_MS = 60 * 60 * 1000
+const ALLOWANCE_SOURCE = {
+  adapter: "dev-fixture",
+  contractVersion: "1",
+  kind: EVIDENCE_KINDS.Reported,
+} as const
 
 export type DevSiteFinancialState =
   (typeof DEV_SITE_FINANCIAL_STATES)[keyof typeof DEV_SITE_FINANCIAL_STATES]
+
+/** Build the account-list allowance matrix with real observation evidence. */
+export function buildDevAllowanceStateScenarios(now: number) {
+  const base = buildDevSiteFinancialScenarios(now).find(
+    (example) => example.siteType === SITE_TYPES.NEW_API,
+  )!
+  const scope = base.balance.positions[0]!.scope
+  const cases = [
+    [DEV_ALLOWANCE_STATES.Normal, "42", OBSERVATION_STATUSES.Known],
+    [DEV_ALLOWANCE_STATES.Zero, "0", OBSERVATION_STATUSES.Known],
+    [DEV_ALLOWANCE_STATES.Large, "987654321", OBSERVATION_STATUSES.Known],
+    [DEV_ALLOWANCE_STATES.LastKnown, "64.8", OBSERVATION_STATUSES.Stale],
+    [
+      DEV_ALLOWANCE_STATES.Unread,
+      undefined,
+      FINANCIAL_OBSERVATION_REASONS.NotRequested,
+    ],
+    [
+      DEV_ALLOWANCE_STATES.Unreported,
+      undefined,
+      FINANCIAL_OBSERVATION_REASONS.NotReported,
+    ],
+    [
+      DEV_ALLOWANCE_STATES.RefreshFailed,
+      undefined,
+      FINANCIAL_OBSERVATION_REASONS.RefreshFailed,
+    ],
+    [
+      DEV_ALLOWANCE_STATES.Incomplete,
+      "18",
+      FINANCIAL_OBSERVATION_REASONS.IncompleteEnumeration,
+    ],
+    [DEV_ALLOWANCE_STATES.Unlimited, undefined, BUDGET_LIMIT_STATES.Unlimited],
+  ] as const
+  return cases.map(([label, remaining, state]) => {
+    const source = {
+      ...ALLOWANCE_SOURCE,
+      operation: `dev-fixture/allowance/${label}`,
+    }
+    const unlimited = state === BUDGET_LIMIT_STATES.Unlimited
+    const observedAt =
+      state === OBSERVATION_STATUSES.Stale ? now - STALE_AGE_MS : now
+    const allowance = budgetConstraint({
+      scope,
+      source,
+      observedAt,
+      asset: USD,
+      limitState: unlimited
+        ? BUDGET_LIMIT_STATES.Unlimited
+        : BUDGET_LIMIT_STATES.Finite,
+      limit: unlimited
+        ? undefined
+        : label === DEV_ALLOWANCE_STATES.Large
+          ? "2000000000"
+          : "100",
+      used: unlimited ? "7" : "17",
+      remaining,
+      enabled: true,
+      enforcement: BUDGET_ENFORCEMENT.Hard,
+      window: {
+        kind: BUDGET_WINDOW_KINDS.Periodic,
+        period: BUDGET_PERIODS.Month,
+      },
+    })
+    const incomplete =
+      state === FINANCIAL_OBSERVATION_REASONS.IncompleteEnumeration
+    let constraint = allowance
+    if (state === OBSERVATION_STATUSES.Stale) {
+      constraint = staleBudgetConstraint(allowance)
+    } else if (
+      incomplete ||
+      state === FINANCIAL_OBSERVATION_REASONS.NotRequested ||
+      state === FINANCIAL_OBSERVATION_REASONS.RefreshFailed
+    ) {
+      constraint = budgetConstraintSchema.parse({
+        ...allowance,
+        remaining: incomplete
+          ? allowance.remaining
+          : {
+              status:
+                state === FINANCIAL_OBSERVATION_REASONS.NotRequested
+                  ? OBSERVATION_STATUSES.Unknown
+                  : OBSERVATION_STATUSES.Unavailable,
+              source,
+              reason: state,
+            },
+        stateObservation: {
+          status: OBSERVATION_STATUSES.Unavailable,
+          source,
+          reason: state,
+        },
+      })
+    }
+    const plan = accountAllowanceObservation(
+      scope,
+      [
+        {
+          source,
+          collectionKey: FIXTURE_PLAN_COLLECTION,
+          enumeration: incomplete
+            ? FINANCIAL_ENUMERATION.Partial
+            : FINANCIAL_ENUMERATION.Complete,
+          entries: [
+            {
+              id: `dev-allowance:${label}`,
+              identityKind: ALLOWANCE_IDENTITY_KINDS.Upstream,
+              collectionKey: FIXTURE_PLAN_COLLECTION,
+              label: `Dev ${label} plan`,
+              validity: { kind: BALANCE_VALIDITY_KINDS.Unknown },
+              constraint,
+            },
+          ],
+        },
+      ],
+      observedAt,
+    )
+    return {
+      ...base,
+      label: `allowance · ${label}`,
+      observedAt,
+      allowances: plan.allowances,
+      balance: {
+        ...base.balance,
+        positions: [],
+        coverage: FINANCIAL_COVERAGE.Complete,
+      },
+    }
+  })
+}
 
 /**
  * Offline examples of each registered account type's default financial shape.
@@ -114,7 +257,7 @@ export function buildDevSiteFinancialScenarios(
   }
   if (state !== DEV_SITE_FINANCIAL_STATES.Default) {
     const examples = buildDevSiteFinancialScenarios(
-      state === DEV_SITE_FINANCIAL_STATES.Stale ? now - 3600000 : now,
+      state === DEV_SITE_FINANCIAL_STATES.Stale ? now - STALE_AGE_MS : now,
     )
     return examples.map((example) => {
       const amount = (previous: BalancePosition["amount"]) => {
@@ -202,12 +345,12 @@ export function buildDevSiteFinancialScenarios(
         [
           {
             source,
-            collectionKey: "plans",
+            collectionKey: FIXTURE_PLAN_COLLECTION,
             enumeration: FINANCIAL_ENUMERATION.Complete,
             entries: periods.map((period, index) => ({
               id: `plan:${period}`,
               identityKind: ALLOWANCE_IDENTITY_KINDS.Upstream,
-              collectionKey: "plans",
+              collectionKey: FIXTURE_PLAN_COLLECTION,
               label: siteType,
               validity: { kind: BALANCE_VALIDITY_KINDS.Unknown },
               constraint: budgetConstraint({

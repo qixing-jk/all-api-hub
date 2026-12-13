@@ -221,7 +221,7 @@ for (const [surface, path, width, themeMode] of [
     await page
       .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowRefreshMenuItem)
       .click()
-    await expect(row.getByRole("group", { name: /\$12\.00/ })).toBeVisible()
+    await expect(row.getByRole("button", { name: /\$12\.00/ })).toBeVisible()
     partial = true
     await row.hover()
     await row
@@ -231,7 +231,7 @@ for (const [surface, path, width, themeMode] of [
       .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowRefreshMenuItem)
       .click()
     await expect(
-      row.getByRole("group", { name: /Cash balance.*\$1\.00/ }),
+      row.getByRole("button", { name: /Cash balance.*\$1\.00/ }),
     ).toBeVisible()
     await page.screenshot({
       path: testInfo.outputPath(`${surface}-partial-refresh.png`),
@@ -255,12 +255,12 @@ for (const [surface, path, width, themeMode] of [
     ])
     await page.reload()
     await expect(
-      row.getByRole("group", { name: /Cash balance.*\$1\.00/ }),
+      row.getByRole("button", { name: /Cash balance.*\$1\.00/ }),
     ).toBeVisible()
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
-    const details = page.getByRole("dialog", {
+    const details = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })
@@ -333,13 +333,15 @@ test("presents Kimi balance totals and components without internal classificatio
     await row
       .getByRole("button", { name: "Balance details", exact: true })
       .click()
-    const details = page.getByRole("dialog", {
+    const details = page.getByRole("region", {
       name: "Balance details",
       exact: true,
     })
-    await expect(details).toContainText("CNY 8")
-    await expect(details).toContainText("-CNY 2")
-    await expect(details).toContainText("CNY 10")
+    const amount = details.getByText("CNY 8.00", { exact: true })
+    const voucher = details.getByText("CNY 10.00", { exact: true })
+    await expect(amount).toBeVisible()
+    await expect(details.getByText("-CNY 2.00", { exact: true })).toBeVisible()
+    await expect(voucher).toBeVisible()
     await expect(details).toContainText("Last known value")
     await page.mouse.move(0, 0)
     await expect(page.getByRole("tooltip")).toHaveCount(0)
@@ -349,8 +351,11 @@ test("presents Kimi balance totals and components without internal classificatio
     })
     await expect(details).not.toContainText("Mixed credit types")
     await expect(details).not.toContainText("Component")
-    await expect(details.locator("summary")).toHaveCount(0)
-    const amount = details.getByText("CNY 8", { exact: true })
+    const diagnostics = details.getByRole("button", {
+      name: "Technical details (debug) (3)",
+      exact: true,
+    })
+    await expect(diagnostics).toHaveCount(0)
     const lastKnown = details
       .getByText("Last known value", { exact: true })
       .first()
@@ -369,11 +374,7 @@ test("presents Kimi balance totals and components without internal classificatio
     expect(
       parseFloat(await amount.evaluate((el) => getComputedStyle(el).fontSize)),
     ).toBeGreaterThan(
-      parseFloat(
-        await details
-          .getByText("CNY 10", { exact: true })
-          .evaluate((el) => getComputedStyle(el).fontSize),
-      ),
+      parseFloat(await voucher.evaluate((el) => getComputedStyle(el).fontSize)),
     )
     expect(
       await details.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
@@ -382,10 +383,7 @@ test("presents Kimi balance totals and components without internal classificatio
       localStorage.setItem("aah_dev_features_unlocked", "true")
       window.dispatchEvent(new CustomEvent("aah_dev_features_changed"))
     })
-    const diagnostics = details
-      .locator("summary")
-      .filter({ hasText: "Technical details (debug)" })
-    await expect(diagnostics).toHaveCount(3)
+    await expect(diagnostics).toHaveAttribute("aria-expanded", "false")
     await expect(
       details.getByText("Mixed credit types", { exact: false }),
     ).not.toBeVisible()
@@ -394,7 +392,8 @@ test("presents Kimi balance totals and components without internal classificatio
       path: testInfo.outputPath(`${name}-balance-details-dev.png`),
       animations: "disabled",
     })
-    await diagnostics.first().click()
+    await diagnostics.click()
+    await expect(diagnostics).toHaveAttribute("aria-expanded", "true")
     await expect(
       details.getByText("Mixed credit types", { exact: false }),
     ).toBeVisible()
@@ -446,8 +445,14 @@ test("shows New API income recorded only in log text after refresh", async ({
   await page.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
   await waitForExtensionRoot(page)
   const row = page.getByTestId(getAccountManagementListItemTestId(accountId))
-  const income = row.getByRole("button", { name: /refresh today's income/ })
+  const income = row.getByRole("group", { name: /Today's income/i })
   await income.click()
+  await row
+    .getByRole("button", { name: "Refresh account", exact: true })
+    .click()
+  await row
+    .getByRole("button", { name: "Collapse · Balance details", exact: true })
+    .click()
   await expect(income).toHaveText("+$1.00")
   const summary = page.getByRole("region", {
     name: "Financial totals",
@@ -561,8 +566,8 @@ test("keeps saved balance references and switches the displayed currency after a
     const row = page.getByTestId(
       getAccountManagementListItemTestId("current-usd"),
     )
-    const consumption = row.getByRole("button", {
-      name: /refresh today's consumption/,
+    const consumption = row.getByRole("group", {
+      name: /Today's consumption/i,
     })
     await expect(consumption).toHaveText("-$3.00")
     await toCny.press("Enter")
@@ -752,12 +757,18 @@ test("keeps multi-asset net inflow separate from confirmed income across account
     const row = page.getByTestId(
       getAccountManagementListItemTestId("multi-ledger"),
     )
-    await expect(row).toContainText(/CNY\s*-5|-[^0-9]*CNY\s*5/)
+    await row
+      .getByRole("button", { name: "Balance details", exact: true })
+      .click()
+    const ledger = row.getByRole("region", { name: "Balance details" })
+    const estimates = ledger.getByRole("paragraph")
     await expect(
-      row.getByRole("button", {
-        name: /Estimated net inflow.*Ledger balance · 2 XNO(?:\.|$)/u,
-      }),
+      estimates.filter({ hasText: /^Ledger balance\s*-CNY\s*5\.00$/ }),
     ).toBeVisible()
+    await expect(
+      estimates.filter({ hasText: /^Ledger balance\s*2 XNO$/ }),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
     await row.screenshot({
       path: testInfo.outputPath(`${name}-net-inflow-row.png`),
       animations: "disabled",
@@ -972,22 +983,24 @@ test("shows Kimi current and last-known sources with vouchers in a narrow dark a
     getAccountManagementListItemTestId("kimi-sources"),
   )
   await expect(row).toContainText("¥10.00")
-  await expect(row).toContainText("最后已知值")
+  await expect(row).toContainText("+1")
   await row.screenshot({
     path: testInfo.outputPath("kimi-source-row-dark.png"),
     animations: "disabled",
   })
   await row.getByRole("button", { name: "余额明细", exact: true }).click()
-  const details = page.getByRole("dialog", { name: "余额明细", exact: true })
+  const details = page.getByRole("region", { name: "余额明细", exact: true })
+  await expect(details).toContainText("最后已知值")
   await expect(details).toContainText("代金券额度")
-  await expect(details).toContainText(/现金余额.*-CNY\s*2(?![\d.])/s)
-  const diagnostics = details
-    .locator("summary")
-    .filter({ hasText: "技术信息（调试）" })
-  await expect(diagnostics.first()).toBeVisible()
-  for (const disclosure of await diagnostics.all()) await disclosure.click()
-  await expect(details).toContainText("console/account")
-  await expect(details).toContainText("inference/balance")
+  await expect(details).toContainText(/现金余额\s*-CNY\s*2\.00(?![\d.])/)
+  const diagnostics = details.getByRole("button", {
+    name: "技术信息（调试） (6)",
+    exact: true,
+  })
+  await diagnostics.click()
+  await expect(diagnostics).toHaveAttribute("aria-expanded", "true")
+  await expect(details.getByText(/console\/account/).first()).toBeVisible()
+  await expect(details.getByText(/inference\/balance/).first()).toBeVisible()
   await details.screenshot({
     path: testInfo.outputPath("kimi-source-details-dark.png"),
     animations: "disabled",
@@ -1098,11 +1111,8 @@ test("keeps spendable native amounts, unknown coverage and sharing consistent ac
     getAccountManagementListItemTestId("native-wallet"),
   )
   await expect(row).toContainText("¥8.00")
-  await expect(row).toContainText(/2,?000\s*Tokens/)
+  await expect(row).toContainText("+2")
   await expect(row).not.toContainText("XNO")
-  await expect(
-    row.getByRole("button", { name: "Balance details", exact: true }),
-  ).toContainText("+1")
   await row.screenshot({
     path: testInfo.outputPath("options-native-row.png"),
     animations: "disabled",
@@ -1110,10 +1120,11 @@ test("keeps spendable native amounts, unknown coverage and sharing consistent ac
   await row
     .getByRole("button", { name: "Balance details", exact: true })
     .click()
-  const details = page.getByRole("dialog", {
+  const details = page.getByRole("region", {
     name: "Balance details",
     exact: true,
   })
+  await expect(details).toContainText(/2,?000\s*Tokens/)
   await expect(details).toContainText("Subscription allowance")
   await expect(details).toContainText("3 XNO")
   await details.screenshot({
@@ -1239,15 +1250,19 @@ test("keeps spendable native amounts, unknown coverage and sharing consistent ac
     })
     await totals.getByRole("button", { name: "Close", exact: true }).click()
     await expect(row).not.toContainText("XNO")
+    await expect(row).toContainText("+2")
+    await row
+      .getByRole("button", { name: "Balance details", exact: true })
+      .click()
     const tokenAmount = row
-      .getByRole("group", { name: /Tokens/ })
-      .locator("span")
-      .first()
+      .getByRole("region", { name: "Balance details" })
+      .getByText(/2,?000\s*Tokens/)
     expect(
       await tokenAmount.evaluate(
         (element) => element.scrollWidth <= element.clientWidth + 1,
       ),
     ).toBe(true)
+    await page.keyboard.press("Escape")
     await row.screenshot({
       path: testInfo.outputPath(`${name}-multi-balance-row.png`),
       animations: "disabled",

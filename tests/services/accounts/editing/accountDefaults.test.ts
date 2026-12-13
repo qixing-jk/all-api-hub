@@ -658,6 +658,29 @@ describe("accountDefaults", () => {
       )
       expect(refreshed.account_info).not.toHaveProperty("nativeBalance")
     })
+    it.each([0, 9e15, 100])(
+      "rejects invalid clocks or contradictory subscription evidence at %s",
+      (observedAt) => {
+        const account = createSiteAccount()
+        account.account_info.subscription = {
+          isActive: observedAt !== 100,
+          activation: {
+            status: "known",
+            observedAt,
+            value: true,
+            source: {
+              adapter: "fixture",
+              operation: "subscription",
+              contractVersion: "1",
+              kind: "reported",
+            },
+          },
+        }
+        const saved = normalizeSiteAccount(account).account_info.subscription
+        expect(saved?.activation).toBeUndefined()
+        expect(saved?.isActive).toBe(observedAt !== 100)
+      },
+    )
     it("retains token allowances through account normalization without treating them as request counts", () => {
       const normalized = normalizeSiteAccount(
         createSiteAccount({

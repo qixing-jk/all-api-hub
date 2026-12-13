@@ -10,52 +10,99 @@ import {
   EVIDENCE_KINDS,
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
+import type { CurrencyType } from "~/types"
 import {
   formatBalanceScope,
   formatBalanceSource,
   formatBalanceWindow,
+  getBalanceFundingLabel,
   getBalanceObservationDescription,
   getBalanceQualifiers,
   getBalanceRoleLabel,
 } from "~/utils/core/balancePresentation"
 import { useDevUnlocked } from "~/utils/core/devMode"
-import { formatAssetAmount } from "~/utils/core/money"
+import { convertCurrencyAmount } from "~/utils/core/money"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
 import { FinancialObservationTime } from "../../FinancialObservationTime"
+import { formatFinancialDetailAmount } from "../../formatFinancialDetailAmount"
 
 /** Emphasize balances over their components; keep classification in diagnostics. */
 export function BalancePositionDetails({
   position: p,
   asOf = Date.now(),
+  currencyType,
+  exchangeRate,
+  ledgerTime,
+  parent,
 }: {
   position: BalancePosition
   asOf?: number
+  currencyType?: CurrencyType
+  exchangeRate?: number
+  ledgerTime?: number
+  parent?: BalancePosition
 }) {
   const { t, i18n } = useTranslation("account")
   const devUnlocked = useDevUnlocked()
   const component = p.relation === BALANCE_RELATIONS.Component
   const observationDescription = getBalanceObservationDescription(p, t)
+  const role = getBalanceRoleLabel(p, t)
+  const title =
+    parent && component
+      ? (getBalanceFundingLabel(p.funding, t) ?? p.label ?? role)
+      : role
   const qualifiers = getBalanceQualifiers(p, t, {
     includeClassification: false,
-  })
+  }).filter((label) => label !== title)
   const expired =
     p.validity.kind === BALANCE_VALIDITY_KINDS.Expires && p.validity.at <= asOf
   const reset = p.window?.resetsAt !== undefined && p.window.resetsAt <= asOf
+  const observation = isKnownOrStaleObservation(p.amount) ? p.amount : undefined
   const validityStatus = [
     expired ? t("balanceHistory:native.expired") : undefined,
     reset ? t("balanceHistory:native.reset") : undefined,
-    reset || p.amount.status === OBSERVATION_STATUSES.Stale
+    observation && (reset || observation.status === OBSERVATION_STATUSES.Stale)
       ? t("financial.lastKnown")
       : undefined,
   ].filter(Boolean)
   const amount =
-    isKnownOrStaleObservation(p.amount) && p.asset.kind !== ASSET_KINDS.Unknown
-      ? formatAssetAmount(
-          { value: p.amount.value, asset: p.asset },
+    observation && p.asset.kind !== ASSET_KINDS.Unknown
+      ? formatFinancialDetailAmount(
+          { value: observation.value, asset: p.asset },
           i18n.language,
         )
       : t("financial.unavailable")
+  const nativeUnits =
+    observation &&
+    p.asset.kind === ASSET_KINDS.Quota &&
+    p.asset.displayScale &&
+    p.asset.displayScale !== 1
+      ? formatFinancialDetailAmount(
+          {
+            value: observation.value,
+            asset: { ...p.asset, displayScale: 1, displayLabel: p.asset.label },
+          },
+          i18n.language,
+        )
+      : undefined
+  const conversion =
+    observation &&
+    p.asset.kind === ASSET_KINDS.Currency &&
+    currencyType &&
+    p.asset.code !== currencyType
+      ? convertCurrencyAmount(
+          { asset: p.asset, value: observation.value },
+          currencyType,
+          exchangeRate,
+        )
+      : undefined
+  const converted =
+    conversion?.asset.kind === ASSET_KINDS.Currency &&
+    conversion.asset.code === currencyType
+      ? formatFinancialDetailAmount(conversion, i18n.language)
+      : undefined
+  const showTime = observation && observation.observedAt !== ledgerTime
   return (
     <div
       className={cn(
@@ -68,31 +115,46 @@ export function BalancePositionDetails({
           component ? "text-muted-foreground" : "text-sm font-medium",
         )}
       >
-        {getBalanceRoleLabel(p, t)}
-        {p.label && <span className="mt-1 block">{p.label}</span>}
+        {title}
+        {parent &&
+          title !== role &&
+          role !== getBalanceRoleLabel(parent, t) && (
+            <span className="block">{role}</span>
+          )}
+        {p.label && title !== p.label && (
+          <span className="mt-1 block">{p.label}</span>
+        )}
       </dt>
       <dd className="max-w-52 min-w-0 text-right">
         <div
           className={cn(
             "leading-tight font-semibold tracking-tight break-words tabular-nums",
-            component ? "text-sm" : "text-xl",
+            component ? "text-sm" : "text-lg",
           )}
         >
           {amount}
         </div>
+        {nativeUnits && (
+          <span className="text-muted-foreground">{nativeUnits}</span>
+        )}
+        {converted && (
+          <span className="text-muted-foreground">≈ {converted}</span>
+        )}
       </dd>
-      {(validityStatus.length > 0 ||
-        p.amount.status === OBSERVATION_STATUSES.Known ||
-        p.amount.status === OBSERVATION_STATUSES.Stale) && (
+      {(validityStatus.length > 0 || showTime) && (
         <dd className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           {validityStatus.length > 0 && (
-            <span className="text-warning-text">
+            <span
+              className={
+                expired ? "text-warning-text" : "text-muted-foreground"
+              }
+            >
               {validityStatus.join(" · ")}
             </span>
           )}
-          {isKnownOrStaleObservation(p.amount) && (
+          {showTime && (
             <span className="ml-auto">
-              <FinancialObservationTime observedAt={p.amount.observedAt} />
+              <FinancialObservationTime observedAt={observation.observedAt} />
             </span>
           )}
         </dd>
@@ -143,27 +205,10 @@ export function BalancePositionDetails({
           {t("financial.resetsAt")}: {p.reportedTiming.resetsAt}
         </dd>
       )}
-      {devUnlocked && (
+      {ledgerTime === undefined && devUnlocked && (
         <dd className="col-span-2">
           <FinancialObservationDetails>
-            <p>
-              {getBalanceQualifiers(p, t, { includeUnknown: true }).join(" · ")}
-            </p>
-            {formatBalanceScope(p.scope, t, true).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            {p.validity.kind === BALANCE_VALIDITY_KINDS.Unknown && (
-              <p>{t("financial.validityUnknown")}</p>
-            )}
-            <p>{formatBalanceSource(p.amount.source, t, true)}</p>
-            {isKnownOrStaleObservation(p.amount) && (
-              <p>
-                {p.amount.status === OBSERVATION_STATUSES.Stale
-                  ? t("financial.lastKnown")
-                  : t("financial.observed")}{" "}
-                · {new Date(p.amount.observedAt).toLocaleString(i18n.language)}
-              </p>
-            )}
+            <BalanceEvidence position={p} />
           </FinancialObservationDetails>
         </dd>
       )}
@@ -175,5 +220,35 @@ export function BalancePositionDetails({
         <dd className="col-span-2">{t("financial.manual")}</dd>
       )}
     </div>
+  )
+}
+
+/** Keep exact source, scope and classification available to developers. */
+export function BalanceEvidence({
+  position: p,
+}: {
+  position: BalancePosition
+}) {
+  const { t, i18n } = useTranslation("account")
+  return (
+    <>
+      {" "}
+      <p>{getBalanceQualifiers(p, t, { includeUnknown: true }).join(" · ")}</p>
+      {formatBalanceScope(p.scope, t, true).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {p.validity.kind === BALANCE_VALIDITY_KINDS.Unknown && (
+        <p>{t("financial.validityUnknown")}</p>
+      )}
+      <p>{formatBalanceSource(p.amount.source, t, true)}</p>
+      {isKnownOrStaleObservation(p.amount) && (
+        <p>
+          {p.amount.status === OBSERVATION_STATUSES.Stale
+            ? t("financial.lastKnown")
+            : t("financial.observed")}{" "}
+          · {new Date(p.amount.observedAt).toLocaleString(i18n.language)}
+        </p>
+      )}
+    </>
   )
 }

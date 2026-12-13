@@ -133,7 +133,13 @@ export interface AccountSubscriptionSummary {
   periodResetTime?: string
   expireTime?: string
   isLongTerm?: boolean
+  /** Whether the latest refresh reported this name, independently of activation. */
+  nameObserved?: boolean
+  /** Compatibility flag for saved summaries without observation evidence. */
   isActive?: boolean
+  /** Upstream-identified allowance entry that owns the activation, when reported. */
+  activationPlanId?: string
+  activation?: import("~/services/amounts/balance").Observed<boolean>
 }
 
 /** Native assets and scoped allowances; excluded from fungible monetary balance features. */
