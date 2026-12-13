@@ -667,3 +667,17 @@ it("shows retained reasoning and the localized failure once after a filtered str
   expect(screen.getAllByText(/HTTP 408/)).toHaveLength(1)
   expect(screen.getByText(en.verifyDialog.generation.partial)).toBeVisible()
 })
+
+it("keeps the raw failure visible when a caller suppresses its card summary", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <VerificationProbeResult
+        selected
+        resultSummary=""
+        result={{ status: STATUS.Fail, summary: "Server closed", input: {} }}
+      />
+    </I18nextProvider>,
+  )
+  expect(screen.getByRole("alert")).toHaveTextContent("Server closed")
+})

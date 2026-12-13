@@ -198,3 +198,17 @@ it("reports a scorer failure without a candidate or an invented abstention ranki
   expect(result.modelTrace).toEqual({ version: "v1", status: "unavailable" })
   expect(result.reason).toBe("unavailable")
 })
+
+it("does not cache or use an HTTP failure even if its payload resembles a valid bank", async () => {
+  vi.resetModules()
+  const { getReferences } =
+    await import("~/services/verification/modelQuality/fingerprintBanks")
+  const { entries } = installCache()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", ({ request }) =>
+      HttpResponse.arrayBuffer(mockBank(request.url), { status: 503 }),
+    ),
+  )
+  expect((await getReferences("gpt-5.4")).covered).toBe(false)
+  expect(entries.size).toBe(0)
+})
