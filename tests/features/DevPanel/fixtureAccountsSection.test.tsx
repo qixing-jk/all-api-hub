@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { DEV_FINANCIAL_FIXTURE_KINDS } from "~/features/DevPanel/fixtureScenarioKinds"
 import { useFixtureAccountsDevSection } from "~/features/DevPanel/sections/fixtureAccountsSection"
 import toast from "~/lib/notify"
 import { renderDevPanelSection } from "~~/tests/test-utils/devPanelSection"
@@ -38,6 +39,31 @@ vi.mock("~/lib/notify", () => {
 })
 
 describe("fixture accounts dev section", () => {
+  it("adds all allowance display states through the dev panel and updates cleanup", async () => {
+    countDevFixtureAccountsMock
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(9)
+    renderDevPanelSection(() => useFixtureAccountsDevSection(true))
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Dev: Add allowance display states (9)",
+      }),
+    )
+
+    await waitFor(() =>
+      expect(addDevFinancialFixtureAccountsMock).toHaveBeenCalledWith(
+        DEV_FINANCIAL_FIXTURE_KINDS.AllowanceStates,
+      ),
+    )
+    expect(addDevFixtureAccountsMock).not.toHaveBeenCalled()
+    expect(
+      await screen.findByRole("button", {
+        name: "Dev: Clear fixture accounts (9)",
+      }),
+    ).toBeEnabled()
+  })
+
   it("offers native site balance mocks through the dev panel", async () => {
     renderDevPanelSection(() => useFixtureAccountsDevSection(true))
     fireEvent.click(

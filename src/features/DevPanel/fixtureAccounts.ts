@@ -31,7 +31,10 @@ import {
 import { createLogger } from "~/utils/core/logger"
 
 import { buildDevFinancialScenarios } from "./fixtureFinancialScenarios"
-import { buildDevSiteFinancialScenarios } from "./fixtureSiteBalances"
+import {
+  buildDevAllowanceStateScenarios,
+  buildDevSiteFinancialScenarios,
+} from "./fixtureSiteBalances"
 
 const logger = createLogger("DevFixtureAccounts")
 
@@ -303,28 +306,38 @@ export async function addDevCheckInFixtureAccounts(): Promise<number> {
   return addedIds.length
 }
 
+type FinancialFixtureKind =
+  (typeof DEV_FINANCIAL_FIXTURE_KINDS)[keyof typeof DEV_FINANCIAL_FIXTURE_KINDS]
+
+/** Build all examples in a selected batch against the same observation time. */
+function financialScenarios(kind: FinancialFixtureKind, now: number) {
+  switch (kind) {
+    case DEV_FINANCIAL_FIXTURE_KINDS.SiteStates:
+      return [
+        DEV_SITE_FINANCIAL_STATES.Zero,
+        DEV_SITE_FINANCIAL_STATES.Missing,
+        DEV_SITE_FINANCIAL_STATES.Stale,
+        DEV_SITE_FINANCIAL_STATES.Requests,
+      ].flatMap((state) => buildDevSiteFinancialScenarios(now, state))
+    case DEV_FINANCIAL_FIXTURE_KINDS.AllowanceStates:
+      return buildDevAllowanceStateScenarios(now)
+    case DEV_FINANCIAL_FIXTURE_KINDS.SiteTypes:
+      return buildDevSiteFinancialScenarios(now)
+    default:
+      return buildDevFinancialScenarios(now).map((scenario) => ({
+        ...scenario,
+        siteType: undefined,
+      }))
+  }
+}
+
 /** Adds balance/allowance examples to the real saved-account list. */
 export async function addDevFinancialFixtureAccounts(
-  kind: (typeof DEV_FINANCIAL_FIXTURE_KINDS)[keyof typeof DEV_FINANCIAL_FIXTURE_KINDS] = DEV_FINANCIAL_FIXTURE_KINDS.Common,
+  kind: FinancialFixtureKind = DEV_FINANCIAL_FIXTURE_KINDS.Common,
 ): Promise<number> {
   await fixtureAccountRegistry.read()
   const now = Date.now()
-  const scenarios =
-    kind === DEV_FINANCIAL_FIXTURE_KINDS.SiteStates
-      ? (
-          [
-            DEV_SITE_FINANCIAL_STATES.Zero,
-            DEV_SITE_FINANCIAL_STATES.Missing,
-            DEV_SITE_FINANCIAL_STATES.Stale,
-            DEV_SITE_FINANCIAL_STATES.Requests,
-          ] as const
-        ).flatMap((state) => buildDevSiteFinancialScenarios(now, state))
-      : kind === DEV_FINANCIAL_FIXTURE_KINDS.SiteTypes
-        ? buildDevSiteFinancialScenarios(now)
-        : buildDevFinancialScenarios(now).map((scenario) => ({
-            ...scenario,
-            siteType: undefined,
-          }))
+  const scenarios = financialScenarios(kind, now)
   const accounts = scenarios.map((scenario, index) => {
     const data = buildFixtureAccountData(index, now)
     data.site_name = `Dev Balance: ${scenario.label}`

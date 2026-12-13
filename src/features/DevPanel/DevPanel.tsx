@@ -502,7 +502,7 @@ function DevPanelBall() {
           onClick={() => setIsOpen(true)}
           className={cn(
             Z_INDEX.floating,
-            "group fixed top-1/2 right-2 flex -translate-y-1/2 flex-col items-center opacity-60 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:outline-hidden",
+            "group fixed right-2 bottom-2 flex flex-col items-center opacity-60 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:outline-hidden sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2",
           )}
         >
           <span
