@@ -272,13 +272,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
 
-  browser-platform-publish:
+  # Keep each store independently retryable while sharing the same build and setup.
+  publish-chrome:
     needs: build
     if: ${{ needs.build.outputs.checkout_ref != '' && !github.event.repository.fork }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout specific ref
+      - &publish-checkout
+        name: Checkout specific ref
         uses: actions/checkout@v5
         with:
           ref: ${{ needs.build.outputs.checkout_ref }}
@@ -287,70 +289,93 @@ jobs:
           # source history is needed after the ref has been resolved.
           fetch-depth: 1
 
-      - name: Setup pnpm
+      - &publish-pnpm
+        name: Setup pnpm
         uses: pnpm/action-setup@v5
         with:
           package_json_file: source/package.json
           run_install: false
 
-      - name: Setup Node.js
+      - &publish-node
+        name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version-file: source/.nvmrc
           cache: "pnpm"
           cache-dependency-path: source/pnpm-lock.yaml
 
-      - name: Install dependencies
+      - &publish-install
+        name: Install dependencies
         working-directory: source
         run: pnpm install
 
-      - name: Download packaged archives
+      - &publish-download
+        name: Download packaged archives
         uses: actions/download-artifact@v7
         with:
           name: packaged-archives
           path: source/.output
 
-      - name: Submit browser platform builds
+      - name: Submit Chrome build
         working-directory: source
-        run: |
-          shopt -s nullglob
-
-          echo "Chrome review: $([ "$CHROME_SKIP_SUBMIT_REVIEW" = "true" ] && echo skipped || echo submitted)"
-          echo "Edge review: $([ "$EDGE_SKIP_SUBMIT_REVIEW" = "true" ] && echo skipped || echo submitted)"
-          echo "Firefox publish: $([ "$PUBLISH_FIREFOX" = "true" ] && echo enabled || echo skipped)"
-
-          args=(
-            --chrome-zip .output/stores/chrome-web-store.zip
-            --edge-zip .output/stores/edge-addons.zip
-          )
-
-          if [ "$PUBLISH_FIREFOX" = "true" ]; then
-            args+=(
-              --firefox-zip .output/stores/firefox-amo.zip
-              --firefox-sources-zip .output/stores/firefox-amo-sources.zip
-            )
-          fi
-
-          if [ "$WXT_SUBMIT_DRY_RUN" = "true" ]; then
-            args=(--dry-run "${args[@]}")
-          fi
-
-          pnpm exec publish-extension "${args[@]}"
+        run: >-
+          pnpm exec publish-extension
+          ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+          --chrome-zip .output/stores/chrome-web-store.zip
         env:
-          WXT_SUBMIT_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' }}
           CHROME_SKIP_SUBMIT_REVIEW: ${{ github.event.inputs.review_chrome == 'false' }}
-          EDGE_SKIP_SUBMIT_REVIEW: ${{ github.event.inputs.review_edge == 'false' }}
-          PUBLISH_FIREFOX: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.publish_firefox != 'false' }}
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
-          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
-          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
-          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+
+  publish-edge:
+    needs: build
+    if: ${{ needs.build.outputs.checkout_ref != '' && !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - *publish-checkout
+      - *publish-pnpm
+      - *publish-node
+      - *publish-install
+      - *publish-download
+
+      - name: Submit Edge build
+        working-directory: source
+        run: >-
+          pnpm exec publish-extension
+          ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+          --edge-zip .output/stores/edge-addons.zip
+        env:
+          EDGE_SKIP_SUBMIT_REVIEW: ${{ github.event.inputs.review_edge == 'false' }}
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+
+  publish-firefox:
+    needs: build
+    if: ${{ needs.build.outputs.checkout_ref != '' && !github.event.repository.fork && (github.event_name != 'workflow_dispatch' || github.event.inputs.publish_firefox != 'false') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - *publish-checkout
+      - *publish-pnpm
+      - *publish-node
+      - *publish-install
+      - *publish-download
+
+      - name: Submit Firefox build
+        working-directory: source
+        run: >-
+          pnpm exec publish-extension
+          ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+          --firefox-zip .output/stores/firefox-amo.zip
+          --firefox-sources-zip .output/stores/firefox-amo-sources.zip
+        env:
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
 
   safari-release-assets:
     needs: build
