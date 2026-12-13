@@ -63,9 +63,11 @@ find ../docs/guide -name "*.md" -type f ! -path "*/en/*" ! -path "*/ja/*" | xarg
 - ✅ **指数退避策略**: 每次重试的等待时间递增
 - ✅ **可配置参数**: 支持自定义重试次数和延迟时间
 - ✅ **详细日志**: 记录每次重试的详细信息
-- ✅ **超时保护**: 每次 API 调用 60 秒超时
+- ✅ **超时保护**: 每次 API 调用 300 秒超时
 
-**重试流程示例（默认配置）：**
+脚本统一控制重试次数，关闭 SDK 内层重试。遇到 HTTP 429 时，优先按服务端的 `retry-after-ms` 或 `Retry-After` 等待。没有有效提示时，首次等待至少 15 秒，默认依次等待 15、30、60 秒。持续限流会让翻译失败，请检查服务端配额和模型可用性。
+
+**其他错误的重试流程（默认配置）**
 1. 第 1 次尝试失败 → 等待 2 秒
 2. 第 2 次尝试失败 → 等待 4 秒（2 × 2.0¹）
 3. 第 3 次尝试失败 → 等待 8 秒（2 × 2.0²）
@@ -124,7 +126,7 @@ export OPENAI_MODEL="gpt-4o-mini"
 
 该脚本已集成到 GitHub Actions 工作流中，可以在文档更新时自动运行。
 
-详细说明请查看: [../.github/workflows/README.md](../.github/workflows/README.md)
+在 [Auto Translate Documentation](../.github/workflows/translate-docs.yml) 中选择 `changed`，填写可选的 `verify_commit`，可在所选分支上用当前脚本重放该分支历史中某次提交的文档变更。工作流使用该提交中的 Markdown 和它与第一父提交之间的差异，仍会调用翻译服务并检查生成的文档，但不会创建 PR。留空时沿用正常发布流程。
 
 ## 🔧 其他工具
 

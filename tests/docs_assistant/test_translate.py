@@ -6,11 +6,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
-from openai import RateLimitError
 
-try:
+import openai
+
+if int(openai.__version__.split(".")[0]) >= 3:
     import httpx2 as httpx
-except ImportError:  # OpenAI SDK 1.x and 2.x
+else:
     import httpx
 
 os.environ.setdefault("OPENAI_API_KEY", "test-key")
@@ -32,7 +33,9 @@ class TranslationRateLimitTests(unittest.TestCase):
 
         with (
             httpx.Client(transport=httpx.MockTransport(respond)) as transport,
-            patch.object(translate, "client", translate.client.with_options(http_client=transport)),
+            patch.object(
+                translate, "client", translate.client.with_options(http_client=transport)
+            ),
             patch.object(translate, "MAX_RETRIES", retries),
             patch.object(translate.time, "sleep") as sleep,
         ):
@@ -40,7 +43,7 @@ class TranslationRateLimitTests(unittest.TestCase):
             return translate.translate_content("# 指南", "en")
 
     def test_persistent_limit_uses_one_retry_budget_and_still_fails(self):
-        with self.assertRaises(RateLimitError):
+        with self.assertRaises(openai.RateLimitError):
             self.translate_with_limit({}, failures=12)
         self.assertEqual(self.requests, 4)
         self.assertEqual(self.sleep.call_args_list, [call(15), call(30), call(60)])
@@ -50,6 +53,16 @@ class TranslationRateLimitTests(unittest.TestCase):
         self.assertEqual(result, "# Guide")
         self.assertEqual(self.requests, 2)
         self.sleep.assert_called_once_with(75)
+
+    def test_rate_limit_accepts_milliseconds_dates_and_invalid_hints(self):
+        for headers, expected in (
+            ({"Retry-After-Ms": "2500"}, 2.5),
+            ({"Retry-After": "Thu, 01 Jan 1970 00:01:00 GMT"}, 60),
+            ({"Retry-After": "bogus"}, 15),
+        ):
+            with self.subTest(headers=headers), patch.object(translate.time, "time", return_value=0):
+                self.translate_with_limit(headers, failures=1)
+                self.sleep.assert_called_once_with(expected)
 
 
 class TranslateFailureReportingTests(unittest.TestCase):
