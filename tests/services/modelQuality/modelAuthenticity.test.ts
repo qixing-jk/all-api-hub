@@ -112,6 +112,26 @@ function batch(replies: string[], model: string = target.modelId) {
   server.use(http.post(route, () => completion(model, replies[i++])))
 }
 
+it("loads both banks and completes a cancellable check without AbortSignal.any", async ({
+  onTestFinished,
+}) => {
+  const runCold = await coldProbe()
+  const reads = serveFingerprintDownloads()
+  batch(digits.match)
+  const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any")!
+  Reflect.deleteProperty(AbortSignal, "any")
+  onTestFinished(() => {
+    Object.defineProperty(AbortSignal, "any", descriptor)
+  })
+
+  const report = await runCold({
+    ...target,
+    abortSignal: new AbortController().signal,
+  })
+  expect(reads.sort()).toEqual(["dubias.bin", "modeltrace.json"])
+  expect(report).toMatchObject({ verdict: "pass", valid: 3 })
+})
+
 it("downloads once and reuses banks across models but scores each new set of replies", async () => {
   const runCold = await coldProbe()
   const reads = serveFingerprintDownloads()
