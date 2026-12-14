@@ -32,7 +32,7 @@ const MIDCODE_MODEL_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000
 const MIDCODE_PERSONALIZED_CACHE_TTL_MS = 5 * 60 * 1000
 
 /** Decorates normalized rows with the catalog's scope and action policy. */
-function createCatalogResponse(
+export function createMidcodeCatalogResponse(
   rows: ProviderModelCatalogModel[],
   catalogScope: ModelCatalogScope,
 ) {
@@ -107,7 +107,7 @@ export const midcodeProviderModelCatalog: ProviderModelCatalogCapability = {
           ? API_ERROR_CODES.HTTP_429
           : API_ERROR_CODES.HTTP_OTHER,
       )
-    return createCatalogResponse(
+    return createMidcodeCatalogResponse(
       parseMidcodeChannelCatalog(response.body, endpoint),
       MODEL_CATALOG_SCOPES.PROVIDER,
     )
@@ -137,7 +137,7 @@ export const midcodeProviderModelCatalog: ProviderModelCatalogCapability = {
       }
       await fetchMidcodeIdentity(accountRequest)
       const body = await fetchMidcodeObject(accountRequest, endpoint)
-      return createCatalogResponse(
+      return createMidcodeCatalogResponse(
         parseMidcodeChannelCatalog(body, endpoint),
         MODEL_CATALOG_SCOPES.PERSONALIZED,
       )

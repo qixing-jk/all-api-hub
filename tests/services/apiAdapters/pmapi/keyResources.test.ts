@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QUOTA_PER_USD } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
+  buildAccountKeyResourceRuntimeKeyFromFacts,
+  isAccountRuntimeKeyCompatibleWithModel,
+} from "~/services/accounts/keys/accountRuntimeKeys"
+import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
   ACCOUNT_KEY_RESTRICTION_ROLES,
   ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
@@ -142,6 +146,71 @@ describe("PM-API key resources", () => {
     ])
   })
 
+  it.each(["", null])(
+    "uses the verified account group for inherited grp=%j across list and detail reads",
+    async (grp) => {
+      let group = "standard"
+      server.use(
+        http.get(`${origin}/api/me`, () =>
+          HttpResponse.json(envelope({ ...identity, group })),
+        ),
+      )
+      mockTokens([
+        { grp, models: "group-chat" },
+        { id: 6742, grp: "other" },
+        { id: 6743, grp, user_id: identity.id + 1 },
+      ])
+      const collection = await openCollection()
+      const { items } = await collection.list()
+      expect(items[0]?.runtimeKey?.modelAccess).toMatchObject({
+        groups: ["standard"],
+        allowedModelIds: ["group-chat"],
+      })
+      expect(items[1]?.runtimeKey?.modelAccess.groups).toEqual(["other"])
+      expect(items[2]?.runtimeKey?.modelAccess.groups).toEqual([])
+      expect(items[0]?.displayFacts).toContainEqual({
+        fieldId: "grp",
+        kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group,
+        value: "",
+        emptyValue: "account-group",
+      })
+      expect(items[0]?.displayFacts).toContainEqual(
+        expect.objectContaining({
+          kind: "budget-constraint",
+          budget: expect.objectContaining({
+            scope: expect.objectContaining({
+              groups: { kind: "restricted", ids: ["standard"] },
+            }),
+          }),
+        }),
+      )
+      const matches = async (enableGroups: string[], id = "group-chat") => {
+        const key = buildAccountKeyResourceRuntimeKeyFromFacts(
+          {
+            id: ref.accountId,
+            siteType: ref.siteType,
+            baseUrl: origin,
+            authType: AuthTypeEnum.AccessToken,
+            userId: String(identity.id),
+            token: "pm-test-token",
+          },
+          await collection.get(ref),
+        )
+        return isAccountRuntimeKeyCompatibleWithModel(key, { id, enableGroups })
+      }
+      expect(await matches(["standard", "plus"])).toBe(true)
+      expect(await matches([])).toBe(false)
+      expect(await matches(["standard"], "not-allowed")).toBe(false)
+      group = "other"
+      expect(await matches(["standard", "plus"])).toBe(false)
+      expect(await matches(["other"])).toBe(true)
+      group = ""
+      expect(
+        (await collection.get(ref)).runtimeKey?.modelAccess.groups,
+      ).toEqual([])
+    },
+  )
+
   it("projects the console's own status semantics", async () => {
     mockTokens([{}])
     const collection = await openCollection()
@@ -210,11 +279,17 @@ describe("PM-API key resources", () => {
       secret: "sk-pm-created-secret",
     })
     expect(result.facts?.displayName).toBe("disposable")
+    expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
   })
 
   it("sends the console's own edit payload without a status field", async () => {
     mockTokens([
-      { name: "renamed", unlimited: false, remain_quota: QUOTA_PER_USD },
+      {
+        name: "renamed",
+        grp: null,
+        unlimited: false,
+        remain_quota: QUOTA_PER_USD,
+      },
     ])
     const written: unknown[] = []
     server.use(
@@ -232,7 +307,10 @@ describe("PM-API key resources", () => {
       [pmFields.Quota]: 1,
     })
     expect(result.facts?.status).toBe("enabled")
+    expect(editor.initialValues[pmFields.Group]).toBeNull()
+    expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
     expect(written[0]).toMatchObject({
+      grp: "",
       name: "renamed",
       unlimited: false,
       remain_quota: QUOTA_PER_USD,
@@ -291,7 +369,7 @@ describe("PM-API key resources", () => {
       server.use(
         http.put(`${origin}/api/tokens/6741`, async (info) => {
           written.push(await info.request.json())
-          mockTokens([{ status }])
+          mockTokens([{ status, grp: "" }])
           return HttpResponse.json(envelope(null))
         }),
       )
@@ -302,11 +380,12 @@ describe("PM-API key resources", () => {
       const result = await editor.submit({})
       expect(written[0]).toEqual({ status: wireStatus })
       expect(result.facts?.status).toBe(factStatus)
+      expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
     },
   )
 
   it("rotates the secret and surfaces it through createdSecret", async () => {
-    mockTokens([{ key: "sk-pm-rotated-secret" }])
+    mockTokens([{ grp: null, key: "sk-pm-rotated-secret" }])
     server.use(
       http.post(`${origin}/api/tokens/6741/regenerate`, () =>
         HttpResponse.json(envelope("sk-pm-rotated-secret")),
@@ -317,6 +396,7 @@ describe("PM-API key resources", () => {
       action: editActions.Rotate,
     })
     const result = await editor.submit({})
+    expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
     expect(result.createdSecret).toMatchObject({
       secret: "sk-pm-rotated-secret",
     })
@@ -413,12 +493,13 @@ function mockIdentityForCreate() {
   const created = {
     ...wireRow,
     id: 6800,
+    grp: "",
     name: "disposable",
     key: "sk-pm-created-secret",
   }
   server.use(
     http.post(`${origin}/api/tokens`, async (info) => {
-      expect(await info.request.json()).toMatchObject({ count: 1 })
+      expect(await info.request.json()).toMatchObject({ count: 1, grp: "" })
       return HttpResponse.json(envelope({ keys: ["sk-pm-created-secret"] }))
     }),
     http.get(`${origin}/api/tokens`, () =>

@@ -33,7 +33,9 @@ const invalidCatalogResponse = (): ApiError =>
   )
 
 /** Parses and validates the public catalog page. */
-function parseNovitaPublicModelCatalog(body: unknown): NovitaPublicModel[] {
+export function parseNovitaPublicModelCatalog(
+  body: unknown,
+): NovitaPublicModel[] {
   if (!isRecord(body) || !Array.isArray(body.data)) {
     throw invalidCatalogResponse()
   }

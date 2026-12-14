@@ -69,7 +69,7 @@ const tokenRates = (
 /**
  * Normalizes RelayFor models response into ModelCatalogSnapshot.
  */
-function buildRelayForPricingResponse(
+export function buildRelayForPricingResponse(
   response: RelayForModelListResponse,
   baseUrl = "https://relayfor.xyz",
 ): ModelCatalogSnapshot {

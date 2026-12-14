@@ -405,6 +405,11 @@ export async function fetchModels(
     { endpoint: DAHL_MODELS_ENDPOINT },
     true,
   )
+  return parseDahlModels(response)
+}
+
+/** Parse the public IDs independently of the anonymous request. */
+export function parseDahlModels(response: unknown) {
   if (!isRecord(response) || !Array.isArray(response.data))
     throw invalid(DAHL_MODELS_ENDPOINT)
   return [

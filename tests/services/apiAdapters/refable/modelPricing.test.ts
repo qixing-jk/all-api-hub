@@ -216,7 +216,7 @@ describe("Refable model pricing", () => {
       type: "currency-price",
       label: {
         translationKey: "displayFacts.requestPrice",
-        fallback: "Request price",
+        fallback: "Request price (per-request groups only)",
       },
       amount: 0.00746,
       currency: "USD",

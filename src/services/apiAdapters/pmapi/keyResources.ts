@@ -147,7 +147,7 @@ const facts = (
   detailAvailability: ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete,
   runtimeKey: {
     modelAccess: {
-      groups: key.grp ? [key.grp] : [],
+      groups: key.effectiveGroup ? [key.effectiveGroup] : [],
       allowedModelIds: key.models ? key.models.split(",") : null,
       suggestedModelIds: [],
     },
@@ -166,7 +166,7 @@ const facts = (
       used: keyProtocolAmount(key.usedQuota, QUOTA_PER_USD),
       scope: keyRestrictionScope({
         models: key.models ? key.models.split(",") : null,
-        groups: key.grp ? [key.grp] : undefined,
+        groups: key.effectiveGroup ? [key.effectiveGroup] : undefined,
       }),
       window: { kind: BUDGET_WINDOW_KINDS.Lifetime },
     }),

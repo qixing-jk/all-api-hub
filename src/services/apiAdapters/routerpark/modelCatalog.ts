@@ -38,18 +38,22 @@ const readRouterParkModelIds = (value: unknown): string[] => {
  * The account pricing path uses the same list without a runtime key.
  */
 async function fetchRouterParkModels(request: RouterParkModelRequest) {
-  const ids = readRouterParkModelIds(
-    await fetchOpenAICompatibleModelPayload({
-      baseUrl: request.baseUrl,
-      apiKey: request.auth.apiKey,
-      abortSignal: request.abortSignal,
-    }),
-  )
+  return fetchOpenAICompatibleModelPayload({
+    baseUrl: request.baseUrl,
+    apiKey: request.auth.apiKey,
+    abortSignal: request.abortSignal,
+  })
+}
+
+/** Read and normalize the public response before applying visibility policy. */
+function parseRouterParkModels(payload: unknown) {
+  const ids = readRouterParkModelIds(payload)
   return normalizeModelDescriptors(ids.map((id) => ({ id })))
 }
 
 export const routerParkModelCatalog: ModelCatalogCapability = {
-  fetchModels: fetchRouterParkModels,
+  fetchModels: async (request) =>
+    parseRouterParkModels(await fetchRouterParkModels(request)),
 }
 
 /**
@@ -76,25 +80,32 @@ const unavailablePricing = (
 export const routerParkModelPricing: ModelPricingCapability = {
   runtimeKeyFallback: MODEL_PRICING_RUNTIME_KEY_FALLBACKS.ACCOUNT_PRICING,
   async fetchPricing(request) {
-    const models = await fetchRouterParkModels(request)
-    return {
-      success: true,
-      groupAccess: { kind: "not-applicable" },
-      groupRatios: {},
-      data: models.map((model) => unavailablePricing(model.id)),
-      model_list_source: {
-        kind: "provider-catalog",
-        provider: SITE_TYPES.ROUTERPARK,
-        supportsPricing: false,
-        actionPolicy: {
-          supportsGroupFiltering: false,
-          supportsAccountSummary: true,
-          supportsTokenCompatibility: false,
-          supportsCredentialVerification: true,
-          supportsBatchCredentialVerification: true,
-          supportsCliVerification: true,
-        },
-      },
-    }
+    return createRouterParkSnapshot(await fetchRouterParkModels(request))
   },
+}
+
+/** This public snapshot intentionally disables monetary pricing. */
+export function createRouterParkSnapshot(
+  payload: unknown,
+): ModelCatalogSnapshot {
+  const models = parseRouterParkModels(payload)
+  return {
+    success: true,
+    groupAccess: { kind: "not-applicable" },
+    groupRatios: {},
+    data: models.map((model) => unavailablePricing(model.id)),
+    model_list_source: {
+      kind: "provider-catalog",
+      provider: SITE_TYPES.ROUTERPARK,
+      supportsPricing: false,
+      actionPolicy: {
+        supportsGroupFiltering: false,
+        supportsAccountSummary: true,
+        supportsTokenCompatibility: false,
+        supportsCredentialVerification: true,
+        supportsBatchCredentialVerification: true,
+        supportsCliVerification: true,
+      },
+    },
+  }
 }

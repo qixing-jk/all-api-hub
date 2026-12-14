@@ -181,6 +181,14 @@ async function fetchCatalogRows(request: ApiServiceRequest) {
     }
   })
   const [models, pricing] = await Promise.all([modelsPromise, pricingPromise])
+  return createAimlApiCatalogRows(models, pricing)
+}
+
+/** Merge endpoint rows using their published price evidence. */
+export function createAimlApiCatalogRows(
+  models: Awaited<ReturnType<typeof fetchAimlApiModelCatalog>>,
+  pricing: Awaited<ReturnType<typeof fetchAimlApiPrices>>,
+) {
   const { prices, publishedIds } = pricing
   // AIMLAPI publishes one row per endpoint, while card identity is model id.
   // Merge endpoint capabilities before either catalog reaches the shared UI.
@@ -261,12 +269,18 @@ export const aimlApiProviderModelCatalog: ProviderModelCatalogCapability = {
 export const aimlApiModelPricing: ModelPricingCapability = {
   cacheVersion: AIMLAPI_PRICING_CACHE_VERSION,
   async fetchPricing(request) {
-    const data = await fetchCatalogRows(request)
-    return {
-      success: true,
-      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
-      groupRatios: {},
-      data,
-    }
+    return createAimlApiCatalogSnapshot(await fetchCatalogRows(request))
   },
+}
+
+/** Account catalog with provider-wide prices and no local group scope. */
+export function createAimlApiCatalogSnapshot(
+  data: ProviderModelCatalogModel[],
+) {
+  return {
+    success: true,
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+    groupRatios: {},
+    data,
+  } as const
 }

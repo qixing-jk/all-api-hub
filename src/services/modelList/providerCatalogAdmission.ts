@@ -291,6 +291,8 @@ const priceMetadataSchema = z
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.NATIVE_QUOTA_ONLY),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_INVALID),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE),
+        z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.NO_FIXED_UNIT_PRICE),
+        z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.UNSUPPORTED_RULE),
         z.literal(MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE),
       ])
       .optional(),
@@ -415,6 +417,7 @@ const providerModelCatalogSourceSchema = z.strictObject({
   kind: z.literal(MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG),
   provider: trimmedNonBlankStringSchema,
   catalogScope: z.enum(MODEL_CATALOG_SCOPES).optional(),
+  pricingCurrency: z.enum([CURRENCIES.USD, CURRENCIES.CNY]).optional(),
   catalogFallback: z
     .strictObject({
       from: z.enum(MODEL_CATALOG_SCOPES),

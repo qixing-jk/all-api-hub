@@ -34,6 +34,8 @@ export type CalculatedPrice = (
   quote?: QuoteResult
   quotaQuote?: QuotaQuote
   isComparisonActive?: boolean
+  /** Ranking uses the cheapest tier of a small, single-axis schedule. */
+  isStartingTier?: boolean
   /** Independently published rates; absent meters stay absent, never zero. */
   perMillionTokens?: Partial<TokenPricesByCurrency>
 }
@@ -424,6 +426,13 @@ export const formatPrice = (
 
   return `${symbol}${price.toFixed(precision)}`
 }
+
+/** Formats comparison amounts to six places without zero-only decimal tails. */
+export const formatPriceTrimmed = (
+  price: number,
+  currency: CurrencyType = CURRENCIES.USD,
+): string =>
+  formatPrice(price, currency, 6).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
 
 /**
  * 格式化价格显示 - 简洁格式

@@ -173,6 +173,7 @@ export function applySub2ApiStationPrice(
     groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
     issues: [],
   }
+  let includedMultiplier: number | undefined
   const parsed = modelSchema.safeParse(candidates[0])
   if (
     candidates.length !== 1 ||
@@ -276,6 +277,8 @@ export function applySub2ApiStationPrice(
       )
         plan.issues.push({ code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE })
       else {
+        if (group.image_rate_independent === true)
+          includedMultiplier = multiplier
         const imageRate = (amount: number) => ({
           amount: amount * multiplier,
           currency: "USD" as const,
@@ -403,6 +406,9 @@ export function applySub2ApiStationPrice(
     },
     price_metadata: {
       source: MODEL_PRICE_SOURCE_KINDS.CHANNEL_PRICING,
+      ...(includedMultiplier !== undefined
+        ? { included_multiplier: includedMultiplier }
+        : {}),
       ...(admitted.issues.some(
         (issue) => issue.code === PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
       )

@@ -83,7 +83,8 @@ const normalizeRuntimeModelId = (item: unknown): string => {
   return id.trim()
 }
 
-const parseSub2ApiRuntimeModelIds = (payload: unknown): string[] => {
+/** Read model IDs visible to this runtime key. */
+export const parseSub2ApiRuntimeModelIds = (payload: unknown): string[] => {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw createInvalidRuntimeModelsPayloadError()
   }

@@ -267,6 +267,13 @@ it("projects native USD token and request rates with channel multipliers through
     supportsPricing: true,
   })
   expect(catalog.groupRatios).toEqual({ official: 8, discount: 0.25 })
+  expect(
+    catalog.data.find((model) => model.model_name === "claude")
+      ?.publishedOffers,
+  ).toMatchObject([
+    { scope: { id: "official" }, supportedEndpointTypes: ["anthropic"] },
+    { scope: { id: "discount" }, supportedEndpointTypes: ["openai"] },
+  ])
   const model = catalog.data.find((model) => model.model_name === "claude")!
   expect(model.price_metadata?.precision).toBe("exact")
   expect(

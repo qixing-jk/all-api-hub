@@ -13,8 +13,13 @@ import {
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type ModelCatalogScope,
+  type PublishedUnitPrice,
 } from "~/services/modelList/pricingModel"
-import type { ProviderModelCatalogModel } from "~/services/modelList/providerCatalogAdmission"
+import type {
+  ProviderModelCatalogModel,
+  ProviderModelCatalogPricingResponse,
+} from "~/services/modelList/providerCatalogAdmission"
+import { TOKENS_PER_MILLION } from "~/services/modelPricing/pricingConstants"
 import {
   isAbortError,
   toSanitizedErrorSummary,
@@ -69,6 +74,26 @@ function adaptNovitaModel(model: NovitaPublicModel): ProviderModelCatalogModel {
   )
   const hasPrimaryPrice = inputPrice !== undefined && outputPrice !== undefined
 
+  // A partial table still publishes individual rates. Keep these display-only
+  // so the missing primary meter never turns into a comparable zero.
+  const partialRates: PublishedUnitPrice[] = []
+  if (!hasPrimaryPrice) {
+    for (const [meter, amount] of [
+      ["input", inputPrice],
+      ["output", outputPrice],
+      ["cacheRead", cacheReadPrice],
+    ] as const) {
+      if (amount !== undefined)
+        partialRates.push({
+          asset: { kind: "currency", code: "USD" },
+          meter,
+          amount,
+          unit: "token",
+          per: TOKENS_PER_MILLION,
+        })
+    }
+  }
+
   // Provider strings must be trimmed: the catalog admission contract rejects
   // leading/trailing whitespace, and Novita publishes descriptions that end
   // with a trailing space.
@@ -82,6 +107,7 @@ function adaptNovitaModel(model: NovitaPublicModel): ProviderModelCatalogModel {
     ...(displayName ? { display_name: displayName } : {}),
     ...(description ? { model_description: description } : {}),
     pricingPlan: undefined,
+    ...(partialRates.length ? { publishedUnitPrices: partialRates } : {}),
     quota_type: 0,
     model_ratio: 0,
     model_price: 0,
@@ -119,7 +145,7 @@ function adaptNovitaModel(model: NovitaPublicModel): ProviderModelCatalogModel {
 }
 
 /** Decorates normalized Novita rows with their catalog visibility scope. */
-function createNovitaCatalogPricingResponse(
+export function createNovitaCatalogPricingResponse(
   models: NovitaPublicModel[],
   catalogScope: ModelCatalogScope,
 ) {
@@ -171,14 +197,22 @@ export const novitaAccountModelPricing: ModelPricingCapability = {
     const pricing = await novitaProviderModelCatalog.fetchPricing({
       abortSignal: request.abortSignal,
     })
-    return {
-      ...pricing,
-      model_list_source: {
-        ...pricing.model_list_source,
-        actionPolicy: createAccountBoundCatalogActionPolicy({
-          hasAccountContext: Boolean(request.accountId?.trim()),
-        }),
-      },
-    }
+    return bindNovitaCatalog(pricing, Boolean(request.accountId?.trim()))
   },
+}
+
+/** Retain provider pricing while binding permitted account actions. */
+export function bindNovitaCatalog(
+  pricing: ProviderModelCatalogPricingResponse,
+  hasAccountContext: boolean,
+) {
+  return {
+    ...pricing,
+    model_list_source: {
+      ...pricing.model_list_source,
+      actionPolicy: createAccountBoundCatalogActionPolicy({
+        hasAccountContext,
+      }),
+    },
+  }
 }

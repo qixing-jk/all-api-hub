@@ -100,118 +100,128 @@ export const pmApiModelPricing: ModelPricingCapability = {
   async fetchPricing(request): Promise<ModelCatalogSnapshot> {
     const endpoint = PMAPI_ENDPOINTS.Pricing
     const data = await fetchPmApiData(request, endpoint)
-    if (!isRecord(data) || !Array.isArray(data.models))
-      return invalidPmApiResponse(endpoint)
-    const groupRows = Array.isArray(data.groups) ? data.groups : []
-    const groupDisplayNames: Record<string, string> = {}
-    const groupRatios: Record<string, number> = {}
-    for (const group of groupRows) {
-      if (!isRecord(group) || typeof group.name !== "string" || !group.name)
-        return invalidPmApiResponse(endpoint)
-      if (typeof group.desc === "string" && group.desc.trim())
-        groupDisplayNames[group.name] = group.desc.trim()
-      if (typeof group.ratio === "number" && Number.isFinite(group.ratio))
-        groupRatios[group.name] = group.ratio
-    }
-    const url = `${new URL(request.baseUrl).origin}/#/pricing`
-    // `/api/token-groups` is the account's own usable-group evidence (the
-    // console's token form offers exactly these groups); a probe failure
-    // degrades to candidate groups from the published ratios.
-    let groupAccess: ModelCatalogSnapshot["groupAccess"]
-    try {
-      const usableGroups = (await fetchPmApiTokenGroups(request)).map(
-        (group) => group.name,
-      )
-      groupAccess = {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups,
-      }
-    } catch {
-      const candidateGroups = Object.keys(groupRatios)
-      groupAccess = candidateGroups.length
-        ? {
-            kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.COMPATIBLE_PRICED_FALLBACK,
-            candidateGroups,
-          }
-        : { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.UNAVAILABLE }
-    }
-    return {
-      success: true,
-      groupAccess,
-      groupRatios,
-      data: data.models.map((row): ModelCatalogSnapshot["data"][number] => {
-        if (
-          !isRecord(row) ||
-          typeof row.model !== "string" ||
-          !row.model.trim() ||
-          typeof row.available !== "boolean" ||
-          typeof row.billing !== "string" ||
-          !Array.isArray(row.groups) ||
-          !row.groups.every((group) => typeof group === "string") ||
-          typeof row.vendor !== "string"
-        )
-          return invalidPmApiResponse(endpoint)
-        const perToken = row.billing === PMAPI_BILLING_MODES.PerToken
-        const plan = buildPricingPlan(
-          {
-            billing: row.billing,
-            input_per_m: row.input_per_m,
-            output_per_m: row.output_per_m,
-            price: row.price,
-          },
-          url,
-        )
-        const completionRatio =
-          typeof row.completion_ratio === "number" &&
-          Number.isFinite(row.completion_ratio)
-            ? row.completion_ratio
-            : 1
-        return {
-          model_name: row.model.trim(),
-          owner_by: row.vendor,
-          // The console's `available` is its verdict for the caller's own
-          // group only (site pricing page shows it as the 其他分组 tag, not a
-          // dead model), so it never becomes card-level unavailability; the
-          // row's own groups stay the access evidence.
-          quota_type: perToken ? 0 : 1,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: completionRatio,
-          enable_groups: [...row.groups],
-          groupDisplayNames,
-          supported_endpoint_types: ["/v1/chat/completions"],
-          ...(plan ? { pricingPlan: plan } : {}),
-          price_metadata: {
-            source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
-            precision: plan
-              ? MODEL_PRICE_PRECISION_KINDS.EXACT
-              : MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
-            ...(!plan
-              ? {
-                  unavailable_reason:
-                    MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
-                }
-              : {}),
-            source_url: url,
-          },
-        }
-      }),
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
-        provider: SITE_TYPES.PMAPI,
-        catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
-        supportsPricing: true,
-        actionPolicy: {
-          supportsGroupFiltering: true,
-          supportsAccountSummary: false,
-          // Row actions ride the generic OpenAI-compatible probes against the
-          // same-origin /v1 mount with recoverable key secrets.
-          supportsTokenCompatibility: true,
-          supportsCredentialVerification: true,
-          supportsBatchCredentialVerification: true,
-          supportsCliVerification: true,
-        },
-      },
-    }
+    return loadPmApiCatalog(data, request.baseUrl, () =>
+      fetchPmApiTokenGroups(request),
+    )
   },
+}
+
+/** Keep failed membership lookups distinct from successful empty results. */
+export async function loadPmApiCatalog(
+  data: unknown,
+  baseUrl: string,
+  fetchGroups: () => ReturnType<typeof fetchPmApiTokenGroups>,
+): Promise<ModelCatalogSnapshot> {
+  const endpoint = PMAPI_ENDPOINTS.Pricing
+  if (!isRecord(data) || !Array.isArray(data.models))
+    return invalidPmApiResponse(endpoint)
+  const groupRows = Array.isArray(data.groups) ? data.groups : []
+  const groupDisplayNames: Record<string, string> = {}
+  const groupRatios: Record<string, number> = {}
+  for (const group of groupRows) {
+    if (!isRecord(group) || typeof group.name !== "string" || !group.name)
+      return invalidPmApiResponse(endpoint)
+    if (typeof group.desc === "string" && group.desc.trim())
+      groupDisplayNames[group.name] = group.desc.trim()
+    if (typeof group.ratio === "number" && Number.isFinite(group.ratio))
+      groupRatios[group.name] = group.ratio
+  }
+  const url = `${new URL(baseUrl).origin}/#/pricing`
+  // `/api/token-groups` is the account's own usable-group evidence (the
+  // console's token form offers exactly these groups); a probe failure
+  // degrades to candidate groups from the published ratios.
+  let groupAccess: ModelCatalogSnapshot["groupAccess"]
+  try {
+    const usableGroups = (await fetchGroups()).map((group) => group.name)
+    groupAccess = {
+      kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+      usableGroups,
+    }
+  } catch {
+    const candidateGroups = Object.keys(groupRatios)
+    groupAccess = candidateGroups.length
+      ? {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.COMPATIBLE_PRICED_FALLBACK,
+          candidateGroups,
+        }
+      : { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.UNAVAILABLE }
+  }
+  return {
+    success: true,
+    groupAccess,
+    groupRatios,
+    data: data.models.map((row): ModelCatalogSnapshot["data"][number] => {
+      if (
+        !isRecord(row) ||
+        typeof row.model !== "string" ||
+        !row.model.trim() ||
+        typeof row.available !== "boolean" ||
+        typeof row.billing !== "string" ||
+        !Array.isArray(row.groups) ||
+        !row.groups.every((group) => typeof group === "string") ||
+        typeof row.vendor !== "string"
+      )
+        return invalidPmApiResponse(endpoint)
+      const perToken = row.billing === PMAPI_BILLING_MODES.PerToken
+      const plan = buildPricingPlan(
+        {
+          billing: row.billing,
+          input_per_m: row.input_per_m,
+          output_per_m: row.output_per_m,
+          price: row.price,
+        },
+        url,
+      )
+      const completionRatio =
+        typeof row.completion_ratio === "number" &&
+        Number.isFinite(row.completion_ratio)
+          ? row.completion_ratio
+          : 1
+      return {
+        model_name: row.model.trim(),
+        owner_by: row.vendor,
+        // The console's `available` is its verdict for the caller's own
+        // group only (site pricing page shows it as the 其他分组 tag, not a
+        // dead model), so it never becomes card-level unavailability; the
+        // row's own groups stay the access evidence.
+        quota_type: perToken ? 0 : 1,
+        model_ratio: 0,
+        model_price: 0,
+        completion_ratio: completionRatio,
+        enable_groups: [...row.groups],
+        groupDisplayNames,
+        supported_endpoint_types: ["/v1/chat/completions"],
+        ...(plan ? { pricingPlan: plan } : {}),
+        price_metadata: {
+          source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+          precision: plan
+            ? MODEL_PRICE_PRECISION_KINDS.EXACT
+            : MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+          ...(!plan
+            ? {
+                unavailable_reason:
+                  MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+              }
+            : {}),
+          source_url: url,
+        },
+      }
+    }),
+    model_list_source: {
+      kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
+      provider: SITE_TYPES.PMAPI,
+      catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
+      supportsPricing: true,
+      actionPolicy: {
+        supportsGroupFiltering: true,
+        supportsAccountSummary: false,
+        // Row actions ride the generic OpenAI-compatible probes against the
+        // same-origin /v1 mount with recoverable key secrets.
+        supportsTokenCompatibility: true,
+        supportsCredentialVerification: true,
+        supportsBatchCredentialVerification: true,
+        supportsCliVerification: true,
+      },
+    },
+  }
 }

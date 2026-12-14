@@ -360,6 +360,7 @@ const siteTypeImportOwners = [
   "src/services/models/modelSync/channelModelFilterEvaluator.ts", // Provider credential redaction.
   "src/services/productAnalytics/settingsSnapshots/managedSite.ts", // Projection owns explicit managed-site configuration facts.
   "src/services/siteAnnouncements/devFixtures.ts", // Development fixtures for named providers.
+  "src/features/DevPanel/modelCardScenarios.ts", // Development-only model card inventory for named providers.
   "src/features/DevPanel/keyProvisioningPreview.ts", // Development-only native provider editor fixtures.
   "src/features/DevPanel/fixtureSiteBalances.ts", // Development-only default balance samples for named providers.
   "src/components/icons/ManagedSiteIcon.tsx", // Provider branding.

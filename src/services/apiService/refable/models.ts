@@ -50,29 +50,37 @@ export async function fetchRefableAvailableModels(
     await fetchRefableIdentity(scoped)
     const endpoint = REFABLE_ENDPOINTS.ModelsAvailable
     const data = await fetchRefableData(scoped, endpoint)
-    if (!isRecord(data) || !Array.isArray(data.list))
-      return invalidRefableResponse(endpoint)
-    return data.list.map((value): RefableAvailableModel => {
-      if (!isRecord(value)) return invalidRefableResponse(endpoint)
-      return {
-        ...parseRefableModelIdentity(value, endpoint),
-        description: nullableString(value.description),
-        knowledgeCutoff: nullableString(value.knowledge_cutoff),
-        releaseDate: nullableString(value.release_date),
-        contextLength: nullableNonNegative(value.context_length),
-        maxOutput: nullableNonNegative(value.max_output),
-        isVision: value.is_vision === true,
-        isFunctionCall: value.is_function_call === true,
-        isImageGeneration: value.is_image_generation === true,
-        isVideoGeneration: value.is_video_generation === true,
-        inputPriceUsdPerMillion: nullableNonNegative(value.input_price),
-        outputPriceUsdPerMillion: nullableNonNegative(value.output_price),
-        cacheReadPriceUsdPerMillion: nullableNonNegative(value.cache_price),
-        cacheWritePriceUsdPerMillion: nullableNonNegative(
-          value.cache_write_price,
-        ),
-        perRequestPriceUsd: nullableNonNegative(value.per_request_price),
-      }
-    })
+    return parseRefableAvailableModels(data)
+  })
+}
+
+/** Parse the account-visible model list after transport envelope validation. */
+export function parseRefableAvailableModels(
+  data: unknown,
+): readonly RefableAvailableModel[] {
+  const endpoint = REFABLE_ENDPOINTS.ModelsAvailable
+  if (!isRecord(data) || !Array.isArray(data.list))
+    return invalidRefableResponse(endpoint)
+  return data.list.map((value): RefableAvailableModel => {
+    if (!isRecord(value)) return invalidRefableResponse(endpoint)
+    return {
+      ...parseRefableModelIdentity(value, endpoint),
+      description: nullableString(value.description),
+      knowledgeCutoff: nullableString(value.knowledge_cutoff),
+      releaseDate: nullableString(value.release_date),
+      contextLength: nullableNonNegative(value.context_length),
+      maxOutput: nullableNonNegative(value.max_output),
+      isVision: value.is_vision === true,
+      isFunctionCall: value.is_function_call === true,
+      isImageGeneration: value.is_image_generation === true,
+      isVideoGeneration: value.is_video_generation === true,
+      inputPriceUsdPerMillion: nullableNonNegative(value.input_price),
+      outputPriceUsdPerMillion: nullableNonNegative(value.output_price),
+      cacheReadPriceUsdPerMillion: nullableNonNegative(value.cache_price),
+      cacheWritePriceUsdPerMillion: nullableNonNegative(
+        value.cache_write_price,
+      ),
+      perRequestPriceUsd: nullableNonNegative(value.per_request_price),
+    }
   })
 }

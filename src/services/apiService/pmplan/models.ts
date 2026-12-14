@@ -14,7 +14,13 @@ export interface PmplanModelSquareRow extends PmplanModel {
 export async function fetchPmplanModelSquare(
   request: ApiServiceRequest,
 ): Promise<{ models: PmplanModelSquareRow[]; plan?: string }> {
-  const body = await fetchPmplan(request, PMPLAN_ENDPOINTS.ModelSquare)
+  return parsePmplanModelSquare(
+    await fetchPmplan(request, PMPLAN_ENDPOINTS.ModelSquare),
+  )
+}
+
+/** Validate the ModelSquare payload before joining the two lists. */
+export function parsePmplanModelSquare(body: unknown) {
   if (
     !isRecord(body) ||
     !Array.isArray(body.models) ||
@@ -46,7 +52,11 @@ export interface PmplanModel {
 export async function fetchPmplanModels(
   request: ApiServiceRequest,
 ): Promise<PmplanModel[]> {
-  const body = await fetchPmplan(request, PMPLAN_ENDPOINTS.Models)
+  return parsePmplanModels(await fetchPmplan(request, PMPLAN_ENDPOINTS.Models))
+}
+
+/** Validate the Models payload before joining the two lists. */
+export function parsePmplanModels(body: unknown) {
   if (
     !isRecord(body) ||
     !Array.isArray(body.models) ||

@@ -31,8 +31,16 @@ export function findFoxCodeChannel(
 export async function fetchChannels(
   request: ApiServiceRequest,
 ): Promise<FoxCodeChannel[]> {
+  return parseFoxCodeChannels(
+    await readFoxCode(request, FOXCODE_ENDPOINTS.Channels),
+  )
+}
+
+/** Parse native channel evidence independently of the console session. */
+export function parseFoxCodeChannels(
+  data: Record<string, unknown>,
+): FoxCodeChannel[] {
   const endpoint = FOXCODE_ENDPOINTS.Channels
-  const data = await readFoxCode(request, endpoint)
   const config = isRecord(data.config) ? data.config : data
   if (!Array.isArray(config.channels)) throw invalidFoxCodeResponse(endpoint)
   const seen = new Set<string>()

@@ -46,8 +46,7 @@ describe("grsai model catalog mapping", () => {
     expect(atIndex(snapshot.data, 0).price_metadata).toEqual({
       source: MODEL_PRICE_SOURCE_KINDS.NONE,
       precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
-      unavailable_reason:
-        MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
+      unavailable_reason: MODEL_UNAVAILABLE_PRICE_REASONS.NO_FIXED_UNIT_PRICE,
     })
   })
 

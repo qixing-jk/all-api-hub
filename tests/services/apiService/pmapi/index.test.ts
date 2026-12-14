@@ -691,7 +691,12 @@ describe("PM-API reported error and capability coverage", () => {
       }),
     ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
   })
-  it("reads keys across every inventory page", async () => {
+  it("uses the same verified identity for inherited keys across every page", async () => {
+    const me = vi.fn(() =>
+      HttpResponse.json(envelope({ ...identity, group: "standard" })),
+    )
+    server.use(http.get(`${origin}/api/me`, me))
+
     const pages: string[] = []
     server.use(
       http.get(`${origin}/api/tokens`, ({ request }) => {
@@ -699,15 +704,24 @@ describe("PM-API reported error and capability coverage", () => {
         pages.push(page)
         return HttpResponse.json(
           envelope({
-            items: [{ ...keyRow, id: page === "1" ? 1 : 101 }],
+            items: [
+              {
+                ...keyRow,
+                id: page === "1" ? 1 : 101,
+                grp: page === "1" ? "" : null,
+              },
+            ],
             total: 101,
           }),
         )
       }),
     )
-    expect(
-      (await fetchPmApiKeys(accountRequest())).map((key) => key.id),
-    ).toEqual([1, 101])
+    const keys = await fetchPmApiKeys(accountRequest())
+    expect(keys).toMatchObject([
+      { id: 1, grp: "", effectiveGroup: "standard" },
+      { id: 101, grp: "", effectiveGroup: "standard" },
+    ])
+    expect(me).toHaveBeenCalledTimes(1)
     expect(pages).toEqual(["1", "2"])
   })
   it("reads described group objects from the native editor endpoint", async () => {

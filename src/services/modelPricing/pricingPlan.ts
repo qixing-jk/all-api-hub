@@ -114,6 +114,8 @@ const rateSchema = z.strictObject({
   per: z.number().finite().positive(),
   /** Allowance per task, deducted from measured quantity before applying the rate. */
   freeQuantity: nonnegative.optional(),
+  /** Lifetime of the published cache-write rate, independent of its denominator. */
+  cacheTtlMinutes: z.number().int().positive().optional(),
 })
 /** Shared meter units keep adapters, validation and settlement consistent. */
 export function getPriceMeterUnit(meter: PriceMeter) {

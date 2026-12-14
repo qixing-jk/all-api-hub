@@ -154,7 +154,7 @@ function adaptOpenRouterModel(
 }
 
 /** Decorates normalized OpenRouter rows with their catalog visibility scope. */
-function createOpenRouterCatalogPricingResponse(
+export function createOpenRouterCatalogPricingResponse(
   models: OpenRouterPublicModel[],
   catalogScope: ModelCatalogScope,
 ) {

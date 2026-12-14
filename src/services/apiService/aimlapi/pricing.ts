@@ -25,10 +25,14 @@ export type PublishedPrice = {
 /** Read published API declarations without starting optional webpage requests. */
 export async function fetchAimlApiPrices(
   modelsInput:
-    | readonly AimlApiPublicModel[]
-    | Promise<readonly AimlApiPublicModel[]>,
+    readonly AimlApiPublicModel[] | Promise<readonly AimlApiPublicModel[]>,
 ) {
   const models = await modelsInput
+  return parseAimlApiPrices(models)
+}
+
+/** Index price evidence while distinguishing omitted and invalid entries. */
+export function parseAimlApiPrices(models: readonly AimlApiPublicModel[]) {
   const published = models.filter((model) => Object.hasOwn(model, "pricing"))
   return {
     prices: readAimlApiCatalogPrices(published),

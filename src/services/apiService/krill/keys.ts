@@ -231,28 +231,34 @@ export async function fetchKrillChannels(
     await fetchKrillIdentity(scoped)
     const endpoint = KRILL_ENDPOINTS.Channels
     const body = await readKrillEnvelope(scoped, endpoint)
-    if (!Array.isArray(body.data)) invalidKrillResponse(endpoint)
-    return body.data.map((value) => {
-      if (
-        !isRecord(value) ||
-        !Number.isSafeInteger(value.id) ||
-        Number(value.id) <= 0 ||
-        typeof value.name !== "string" ||
-        !value.name.trim() ||
-        typeof value.default_routed !== "boolean" ||
-        typeof value.billing_multiplier !== "string" ||
-        !/^\d+(\.\d+)?$/.test(value.billing_multiplier)
-      )
-        invalidKrillResponse(endpoint)
-      const multiplier = Number(value.billing_multiplier)
-      if (!Number.isFinite(multiplier) || multiplier < 0)
-        invalidKrillResponse(endpoint)
-      return {
-        id: Number(value.id),
-        name: value.name.trim(),
-        billingMultiplier: multiplier,
-        defaultRouted: value.default_routed,
-      }
-    })
+    return parseKrillChannels(body.data)
+  })
+}
+
+/** Parse channel ids and billing multipliers from the account response. */
+export function parseKrillChannels(data: unknown): KrillChannel[] {
+  const endpoint = KRILL_ENDPOINTS.Channels
+  if (!Array.isArray(data)) invalidKrillResponse(endpoint)
+  return data.map((value) => {
+    if (
+      !isRecord(value) ||
+      !Number.isSafeInteger(value.id) ||
+      Number(value.id) <= 0 ||
+      typeof value.name !== "string" ||
+      !value.name.trim() ||
+      typeof value.default_routed !== "boolean" ||
+      typeof value.billing_multiplier !== "string" ||
+      !/^\d+(\.\d+)?$/.test(value.billing_multiplier)
+    )
+      invalidKrillResponse(endpoint)
+    const multiplier = Number(value.billing_multiplier)
+    if (!Number.isFinite(multiplier) || multiplier < 0)
+      invalidKrillResponse(endpoint)
+    return {
+      id: Number(value.id),
+      name: value.name.trim(),
+      billingMultiplier: multiplier,
+      defaultRouted: value.default_routed,
+    }
   })
 }

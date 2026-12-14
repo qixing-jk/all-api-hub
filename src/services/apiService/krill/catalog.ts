@@ -82,8 +82,14 @@ export async function fetchKrillModelPricing(
 ): Promise<KrillModelPricingEntry[]> {
   const endpoint = KRILL_ENDPOINTS.ModelPricing
   const body = await readKrillAccountEnvelope(request, endpoint)
-  if (!Array.isArray(body.data)) invalidKrillResponse(endpoint)
-  return body.data.map((value) => parsePricingEntry(value, endpoint))
+  return parseKrillModelPricing(body.data)
+}
+
+/** Parse the account pricing payload after envelope validation. */
+export function parseKrillModelPricing(data: unknown) {
+  const endpoint = KRILL_ENDPOINTS.ModelPricing
+  if (!Array.isArray(data)) invalidKrillResponse(endpoint)
+  return data.map((value) => parsePricingEntry(value, endpoint))
 }
 
 /** Validate shared catalogue and dedicated-price fields before calculating rates. */
@@ -182,6 +188,15 @@ export async function fetchKrillPricingContext(
     readKrillAccountEnvelope(request, KRILL_ENDPOINTS.ModelRoutes),
     readKrillAccountEnvelope(request, KRILL_ENDPOINTS.DedicatedModels),
   ])
+  return parseKrillPricingContext(settings, routes, dedicated)
+}
+
+/** Join endpoint settings, model routes and dedicated price envelopes. */
+export function parseKrillPricingContext(
+  settings: { data?: unknown },
+  routes: { data?: unknown },
+  dedicated: { data?: unknown },
+): KrillPricingContext {
   if (
     !isRecord(settings.data) ||
     !Array.isArray(settings.data.routes) ||

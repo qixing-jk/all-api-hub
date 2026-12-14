@@ -2,7 +2,7 @@ import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { PMAPI_ENDPOINTS, PMAPI_KEY_STATUSES } from "./constants"
-import { fetchPmApiIdentity } from "./identity"
+import { fetchPmApiIdentity, type PmApiIdentity } from "./identity"
 import { fetchPmApiData, invalidPmApiResponse } from "./transport"
 
 export type PmApiKeyStatus =
@@ -29,6 +29,8 @@ export type PmApiKey = {
   rpm: number
   /** Token group; empty string follows the account group. */
   grp: string
+  /** Group for runtime access and usage scope; never write it back as an explicit selection. */
+  effectiveGroup: string
   createdAt: number
   accessedAt: number
   requestCount: number
@@ -59,7 +61,7 @@ const finiteNonNegative = (value: unknown): value is number =>
 const keyStatuses = new Set<unknown>(Object.values(PMAPI_KEY_STATUSES))
 
 /** One native token record; the console's own field set is the contract. */
-function parseKey(value: unknown): PmApiKey {
+function parseKey(value: unknown, identity: PmApiIdentity): PmApiKey {
   const endpoint = PMAPI_ENDPOINTS.Tokens
   if (
     !isRecord(value) ||
@@ -97,6 +99,8 @@ function parseKey(value: unknown): PmApiKey {
     subnet: value.subnet ?? "",
     rpm: value.rpm,
     grp: value.grp ?? "",
+    effectiveGroup:
+      value.grp || (value.user_id === identity.id ? identity.group.trim() : ""),
     createdAt: value.created_at as number,
     accessedAt: value.accessed_at as number,
     requestCount: value.request_count,
@@ -115,6 +119,7 @@ interface PmApiKeyPage {
 async function fetchKeyPage(
   request: ApiServiceRequest,
   page: number,
+  identity: PmApiIdentity,
 ): Promise<PmApiKeyPage> {
   const endpoint = PMAPI_ENDPOINTS.Tokens
   const data = await fetchPmApiData(
@@ -126,19 +131,21 @@ async function fetchKeyPage(
   const total = data.total
   if (typeof total !== "number" || !Number.isFinite(total) || total < 0)
     return invalidPmApiResponse(endpoint)
-  return { items: data.items.map(parseKey), total }
+  return { items: data.items.map((row) => parseKey(row, identity)), total }
 }
 
 /** One inventory read across every page. */
 export async function fetchPmApiKeys(
   request: ApiServiceRequest,
 ): Promise<PmApiKey[]> {
-  await fetchPmApiIdentity(request)
-  const first = await fetchKeyPage(request, 1)
+  const identity = await fetchPmApiIdentity(request)
+  const first = await fetchKeyPage(request, 1, identity)
   const pages = Math.ceil(first.total / KEY_PAGE_SIZE) || 1
   if (pages <= 1) return first.items
   const rest = await Promise.all(
-    Array.from({ length: pages - 1 }, (_, i) => fetchKeyPage(request, i + 2)),
+    Array.from({ length: pages - 1 }, (_, i) =>
+      fetchKeyPage(request, i + 2, identity),
+    ),
   )
   return [...first.items, ...rest.flatMap((page) => page.items)]
 }
@@ -240,8 +247,7 @@ export async function setPmApiKeyStatus(
   request: ApiServiceRequest,
   id: string,
   status:
-    | typeof PMAPI_KEY_STATUSES.Enabled
-    | typeof PMAPI_KEY_STATUSES.Disabled,
+    typeof PMAPI_KEY_STATUSES.Enabled | typeof PMAPI_KEY_STATUSES.Disabled,
 ): Promise<PmApiKey> {
   const path = keyPath(id)
   await fetchPmApiIdentity(request)
@@ -312,6 +318,11 @@ export async function fetchPmApiTokenGroups(
 ): Promise<PmApiTokenGroup[]> {
   await fetchPmApiIdentity(request)
   const groups = await fetchPmApiData(request, PMAPI_ENDPOINTS.TokenGroups)
+  return parsePmApiTokenGroups(groups)
+}
+
+/** Normalize both supported group response formats. */
+export function parsePmApiTokenGroups(groups: unknown): PmApiTokenGroup[] {
   if (!Array.isArray(groups))
     return invalidPmApiResponse(PMAPI_ENDPOINTS.TokenGroups)
   return groups.map((value) => {

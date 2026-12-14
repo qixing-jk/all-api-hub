@@ -28,7 +28,9 @@ type OpenAICompatibleModelDiscoveryParams = Omit<OpenAIAuthParams, "apiKey"> & {
   apiKey?: string
 }
 
-const isModelList = (value: unknown): value is UpstreamModelList =>
+export const isOpenAICompatibleModelList = (
+  value: unknown,
+): value is UpstreamModelList =>
   Array.isArray(value) &&
   value.every(
     (item) =>
@@ -124,7 +126,7 @@ export const discoverOpenAICompatibleModels = async (
   params: OpenAIAuthParams,
 ): Promise<OpenAICompatibleModelDiscovery<UpstreamModelList>> =>
   discoverOpenAICompatibleModelPayload(params, (value) => {
-    if (!isModelList(value)) {
+    if (!isOpenAICompatibleModelList(value)) {
       throw new TypeError("Upstream returned an invalid model list")
     }
     return value

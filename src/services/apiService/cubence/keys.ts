@@ -109,28 +109,37 @@ export async function fetchGroups(
     await readCubenceUser(request)
     const endpoint = "/api/v1/share-groups/available"
     const body = await readCubenceResponse(request, endpoint)
-    if (!Array.isArray(body.data)) return invalidCubenceResponse(endpoint)
-    return body.data.map((value) => {
-      if (
-        !isRecord(value) ||
-        !Number.isSafeInteger(value.id) ||
-        Number(value.id) <= 0 ||
-        typeof value.name !== "string" ||
-        typeof value.is_active !== "boolean" ||
-        !Array.isArray(value.supported_protocols) ||
-        value.supported_protocols.some((p) => typeof p !== "string")
-      )
-        return invalidCubenceResponse(endpoint)
-      const multiplier = cubenceNumber(value.multiplier, endpoint)
-      if (multiplier < 0) return invalidCubenceResponse(endpoint)
-      return {
-        id: Number(value.id),
-        name: value.name,
-        is_active: value.is_active,
-        multiplier,
-        supported_protocols: value.supported_protocols as string[],
-      }
-    })
+    return parseCubenceGroups(body)
+  })
+}
+
+/** Parse the native /api/v1/share-groups/available response before joining the catalog. */
+export function parseCubenceGroups(
+  body: Record<string, unknown>,
+): CubenceGroup[] {
+  const endpoint = "/api/v1/share-groups/available"
+
+  if (!Array.isArray(body.data)) return invalidCubenceResponse(endpoint)
+  return body.data.map((value) => {
+    if (
+      !isRecord(value) ||
+      !Number.isSafeInteger(value.id) ||
+      Number(value.id) <= 0 ||
+      typeof value.name !== "string" ||
+      typeof value.is_active !== "boolean" ||
+      !Array.isArray(value.supported_protocols) ||
+      value.supported_protocols.some((p) => typeof p !== "string")
+    )
+      return invalidCubenceResponse(endpoint)
+    const multiplier = cubenceNumber(value.multiplier, endpoint)
+    if (multiplier < 0) return invalidCubenceResponse(endpoint)
+    return {
+      id: Number(value.id),
+      name: value.name,
+      is_active: value.is_active,
+      multiplier,
+      supported_protocols: value.supported_protocols as string[],
+    }
   })
 }
 

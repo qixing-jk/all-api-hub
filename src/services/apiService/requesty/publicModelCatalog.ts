@@ -93,7 +93,11 @@ export async function fetchRequestyPublicModelCatalog(): Promise<
       REQUESTY_MODELS_ENDPOINT,
     )
   }
-  const body = response.body
+  return parseRequestyCatalog(response.body)
+}
+
+/** Parse public model rows without requiring a live transport. */
+export function parseRequestyCatalog(body: unknown) {
   if (!isRecord(body) || !Array.isArray(body.data)) {
     throw new ApiError(
       "Invalid Requesty model catalog response",
