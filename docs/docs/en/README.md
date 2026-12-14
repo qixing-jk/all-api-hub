@@ -164,19 +164,6 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
-    <a href="https://dzhsmartai.com/">
-      <img class="readme-sponsor-logo-small" src="../../../resources/partners/ccccccapi.jpg" alt="ccccccapi">
-    </a>
-  </div>
-  <p class="readme-sponsor-copy">
-    <strong>ccccccapi</strong> Supports ChatGPT, Claude, Gemini, Deepseek, and more at the lowest prices online. Use AI without burning a hole in your wallet—<a href="https://dzhsmartai.com/">come grab a bargain!</a>
-  </p>
-</div>
-
-<hr class="readme-sponsor-divider">
-
-<div class="readme-sponsor">
-  <div class="readme-sponsor-logo">
     <a href="https://noonoo.ai/login?aff=Y3u6">
       <img src="../../../resources/partners/noonoo-ai.jpg" alt="noonoo.ai">
     </a>

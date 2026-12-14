@@ -163,19 +163,6 @@ AI の時代には、節約したり別のモデルを試したりするため�
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
-    <a href="https://dzhsmartai.com/">
-      <img class="readme-sponsor-logo-small" src="../../../resources/partners/ccccccapi.jpg" alt="ccccccapi">
-    </a>
-  </div>
-  <p class="readme-sponsor-copy">
-    <strong>ccccccapi</strong> ChatGPT、Claude、Gemini、Deepseek などに対応。ネット最安値で、お財布にもやさしい。<a href="https://dzhsmartai.com/">仲間なら、お得に使い倒そう！</a>
-  </p>
-</div>
-
-<hr class="readme-sponsor-divider">
-
-<div class="readme-sponsor">
-  <div class="readme-sponsor-logo">
     <a href="https://noonoo.ai/login?aff=Y3u6">
       <img src="../../../resources/partners/noonoo-ai.jpg" alt="noonoo.ai">
     </a>

@@ -112,17 +112,6 @@ If you are looking for stable, efficient, and highly compatible AI relay service
   <hr>
 
   <section class="sponsor-item">
-    <a class="sponsor-logo sponsor-logo-small" href="https://dzhsmartai.com/">
-      <img src="../../../resources/partners/ccccccapi.jpg" alt="ccccccapi">
-    </a>
-    <p>
-      <strong>ccccccapi</strong> Supports ChatGPT, Claude, Gemini, Deepseek, and more at the lowest prices online. Use AI without burning a hole in your wallet—<a href="https://dzhsmartai.com/">come grab a bargain!</a>
-    </p>
-  </section>
-
-  <hr>
-
-  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://noonoo.ai/login?aff=Y3u6">
       <img src="../../../resources/partners/noonoo-ai.jpg" alt="noonoo.ai">
     </a>

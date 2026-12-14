@@ -186,18 +186,6 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 <hr>
 
 <div>
-  <a href="https://dzhsmartai.com/">
-    <img src="resources/partners/ccccccapi.jpg" alt="ccccccapi" width="64" align="left" hspace="10" vspace="4">
-  </a>
-  <p>
-    ccccccapi Supports ChatGPT, Claude, Gemini, Deepseek, and more at the lowest prices online. Use AI without burning a hole in your wallet—<a href="https://dzhsmartai.com/">come grab a bargain!</a>
-  </p>
-  <br clear="all">
-</div>
-
-<hr>
-
-<div>
   <a href="https://noonoo.ai/login?aff=Y3u6">
     <img src="resources/partners/noonoo-ai.jpg" alt="noonoo.ai" width="128" align="left" hspace="10" vspace="4">
   </a>

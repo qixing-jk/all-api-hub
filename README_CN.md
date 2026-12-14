@@ -182,18 +182,6 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 <hr>
 
 <div>
-  <a href="https://dzhsmartai.com/">
-    <img src="resources/partners/ccccccapi.jpg" alt="ccccccapi" width="64" align="left" hspace="10" vspace="4">
-  </a>
-  <p>
-    ccccccapi 支持 ChatGPT、Claude、Gemini、Deepseek 等，全网最低价，用的不烧心，<a href="https://dzhsmartai.com/">是兄弟就来砍我！</a>
-  </p>
-  <br clear="all">
-</div>
-
-<hr>
-
-<div>
   <a href="https://noonoo.ai/login?aff=Y3u6">
     <img src="resources/partners/noonoo-ai.jpg" alt="noonoo.ai" width="128" align="left" hspace="10" vspace="4">
   </a>

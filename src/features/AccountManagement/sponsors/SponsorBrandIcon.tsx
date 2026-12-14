@@ -2,7 +2,6 @@ import { useMemo, useState } from "react"
 
 import { cn } from "~/lib/utils"
 import api88Icon from "~~/resources/partners/icons/88api.jpg"
-import ccccccapiIcon from "~~/resources/partners/icons/ccccccapi.jpg"
 import defaultSponsorIcon from "~~/resources/partners/icons/default.png"
 import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
 import packycodeIcon from "~~/resources/partners/icons/packycode.png"
@@ -42,7 +41,6 @@ const LOCAL_SPONSOR_ICONS: Record<string, string> = {
   suixiang: suixiangIcon,
   "volcengine-coding-plan": volcengineIcon,
   "88api": api88Icon,
-  ccccccapi: ccccccapiIcon,
   "noonoo-ai": noonooIcon,
 }
 
