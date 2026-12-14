@@ -1,6 +1,7 @@
 import { createAnthropicSdkAuth } from "~/services/aiApi/anthropic/auth"
 import { createGoogleSdkAuth } from "~/services/aiApi/google/auth"
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
+import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
 import { isRecord } from "~/utils/core/object"
@@ -62,8 +63,9 @@ async function collect(
   target: IdentityTarget,
   { prompt, expected_count }: ReturnType<typeof generateChallenges>[number],
   diagnostics: ReturnType<typeof createIdentityDiagnostics>,
+  signal: AbortSignal | undefined,
 ) {
-  const { baseUrl, apiType, apiKey, modelId, abortSignal } = target
+  const { baseUrl, apiType, apiKey, modelId } = target
   const mount = toVersionedProtocolMount(apiType, baseUrl)
   if (!mount) throw new Error("Invalid protocol API base URL")
   const requestHeaders = createVerificationProfileHeaders(
@@ -99,8 +101,6 @@ async function collect(
     delete body.max_tokens
     body.stream_options = { include_usage: true }
   }
-  const timeout = AbortSignal.timeout(GENERATION_TIMEOUT_MS)
-  const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout
   const response = await send(mount + paths[apiType], {
     method: "POST",
     headers: completionHeaders(config, apiKey, true),
@@ -143,8 +143,17 @@ async function sampleChallenge(
   index: number,
 ): Promise<Sample> {
   const diagnostics = createIdentityDiagnostics(target, index + 1)
+  const generationAbort = composeAbortSignals([
+    target.abortSignal,
+    AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+  ])
   try {
-    const sample = await collect(target, challenge, diagnostics)
+    const sample = await collect(
+      target,
+      challenge,
+      diagnostics,
+      generationAbort.signal,
+    )
     const valid =
       parseNumbers(sample.text).length >=
       Math.max(
@@ -181,6 +190,8 @@ async function sampleChallenge(
           ? IDENTITY_SERVER_ERROR
           : resolveProductAnalyticsErrorCategoryFromError(error),
     }
+  } finally {
+    generationAbort.dispose()
   }
 }
 

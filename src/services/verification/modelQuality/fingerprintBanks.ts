@@ -1,3 +1,4 @@
+import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { sharePendingConfigRead } from "~/services/apiTransport/requestScheduling"
 import {
   analyzeSharedOutputs,
@@ -214,15 +215,16 @@ const download = sharePendingConfigRead(
   async ({ name }: { name: BankName }, { signal }) => {
     const source = sources[name]
     const fetchedAt = Date.now()
+    const downloadAbort = composeAbortSignals([
+      signal,
+      AbortSignal.timeout(REFERENCE_TIMEOUT_MS),
+    ])
     try {
       const response = await fetch(source.url, {
         credentials: "omit",
         referrerPolicy: "no-referrer",
         redirect: "error",
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(REFERENCE_TIMEOUT_MS),
-        ]),
+        signal: downloadAbort.signal,
       })
       if (!response.ok) return
       const bytes = await response.arrayBuffer()
@@ -235,6 +237,8 @@ const download = sharePendingConfigRead(
       return remember(name, { ref, fetchedAt })
     } catch {
       return
+    } finally {
+      downloadAbort.dispose()
     }
   },
 )
