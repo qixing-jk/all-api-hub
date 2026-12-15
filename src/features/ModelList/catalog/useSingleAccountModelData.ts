@@ -313,12 +313,12 @@ export function useSingleAccountModelData(params: {
         createModelPricingCacheKey(currentAccount),
       )
     }
-    // The observer may now point at a different account. Refresh only the
-    // original query, and only if it is still active.
+    // The observer may now point at a different account. Mark the original
+    // query stale, deferring the fetch until it is active again.
     await queryClient.invalidateQueries({
       queryKey,
       exact: true,
-      type: "active",
+      refetchType: "active",
     })
   }, [currentAccount, queryKey, queryClient])
 

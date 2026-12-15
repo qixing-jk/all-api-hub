@@ -174,6 +174,61 @@ describe("Sub2API key inventory website-session recovery", () => {
     expect(fetchAuthenticatedMock).toHaveBeenCalledOnce()
   })
 
+  it("keeps the browser context and request source when the key list omits the page count", async () => {
+    const fetchContext = { kind: "browser-context", incognito: false } as const
+    const request: ApiServiceRequest = {
+      ...createRequest(),
+      tempWindowRequestSource: "options",
+      fetchContext,
+    }
+    fetchAuthenticatedMock.mockRejectedValueOnce(
+      new ApiError(
+        "Session required",
+        401,
+        "/api/v1/keys",
+        API_ERROR_CODES.HTTP_401,
+        SUB2API_PANEL_KEY_ERRORS.IndependentSessionRequired,
+      ),
+    )
+    recoverBrowserAuthMock.mockResolvedValueOnce({
+      source: ACCOUNT_BROWSER_SESSION_SOURCES.TEMP_WINDOW,
+      userId: "17",
+      accessToken: "website-access-token",
+      fetchContext,
+    })
+    fetchApiMock.mockResolvedValueOnce({
+      code: 0,
+      message: "success",
+      data: {
+        items: [{ id: 5, user_id: 17, key: "sk-test", status: 1 }],
+        page: 1,
+      },
+    })
+
+    const keys = await fetchSub2ApiKeys(request)
+
+    expect(keys.map((key) => key.id)).toEqual([5])
+    expect(recoverBrowserAuthMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedUserId: "17",
+        fetchContext,
+        tempWindowRequestSource: "options",
+        protectionBypassExecution: modelListExecution,
+      }),
+    )
+    expect(fetchApiMock).toHaveBeenCalledTimes(1)
+    expect(fetchApiMock.mock.calls[0]?.[0]).toMatchObject({
+      fetchContext,
+      forceTempWindow: true,
+      auth: {
+        userId: "17",
+        accessToken: "website-access-token",
+        refreshToken: undefined,
+      },
+    })
+    expect(request.auth.accessToken).toBe("saved-access-token")
+  })
+
   it("resolves a masked key through a matching website session before loading its catalog", async () => {
     const account = {
       id: "account-1",

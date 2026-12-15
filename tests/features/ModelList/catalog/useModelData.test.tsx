@@ -495,6 +495,57 @@ describe("useModelData all-accounts loading", () => {
     },
   })
 
+  it.each(["single", "all"] as const)(
+    "refreshes the inactive %s catalog when its source is selected again",
+    async (scope) => {
+      const account = createDisplayAccount({
+        id: `inactive-${scope}`,
+        siteType: SITE_TYPES.SUB2API,
+      })
+      const source =
+        scope === "all"
+          ? createAllAccountsSource()
+          : createAccountSource(account)
+      const fetchPricing = vi
+        .fn()
+        .mockResolvedValueOnce(pricedCatalog("before"))
+        .mockResolvedValueOnce(pricedCatalog("after"))
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing, {
+          siteType: SITE_TYPES.SUB2API,
+        }),
+      )
+      const { result, rerender } = renderHook(
+        (active: boolean) =>
+          useModelData({
+            accounts: [account],
+            selectedSource: active ? source : null,
+          }),
+        { initialProps: true, wrapper: createWrapper() },
+      )
+      const model = () =>
+        result.current.pricingContexts[0]?.pricing.data[0]?.model_name
+      await waitFor(() => expect(model()).toBe("before"))
+      const invalidation = createDeferred<void>()
+      const invalidate = vi
+        .spyOn(modelPricingCache, "invalidate")
+        .mockReturnValueOnce(invalidation.promise)
+      try {
+        const pending = result.current.loadPricingData()
+        rerender(false)
+        await act(async () => {
+          invalidation.resolve()
+          await pending
+        })
+        expect(fetchPricing).toHaveBeenCalledTimes(1)
+        rerender(true)
+        await waitFor(() => expect(model()).toBe("after"))
+      } finally {
+        invalidate.mockRestore()
+      }
+    },
+  )
+
   it("does not refetch the next account when a plaza retry invalidates its cache slowly", async () => {
     const accounts = ["plaza-a", "plaza-b"].map((id) =>
       createDisplayAccount({ id, siteType: SITE_TYPES.SUB2API }),

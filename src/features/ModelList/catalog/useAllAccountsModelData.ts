@@ -262,7 +262,7 @@ export function useAllAccountsModelData(
         await queryClient.invalidateQueries({
           queryKey: createAllAccountsModelLoadTargetQueryKey(target),
           exact: true,
-          type: "active",
+          refetchType: "active",
         })
       }),
     )

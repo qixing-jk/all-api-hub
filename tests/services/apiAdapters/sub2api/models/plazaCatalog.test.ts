@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { sub2ApiCapabilities } from "~/services/apiAdapters/sub2api"
 import { fetchSub2ApiData } from "~/services/apiService/sub2api/account/dashboardRequest"
@@ -24,6 +24,10 @@ const readCatalog = () =>
   sub2ApiCapabilities.account!.modelPricing!.fetchPricing(request)
 
 describe("Sub2API account catalog", () => {
+  beforeEach(() => {
+    vi.mocked(fetchSub2ApiData).mockReset()
+  })
+
   it("rejects duplicate group identities instead of merging their offers", async () => {
     vi.mocked(fetchSub2ApiData).mockResolvedValueOnce({
       groups: [
