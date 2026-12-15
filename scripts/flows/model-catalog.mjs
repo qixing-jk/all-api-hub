@@ -15,6 +15,7 @@ export async function readModelCatalog({
       return (
         root?.getAttribute("data-model-source") === expectedSource &&
         !root.hasAttribute("data-options-page-pending") &&
+        root.getAttribute("aria-busy") !== "true" &&
         (!display || Boolean(display.querySelector("h3")))
       )
     },

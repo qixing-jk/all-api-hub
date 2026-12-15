@@ -28,7 +28,9 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum } from "~/types"
+import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { buildAIHubMixModelListSource } from "~~/tests/test-utils/modelListSource"
 import { render, screen } from "~~/tests/test-utils/render"
 
@@ -673,6 +675,103 @@ describe("ModelList page flows", () => {
     expect(
       screen.queryByText("modelList:status.fallback.title"),
     ).not.toBeInTheDocument()
+  })
+
+  it("retries the primary source when a refresh fails with retained rows", async () => {
+    const user = userEvent.setup()
+    const retryPrimary = vi.fn()
+    const loadPricingData = vi.fn()
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        loadErrorMessage: "Refresh failed",
+        loadPricingData,
+        accountFallback: { retryPrimary },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    await user.click(await screen.findByRole("button", { name: "Retry load" }))
+    expect(retryPrimary).toHaveBeenCalledOnce()
+    expect(loadPricingData).not.toHaveBeenCalled()
+  })
+
+  it("keeps the active key and switch control when retrying the plaza fails browser proof", async () => {
+    const account = { ...ACCOUNT, siteType: "sub2api" }
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        currentAccount: account,
+        selectedSource: createAccountSource(account),
+        isFallbackCatalogActive: true,
+        isBrowserProofError: true,
+        loadErrorMessage: "Proof rejected",
+        accountFallback: {
+          isActive: true,
+          statusScope: MODEL_LIST_FALLBACK_STATUS_SCOPES.Account,
+          runtimeKeys: [],
+          activeRuntimeKeyName: "Active key",
+        },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(
+      await screen.findByRole("button", { name: "Retry load" }),
+    ).toBeVisible()
+    expect(screen.getByTitle("Active key")).toBeVisible()
+    expect(
+      screen.getByRole("combobox", {
+        name: "modelList:status.fallback.switchKey",
+      }),
+    ).toBeVisible()
+  })
+
+  it("keeps the active key visible and retries only the failed switch", async () => {
+    const user = userEvent.setup()
+    const loadCatalog = vi.fn()
+    const active = buildNewApiRuntimeKey(
+      ACCOUNT,
+      buildNewApiToken({ id: 1, name: "Active key" }),
+    )
+    const failed = buildNewApiRuntimeKey(
+      ACCOUNT,
+      buildNewApiToken({ id: 2, name: "Backup key" }),
+    )
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        isFallbackCatalogActive: true,
+        accountFallback: {
+          isActive: true,
+          statusScope: MODEL_LIST_FALLBACK_STATUS_SCOPES.Account,
+          runtimeKeys: [active, failed],
+          activeRuntimeKeyName: active.label,
+          selectedRuntimeKeyId: active.id,
+          failedRuntimeKeyId: failed.id,
+          catalogLoadErrorMessage: "Switch failed",
+          loadCatalog,
+        },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(await screen.findByRole("alert")).toHaveTextContent(failed.label)
+    expect(screen.getByTitle(active.label)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(loadCatalog).toHaveBeenCalledExactlyOnceWith(failed.id)
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "modelList:status.fallback.switchKey",
+      }),
+    )
+    await user.click(await screen.findByRole("option", { name: /Backup key/ }))
+    expect(loadCatalog).toHaveBeenNthCalledWith(2, failed.id)
   })
 
   it("labels runtime-key fallback catalogs separately from token-management fallback catalogs", async () => {

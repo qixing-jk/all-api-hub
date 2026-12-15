@@ -415,6 +415,7 @@ export default function ModelList(props: {
       className="px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-testid={MODEL_LIST_TEST_IDS.page}
       data-model-source={selectedSourceValue}
+      aria-busy={isLoading || undefined}
       data-options-page-pending={isSourceLoading ? "" : undefined}
     >
       <PageHeader
@@ -734,22 +735,19 @@ export default function ModelList(props: {
             />
           )}
 
-          {isFallbackCatalogActive &&
-            currentAccount &&
-            accountFallback &&
-            !isBrowserProofError && (
-              <ActiveFallbackBar
-                accountId={currentAccount.id}
-                primarySource={getPrimarySource(
-                  t,
-                  accountFallback.statusScope,
-                  hasAccountVisiblePlazaCatalog,
-                )}
-                fallback={accountFallback}
-                supportsPricing={sourceCapabilities.supportsPricing}
-                isLoading={isLoading}
-              />
-            )}
+          {isFallbackCatalogActive && currentAccount && accountFallback && (
+            <ActiveFallbackBar
+              accountId={currentAccount.id}
+              primarySource={getPrimarySource(
+                t,
+                accountFallback.statusScope,
+                hasAccountVisiblePlazaCatalog,
+              )}
+              fallback={accountFallback}
+              supportsPricing={sourceCapabilities.supportsPricing}
+              isLoading={isLoading}
+            />
+          )}
           {(!hasAccountVisiblePlazaCatalog || totalModels > 0) && (
             <ControlPanel
               showUnavailableModels={showUnavailableModels}

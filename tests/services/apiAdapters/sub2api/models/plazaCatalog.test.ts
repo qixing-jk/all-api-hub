@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import { sub2ApiCapabilities } from "~/services/apiAdapters/sub2api"
 import { fetchSub2ApiData } from "~/services/apiService/sub2api/account/dashboardRequest"
+import { fetchSub2ApiPricingCatalogs } from "~/services/apiService/sub2api/models/pricingCatalog"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
+import {
+  isModelPriceUnavailable,
+  MODEL_PRICING_BILLING_TYPES,
+} from "~/services/modelList/pricingModel"
 import { AuthTypeEnum } from "~/types"
 
 vi.mock("~/services/apiService/sub2api/account/dashboardRequest", () => ({
@@ -20,6 +24,60 @@ const readCatalog = () =>
   sub2ApiCapabilities.account!.modelPricing!.fetchPricing(request)
 
 describe("Sub2API account catalog", () => {
+  it("rejects duplicate group identities instead of merging their offers", async () => {
+    vi.mocked(fetchSub2ApiData).mockResolvedValueOnce({
+      groups: [
+        { id: 4, name: "First", models: [] },
+        { id: 4, name: "Second", models: [] },
+      ],
+    })
+    await expect(readCatalog()).rejects.toMatchObject({
+      code: "INVALID_FORMAT",
+    })
+  })
+
+  it("keeps a per-request offer and uses the group id for an empty display name", async () => {
+    vi.mocked(fetchSub2ApiData).mockResolvedValueOnce({
+      groups: [
+        {
+          id: 4,
+          name: "",
+          rate_multiplier: 1,
+          models: [
+            {
+              name: "image",
+              pricing: { billing_mode: "per_request", per_request_price: 0.1 },
+            },
+          ],
+        },
+      ],
+    })
+    const catalog = await readCatalog()
+    expect(catalog.data).toMatchObject([
+      {
+        groupDisplayNames: { "4": "4" },
+        publishedOffers: [
+          {
+            scope: { label: "4" },
+            billingType: MODEL_PRICING_BILLING_TYPES.PER_CALL,
+          },
+        ],
+      },
+    ])
+  })
+
+  it("does not turn a cancelled channel request into an unpriced catalog", async () => {
+    const controller = new AbortController()
+    const cancelled = new DOMException("cancelled", "AbortError")
+    vi.mocked(fetchSub2ApiData).mockRejectedValueOnce(cancelled)
+    const pending = fetchSub2ApiPricingCatalogs({
+      ...request,
+      abortSignal: controller.signal,
+    })
+    controller.abort()
+    await expect(pending).rejects.toBe(cancelled)
+  })
+
   it("browses plaza groups without a key and keeps distinct group quotes for shared models", async () => {
     const shared = {
       name: "shared",

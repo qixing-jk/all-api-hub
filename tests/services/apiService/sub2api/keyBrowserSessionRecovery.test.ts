@@ -213,14 +213,29 @@ describe("Sub2API key inventory website-session recovery", () => {
       runtimeKey: runtimeKey!,
     })
     expect(result.data).toMatchObject([{ model_name: "key-model" }])
+    const reads = fetchApiMock.mock.calls.filter(([, options]) =>
+      options.endpoint.startsWith("/api/v1/keys"),
+    )
+    expect(reads.map(([, options]) => options.endpoint)).toEqual(
+      expect.arrayContaining([
+        "/api/v1/keys?page=1&page_size=1000",
+        "/api/v1/keys/3",
+      ]),
+    )
+    for (const [request, options] of reads) {
+      expect(request).toMatchObject({
+        siteType: SITE_TYPES.SUB2API,
+        protectionBypassExecution: modelListExecution,
+        forceTempWindow: true,
+      })
+      expect(options.options.method).toBe("GET")
+    }
     expect(fetchApiMock).toHaveBeenCalledWith(
       expect.objectContaining({
         auth: expect.objectContaining({
           accessToken: "website-access-token",
           refreshToken: undefined,
         }),
-        protectionBypassExecution: modelListExecution,
-        forceTempWindow: true,
       }),
       expect.objectContaining({
         endpoint: "/api/v1/keys/3",
@@ -262,18 +277,37 @@ describe("Sub2API key inventory website-session recovery", () => {
     expect(recoverBrowserAuthMock).not.toHaveBeenCalled()
   })
 
-  it("keeps the original sign-in error when no matching website session exists", async () => {
-    const originalError = new ApiError(
-      "Could not sign this request with the current website session",
-      401,
-      "/api/v1/keys?page=1&page_size=1000",
-      API_ERROR_CODES.HTTP_401,
-      SUB2API_PANEL_KEY_ERRORS.IndependentSessionRequired,
-    )
-    fetchAuthenticatedMock.mockRejectedValueOnce(originalError)
-    recoverBrowserAuthMock.mockResolvedValueOnce(null)
+  it.each([
+    { userId: "17", session: null },
+    { userId: "", session: null },
+    { userId: "  ", session: null },
+    {
+      userId: "17",
+      session: {
+        source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
+        accessToken: "unbound-tab-token",
+      },
+    },
+  ])(
+    "keeps the original sign-in error without a usable account-bound session (%#)",
+    async ({ userId, session }) => {
+      const originalError = new ApiError(
+        "Could not sign this request with the current website session",
+        401,
+        "/api/v1/keys?page=1&page_size=1000",
+        API_ERROR_CODES.HTTP_401,
+        SUB2API_PANEL_KEY_ERRORS.IndependentSessionRequired,
+      )
+      fetchAuthenticatedMock.mockRejectedValueOnce(originalError)
+      recoverBrowserAuthMock.mockResolvedValueOnce(session)
 
-    await expect(fetchSub2ApiKeys(createRequest())).rejects.toBe(originalError)
-    expect(fetchApiMock).not.toHaveBeenCalled()
-  })
+      const request = createRequest()
+      request.auth.userId = userId
+      await expect(fetchSub2ApiKeys(request)).rejects.toBe(originalError)
+      expect(recoverBrowserAuthMock).toHaveBeenCalledTimes(
+        userId.trim() ? 1 : 0,
+      )
+      expect(fetchApiMock).not.toHaveBeenCalled()
+    },
+  )
 })

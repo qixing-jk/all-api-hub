@@ -9,6 +9,22 @@ import { SUB2API_MODEL_PLAZA_ENDPOINT } from "~/services/apiService/sub2api/type
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 
 describe("account-visible plaza failure messages", () => {
+  it.each([
+    [{ code: API_ERROR_CODES.TEMP_WINDOW_PERMISSION_REQUIRED }, "permission"],
+    [{ statusCode: 408 }, "timeout"],
+    [{ statusCode: 429 }, "rateLimit"],
+    [{ statusCode: 422 }, "validation"],
+    ["private upstream response", "unknown"],
+  ] as const)(
+    "localizes %j without echoing raw diagnostics",
+    (error, reason) => {
+      const translate = vi.fn((key: string) => key)
+      expect(getModelDataFailureReason(error, translate as never, true)).toBe(
+        `status.failureReasons.${reason}`,
+      )
+    },
+  )
+
   it("explains how to recover when the website session proof is rejected", () => {
     const translate = vi.fn((key: string) => key)
     const error = new ApiError(

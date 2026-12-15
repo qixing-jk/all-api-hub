@@ -126,6 +126,7 @@ export function useSingleAccountModelData(params: {
         account: currentAccount,
         loadScope: queryClient,
         abortSignal: signal,
+        bypassPricingCache: queryClient.getQueryState(queryKey)?.isInvalidated,
       })
       directLoadCacheHitRef.current = result.cacheHit ?? false
       return result
@@ -312,8 +313,14 @@ export function useSingleAccountModelData(params: {
         createModelPricingCacheKey(currentAccount),
       )
     }
-    await query.refetch()
-  }, [currentAccount, query, queryClient])
+    // The observer may now point at a different account. Refresh only the
+    // original query, and only if it is still active.
+    await queryClient.invalidateQueries({
+      queryKey,
+      exact: true,
+      type: "active",
+    })
+  }, [currentAccount, queryKey, queryClient])
 
   const loadPricingData = useCallback(async () => {
     if (scopedFallbackPricingData && selectedFallbackRuntimeKey) {

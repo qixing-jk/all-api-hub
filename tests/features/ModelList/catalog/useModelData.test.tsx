@@ -41,6 +41,7 @@ import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -484,51 +485,152 @@ describe("useModelData all-accounts loading", () => {
     expect(calledAccountIds).toEqual(expect.arrayContaining(["a", "b"]))
   })
 
-  it("keeps the oldest retained data timestamp after an all-accounts refresh fails", async () => {
+  const pricedCatalog = (model: string) => ({
+    data: [createProviderCatalogModel(model)],
+    groupRatios: {},
+    success: true,
+    groupAccess: {
+      kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+      usableGroups: [],
+    },
+  })
+
+  it("does not refetch the next account when a plaza retry invalidates its cache slowly", async () => {
+    const accounts = ["plaza-a", "plaza-b"].map((id) =>
+      createDisplayAccount({ id, siteType: SITE_TYPES.SUB2API }),
+    )
     const fetchPricing = vi
       .fn()
-      .mockResolvedValueOnce({
-        data: [
-          {
-            model_name: "gpt-4o-mini",
-            quota_type: 0,
-            model_ratio: 1,
-            model_price: 0,
-            completion_ratio: 1,
-            enable_groups: ["default"],
-          },
-        ],
-        groupRatios: {},
-        success: true,
-        groupAccess: {
-          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-          usableGroups: [],
-        },
+      .mockImplementation(async ({ accountId }) => pricedCatalog(accountId))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing, {
+        siteType: SITE_TYPES.SUB2API,
+      }),
+    )
+    const { result, rerender } = renderHook(
+      (index: number) =>
+        useModelData({
+          accounts,
+          selectedSource: createAccountSource(atIndex(accounts, index)),
+        }),
+      { initialProps: 0, wrapper: createWrapper() },
+    )
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("plaza-a"),
+    )
+    const invalidation = createDeferred<void>()
+    const invalidate = vi
+      .spyOn(modelPricingCache, "invalidate")
+      .mockReturnValueOnce(invalidation.promise)
+    try {
+      const retry = result.current.accountFallback!.retryPrimary!()
+      rerender(1)
+      await waitFor(() =>
+        expect(result.current.pricingData?.data[0]?.model_name).toBe("plaza-b"),
+      )
+      const read = vi.spyOn(modelPricingCache, "get")
+      try {
+        await act(async () => {
+          invalidation.resolve()
+          await retry
+        })
+        expect(read).not.toHaveBeenCalled()
+        expect(fetchPricing).toHaveBeenCalledTimes(2)
+      } finally {
+        read.mockRestore()
+      }
+    } finally {
+      invalidate.mockRestore()
+    }
+  })
+
+  it("requests new plaza data even if persisted cache invalidation is a no-op", async () => {
+    const account = createDisplayAccount({
+      id: "plaza-stale",
+      siteType: SITE_TYPES.SUB2API,
+    })
+    const fetchPricing = vi
+      .fn()
+      .mockResolvedValueOnce(pricedCatalog("initial"))
+      .mockResolvedValueOnce(pricedCatalog("refreshed"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing, {
+        siteType: SITE_TYPES.SUB2API,
+      }),
+    )
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          accounts: [account],
+          selectedSource: createAccountSource(account),
+        }),
+      { wrapper: createWrapper() },
+    )
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("initial"),
+    )
+    const invalidate = vi
+      .spyOn(modelPricingCache, "invalidate")
+      .mockResolvedValueOnce(undefined)
+    try {
+      await act(async () => {
+        await result.current.accountFallback!.retryPrimary!()
       })
-      .mockRejectedValue(new Error("refresh failed"))
+      expect(fetchPricing).toHaveBeenCalledTimes(2)
+      await waitFor(() =>
+        expect(result.current.pricingData?.data[0]?.model_name).toBe(
+          "refreshed",
+        ),
+      )
+    } finally {
+      invalidate.mockRestore()
+    }
+  })
+
+  it("keeps the oldest retained data timestamp after an all-accounts refresh fails", async () => {
+    const later = createDeferred<ReturnType<typeof pricedCatalog>>()
+    let refreshing = false
+    const fetchPricing = vi.fn().mockImplementation(async ({ accountId }) => {
+      if (accountId === "all-retained-time") {
+        if (refreshing) throw new Error("refresh failed")
+        return pricedCatalog("retained")
+      }
+      return refreshing ? pricedCatalog("updated") : later.promise
+    })
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
     )
-    const account = createDisplayAccount({ id: "all-retained-time" })
+    const accounts = ["all-retained-time", "all-newer-time"].map((id) =>
+      createDisplayAccount({ id }),
+    )
     const { result } = renderHook(
       () =>
         useModelData({
           selectedSource: createAllAccountsSource(),
-          accounts: [account],
+          accounts,
         }),
       { wrapper: createWrapper() },
     )
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(1))
     const successfulLoadAt = result.current.dataUpdatedAt
     expect(successfulLoadAt).toBeGreaterThan(0)
+    await waitFor(() => expect(Date.now()).toBeGreaterThan(successfulLoadAt!))
+    later.resolve(pricedCatalog("newer"))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
 
+    refreshing = true
     await act(async () => {
       await result.current.loadPricingData()
     })
 
     await waitFor(() => expect(result.current.loadErrorMessage).toBeTruthy())
-    expect(result.current.pricingContexts[0]?.pricing.data).toHaveLength(1)
+    expect(
+      result.current.pricingContexts
+        .map((context) => context.pricing.data[0]?.model_name)
+        .sort(),
+    ).toEqual(["retained", "updated"])
     expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
   })
 
@@ -4441,6 +4543,88 @@ describe("useModelData all-accounts loading", () => {
       })
     })
   })
+
+  it.each(["success", "failure"])(
+    "ignores a superseded key catalog's late %s while the current key is loading",
+    async (outcome) => {
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(
+          vi.fn().mockRejectedValue(new Error("unavailable")),
+        ),
+      )
+      const account = createDisplayAccount({
+        id: "switching-keys",
+        baseUrl: "https://switching-keys.example.com",
+        userId: "31",
+      })
+      mockFetchDisplayAccountTokens.mockResolvedValueOnce([
+        buildNewApiToken({ id: 1, name: "First", key: "sk-first" }),
+        buildNewApiToken({ id: 2, name: "Second", key: "sk-second" }),
+      ])
+      const first = createDeferred<unknown>()
+      const second = createDeferred<unknown>()
+      mockLoadAccountRuntimeKeyFallbackPricingResponse
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+      const catalog = (name: string) => ({
+        success: true,
+        data: [{ model_name: name }],
+        groupRatios: {},
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: [],
+        },
+      })
+      const { result } = renderHook(
+        () =>
+          useModelData({
+            selectedSource: createAccountSource(account),
+            accounts: [account],
+          }),
+        { wrapper: createWrapper() },
+      )
+      await waitFor(() =>
+        expect(result.current.accountFallback?.runtimeKeys).toHaveLength(2),
+      )
+      const fallback = result.current.accountFallback!
+      const earlier = atIndex(fallback.runtimeKeys, 0)
+      const latest = atIndex(fallback.runtimeKeys, 1)
+      await act(async () => {
+        await fallback.loadCatalog("removed-key")
+      })
+      expect(
+        mockLoadAccountRuntimeKeyFallbackPricingResponse,
+      ).not.toHaveBeenCalled()
+      let pending!: Promise<void>
+      let current!: Promise<void>
+      act(() => {
+        pending = fallback.loadCatalog(earlier.id)
+        current = fallback.loadCatalog(latest.id)
+      })
+      await act(async () => {
+        if (outcome === "success") first.resolve(catalog("stale-model"))
+        else first.reject(new Error("stale error"))
+        await pending
+      })
+      expect(result.current.accountFallback).toMatchObject({
+        isLoadingCatalog: true,
+        catalogLoadErrorMessage: null,
+        isActive: false,
+      })
+      await act(async () => {
+        second.resolve(catalog("current-model"))
+        await current
+      })
+      expect(result.current.accountFallback).toMatchObject({
+        selectedRuntimeKeyId: latest.id,
+        isLoadingCatalog: false,
+        isActive: true,
+      })
+      expect(result.current.pricingData?.data).toMatchObject([
+        { model_name: "current-model" },
+      ])
+    },
+  )
 
   it("aborts manual fallback catalog loading when the hook unmounts", async () => {
     toastSuccessMock.mockReset()

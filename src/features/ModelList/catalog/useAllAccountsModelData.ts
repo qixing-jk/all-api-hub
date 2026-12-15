@@ -88,11 +88,13 @@ export function useAllAccountsModelData(
           : MODEL_PRICING_CACHE_TTL_MS,
       refetchOnWindowFocus: false,
       retry: shouldRetryModelPricingQuery,
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal, queryKey }) => {
         return loadAccountCatalogSource({
           account: target.account,
           loadScope: queryClient,
           abortSignal: signal,
+          bypassPricingCache:
+            queryClient.getQueryState(queryKey)?.isInvalidated,
           includeRuntimeKeyCatalogs: !isAccountVisiblePlazaModelList(
             target.account.siteType,
           ),
@@ -243,7 +245,7 @@ export function useAllAccountsModelData(
       }
     }
     await Promise.all(
-      loadTargets.map(async (target, index) => {
+      loadTargets.map(async (target) => {
         if (
           target.readiness.route ===
           MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
@@ -257,13 +259,14 @@ export function useAllAccountsModelData(
             createModelPricingCacheKey(target.account),
           )
         }
-        const query = queries[index]
-        if (query) {
-          await query.refetch()
-        }
+        await queryClient.invalidateQueries({
+          queryKey: createAllAccountsModelLoadTargetQueryKey(target),
+          exact: true,
+          type: "active",
+        })
       }),
     )
-  }, [loadTargets, queries, queryClient])
+  }, [loadTargets, queryClient])
 
   const accountQueryStates: AccountQueryState[] = useMemo(
     () =>

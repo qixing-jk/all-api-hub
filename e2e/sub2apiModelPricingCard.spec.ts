@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
+import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { LITELLM_MODEL_PRICE_TABLE_URL } from "~/services/modelPricing/modelPriceTable"
 import { AuthTypeEnum } from "~/types"
@@ -55,9 +56,14 @@ const runtimeKeys = [
 ]
 
 test.beforeEach(async ({ context, page }) => {
-  installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "en")
+  installExtensionPageGuards(page, {
+    // Chromium reports the intentional proof rejection as a resource error.
+    ignoreConsoleError: (message) =>
+      message.location().url === `${SUB2API_BASE_URL}/api/v1/model-plaza` &&
+      message.text().includes("status of 401 (Unauthorized)"),
+  })
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   await seedStoredAccounts(await getServiceWorker(context), [
     createStoredAccount({
       id: "sub2api-model-pricing",
@@ -285,8 +291,9 @@ for (const selected of runtimeKeys) {
     extensionDir,
     extensionId,
     page,
-  }, testInfo) => {
+  }) => {
     let plazaReads = 0
+    let rejectProof = false
     const authorizations: string[] = []
     await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
       route.fulfill({
@@ -303,6 +310,15 @@ for (const selected of runtimeKeys) {
       const url = new URL(request.url())
       if (url.pathname === "/api/v1/model-plaza") {
         plazaReads++
+        if (rejectProof)
+          return route.fulfill({
+            status: 401,
+            json: {
+              code: 401,
+              message: "Invalid browser request proof",
+              reason: SUB2API_PANEL_PROOF_REASONS.Invalid,
+            },
+          })
         return route.fulfill({ json: { code: 503, message: "Unavailable" } })
       }
       if (url.pathname === "/v1/models") {
@@ -367,9 +383,11 @@ for (const selected of runtimeKeys) {
     })
     await expect(keyCard).toContainText("Group " + selected.group_id)
     await expect(keyCard).not.toContainText(selected.key)
-    await page.screenshot({
-      path: testInfo.outputPath("key-choice.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: keyCard,
+      id: `sub2api-key-choice-${selected.id}`,
     })
     await expect(
       page.getByText(/without pricing|No pricing|Key group pricing included/i),
@@ -419,9 +437,11 @@ for (const selected of runtimeKeys) {
       }
     }
     await expect(modelCard).toContainText(selected.name)
-    await page.screenshot({
-      path: testInfo.outputPath("key-catalog.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: modelCard,
+      id: `sub2api-key-catalog-${selected.id}`,
     })
     await checkPricing(selected)
     expect(authorizations).toEqual([`Bearer ${selected.key}`])
@@ -440,11 +460,33 @@ for (const selected of runtimeKeys) {
       `Bearer ${other.key}`,
     ])
     expect(plazaReads).toBe(beforeRecovery)
+    rejectProof = selected.group_id === 1
     await page.getByRole("button", { name: /Model plaza.*Retry/ }).click()
     await expect.poll(() => plazaReads).toBeGreaterThan(beforeRecovery)
     await expect(
       page.getByRole("button", { name: /Model plaza.*Retry/ }),
     ).toBeEnabled()
     await expect(modelCard).toContainText(other.name)
+    if (rejectProof) {
+      const configure = page.getByRole("button", {
+        name: "Configure account login",
+      })
+      await expect(configure).toBeVisible()
+      const picker = page.getByRole("combobox", { name: "Switch key" })
+      await expect(picker).toBeEnabled()
+      await expect(picker).toContainText(other.name)
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: configure,
+        id: "sub2api-key-after-proof-rejection",
+      })
+      await picker.click()
+      await page
+        .getByRole("option", { name: new RegExp(selected.name) })
+        .click()
+      await expect(modelCard).toContainText(selected.name)
+      expect(authorizations.at(-1)).toBe(`Bearer ${selected.key}`)
+    }
   })
 }

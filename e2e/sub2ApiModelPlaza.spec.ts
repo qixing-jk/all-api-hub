@@ -16,6 +16,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const origin = "https://sub2-plaza.example"
 
@@ -30,8 +31,9 @@ async function seedPlazaAccount(
     site_name: "Sub2API",
     site_url: origin,
   })
-  await forceExtensionLanguage(page, language)
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, language)
+
   await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
     route.fulfill({ json: {} }),
   )
@@ -106,8 +108,9 @@ test("renews the saved session before reading the plaza and verifies the account
 test("shows only the account-visible plaza models", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   const reads = new Map<string, number>()
   await context.route(origin + "/**", async (route) => {
@@ -148,26 +151,31 @@ test("shows only the account-visible plaza models", async ({
   ).toBeVisible()
   expect(reads.get("/api/v1/keys") ?? 0).toBe(0)
   expect(reads.get("/v1/models") ?? 0).toBe(0)
-  await page.screenshot({
-    path: testInfo.outputPath("account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-account-visible-plaza",
   })
 
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
-  await page.screenshot({
-    path: testInfo.outputPath("account-visible-plaza-mobile.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-account-visible-plaza-mobile",
   })
 })
 
 test("distinguishes an empty plaza from filtered results", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -183,17 +191,20 @@ test("distinguishes an empty plaza from filtered results", async ({
   await expect(page.getByText("当前数据源没有返回任何模型。")).toBeVisible()
   await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible()
   await expect(page.getByRole("button", { name: "按密钥查看" })).toHaveCount(0)
-  await page.screenshot({
-    path: testInfo.outputPath("empty-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-empty-account-visible-plaza",
   })
 })
 
 test("keeps plaza retry available when automatic key recovery has no keys", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   let plazaReads = 0
   let keyReads = 0
@@ -235,17 +246,21 @@ test("keeps plaza retry available when automatic key recovery has no keys", asyn
   await expect(
     page.getByTestId(MODEL_LIST_TEST_IDS.page).getByRole("alert").first(),
   ).not.toHaveClass(/bg-destructive-soft/)
-  await page.screenshot({
-    path: testInfo.outputPath("failed-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-failed-account-visible-plaza",
   })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
-  await page.screenshot({
-    path: testInfo.outputPath("failed-account-visible-plaza-narrow.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-failed-account-visible-plaza-narrow",
   })
   await page.setViewportSize({ width: 1280, height: 960 })
   const previousReads = plazaReads
@@ -267,8 +282,9 @@ const malformedPlaza = {
 test("opens the site plaza from an initial format error without any keys", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -287,9 +303,11 @@ test("opens the site plaza from an initial format error without any keys", async
   await expect(page.getByText("未找到可用密钥", { exact: true })).toBeVisible()
   await expect(page.getByText("数据格式不兼容", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "重试模型广场" })).toBeEnabled()
-  await page.screenshot({
-    path: testInfo.outputPath("malformed-no-keys.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-malformed-no-keys",
   })
   const [site] = await Promise.all([
     context.waitForEvent("page"),
@@ -304,8 +322,9 @@ for (const failure of ["unavailable", "malformed"] as const) {
   test(`offers the key catalog without prices when the plaza is ${failure} and group reads fail`, async ({
     context,
     page,
+    extensionDir,
     extensionId,
-  }, testInfo) => {
+  }) => {
     const account = await seedPlazaAccount(context, page)
     let plazaReads = 0
     let modelReads = 0
@@ -359,9 +378,11 @@ for (const failure of ["unavailable", "malformed"] as const) {
     await expect(
       page.getByRole("button", { name: /Recovery key/, pressed: true }),
     ).toBeVisible()
-    await page.screenshot({
-      path: testInfo.outputPath("fallback-key-selection.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-fallback-key-selection-${failure}`,
     })
     const pricingLink = page.getByRole("link", { name: "前往站点查看定价信息" })
     const reason = page.getByText("数据格式不兼容", { exact: true })
@@ -374,9 +395,11 @@ for (const failure of ["unavailable", "malformed"] as const) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(390)
-      await page.screenshot({
-        path: testInfo.outputPath("malformed-narrow.png"),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+        id: "plaza-malformed-narrow",
       })
     } else {
       await expect(reason).toHaveCount(0)
@@ -400,18 +423,22 @@ for (const failure of ["unavailable", "malformed"] as const) {
       page.getByRole("button", { name: "Sub2API / Recovery key" }),
     ).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 960 })
-    await page.screenshot({
-      path: testInfo.outputPath("recovered-runtime-key-source-notice.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-recovered-runtime-key-source-notice-${failure}`,
     })
     await page
       .getByRole("button", { name: "Sub2API / Recovery key" })
       .scrollIntoViewIfNeeded()
     expect(plazaReads).toBe(plazaReadsBeforeRecovery)
     expect(modelReads).toBeGreaterThan(0)
-    await page.screenshot({
-      path: testInfo.outputPath("recovered-runtime-key-catalog.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-recovered-runtime-key-catalog-${failure}`,
     })
   })
 }
@@ -419,8 +446,9 @@ for (const failure of ["unavailable", "malformed"] as const) {
 test("keeps plaza retry available when automatic key inventory loading fails", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   let keyReads = 0
   await context.route(origin + "/**", async (route) => {
@@ -457,17 +485,21 @@ test("keeps plaza retry available when automatic key inventory loading fails", a
   await expect(
     page.getByTestId(MODEL_LIST_TEST_IDS.page).getByRole("alert").first(),
   ).not.toHaveClass(/bg-destructive-soft/)
-  await page.screenshot({
-    path: testInfo.outputPath("failed-key-inventory-retryable.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-failed-key-inventory-retryable",
   })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
-  await page.screenshot({
-    path: testInfo.outputPath("failed-key-inventory-retryable-narrow.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-failed-key-inventory-retryable-narrow",
   })
   await page.setViewportSize({ width: 1280, height: 960 })
   const previousKeyReads = keyReads
@@ -480,8 +512,9 @@ test("keeps plaza retry available when automatic key inventory loading fails", a
 test("preserves proof recovery without adding key-catalog actions", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   await seedUserPreferences(await getServiceWorker(context), {
     themeMode: "light",
@@ -576,22 +609,28 @@ test("preserves proof recovery without adding key-catalog actions", async ({
   const initialRequestCount = proofResponses.length
   const retry = proofCard.getByRole("button", { name: "重新请求" })
   await expect(retry).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("website-proof-rejected.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-website-proof-rejected",
   })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
-  await page.screenshot({
-    path: testInfo.outputPath("website-proof-rejected-narrow.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-website-proof-rejected-narrow",
   })
   await page.evaluate(() => document.documentElement.classList.add("dark"))
-  await page.screenshot({
-    path: testInfo.outputPath("website-proof-rejected-dark.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-website-proof-rejected-dark",
   })
   await page.evaluate(() => document.documentElement.classList.remove("dark"))
   await page.setViewportSize({ width: 1280, height: 720 })
@@ -611,8 +650,9 @@ test("preserves proof recovery without adding key-catalog actions", async ({
 test("retains visible plaza models with proof recovery after refresh is rejected", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const account = await seedPlazaAccount(context, page)
   let plazaReads = 0
   await context.route(origin + "/**", async (route) => {
@@ -672,9 +712,11 @@ test("retains visible plaza models with proof recovery after refresh is rejected
   await expect(proofCard).toContainText(
     "仍在显示上次加载的数据，价格和模型信息可能已经过期。",
   )
-  await page.screenshot({
-    path: testInfo.outputPath("website-proof-rejected-retained-models.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-website-proof-rejected-retained-models",
   })
   const retry = proofCard.getByRole("button", { name: "重新请求" })
   await retry.click()
@@ -682,9 +724,11 @@ test("retains visible plaza models with proof recovery after refresh is rejected
   await expect(
     pageContent.getByRole("heading", { name: "retained-model", exact: true }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("website-proof-retained-retrying.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-website-proof-retained-retrying",
   })
   await expect(
     proofCard.getByRole("button", { name: "重新请求" }),
@@ -698,8 +742,9 @@ for (const { language, width, label } of [
   test(`keeps proof recovery readable at ${label}`, async ({
     context,
     page,
+    extensionDir,
     extensionId,
-  }, testInfo) => {
+  }) => {
     const account = await seedPlazaAccount(context, page, language)
     await context.route(origin + "/**", async (route) => {
       if (new URL(route.request().url()).pathname === "/api/v1/model-plaza") {
@@ -748,9 +793,11 @@ for (const { language, width, label } of [
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width)
-    await page.screenshot({
-      path: testInfo.outputPath(`website-proof-${label}.png`),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-website-proof-${label}`,
     })
   })
 }

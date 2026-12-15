@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { isProviderCatalogFallback } from "~/features/ModelList/catalog/catalogFallback"
+import { hasOnlyUnpricedModels } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
   MODEL_MANAGEMENT_SOURCE_KINDS,
@@ -40,6 +41,7 @@ type SourcePresentationInput = Pick<
   | "selectedGroups"
   | "searchTerm"
   | "totalModels"
+  | "missingPriceCount"
   | "pricingData"
   | "pricingContexts"
   | "isLoading"
@@ -67,6 +69,7 @@ export function useModelListSourcePresentation({
   selectedGroups,
   searchTerm,
   totalModels,
+  missingPriceCount,
   pricingData,
   pricingContexts,
   isLoading,
@@ -121,17 +124,23 @@ export function useModelListSourcePresentation({
     selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
   const canStartUnselectedPriceComparison =
     !selectedSource && accounts.length > 0
+  // A single unpriced account can still switch to other accounts' prices.
+  const comparisonUnavailable =
+    isAllAccountsScope &&
+    !isLoading &&
+    hasOnlyUnpricedModels(totalModels, missingPriceCount)
   const shouldShowPriceComparisonAction =
     canStartUnselectedPriceComparison ||
-    canEnableModelPriceComparison({
-      selectedSource,
-      sourceCapabilities,
-      isAllAccountsSource: isAllAccountsScope,
-      sortMode,
-      selectedBillingMode,
-      showFreeModelsOnly,
-      selectedGroups,
-    })
+    (!comparisonUnavailable &&
+      canEnableModelPriceComparison({
+        selectedSource,
+        sourceCapabilities,
+        isAllAccountsSource: isAllAccountsScope,
+        sortMode,
+        selectedBillingMode,
+        showFreeModelsOnly,
+        selectedGroups,
+      }))
   const handleEnablePriceComparison = useCallback(() => {
     enableModelPriceComparison({
       isAllAccountsSource: isAllAccountsScope,

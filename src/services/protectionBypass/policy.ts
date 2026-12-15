@@ -1,4 +1,5 @@
 import type { TempContextPreferenceMode } from "~/constants/tempContextMode"
+import { isSub2ApiKeyReadTarget } from "~/services/apiService/sub2api/keyReadTarget"
 
 import {
   getTempContextTaskMetadata,
@@ -143,6 +144,23 @@ export function isAutomaticProtectionBypassEnabled(
   return policy.automaticMasterEnabled && policy.automaticFeatureBypass[feature]
 }
 
+/** Only Sub2API key inventory and detail reads need a forced page after session recovery. */
+function isModelListRead(task: TempContextTask) {
+  if (
+    task.kind !== TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch &&
+    task.kind !== TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch
+  )
+    return task.kind === TEMP_CONTEXT_TASK_KINDS.SessionRead
+  if (
+    (task.params.fetchOptions?.method ?? "GET").trim().toUpperCase() !== "GET"
+  )
+    return false
+  return (
+    task.kind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch ||
+    isSub2ApiKeyReadTarget(task.params)
+  )
+}
+
 /** Evaluates resolved invocation intent against policy and capability facts. */
 export function evaluateProtectionBypassPolicy({
   execution,
@@ -170,8 +188,7 @@ export function evaluateProtectionBypassPolicy({
   }
   if (
     execution.feature === PROTECTION_BYPASS_FEATURES.ModelList &&
-    task.kind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch &&
-    (task.params.fetchOptions?.method ?? "GET").trim().toUpperCase() !== "GET"
+    !isModelListRead(task)
   ) {
     return denied(PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted, context)
   }

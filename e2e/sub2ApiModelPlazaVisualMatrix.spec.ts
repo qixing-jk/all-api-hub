@@ -15,6 +15,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const origin = "https://sub2-plaza-matrix.example"
 
@@ -31,9 +32,10 @@ async function openPlaza(
     site_name: "Sub2API",
     site_url: origin,
   })
+  await stubLlmMetadataIndex(context)
   await forceExtensionLanguage(page, language)
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await stubLlmMetadataIndex(context)
+
   await seedStoredAccounts(await getServiceWorker(context), [account])
   await page.setViewportSize({ width: 1280, height: 960 })
   await page.goto(
@@ -123,11 +125,13 @@ for (const direction of ["Low to High", "High to Low"]) {
   test(`keeps the selected Price: ${direction} label when Router Park loads first`, async ({
     context,
     page,
+    extensionDir,
     extensionId,
-  }, testInfo) => {
+  }) => {
+    await stubLlmMetadataIndex(context)
     await forceExtensionLanguage(page, "en")
     await page.emulateMedia({ reducedMotion: "reduce" })
-    await stubLlmMetadataIndex(context)
+
     const account = createStoredAccount({
       id: "priced-account",
       site_type: SITE_TYPES.SUB2API,
@@ -183,9 +187,11 @@ for (const direction of ["Low to High", "High to Low"]) {
       await expect(
         page.getByRole("heading", { name: "model-standard", exact: true }),
       ).toHaveCount(0)
-      await page.screenshot({
-        path: testInfo.outputPath("park-first.png"),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+        id: `plaza-matrix-park-first-${direction === "Low to High" ? "asc" : "desc"}`,
       })
       await expect(selectedSort).toBeVisible()
     } finally {
@@ -201,11 +207,13 @@ for (const direction of ["Low to High", "High to Low"]) {
 test("keeps one-click price comparison when an unpriced plaza loads first", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const pricedOrigin = "https://sub2-priced.example"
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
+
   await seedStoredAccounts(
     await getServiceWorker(context),
     [origin, pricedOrigin].map((site_url, index) =>
@@ -262,9 +270,11 @@ test("keeps one-click price comparison when an unpriced plaza loads first", asyn
     await expect(
       page.getByText("model-standard", { exact: true }).first(),
     ).toBeVisible()
-    await page.screenshot({
-      path: testInfo.outputPath("first-unpriced.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: "plaza-matrix-first-unpriced",
     })
     await expect(
       page
@@ -277,9 +287,11 @@ test("keeps one-click price comparison when an unpriced plaza loads first", asyn
   await expect(
     page.getByText("late-priced-model", { exact: true }).first(),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("late-priced.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-late-priced",
   })
   await expect(
     page.getByRole("combobox").filter({ hasText: "Cheapest First Per Model" }),
@@ -293,8 +305,9 @@ for (const filter of ["free", "billing"] as const) {
   test(`ignores the hidden ${filter} filter on an unpriced plaza until prices return`, async ({
     context,
     page,
+    extensionDir,
     extensionId,
-  }, testInfo) => {
+  }) => {
     const options = { priced: true }
     await routePlaza(context, options)
     await openPlaza(context, page, extensionId, "en")
@@ -319,9 +332,11 @@ for (const filter of ["free", "billing"] as const) {
     const refresh = page.getByRole("button", { name: "Refresh Data" })
     await refresh.click()
     await expect(free).toHaveCount(0)
-    await page.screenshot({
-      path: testInfo.outputPath("unpriced.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-matrix-unpriced-${filter}`,
     })
     await expect(model).toBeVisible()
     options.priced = true
@@ -338,8 +353,9 @@ for (const filter of ["free", "billing"] as const) {
 test("captures normal, narrow and empty account-visible plaza states", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const reads = await routePlaza(context)
   await openPlaza(context, page, extensionId, "zh-CN")
   await expect(
@@ -374,9 +390,11 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
     expect(Math.abs(copy.y - open.y)).toBeLessThan(1)
   }
   await expectSourceActions()
-  await page.screenshot({
-    path: testInfo.outputPath("source-actions-wide.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-source-actions-wide",
   })
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -391,9 +409,11 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
   await expect(firstModel).toBeInViewport()
   await sourceSelector.scrollIntoViewIfNeeded()
   await expectSourceActions()
-  await page.screenshot({
-    path: testInfo.outputPath("source-actions-compact.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-source-actions-compact",
   })
   const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
   await expect(page.getByText("排序方式", { exact: true })).toBeVisible()
@@ -404,9 +424,11 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
     panel.getByRole("combobox").filter({ hasText: /成功.*失败/ }),
   ).toBeVisible()
   await expect(panel.locator("details")).toHaveCount(0)
-  await page.screenshot({
-    path: testInfo.outputPath("narrow-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-narrow-account-visible-plaza",
   })
   expect(reads()).toBeGreaterThan(0)
   expect(reads()).toBe(1)
@@ -415,8 +437,9 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
 test("shows key recovery when the plaza request fails without keys", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   await routePlaza(context, { fail: true })
   await openPlaza(context, page, extensionId, "zh-CN")
   await page.setViewportSize({ width: 390, height: 844 })
@@ -430,17 +453,20 @@ test("shows key recovery when the plaza request fails without keys", async ({
   await expect(
     modelList.getByText("管理账号密钥", { exact: true }).last(),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("failed-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-failed-account-visible-plaza",
   })
 })
 
 test("keeps the page shell visible during the first catalog request", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   let signalRequest!: () => void
   let releaseResponse!: () => void
   const requestStarted = new Promise<void>((resolve) => {
@@ -482,9 +508,11 @@ test("keeps the page shell visible during the first catalog request", async ({
       page.getByText("正在加载模型数据...", { exact: true }),
     ).toBeVisible()
     await expect(page.getByRole("combobox")).toBeVisible()
-    await page.screenshot({
-      path: testInfo.outputPath("initial-loading-account-visible-plaza.png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: "plaza-matrix-initial-loading-account-visible-plaza",
     })
   } finally {
     releaseResponse()
@@ -494,8 +522,9 @@ test("keeps the page shell visible during the first catalog request", async ({
 test("shows key recovery when plaza authentication fails without keys", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   await routePlaza(context, { fail: true, failStatus: 401 })
   await openPlaza(context, page, extensionId, "zh-CN")
   const modelList = page.getByTestId(MODEL_LIST_TEST_IDS.page)
@@ -508,17 +537,20 @@ test("shows key recovery when plaza authentication fails without keys", async ({
   await expect(
     modelList.getByText("管理账号密钥", { exact: true }).last(),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("failed-authentication-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-failed-authentication-plaza",
   })
 })
 
 test("captures the retained catalog while refreshing", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   let reads = 0
   let signalRequest!: () => void
   let releaseResponse!: () => void
@@ -576,9 +608,11 @@ test("captures the retained catalog while refreshing", async ({
   await expect(
     page.getByRole("heading", { name: "model-standard", exact: true }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("refresh-loading-with-retained-models.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-refresh-loading-with-retained-models",
   })
   releaseResponse()
   await expect(
@@ -589,8 +623,9 @@ test("captures the retained catalog while refreshing", async ({
 test("captures filtered-empty results and dark plaza styling", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   await routePlaza(context)
   await seedUserPreferences(await getServiceWorker(context), {
     themeMode: "dark",
@@ -599,9 +634,11 @@ test("captures filtered-empty results and dark plaza styling", async ({
   await expect(
     page.getByRole("heading", { name: "model-standard", exact: true }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("dark-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-dark-account-visible-plaza",
   })
   await page.getByRole("textbox", { name: "搜索模型" }).fill("no-match")
   await expect(page.getByText("没有找到匹配的模型")).toBeVisible()
@@ -613,17 +650,20 @@ test("captures filtered-empty results and dark plaza styling", async ({
   await expect(
     page.getByText("2 个模型暂无价格数据", { exact: true }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("filtered-empty-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-filtered-empty-account-visible-plaza",
   })
 })
 
 test("keeps the previous plaza catalog visible when a refresh response is malformed", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   let reads = 0
   await context.route(origin + "/**", async (route) => {
     if (new URL(route.request().url()).pathname === "/api/v1/model-plaza") {
@@ -677,17 +717,20 @@ test("keeps the previous plaza catalog visible when a refresh response is malfor
     page.getByRole("heading", { name: "model-standard", exact: true }),
   ).toBeInViewport()
   await expect(alert.getByRole("button")).toHaveCount(2)
-  await page.screenshot({
-    path: testInfo.outputPath("refresh-malformed-response-retains-model.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-refresh-malformed-response-retains-model",
   })
 })
 
 test("captures priced plaza cards and inline filters on desktop and mobile", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   await routePlaza(context, { priced: true })
   await openPlaza(context, page, extensionId, "zh-CN")
   await expect(
@@ -697,9 +740,11 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
     page.getByText("$0.2500/M", { exact: false }).first(),
   ).toBeVisible()
   await expect(page.getByRole("note")).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("priced-account-visible-plaza.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-priced-account-visible-plaza",
   })
 
   // Flat prices are displayed directly on the current model card.
@@ -715,9 +760,11 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   await expect(panel.locator("details")).toHaveCount(0)
   await expect(page.getByText("排序方式", { exact: true })).toBeVisible()
   await expect(page.getByText("计费方式", { exact: true })).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("priced-plaza-inline-filters-desktop.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-priced-plaza-inline-filters-desktop",
   })
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -729,9 +776,11 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
-  await page.screenshot({
-    path: testInfo.outputPath("priced-plaza-inline-filters-mobile.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-priced-plaza-inline-filters-mobile",
   })
   await sortSelector.click()
   await page.getByRole("option", { name: "价格从高到低" }).click()
@@ -743,18 +792,20 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   await endpoint.scrollIntoViewIfNeeded()
   await expect(endpoint).toBeInViewport({ ratio: 1 })
   await expect(panel.getByText("价格币种", { exact: true })).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("priced-plaza-mobile-display-options.png"),
-    animations: "disabled",
-    fullPage: true,
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: endpoint,
+    id: "plaza-matrix-priced-plaza-mobile-display-options",
   })
 })
 
 test("shows an inline error and preserves old models after refresh fails", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
+}) => {
   const keyReads: string[] = []
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/keys")
@@ -788,9 +839,11 @@ test("shows an inline error and preserves old models after refresh fails", async
       .getByTestId(MODEL_LIST_TEST_IDS.page)
       .getByText("加载模型数据失败，请稍后重试", { exact: true }),
   ).toHaveCount(0)
-  await page.screenshot({
-    path: testInfo.outputPath("refresh-failed-with-retained-models.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+    id: "plaza-matrix-refresh-failed-with-retained-models",
   })
   expect(keyReads).toEqual([])
 })
@@ -798,29 +851,26 @@ test("shows an inline error and preserves old models after refresh fails", async
 test("captures empty plaza copy in German, Russian and Japanese", async ({
   context,
   page,
+  extensionDir,
   extensionId,
-}, testInfo) => {
-  for (const language of ["de", "ru", "ja"]) {
+}) => {
+  for (const [language, title, action] of [
+    ["de", "Keine Modelle in dieser Quelle", "Neu laden"],
+    ["ru", "В источнике нет моделей", "Загрузить снова"],
+    ["ja", "このデータソースにモデルはありません", "再読み込み"],
+  ] as const) {
     await routePlaza(context, { empty: true })
     await openPlaza(context, page, extensionId, language)
-    await expect(
-      page.getByText(
-        /Keine Modelle in dieser Quelle|В источнике нет моделей|このデータソースにモデルはありません/,
-      ),
-    ).toBeVisible()
-    await expect(
-      page.getByRole("button", {
-        name: /Neu laden|Загрузить снова|再読み込み/,
-      }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole("button", {
-        name: /Neu laden|Загрузить снова|再読み込み/,
-      }),
-    ).toHaveCount(1)
-    await page.screenshot({
-      path: testInfo.outputPath(`empty-plaza-${language}.png`),
-      animations: "disabled",
+    await expect(page.locator("html")).toHaveAttribute("lang", language)
+    await expect(page.getByText(title, { exact: true })).toBeVisible()
+    const reload = page.getByRole("button", { name: action, exact: true })
+    await expect(reload).toHaveCount(1)
+    await expect(reload).toBeVisible()
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
+      id: `plaza-matrix-empty-plaza-${language}`,
     })
     await page.goto("about:blank")
     await context.unroute(origin + "/**")

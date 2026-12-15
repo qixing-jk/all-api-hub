@@ -832,7 +832,10 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const emptyResults = page.getByRole("status").filter({
     hasText: "No matching models found",
   })
-  await expect(emptyResults).toContainText("Reset search and group filters")
+  const clearFilters = emptyResults.getByRole("button", {
+    name: "Clear filters",
+  })
+  await expect(clearFilters).toBeVisible()
   await captureVisualViews({
     page,
     ready: emptyResults,
@@ -840,6 +843,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     id: "bananarouter-empty-results",
     extensionDir,
   })
+  await clearFilters.click()
+  await expect(modelSearch).toHaveValue("")
+  await expect(emptyResults).not.toBeVisible()
   await modelSearch.fill("unpriced-image-model")
   await expect(
     unpricedImageCard.getByText("No published price", { exact: true }),
@@ -1191,22 +1197,20 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     chrome.storage.local.remove("modelCatalog_cache_v2"),
   )
   await page.reload()
-  const emptyCatalog = page.getByText("No models in this catalog", {
-    exact: true,
+  const emptyCatalog = page.getByRole("status").filter({
+    hasText: "No models in this source",
   })
   await expect(emptyCatalog).toBeVisible()
   await expect(
-    page.getByRole("button", { name: "Refresh model list" }),
+    emptyCatalog.getByRole("button", { name: "Reload" }),
   ).toBeVisible()
-  await expect(
-    page.getByRole("button", { name: "Reset search and group filters" }),
-  ).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(
+    0,
+  )
   await captureVisualViews({
     page,
     ready: emptyCatalog,
-    captureTarget: page.getByRole("status").filter({
-      hasText: "No models in this catalog",
-    }),
+    captureTarget: emptyCatalog,
     id: "bananarouter-empty-catalog",
     extensionDir,
     views: [

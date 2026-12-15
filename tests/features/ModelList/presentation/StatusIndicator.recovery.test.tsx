@@ -496,6 +496,8 @@ describe("StatusIndicator", () => {
           isAvailable: true,
           isActive: false,
           statusScope: "account",
+          statusCode: 503,
+          supportsPricing: true,
           hasLoadedRuntimeKeys: true,
           isLoadingRuntimeKeys: false,
           isLoadingCatalog: false,
@@ -531,6 +533,8 @@ describe("StatusIndicator", () => {
 
     const user = userEvent.setup()
     await screen.findByText("Only key")
+    expect(screen.getByText("503")).toBeVisible()
+    expect(screen.getByText(/modelList:status.fallback.priced/)).toBeVisible()
     const onlyKey = () => screen.getByRole("button", { name: /Only key/ })
     expect(onlyKey()).toHaveAttribute("aria-pressed", "true")
     expect(onlyKey()).toBeEnabled()
@@ -588,6 +592,8 @@ describe("StatusIndicator", () => {
     expect(
       await screen.findAllByRole("button", { name: /Key [0-3]/ }),
     ).toHaveLength(4)
+    await user.click(screen.getByRole("button", { name: /Key 2/ }))
+    expect(select).toHaveBeenCalledExactlyOnceWith(atIndex(keys, 2).id)
     expect(
       screen.getByRole("button", {
         name: "modelList:status.fallback.loadWithKey",

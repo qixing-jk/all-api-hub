@@ -249,6 +249,50 @@ describe("normalizeProtectionBypassPreferences", () => {
 
 describe("evaluateProtectionBypassPolicy", () => {
   it.each([
+    ["sub2api", "/api/v1/keys?page=1", "GET", true, "allowed"],
+    ["sub2api", "/api/v1/keys/3", "GET", true, "allowed"],
+    ["sub2api", "/other/api/v1/keys", "GET", true, "denied"],
+    ["sub2api", "/api/v1/keys/3/secret", "GET", true, "denied"],
+    ["sub2api", "/api/v1/keys/3", "GET", false, "denied"],
+    ["sub2api", "/api/v1/keys", "POST", true, "denied"],
+    ["sub2api", "/api/v1/auth/me", "GET", true, "denied"],
+    ["sub2api", "https://other.invalid/api/v1/keys", "GET", true, "denied"],
+    ["new-api", "/api/v1/keys", "GET", true, "denied"],
+  ] as const)(
+    "limits Model List page reads to enabled Sub2API key recovery (%s %s %s enabled=%s)",
+    (siteType, path, method, enabled, expected) => {
+      const policy = buildPolicy()
+      const decision = evaluateProtectionBypassPolicy({
+        execution: automaticExecution(
+          PROTECTION_BYPASS_FEATURES.ModelList,
+          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
+          PROTECTION_BYPASS_SURFACES.Options,
+        ),
+        task: {
+          kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+          params: {
+            ...fetchParams,
+            siteType,
+            fetchUrl: new URL(path, fetchParams.originUrl).href,
+            fetchOptions: { method },
+          },
+        },
+        policy: {
+          ...policy,
+          automaticFeatureBypass: {
+            ...policy.automaticFeatureBypass,
+            model_list: enabled,
+          },
+        },
+        capability: availableCapability,
+      })
+      expect(decision.kind).toBe(expected)
+      if (!enabled)
+        expect(decision).toMatchObject({ reason: "feature_disabled" })
+    },
+  )
+
+  it.each([
     ["GET", true, "allowed", undefined],
     ["GET", false, "denied", "feature_disabled"],
     ["POST", true, "denied", "task_not_permitted"],
@@ -615,7 +659,7 @@ describe("evaluateProtectionBypassPolicy", () => {
         "new_api_session_read",
       ],
       managed_site_channels: ["new_api_session_read", "octopus_api_fetch"],
-      model_list: ["api_fallback_fetch", "session_read"],
+      model_list: ["api_fallback_fetch", "explicit_page_fetch", "session_read"],
       managed_site_model_sync: ["new_api_session_read", "octopus_api_fetch"],
       account_onboarding: [
         "credential_page_inspect",
@@ -630,6 +674,14 @@ describe("evaluateProtectionBypassPolicy", () => {
     const taskForKind = (kind: TempContextTask["kind"]): TempContextTask => {
       switch (kind) {
         case "explicit_page_fetch":
+          return {
+            kind,
+            params: {
+              ...fetchParams,
+              siteType: "sub2api",
+              fetchUrl: fetchParams.originUrl + "/api/v1/keys",
+            },
+          }
         case "api_fallback_fetch":
         case "profile_isolated_fetch":
         case "octopus_api_fetch":
