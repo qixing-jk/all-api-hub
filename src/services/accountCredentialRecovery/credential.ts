@@ -6,6 +6,8 @@ import type { AccountLoginCredential } from "~/services/apiAdapters/contracts/ac
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 
+import { recoveredCookieFields } from "./sessionRequest"
+
 /** Replace the exported credential while retaining its required transport context. */
 export function applyRecoveredCredentialToRequest(
   request: ApiServiceRequest,
@@ -25,14 +27,7 @@ export function applyRecoveredCredentialToRequest(
         tokenExpiresAt: credential.sub2apiAuth?.tokenExpiresAt,
       },
     }
-  return {
-    ...request,
-    auth: { ...request.auth, cookie },
-    cookieAuthSessionCookie: cookie,
-    ...(request.cookieSession
-      ? { cookieSession: { ...request.cookieSession, cookieHeader: cookie } }
-      : {}),
-  }
+  return { ...request, ...recoveredCookieFields(request, cookie) }
 }
 
 /** Apply one verified snapshot, explicitly clearing absent renewal material. */
