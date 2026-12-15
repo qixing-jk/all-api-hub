@@ -54,6 +54,7 @@ import {
 } from "~/services/modelPricing/modelOffers"
 import {
   CALCULATED_PRICE_KINDS,
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICE_RATE_UNITS,
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
@@ -355,6 +356,13 @@ function getSourceSortLabel(item: CalculatedModelItem) {
     : item.source.profile.name
 }
 
+/** Keep the billing basis visible even when the group cannot be quoted. */
+function unavailableBillingMode(quotaType: number) {
+  return isTokenBillingType(quotaType)
+    ? CALCULATED_PRICE_KINDS.TOKEN
+    : CALCULATED_PRICE_KINDS.PER_CALL
+}
+
 /** Shares projections and on-demand prices across a model's rows. */
 function createModelOfferEvaluator(
   rawItem: ModelListItem,
@@ -444,7 +452,7 @@ function createModelOfferEvaluator(
   const referenceOffers = resolveReferenceModelOffers(rawItem.model)
   const referenceOffersById = new Map(
     referenceOffers.flatMap((offer) =>
-      offer.scope.kind === "reference"
+      offer.scope.kind === OFFER_SCOPE.REFERENCE
         ? [[offer.scope.id, offer] as const]
         : [],
     ),
@@ -463,7 +471,7 @@ function createModelOfferEvaluator(
       ? (groups, kind) =>
           groups.flatMap((group) => {
             const offer = (
-              kind === "reference" ? referenceOffersById : groupOffers
+              kind === OFFER_SCOPE.REFERENCE ? referenceOffersById : groupOffers
             ).get(group)
             if (!offer) return []
             const {
@@ -477,7 +485,7 @@ function createModelOfferEvaluator(
               {
                 offer: { scope, multiplier },
                 price:
-                  scope.kind === "reference"
+                  scope.kind === OFFER_SCOPE.REFERENCE
                     ? model.pricingPlan && {
                         publishedPricing: readPublishedPricing(
                           model.pricingPlan,
@@ -535,7 +543,7 @@ function createModelOfferEvaluator(
       groupContext: rawItem.groupContext,
       activeGroupContext: params.activeGroupContext,
       effectiveGroup:
-        params.offer && params.offer.scope.kind !== "source"
+        params.offer && params.offer.scope.kind !== OFFER_SCOPE.SOURCE
           ? params.offer.scope.id
           : undefined,
       effectiveOffer: params.offer && {
@@ -617,7 +625,7 @@ function createModelOfferEvaluator(
             : undefined,
         calculatedPrice: {
           kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
-          billingMode: isTokenBillingType(billingType) ? "token" : "per-call",
+          billingMode: unavailableBillingMode(billingType),
           reason: unavailableReason,
         },
         activeGroupContext,
@@ -691,9 +699,7 @@ function createModelOfferEvaluator(
       return createCalculatedItem({
         calculatedPrice: {
           kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
-          billingMode: isTokenBillingType(rawItem.model.quota_type)
-            ? "token"
-            : "per-call",
+          billingMode: unavailableBillingMode(rawItem.model.quota_type),
           reason: MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE,
         },
         activeGroupContext,

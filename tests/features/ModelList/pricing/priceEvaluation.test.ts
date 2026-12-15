@@ -27,11 +27,15 @@ import { createBatchVerifyModelItems } from "~/features/ModelList/verification/b
 import { buildAIHubMixPricingResponse } from "~/services/apiAdapters/aihubmix/models/catalogMapping"
 import { createOpenRouterCatalogPricingResponse } from "~/services/apiAdapters/openrouter/models/providerModelCatalog"
 import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
   MODEL_CATALOG_SCOPES,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
-import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
+import {
+  CALCULATED_PRICE_KINDS,
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
+} from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import {
   QUOTA_COMPARISON_SCOPES,
@@ -126,8 +130,8 @@ describe("model list price evaluation", () => {
         item.source.account.exchangeRate = exchangeRate
       item.model.publishedOffers = [
         {
-          scope: { kind: "route", id: "a", label: "Standard" },
-          billingType: 1,
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Standard" },
+          billingType: BILLING.PER_CALL,
           pricingPlan: {
             rates: { request: { amount, currency, unit: "request", per: 1 } },
             source: { kind: "catalog" },
@@ -340,8 +344,8 @@ describe("model list price evaluation", () => {
         per: 1_000_000,
       } as const
       return {
-        scope: { kind: "route", id, label: id },
-        billingType: 0,
+        scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+        billingType: BILLING.TOKEN,
         pricingPlan: {
           rates: { input: rate, output: rate },
           groupMultiplier: "included",
@@ -494,15 +498,15 @@ describe("model list price evaluation", () => {
   it("does not claim a current route when unpriced actions can use either route", () => {
     const raw = buildModelListItemFixture("unpriced-routes", {})
     raw.model.publishedOffers = ["a", "b"].map((id) => ({
-      scope: { kind: "route", id, label: id },
-      billingType: 0,
+      scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+      billingType: BILLING.TOKEN,
     }))
     const [automatic] = calculate([raw])
     expect(automatic?.effectiveOffer).toBeUndefined()
     expect(automatic?.activeGroupContext.actionGroups).toEqual(["a", "b"])
     const [pinned] = calculate([raw], ["b"])
     expect(pinned?.effectiveOffer?.scope).toMatchObject({
-      kind: "route",
+      kind: OFFER_SCOPE.ROUTE,
       id: "b",
     })
     expect(pinned?.activeGroupContext.actionGroups).toEqual(["b"])
@@ -516,8 +520,8 @@ describe("model list price evaluation", () => {
       unavailable_reason: "pricing-source-unavailable",
     }
     raw.model.publishedOffers = ["a", "b"].map((id) => ({
-      scope: { kind: "route", id, label: id },
-      billingType: 1,
+      scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+      billingType: BILLING.PER_CALL,
     }))
     const [row] = calculate([raw], ["a", "b"])
     expect(row?.effectiveOffer).toBeUndefined()
@@ -555,12 +559,22 @@ describe("model list price evaluation", () => {
     raw.model.pricingPlan = defaultPlan
     raw.model.publishedOffers = [
       {
-        scope: { kind: "route", id: "excluded", label: "Excluded default" },
+        scope: {
+          kind: OFFER_SCOPE.ROUTE,
+          id: "excluded",
+          label: "Excluded default",
+        },
         pricingPlan: defaultPlan,
-        billingType: 0,
+        billingType: BILLING.TOKEN,
       },
-      { scope: { kind: "route", id: "a", label: "a" }, billingType: 0 },
-      { scope: { kind: "route", id: "b", label: "b" }, billingType: 0 },
+      {
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "a" },
+        billingType: BILLING.TOKEN,
+      },
+      {
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "b", label: "b" },
+        billingType: BILLING.TOKEN,
+      },
     ]
     const [row] = calculate([raw], ["a", "b"])
     expect(row?.model.pricingPlan).toBeUndefined()
@@ -575,11 +589,12 @@ describe("model list price evaluation", () => {
     const raw = buildModelListItemFixture("mixed-unpriced-routes", {})
     raw.model.publishedOffers = [0, 1].map((billingType) => ({
       scope: {
-        kind: "route",
+        kind: OFFER_SCOPE.ROUTE,
         id: billingType === 0 ? "a" : "b",
         label: String(billingType),
       },
-      billingType: billingType === 0 ? 0 : 1,
+      billingType:
+        billingType === BILLING.TOKEN ? BILLING.TOKEN : BILLING.PER_CALL,
     }))
     const rows = rankModelListPrices({
       ...options,
@@ -624,8 +639,8 @@ describe("model list price evaluation", () => {
       unit: "token" | "request",
       amount: number,
     ) => ({
-      scope: { kind: "route" as const, id: group, label: group },
-      billingType: unit === "request" ? (1 as const) : (0 as const),
+      scope: { kind: OFFER_SCOPE.ROUTE, id: group, label: group },
+      billingType: unit === "request" ? BILLING.PER_CALL : BILLING.TOKEN,
       browsePriority: unit === "request" ? 1 : 0,
       pricingPlan: {
         usageMode: unit === "request" ? "request" : "tokens",
@@ -686,8 +701,8 @@ describe("model list price evaluation", () => {
     const token = { currency: "USD", unit: "token", per: 1_000_000 } as const
     mixed.model.publishedOffers = [
       {
-        scope: { kind: "route", id: "a", label: "Tokens" },
-        billingType: 0,
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Tokens" },
+        billingType: BILLING.TOKEN,
         pricingPlan: {
           ...base,
           usageMode: "tokens",
@@ -702,8 +717,8 @@ describe("model list price evaluation", () => {
         },
       },
       {
-        scope: { kind: "route", id: "b", label: "Call" },
-        billingType: 1,
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "b", label: "Call" },
+        billingType: BILLING.PER_CALL,
         pricingPlan: {
           ...base,
           usageMode: "request",
@@ -771,8 +786,8 @@ describe("model list price evaluation", () => {
     }
     mixed.model.publishedOffers = [
       {
-        scope: { kind: "route", id: "a", label: "Call" },
-        billingType: 1,
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Call" },
+        billingType: BILLING.PER_CALL,
         pricingPlan: {
           rates: {
             request: { amount: 1, currency: "USD", unit: "request", per: 1 },
@@ -792,8 +807,8 @@ describe("model list price evaluation", () => {
           per: 1_000_000,
         } as const
         return {
-          scope: { kind: "route", id, label: id },
-          billingType: 0,
+          scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+          billingType: BILLING.TOKEN,
           pricingPlan: {
             rates: {
               input: rate,
@@ -845,8 +860,12 @@ describe("model list price evaluation", () => {
       } satisfies Partial<PricingPlan>
       item.model.publishedOffers = [
         {
-          scope: { kind: "route", id: "a", label: "Resolution route" },
-          billingType: 1,
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: "a",
+            label: "Resolution route",
+          },
+          billingType: BILLING.PER_CALL,
           browsePriority: 0,
           pricingPlan: {
             ...basePlan,
@@ -864,8 +883,12 @@ describe("model list price evaluation", () => {
           },
         },
         {
-          scope: { kind: "route", id: "b", label: "Image count route" },
-          billingType: 1,
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: "b",
+            label: "Image count route",
+          },
+          billingType: BILLING.PER_CALL,
           browsePriority: 1,
           pricingPlan: { ...basePlan, rates: imageRate(0.4), rules: [] },
         },
@@ -1731,13 +1754,13 @@ describe("model list price evaluation", () => {
     expect(item.effectiveGroup).toBe("a")
     expect(item.readOfferPrices?.(["a", "b", "unknown"])).toMatchObject([
       {
-        offer: { scope: { kind: "group", id: "a" }, multiplier: 1 },
+        offer: { scope: { kind: OFFER_SCOPE.GROUP, id: "a" }, multiplier: 1 },
         price: {
           publishedPricing: { schedule: [{ rates: { input: { amount: 2 } } }] },
         },
       },
       {
-        offer: { scope: { kind: "group", id: "b" }, multiplier: 0 },
+        offer: { scope: { kind: OFFER_SCOPE.GROUP, id: "b" }, multiplier: 0 },
         price: {
           publishedPricing: { schedule: [{ rates: { input: { amount: 0 } } }] },
         },
@@ -1764,13 +1787,13 @@ describe("model list price evaluation", () => {
     raw.model.pricingPlan = sourcePlan
     raw.model.publishedOffers = [
       {
-        scope: { kind: "reference", id: "vip", label: "VIP" },
-        billingType: 0,
+        scope: { kind: OFFER_SCOPE.REFERENCE, id: "vip", label: "VIP" },
+        billingType: BILLING.TOKEN,
         publishedPriceText: "Contact sales",
       },
       {
-        scope: { kind: "reference", id: "vip-2", label: "VIP 2" },
-        billingType: 0,
+        scope: { kind: OFFER_SCOPE.REFERENCE, id: "vip-2", label: "VIP 2" },
+        billingType: BILLING.TOKEN,
         pricingPlan: {
           ...sourcePlan,
           rates: {
@@ -1786,12 +1809,16 @@ describe("model list price evaluation", () => {
     ]
 
     const item = atIndex(calculate([raw]), 0)
-    expect(item.effectiveOffer?.scope).toEqual({ kind: "source" })
+    expect(item.effectiveOffer?.scope).toEqual({ kind: OFFER_SCOPE.SOURCE })
     expect(item.referenceOfferIds).toEqual(["vip", "vip-2"])
     expect(item.offerPricingPlans).toEqual([sourcePlan])
-    expect(item.readOfferPrices?.(["vip"], "reference")).toMatchObject([
+    expect(
+      item.readOfferPrices?.(["vip"], OFFER_SCOPE.REFERENCE),
+    ).toMatchObject([
       {
-        offer: { scope: { kind: "reference", id: "vip", label: "VIP" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.REFERENCE, id: "vip", label: "VIP" },
+        },
         publishedPriceText: "Contact sales",
       },
     ])
@@ -1819,15 +1846,15 @@ describe("model list price evaluation", () => {
       })
       raw.model.publishedOffers = [
         {
-          scope: { kind: "route", id: "b", label: "b" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "b", label: "b" },
           pricingPlan: plan(b),
-          billingType: 1,
+          billingType: BILLING.PER_CALL,
           browsePriority: 0,
         },
         {
-          scope: { kind: "route", id: "a", label: "a" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "a" },
           pricingPlan: a === undefined ? undefined : plan(a),
-          billingType: 1,
+          billingType: BILLING.PER_CALL,
           browsePriority: a === undefined ? undefined : 0,
         },
       ]

@@ -1,4 +1,12 @@
+import { PUBLISHED_MODEL_OFFER_SCOPE_KINDS } from "~/services/modelList/pricingModel"
+
 /** Runtime values owned by the shared pricing contract; wire values stay unchanged. */
+export const MODEL_OFFER_SCOPE_KINDS = {
+  SOURCE: "source",
+  ...PUBLISHED_MODEL_OFFER_SCOPE_KINDS,
+  KEY_BOUND: "key-bound",
+} as const
+
 export const PRICING_SOURCE_NOTE_KINDS = {
   RULES_UNAVAILABLE: "rules-unavailable",
   AMBIGUOUS_VARIANT_CHARGES: "ambiguous-variant-charges",
