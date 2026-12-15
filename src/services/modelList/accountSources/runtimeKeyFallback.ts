@@ -10,7 +10,11 @@ import {
   fetchApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { createAccountModelPricingRequest } from "~/services/modelCatalog/accountRequest"
+import {
+  createAccountModelPricingRequest,
+  getModelListKeyRequestOptions,
+  MODEL_CATALOG_REQUEST_PURPOSES,
+} from "~/services/modelCatalog/accountRequest"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import {
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
@@ -95,8 +99,10 @@ const resolveFallbackRuntimeKeySecret = async (
     return params.runtimeKey
   }
 
-  return params.abortSignal
+  const recovery = getModelListKeyRequestOptions(params.account.siteType)
+  return params.abortSignal || recovery
     ? resolveDisplayAccountRuntimeKeySecret(params.account, params.runtimeKey, {
+        ...recovery,
         abortSignal: params.abortSignal,
       })
     : resolveDisplayAccountRuntimeKeySecret(params.account, params.runtimeKey)
@@ -153,7 +159,7 @@ export async function loadAccountRuntimeKeyFallbackPricingResponse(
       const accountRequest = createAccountModelPricingRequest(
         params.account,
         params.abortSignal,
-        "runtime-catalog",
+        MODEL_CATALOG_REQUEST_PURPOSES.RuntimeCatalog,
       )
       const catalogResult = await readiness.modelCatalog.fetchModels(
         createRuntimeCatalogRequest(

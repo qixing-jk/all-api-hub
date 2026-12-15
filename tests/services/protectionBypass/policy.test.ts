@@ -280,6 +280,33 @@ describe("evaluateProtectionBypassPolicy", () => {
     },
   )
 
+  it("allows Model List to read a matching browser session for authenticated catalog recovery", () => {
+    const decision = evaluateProtectionBypassPolicy({
+      execution: automaticExecution(
+        PROTECTION_BYPASS_FEATURES.ModelList,
+        PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
+        PROTECTION_BYPASS_SURFACES.Options,
+      ),
+      task: {
+        kind: TEMP_CONTEXT_TASK_KINDS.SessionRead,
+        params: {
+          url: fetchParams.originUrl,
+          requestId: "model-list-session-read",
+          siteType: "sub2api",
+        },
+      },
+      policy: buildPolicy(),
+      capability: availableCapability,
+    })
+
+    expect(decision).toMatchObject({
+      kind: "allowed",
+      feature: "model_list",
+      operation: "session_read",
+      cause: "session_required",
+    })
+  })
+
   const newApiSessionReadTask: TempContextTask = {
     kind: TEMP_CONTEXT_TASK_KINDS.NewApiSessionRead,
     params: {
@@ -588,7 +615,7 @@ describe("evaluateProtectionBypassPolicy", () => {
         "new_api_session_read",
       ],
       managed_site_channels: ["new_api_session_read", "octopus_api_fetch"],
-      model_list: ["api_fallback_fetch"],
+      model_list: ["api_fallback_fetch", "session_read"],
       managed_site_model_sync: ["new_api_session_read", "octopus_api_fetch"],
       account_onboarding: [
         "credential_page_inspect",

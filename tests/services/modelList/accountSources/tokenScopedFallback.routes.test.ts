@@ -136,7 +136,14 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken routing", () => 
       },
       {
         accountRequest: expect.objectContaining({
-          directRequestReason: "caller_managed" as const,
+          directRequestReason: undefined,
+          protectionBypassExecution: expect.objectContaining({
+            feature: "model_list",
+            trigger: "ui_lifecycle",
+            surface: "options",
+          }),
+          allowAccountCredentialRecovery: true,
+          sub2apiAuthSession: expect.any(Object),
           baseUrl: "https://sub2api.example.invalid",
           accountId: "account-1",
           auth: expect.objectContaining({

@@ -358,7 +358,7 @@ class AccountRuntimeKeySecretUnavailableError extends Error {
   }
 }
 
-const buildSecretResolutionRequest = (
+const buildRuntimeKeyRequest = (
   request: ApiServiceRequest,
   options: ResolveAccountRuntimeKeySecretOptions,
 ): ApiServiceRequest =>
@@ -400,7 +400,10 @@ const usesAssociatedProfileByDefault = (
  */
 export async function fetchDisplayAccountRuntimeKeys(
   account: DisplayAccountApiSnapshot,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal
+    protectionBypassExecution?: ProtectionBypassExecution
+  } = {},
 ): Promise<AccountRuntimeKey[]> {
   const { capabilities, serviceCredential, request } =
     createDisplayAccountApiContext(account)
@@ -419,7 +422,10 @@ export async function fetchDisplayAccountRuntimeKeys(
   if (resources) {
     try {
       const session = await resources.open(
-        { account: runtimeKeyAccount, request },
+        {
+          account: runtimeKeyAccount,
+          request: buildRuntimeKeyRequest(request, options),
+        },
         options,
       )
       const scope = await session.resolveDefaultScope(options)
@@ -506,7 +512,7 @@ const resolveProviderAccountKeyResourceSecret = async (
         name: account.name,
         siteType: account.siteType,
       },
-      request: buildSecretResolutionRequest(request, options),
+      request: buildRuntimeKeyRequest(request, options),
     },
     operationOptions,
   )
@@ -549,7 +555,7 @@ export async function resolveDisplayAccountRuntimeKeySecret<
   if (isServiceCredentialRuntimeKey(runtimeKey)) {
     const { serviceCredential, request } =
       createDisplayAccountApiContext(account)
-    const resolutionRequest = buildSecretResolutionRequest(request, options)
+    const resolutionRequest = buildRuntimeKeyRequest(request, options)
     if (!serviceCredential) {
       throw new Error(
         `serviceCredential is not implemented for ${account.siteType}`,

@@ -438,6 +438,7 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       protectionBypassExecution: expect.objectContaining({
         feature: "model_list",
       }),
+      siteType: SITE_TYPES.AIHUBMIX,
       baseUrl: "https://aihubmix.com",
       accountId: "account-1",
       auth: {
@@ -539,6 +540,11 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
         resourceRef: expect.objectContaining({ resourceId: String(TOKEN.id) }),
       }),
+      {
+        protectionBypassExecution: expect.objectContaining({
+          feature: "model_list",
+        }),
+      },
     )
     expect(getSiteTypeCapabilitiesMock).toHaveBeenCalledWith(SITE_TYPES.SUB2API)
     expect(fetchSub2ApiRuntimeModelsMock).toHaveBeenCalledWith(
@@ -809,7 +815,12 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         secret: TOKEN.key,
         resourceRef: expect.objectContaining({ resourceId: String(TOKEN.id) }),
       }),
-      { abortSignal: abortController.signal },
+      {
+        abortSignal: abortController.signal,
+        protectionBypassExecution: expect.objectContaining({
+          feature: "model_list",
+        }),
+      },
     )
     expect(fetchSub2ApiRuntimeModelsMock).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: abortController.signal }),
@@ -826,7 +837,14 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       },
     )
     expect(fetchSub2ApiAvailableGroupsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ abortSignal: abortController.signal }),
+      expect.objectContaining({
+        abortSignal: abortController.signal,
+        allowAccountCredentialRecovery: true,
+        sub2apiAuthSession: expect.any(Object),
+        protectionBypassExecution: expect.objectContaining({
+          feature: "model_list",
+        }),
+      }),
     )
     expect(loadModelPriceTableMock).toHaveBeenCalledWith(abortController.signal)
   })
