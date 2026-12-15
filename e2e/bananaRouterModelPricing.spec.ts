@@ -515,10 +515,16 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(automatic).not.toHaveCSS("color", lockedColor)
   await expect(automatic).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await expect(tiers).toHaveCount(1)
-  await expect(tiers.getByRole("row")).toHaveCount(4)
+  await expect(tiers.getByRole("row")).toHaveCount(5)
+  const peakWindows = [/9:00–12:00/, /14:00–18:00/]
+  for (const name of peakWindows) {
+    const peak = tiers.getByRole("row", { name })
+    await expect(peak).toContainText("0–200000 tokens")
+    await expect(peak).toContainText("¥80.0000")
+  }
   await expect(
-    tiers.getByRole("row", { name: /9:00–12:00.*14:00–18:00/ }),
-  ).toContainText("¥80.0000")
+    tiers.getByRole("row", { name: /200001–∞ tokens/ }),
+  ).toContainText("¥75.0000")
   await expect(tiers).not.toContainText("¥100.0000")
   await expect(tiers).toContainText("¥10.0000")
   await expect(tokenCard).toContainText("≈ $1.3889")
@@ -891,7 +897,11 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(formula).toContainText("¥29.276")
   await expect(formula).toContainText("¥16.908")
   await expect(formula).toContainText("¥12.368")
-  await expect(comparedCard.getByText("Same as base")).toHaveCount(3)
+  for (const name of peakWindows) {
+    await expect(
+      comparedCard.getByRole("row", { name }).getByText("Same as base"),
+    ).toHaveCount(3)
+  }
   await expect(
     comparedCard.getByRole("link", { name: "View pricing source" }),
   ).toHaveCount(1)

@@ -176,6 +176,36 @@ describe("BananaRouter key resources", () => {
     })
   })
 
+  it("reports no keys and no matching detail for an empty inventory", async () => {
+    const collection = await openCollection(mockInventory([]))
+    expect((await collection.list()).items).toEqual([])
+    await expect(collection.get(ref)).rejects.toMatchObject({
+      failure: { code: "not_found" },
+    })
+  })
+
+  it("keeps fallback labels and unavailable dates for incomplete key metadata", async () => {
+    const collection = await openCollection(
+      mockInventory(
+        [{ name: "", createdAt: "invalid", expiredAt: "invalid" }],
+        [{ ...atIndex(wireGroups, 0), groupName: "" }],
+      ),
+    )
+    const facts = await collection.get(ref, {
+      signal: new AbortController().signal,
+    })
+    expect(facts.displayName).toBe("BananaRouter #6386")
+    expect(facts.displayFacts).toContainEqual(
+      expect.objectContaining({
+        fieldId: factFields.Groups,
+        value: [group.code],
+      }),
+    )
+    expect(facts.displayFacts).toContainEqual(
+      expect.objectContaining({ fieldId: "expiry", timestampMs: null }),
+    )
+  })
+
   it("rejects masked reveal results and deletes only the selected token in the default scope", async () => {
     const remove = vi.fn(() => HttpResponse.json({}))
     const session = await openSession([
@@ -192,6 +222,22 @@ describe("BananaRouter key resources", () => {
     })
     await (await session.openCollection("account")).delete(ref)
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps route identifiers when the console omits display labels", () => {
+    const editor = createBananaRouterKeyEditor({
+      groups: [{ ...group, prices: {}, name: "", modelDisplayName: "" }],
+    })
+    expect(
+      editor.fields.find((field) => field.fieldId === fields.Groups),
+    ).toMatchObject({
+      options: [
+        expect.objectContaining({
+          displayLabel: group.modelCode,
+          secondaryLabel: group.code,
+        }),
+      ],
+    })
   })
 
   it("preserves second-precision expiry when only renaming a key", () => {

@@ -218,15 +218,16 @@ it("caps pending creation polling at the remaining deadline", async () => {
 })
 
 it("derives pages from total, budgets every page and rejects an invalid inventory", async () => {
+  const first = Array.from({ length: 100 }, (_, i) => ({ id: i + 1 }))
   const get = vi
     .fn()
-    .mockResolvedValueOnce({ items: [{ id: 1 }], total: 101 })
-    .mockResolvedValueOnce({ items: [{ id: 2 }], total: 101 })
+    .mockResolvedValueOnce({ items: first, total: 101 })
+    .mockResolvedValueOnce({ items: [{ id: 101 }], total: 101 })
     .mockResolvedValueOnce({ items: [] })
   const budget = vi.fn().mockReturnValueOnce(300).mockReturnValueOnce(130)
   expect(await readBananarouterTokens(get, budget)).toEqual([
-    { id: 1 },
-    { id: 2 },
+    ...first,
+    { id: 101 },
   ])
   expect(get.mock.calls).toEqual([
     ["/api/tokens?page=1&pageSize=100", 300],
@@ -234,6 +235,34 @@ it("derives pages from total, budgets every page and rejects an invalid inventor
   ])
   await expect(readBananarouterTokens(get)).rejects.toThrow(/inventory/)
 })
+
+it.each([
+  { first: [1], last: [2], total: 101 },
+  {
+    first: Array.from({ length: 100 }, (_, i) => i + 1),
+    last: [1],
+    total: 101,
+  },
+  {
+    first: Array.from({ length: 100 }, (_, i) => i + 1),
+    last: [101],
+    total: 100,
+  },
+  {
+    first: Array.from({ length: 100 }, (_, i) => i + 1),
+    last: [0],
+    total: 101,
+  },
+])(
+  "rejects incomplete, duplicate, changed or invalid inventories %#",
+  async ({ first, last, total }) => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ items: first.map((id) => ({ id })), total: 101 })
+      .mockResolvedValueOnce({ items: last.map((id) => ({ id })), total })
+    await expect(readBananarouterTokens(get)).rejects.toThrow(/inventory/i)
+  },
+)
 
 it("rejects incomplete cleanup when the inventory stops responding", async () => {
   const readTokens = vi
@@ -259,19 +288,24 @@ it("rejects incomplete cleanup when the inventory stops responding", async () =>
 
 it("requires a fresh inventory even if the last successful deletion consumed the budget", async () => {
   const result = withBananarouterTokenCleanup({
-    readTokens: async () => [],
+    readTokens: async () => [{ id: 1, name: "existing" }],
     deleteToken: async () => {
       vi.setSystemTime(Date.now() + 50)
     },
     cleanupTimeoutMs: 50,
     run: async ({ ownedTokenIds }) => {
+      ownedTokenIds.add(1)
       ownedTokenIds.add(6)
+      ownedTokenIds.add(7)
     },
   })
   await expect(result).rejects.toMatchObject({
     errors: [
       expect.objectContaining({
         message: expect.stringMatching(/6.*unverified/),
+      }),
+      expect.objectContaining({
+        message: expect.stringMatching(/7.*not attempted/),
       }),
     ],
   })

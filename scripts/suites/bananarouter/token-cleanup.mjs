@@ -5,6 +5,8 @@ import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 /** Use the console inventory's total, even when totalPages is missing. */
 export async function readBananarouterTokens(get, remainingMs) {
   const items = []
+  const ids = new Set()
+  let total
   for (let page = 1; ; page++) {
     const result = await get(
       `/api/tokens?page=${page}&pageSize=100`,
@@ -16,8 +18,26 @@ export async function readBananarouterTokens(get, remainingMs) {
         result.total >= 0,
       "Invalid BananaRouter token inventory",
     )
-    items.push(...result.items)
-    if (page * 100 >= result.total) return items
+    total ??= result.total
+    assert.equal(
+      result.total,
+      total,
+      "BananaRouter token inventory changed during pagination",
+    )
+    for (const token of result.items) {
+      assert.ok(
+        Number.isSafeInteger(token?.id) && token.id > 0 && !ids.has(token.id),
+        "Invalid or duplicate BananaRouter token inventory ID",
+      )
+      ids.add(token.id)
+      items.push(token)
+    }
+    assert.equal(
+      ids.size,
+      Math.min(page * 100, total),
+      "Incomplete BananaRouter token inventory",
+    )
+    if (ids.size === total) return items
   }
 }
 
@@ -142,12 +162,22 @@ export async function withBananarouterTokenCleanup({
               "Dispatched token creation remains unconfirmed after bounded cleanup readback",
             ),
           )
-        if (!remaining && settled.size) {
-          errors.push(
-            new Error(
-              `Token ${[...settled].join(", ")} deletion unverified after cleanup deadline`,
-            ),
-          )
+        if (!remaining) {
+          for (const id of ownedTokenIds) {
+            // A failed DELETE was already reported with its ID and cause.
+            if (
+              baselineIds.includes(id) ||
+              (attempts.has(id) && !settled.has(id))
+            )
+              continue
+            errors.push(
+              new Error(
+                attempts.has(id)
+                  ? `Token ${id} deletion unverified after cleanup deadline`
+                  : `Token ${id} deletion not attempted before cleanup deadline`,
+              ),
+            )
+          }
         }
         if (remaining) {
           try {

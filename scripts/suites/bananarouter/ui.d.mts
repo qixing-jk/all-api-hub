@@ -1,4 +1,10 @@
-import type { BrowserContext, Page, Worker } from "@playwright/test"
+import type {
+  APIRequestContext,
+  BrowserContext,
+  Locator,
+  Page,
+  Worker,
+} from "@playwright/test"
 
 export function runBananarouterUiTest(options: {
   context: BrowserContext
@@ -32,3 +38,16 @@ export function runBananarouterUiTest(options: {
   ) => Promise<void>
   check: (name: string, detail?: Record<string, unknown>) => void
 }): Promise<void>
+
+export function createBananaRouterConsoleClient(
+  request: Pick<APIRequestContext, "get" | "delete">,
+  consoleToken: string,
+): {
+  siteGet(endpoint: string, timeout?: number): Promise<unknown>
+  deleteToken(id: number, timeout: number): Promise<void>
+}
+export function refreshBananaRouterBalance(
+  ui: Page,
+  row: Locator,
+  readAccount: () => Promise<Record<string, unknown> | undefined>,
+): Promise<number>

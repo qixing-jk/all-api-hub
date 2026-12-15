@@ -4,7 +4,10 @@ import path from "node:path"
 import { expect } from "@playwright/test"
 import { addDays, format } from "date-fns"
 
-import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS as accounts,
+  getAccountManagementListItemTestId,
+} from "../../../src/features/AccountManagement/testIds.ts"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../../../src/features/KeyManagement/testIds.ts"
 import { TOKEN_PROVISIONING_TEST_IDS as provisioning } from "../../../src/features/TokenProvisioning/testIds.ts"
 import { getAccounts } from "../../cdp/sandbox.mjs"
@@ -26,7 +29,6 @@ const CONSOLE_ORIGIN = "https://bananarouter.com"
 const NAME_LABEL = /^(Token Name|密钥名称)\*?$/
 const GROUP_LABEL = /^(Group|分组)\*?$/
 const REMARK_LABEL = /^Note:$/
-const REFRESH_BALANCE_TITLE = /Click to refresh balance|点击刷新余额/
 const EDIT_KEY_NAME = /edit key|编辑密钥/i
 const DELETE_KEY_NAME = /delete key|删除密钥/i
 
@@ -73,6 +75,82 @@ async function openKeys(ui, extensionId, accountId) {
   await dismissModals(ui)
 }
 
+/** Bearer-authenticated readback and disposable-token cleanup for this run. */
+export function createBananaRouterConsoleClient(request, consoleToken) {
+  const headers = {
+    Authorization: `Bearer ${consoleToken}`,
+    Accept: "application/json",
+  }
+  // Playwright errors can contain outgoing headers, including in nested causes.
+  // Preserve only the method, console path and (when available) HTTP status.
+  async function send(method, endpoint, timeout) {
+    try {
+      return await request[method](`${CONSOLE_ORIGIN}${endpoint}`, {
+        timeout,
+        headers,
+      })
+    } catch {
+      throw new Error(
+        `BananaRouter ${method.toUpperCase()} ${endpoint} transport failed`,
+      )
+    }
+  }
+  return {
+    async siteGet(endpoint, timeout) {
+      const response = await send("get", endpoint, timeout)
+      if (response.status() !== 200)
+        throw new Error(
+          `BananaRouter GET ${endpoint} failed: HTTP ${response.status()}`,
+        )
+      try {
+        return await response.json()
+      } catch {
+        throw new Error(`BananaRouter GET ${endpoint} returned invalid JSON`)
+      }
+    },
+    async deleteToken(id, timeout) {
+      const response = await send("delete", `/api/tokens/${id}`, timeout)
+      assert.ok(
+        response.ok() || response.status() === 404,
+        `Token cleanup failed: ${response.status()}`,
+      )
+    },
+  }
+}
+
+/** Only the row action reports success for this run's unique account name. */
+export async function refreshBananaRouterBalance(ui, row, readAccount) {
+  const before = await readAccount()
+  assert.ok(before?.site_name, "Missing BananaRouter account before refresh")
+  const success = ui.getByText(`${before.site_name} refreshed successfully!`, {
+    exact: true,
+  })
+  await success.waitFor({ state: "hidden" })
+  await row.getByTestId(accounts.rowMoreActionsButton).click()
+  await ui.getByTestId(accounts.rowRefreshMenuItem).click()
+  await success.waitFor({ state: "visible", timeout: 60_000 })
+  // The action persists the snapshot and reloads the list before the toast.
+  const current = await readAccount()
+  assert.ok(
+    current?.last_sync_time > before.last_sync_time &&
+      current.health?.status === "healthy",
+    "Manual refresh did not produce a healthy account snapshot",
+  )
+  const balance = current.account_info.balance?.positions.find(
+    (position) =>
+      position.id === "balance" &&
+      position.asset?.kind === "currency" &&
+      position.asset.code === "CNY",
+  )
+  assert.ok(
+    balance?.amount.status === "known" &&
+      balance.amount.value?.trim() &&
+      Number.isFinite(Number(balance.amount.value)),
+    "Missing refreshed BananaRouter CNY balance",
+  )
+  return Number(balance.amount.value)
+}
+
 /**
  * Live UI acceptance for the BananaRouter integration against the current
  * worktree's built extension.
@@ -100,20 +178,12 @@ export async function runBananarouterUiTest({
   capture,
   check,
 }) {
-  const siteGet = async (endpoint, timeout) => {
-    const response = await context.request.get(`${CONSOLE_ORIGIN}${endpoint}`, {
-      timeout,
-      headers: {
-        Authorization: `Bearer ${consoleToken}`,
-        Accept: "application/json",
-      },
-    })
-    assert.equal(response.status(), 200, `unexpected status for ${endpoint}`)
-    return response.json()
-  }
+  const { siteGet, deleteToken } = createBananaRouterConsoleClient(
+    context.request,
+    consoleToken,
+  )
   const readTokens = (remainingMs) =>
     readBananarouterTokens(siteGet, remainingMs)
-  const profile = await siteGet("/api/user/profile")
 
   await ensureNoSavedAccount()
   const dialog = await detectAccount(
@@ -130,19 +200,7 @@ export async function runBananarouterUiTest({
 
   return withBananarouterTokenCleanup({
     readTokens,
-    deleteToken: async (id, timeout) => {
-      const response = await context.request.delete(
-        `${CONSOLE_ORIGIN}/api/tokens/${id}`,
-        {
-          timeout,
-          headers: { Authorization: `Bearer ${consoleToken}` },
-        },
-      )
-      assert.ok(
-        response.ok() || response.status() === 404,
-        `Token cleanup failed: ${response.status()}`,
-      )
-    },
+    deleteToken,
     run: async ({
       baselineIds,
       ownedTokenIds,
@@ -164,44 +222,26 @@ export async function runBananarouterUiTest({
         await ui.reload({ waitUntil: "domcontentloaded" })
         await dismissModals(ui)
         const row = ui.getByTestId(
-          `account-management-account-list-item-${accountId}`,
+          getAccountManagementListItemTestId(accountId),
         )
         await row.waitFor({ state: "visible", timeout: 30_000 })
         const readAccount = async () =>
           (await getAccounts(serviceWorker)).find(
             (account) => account.id === accountId,
           )
-        const before = (await readAccount()).last_sync_time
-        await row.getByTitle(REFRESH_BALANCE_TITLE).click()
-        await expect
-          .poll(
-            async () => {
-              const current = await readAccount()
-              return (
-                current?.last_sync_time > before &&
-                current.health?.status === "healthy"
-              )
-            },
-            {
-              timeout: 60_000,
-              message:
-                "Manual refresh did not produce a healthy account snapshot",
-            },
-          )
-          .toBe(true)
+        const displayed = await refreshBananaRouterBalance(ui, row, readAccount)
         await row.screenshot({
           path: path.join(evidenceDir, "account-row.png"),
           animations: "disabled",
         })
-        const displayed = profile.balance
         const expected = displayed.toLocaleString("en-US", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })
         await expect(row).toContainText(`¥${expected}`, { timeout: 30_000 })
         await capture("account-row-ready", row)
-        check("console CNY credit is displayed on the account card", {
-          consoleBalance: profile.balance,
+        check("refreshed CNY credit is displayed on the account card", {
+          refreshedBalance: displayed,
           displayedCny: expected,
         })
 

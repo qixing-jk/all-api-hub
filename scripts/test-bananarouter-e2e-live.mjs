@@ -102,6 +102,10 @@ async function ensureConsoleSession(dev, createdPages) {
 
   const readiness = await preflightSession({ probeTarget: probe })
   if (readiness.target.status === "unauthenticated") return null
+  if (readiness.target.status === "error")
+    throw new Error(
+      `BananaRouter profile preflight failed: ${readiness.target.reason}`,
+    )
   if (readiness.status !== "ready" || !verifiedToken)
     throw new Error(`BananaRouter session is not ready: ${readiness.status}`)
   return {
@@ -177,12 +181,7 @@ export async function main(args = process.argv.slice(2)) {
               id: "probe",
               covers: ["bananarouter.protocol"],
               run: async () => {
-                let prepared
-                try {
-                  prepared = await session()
-                } catch {
-                  return runBananarouterProbe()
-                }
+                const prepared = await session()
                 if (!prepared) return runBananarouterProbe()
                 return runBananarouterProbe({
                   consoleToken: prepared.consoleToken,

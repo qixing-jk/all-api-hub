@@ -252,6 +252,11 @@ function buildPlan(
       model.adapterType === "openai"
         ? LONG_CONTEXT_THRESHOLDS.openai
         : LONG_CONTEXT_THRESHOLDS.default
+    const shortContext = {
+      kind: PRICING_CONDITION_KINDS.RANGE,
+      axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+      maxExclusive: threshold + 1,
+    } as const
     const rules: PricingPlan["rules"] = long
       ? [
           {
@@ -279,13 +284,7 @@ function buildPlan(
       if (Object.keys(short).length)
         rules.unshift({
           id: "short-context",
-          conditions: [
-            {
-              kind: PRICING_CONDITION_KINDS.RANGE,
-              axis: PRICING_RANGE_AXES.INPUT_TOKENS,
-              maxExclusive: threshold + 1,
-            },
-          ],
+          conditions: [shortContext],
           rates: short,
         })
     }
@@ -300,6 +299,8 @@ function buildPlan(
               ...window,
               days: PEAK_DAYS,
             },
+            // Peak overrides are published for the ordinary tier only.
+            ...(long ? [shortContext] : []),
           ],
           rates: peak,
         })),

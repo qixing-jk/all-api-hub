@@ -142,31 +142,18 @@ it("BananaRouter rejects an unknown suite before touching the browser", async ()
 
 it("BananaRouter retains a failed probe result and still runs the UI suite", async () => {
   mocks.probe.mockResolvedValue({ ok: false })
-  // The UI suite needs a console session; the profile lookup is what fails
-  // here, which keeps the run non-green rather than silently skipping.
-  mocks.connect.mockResolvedValue({
-    close: mocks.close,
-    extensionId: "test-extension",
-    context: {
-      newPage: async () => {
-        throw new Error("console session unavailable")
-      },
-    },
-    serviceWorker: { evaluate: async () => [] },
-  })
+  bananaSession("fixture-session")
+  mocks.ui.mockResolvedValue({ ok: true })
   await expect(bananarouter(["--suite=all"])).rejects.toMatchObject({
     report: {
       scenarios: [
         expect.objectContaining({ id: "probe", status: "failed" }),
-        expect.objectContaining({
-          id: "ui",
-          status: "failed",
-          reason: expect.stringContaining("console session unavailable"),
-        }),
+        expect.objectContaining({ id: "ui", status: "passed" }),
       ],
     },
   })
-  expect(mocks.ui).not.toHaveBeenCalled()
+  expect(mocks.probe).toHaveBeenCalledOnce()
+  expect(mocks.ui).toHaveBeenCalledOnce()
   expect(mocks.close).toHaveBeenCalled()
 })
 
@@ -301,6 +288,10 @@ it.each([runners[0]!, runners[2]!])(
 function bananaSession(token: string) {
   const page = {
     goto: vi.fn(),
+    setViewportSize: vi.fn(),
+    addInitScript: vi.fn(),
+    emulateMedia: vi.fn(),
+    getByTestId: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
     evaluate: vi
       .fn()
@@ -377,4 +368,47 @@ it("does not publish a successful BananaRouter report when the evidence write fa
       },
     },
   })
+})
+
+it("keeps a BananaRouter profile outage distinct from a missing login in probe mode", async () => {
+  const page = bananaSession("fixture-session")
+  page.evaluate
+    .mockReset()
+    .mockResolvedValueOnce("fixture-session")
+    .mockResolvedValueOnce({ status: "error", reason: "http-503" })
+  mocks.probe.mockResolvedValue({
+    ok: true,
+    skipped: true,
+    reason: "missing login",
+  })
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    report: {
+      scenarios: expect.arrayContaining([
+        expect.objectContaining({
+          id: "probe",
+          status: "failed",
+          reason: expect.stringContaining("http-503"),
+        }),
+      ]),
+    },
+  })
+  expect(mocks.close).toHaveBeenCalled()
+})
+
+it("runs public checks but marks the BananaRouter probe blocked without a login", async () => {
+  bananaSession("")
+  mocks.probe.mockResolvedValue({
+    ok: true,
+    skipped: true,
+    reason: "missing login",
+  })
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    incompleteOnly: true,
+    report: {
+      scenarios: expect.arrayContaining([
+        expect.objectContaining({ id: "probe", status: "blocked" }),
+      ]),
+    },
+  })
+  expect(mocks.probe).toHaveBeenCalledWith()
 })

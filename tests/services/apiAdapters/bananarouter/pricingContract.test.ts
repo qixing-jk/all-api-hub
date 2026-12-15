@@ -537,26 +537,36 @@ it("charges excess image inputs separately while preserving the output-only unit
   expect(quote.status).toBe("complete")
   expect(quote.amount).toBeCloseTo(0.306)
 })
-it("does not claim a full request price when input video fees are outside the quote", async () => {
-  const row = await load("openai", "video_usage", {
-    price720pPerSec: 1,
-    priceInputVideo768pPerSec: 0.1,
-  })
-  expect(
-    quoteCanonicalModelPrice(
-      row,
-      { purpose: "request", videoQuality: "720p", usage: { videoSeconds: 2 } },
-      cost,
-    ),
-  ).toMatchObject({ status: "partial", amount: 2 })
-  expect(
-    quoteCanonicalModelPrice(
-      row,
-      { purpose: "token-index", videoQuality: "720p", usage: {} },
-      cost,
-    ),
-  ).toMatchObject({ status: "complete", amount: 1 })
-})
+it.each([
+  [0, "complete"],
+  [0.1, "partial"],
+] as const)(
+  "quotes a video request with an input-video surcharge of %s as %s",
+  async (surcharge, status) => {
+    const row = await load("openai", "video_usage", {
+      price720pPerSec: 1,
+      priceInputVideo768pPerSec: surcharge,
+    })
+    expect(
+      quoteCanonicalModelPrice(
+        row,
+        {
+          purpose: "request",
+          videoQuality: "720p",
+          usage: { videoSeconds: 2 },
+        },
+        cost,
+      ),
+    ).toMatchObject({ status, amount: 2 })
+    expect(
+      quoteCanonicalModelPrice(
+        row,
+        { purpose: "token-index", videoQuality: "720p", usage: {} },
+        cost,
+      ),
+    ).toMatchObject({ status: "complete", amount: 1 })
+  },
+)
 
 it("keeps base image surcharges out of the output price matrix and route order", async () => {
   const row = await load(
@@ -590,3 +600,53 @@ it("keeps base image surcharges out of the output price matrix and route order",
       .map((entry) => Object.keys(entry.schedule[0]!.rates)),
   ).toEqual([["image"], ["image"]])
 })
+
+it.each([
+  {
+    long: "priceInput200kTokens",
+    priced: "input",
+    missing: "output",
+    amount: 4,
+  },
+  {
+    long: "priceOutput200kTokens",
+    priced: "output",
+    missing: "input",
+    amount: 15,
+  },
+] as const)(
+  "keeps peak rates below the long-context boundary when only $priced is published",
+  async ({ long, priced, missing, amount }) => {
+    const row = await load("openai", "token", {
+      priceInputTokens: 2,
+      priceOutputTokens: 10,
+      pricePeakInputTokens: 3,
+      [long]: amount,
+    })
+    const quote = (
+      inputTokens: number,
+      meter: string,
+      at = "2026-12-15T02:00:00Z",
+    ) =>
+      quoteCanonicalModelPrice(
+        row,
+        { purpose: "token-index", inputTokens, at, usage: { [meter]: 1 } },
+        cost,
+      )
+    expect(quote(272000, "input")).toMatchObject({
+      status: "complete",
+      amount: 3,
+    })
+    expect(quote(272000, "output")).toMatchObject({
+      status: "complete",
+      amount: 10,
+    })
+    for (const at of ["2026-12-15T02:00:00Z", "2026-12-15T15:00:00Z"]) {
+      expect(quote(272001, missing, at).status).toBe("unavailable")
+      expect(quote(272001, priced, at)).toMatchObject({
+        status: "complete",
+        amount,
+      })
+    }
+  },
+)
