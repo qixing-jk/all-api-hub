@@ -113,6 +113,24 @@ async function captureCard(
   })
 }
 
+async function expectGroupPrices(
+  group: Locator,
+  input: string,
+  output: string,
+  cacheWrite12h: string,
+) {
+  for (const [label, price] of [
+    [/^Input$/, input],
+    [/^Output$/, output],
+    [/^12-hour cache write$/, cacheWrite12h],
+  ] as const) {
+    const meter = group.getByRole("term").filter({ hasText: label })
+    await expect(
+      meter.locator("+ dd").getByText(price, { exact: true }),
+    ).toBeVisible()
+  }
+}
+
 test("shows published Sub2API group quotes and converts their currency without a runtime key", async ({
   context,
   extensionDir,
@@ -166,13 +184,8 @@ test("shows published Sub2API group quotes and converts their currency without a
   const quotes = modelCard.getByRole("listitem")
   const standard = quotes.filter({ hasText: "Standard" })
   const vip = quotes.filter({ hasText: "VIP" })
-  await expect(standard).toContainText("$1.50/M")
-  await expect(standard).toContainText("$3.00/M")
-  await expect(standard).toContainText("12-hour cache write")
-  await expect(standard).toContainText("$6.00/M")
-  await expect(vip).toContainText("$0.5000/M")
-  await expect(vip).toContainText("$1.00/M")
-  await expect(vip).toContainText("$2.00/M")
+  await expectGroupPrices(standard, "$1.50/M", "$3.00/M", "$6.00/M")
+  await expectGroupPrices(vip, "$0.5000/M", "$1.00/M", "$2.00/M")
   await expect(modelCard).not.toContainText("Estimated")
   await captureCard(page, extensionDir, modelCard, "sub2api-plaza-group-prices")
 
@@ -183,12 +196,8 @@ test("shows published Sub2API group quotes and converts their currency without a
   await currency.click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
   await expect(currency).toHaveText("CNY (¥)")
-  await expect(standard).toContainText("¥10.50/M")
-  await expect(standard).toContainText("¥21.00/M")
-  await expect(standard).toContainText("¥42.00/M")
-  await expect(vip).toContainText("¥3.50/M")
-  await expect(vip).toContainText("¥7.00/M")
-  await expect(vip).toContainText("¥14.00/M")
+  await expectGroupPrices(standard, "¥10.50/M", "¥21.00/M", "¥42.00/M")
+  await expectGroupPrices(vip, "¥3.50/M", "¥7.00/M", "¥14.00/M")
   await captureCard(
     page,
     extensionDir,
