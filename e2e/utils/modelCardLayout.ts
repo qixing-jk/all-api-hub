@@ -6,10 +6,10 @@ export type LayoutSample =
 /** Independent expectations for the English preview data, including every offer. */
 export const modelCardCases = {
   "pm-candidates": {
-    bands: ["Item prices", "Candidate groups", "Endpoint Type"],
+    bands: ["Compare groups", "Item prices", "Endpoint Type"],
     site: "PM-API",
     model: "group-chat",
-    summary: "Details",
+    summary: "2 groups · Price details",
     summaryRates: 2,
     offers: [3, 3],
     base: 3,
@@ -27,7 +27,7 @@ export const modelCardCases = {
     bands: ["Compare routes"],
     site: "BananaRouter",
     model: "gpt-image-2",
-    summary: "3 routes",
+    summary: "3 routes · Rates and rules",
     summaryRates: 1,
     offers: [1, 1, 3],
     base: 0,
@@ -48,19 +48,19 @@ export const modelCardCases = {
     base: 3,
   },
   "new-api": {
-    bands: ["Item prices", "Current usable groups", "Endpoint Type"],
+    bands: ["Compare groups", "Item prices", "Endpoint Type"],
     site: "New API",
     model: "claude-sonnet-4-5",
-    summary: "Details",
+    summary: "2 groups · Price details",
     summaryRates: 4,
     offers: [5, 5],
     base: 5,
   },
   sub2api: {
-    bands: [],
+    bands: ["Bound rates"],
     site: "Sub2API",
     model: "gpt-5-mini",
-    summary: "Details",
+    summary: "Rate details",
     summaryRates: 3,
     offers: [4],
     base: 0,
@@ -186,10 +186,7 @@ export async function assertModelQuoteLayout(
     }
     const start = width >= 544 ? 192 : 0
     const available = width - start
-    const tracks =
-      width >= 720
-        ? Math.min(cells.length, Math.floor((available + 12) / 140))
-        : Math.floor((available + 12) / 116)
+    const tracks = Math.min(cells.length, Math.floor((available + 12) / 116))
     for (const [index, cell] of cells.entries()) {
       expect(cell.x).toBe(
         Math.round(start + ((index % tracks) * (available + 12)) / tracks),
@@ -287,4 +284,44 @@ export async function assertModelSummaryRates(
     .soft(rows, "Vertical gaps between summary rows")
     .toEqual(rows.map(() => 8))
   return rows.length + 1
+}
+
+/** Check the effective prices and their base as one aligned six-meter grid. */
+export async function assertSixMeterLayout(card: Locator) {
+  const grids = card
+    .locator("dl")
+    .filter({ has: card.page().locator("dt").nth(5) })
+  await expect(grids).toHaveCount(3)
+  const inset =
+    (await card.boundingBox())!.width -
+    (await grids.first().locator("xpath=ancestor::li").boundingBox())!.width
+  for (const [width, columns] of [
+    [300, 2],
+    [719, 3],
+    [720, 3],
+    [943, 6],
+    [1019, 6],
+    [1020, 6],
+  ] as const) {
+    await card.evaluate((node, w) => {
+      node.style.width = w + "px"
+    }, width + inset)
+    const layouts = await grids.evaluateAll((nodes) =>
+      nodes.map((grid) => {
+        const cells = Array.from(grid.querySelectorAll("dt"), (node) =>
+          node.getBoundingClientRect(),
+        )
+        return {
+          x: cells.map((cell) => Math.round(cell.x)),
+          rows: cells.map((cell) => cell.y - cells[0]!.y),
+        }
+      }),
+    )
+    for (const layout of layouts) {
+      expect(new Set(layout.x).size, width + "px").toBe(columns)
+      expect(new Set(layout.rows).size).toBe(6 / columns)
+      expect(layout.x).toEqual(layouts[0]!.x)
+    }
+  }
+  await card.evaluate((node) => node.style.removeProperty("width"))
 }

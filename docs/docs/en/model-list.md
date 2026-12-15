@@ -95,9 +95,11 @@ Model rows show purpose, availability on the site and any published context limi
 
 ### 4. Switch Groups and Find the Best Group
 
-When a source supports multiple user groups, use the group filter to limit participating groups and expand a model to view group prices. Groups directly affect the actual unit price; confirm that the account can use a group before relying on its quote.
+Use the group filter to choose which groups to compare. If a model offers several groups or routes, click one on the card to see its quote. The card initially shows up to four options, including the current selection. Click **`+N Expand`** to see the rest.
 
-**"Best Group" is a local result under the current filters and comparison conditions**, not an official provider recommendation or long-term guarantee.
+Expand the price details to compare individual rates. After choosing a group or route manually, click **`Restore auto`** to return to automatic selection. Switching leaves the provider's settings unchanged. When you verify the model, the extension uses the group and endpoint information for your current selection. Check with the provider to confirm whether you can use a candidate group. Rates tied to an API key and reference prices are read-only.
+
+**The extension calculates "Best Group" locally using the current filters and comparison conditions.** The label does not imply a provider recommendation or a long-term guarantee.
 
 ### 5. Verify One Model
 

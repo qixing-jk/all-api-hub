@@ -542,6 +542,10 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(
     sample("pm-empty").getByText(/This account currently has no usable group/),
   ).toHaveCount(1)
+  await expect(candidates.getByText("Auto · standard")).not.toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  )
   await candidates.getByRole("button", { name: "View quote for plus" }).click()
   const summaryRate = candidates
     .locator('[data-slot="model-rate-value"]')
@@ -550,9 +554,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(candidates).toContainText("Availability unconfirmed")
   await expect(sample("pm-empty")).not.toContainText("$")
   await captureSample("shape-03", preview)
-  await candidates
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await candidates.getByRole("button", { name: "Restore auto" }).click()
   await expect(summaryRate).toContainText("$2.00")
   await shape.selectOption("07")
   await expect(cards).toHaveCount(7)
@@ -618,9 +620,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   ).toContainText("$4.00")
   await assertBase()
   await captureSample("ratio-locked", ratios)
-  await ratios
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await ratios.getByRole("button", { name: "Restore auto" }).click()
   await expect(
     ratios.getByRole("listitem").filter({ hasText: "default" }),
   ).toHaveAttribute("aria-current", "true")
@@ -631,6 +631,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   const height = await timed.evaluate((node) => node.scrollHeight)
   await page.setViewportSize({ width: 1536, height: height + 320 })
   const assertWindows = async (group: string) => {
+    await timed.locator("details:not([open]) > summary").click()
     await expect(timed).toContainText("Input · Reference")
     await expect(timed).toContainText(
       group === "priority" ? "$6.00/M" : "$3.00/M",
@@ -655,9 +656,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await timed.getByRole("button", { name: "View quote for priority" }).click()
   await assertWindows("priority")
   await captureSample("timed-locked", timed)
-  await timed
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await timed.getByRole("button", { name: "Restore auto" }).click()
   await assertWindows("default")
   await captureSample("timed-restored", timed)
   await page.setViewportSize({ width: 1536, height: 1550 })
@@ -689,9 +688,7 @@ test("checks candidate groups and restores automatic route prices in the preview
       .getByRole("button", { name: "View quote for priority" })
       .click()
     await check("locked", "$0.3200")
-    await request
-      .getByRole("button", { name: "Choose group automatically" })
-      .click()
+    await request.getByRole("button", { name: "Restore auto" }).click()
     await check("restored", "$0.1600")
   }
   await expect(sample("cache")).toContainText("$0.2000")
@@ -701,6 +698,21 @@ test("checks candidate groups and restores automatic route prices in the preview
     "3/3 applicable sites",
   )
   await preview.getByRole("button", { name: "Expand all" }).click()
+  const alternative = sample("route")
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("button", {
+        name: "View quote for default",
+        exact: true,
+      }),
+    })
+  const description = alternative.locator("p")
+  await expect(description).toBeVisible()
+  const circle = alternative.getByRole("button").locator('[aria-hidden="true"]')
+  const marker = await circle.boundingBox()
+  expect((await description.boundingBox())!.x).toBeGreaterThan(
+    marker!.x + marker!.width,
+  )
   const peak = sample("meters").filter({ hasText: "peak-token" })
   const right = sample("rightcode")
   await expect(peak.getByRole("table")).toContainText("Asia/Shanghai")
@@ -756,7 +768,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await fox.getByRole("button", { name: "View quote for Standard" }).click()
   await expect(foxDetails.getByText("anthropic", { exact: true })).toBeVisible()
   await captureSample("fox-locked", fox)
-  await fox.getByRole("button", { name: "Choose route automatically" }).click()
+  await fox.getByRole("button", { name: "Restore auto" }).click()
   await expect(foxDetails.getByText("openai", { exact: true })).toBeVisible()
   await captureSample("fox-restored", fox)
   await fox
@@ -895,6 +907,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
           has: page.getByRole("button", { name: "View quote for priority" }),
         })
         await expect(row).toContainText(total)
+        await row.locator("details > summary").click()
         await expect(row.getByText(basis, { exact: true })).toBeVisible()
         await expect(row.getByRole("group", { name: tier })).toContainText(
           "USD: " + rate,

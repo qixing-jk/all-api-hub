@@ -10,6 +10,8 @@ import { cn } from "~/lib/utils"
 import { type TokenPricesUSD } from "~/services/models/utils/modelPricing"
 import { type CurrencyType } from "~/types"
 
+import { BALANCED_RATE_COUNT } from "./ModelQuoteLayout"
+
 interface PriceViewProps {
   prices: Partial<TokenPricesUSD>
   sourceCurrency?: CurrencyType
@@ -105,8 +107,16 @@ export function PriceRateView({
   }[]
   isAvailableForUser: boolean
 }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-density-2">
+  const balanced = items.length === BALANCED_RATE_COUNT
+  const rates = (
+    <div
+      className={cn(
+        "items-center gap-x-6 gap-y-density-2",
+        balanced
+          ? "grid grid-cols-1 @min-[17rem]/summary:grid-cols-2 @min-[27rem]/summary:grid-cols-3 @min-[60rem]/summary:grid-cols-6"
+          : "flex flex-wrap",
+      )}
+    >
       {items.map((item) => {
         const primary = (
           <span
@@ -154,5 +164,10 @@ export function PriceRateView({
         )
       })}
     </div>
+  )
+  return balanced ? (
+    <div className="@container/summary w-full">{rates}</div>
+  ) : (
+    rates
   )
 }

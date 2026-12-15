@@ -108,6 +108,7 @@ export const ModelItemDetails: React.FC<ModelItemDetailsProps> = ({
         calculatedPrice.publishedPricing.schedule.length > 0 && (
           <ModelPublishedPricing
             pricing={calculatedPrice.publishedPricing}
+            routingInSummary={calculatedPrice.isComparisonActive === false}
             schedule={publishedSchedule}
             details
             sourceLabel={sourceLabel}

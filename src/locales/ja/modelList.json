@@ -170,8 +170,10 @@
     "collapse": "折りたたむ",
     "details": "詳細",
     "expand": "展開",
-    "routes_other": "{{count}} 件のルート",
-    "routesAndDetails_other": "{{count}} 件のルートと詳細"
+    "groups_other": "{{count}} 件のグループ · 料金の詳細",
+    "rates": "料金の詳細",
+    "routes_other": "{{count}} 件のルート · 料金とルール",
+    "specs": "仕様とアーキテクチャ"
   },
   "displayFacts": {
     "accessReason": "アクセス条件",
@@ -364,7 +366,11 @@
     "automaticRoute": "ルートを自動選択",
     "autoRoute": "自動選択 · {{group}}",
     "bestRoute": "最適なルート：{{group}}",
+    "boundRates": "紐付け済みの料金",
+    "boundReadOnly": "キーに紐付け済み · 読み取り専用",
     "breakdown": "価格の内訳",
+    "candidate": "未確認の候補",
+    "compareGroups": "グループ比較",
     "compareRoutes": "ルート比較",
     "current": "見積もりグループ：{{group}}",
     "currentKeyGroup": "キーに紐づくグループ：{{group}}",
@@ -379,6 +385,7 @@
     "lowest": "最安",
     "noQuote": "見積もりなし",
     "peakWindow": "{{days}}のピーク料金 {{windows}}（{{timeZone}}）",
+    "referenceReadOnly": "参考価格 · 読み取り専用",
     "referenceVideo": "参照動画 {{rates}}",
     "relativeToRoute": "{{group}} との差",
     "restoreAuto": "自動に戻す",

@@ -104,7 +104,7 @@ describe("APIyi model groups and prices", () => {
     expect(screen.getByText("+3")).toBeVisible()
     await user.click(
       screen.getByRole("button", {
-        name: "modelList:disclosure.details modelList:disclosure.expand",
+        name: "modelList:disclosure.groups modelList:disclosure.expand",
       }),
     )
 
@@ -151,7 +151,7 @@ describe("APIyi model groups and prices", () => {
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", {
-        name: "modelList:disclosure.details modelList:disclosure.expand",
+        name: "modelList:disclosure.groups modelList:disclosure.expand",
       }),
     )
 

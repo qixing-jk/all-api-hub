@@ -169,6 +169,7 @@ export function ModelPublishedPricing({
   priceDisplay = {},
   isRouteOffer = false,
   tiersDisplayedInDrawer = false,
+  routingInSummary = false,
 }: {
   pricing: PublishedPricing
   schedule?: PublishedPricing["schedule"]
@@ -182,6 +183,7 @@ export function ModelPublishedPricing({
   priceDisplay?: PriceDisplay
   isRouteOffer?: boolean
   tiersDisplayedInDrawer?: boolean
+  routingInSummary?: boolean
 }) {
   const { t, i18n } = useTranslation("modelList")
   const options = pricingScenarioOptions(t)
@@ -293,6 +295,14 @@ export function ModelPublishedPricing({
   const priceEvidence = (
     <ModelPriceEvidenceBadge kind={pricePrecision} source={pricing.source} />
   )
+  // Flat routing explanations and their source link are already visible
+  // above the disclosure. Keep any other notes with the detailed rates.
+  const omitRouting =
+    routingInSummary &&
+    !conditional &&
+    pricing.source.notes?.some(
+      (note) => note.kind === PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
+    )
   const priceSchedule = (
     <ModelPricingSchedule
       compact={!details}
@@ -300,7 +310,19 @@ export function ModelPublishedPricing({
       schedule={schedule}
       groupRateBasis={details ? pricing.groupRateBasis : undefined}
       matchedRuleIds={expandedPeakSchedulePreview?.activeRuleIds}
-      source={pricing.source}
+      source={
+        omitRouting
+          ? {
+              ...pricing.source,
+              notes: pricing.source.notes?.filter(
+                (note) =>
+                  note.kind !== PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
+              ),
+              url: undefined,
+              capturedAt: undefined,
+            }
+          : pricing.source
+      }
       sourceLabel={sourceLabel}
       effectiveGroup={effectiveGroup}
       priceDisplay={priceDisplay}

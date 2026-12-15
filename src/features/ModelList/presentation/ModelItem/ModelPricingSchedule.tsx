@@ -34,6 +34,7 @@ import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
 import { formatPrice } from "~/services/models/utils/modelPricing"
 
 import { ModelPricingSource } from "./ModelDetailBand"
+import { rateSuffix } from "./modelQuoteFormatting"
 import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
 
 /** A single meter priced on two selection axes (image mode × pixels or quality × reference). */
@@ -283,7 +284,7 @@ export function ModelPricingSchedule({
         />
       ) : (
         rows.length > 0 && (
-          <div className="@container divide-y divide-border border-y border-border">
+          <div className="@container">
             {rows.map(({ id, label, matched, rates, conditions }) => (
               <div
                 key={id}
@@ -293,7 +294,7 @@ export function ModelPricingSchedule({
               >
                 {conditions}
                 <ModelRateGrid>
-                  {Object.entries(rates).map(([meter, rate]) => {
+                  {Object.entries(rates).map(([meter, rate], _, entries) => {
                     const projection = projectPrice(
                       rate,
                       priceDisplay,
@@ -305,9 +306,12 @@ export function ModelPricingSchedule({
                       formatPrice,
                     )
                     const suffix =
-                      compact && rate.unit === PRICE_RATE_UNITS.TOKEN
-                        ? "/M"
-                        : ` / ${compact ? compactUnitLabels[rate.unit] : unitLabels[rate.unit]}`
+                      compact || entries.length > 1
+                        ? rateSuffix(
+                            rate,
+                            compact ? compactUnitLabels : unitLabels,
+                          )
+                        : " / " + unitLabels[rate.unit]
                     const mainRate = (
                       <>
                         {!compact && `${projection.main.currency}: `}
@@ -355,12 +359,6 @@ export function ModelPricingSchedule({
           </div>
         )
       )}
-      {sourceLabel && (
-        <p className="text-muted-foreground">
-          {sourceLabel}
-          {effectiveGroup ? ` · ${effectiveGroup}` : ""}
-        </p>
-      )}
       <PricingSourceNotes notes={source.notes} />
       {pricingDescription && (
         <p className="whitespace-pre-line text-muted-foreground">
@@ -384,7 +382,14 @@ export function ModelPricingSchedule({
           })}
         </p>
       )}
-      <ModelPricingSource url={source.url} collected={source.capturedAt} />
+      <ModelPricingSource
+        url={source.url}
+        collected={source.capturedAt}
+        label={
+          sourceLabel &&
+          (effectiveGroup ? `${sourceLabel} · ${effectiveGroup}` : sourceLabel)
+        }
+      />
     </>
   )
 }

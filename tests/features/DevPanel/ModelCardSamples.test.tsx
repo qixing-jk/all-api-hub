@@ -123,10 +123,35 @@ it("retains key binding and the independent image multiplier for incomplete refe
   }
 })
 
+it("compares the active group against other rates and keeps only the active calculation open", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["donehub"]} />)
+  await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+  const alternative = screen.getByRole("listitem", { current: false })
+  expect(alternative).toHaveTextContent("+100%")
+  const preview = within(alternative).getByText(/scenario.conditional$/)
+  expect(preview).toBeVisible()
+  expect(within(alternative).getByText(/scenario.baseRates/)).not.toBeVisible()
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  await user.click(preview)
+  expect(within(alternative).getByText(/scenario.baseRates/)).toBeVisible()
+  expect(screen.getByRole("listitem", { current: true })).toHaveTextContent(
+    "default",
+  )
+  await user.click(within(alternative).getByRole("button", { pressed: false }))
+  expect(screen.getByRole("listitem", { current: true })).toHaveTextContent(
+    "priority",
+  )
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+})
+
 it("keeps source rates stable when locking and restoring a group", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["ratios"]} />)
   await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+  expect(
+    screen.queryByRole("heading", { name: /currentUsableGroups/ }),
+  ).not.toBeInTheDocument()
   const checkBase = () => {
     const base = screen.getByRole("group", { name: /baseRates/ })
     expect(base).toHaveTextContent("$2.0000")
@@ -140,7 +165,7 @@ it("keeps source rates stable when locking and restoring a group", async () => {
     "$4.00/M",
   )
   checkBase()
-  await user.click(screen.getByText(/groupQuotes.automatic/))
+  await user.click(screen.getByText(/groupQuotes.restoreAuto/))
   checkBase()
 })
 
@@ -166,7 +191,7 @@ it.each(["requests", "super"] as const)(
       screen.getByText("priority", { exact: true, selector: "button" }),
     )
     check("$0.3200")
-    await user.click(screen.getByText(/groupQuotes.automatic/))
+    await user.click(screen.getByText(/groupQuotes.restoreAuto/))
     check("$0.1600")
   },
 )
@@ -362,7 +387,7 @@ it("keeps the current and alternative time windows in one place per group", asyn
   )
   check()
   expect(screen.getByRole("article")).toHaveTextContent("$6.00/M")
-  await user.click(screen.getByText(/groupQuotes.automatic/))
+  await user.click(screen.getByText(/groupQuotes.restoreAuto/))
   check()
 })
 
@@ -729,6 +754,18 @@ it("shows missing selections and unpriced charges next to the public rates", asy
   const details = unknown.getByRole("region", { name: /calculationDetails/ })
   expect(details).toHaveTextContent("groupQuotes.sourceRates")
   expect(details).not.toHaveTextContent("groupQuotes.groupRates")
+})
+
+it("keeps the reference source available once with either or both disclosures open", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["reference"]} />)
+  await user.click(screen.getByRole("button", { name: /groupQuotes.view/ }))
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await user.click(toggle)
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  await user.click(toggle)
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
 })
 
 it("keeps the key-bound published rates once with provenance and no inferred base", async () => {

@@ -1,4 +1,3 @@
-import type { TFunction } from "i18next"
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -10,26 +9,17 @@ import {
   CollapsibleTrigger,
 } from "~/components/ui/collapsible"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
-import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
 import {
-  formatProjectedPrice,
-  projectPrice,
-  projectQuote,
-  type PriceDisplay,
-} from "~/features/ModelList/presentation/priceDisplay"
-import {
   compactPricingRateUnitLabels,
-  getPriceRateTextClass,
   pricingQuoteUnitLabel,
   pricingRateItemLabels,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { cn } from "~/lib/utils"
-import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
 import {
-  formatPriceCompact,
-  formatPriceTrimmed,
-} from "~/services/models/utils/modelPricing"
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
+  PRICE_RATE_UNITS,
+} from "~/services/modelPricing/pricingConstants"
 
 import {
   projectQuoteSections,
@@ -37,13 +27,34 @@ import {
   type projectModelCard,
   type projectOfferPrice,
 } from "../modelCardProjection"
+import type { PriceDisplay } from "../priceDisplay"
 import { ModelDetailBand, ModelPricingSource } from "./ModelDetailBand"
-import { formatScopeDescription, rateSuffix } from "./modelQuoteFormatting"
-import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
+import { ModelGroupQuoteRow } from "./ModelGroupQuoteRow"
+import { formatScopeDescription } from "./modelQuoteFormatting"
+import { ModelGroupChips, ModelQuoteSelection } from "./ModelQuoteSelection"
 import { ModelRouteBreakdown } from "./ModelRouteBreakdown"
+import { compareRoutes } from "./modelRouteComparison"
+import { ModelRouteLedger } from "./ModelRouteLedger"
 import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
+
+const QUICK_SWITCH_LIMIT = 4
+
+/** The same scopes support local switching and price deltas. */
+function switchableScope({ scope }: ModelOfferPrice["offer"]) {
+  return scope.kind === OFFER_SCOPE.GROUP || scope.kind === OFFER_SCOPE.ROUTE
+    ? scope
+    : undefined
+}
+
+/** Retain the original rows so detailed quotes can look up their deltas by identity. */
+function switchRows(rows: ProjectedQuoteRow[]) {
+  return rows.flatMap((row) => {
+    const scope = switchableScope(row.offer)
+    return scope ? [{ scope, row }] : []
+  })
+}
 
 /** Shows the quote behind a model card and lets users compare its available groups. */
 export function ModelGroupQuotes({
@@ -62,6 +73,9 @@ export function ModelGroupQuotes({
   expanded,
   onExpand,
   showQuickSwitch = false,
+  hasRouteOffer = false,
+  optimalGroup,
+  candidateOnly = false,
   isStartingTier = false,
   isLowestPrice,
   selectedRouteDetails = false,
@@ -70,12 +84,12 @@ export function ModelGroupQuotes({
   part,
 }: {
   groups: string[]
-  kind?: "reference"
+  kind?: typeof OFFER_SCOPE.REFERENCE
   currentGroup?: string
   currentOffer?: ModelOfferPrice["offer"]
   currentPrice?: ReturnType<typeof projectOfferPrice>
   fallbackPricing?: ReactNode
-  readRows: () => ProjectedQuoteRow[]
+  readRows: (limit?: number) => ProjectedQuoteRow[]
   pricingSourceUrl?: string
   onSelect?: (group: string) => void
   onReset?: () => void
@@ -84,6 +98,9 @@ export function ModelGroupQuotes({
   expanded?: boolean
   onExpand?: () => void
   showQuickSwitch?: boolean
+  hasRouteOffer?: boolean
+  optimalGroup?: { label: string; title: string }
+  candidateOnly?: boolean
   isStartingTier?: boolean
   isLowestPrice?: boolean
   selectedRouteDetails?: boolean
@@ -107,28 +124,78 @@ export function ModelGroupQuotes({
   const rateLabels = pricingRateItemLabels(t)
   const unitLabels = compactPricingRateUnitLabels(t)
   const routeScope =
-    currentOffer?.scope.kind === "route" ? currentOffer.scope : undefined
-  const isRouteScoped = !!routeScope
+    currentOffer?.scope.kind === OFFER_SCOPE.ROUTE
+      ? currentOffer.scope
+      : undefined
+  const isRouteScoped = hasRouteOffer || !!routeScope
+  const bound = currentOffer?.scope.kind === OFFER_SCOPE.KEY_BOUND
+  const currentLabel =
+    currentOffer && currentOffer.scope.kind !== OFFER_SCOPE.SOURCE
+      ? currentOffer.scope.label
+      : currentGroup
   const viewLabel = isRouteScoped
     ? t("groupQuotes.viewRoute", { count: groups.length })
     : t("groupQuotes.view", { count: groups.length })
   const automaticLabel = isRouteScoped
     ? t("groupQuotes.automaticRoute")
     : t("groupQuotes.automatic")
-  const routeQuickSwitchRows =
+  const [showAll, setShowAll] = useState(false)
+  const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&
-    isRouteScoped &&
+    !bound &&
+    kind !== OFFER_SCOPE.REFERENCE &&
     onSelect &&
     groups.length > 1
-      ? readRows().flatMap((row) => {
-          const { scope } = row.offer
-          if (scope.kind !== "route") return []
-          return [{ scope, row }]
-        })
+      ? switchRows(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT))
       : []
-  const sections =
-    open && showsRows && showRouteList ? projectQuoteSections(readRows()) : []
+  const overflow = groups.length - QUICK_SWITCH_LIMIT
+  const truncated = overflow > 0 && !showAll
+  const more = quickSwitchRows.length > 0 && overflow > 0 && (
+    <Button
+      type="button"
+      variant="link"
+      size="xs"
+      className="px-1"
+      aria-expanded={showAll}
+      onClick={() => setShowAll(!showAll)}
+    >
+      {showAll ? (
+        t("disclosure.collapse")
+      ) : (
+        <>
+          +{overflow} {t("disclosure.expand")}
+        </>
+      )}
+    </Button>
+  )
+  const preview =
+    !routeScope && quickSwitchRows.length > 1
+      ? compareRoutes(quickSwitchRows, currentGroup, t, rateLabels)
+      : []
+  const detailRows = open && showsRows && showRouteList ? readRows() : []
+  const sections = detailRows.length ? projectQuoteSections(detailRows) : []
+  const deltas =
+    part === QUOTE_PARTS.ROWS &&
+    onSelect &&
+    currentGroup !== undefined &&
+    detailRows.length > 1
+      ? new Map(
+          compareRoutes(
+            switchRows(detailRows),
+            currentGroup,
+            t,
+            rateLabels,
+          ).map((result) => [result.row, result] as const),
+        )
+      : undefined
+  const currentPriceSource = detailRows.find(
+    ({ offer: { scope } }) =>
+      scope.kind !== OFFER_SCOPE.SOURCE && scope.id === currentGroup,
+  )?.price
+  const currentSourceUrl =
+    currentPriceSource?.quote?.source.url ??
+    currentPriceSource?.publishedPricing?.source.url
 
   const viewRoutesTrigger =
     part === undefined && (groups.length > 1 || currentGroup === undefined) ? (
@@ -143,23 +210,26 @@ export function ModelGroupQuotes({
         </Button>
       </CollapsibleTrigger>
     ) : null
-  const resetRouteAction =
-    groups.length === 1 && currentGroup !== undefined && onReset && !open ? (
-      <Button
-        type="button"
-        size="xs"
-        variant="link"
-        className="px-0"
-        onClick={onReset}
-      >
-        {automaticLabel}
-      </Button>
-    ) : null
+  const resetAction = onReset && (
+    <Button
+      type="button"
+      size="xs"
+      variant="link"
+      className="px-0"
+      onClick={onReset}
+    >
+      {automaticLabel}
+    </Button>
+  )
+  const collapsedReset =
+    groups.length === 1 && currentGroup !== undefined && !open
+      ? resetAction
+      : null
   const routeSummaryActions =
-    viewRoutesTrigger || resetRouteAction ? (
+    viewRoutesTrigger || collapsedReset ? (
       <>
         {viewRoutesTrigger}
-        {resetRouteAction}
+        {collapsedReset}
       </>
     ) : undefined
 
@@ -167,7 +237,7 @@ export function ModelGroupQuotes({
     showsSummary &&
     !routeScope &&
     currentOffer &&
-    currentOffer.scope.kind !== "source" &&
+    currentOffer.scope.kind !== OFFER_SCOPE.SOURCE &&
     formatScopeDescription(currentOffer.scope, t, language)
   const summary = showsSummary && (
     <>
@@ -176,9 +246,10 @@ export function ModelGroupQuotes({
           offer={routeScope}
           summary={currentPrice}
           fallbackPricing={fallbackPricing}
-          rows={routeQuickSwitchRows}
+          rows={quickSwitchRows}
           onSelect={onSelect}
-          actions={routeSummaryActions}
+          totalRoutes={groups.length}
+          actions={more || routeSummaryActions}
           t={t}
           language={language}
           rateLabels={rateLabels}
@@ -188,26 +259,46 @@ export function ModelGroupQuotes({
           isStartingTier={isStartingTier}
           isLowestPrice={isLowestPrice}
         />
+      ) : isRouteScoped && onSelect && preview.length > 0 ? (
+        <ModelRouteLedger
+          routes={preview}
+          totalRoutes={groups.length}
+          onSelect={onSelect}
+          actions={more}
+          t={t}
+          language={language}
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            {currentGroup !== undefined && (
+            {preview.length > 0 && onSelect && (
+              <ModelGroupChips
+                chips={preview}
+                optimalGroup={optimalGroup}
+                candidateOnly={candidateOnly}
+                truncated={truncated}
+                onSelect={onSelect}
+                more={more}
+              />
+            )}
+            {!preview.length && currentGroup !== undefined && (
               <span className="text-muted-foreground">
                 {t(
-                  currentOffer?.scope.kind === "key-bound"
-                    ? "groupQuotes.currentKeyGroup"
-                    : "groupQuotes.current",
-                  {
-                    group:
-                      currentOffer && currentOffer.scope.kind !== "source"
-                        ? currentOffer.scope.label
-                        : currentGroup,
-                  },
+                  bound ? "groupQuotes.currentKeyGroup" : "groupQuotes.current",
+                  { group: currentLabel },
                 )}
+                {bound &&
+                  currentOffer.multiplier !== undefined &&
+                  ` (${currentOffer.multiplier}×)`}
+              </span>
+            )}
+            {kind === OFFER_SCOPE.REFERENCE && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                {t("groupQuotes.referenceReadOnly")}
               </span>
             )}
             {viewRoutesTrigger}
-            {resetRouteAction}
+            {collapsedReset}
           </div>
           {scopeDescription && (
             <p className="text-xs text-muted-foreground">{scopeDescription}</p>
@@ -216,7 +307,9 @@ export function ModelGroupQuotes({
       )}
     </>
   )
-  const routeLabel = routeScope?.label ?? currentGroup
+  const comparison =
+    selectedRouteDetails || (part === QUOTE_PARTS.ROWS && groups.length > 1)
+
   const offerLists = sections.map(
     ({ key, quoteUnit, rateUnit, rows, bestOffer }) => {
       const heading = quoteUnit
@@ -227,76 +320,59 @@ export function ModelGroupQuotes({
             ? unitLabels[rateUnit]
             : ""
       return (
-        <div key={key}>
-          <ul
-            aria-label={heading || viewLabel}
-            className={selectedRouteDetails ? undefined : "divide-y"}
-          >
-            {rows.map((row) =>
-              row.offer.scope.kind === "source" ? null : (
-                <ModelGroupQuoteRow
-                  key={row.offer.scope.id}
-                  row={row}
-                  currentGroup={currentGroup}
-                  onSelect={onSelect}
-                  selectedRouteDetails={selectedRouteDetails}
-                  isBestOffer={row.offer === bestOffer}
-                  priceDisplay={priceDisplay}
-                  exchangeRate={exchangeRate}
-                  t={t}
-                  language={language}
-                  rateLabels={rateLabels}
-                  unitLabels={unitLabels}
-                />
-              ),
-            )}
-          </ul>
-        </div>
+        <ul key={key} aria-label={heading || viewLabel}>
+          {rows.map((row) =>
+            row.offer.scope.kind === OFFER_SCOPE.SOURCE ? null : (
+              <ModelGroupQuoteRow
+                key={row.offer.scope.id}
+                row={row}
+                delta={deltas?.get(row)}
+                currentSourceUrl={currentSourceUrl}
+                currentGroup={currentGroup}
+                onSelect={switchableScope(row.offer) ? onSelect : undefined}
+                comparison={comparison}
+                selectedRouteDetails={selectedRouteDetails}
+                isBestOffer={row.offer === bestOffer}
+                priceDisplay={priceDisplay}
+                exchangeRate={exchangeRate}
+                rateLabels={rateLabels}
+                unitLabels={unitLabels}
+              />
+            ),
+          )}
+        </ul>
       )
     },
   )
   const rows = showsRows && (
     <>
       {showRouteList &&
-        (selectedRouteDetails ? (
+        (bound ? (
           <ModelDetailBand
-            title={t("groupQuotes.compareRoutes")}
+            title={t("groupQuotes.boundRates")}
             actions={
-              routeLabel &&
+              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                {t("groupQuotes.boundReadOnly")}
+              </span>
+            }
+          >
+            {offerLists}
+          </ModelDetailBand>
+        ) : comparison ? (
+          <ModelDetailBand
+            title={
+              isRouteScoped || selectedRouteDetails
+                ? t("groupQuotes.compareRoutes")
+                : t("groupQuotes.compareGroups")
+            }
+            actions={
+              currentLabel &&
               (onSelect || onReset) && (
-                <div
-                  className={cn(
-                    "inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1",
-                    onReset &&
-                      "rounded-xl border border-warning-border bg-warning-soft py-0.5 ps-2 pe-1 text-warning-text",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "wrap-anywhere",
-                      !onReset &&
-                        "rounded-full bg-success-soft px-2 py-0.5 text-success-text",
-                    )}
-                  >
-                    {t(
-                      onReset
-                        ? "groupQuotes.lockedRoute"
-                        : "groupQuotes.autoRoute",
-                      { group: routeLabel },
-                    )}
-                  </span>
-                  {onReset && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      className="min-h-0 rounded-full bg-card text-link shadow-xs hover:bg-primary-soft"
-                      onClick={onReset}
-                    >
-                      {t("groupQuotes.restoreAuto")}
-                    </Button>
-                  )}
-                </div>
+                <ModelQuoteSelection
+                  label={currentLabel}
+                  candidateOnly={candidateOnly}
+                  onReset={onReset}
+                />
               )
             }
           >
@@ -304,17 +380,7 @@ export function ModelGroupQuotes({
           </ModelDetailBand>
         ) : (
           <>
-            {onReset && (
-              <Button
-                type="button"
-                size="xs"
-                variant="link"
-                className="px-0"
-                onClick={onReset}
-              >
-                {automaticLabel}
-              </Button>
-            )}
+            {resetAction}
             {offerLists}
           </>
         ))}
@@ -322,7 +388,7 @@ export function ModelGroupQuotes({
         <ModelDetailBand
           title={
             <>
-              {t("scenario.conditional")} · {routeLabel}
+              {t("scenario.conditional")} · {currentLabel}
             </>
           }
           divided
@@ -342,7 +408,7 @@ export function ModelGroupQuotes({
       {route?.breakdown && (
         <ModelRouteBreakdown
           quote={route.breakdown}
-          routeLabel={routeLabel}
+          routeLabel={currentLabel}
           priceDisplay={priceDisplay}
           exchangeRate={exchangeRate}
         />
@@ -372,263 +438,12 @@ export function ModelGroupQuotes({
       <CollapsibleContent
         className={cn(
           "space-y-density-3 pt-density-2",
-          (kind === "reference" || expanded === undefined) && "border-t",
+          (kind === OFFER_SCOPE.REFERENCE || expanded === undefined) &&
+            "border-t",
         )}
       >
         {rows}
       </CollapsibleContent>
     </Collapsible>
-  )
-}
-
-/** Shows the reference schedule, comparable quote, or published rates for one group. */
-function ModelGroupQuoteRow({
-  row: {
-    offer,
-    price,
-    schedule,
-    rates,
-    hasConditions,
-    scheduleInCalculation,
-    publishedPriceText,
-    publishedUnitPrices,
-    amount,
-  },
-  currentGroup,
-  onSelect,
-  selectedRouteDetails,
-  isBestOffer,
-  priceDisplay = {},
-  exchangeRate,
-  t,
-  language,
-  rateLabels,
-  unitLabels,
-}: {
-  row: ProjectedQuoteRow
-  currentGroup?: string
-  onSelect?: (group: string) => void
-  selectedRouteDetails: boolean
-  isBestOffer: boolean
-  priceDisplay?: PriceDisplay
-  exchangeRate?: number
-  t: TFunction<"modelList">
-  language: string
-  rateLabels: ReturnType<typeof pricingRateItemLabels>
-  unitLabels: ReturnType<typeof compactPricingRateUnitLabels>
-}) {
-  if (offer.scope.kind === "source") return null
-  const quote = price?.quote
-  const publishedPricing = price?.publishedPricing
-  const { id: group, label: name } = offer.scope
-  const projectedQuote =
-    quote && amount !== null
-      ? formatProjectedPrice(
-          t,
-          projectQuote(quote, amount, priceDisplay, exchangeRate),
-          selectedRouteDetails ? formatPriceCompact : formatPriceTrimmed,
-        )
-      : undefined
-  const description =
-    offer.scope.kind === "route" &&
-    !(selectedRouteDetails && group === currentGroup) &&
-    formatScopeDescription(offer.scope, t, language)
-  return (
-    <li
-      aria-current={group === currentGroup || undefined}
-      className={cn(
-        modelQuoteRow,
-        "text-sm",
-        selectedRouteDetails &&
-          quote &&
-          "[@container(min-width:34rem)]:grid-cols-[minmax(0,1fr)_fit-content(45%)]",
-        selectedRouteDetails &&
-          "relative isolate items-center rounded-md text-xs before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-lg aria-current:before:bg-primary-soft",
-        selectedRouteDetails &&
-          onSelect &&
-          "hover:not-aria-current:before:bg-surface-subtle",
-      )}
-    >
-      <div className="min-w-0 wrap-anywhere">
-        <span>
-          {onSelect ? (
-            <button
-              type="button"
-              className={cn(
-                "cursor-pointer text-start text-link underline-offset-2 hover:underline aria-pressed:font-medium aria-pressed:text-foreground",
-                selectedRouteDetails &&
-                  "inline-flex max-w-full items-center gap-2 font-semibold text-foreground after:absolute after:-inset-x-2 after:inset-y-0 hover:text-link hover:no-underline aria-pressed:font-semibold",
-              )}
-              aria-pressed={group === currentGroup}
-              aria-label={t("groupQuotes.select", {
-                group: name,
-              })}
-              onClick={() => {
-                if (selectedRouteDetails || group !== currentGroup)
-                  onSelect(group)
-              }}
-            >
-              {selectedRouteDetails && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-card",
-                    group === currentGroup &&
-                      "border-primary after:size-1.5 after:rounded-full after:bg-primary",
-                  )}
-                />
-              )}
-              {name}
-            </button>
-          ) : (
-            <span className="font-medium">{name}</span>
-          )}
-          {offer.multiplier !== undefined && (
-            <span className="ms-1 text-xs text-muted-foreground">
-              {offer.multiplier}×
-            </span>
-          )}
-        </span>
-        {description && (
-          <p className="mt-density-1 text-xs text-muted-foreground">
-            {description}
-          </p>
-        )}
-      </div>
-      <div className="min-w-0">
-        {offer.scope.kind === "reference" ? (
-          <div className="min-w-0 space-y-density-1 text-xs">
-            {publishedPricing && schedule.length > 0 ? (
-              <ModelPricingSchedule
-                schedule={schedule}
-                source={publishedPricing.source}
-                priceDisplay={priceDisplay}
-                exchangeRate={exchangeRate}
-              />
-            ) : publishedPriceText || !publishedUnitPrices?.length ? (
-              <p className="whitespace-pre-line text-muted-foreground">
-                {publishedPriceText || t("groupQuotes.unpublished")}
-              </p>
-            ) : null}
-            {!!publishedUnitPrices?.length && (
-              <ModelPublishedUnitPrices
-                prices={publishedUnitPrices}
-                isAvailableForUser
-                priceDisplay={priceDisplay}
-                exchangeRate={exchangeRate}
-              />
-            )}
-            {publishedPricing?.source.rulesUnavailable &&
-              (schedule.length > 0 || !!publishedUnitPrices?.length) && (
-                <p className="text-muted-foreground">
-                  {t("unavailablePriceReasons.pricingRulesUnavailable")}
-                </p>
-              )}
-          </div>
-        ) : quote ? (
-          <div className="min-w-0 space-y-density-2">
-            <span
-              className={cn(
-                "flex flex-col",
-                selectedRouteDetails && "items-end text-right",
-              )}
-            >
-              <span
-                className={cn(
-                  "tabular-nums",
-                  selectedRouteDetails && "font-semibold",
-                )}
-              >
-                <span>
-                  {projectedQuote?.value ?? t("scenario.noComparisonPrice")}
-                </span>
-                {projectedQuote && ` / ${pricingQuoteUnitLabel(t, quote.unit)}`}
-                {isBestOffer && (
-                  <span
-                    className={cn(
-                      "ms-2 text-xs text-muted-foreground",
-                      selectedRouteDetails &&
-                        "inline-block rounded-full bg-success-soft px-1.5 font-medium text-success-text",
-                    )}
-                  >
-                    {t("scenario.lowest")}
-                  </span>
-                )}
-              </span>
-              {projectedQuote?.secondary && (
-                <span className="text-xs text-muted-foreground">
-                  {projectedQuote.secondary}
-                </span>
-              )}
-            </span>
-            {!selectedRouteDetails &&
-              publishedPricing &&
-              hasConditions &&
-              !scheduleInCalculation && (
-                <ModelPricingSchedule
-                  schedule={schedule}
-                  source={publishedPricing.source}
-                  groupRateBasis={publishedPricing.groupRateBasis}
-                  priceDisplay={priceDisplay}
-                  exchangeRate={exchangeRate}
-                />
-              )}
-          </div>
-        ) : !selectedRouteDetails && publishedPricing && hasConditions ? (
-          <div className="min-w-0 space-y-density-2 text-xs">
-            <ModelPricingSchedule
-              schedule={schedule}
-              source={publishedPricing.source}
-              groupRateBasis={publishedPricing.groupRateBasis}
-              priceDisplay={priceDisplay}
-              exchangeRate={exchangeRate}
-            />
-          </div>
-        ) : (
-          <div className="space-y-density-1 text-xs">
-            <ModelRateGrid>
-              {rates.map(([meter, rate]) => {
-                const suffix = rateSuffix(rate, unitLabels)
-                const { value: text, secondary } = formatProjectedPrice(
-                  t,
-                  projectPrice(rate, priceDisplay, exchangeRate),
-                  formatPriceCompact,
-                )
-                return (
-                  <ModelRate
-                    key={meter}
-                    label={rateLabels[meter]}
-                    tone={getPriceRateTextClass(meter)}
-                  >
-                    <span className="block">
-                      {text}
-                      {suffix}
-                    </span>
-                    {secondary && (
-                      <span className="block font-normal text-muted-foreground">
-                        {secondary}
-                        {suffix}
-                      </span>
-                    )}
-                  </ModelRate>
-                )
-              })}
-            </ModelRateGrid>
-            {((!selectedRouteDetails && hasConditions) ||
-              rates.length === 0) && (
-              <div className="text-xs text-muted-foreground">
-                {hasConditions || !publishedPriceText
-                  ? t(
-                      hasConditions
-                        ? "scenario.conditional"
-                        : "groupQuotes.unpublished",
-                    )
-                  : publishedPriceText}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </li>
   )
 }

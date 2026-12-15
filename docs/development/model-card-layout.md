@@ -9,7 +9,7 @@
 - Mount one [ModelItemDisclosure](../../src/features/ModelList/presentation/ModelItem/ModelItemDisclosure.tsx) after the summary and source. Keep the summary and panel at 16px horizontal and density-4 vertical padding. The full-width button has 16px horizontal and density-2 vertical padding, medium XS text, a leading summary and a trailing action. Keep its position stable when toggling. Its `aria-controls` names the immediately following group. Enter reveals and focuses the group. Collapse hides it. Omit the control for cards without additional content. Independent reference prices retain their own scope.
 - Render summary rates with [PriceRateView](../../src/features/ModelList/presentation/ModelItem/ModelItemPicingView.tsx). Use small labels, an 8px gap and medium small tabular amounts. Separate rates by 24px horizontally and density-2 vertically. Keep any secondary amount below the amount in muted XS. Route metadata and switching controls can sit alongside the shared summary.
 - Use [modelQuoteRow, ModelRateGrid and ModelRate](../../src/features/ModelList/presentation/ModelItem/ModelQuoteLayout.tsx) for expanded offers and schedule rows. Starting at **34rem of container width**, reserve 11rem for the group, route with description, or condition, followed by a 16px gap. On smaller cards place this label above the rates. Use density-2 vertical padding and row gaps.
-- Use 12px column gaps and density-2 row gaps between rates. Fill tracks from 6.5rem, capped at available width. At **720px of disclosure content width**, fit tracks from 8rem. Keep equal meter sequences aligned across group and base rows, including wrapped rows. A single rate can share a line with its label. Multiple rates place amounts under their labels. Use XS, muted labels and tabular numbers. Keep absent values distinct from zero.
+- Use 12px column gaps and density-2 row gaps between rates. Fit tracks from 6.5rem in the remaining rate area. For six meters, use two columns from 13.75rem, three from 21rem and six from 42.75rem. This avoids a lone sixth cell and keeps the column count stable across 719–720px. Keep equal meter sequences aligned across group and base rows, including wrapped rows. A single rate can share a line with its label. Multiple rates place amounts under their labels. Use XS, muted labels and tabular numbers. Keep absent values distinct from zero.
 - Legacy token details reuse the meter grid without a group gutter. A scalar comparison result has no meter columns. The compact tier comparison retains its table semantics and shared column headers.
 
 ## Expanded sections
@@ -26,9 +26,15 @@ Start with the balance display preference, including the legacy currency setting
 
 [Cross-account ranking](../../src/features/ModelList/pricing/priceEvaluation.ts) uses complete monetary quotes for the current scenario in both browse and price order. Compare like models, assets and billing units. With at least two comparable quotes, mark every visible winner, including ties and zero prices. An eligible alternate route in another billing unit still participates when the selected quote is partial. Its result cannot earn a badge for the selected route or change that row’s sort key. Keep the local route marker separate.
 
+## Local group and route selection
+
+The filtered offer list determines the disclosure count. Switchable groups use compact chips with their multiplier and relative price. Routes keep their ledger. Show up to four options, keeping the current one in view. The inline control reveals or collapses the rest independently of the card disclosure. Omit the lowest marker in a partial preview. Retain the searchable selector and any account filter actions.
+
+Both use a numbered comparison section with the current selection and reset action. Candidate groups retain an explicit availability warning when selected. Bound rates and reference offers are read-only. A provider preference keeps its separate save workflow. Keep one divider between sections and align base rates with the offers. Published conditions for an alternative can be inspected without changing selection. The current calculation retains its own adjusted rates.
+
 ## Collapsed route comparison
 
-When a card offers multiple selectable routes, keep every route in its original position. Each row retains its description, benefits and compact price or pricing status. Selecting another row pins it. Pressing the current row leaves automatic selection unchanged. Show the full price once, keeping any missing-quote status visible even when the route has published base rates.
+When a card offers multiple selectable routes, keep the visible routes in their original order. Each row retains its description, benefits and compact price or pricing status. Selecting another row pins it. Pressing the current row leaves automatic selection unchanged. Show the full price once, keeping any missing-quote status visible even when the route has published base rates.
 
 In browse mode, compare matching meters with the same currency, unit and denominator. Show a range when their relative changes differ. Only the first displayed meter determines the lowest marker. In comparison mode, use complete quotes in the same currency and unit. Require a unique minimum among at least two comparable prices. A zero price can win, but a zero baseline cannot produce a percentage.
 
@@ -36,7 +42,7 @@ Below 720px of card width, put the switches above variable-length rates or condi
 
 ## Selected route details
 
-BananaRouter opts into `routeDetails: "selected"` on its account model-list profile. Within the existing disclosure, list comparable routes by billing unit and place the automatic or locked selection in the heading. Selecting any row pins the route. Restoring automatic selection keeps the card expanded.
+BananaRouter opts into `routeDetails: "selected"` on its account model-list profile. Within the existing disclosure, list comparable routes by billing unit and place the automatic or locked selection in the heading. Selecting any row pins the route on BananaRouter. On other sites pressing the current row leaves automatic selection unchanged. Restoring automatic selection keeps the card expanded.
 
 Pair the automatic label with a green background. Group the locked label and restore action on amber. Mark the selected row with a filled radio indicator and a tinted background. For a single comparison amount at 34rem and above, align the amount to the end and give the remaining width to the route description. Keep the 11rem gutter when aligning multiple meters. Tint the matrix base row and keep the total, weights and contributions together on a subtle background.
 

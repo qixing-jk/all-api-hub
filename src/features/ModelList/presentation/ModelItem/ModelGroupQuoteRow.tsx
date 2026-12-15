@@ -1,0 +1,313 @@
+import { useTranslation } from "react-i18next"
+
+import {
+  getPriceRateTextClass,
+  pricingQuoteUnitLabel,
+  type compactPricingRateUnitLabels,
+  type pricingRateItemLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import { cn } from "~/lib/utils"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
+import {
+  formatPriceCompact,
+  formatPriceTrimmed,
+} from "~/services/models/utils/modelPricing"
+
+import type { ProjectedQuoteRow } from "../modelCardProjection"
+import {
+  formatProjectedPrice,
+  projectPrice,
+  projectQuote,
+  type PriceDisplay,
+} from "../priceDisplay"
+import { ModelPricingSchedule } from "./ModelPricingSchedule"
+import { ModelPublishedUnitPrices } from "./ModelPublishedUnitPrices"
+import { formatScopeDescription, rateSuffix } from "./modelQuoteFormatting"
+import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
+import { NO_PRICE_DELTA, type compareRoutes } from "./modelRouteComparison"
+
+/** Shows the reference schedule, comparable quote, or published rates for one group. */
+export function ModelGroupQuoteRow({
+  row: {
+    offer,
+    price,
+    schedule,
+    rates,
+    hasConditions,
+    scheduleInCalculation,
+    publishedPriceText,
+    publishedUnitPrices,
+    amount,
+  },
+  currentGroup,
+  onSelect,
+  comparison,
+  delta,
+  currentSourceUrl,
+  selectedRouteDetails,
+  isBestOffer,
+  priceDisplay = {},
+  exchangeRate,
+  rateLabels,
+  unitLabels,
+}: {
+  row: ProjectedQuoteRow
+  currentGroup?: string
+  onSelect?: (group: string) => void
+  comparison: boolean
+  delta?: ReturnType<typeof compareRoutes>[number]
+  currentSourceUrl?: string
+  selectedRouteDetails: boolean
+  isBestOffer: boolean
+  priceDisplay?: PriceDisplay
+  exchangeRate?: number
+  rateLabels: ReturnType<typeof pricingRateItemLabels>
+  unitLabels: ReturnType<typeof compactPricingRateUnitLabels>
+}) {
+  const { t, i18n } = useTranslation("modelList")
+  if (offer.scope.kind === OFFER_SCOPE.SOURCE) return null
+  const quote = price?.quote
+  const publishedPricing = price?.publishedPricing
+  const { id: group, label: name } = offer.scope
+  const selected = group === currentGroup
+  const interactive = comparison && !!onSelect
+  const projectedQuote =
+    quote && amount !== null
+      ? formatProjectedPrice(
+          t,
+          projectQuote(quote, amount, priceDisplay, exchangeRate),
+          selectedRouteDetails ? formatPriceCompact : formatPriceTrimmed,
+        )
+      : undefined
+  const description =
+    offer.scope.kind === OFFER_SCOPE.ROUTE &&
+    !(selectedRouteDetails && selected) &&
+    formatScopeDescription(
+      offer.scope,
+      t,
+      i18n.resolvedLanguage ?? i18n.language,
+    )
+  const alternative = delta && !delta.selected
+  const conditionalRates = !selectedRouteDetails &&
+    publishedPricing &&
+    hasConditions &&
+    !scheduleInCalculation && (
+      <ModelPricingSchedule
+        schedule={schedule}
+        source={
+          alternative &&
+          currentSourceUrl &&
+          publishedPricing.source.url === currentSourceUrl
+            ? { ...publishedPricing.source, url: undefined }
+            : publishedPricing.source
+        }
+        groupRateBasis={publishedPricing.groupRateBasis}
+        priceDisplay={priceDisplay}
+        exchangeRate={exchangeRate}
+      />
+    )
+  const showInline = !!conditionalRates && !alternative
+  return (
+    <li
+      aria-current={selected || undefined}
+      className={cn(
+        modelQuoteRow,
+        "text-sm",
+        comparison &&
+          quote &&
+          !showInline &&
+          "[@container(min-width:34rem)]:grid-cols-[minmax(0,1fr)_fit-content(45%)]",
+        comparison &&
+          "relative isolate items-center rounded-md text-xs before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-lg aria-current:before:bg-primary-soft",
+        interactive && "hover:not-aria-current:before:bg-surface-subtle",
+      )}
+    >
+      <div className={cn("min-w-0 wrap-anywhere", interactive && "ps-5.5")}>
+        <span
+          className={cn(
+            interactive &&
+              "inline-flex max-w-full flex-wrap items-center gap-x-1",
+          )}
+        >
+          {onSelect ? (
+            <button
+              type="button"
+              className={cn(
+                "cursor-pointer text-start text-link underline-offset-2 hover:underline aria-pressed:font-medium aria-pressed:text-foreground",
+                comparison &&
+                  "-ms-5.5 inline-flex min-w-0 items-center gap-2 font-semibold text-foreground after:absolute after:-inset-x-2 after:inset-y-0 hover:text-link hover:no-underline aria-pressed:font-semibold",
+              )}
+              aria-pressed={selected}
+              aria-label={t("groupQuotes.select", {
+                group: name,
+              })}
+              onClick={() => {
+                if (selectedRouteDetails || !selected) onSelect(group)
+              }}
+            >
+              {comparison && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-card",
+                    selected &&
+                      "border-primary after:size-1.5 after:rounded-full after:bg-primary",
+                  )}
+                />
+              )}
+              {name}
+            </button>
+          ) : (
+            <span className="font-medium">{name}</span>
+          )}
+          {offer.multiplier !== undefined && (
+            <span
+              className={cn(
+                "text-xs text-muted-foreground",
+                !interactive && "ms-1",
+              )}
+            >
+              {offer.multiplier}×
+            </span>
+          )}
+          {alternative && delta.text !== NO_PRICE_DELTA && !delta.status && (
+            <span
+              title={delta.title}
+              className="inline-block rounded-md bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
+            >
+              {delta.text}
+            </span>
+          )}
+        </span>
+        {description && (
+          <p className="mt-density-1 text-xs text-muted-foreground">
+            {description}
+          </p>
+        )}
+      </div>
+      <div className={cn("min-w-0", showInline && "[&_a]:relative")}>
+        {offer.scope.kind === OFFER_SCOPE.REFERENCE ? (
+          <div className="min-w-0 space-y-density-1 text-xs">
+            {publishedPricing && schedule.length > 0 ? (
+              <ModelPricingSchedule
+                schedule={schedule}
+                source={publishedPricing.source}
+                priceDisplay={priceDisplay}
+                exchangeRate={exchangeRate}
+              />
+            ) : publishedPriceText || !publishedUnitPrices?.length ? (
+              <p className="whitespace-pre-line text-muted-foreground">
+                {publishedPriceText || t("groupQuotes.unpublished")}
+              </p>
+            ) : null}
+            {!!publishedUnitPrices?.length && (
+              <ModelPublishedUnitPrices
+                prices={publishedUnitPrices}
+                isAvailableForUser
+                priceDisplay={priceDisplay}
+                exchangeRate={exchangeRate}
+              />
+            )}
+            {publishedPricing?.source.rulesUnavailable &&
+              (schedule.length > 0 || !!publishedUnitPrices?.length) && (
+                <p className="text-muted-foreground">
+                  {t("unavailablePriceReasons.pricingRulesUnavailable")}
+                </p>
+              )}
+          </div>
+        ) : quote ? (
+          <div className="min-w-0 space-y-density-2">
+            <span
+              className={cn(
+                "flex flex-col",
+                comparison && "items-end text-right",
+              )}
+            >
+              <span
+                className={cn("tabular-nums", comparison && "font-semibold")}
+              >
+                <span>
+                  {projectedQuote?.value ?? t("scenario.noComparisonPrice")}
+                </span>
+                {projectedQuote && ` / ${pricingQuoteUnitLabel(t, quote.unit)}`}
+                {isBestOffer && (
+                  <span
+                    className={cn(
+                      "ms-2 text-xs text-muted-foreground",
+                      comparison &&
+                        "inline-block rounded-full bg-success-soft px-1.5 font-medium text-success-text",
+                    )}
+                  >
+                    {t("scenario.lowest")}
+                  </span>
+                )}
+              </span>
+              {projectedQuote?.secondary && (
+                <span className="text-xs text-muted-foreground">
+                  {projectedQuote.secondary}
+                </span>
+              )}
+            </span>
+            {showInline && conditionalRates}
+          </div>
+        ) : showInline ? (
+          <div className="min-w-0 space-y-density-2 text-xs">
+            {conditionalRates}
+          </div>
+        ) : (
+          <div className="space-y-density-1 text-xs">
+            <ModelRateGrid>
+              {rates.map(([meter, rate]) => {
+                const suffix = rateSuffix(rate, unitLabels)
+                const { value: text, secondary } = formatProjectedPrice(
+                  t,
+                  projectPrice(rate, priceDisplay, exchangeRate),
+                  formatPriceCompact,
+                )
+                return (
+                  <ModelRate
+                    key={meter}
+                    label={rateLabels[meter]}
+                    tone={getPriceRateTextClass(meter)}
+                  >
+                    <span className="block">
+                      {text}
+                      {suffix}
+                    </span>
+                    {secondary && (
+                      <span className="block font-normal text-muted-foreground">
+                        {secondary}
+                        {suffix}
+                      </span>
+                    )}
+                  </ModelRate>
+                )
+              })}
+            </ModelRateGrid>
+            {!conditionalRates &&
+              ((!selectedRouteDetails && hasConditions) ||
+                rates.length === 0) && (
+                <div className="text-xs text-muted-foreground">
+                  {hasConditions || !publishedPriceText
+                    ? t(
+                        hasConditions
+                          ? "scenario.conditional"
+                          : "groupQuotes.unpublished",
+                      )
+                    : publishedPriceText}
+                </div>
+              )}
+          </div>
+        )}
+      </div>
+      {alternative && conditionalRates && (
+        <details className="relative col-span-full min-w-0 space-y-density-2">
+          <summary className="w-fit cursor-pointer text-link">
+            {t("scenario.conditional")}
+          </summary>
+          {conditionalRates}
+        </details>
+      )}
+    </li>
+  )
+}

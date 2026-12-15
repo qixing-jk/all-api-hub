@@ -43,6 +43,7 @@ export function ModelRouteQuoteSummary({
   rows,
   onSelect,
   actions,
+  totalRoutes = rows.length,
   t,
   language,
   rateLabels,
@@ -59,6 +60,7 @@ export function ModelRouteQuoteSummary({
   rows: RouteSwitchRow[]
   onSelect?: (group: string) => void
   actions?: ReactNode
+  totalRoutes?: number
   t: TFunction<"modelList">
   language: string
   rateLabels: ReturnType<typeof pricingRateItemLabels>
@@ -120,7 +122,12 @@ export function ModelRouteQuoteSummary({
 
   const routes = compareRoutes(rows, offer.id, t, rateLabels).map((route) => {
     const entries = priceEntries(route.row)
-    return { ...route, entries, headline: entries[0]?.compact }
+    return {
+      ...route,
+      lowest: route.lowest && totalRoutes === rows.length,
+      entries,
+      headline: entries[0]?.compact,
+    }
   })
   const active = routes.find((route) => route.selected)
   const entries = active?.entries ?? priceEntries(summary)
@@ -254,6 +261,7 @@ export function ModelRouteQuoteSummary({
       {showLedger ? (
         <ModelRouteLedger
           routes={routes}
+          totalRoutes={totalRoutes}
           currentLabel={offer.label}
           onSelect={onSelect}
           actions={actions}

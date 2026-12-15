@@ -9,7 +9,11 @@ import {
 import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
-import { MODEL_OFFER_DETAIL_KINDS } from "~/services/modelList/pricingModel"
+import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
+  MODEL_OFFER_DETAIL_KINDS,
+} from "~/services/modelList/pricingModel"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 
 describe("projectModelCard", () => {
@@ -179,7 +183,7 @@ describe("projectModelCard", () => {
       }
       return {
         scope: {
-          kind: "route",
+          kind: OFFER_SCOPE.ROUTE,
           id,
           label: id,
           details: index
@@ -189,7 +193,7 @@ describe("projectModelCard", () => {
                 { kind: MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES, count: 3 },
               ],
         },
-        billingType: 0,
+        billingType: BILLING.TOKEN,
         ...(index ? { supportedEndpointTypes: [], presentation: {} } : {}),
         pricingPlan: {
           groupMultiplier: "included",

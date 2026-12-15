@@ -1,6 +1,8 @@
-import type { ReactNode } from "react"
+import { Children, type ReactNode } from "react"
 
 import { cn } from "~/lib/utils"
+
+export const BALANCED_RATE_COUNT = 6
 
 /** Both list items and named schedule groups reserve the same label gutter. */
 export const modelQuoteRow =
@@ -14,17 +16,27 @@ export function ModelRateGrid({
   children: ReactNode
   facts?: boolean
 }) {
-  return (
+  // Measure the space left after the optional label gutter. Six rates
+  // always form complete rows, even at the card's layout breakpoints.
+  const balanced = !facts && Children.count(children) === BALANCED_RATE_COUNT
+  const grid = (
     <dl
       className={cn(
         "grid min-w-0 gap-x-3 gap-y-density-2 text-xs",
         facts
           ? "grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]"
-          : "grid-cols-[repeat(auto-fill,minmax(min(100%,6.5rem),1fr))] @min-[720px]/disclosure:grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]",
+          : balanced
+            ? "grid-cols-1 @min-[13.75rem]/rates:grid-cols-2 @min-[21rem]/rates:grid-cols-3 @min-[42.75rem]/rates:grid-cols-6"
+            : "grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]",
       )}
     >
       {children}
     </dl>
+  )
+  return balanced ? (
+    <div className="@container/rates min-w-0">{grid}</div>
+  ) : (
+    grid
   )
 }
 

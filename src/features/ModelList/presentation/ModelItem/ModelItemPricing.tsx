@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Badge } from "~/components/ui"
 import {
   formatGroupLabelFromRatios,
+  optimalGroupTitle,
   resolveKnownGroupRatio,
 } from "~/features/ModelList/groups/groupLabels"
 import {
@@ -293,21 +294,12 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
     isRouteOffer && priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
       ? t("scenario.lowest")
       : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
-        ? isLowestPrice
-          ? isAllAccountsGroupScope
-            ? t("optimalGroupLowestPriceWithinAccountFilters", {
-                group: effectiveGroupLabel,
-              })
-            : t("optimalGroupLowestPriceWithinBillingMode", {
-                group: effectiveGroupLabel,
-              })
-          : isAllAccountsGroupScope
-            ? t("optimalGroupWithinAccountFilters", {
-                group: effectiveGroupLabel,
-              })
-            : t("optimalGroupWithinSelectedGroups", {
-                group: effectiveGroupLabel,
-              })
+        ? optimalGroupTitle(
+            t,
+            effectiveGroupLabel,
+            isAllAccountsGroupScope,
+            isLowestPrice,
+          )
         : priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.LowestPrice
           ? isAllAccountsGroupScope
             ? t("lowestPriceWithinAccountFilters")
