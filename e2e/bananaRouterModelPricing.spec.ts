@@ -1135,7 +1135,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     .poll(() => groupOptionsRequestCount)
     .toBeGreaterThan(priorGroupOptionsRequestCount)
   const noAvailableModels = page.getByText(
-    "No models available for this account",
+    "No available models match the filters",
     { exact: true },
   )
   await expect(noAvailableModels).toBeVisible()
@@ -1150,9 +1150,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await captureVisualViews({
     page,
     ready: noAvailableModels,
-    captureTarget: page.getByRole("status").filter({
-      hasText: "No models available for this account",
-    }),
+    captureTarget: page.getByRole("status").filter({ has: noAvailableModels }),
     id: "bananarouter-no-available-groups",
     extensionDir,
     views: [

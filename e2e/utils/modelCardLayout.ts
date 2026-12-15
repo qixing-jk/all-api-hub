@@ -169,11 +169,20 @@ export async function assertModelQuoteLayout(
     })
     expect(rates).toEqual({ display: "grid", gap: "8px 12px" })
     expect(cells).toHaveLength(meters[i]!)
-    for (const { meter, color } of summaryColors) {
-      expect(
-        cells.find((cell) => cell.meter === meter)?.color,
-        sample + " " + meter,
-      ).toBe(color)
+    if (sample === "route" && i === 2) {
+      // OAI-5x bills tokens, so it has no Request meter from the per-call summary.
+      expect(cells.map((cell) => cell.meter)).toEqual([
+        "Input",
+        "Image input tokens",
+        "Output images",
+      ])
+    } else {
+      for (const { meter, color } of summaryColors) {
+        expect(
+          cells.find((cell) => cell.meter === meter)?.color,
+          sample + " " + meter,
+        ).toBe(color)
+      }
     }
     const start = width >= 544 ? 192 : 0
     const available = width - start
