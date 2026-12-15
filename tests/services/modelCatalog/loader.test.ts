@@ -13,6 +13,7 @@ import {
   type ModelCatalogSnapshot,
 } from "~/services/modelCatalog/snapshot"
 import { modelPricingCache } from "~/services/models/modelPricingCache"
+import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 vi.mock("~/services/models/modelPricingCache", () => ({
@@ -86,29 +87,45 @@ describe("account catalog loader", () => {
     vi.mocked(modelPricingCache.get).mockResolvedValue(null)
   })
 
+  const emptyPricing: ModelCatalogSnapshot = {
+    data: [],
+    success: true,
+    groupRatios: {},
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+  }
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.AIHUBMIX])(
     "allows %s account pricing reads to use the Model List policy",
     async (siteType) => {
-      const fetchPricing = vi.fn().mockResolvedValue({
-        data: [],
-        success: true,
-        groupRatios: {},
-        groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
-      })
+      const fetchPricing = vi.fn().mockResolvedValue(emptyPricing)
       await loadAccountModelCatalog({
         account: buildDisplaySiteData({ siteType }),
         capability: { fetchPricing },
       })
       expect(fetchPricing).toHaveBeenCalledWith(
         expect.objectContaining({
+          siteType,
+          allowAccountCredentialRecovery: true,
           directRequestReason: undefined,
-          protectionBypassExecution: expect.objectContaining({
-            feature: "model_list",
-          }),
+          protectionBypassExecution: modelListExecution,
         }),
       )
     },
   )
+
+  it("leaves pricing admission to the adapter for incomplete display credentials", async () => {
+    const account = buildDisplaySiteData({
+      siteType: SITE_TYPES.NEW_API,
+      token: "",
+      userId: "",
+    })
+    const fetchPricing = vi.fn().mockResolvedValue(emptyPricing)
+    await loadAccountModelCatalog({ account, capability: { fetchPricing } })
+    expect(fetchPricing.mock.calls[0]?.[0]).toMatchObject({
+      auth: { userId: "", accessToken: "" },
+      accountId: account.id,
+    })
+  })
 
   it("rejects missing access evidence before caching a model array", async () => {
     const fetchPricing = vi

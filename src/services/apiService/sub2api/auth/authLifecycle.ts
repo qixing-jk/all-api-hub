@@ -559,6 +559,7 @@ const recoverSub2ApiRequestAuth = async <
 
     const expectedUserId = normalizeAccountIdentity(latestRequest.auth?.userId)
     let resynced: Sub2ApiBrowserAuth | null
+    latestRequest.abortSignal?.throwIfAborted()
     try {
       resynced = await recoverSub2ApiBrowserAuth({
         baseUrl: latestRequest.baseUrl,
@@ -586,6 +587,9 @@ const recoverSub2ApiRequestAuth = async <
       }
       throw error
     }
+    // A cancelled read must not adopt browser credentials. Token rotation
+    // persists independently because the previous refresh token may be spent.
+    latestRequest.abortSignal?.throwIfAborted()
     if (!resynced) {
       if (isUncertainSub2ApiRefreshRotation(params.refreshError))
         throw params.refreshError

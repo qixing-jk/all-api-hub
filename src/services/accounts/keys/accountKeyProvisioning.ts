@@ -17,8 +17,6 @@ import {
   type EditableResourceProjection,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
 import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
@@ -127,20 +125,16 @@ export async function prepareAccountKeyProvisioning(
   options: Options = {},
 ): Promise<AccountKeyProvisioningPlan> {
   options.signal?.throwIfAborted()
-  const { accountKeyResources, request } =
-    createDisplayAccountApiContext(account)
+  const { accountKeyResources, request } = createDisplayAccountApiContext(
+    account,
+    options.protectionBypassExecution,
+  )
   if (!accountKeyResources)
     throw new AccountKeyResourceError({ code: "unavailable" })
   const session = await accountKeyResources.open(
     {
       account,
-      request: bindApiTransportRequest(
-        {
-          ...request,
-          protectionBypassExecution: options.protectionBypassExecution,
-        },
-        API_DIRECT_REQUEST_REASONS.CallerManaged,
-      ),
+      request,
     },
     options,
   )

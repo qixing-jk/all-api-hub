@@ -856,6 +856,33 @@ describe("Sub2API configured login recovery", () => {
     },
   )
 
+  it("retains an already verified refresh-token rotation when the caller cancels", async () => {
+    const controller = new AbortController()
+    request.abortSignal = controller.signal
+    account.sub2apiAuth = { refreshToken: "old-refresh" }
+    attachStoredSession()
+    deps.refresh.mockResolvedValue({
+      accessToken: "rotated",
+      refreshToken: "rotated-refresh",
+      tokenExpiresAt: 2000000000000,
+    })
+    deps.identity.mockImplementationOnce(async () => {
+      controller.abort()
+      return { identity: { userId: "17" } }
+    })
+    const runner = vi.fn(async (next: ApiServiceRequest) => {
+      next.abortSignal?.throwIfAborted()
+      throw unauthorized()
+    })
+    await expect(
+      executeAuthenticatedSub2ApiRequest(request, "/api/v1/keys", runner),
+    ).rejects.toMatchObject({ name: "AbortError" })
+    expect(account.account_info.access_token).toBe("rotated")
+    expect(account.sub2apiAuth?.refreshToken).toBe("rotated-refresh")
+    expect(deps.browser).not.toHaveBeenCalled()
+    expect(deps.login).not.toHaveBeenCalled()
+  })
+
   it("honors the retry guard after browser recovery of a rejected rotated token", async () => {
     account.sub2apiAuth = { refreshToken: "refresh" }
     attachStoredSession()

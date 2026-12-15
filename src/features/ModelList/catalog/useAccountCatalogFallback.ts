@@ -20,14 +20,13 @@ import { ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES } from "~/services/accounts/accou
 import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { canListAccountRuntimeKeys } from "~/services/accounts/keys/keyProductCapabilities"
-import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
   isUnsupportedModelPricingError,
-  isUsableCatalogRuntimeKey,
+  loadAccountCatalogRuntimeKeys,
   loadRuntimeKeyCatalogSource,
 } from "~/services/modelCatalog/loader"
 import {
@@ -250,9 +249,7 @@ export function useAccountCatalogFallback({
     setFallbackCatalogLoadDiagnostic(null)
 
     try {
-      const runtimeKeys = (
-        await fetchDisplayAccountRuntimeKeys(currentAccount)
-      ).filter(isUsableCatalogRuntimeKey)
+      const runtimeKeys = await loadAccountCatalogRuntimeKeys(currentAccount)
 
       if (!isActiveFallbackRuntimeKeysRequest(requestScopeKey, requestId)) {
         return

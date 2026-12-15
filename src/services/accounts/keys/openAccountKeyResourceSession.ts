@@ -1,7 +1,6 @@
+import { buildAccountKeyResourceOpenInput } from "~/services/accounts/keys/accountKeyResourceOpenInput"
 import { createDisplayAccountApiContext } from "~/services/accounts/utils/apiServiceRequest"
 import type { ResourceOperationOptions } from "~/services/apiAdapters/contracts/resourceNative"
-import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
 
@@ -11,20 +10,13 @@ export async function openAccountKeyResourceSession(
   protectionBypassExecution: ProtectionBypassExecution,
   options: ResourceOperationOptions,
 ) {
-  const context = createDisplayAccountApiContext(account)
+  const context = createDisplayAccountApiContext(
+    account,
+    protectionBypassExecution,
+  )
   if (!context.accountKeyResources) return null
   return context.accountKeyResources.open(
-    {
-      account: {
-        id: account.id,
-        name: account.name,
-        siteType: account.siteType,
-      },
-      request: bindApiTransportRequest(
-        { ...context.request, protectionBypassExecution },
-        API_DIRECT_REQUEST_REASONS.CallerManaged,
-      ),
-    },
+    buildAccountKeyResourceOpenInput(account, context.request),
     options,
   )
 }

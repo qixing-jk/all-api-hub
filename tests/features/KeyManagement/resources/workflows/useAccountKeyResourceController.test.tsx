@@ -123,10 +123,12 @@ const deferred = <T,>() => {
 }
 
 const mockNativeResourceSession = (open: ReturnType<typeof vi.fn>) => {
-  createDisplayAccountApiContextMock.mockReturnValue({
-    accountKeyResources: { open },
-    request: {},
-  })
+  createDisplayAccountApiContextMock.mockImplementation(
+    (_account, protectionBypassExecution) => ({
+      accountKeyResources: { open },
+      request: { protectionBypassExecution },
+    }),
+  )
 }
 
 describe("useAccountKeyResourceController", () => {
