@@ -527,6 +527,72 @@ describe("ModelGroupQuotes", () => {
     expect(button(/^Equal/)).toHaveTextContent("groupQuotes.samePrice")
   })
 
+  it("does not compare different starting resolutions in the ledger or drawer", () => {
+    const rows: ModelOfferPrice[] = ["720p", "1080p"].map((value, index) => ({
+      offer: { scope: { kind: "route", id: value, label: value } },
+      price: {
+        isStartingTier: true,
+        quote: {
+          ...quote(index + 1),
+          unit: QUOTE_UNITS.VIDEO_SECOND,
+          matchedRules: [
+            {
+              id: value,
+              conditions: [{ kind: "selection", axis: "videoQuality", value }],
+              rates: {},
+            },
+          ],
+        },
+      },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={["720p", "1080p"]}
+        currentGroup="720p"
+        currentOffer={rows[0]!.offer}
+        currentPrice={projectOfferPrice(rows[0]!.price)}
+        readRows={rowsFor(rows)}
+        expanded
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("button", { name: /^1080p/ }),
+    ).not.toHaveTextContent("+100%")
+    expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
+  })
+
+  it("keeps small price changes signed and tiny positive rates distinct from zero", () => {
+    const rows: ModelOfferPrice[] = [100, 100.4, 99.6, 0.0000004, 99.5].map(
+      (amount, index) => ({
+        offer: {
+          scope: { kind: "route", id: String(index), label: "Rate " + index },
+        },
+        price: { quote: quote(amount) },
+      }),
+    )
+    render(
+      <ModelGroupQuotes
+        groups={["0", "1", "2", "3", "4"]}
+        currentOffer={rows[0]!.offer}
+        currentPrice={projectOfferPrice(rows[0]!.price)}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        onSelect={vi.fn()}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const row = (index: number) =>
+      screen.getByRole("button", { name: new RegExp("^Rate " + index) })
+    expect.soft(row(1)).toHaveTextContent("+<1%")
+    expect.soft(row(2)).toHaveTextContent("-<1%")
+    expect(row(3)).toHaveTextContent("$4.00e-7")
+    expect(row(4)).toHaveTextContent("-1%")
+  })
+
   it("distinguishes zero, missing and partial quotes with published rates when selected", () => {
     const offers: ModelOfferPrice[] = [0, 1, undefined].map(
       (amount, index) => ({
@@ -694,6 +760,50 @@ describe("ModelGroupQuotes", () => {
     expect(onExpand).toHaveBeenCalledTimes(2)
   })
 
+  it("shows each selected-route amount with its unit, supports locking and restoring automatic selection", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onReset = vi.fn()
+    const rows: ModelOfferPrice[] = ["Standard", "Other"].map(
+      (label, index) => ({
+        offer: { scope: { kind: "route", id: label, label } },
+        price: { quote: quote(index + 1) },
+      }),
+    )
+    const view = (locked: boolean, open = true) => (
+      <ModelGroupQuotes
+        groups={["Standard", "Other"]}
+        currentGroup="Standard"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        part={QUOTE_PARTS.ROWS}
+        selectedRouteDetails
+        expanded={open}
+        onSelect={onSelect}
+        onReset={locked ? onReset : undefined}
+      />
+    )
+    const { rerender } = render(view(false), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(screen.getByText(/groupQuotes.autoRoute/)).toBeVisible()
+    const current = screen.getByText("Standard")
+    expect(current.closest("li")).toHaveTextContent(
+      "$1.00 / modelList:scenario.requestUnit",
+    )
+    await user.click(current)
+    expect(onSelect).toHaveBeenCalledWith("Standard")
+    rerender(view(true))
+    expect(screen.getByText(/groupQuotes.lockedRoute/)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: /groupQuotes.restoreAuto/ }),
+    )
+    expect(onReset).toHaveBeenCalledOnce()
+    rerender(view(false, false))
+    expect(screen.queryByText("Standard")).toBeNull()
+  })
+
   it("uses locale plurals and weekdays in route scope details", () => {
     testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
     try {
@@ -703,6 +813,18 @@ describe("ModelGroupQuotes", () => {
         label: "Default",
         details: [
           { kind: MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES, count: 1 },
+          { kind: MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE, text: "Trial" },
+          { kind: MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS },
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
+            currency: "CNY" as const,
+            amount: 0.2,
+          },
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.REFERENCE_VIDEO,
+            currency: "USD" as const,
+            rates: [{ label: "HD", amount: 0.05 }],
+          },
           {
             kind: MODEL_OFFER_DETAIL_KINDS.PEAK_WINDOW,
             days: [1, 2, 3, 4, 5],
@@ -727,6 +849,12 @@ describe("ModelGroupQuotes", () => {
       )
 
       expect(screen.getByText(/Free input image: 1/)).toBeVisible()
+      expect(screen.getByText("Trial")).toBeVisible()
+      expect(screen.getByText(/billed separately/)).toBeVisible()
+      expect(
+        screen.getByText("Excess input image ¥0.2000 / image"),
+      ).toBeVisible()
+      expect(screen.getByText("Reference video HD $0.0500/s")).toBeVisible()
       expect(
         screen.getByText(/Peak rates on/).textContent?.replaceAll("⁠", ""),
       ).toBe(
@@ -840,7 +968,9 @@ describe("ModelGroupQuotes", () => {
         .getAllByText(name)
         .map((element) => element.closest("li"))
         .find((element): element is HTMLLIElement => element !== null)
-    expect(quoteRow("Default")).toHaveTextContent("$0.25")
+    expect(quoteRow("Default")).toHaveTextContent(
+      "$0.25 / modelList:scenario.requestUnit",
+    )
     expect(quoteRow("Economy")).toHaveTextContent("$0.1")
     expect(screen.getByText("modelList:scenario.lowest")).toBeVisible()
     await user.click(screen.getByText("Economy"))

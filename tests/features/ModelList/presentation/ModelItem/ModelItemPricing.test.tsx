@@ -417,6 +417,14 @@ it("keeps the source alongside a more specific reason for unavailability", () =>
   expect(screen.getByRole("link")).toHaveAttribute("href", accountPricingUrl)
 })
 
+it("labels an unpublished pricing rule without claiming a usable price", () => {
+  renderUnresolvedPricing({
+    unavailableReason:
+      MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE,
+  })
+  expect(screen.getByText("groupQuotes.unpublished")).toBeVisible()
+})
+
 it("omits the pricing link for an unsupported rule without a source", () => {
   renderUnresolvedPricing({})
   expect(screen.queryByRole("link")).toBeNull()

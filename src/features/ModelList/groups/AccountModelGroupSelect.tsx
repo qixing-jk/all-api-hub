@@ -63,9 +63,8 @@ export function AccountModelGroupSelect({
   const hasOverride =
     selectedGroup !== undefined && included.includes(selectedGroup)
   const selectedCount = hasOverride ? 1 : included.length
-  const activeGroup = hasOverride ? selectedGroup : onlyGroup
-  const activeLabel = activeGroup
-    ? formatGroupLabelFromRatios(activeGroup, groupRatios, displayNames)
+  const activeLabel = hasOverride
+    ? formatGroupLabelFromRatios(selectedGroup, groupRatios, displayNames)
     : t("allAccountGroups")
   return (
     <SearchableSelect

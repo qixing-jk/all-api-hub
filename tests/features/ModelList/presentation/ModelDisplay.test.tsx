@@ -852,6 +852,28 @@ describe("ModelDisplay", () => {
     expect(onShowUnavailableModels).toHaveBeenCalledOnce()
   })
 
+  it("offers only a filter reset for an unmatched search", async () => {
+    const reset = vi.fn()
+    render(
+      <ModelDisplay
+        models={[]}
+        verificationSummariesByKey={{}}
+        priceDisplay={{}}
+        showEndpointTypes
+        handleGroupClick={vi.fn()}
+        onResetFilters={reset}
+      />,
+    )
+    expect(await screen.findByTestId(TEST_IDS.emptyState)).toHaveTextContent(
+      "modelList:noMatchingModels",
+    )
+    expect(screen.queryByText("modelList:showUnavailableModels")).toBeNull()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "modelList:resetFilters" }))
+    expect(reset).toHaveBeenCalledOnce()
+  })
+
   it("offers a catalog refresh when the selected source has no models", async () => {
     const onRefreshModels = vi.fn()
     render(

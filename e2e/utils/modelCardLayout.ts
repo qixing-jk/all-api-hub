@@ -96,14 +96,12 @@ export async function assertModelQuoteLayout(
     .locator("..")
     .locator('[data-slot="model-rate-value"]:visible')
   const summaryColors = await summary.evaluateAll((nodes) =>
-    nodes.map((node) => getComputedStyle(node).color),
+    nodes.map((node) => ({
+      meter: node.closest('[data-slot="model-rate"]')!.firstElementChild!
+        .textContent,
+      color: getComputedStyle(node).color,
+    })),
   )
-  const firstRates = panel.locator("dl").first().locator("dd")
-  const expandedColors = await firstRates.evaluateAll((nodes) =>
-    nodes.map((node) => getComputedStyle(node).color),
-  )
-  if (sample === "detail") expect(expandedColors).toEqual(summaryColors)
-  else expect(expandedColors[0]).toBe(summaryColors[0])
   const rows = panel
     .getByRole("listitem")
     .filter({ has: panel.page().locator("dl") })
@@ -128,6 +126,7 @@ export async function assertModelQuoteLayout(
         const amount = value.getBoundingClientRect()
         return {
           meter: term.textContent,
+          color: getComputedStyle(value).color,
           x: Math.round(label.left - bounds.left),
           y: Math.round(label.top - bounds.top),
           amountX: Math.round(amount.left - bounds.left),
@@ -161,6 +160,12 @@ export async function assertModelQuoteLayout(
     })
     expect(rates).toEqual({ display: "grid", gap: "8px 12px" })
     expect(cells).toHaveLength(meters[i]!)
+    for (const { meter, color } of summaryColors) {
+      expect(
+        cells.find((cell) => cell.meter === meter)?.color,
+        sample + " " + meter,
+      ).toBe(color)
+    }
     const start = width >= 544 ? 192 : 0
     const available = width - start
     const tracks =

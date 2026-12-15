@@ -33,6 +33,7 @@ import {
   currencyPriceAsset,
   findPriceMinima,
   priceComparisonDomain,
+  quotePriceAsset,
   type ComparablePrice,
 } from "~/features/ModelList/pricing/priceMinima"
 import { singleAxisTiers } from "~/features/ModelList/pricing/singleAxisTiers"
@@ -108,7 +109,13 @@ type PricedOffer = Pick<
 function getQuotedPriceKey(
   item: PricedOffer,
   currency: CurrencyType,
-  quote = item.calculatedPrice.quote,
+  {
+    quote,
+    isStartingTier,
+  }: Pick<
+    PricedOffer["calculatedPrice"],
+    "quote" | "isStartingTier"
+  > = item.calculatedPrice,
 ): ComparablePriceKey {
   const asset = currencyPriceAsset(currency)
   if (item.model.quotaPricing) {
@@ -136,9 +143,9 @@ function getQuotedPriceKey(
       secondary: null,
     }
   }
-  if (quote)
+  if (quote) {
     return {
-      asset: currencyPriceAsset(quote.currency),
+      asset: quotePriceAsset(quote, isStartingTier),
       unit: quote.unit,
       billingMode:
         quote.unit === QUOTE_UNITS.REQUEST
@@ -147,6 +154,7 @@ function getQuotedPriceKey(
       primary: completeQuoteAmount(quote),
       secondary: null,
     }
+  }
   const billingMode = getModelBillingMode(item.model.quota_type)
   const token = billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
   const key: ComparablePriceKey = {
@@ -424,7 +432,7 @@ function createModelOfferEvaluator(
     // A displayed source rate without the known group adjustment does not
     // represent the price the quote would compare.
     if (publishedPricing.groupRateBasis?.included === false) return result
-    return { ...result, readRankingQuote: once(() => quoteOffer().quote) }
+    return { ...result, readRankingQuote: once(quoteOffer) }
   }
   const sourceOffer = resolveModelOffer(rawItem)
   const groupOffers = new Map(

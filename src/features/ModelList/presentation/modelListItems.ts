@@ -14,10 +14,7 @@ import {
   type PublishedUnitPrice,
 } from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
-import type {
-  PricingPlan,
-  QuoteResult,
-} from "~/services/modelPricing/pricingPlan"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import type { ComparableModelIdentity } from "~/services/models/modelMetadata/modelIdentityIndex"
 import type {
   ModelMetadata,
@@ -48,7 +45,7 @@ export type CalculatedModelItem = {
   isProviderCatalogFallback?: boolean
   calculatedPrice: CalculatedPrice & {
     /** Lazily compare a published offer without switching the card to scenario display. */
-    readRankingQuote?: () => QuoteResult
+    readRankingQuote?: () => Pick<CalculatedPrice, "quote" | "isStartingTier">
   }
   source: ModelManagementItemSource
   sourceIdentity?: ModelListSourceIdentity

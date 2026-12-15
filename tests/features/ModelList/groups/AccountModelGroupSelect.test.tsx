@@ -6,8 +6,12 @@ import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountMode
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, params?: { selected: number; total: number }) =>
-      params ? `${params.selected}/${params.total}` : `modelList:${key}`,
+    t: (
+      key: string,
+      params?: { selected: number; total: number; group?: string },
+    ) =>
+      params?.group ??
+      (params ? `${params.selected}/${params.total}` : `modelList:${key}`),
   }),
 }))
 
@@ -99,4 +103,23 @@ it("selects one account group and restores all groups", async () => {
     screen.getByRole("option", { name: "modelList:allAccountGroups (2)" }),
   )
   expect(onChange).toHaveBeenLastCalledWith({ kind: "group", group: undefined })
+})
+
+it("announces all routes before a route is selected", async () => {
+  const onChange = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <AccountModelGroupSelect
+      groups={["standard", "premium"]}
+      excludedGroups={[]}
+      groupRatios={{}}
+      selectionKind="route"
+      onChange={onChange}
+    />,
+  )
+  const picker = screen.getByRole("combobox")
+  expect(picker).toHaveAccessibleName("modelList:allAccountGroups")
+  await user.click(picker)
+  await user.click(screen.getByRole("option", { name: /premium/ }))
+  expect(onChange).toHaveBeenCalledWith({ kind: "route", route: "premium" })
 })

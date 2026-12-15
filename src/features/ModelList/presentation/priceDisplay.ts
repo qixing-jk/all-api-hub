@@ -34,6 +34,7 @@ export function projectPrice(
     price.currency === CURRENCIES.USD
       ? { amount: price.amount * exchangeRate, currency: CURRENCIES.CNY }
       : { amount: price.amount / exchangeRate, currency: CURRENCIES.USD }
+  if (!Number.isFinite(other.amount)) return { main: price, converted: false }
   return {
     main: converted ? other : price,
     converted,

@@ -96,6 +96,8 @@ it("only updates the account summary that received new catalog data", async () =
     const [activeAccountIds, setActiveAccountIds] = useState<string[]>([])
     const { handleAccountSummaryClick } = useModelListSourcePresentation({
       ...input,
+      isLoading: !loaded,
+      loadErrorMessage: null,
       allAccountsFilterAccountIds: activeAccountIds,
       setAllAccountsFilterAccountIds: setActiveAccountIds,
     })

@@ -250,3 +250,13 @@ it("keeps native price bases, conditional charges and eligibility separate", () 
   expect(credits?.model.price_metadata?.precision).toBe("estimated")
   expect(variable?.model.price_metadata?.precision).toBe("unavailable")
 })
+
+it("propagates a cancelled AIHubMix web discovery without substituting the public catalog", async () => {
+  const error = new DOMException("Cancelled", "AbortError")
+  await expect(
+    replayAIHubMixCatalog((endpoint) => {
+      if (endpoint === "/call/usr/avail_mdls") throw error
+      return aiHubMixResponses[endpoint]
+    }),
+  ).rejects.toBe(error)
+})

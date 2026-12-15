@@ -564,7 +564,8 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
             resolveGroupDisplayName(customCreateGroup, groupDisplayNames),
           ),
           group: customCreateGroup,
-          allowedGroups: createGroupOptions,
+          allowedGroups:
+            modelEnableGroups === undefined ? undefined : createGroupOptions,
         }}
         onSuccess={handleTokenCreated}
         showOneTimeKeyDialog={false}

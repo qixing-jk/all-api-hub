@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 import { browser } from "wxt/browser"
@@ -21,6 +21,16 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import * as tabs from "~/utils/browser/tabs"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
+
+// The preview owns its preferences. Mounting live preference providers
+// would read extension storage before the in-memory checks run.
+function render(element: React.ReactElement) {
+  return renderWithProviders(element, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+}
 
 vi.mock("~/features/DevPanel/modelCardResponses", async (original) => {
   const wire =
@@ -593,6 +603,12 @@ it("keeps the reference disclosure independent and includes it in bulk actions",
   await user.click(screen.getByRole("button", { name: "Expand all" }))
   expect(details).toHaveAttribute("aria-expanded", "true")
   expect(reference).toHaveAttribute("aria-expanded", "true")
+  await user.click(details)
+  expect(details).toHaveAttribute("aria-expanded", "false")
+  await user.click(screen.getByRole("button", { name: "Reset cards" }))
+  expect(
+    screen.getByRole("button", { name: /groupQuotes.view/ }),
+  ).toHaveAttribute("aria-expanded", "false")
 })
 
 it.each([

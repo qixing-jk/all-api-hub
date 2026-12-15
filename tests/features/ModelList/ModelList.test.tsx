@@ -189,6 +189,9 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
   ModelDisplay: memo(
     ({
       models,
+      hasHiddenUnavailableModels,
+      onShowUnavailableModels,
+      onResetFilters,
       onVerifyModel,
       onModelGroupChange,
       modelGroupOverrides,
@@ -196,6 +199,9 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       duplicateAccountNames,
     }: {
       models?: Array<{ model: { model_name: string } }>
+      hasHiddenUnavailableModels?: boolean
+      onShowUnavailableModels?: () => void
+      onResetFilters?: () => void
       onVerifyModel?: (...args: any[]) => void
       onModelGroupChange?: (key: string, group: string | undefined) => void
       modelGroupOverrides?: Record<string, string>
@@ -206,6 +212,10 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       const navigation = usePricingScenarioNavigation()
       return (
         <div>
+          {hasHiddenUnavailableModels && (
+            <button onClick={onShowUnavailableModels}>reveal models</button>
+          )}
+          <button onClick={onResetFilters}>reset model filters</button>
           <output data-testid="duplicate-account-names">
             {[...(duplicateAccountNames ?? [])].join(",")}
           </output>
@@ -536,6 +546,56 @@ describe("ModelList", () => {
         screen.getByRole("button", { name: "select-filter-group" }),
       )
       expect(fixture.setSelectedGroups).toHaveBeenCalledWith(["vip"])
+    },
+  )
+
+  it("can reveal hidden models or clear the search and group filters", async () => {
+    const user = userEvent.setup()
+    const fixture = createModelListData()
+    const setShowUnavailableModels = vi.fn()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      searchTerm: "",
+      filteredModels: [],
+      getFilteredModels: ({
+        showUnavailableModels,
+      }: { showUnavailableModels?: boolean } = {}) =>
+        showUnavailableModels ? fixture.pricingData.data : [],
+      setShowUnavailableModels,
+    })
+    render(<ModelList />)
+    await user.click(await screen.findByText("reveal models"))
+    expect(setShowUnavailableModels).toHaveBeenCalledWith(true)
+    await user.click(screen.getByText("reset model filters"))
+    expect(fixture.setSearchTerm).toHaveBeenCalledWith("")
+    expect(fixture.setSelectedGroups).toHaveBeenCalledWith([])
+  })
+
+  it.each(["loading", "failed", "complete"])(
+    "shows an empty all-account catalog only once all sources succeed (%s)",
+    (state) => {
+      const data = createModelListData()
+      mockUseModelListData.mockReturnValue({
+        ...data,
+        selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+        selectedSource: {
+          kind: MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
+          value: ALL_ACCOUNTS_SOURCE_VALUE,
+          capabilities: CAPABILITIES,
+        },
+        currentAccount: null,
+        pricingData: null,
+        pricingContexts: [
+          { account: ACCOUNT, pricing: { ...data.pricingData, data: [] } },
+        ],
+        isLoading: state === "loading",
+        loadErrorMessage: state === "failed" ? "catalog failed" : null,
+        filteredModels: [],
+      })
+      render(<ModelList />)
+      expect(Boolean(screen.queryByTestId("status-indicator"))).toBe(
+        state !== "complete",
+      )
     },
   )
 

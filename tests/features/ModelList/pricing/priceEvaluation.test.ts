@@ -1104,8 +1104,8 @@ describe("model list price evaluation", () => {
       )
     },
   )
-  function videoTierItem() {
-    const item = buildModelListItemFixture("conditional-video", {})
+  function videoTierItem(id = "conditional-video") {
+    const item = buildModelListItemFixture(id, {})
     item.groupContext = {
       ...item.groupContext,
       accessState: "not-applicable",
@@ -1152,6 +1152,48 @@ describe("model list price evaluation", () => {
     }
     return item
   }
+
+  it.each([false, true])(
+    "compares matching video resolutions only (comparison %s)",
+    (active) => {
+      const other = videoTierItem("other")
+      const rate = other.model.pricingPlan!.rules[1]!.rates.videoSeconds!
+      const rank = (quality?: string) => {
+        const params = { ...options, comparisonCurrency: CURRENCIES.CNY }
+        return rankModelListPrices({
+          ...params,
+          items: calculateModelListPrices({
+            ...params,
+            rawItems: [videoTierItem(), other],
+            getGroupCandidates: () => undefined,
+            isPriceComparisonActive: active,
+            ...(quality
+              ? {
+                  pricingScenario: {
+                    purpose: "token-index" as const,
+                    usage: {},
+                    videoQuality: quality,
+                  },
+                }
+              : {}),
+          }),
+          sortMode: active
+            ? MODEL_LIST_SORT_MODES.PRICE_ASC
+            : MODEL_LIST_SORT_MODES.DEFAULT,
+          compareAcrossSources: true,
+        })
+          .filter((item) => item.isLowestPrice)
+          .map(
+            (item) => item.source.kind === "account" && item.source.account.id,
+          )
+      }
+      rate.amount = 0.06
+      expect(rank()).toEqual([])
+      expect(rank("1080p")).toEqual(["other"])
+      rate.amount = 0.12
+      expect(rank().sort()).toEqual(["conditional-video", "other"])
+    },
+  )
 
   it("compares single-axis price schedules on the lowest published tier", () => {
     const item = videoTierItem()

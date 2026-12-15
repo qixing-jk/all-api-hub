@@ -276,6 +276,8 @@ async function checkPmKeySelection(
   }
 }
 
+test.use({ isolatedProfile: true })
+
 for (const fixture of cases) {
   const { site, origin, model, responses } = fixture
   const variant =

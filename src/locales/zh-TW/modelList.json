@@ -483,8 +483,8 @@
     "selectionHint": "選擇多個能力時，模型需要同時符合所有條件。"
   },
   "modelGroupQuickSelect": "模型群組",
-  "noAvailableModelsDescription": "此帳號沒有可用分組。你可以顯示無權使用的模型或重設篩選條件。",
-  "noAvailableModelsTitle": "此帳號沒有可用模型",
+  "noAvailableModelsDescription": "符合條件的模型都沒有可用分組。你可以顯示無權使用的模型或重設篩選條件。",
+  "noAvailableModelsTitle": "目前篩選條件下沒有可用模型",
   "noMatchingModels": "沒有找到匹配的模型",
   "noMatchingModelsDescription": "目前的搜尋和群組篩選沒有符合的模型。你可能隱藏了無權使用的模型。",
   "noSourcesDescription": "請先新增站點帳號或 API 憑據，然後查看模型列表。",

@@ -1,6 +1,7 @@
 import { Coins, FileText, FlaskConical, LayoutGrid, X } from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
 
+import { RootErrorBoundary } from "~/components/RootErrorBoundary"
 import { Alert, Button } from "~/components/ui"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { useDevUnlocked } from "~/utils/core/devMode"
@@ -75,9 +76,19 @@ export function useModelCardPreview() {
         Prices and access are illustrative. Saves stay in memory. Copy, links,
         verification, keys and CLI actions are disabled.
       </Alert>
-      <Suspense fallback={<p role="status">Loading mock responses…</p>}>
-        <ModelCardSamples key={scenario.id} samples={scenario.samples} />
-      </Suspense>
+      <RootErrorBoundary
+        key={scenario.id}
+        fallback={
+          <p role="alert">
+            Could not load mock responses. Exit preview to return to your
+            models.
+          </p>
+        }
+      >
+        <Suspense fallback={<p role="status">Loading mock responses…</p>}>
+          <ModelCardSamples samples={scenario.samples} />
+        </Suspense>
+      </RootErrorBoundary>
     </section>
   )
 }

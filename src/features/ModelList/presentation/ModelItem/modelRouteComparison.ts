@@ -1,9 +1,9 @@
 import type { TFunction } from "i18next"
 
 import {
-  currencyPriceAsset,
   findPriceMinima,
   priceComparisonDomain,
+  quotePriceAsset,
 } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
@@ -26,7 +26,7 @@ function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
       : [
           {
             domain: priceComparisonDomain(
-              currencyPriceAsset(quote.currency),
+              quotePriceAsset(quote, price?.isStartingTier),
               quote.unit,
             ),
             amount,
@@ -42,7 +42,10 @@ function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
 
 /** Prefix only increases with a plus sign. */
 function percent(value: number) {
-  return (value > 0 ? "+" : "") + value + "%"
+  if (value !== 0 && Math.abs(value) < 0.5) return value > 0 ? "+<1%" : "-<1%"
+  return (
+    (value > 0 ? "+" : value < 0 ? "-" : "") + Math.round(Math.abs(value)) + "%"
+  )
 }
 
 /** Compare the unrounded amounts behind the displayed prices, meter by meter. */
@@ -81,7 +84,7 @@ export function compareRoutes(
     const differences = points.flatMap(({ amount, domain, meter }) => {
       const base = baseline.get(domain)
       if (base === undefined || base <= 0) return []
-      const value = Math.round(((amount - base) / base) * 100)
+      const value = ((amount - base) / base) * 100
       return Number.isFinite(value) ? [{ value, meter }] : []
     })
     const values = differences.map(({ value }) => value)
@@ -102,10 +105,16 @@ export function compareRoutes(
     else if (status) text = status
     else if (!values.length) {
       text =
-        baseline.size && !points.some(({ domain }) => baseline.has(domain))
+        baseline.size &&
+        !points.some(({ domain }) => baseline.has(domain)) &&
+        !(
+          row.price?.quote &&
+          row.price.quote.unit === active?.row.price?.quote?.unit
+        )
           ? t("groupQuotes.differentUnit")
           : "—"
-    } else if (min !== max) text = `${percent(min)}~${percent(max)}`
+    } else if (percent(min) !== percent(max))
+      text = `${percent(min)}~${percent(max)}`
     else text = min === 0 ? t("groupQuotes.samePrice") : percent(min)
     const tone =
       !values.length || (min === 0 && max === 0)

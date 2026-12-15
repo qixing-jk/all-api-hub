@@ -497,8 +497,8 @@
     "selectionHint": "Wenn mehrere Funktionen ausgewählt werden, müssen die Modelle allen ausgewählten Funktionen entsprechen."
   },
   "modelGroupQuickSelect": "Modellgruppe",
-  "noAvailableModelsDescription": "Für dieses Konto ist keine nutzbare Gruppe verfügbar. Du kannst Modelle ohne Zugriff anzeigen oder die Filter zurücksetzen.",
-  "noAvailableModelsTitle": "Für dieses Konto sind keine Modelle verfügbar",
+  "noAvailableModelsDescription": "Für keines der gefilterten Modelle ist eine nutzbare Gruppe verfügbar. Du kannst Modelle ohne Zugriff anzeigen oder die Filter zurücksetzen.",
+  "noAvailableModelsTitle": "Keine verfügbaren Modelle für diese Filter",
   "noMatchingModels": "Keine passenden Modelle gefunden",
   "noMatchingModelsDescription": "Keine Modelle passen zur aktuellen Suche und Gruppenauswahl. Modelle ohne Zugriff sind möglicherweise ausgeblendet.",
   "noSourcesDescription": "Fügen Sie ein Website-Konto oder API-Anmeldeinformationen hinzu, bevor Sie die Modellliste anzeigen.",

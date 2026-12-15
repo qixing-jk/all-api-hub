@@ -32,10 +32,6 @@ async function captureVisualCheckpoint({
   await ready.waitFor({ state: "visible" })
   await ready.scrollIntoViewIfNeeded()
   if (!preserveHover) await page.mouse.move(0, 0)
-  await page.evaluate(() => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
-  })
   await page.evaluate(async (waitForAnimationFrames) => {
     await document.fonts.ready
     if (waitForAnimationFrames)

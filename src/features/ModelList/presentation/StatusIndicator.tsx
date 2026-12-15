@@ -144,7 +144,11 @@ export function StatusIndicator({
     !accountFallback.isActive
 
   const renderAccountFallbackSection = () => {
-    if (!currentAccount || !accountFallback?.isAvailable) {
+    if (
+      !currentAccount ||
+      !accountFallback?.isAvailable ||
+      (authenticationExpired && !accountFallback.runtimeKeys.length)
+    ) {
       return null
     }
 
@@ -170,7 +174,8 @@ export function StatusIndicator({
           </p>
         </div>
 
-        {accountFallback.runtimeKeyLoadErrorMessage ? (
+        {!authenticationExpired &&
+        accountFallback.runtimeKeyLoadErrorMessage ? (
           <Alert
             variant="destructive"
             title={t("status.fallback.runtimeKeysLoadFailedTitle")}
@@ -188,7 +193,8 @@ export function StatusIndicator({
           </Alert>
         ) : null}
 
-        {!accountFallback.hasLoadedRuntimeKeys &&
+        {!authenticationExpired &&
+        !accountFallback.hasLoadedRuntimeKeys &&
         !accountFallback.runtimeKeyLoadErrorMessage ? (
           <div className="flex items-center gap-x-3 gap-y-density-3 py-density-1">
             <Spinner size="sm" />
@@ -289,17 +295,19 @@ export function StatusIndicator({
                     ? t("status.fallback.retryLoadWithKey")
                     : t("status.fallback.loadWithKey")}
               </Button>
-              <Button
-                variant="secondary"
-                onClick={accountFallback.loadRuntimeKeys}
-                loading={accountFallback.isLoadingRuntimeKeys}
-                disabled={accountFallback.isLoadingCatalog}
-                leftIcon={<RefreshCw className="h-4 w-4" />}
-              >
-                {accountFallback.isLoadingRuntimeKeys
-                  ? t("status.fallback.loadingKeys")
-                  : t("status.fallback.reloadKeys")}
-              </Button>
+              {!authenticationExpired && (
+                <Button
+                  variant="secondary"
+                  onClick={accountFallback.loadRuntimeKeys}
+                  loading={accountFallback.isLoadingRuntimeKeys}
+                  disabled={accountFallback.isLoadingCatalog}
+                  leftIcon={<RefreshCw className="h-4 w-4" />}
+                >
+                  {accountFallback.isLoadingRuntimeKeys
+                    ? t("status.fallback.loadingKeys")
+                    : t("status.fallback.reloadKeys")}
+                </Button>
+              )}
             </div>
           </div>
         ) : null}
@@ -354,8 +362,7 @@ export function StatusIndicator({
             {t("status.retryLoad")}
           </Button>
         </div>
-        {selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
-        !authenticationExpired
+        {selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
           ? renderAccountFallbackSection()
           : null}
       </Alert>

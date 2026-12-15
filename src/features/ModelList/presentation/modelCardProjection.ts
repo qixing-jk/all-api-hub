@@ -5,9 +5,9 @@ import {
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import {
   completeQuoteAmount,
-  currencyPriceAsset,
   findPriceMinima,
   priceComparisonDomain,
+  quotePriceAsset,
 } from "~/features/ModelList/pricing/priceMinima"
 import { MODEL_LIST_ROUTE_DETAILS } from "~/services/accounts/accountSiteProfile/contracts"
 import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
@@ -114,7 +114,10 @@ export function projectQuoteSections(rows: ProjectedQuoteRow[]) {
         ? first
         : undefined
     const key = quote
-      ? priceComparisonDomain(currencyPriceAsset(quote.currency), quote.unit)
+      ? priceComparisonDomain(
+          quotePriceAsset(quote, row.price?.isStartingTier),
+          quote.unit,
+        )
       : common
         ? JSON.stringify([common.currency, common.unit, common.per])
         : ""

@@ -483,8 +483,8 @@
     "selectionHint": "複数の能力を選択すると、モデルは選択したすべての能力を満たす必要があります。"
   },
   "modelGroupQuickSelect": "モデルのグループ",
-  "noAvailableModelsDescription": "このアカウントには利用可能なグループがありません。利用権限のないモデルを表示するか、フィルターをリセットできます。",
-  "noAvailableModelsTitle": "このアカウントで利用できるモデルはありません",
+  "noAvailableModelsDescription": "条件に合うモデルには利用可能なグループがありません。利用権限のないモデルを表示するか、フィルターをリセットできます。",
+  "noAvailableModelsTitle": "条件に合う利用可能なモデルがありません",
   "noMatchingModels": "一致するモデルが見つかりません",
   "noMatchingModelsDescription": "現在の検索条件とグループに一致するモデルがありません。利用権限のないモデルは非表示の可能性があります。",
   "noSourcesDescription": "モデル一覧を表示するには、先にサイトアカウントまたは API 認証情報を追加してください。",

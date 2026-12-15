@@ -483,8 +483,8 @@
     "selectionHint": "Khi chọn nhiều năng lực, mô hình phải khớp với tất cả năng lực đã chọn."
   },
   "modelGroupQuickSelect": "Nhóm mô hình",
-  "noAvailableModelsDescription": "Tài khoản này chưa có nhóm nào dùng được. Bạn có thể hiển thị mô hình không có quyền truy cập hoặc đặt lại bộ lọc.",
-  "noAvailableModelsTitle": "Tài khoản này không có mô hình khả dụng",
+  "noAvailableModelsDescription": "Không mô hình nào khớp với bộ lọc có nhóm dùng được. Bạn có thể hiển thị mô hình không có quyền truy cập hoặc đặt lại bộ lọc.",
+  "noAvailableModelsTitle": "Không có mô hình khả dụng khớp với bộ lọc",
   "noMatchingModels": "Không tìm thấy mô hình nào phù hợp",
   "noMatchingModelsDescription": "Không có mô hình phù hợp với tìm kiếm và nhóm hiện tại. Các mô hình bạn không có quyền dùng có thể đang bị ẩn.",
   "noSourcesDescription": "Vui lòng thêm tài khoản trang web hoặc thông tin xác thực API trước, sau đó xem danh sách mô hình.",
@@ -710,7 +710,7 @@
       "request": "Giá mỗi lượt gọi"
     },
     "minute": "Phút",
-    "missingConversion": "Thiếu tỷ giá. Hãy chuyển sang đơn vị tiền tệ gốc để so sánh.",
+    "missingConversion": "Thiếu tỷ giá. Hãy chọn đồng tiền niêm yết của mức giá (CNY hoặc USD) để so sánh.",
     "missingGroupRate": "Thiếu hệ số giá của nhóm hiện tại nên chưa thể tính giá.",
     "missingMeterRate": "Không có đơn giá hợp lệ cho {{meter}}.",
     "missingPrice": "Trang web chưa cung cấp đủ thông tin giá để tính báo giá. Hãy xem chi tiết giá trên trang web.",

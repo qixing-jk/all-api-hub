@@ -512,8 +512,8 @@
     "selectionHint": "Quando vários recursos são selecionados, os modelos devem corresponder a todos eles."
   },
   "modelGroupQuickSelect": "Grupo do modelo",
-  "noAvailableModelsDescription": "Esta conta não tem grupos utilizáveis. Você pode mostrar modelos sem acesso ou redefinir os filtros.",
-  "noAvailableModelsTitle": "Esta conta não tem modelos disponíveis",
+  "noAvailableModelsDescription": "Nenhum modelo correspondente tem um grupo disponível. Você pode mostrar modelos sem acesso ou redefinir os filtros.",
+  "noAvailableModelsTitle": "Nenhum modelo disponível com estes filtros",
   "noMatchingModels": "Nenhum modelo correspondente encontrado",
   "noMatchingModelsDescription": "Nenhum modelo corresponde à pesquisa e aos grupos atuais. Modelos sem acesso podem estar ocultos.",
   "noSourcesDescription": "Adicione uma conta de site ou uma credencial de API antes de consultar a lista de modelos.",

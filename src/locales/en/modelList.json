@@ -497,8 +497,8 @@
     "selectionHint": "When multiple capabilities are selected, models must match all selected capabilities."
   },
   "modelGroupQuickSelect": "Model group",
-  "noAvailableModelsDescription": "No models have a usable group for this account. You can show unavailable models or reset the filters.",
-  "noAvailableModelsTitle": "No models available for this account",
+  "noAvailableModelsDescription": "None of the matching models have a usable group. You can show unavailable models or reset the filters.",
+  "noAvailableModelsTitle": "No available models match the filters",
   "noMatchingModels": "No matching models found",
   "noMatchingModelsDescription": "No models match the current search and group filters. Models you cannot use may be hidden.",
   "noSourcesDescription": "Add a site account or API credential before viewing the model list.",

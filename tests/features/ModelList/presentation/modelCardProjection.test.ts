@@ -110,7 +110,14 @@ describe("projectModelCard", () => {
       amount: 6,
       schedule: [{ rates: { input: { amount: 6 }, output: { amount: 6 } } }],
     })
-    expect(card.quotes?.readRows().map((row) => row.amount)).toEqual([2, 6])
+    const rows = card.quotes!.readRows()
+    expect(rows.map((row) => row.amount)).toEqual([2, 6])
+    expect(card.quotes!.readRows()).toBe(rows)
+    const incomplete = projectModelCard(
+      { ...item!, readOfferPrices: () => [{ offer: item!.effectiveOffer! }] },
+      { selectedModelGroup: "b" },
+    )
+    expect(incomplete.quotes?.readRows().map((row) => row.amount)).toEqual([6])
     expect(card.verification.groups).toEqual(["b"])
     expect(card.sections.modelDetails?.quote).toBe(item!.calculatedPrice.quote)
     expect(read).toHaveBeenCalledExactlyOnceWith(["a"], undefined)

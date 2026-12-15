@@ -539,10 +539,10 @@ function ModelGroupQuoteRow({
                   selectedRouteDetails && "font-semibold",
                 )}
               >
-                {projectedQuote?.value ?? t("scenario.noComparisonPrice")}
-                {selectedRouteDetails &&
-                  projectedQuote &&
-                  ` / ${pricingQuoteUnitLabel(t, quote.unit)}`}
+                <span>
+                  {projectedQuote?.value ?? t("scenario.noComparisonPrice")}
+                </span>
+                {projectedQuote && ` / ${pricingQuoteUnitLabel(t, quote.unit)}`}
                 {isBestOffer && (
                   <span
                     className={cn(

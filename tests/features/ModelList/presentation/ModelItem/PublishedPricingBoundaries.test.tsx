@@ -694,11 +694,12 @@ it("names the starting tier without repeating its amount in the badge list", () 
 })
 
 it.each([
-  ["2026-12-01T02:00:00.000Z", "scenario.currentPeak"],
-  ["2026-12-01T22:00:00.000Z", "scenario.currentOffPeak"],
+  ["2026-12-01T02:00:00.000Z", "scenario.currentPeak", "Asia/Shanghai"],
+  ["2026-12-01T22:00:00.000Z", "scenario.currentOffPeak", "Asia/Shanghai"],
+  ["2026-12-01T22:00:00.000Z", "scenario.currentOffPeak", "Unknown/Zone"],
 ])(
   "shows the active time-window rate beside the alternate period rate at %s",
-  (time, label) => {
+  (time, label, timeZone) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(time))
     const { container } = render(
@@ -723,10 +724,11 @@ it.each([
               conditions: [
                 {
                   kind: "time-window",
-                  timeZone: "Asia/Shanghai",
+                  timeZone,
                   startMinute: 540,
                   endMinute: 720,
-                  days: [1, 2, 3, 4, 5],
+                  days:
+                    timeZone === "Unknown/Zone" ? undefined : [1, 2, 3, 4, 5],
                 },
               ],
               rates: {
@@ -745,6 +747,8 @@ it.each([
     )
 
     expect(screen.getByText(label)).toBeVisible()
+    if (timeZone === "Unknown/Zone")
+      expect(container).toHaveTextContent(timeZone)
     expect(container).toHaveTextContent("¥1.20/M")
     expect(container).toHaveTextContent("¥0.6000/M")
   },
@@ -801,7 +805,7 @@ it("shows the published base rates until the user opens the price tiers", async 
   expect(trigger).toHaveTextContent("scenario.hidePriceTiers")
   expect(screen.getByText(/\$2/)).toBeVisible()
   await user.click(trigger)
-  expect(screen.queryByText(/¥14/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/\$2/)).not.toBeInTheDocument()
   expect(screen.getByText("$1.00")).toBeVisible()
 })
 
@@ -969,4 +973,25 @@ it("keeps schedule detail prices in the published currency with an optional conv
 
   expect(container).toHaveTextContent("CNY: ¥25.0000")
   expect(container).toHaveTextContent("≈ $3.4722")
+})
+
+it("discloses excluded charges next to a published rate", () => {
+  render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog", hasUnpricedCharges: true },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              request: { amount: 1, currency: "USD", unit: "request", per: 1 },
+            },
+          },
+        ],
+      }}
+    />,
+  )
+  expect(screen.getByText("scenario.additionalChargesExcluded")).toBeVisible()
+  expect(screen.getByText(/\$1/)).toBeVisible()
 })

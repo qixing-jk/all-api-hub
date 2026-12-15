@@ -86,6 +86,8 @@ const expectedModels = {
 const hasLayout = (id: ModelCardSample): id is LayoutSample =>
   id in modelCardCases
 
+test.use({ isolatedProfile: true })
+
 test("previews model cards across site types without saved accounts", async ({
   page,
   context,
@@ -920,6 +922,7 @@ test("previews model cards across site types without saved accounts", async ({
   })
   await page.keyboard.press("Escape")
   await captureSample("saved", sample("relay").first())
+  expect(await storage()).toEqual(before)
   await preview.getByRole("button", { name: "Reset cards" }).click()
   await expect(cards.first()).toContainText("Official routing group: standard")
   await expect(cards.first()).toContainText("$1.00")

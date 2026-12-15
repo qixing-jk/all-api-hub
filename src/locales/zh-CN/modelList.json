@@ -481,8 +481,8 @@
     "selectionHint": "选择多个能力时，模型需要同时满足所有条件。"
   },
   "modelGroupQuickSelect": "模型分组",
-  "noAvailableModelsDescription": "此账号的分组暂未提供可用模型。你可以显示无权使用的模型或重置筛选。",
-  "noAvailableModelsTitle": "此账号没有可用模型",
+  "noAvailableModelsDescription": "符合条件的模型都没有可用分组。你可以显示无权使用的模型或重置筛选。",
+  "noAvailableModelsTitle": "当前筛选条件下没有可用模型",
   "noMatchingModels": "没有找到匹配的模型",
   "noMatchingModelsDescription": "当前搜索和分组筛选没有匹配的模型。你可能隐藏了无权使用的模型。",
   "noSourcesDescription": "请先添加站点账号或 API 凭据，然后查看模型列表。",

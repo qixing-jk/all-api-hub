@@ -109,6 +109,16 @@ const PROFILE = {
 }
 
 describe("useModelListData", () => {
+  it("uses the legacy balance currency until a display preference is available", () => {
+    preferences.currencyDisplay = undefined
+    try {
+      const { result } = renderHook(() => useModelListData())
+      expect(result.current.currencyDisplay).toBe(preferences.currencyType)
+      expect(result.current.target).toBe("USD")
+    } finally {
+      preferences.currencyDisplay = "original"
+    }
+  })
   it("inherits the balance currency until overridden locally and keeps references independent of comparison", () => {
     const { result, rerender } = renderHook(() => useModelListData())
     expect(result.current.currencyDisplay).toBe("original")

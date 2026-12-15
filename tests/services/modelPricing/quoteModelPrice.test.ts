@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { matchesPricingCondition } from "~/services/modelPricing/pricingConditions"
 import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
@@ -18,6 +19,7 @@ import {
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
+import { getQuoteConditionDetails } from "~/services/modelPricing/quoteRequirements"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const plan: PricingPlan = {
@@ -928,4 +930,43 @@ it("does not block selected-token comparison on unmodeled request fees", () => {
       usage: { input: 1, output: 1, request: 1 },
     }),
   ).toMatchObject({ status: "partial", issues: [{ code: "unknown-fees" }] })
+})
+
+it("reports the default service tier when only priority is published", () => {
+  const tiered: PricingPlan = {
+    ...plan,
+    rules: [
+      {
+        id: "priority",
+        conditions: [
+          { kind: "selection", axis: "serviceTier", value: "priority" },
+        ],
+        rates: plan.rates,
+      },
+    ],
+  }
+  const scenario = { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: {} }
+  expect(getQuoteConditionDetails(tiered, scenario)).toEqual([
+    { axis: "serviceTier", selected: "standard", available: ["priority"] },
+  ])
+  expect(
+    getQuoteConditionDetails(tiered, { ...scenario, serviceTier: "priority" }),
+  ).toEqual([])
+})
+
+it("treats a cache-dependent threshold as unknown when cache reads are included", () => {
+  expect(
+    matchesPricingCondition(
+      {
+        kind: "range",
+        axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
+        min: 1,
+      },
+      {
+        purpose: PRICING_PURPOSES.TOKEN_INDEX,
+        inputTokens: 5,
+        usage: { cacheRead: 2 },
+      },
+    ),
+  ).toBe(PRICING_ISSUE_CODES.CACHE_BASIS_UNKNOWN)
 })

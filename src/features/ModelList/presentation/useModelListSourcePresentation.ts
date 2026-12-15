@@ -46,6 +46,8 @@ type SourcePresentationInput = Pick<
   | "searchTerm"
   | "pricingData"
   | "pricingContexts"
+  | "isLoading"
+  | "loadErrorMessage"
   | "isFallbackCatalogActive"
   | "accountQueryStates"
   | "accountSummaryCountsByAccountId"
@@ -72,6 +74,8 @@ export function useModelListSourcePresentation({
   searchTerm,
   pricingData,
   pricingContexts,
+  isLoading,
+  loadErrorMessage,
   isFallbackCatalogActive,
   accountQueryStates,
   accountSummaryCountsByAccountId,
@@ -176,10 +180,21 @@ export function useModelListSourcePresentation({
     [setAllAccountsFilterAccountIds],
   )
 
-  const hasModelData =
-    selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
-      ? pricingContexts && pricingContexts.length > 0
-      : !!pricingData
+  const totalModels = useMemo(() => {
+    if (selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS) {
+      return pricingContexts.reduce((count, context) => {
+        const models = context.pricing?.data
+        return count + (Array.isArray(models) ? models.length : 0)
+      }, 0)
+    }
+
+    return Array.isArray(pricingData?.data) ? pricingData.data.length : 0
+  }, [pricingContexts, pricingData, selectedSource?.kind])
+
+  const hasModelData = isAllAccountsScope
+    ? pricingContexts.length > 0 &&
+      (totalModels > 0 || (!isLoading && !loadErrorMessage))
+    : !!pricingData
   const shouldShowRefreshAction = Boolean(selectedSource && hasModelData)
   const shouldShowHeaderActions =
     shouldShowRefreshAction || shouldShowPriceComparisonAction
@@ -250,17 +265,6 @@ export function useModelListSourcePresentation({
     accounts,
     allAccountsFilterAccountIds,
   ])
-
-  const totalModels = useMemo(() => {
-    if (selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS) {
-      return pricingContexts.reduce((count, context) => {
-        const models = context.pricing?.data
-        return count + (Array.isArray(models) ? models.length : 0)
-      }, 0)
-    }
-
-    return Array.isArray(pricingData?.data) ? pricingData.data.length : 0
-  }, [pricingContexts, pricingData, selectedSource?.kind])
 
   return {
     sortedAccounts,

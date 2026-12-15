@@ -448,7 +448,10 @@ export const formatPriceCompact = (
   if (price === 0) return `${symbol}0`
 
   if (price < 0.01) {
-    return `${symbol}${price.toFixed(6)}`
+    const fixed = price.toFixed(6)
+    return price > 0 && Number(fixed) === 0
+      ? formatPrice(price, currency)
+      : symbol + fixed
   } else if (price < 1) {
     return `${symbol}${price.toFixed(4)}`
   } else {
