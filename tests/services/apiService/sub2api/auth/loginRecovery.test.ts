@@ -856,6 +856,43 @@ describe("Sub2API configured login recovery", () => {
     },
   )
 
+  it.each(["before", "during", "never"])(
+    "preserves cancellation or the refresh failure after a 401 and uncertain rotation (abort timing: %s)",
+    async (phase) => {
+      const controller = new AbortController()
+      request.abortSignal = controller.signal
+      account.sub2apiAuth = { refreshToken: "saved-refresh" }
+      attachStoredSession()
+      const cancelled = new DOMException("Account changed", "AbortError")
+      const uncertain = new Sub2ApiTokenRefreshError(
+        SUB2API_TOKEN_REFRESH_FAILURE_REASONS.UNCERTAIN_ROTATION,
+      )
+      deps.refresh.mockImplementationOnce(async () => {
+        if (phase === "before") controller.abort(cancelled)
+        throw uncertain
+      })
+      deps.browser.mockImplementationOnce(async () => {
+        if (phase === "never") throw new Error("Browser unavailable")
+        controller.abort(cancelled)
+        return {
+          accessToken: "obsolete",
+          userId: "17",
+          source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
+        }
+      })
+      const runner = vi.fn().mockRejectedValueOnce(unauthorized())
+
+      await expect(
+        executeAuthenticatedSub2ApiRequest(request, "/api/v1/keys", runner),
+      ).rejects.toBe(phase === "never" ? uncertain : cancelled)
+      expect(deps.browser).toHaveBeenCalledTimes(phase === "before" ? 0 : 1)
+      expect(runner).toHaveBeenCalledOnce()
+      expect(deps.login).not.toHaveBeenCalled()
+      expect(account.account_info.access_token).toBe("expired")
+      expect(account.sub2apiAuth?.refreshToken).toBe("saved-refresh")
+    },
+  )
+
   it("retains an already verified refresh-token rotation when the caller cancels", async () => {
     const controller = new AbortController()
     request.abortSignal = controller.signal

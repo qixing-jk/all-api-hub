@@ -864,6 +864,7 @@ async function executeSub2ApiAuthLifecycle<T>(
                 SUB2API_PANEL_KEY_ERRORS.IndependentSessionRequired)
           )
             throw resyncError
+          state.request.abortSignal?.throwIfAborted()
           throw refreshError
         }
         return await runRecoveredSub2ApiRequest({

@@ -285,6 +285,30 @@ describe("display account API context and native runtime keys", () => {
     )
   })
 
+  it("stops before native inventory when the service credential read is cancelled", async () => {
+    const controller = new AbortController()
+    const cancelled = new DOMException("Account changed", "AbortError")
+    const open = vi.fn()
+    fetchServiceCredential.mockImplementationOnce(async () => {
+      controller.abort(cancelled)
+      throw cancelled
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      siteType: SITE_TYPES.NANOGPT,
+      account: {
+        keyResourceManagement: { open },
+        serviceCredential: { fetch: fetchServiceCredential },
+      },
+    })
+
+    const result = fetchDisplayAccountRuntimeKeys(
+      { ...ACCOUNT, tagIds: [], siteType: SITE_TYPES.NANOGPT },
+      { signal: controller.signal },
+    )
+    await expect(result).rejects.toBe(cancelled)
+    expect(open).not.toHaveBeenCalled()
+  })
+
   it("passes explicit execution through native key management, creation and provisioning", async () => {
     const account = buildDisplaySiteData({ siteType: SITE_TYPES.SUB2API })
     const protectionBypassExecution = userCommandExecution(
