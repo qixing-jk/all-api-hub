@@ -95,17 +95,23 @@ vi.mock("~/components/ui", () => ({
     title: string
     description?: string
     action?: { label: string; onClick: () => void }
-    actions?: { label: string; onClick: () => void }[]
+    actions?: { label: string; className?: string; onClick: () => void }[]
   }) => (
     <div data-testid={TEST_IDS.emptyState}>
       {title}
       {description}
       {action && <button onClick={action.onClick}>{action.label}</button>}
-      {actions?.map((item) => (
-        <button key={item.label} onClick={item.onClick}>
-          {item.label}
-        </button>
-      ))}
+      <div>
+        {actions?.map((item) => (
+          <button
+            key={item.label}
+            className={item.className}
+            onClick={item.onClick}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
     </div>
   ),
 }))
@@ -897,6 +903,40 @@ describe("ModelDisplay", () => {
       .click(screen.getByRole("button", { name: "modelList:refreshCatalog" }))
     expect(onRefreshModels).toHaveBeenCalledOnce()
   })
+
+  it.each([
+    {
+      hasSourceModels: true,
+      title: "noMatchingModels",
+      action: "clearFilters",
+    },
+    { hasSourceModels: false, title: "emptySource.title", action: "reload" },
+  ])(
+    "offers only $action for $title",
+    async ({ hasSourceModels, title, action }) => {
+      const onReload = vi.fn()
+      const onClearFilters = vi.fn()
+      render(
+        <ModelDisplay
+          models={[]}
+          verificationSummariesByKey={{}}
+          priceDisplay={{ target: CURRENCIES.CNY }}
+          showEndpointTypes={true}
+          handleGroupClick={vi.fn()}
+          emptyState={{ hasSourceModels, onReload, onClearFilters }}
+        />,
+      )
+
+      expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
+        `modelList:${title}`,
+      )
+      const button = screen.getByRole("button")
+      expect(button).toHaveAccessibleName(`modelList:emptySource.${action}`)
+      await userEvent.setup().click(button)
+      expect(onReload).toHaveBeenCalledTimes(hasSourceModels ? 0 : 1)
+      expect(onClearFilters).toHaveBeenCalledTimes(hasSourceModels ? 1 : 0)
+    },
+  )
 
   it("shrinks the virtual model list container to measured content height", async () => {
     render(

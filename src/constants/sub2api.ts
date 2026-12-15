@@ -1,3 +1,17 @@
+/** Rejections recognized by both panel signing and Model List recovery. */
+export const SUB2API_PANEL_PROOF_REASONS = {
+  Invalid: "PANEL_PROOF_INVALID",
+  Time: "PANEL_PROOF_TIME",
+} as const
+
+/** Distinguish proof rejection from other authorization failures. */
+export function isSub2ApiPanelProofRejection(reason: unknown): boolean {
+  return (
+    reason === SUB2API_PANEL_PROOF_REASONS.Invalid ||
+    reason === SUB2API_PANEL_PROOF_REASONS.Time
+  )
+}
+
 /** Canonical Sub2API API-key platform metadata. */
 const SUB2API_API_KEY_ACCOUNT_PLATFORM_METADATA = {
   openai: { label: "OpenAI" },

@@ -62,6 +62,25 @@ it("rejects a completed empty catalog instead of trusting its container", async 
   ).rejects.toThrow("model_catalog_has_no_rendered_models")
 })
 
+it("waits for the account request when the source is ready before the rows mount", async () => {
+  await catalog()
+  await page.getByTestId("model-list-page").evaluate((root) => {
+    const display = root.firstElementChild!
+    display.remove()
+    root.setAttribute("aria-busy", "true")
+    setTimeout(() => {
+      root.append(display)
+      root.removeAttribute("aria-busy")
+    }, 100)
+  })
+  const result = await readModelCatalog({
+    page,
+    accountId: "fixture",
+    timeoutMs: 1500,
+  })
+  expect(result.names).toEqual(["fixture-model"])
+})
+
 it("requires rendered monetary prices unless catalog-only coverage is explicit", async () => {
   await catalog(
     "account:fixture",

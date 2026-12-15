@@ -1,8 +1,7 @@
-import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import {
-  ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
-  ACCOUNT_MANAGEMENT_ROUTE_PARAMS,
-} from "~/features/AccountManagement/routeParams"
+  buildAccountLoginSettingsTarget,
+  openAccountLoginSettings,
+} from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
 import toast from "~/lib/notify"
 import { supportsAccountCredentialRecovery as supportsRecovery } from "~/services/accountCredentialRecovery/policy"
 import { getAccountLoginMethods } from "~/services/accountLogin/capabilities"
@@ -15,7 +14,6 @@ import {
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
-import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 
 const logger = createLogger("AccountCredentialRecoveryGuidance")
 
@@ -71,26 +69,13 @@ export function hasCredentialRecoveryAuthenticationFailure(
 
 /** Targets the account editor's login section from any extension surface. */
 export function buildCredentialRecoveryNavigationTarget(accountId: string) {
-  return {
-    menuItemId: MENU_ITEM_IDS.ACCOUNT,
-    params: {
-      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.Action]:
-        ACCOUNT_MANAGEMENT_ROUTE_ACTIONS.Edit,
-      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountId]: accountId,
-      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.FocusSection]: "account-login",
-    },
-  }
+  return buildAccountLoginSettingsTarget(accountId)
 }
 
 /** Reuses the active options page or opens one with the same account and section target. */
 export async function openAccountCredentialRecoverySettings(accountId: string) {
-  const target = buildCredentialRecoveryNavigationTarget(accountId)
   try {
-    await openTargetedOptionsPage({
-      targetHash: `#${target.menuItemId}`,
-      inPageSearchParams: target.params,
-      newTabSearchParams: target.params,
-    })
+    await openAccountLoginSettings(accountId)
   } catch (error) {
     logger.error("Failed to open account login configuration", {
       accountId,

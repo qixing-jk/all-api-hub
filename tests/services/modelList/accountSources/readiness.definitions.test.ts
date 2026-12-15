@@ -50,8 +50,8 @@ describe("Model List readiness capability routing", () => {
     expect(
       resolveModelListAccountSourceReadiness({ siteType: SITE_TYPES.SUB2API }),
     ).toMatchObject({
-      route: MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog,
-      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+      route: MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing,
+      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
       displayCapabilitiesSource:
         ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Response,
     })

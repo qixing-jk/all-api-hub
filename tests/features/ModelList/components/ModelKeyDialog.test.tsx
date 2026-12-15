@@ -1,9 +1,11 @@
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import ModelKeyDialog from "~/features/ModelList/keySelection"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import * as accountRequests from "~/services/accounts/utils/apiServiceRequest"
 import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
@@ -39,6 +41,10 @@ const ACCOUNT = {
 } as any
 
 describe("ModelKeyDialog", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   beforeEach(() => {
     serviceCredentialFetchMock.mockReset()
     serviceCredentialFetchMock.mockResolvedValue({
@@ -173,5 +179,46 @@ describe("ModelKeyDialog", () => {
     expect(
       screen.getByTestId(MODEL_LIST_TEST_IDS.createCustomKeyButton),
     ).toBeInTheDocument()
+  })
+
+  it("shows group display names in compatible runtime-key labels", async () => {
+    const runtimeKey = buildAccountKeyResourceRuntimeKey(ACCOUNT, {
+      ref: {
+        accountId: ACCOUNT.id,
+        siteType: ACCOUNT.siteType,
+        scopeKey: "account",
+        resourceId: "1",
+      },
+      label: "API key",
+      secret: "fixture-key",
+      status: "active",
+      modelAccess: {
+        groups: ["13"],
+        allowedModelIds: null,
+        suggestedModelIds: [],
+      },
+    })
+    vi.spyOn(
+      accountRequests,
+      "fetchDisplayAccountRuntimeKeys",
+    ).mockResolvedValue([runtimeKey])
+
+    render(
+      <ModelKeyDialog
+        isOpen={true}
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4o"
+        modelEnableGroups={["13"]}
+        groupDisplayNames={{ "13": "Premium" }}
+      />,
+    )
+
+    expect(
+      await screen.findByRole("combobox", {
+        name: "modelList:keyDialog.selectLabel",
+      }),
+    ).toHaveTextContent("API key · Premium")
+    expect(screen.queryByText("API key · 13")).not.toBeInTheDocument()
   })
 })

@@ -77,7 +77,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "Không thể hoàn tất xác minh trang trong nền. Hãy thử lại; nếu vẫn thất bại, hãy báo cáo vấn đề tương thích của trang này.",
       "browserLoginCleanupUnconfirmed": "Không thể xác nhận đã xóa phiên đăng nhập mới. Hãy kiểm tra các phiên đang hoạt động trên trang trước khi thử lại.",
-      "browserProofLoginRequired": "Thông tin xác thực này thuộc phiên đăng nhập trên trang web. Hãy đăng nhập cùng tài khoản trên trang web rồi thử lại. Bạn cũng có thể cấu hình đăng nhập tài khoản để lấy một phiên độc lập.",
+      "browserProofLoginRequired": "Tiện ích không thể ký yêu cầu này bằng phiên hiện tại trên trang web. Hãy đăng nhập trên trang web trước khi thử lại hoặc cấu hình đăng nhập tài khoản.",
       "browserProofRejected": "Trang web đã từ chối chữ ký của yêu cầu. Hãy thử lại; nếu vẫn thất bại, hãy báo cáo vấn đề tương thích với trang web này.",
       "browserProofSecondFactorRequired": "Tài khoản này cần bước xác minh thứ hai mà tiện ích chưa hỗ trợ cho trang này.",
       "invalidResponseFormat": "Định dạng dữ liệu phản hồi không hợp lệ",

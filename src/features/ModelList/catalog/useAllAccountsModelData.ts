@@ -25,6 +25,7 @@ import type {
   PersonalizedCatalogFallbackControls,
   UseModelDataReturn,
 } from "~/features/ModelList/catalog/modelDataTypes"
+import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
@@ -82,17 +83,21 @@ export function useAllAccountsModelData(
       staleTime:
         target.readiness.route ===
         MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
-          ? target.readiness.providerModelCatalog.personalized?.cacheTtlMs ??
-            target.readiness.providerModelCatalog.source.cacheTtlMs
+          ? (target.readiness.providerModelCatalog.personalized?.cacheTtlMs ??
+            target.readiness.providerModelCatalog.source.cacheTtlMs)
           : MODEL_PRICING_CACHE_TTL_MS,
       refetchOnWindowFocus: false,
       retry: shouldRetryModelPricingQuery,
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal, queryKey }) => {
         return loadAccountCatalogSource({
           account: target.account,
           loadScope: queryClient,
           abortSignal: signal,
-          includeRuntimeKeyCatalogs: true,
+          bypassPricingCache:
+            queryClient.getQueryState(queryKey)?.isInvalidated,
+          includeRuntimeKeyCatalogs: !isAccountVisiblePlazaModelList(
+            target.account.siteType,
+          ),
         })
       },
     })),
@@ -240,7 +245,7 @@ export function useAllAccountsModelData(
       }
     }
     await Promise.all(
-      loadTargets.map(async (target, index) => {
+      loadTargets.map(async (target) => {
         if (
           target.readiness.route ===
           MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
@@ -254,13 +259,14 @@ export function useAllAccountsModelData(
             createModelPricingCacheKey(target.account),
           )
         }
-        const query = queries[index]
-        if (query) {
-          await query.refetch()
-        }
+        await queryClient.invalidateQueries({
+          queryKey: createAllAccountsModelLoadTargetQueryKey(target),
+          exact: true,
+          refetchType: "active",
+        })
       }),
     )
-  }, [loadTargets, queries, queryClient])
+  }, [loadTargets, queryClient])
 
   const accountQueryStates: AccountQueryState[] = useMemo(
     () =>
@@ -373,7 +379,15 @@ export function useAllAccountsModelData(
       t,
     ])
 
+  const dataUpdatedAt = queries.reduce((oldestLoadTime, query) => {
+    if (!query.data || query.dataUpdatedAt <= 0) return oldestLoadTime
+    return oldestLoadTime === 0
+      ? query.dataUpdatedAt
+      : Math.min(oldestLoadTime, query.dataUpdatedAt)
+  }, 0)
+
   return {
+    dataUpdatedAt,
     pricingData: null,
     pricingContexts,
     isLoading,

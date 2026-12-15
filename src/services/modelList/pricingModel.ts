@@ -47,10 +47,21 @@ export type ModelOfferScopeDetail =
       rates: readonly { label: string; amount: number }[]
     }
 
+export const MODEL_PRICING_BILLING_TYPES = {
+  TOKEN: 0,
+  PER_CALL: 1,
+} as const
+
+export const PUBLISHED_MODEL_OFFER_SCOPE_KINDS = {
+  ROUTE: "route",
+  GROUP: "group",
+  REFERENCE: "reference",
+} as const
+
 /** A provider-published offer for one native scope. */
 export interface PublishedModelOffer {
   scope: {
-    kind: "route" | "group" | "reference"
+    kind: (typeof PUBLISHED_MODEL_OFFER_SCOPE_KINDS)[keyof typeof PUBLISHED_MODEL_OFFER_SCOPE_KINDS]
     id: string
     label: string
     description?: string
@@ -63,7 +74,7 @@ export interface PublishedModelOffer {
   presentation?: ModelPresentation
   /** Protocols for this scope. An empty array clears the source-level protocols. */
   supportedEndpointTypes?: string[]
-  billingType: 0 | 1
+  billingType: (typeof MODEL_PRICING_BILLING_TYPES)[keyof typeof MODEL_PRICING_BILLING_TYPES]
   /** Lower ordinals come first in browse mode. Publication order breaks ties. */
   browsePriority?: number
   publishedPriceText?: string

@@ -1307,9 +1307,10 @@ for (const width of [1536, 390]) {
 
 test("explains unavailable legacy pricing in expanded comparison details", async ({
   context,
+  extensionDir,
   extensionId,
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await seedModelListAccount(context, [
     {
@@ -1322,6 +1323,7 @@ test("explains unavailable legacy pricing in expanded comparison details", async
         unavailable_reason: "official-price-missing",
       },
     },
+    atIndex(PRICING_MODELS, 1),
   ])
   await verifyAccountModelCatalogUsage({
     page,
@@ -1329,28 +1331,34 @@ test("explains unavailable legacy pricing in expanded comparison details", async
     account: { accountId: "model-list-account" },
     expectations: {
       sourceLabel: "Model Catalog Account",
-      modelNames: ["invalid-price-model"],
-      totalModels: 1,
+      modelNames: ["invalid-price-model", "claude-3-5-sonnet"],
+      totalModels: 2,
     },
   })
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
     .click()
-  await page.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const unpriced = display
+    .locator("[data-model-row-key]")
+    .filter({ hasText: "invalid-price-model" })
+  await unpriced.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   await expect(
-    display.getByText("Detailed Pricing", { exact: true }),
+    unpriced.getByText("Detailed Pricing", { exact: true }),
   ).toBeVisible()
   await expect(
-    display
+    unpriced
       .getByText("No price found for this model.", {
         exact: true,
       })
       .and(display.locator("div")),
   ).toBeVisible()
-  await display.screenshot({
-    path: testInfo.outputPath("unavailable-comparison-details.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: unpriced,
+    captureTarget: unpriced,
+    id: "unavailable-comparison-details",
+    extensionDir,
   })
 })
 
@@ -2710,9 +2718,11 @@ test("copies the request ID from a specifications-only public catalog and skips 
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
     .click()
+  await expect(page.getByText("2 models have no price data")).toBeVisible()
+  await expect(page.getByText("Default Order", { exact: true })).toBeVisible()
   await expect(
-    page.getByText("Compare model prices", { exact: true }),
-  ).toBeVisible()
+    page.getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton),
+  ).toHaveCount(0)
   await expect(display).toContainText("demo/empty")
   await expect(toggle).toHaveCount(1)
   await expect(display).not.toContainText("Calculation details")
@@ -2757,6 +2767,9 @@ test("keeps both native cache lifetimes visible when hiding Kimi currency conver
   const rates = display.locator('[data-slot="model-rate-value"]')
   const native = ["¥6.00/M", "¥20.00/M", "¥8.00/M", "¥12.00/M"]
   await expect(rates).toHaveText(native)
+  await expect(
+    page.getByText("1 model has no price data", { exact: true }),
+  ).toHaveCount(0)
   await expect(display).toContainText("5 min")
   await expect(display).toContainText("1-hour cache write")
   const toggle = page.getByRole("switch", { name: "Conversion reference" })

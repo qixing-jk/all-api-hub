@@ -30,7 +30,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing,
     ),
-  ).toHaveLength(37)
+  ).toHaveLength(38)
   expect(
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog,
@@ -41,7 +41,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
       (route) =>
         route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog,
     ),
-  ).toHaveLength(3)
+  ).toHaveLength(2)
   expect(
     ACCOUNT_SITE_TYPES.filter(
       (siteType) =>

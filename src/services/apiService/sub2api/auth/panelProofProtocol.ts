@@ -1,3 +1,7 @@
+import {
+  isSub2ApiPanelProofRejection,
+  SUB2API_PANEL_PROOF_REASONS,
+} from "~/constants/sub2api"
 import { SUB2API_PANEL_KEY_ERRORS } from "~/services/apiService/sub2api/type"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { t } from "~/utils/i18n/core"
@@ -134,8 +138,7 @@ export async function readSub2ApiPanelProofRejection(
     .clone()
     .json()
     .catch(() => null)
-  return body?.code === 401 &&
-    ["PANEL_PROOF_INVALID", "PANEL_PROOF_TIME"].includes(body.reason)
+  return body?.code === 401 && isSub2ApiPanelProofRejection(body.reason)
     ? body.reason
     : undefined
 }
@@ -192,8 +195,9 @@ export async function fetchSub2ApiPanelProofRequest(
   let signed = await dispatch(signedOptions)
   alignClock(target.origin, signed)
   if (
-    reason !== "PANEL_PROOF_TIME" &&
-    (await readSub2ApiPanelProofRejection(signed)) === "PANEL_PROOF_TIME"
+    reason !== SUB2API_PANEL_PROOF_REASONS.Time &&
+    (await readSub2ApiPanelProofRejection(signed)) ===
+      SUB2API_PANEL_PROOF_REASONS.Time
   ) {
     options.signal?.throwIfAborted()
     signed = await dispatch(

@@ -17,24 +17,22 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import toast from "~/lib/notify"
 import { ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES } from "~/services/accounts/accountSiteProfile/contracts"
-import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { canListAccountRuntimeKeys } from "~/services/accounts/keys/keyProductCapabilities"
-import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { API_ERROR_CODES } from "~/services/apiTransport/errors"
-import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
+import { MODEL_PRICING_RUNTIME_KEY_FALLBACKS } from "~/services/apiAdapters/contracts/modelPricing"
+import { ApiError } from "~/services/apiTransport/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
   isUnsupportedModelPricingError,
-  isUsableCatalogRuntimeKey,
+  loadAccountCatalogRuntimeKeys,
   loadRuntimeKeyCatalogSource,
 } from "~/services/modelCatalog/loader"
 import {
   ACCOUNT_RUNTIME_KEY_FALLBACK_LOAD_FAILED,
   canLoadModelListAccountFallbackRuntimeKeys,
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
-  resolveModelListAccountSourceReadiness,
+  type resolveModelListAccountSourceReadiness,
 } from "~/services/modelList/accountSources"
 import {
   PRODUCT_ANALYTICS_FAILURE_STAGES,
@@ -49,23 +47,24 @@ export function useAccountCatalogFallback({
   currentAccount,
   selectedSource,
   query,
+  shouldLoadFallbackKeys,
+  currentReadiness,
   onCatalogLoaded,
 }: {
   currentAccount: DisplaySiteData | undefined
   selectedSource: ModelManagementSource | null
+  shouldLoadFallbackKeys: boolean
   query: { isError: boolean; error: Error | null; data?: unknown }
+  currentReadiness: ReturnType<
+    typeof resolveModelListAccountSourceReadiness
+  > | null
   onCatalogLoaded: () => void
 }) {
   const { t, i18n } = useTranslation("modelList")
-  const currentReadiness = useMemo(
-    () =>
-      currentAccount
-        ? resolveModelListAccountSourceReadiness(currentAccount)
-        : null,
-    [currentAccount],
-  )
   const [fallbackCatalogContext, setFallbackCatalogContext] =
     useState<AccountPricingContext | null>(null)
+  const [fallbackCatalogDataUpdatedAt, setFallbackCatalogDataUpdatedAt] =
+    useState(0)
   const [fallbackRuntimeKeys, setFallbackRuntimeKeys] = useState<
     AccountRuntimeKey[]
   >([])
@@ -87,14 +86,17 @@ export function useAccountCatalogFallback({
         : t("status.fallback.loadKeysFailedFallback")
   const [selectedFallbackRuntimeKeyId, setSelectedFallbackRuntimeKeyId] =
     useState<string | null>(null)
+  const [loadedFallbackRuntimeKeyId, setLoadedFallbackRuntimeKeyId] = useState<
+    string | null
+  >(null)
   const [isLoadingFallbackCatalog, setIsLoadingFallbackCatalog] =
     useState(false)
   const [fallbackCatalogLoadDiagnostic, setFallbackCatalogLoadDiagnostic] =
-    useState<string | null>(null)
+    useState<{ keyId: string; message: string } | null>(null)
   const fallbackCatalogLoadErrorMessage =
     fallbackCatalogLoadDiagnostic === null
       ? null
-      : fallbackCatalogLoadDiagnostic ||
+      : fallbackCatalogLoadDiagnostic.message ||
         t("status.fallback.loadModelsFailedFallback")
   const [fallbackStateScopeKey, setFallbackStateScopeKey] = useState<string>(
     MODEL_LIST_QUERY_SCOPE_VALUES.NONE,
@@ -109,11 +111,13 @@ export function useAccountCatalogFallback({
     fallbackCatalogAbortControllerRef.current = null
     setFallbackStateScopeKey(MODEL_LIST_QUERY_SCOPE_VALUES.NONE)
     setFallbackCatalogContext(null)
+    setFallbackCatalogDataUpdatedAt(0)
     setFallbackRuntimeKeys([])
     setHasLoadedFallbackRuntimeKeys(false)
     setIsLoadingFallbackRuntimeKeys(false)
     setFallbackRuntimeKeyLoadDiagnostic(null)
     setSelectedFallbackRuntimeKeyId(null)
+    setLoadedFallbackRuntimeKeyId(null)
     setIsLoadingFallbackCatalog(false)
     setFallbackCatalogLoadDiagnostic(null)
   }, [])
@@ -144,8 +148,9 @@ export function useAccountCatalogFallback({
 
   const fallbackAvailable = useMemo(
     () =>
-      canListAccountRuntimeKeys(currentAccount) ||
-      canLoadModelListAccountFallbackRuntimeKeys(currentAccount),
+      currentAccount !== undefined &&
+      (canListAccountRuntimeKeys(currentAccount) ||
+        canLoadModelListAccountFallbackRuntimeKeys(currentAccount)),
     [currentAccount],
   )
 
@@ -171,6 +176,9 @@ export function useAccountCatalogFallback({
       fallbackCatalogContext: isCurrentFallbackScope
         ? fallbackCatalogContext
         : null,
+      fallbackCatalogDataUpdatedAt: isCurrentFallbackScope
+        ? fallbackCatalogDataUpdatedAt
+        : 0,
       fallbackRuntimeKeys: isCurrentFallbackScope ? fallbackRuntimeKeys : [],
       hasLoadedFallbackRuntimeKeys: isCurrentFallbackScope
         ? hasLoadedFallbackRuntimeKeys
@@ -196,6 +204,7 @@ export function useAccountCatalogFallback({
     currentAccountScopeKey,
     fallbackCatalogLoadErrorMessage,
     fallbackCatalogContext,
+    fallbackCatalogDataUpdatedAt,
     fallbackStateScopeKey,
     fallbackRuntimeKeyLoadErrorMessage,
     fallbackRuntimeKeys,
@@ -205,23 +214,20 @@ export function useAccountCatalogFallback({
     selectedFallbackRuntimeKeyId,
   ])
 
-  const scopedFallbackCatalogContext =
-    scopedFallbackState.fallbackCatalogContext
+  const {
+    fallbackCatalogContext: scopedFallbackCatalogContext,
+    fallbackCatalogDataUpdatedAt: scopedFallbackCatalogDataUpdatedAt,
+    fallbackRuntimeKeys: scopedFallbackRuntimeKeys,
+    hasLoadedFallbackRuntimeKeys: scopedHasLoadedFallbackRuntimeKeys,
+    isLoadingFallbackRuntimeKeys: scopedIsLoadingFallbackRuntimeKeys,
+    fallbackRuntimeKeyLoadErrorMessage:
+      scopedFallbackRuntimeKeyLoadErrorMessage,
+    selectedFallbackRuntimeKeyId: scopedSelectedFallbackRuntimeKeyId,
+    isLoadingFallbackCatalog: scopedIsLoadingFallbackCatalog,
+    fallbackCatalogLoadErrorMessage: scopedFallbackCatalogLoadErrorMessage,
+  } = scopedFallbackState
   const scopedFallbackPricingData =
     scopedFallbackCatalogContext?.pricing ?? null
-  const scopedFallbackRuntimeKeys = scopedFallbackState.fallbackRuntimeKeys
-  const scopedHasLoadedFallbackRuntimeKeys =
-    scopedFallbackState.hasLoadedFallbackRuntimeKeys
-  const scopedIsLoadingFallbackRuntimeKeys =
-    scopedFallbackState.isLoadingFallbackRuntimeKeys
-  const scopedFallbackRuntimeKeyLoadErrorMessage =
-    scopedFallbackState.fallbackRuntimeKeyLoadErrorMessage
-  const scopedSelectedFallbackRuntimeKeyId =
-    scopedFallbackState.selectedFallbackRuntimeKeyId
-  const scopedIsLoadingFallbackCatalog =
-    scopedFallbackState.isLoadingFallbackCatalog
-  const scopedFallbackCatalogLoadErrorMessage =
-    scopedFallbackState.fallbackCatalogLoadErrorMessage
 
   const selectedFallbackRuntimeKey = useMemo(() => {
     if (scopedSelectedFallbackRuntimeKeyId !== null) {
@@ -238,6 +244,9 @@ export function useAccountCatalogFallback({
 
     return null
   }, [scopedFallbackRuntimeKeys, scopedSelectedFallbackRuntimeKeyId])
+  const loadedFallbackRuntimeKey = scopedFallbackRuntimeKeys.find(
+    (runtimeKey) => runtimeKey.id === loadedFallbackRuntimeKeyId,
+  )
 
   const loadFallbackRuntimeKeys = useCallback(async () => {
     if (!currentAccount || !fallbackAvailable) return
@@ -250,9 +259,7 @@ export function useAccountCatalogFallback({
     setFallbackCatalogLoadDiagnostic(null)
 
     try {
-      const runtimeKeys = (
-        await fetchDisplayAccountRuntimeKeys(currentAccount)
-      ).filter(isUsableCatalogRuntimeKey)
+      const runtimeKeys = await loadAccountCatalogRuntimeKeys(currentAccount)
 
       if (!isActiveFallbackRuntimeKeysRequest(requestScopeKey, requestId)) {
         return
@@ -302,86 +309,102 @@ export function useAccountCatalogFallback({
     isActiveFallbackRuntimeKeysRequest,
   ])
 
-  const loadFallbackCatalog = useCallback(async () => {
-    if (!currentAccount || !selectedFallbackRuntimeKey) return
-    const requestScopeKey = currentAccountScopeKey
-    const requestId = ++fallbackCatalogRequestIdRef.current
-    fallbackCatalogAbortControllerRef.current?.abort()
-    const abortController = new AbortController()
-    fallbackCatalogAbortControllerRef.current = abortController
-
-    setFallbackStateScopeKey(requestScopeKey)
-    setIsLoadingFallbackCatalog(true)
-    setFallbackCatalogLoadDiagnostic(null)
-
-    try {
-      const context = await loadRuntimeKeyCatalogSource({
-        account: currentAccount,
-        runtimeKey: selectedFallbackRuntimeKey,
-        abortSignal: abortController.signal,
-      })
-
-      if (!isActiveFallbackCatalogRequest(requestScopeKey, requestId)) {
-        return
-      }
+  const loadFallbackCatalog = useCallback(
+    async (runtimeKeyId?: string) => {
+      // An inline switch must request the new key immediately. Commit the
+      // selection only with its catalog so the visible rows keep their owner.
+      const runtimeKey =
+        runtimeKeyId === undefined
+          ? selectedFallbackRuntimeKey
+          : scopedFallbackRuntimeKeys.find((key) => key.id === runtimeKeyId)
+      if (!currentAccount || !runtimeKey) return
+      const requestScopeKey = currentAccountScopeKey
+      const requestId = ++fallbackCatalogRequestIdRef.current
+      fallbackCatalogAbortControllerRef.current?.abort()
+      const abortController = new AbortController()
+      fallbackCatalogAbortControllerRef.current = abortController
 
       setFallbackStateScopeKey(requestScopeKey)
-      setFallbackCatalogContext(context)
-      onCatalogLoaded()
-      toast.success(i18n.t("modelList:status.dataLoaded"))
-      trackModelDataLoadCompletion({
-        result: PRODUCT_ANALYTICS_RESULTS.Success,
-        sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelFallbackCatalog,
-        fallbackAvailable: true,
-        fallbackUsed: true,
-        modelCount: getPricingModelCount(context.pricing),
-      })
-    } catch (error) {
-      if (
-        abortController.signal.aborted ||
-        !isActiveFallbackCatalogRequest(requestScopeKey, requestId)
-      ) {
-        return
-      }
+      setIsLoadingFallbackCatalog(true)
+      setFallbackCatalogLoadDiagnostic(null)
 
-      const errorMessage = getErrorMessage(error)
-      const sanitizedMessage =
-        errorMessage &&
-        errorMessage !== ACCOUNT_RUNTIME_KEY_FALLBACK_LOAD_FAILED
-          ? errorMessage
-          : ""
+      try {
+        const context = await loadRuntimeKeyCatalogSource({
+          account: currentAccount,
+          runtimeKey,
+          abortSignal: abortController.signal,
+        })
 
-      setFallbackStateScopeKey(requestScopeKey)
-      setFallbackCatalogLoadDiagnostic(sanitizedMessage)
-      toast.error(
-        sanitizedMessage ||
-          i18n.t("modelList:status.fallback.loadModelsFailedFallback"),
-      )
-      trackModelDataLoadCompletion({
-        result: PRODUCT_ANALYTICS_RESULTS.Failure,
-        sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelFallbackCatalog,
-        errorCategory: getModelDataErrorCategory(error),
-        failureStage: PRODUCT_ANALYTICS_FAILURE_STAGES.Execute,
-        error,
-        fallbackAvailable: true,
-        fallbackUsed: true,
-      })
-    } finally {
-      if (fallbackCatalogAbortControllerRef.current === abortController) {
-        fallbackCatalogAbortControllerRef.current = null
+        if (!isActiveFallbackCatalogRequest(requestScopeKey, requestId)) {
+          return
+        }
+
+        setFallbackStateScopeKey(requestScopeKey)
+        setFallbackCatalogContext(context)
+        setFallbackCatalogDataUpdatedAt(Date.now())
+        setLoadedFallbackRuntimeKeyId(runtimeKey.id)
+        setSelectedFallbackRuntimeKeyId(runtimeKey.id)
+        onCatalogLoaded()
+        toast.success(i18n.t("modelList:status.dataLoaded"))
+        trackModelDataLoadCompletion({
+          result: PRODUCT_ANALYTICS_RESULTS.Success,
+          sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelFallbackCatalog,
+          fallbackAvailable: true,
+          fallbackUsed: true,
+          modelCount: getPricingModelCount(context.pricing),
+        })
+      } catch (error) {
+        if (
+          abortController.signal.aborted ||
+          !isActiveFallbackCatalogRequest(requestScopeKey, requestId)
+        ) {
+          return
+        }
+
+        const errorMessage = getErrorMessage(error)
+        const sanitizedMessage =
+          errorMessage &&
+          errorMessage !== ACCOUNT_RUNTIME_KEY_FALLBACK_LOAD_FAILED
+            ? errorMessage
+            : ""
+
+        setFallbackStateScopeKey(requestScopeKey)
+        setFallbackCatalogLoadDiagnostic({
+          keyId: runtimeKey.id,
+          message: sanitizedMessage,
+        })
+        toast.error(
+          sanitizedMessage ||
+            i18n.t("modelList:status.fallback.loadModelsFailedFallback"),
+        )
+        trackModelDataLoadCompletion({
+          result: PRODUCT_ANALYTICS_RESULTS.Failure,
+          sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelFallbackCatalog,
+          errorCategory: getModelDataErrorCategory(error),
+          failureStage: PRODUCT_ANALYTICS_FAILURE_STAGES.Execute,
+          error,
+          fallbackAvailable: true,
+          fallbackUsed: true,
+        })
+      } finally {
+        if (fallbackCatalogAbortControllerRef.current === abortController) {
+          fallbackCatalogAbortControllerRef.current = null
+        }
+        if (isActiveFallbackCatalogRequest(requestScopeKey, requestId)) {
+          setIsLoadingFallbackCatalog(false)
+        }
       }
-      if (isActiveFallbackCatalogRequest(requestScopeKey, requestId)) {
-        setIsLoadingFallbackCatalog(false)
-      }
-    }
-  }, [
-    currentAccount,
-    currentAccountScopeKey,
-    isActiveFallbackCatalogRequest,
-    selectedFallbackRuntimeKey,
-    i18n,
-    onCatalogLoaded,
-  ])
+    },
+    [
+      currentAccount,
+      currentAccountScopeKey,
+      isActiveFallbackCatalogRequest,
+      scopedFallbackRuntimeKeys,
+      selectedFallbackRuntimeKey,
+      i18n,
+      onCatalogLoaded,
+    ],
+  )
 
   useEffect(() => {
     return () => {
@@ -400,10 +423,7 @@ export function useAccountCatalogFallback({
     if (!fallbackAvailable) return
     if (!query.isError) return
 
-    const typedError = (query.error ?? undefined) as
-      { code?: string } | undefined
-    if (typedError?.code === API_ERROR_CODES.HTTP_401) return
-    if (typedError?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) return
+    if (!shouldLoadFallbackKeys) return
     if (
       scopedHasLoadedFallbackRuntimeKeys ||
       scopedIsLoadingFallbackRuntimeKeys
@@ -415,13 +435,13 @@ export function useAccountCatalogFallback({
     // list so the user can pick a key without an extra preparatory click.
     void loadFallbackRuntimeKeys()
   }, [
+    shouldLoadFallbackKeys,
     currentAccount,
     fallbackAvailable,
     scopedFallbackRuntimeKeyLoadErrorMessage,
     scopedHasLoadedFallbackRuntimeKeys,
     scopedIsLoadingFallbackRuntimeKeys,
     loadFallbackRuntimeKeys,
-    query.error,
     query.isError,
     selectedSource?.kind,
   ])
@@ -475,29 +495,51 @@ export function useAccountCatalogFallback({
 
     return {
       isAvailable: fallbackAvailable,
+      statusCode:
+        query.error instanceof ApiError ? query.error.statusCode : undefined,
+      supportsPricing:
+        currentReadiness?.route ===
+        MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
+          ? currentReadiness.modelPricing.runtimeKeyFallback ===
+            MODEL_PRICING_RUNTIME_KEY_FALLBACKS.ACCOUNT_PRICING
+          : currentReadiness?.route ===
+              MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog &&
+            Boolean(currentReadiness.modelCatalog.enrichPricing),
       isActive: isFallbackCatalogActive,
       statusScope:
-        getAccountSiteModelListProfile(currentAccount.siteType).statusScope ===
-        ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token
+        currentReadiness?.route ===
+          MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog ||
+        currentReadiness?.statusScope ===
+          ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token
           ? MODEL_LIST_FALLBACK_STATUS_SCOPES.RuntimeKey
           : MODEL_LIST_FALLBACK_STATUS_SCOPES.Account,
       runtimeKeys: scopedFallbackRuntimeKeys,
       selectedRuntimeKeyId: scopedSelectedFallbackRuntimeKeyId,
-      setSelectedRuntimeKeyId: setSelectedFallbackRuntimeKeyId,
+      setSelectedRuntimeKeyId: (id) => {
+        if (id !== scopedSelectedFallbackRuntimeKeyId)
+          setFallbackCatalogLoadDiagnostic(null)
+        setSelectedFallbackRuntimeKeyId(id)
+      },
       isLoadingRuntimeKeys: scopedIsLoadingFallbackRuntimeKeys,
       hasLoadedRuntimeKeys: scopedHasLoadedFallbackRuntimeKeys,
       runtimeKeyLoadErrorMessage: scopedFallbackRuntimeKeyLoadErrorMessage,
       catalogLoadErrorMessage: scopedFallbackCatalogLoadErrorMessage,
+      failedRuntimeKeyId: scopedFallbackCatalogLoadErrorMessage
+        ? fallbackCatalogLoadDiagnostic?.keyId
+        : undefined,
       isLoadingCatalog: scopedIsLoadingFallbackCatalog,
       activeRuntimeKeyName:
-        isFallbackCatalogActive && selectedFallbackRuntimeKey
-          ? selectedFallbackRuntimeKey.label
-          : null,
+        (isFallbackCatalogActive
+          ? loadedFallbackRuntimeKey?.label
+          : selectedFallbackRuntimeKey?.label) ?? null,
       loadRuntimeKeys: loadFallbackRuntimeKeys,
       loadCatalog: loadFallbackCatalog,
     }
   }, [
     currentAccount,
+    currentReadiness,
+    query.error,
+    fallbackCatalogLoadDiagnostic,
     fallbackAvailable,
     isFallbackCatalogActive,
     scopedHasLoadedFallbackRuntimeKeys,
@@ -507,6 +549,7 @@ export function useAccountCatalogFallback({
     scopedFallbackCatalogLoadErrorMessage,
     scopedFallbackRuntimeKeys,
     scopedSelectedFallbackRuntimeKeyId,
+    loadedFallbackRuntimeKey,
     selectedFallbackRuntimeKey,
     loadFallbackRuntimeKeys,
     loadFallbackCatalog,
@@ -514,6 +557,7 @@ export function useAccountCatalogFallback({
 
   return {
     catalogContext: scopedFallbackCatalogContext,
+    dataUpdatedAt: scopedFallbackCatalogDataUpdatedAt,
     pricingData: scopedFallbackPricingData,
     selectedRuntimeKey: selectedFallbackRuntimeKey,
     isLoadingCatalog: scopedIsLoadingFallbackCatalog,

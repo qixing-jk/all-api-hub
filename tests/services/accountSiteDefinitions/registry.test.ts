@@ -1104,7 +1104,7 @@ describe("account site definition registry", () => {
         storedUserIdentityFields: ["id"],
       },
       modelList: {
-        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
         displayCapabilitiesSource:
           ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Response,
       },

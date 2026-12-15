@@ -110,7 +110,8 @@ describe("applySub2ApiPriceEstimates", () => {
         source_date: "2026-06-14",
       },
     })
-    expect(result.groupRatios).toEqual({ vip: 2 })
+    expect(result.groupRatios).toEqual({ "9": 2 })
+    expect(result.data[0]?.groupDisplayNames).toEqual({ "9": "vip" })
     expect(result.model_list_source?.supportsPricing).toBe(true)
   })
 
@@ -506,7 +507,7 @@ it("prefers the selected runtime group's station schedule over LiteLLM and appli
     source: { kind: "account" },
   })
   expect(quote("2026-09-08T09:00:00Z").amount).toBe(1.0125)
-  expect(atIndex(response.data, 0).enable_groups).toEqual(["vip"])
+  expect(atIndex(response.data, 0).enable_groups).toEqual(["9"])
 })
 
 it("publishes separate station cache write durations with group, interval and time rates applied once", () => {

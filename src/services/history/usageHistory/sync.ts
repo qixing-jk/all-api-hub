@@ -1,4 +1,6 @@
+import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
 import type { SiteType } from "~/constants/siteType"
+import { createCookieRecoverySessionRequest } from "~/services/accountCredentialRecovery/sessionRequest"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
@@ -131,8 +133,14 @@ async function fetchConsumeLogPage(params: {
     group: "",
   })
 
+  const compatibleSiteType = isCompatibleAccountFamily(capabilities.family)
+    ? siteType
+    : null
   const data = await newApiFamilyRequests.data<LogResponseData>(request, {
     endpoint: `/api/log/self?${searchParams.toString()}`,
+    credentialRecovery: compatibleSiteType
+      ? ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read
+      : undefined,
   })
   // This fallback needs an explicit total to visit older pages before moving
   // the cursor. Bare arrays need a provider-owned paging contract, not an
@@ -150,9 +158,6 @@ async function fetchConsumeLogPage(params: {
     )
   }
 
-  const compatibleSiteType = isCompatibleAccountFamily(capabilities.family)
-    ? siteType
-    : null
   const scope = accountBalanceScope(request)
   return {
     ...data,
@@ -261,7 +266,9 @@ export async function syncUsageHistoryForAccount(params: {
     }
   }
 
-  const apiRequest = createAccountApiRequestFromStoredAccount(account).request
+  const apiRequest = createCookieRecoverySessionRequest(
+    createAccountApiRequestFromStoredAccount(account).request,
+  )
   // Defensive: preferences may be corrupted or come from untyped sources; avoid NaN propagation.
   const retentionDaysRaw = Number(config.retentionDays)
   const retentionDays = Number.isFinite(retentionDaysRaw)

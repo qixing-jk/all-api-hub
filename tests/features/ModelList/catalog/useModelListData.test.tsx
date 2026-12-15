@@ -11,8 +11,12 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useModelListData } from "~/features/ModelList/catalog/useModelListData"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
+import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
-import { MODEL_LIST_SOURCE_KINDS } from "~/services/modelList/pricingModel"
+import {
+  MODEL_LIST_SOURCE_KINDS,
+  MODEL_PRICE_PRECISION_KINDS,
+} from "~/services/modelList/pricingModel"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
@@ -1083,6 +1087,107 @@ describe("useModelListData", () => {
       supportsAccountSummary: true,
       supportsBatchCredentialVerification: true,
     })
+  })
+
+  it("uses the same inactive price filters for results and filter counts while prices are missing", () => {
+    mockUseModelData.mockReturnValue({
+      pricingData: {
+        ...SETTLED_PRICING_DATA,
+        data: [
+          {
+            price_metadata: {
+              precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+            },
+          },
+        ],
+      },
+      pricingContexts: [],
+      accountQueryStates: [],
+      isLoading: false,
+    })
+    const { result } = renderHook(() => useModelListData())
+    act(() => {
+      result.current.setSelectedSourceValue(toAccountSourceValue(ACCOUNT.id))
+      result.current.setSelectedBillingMode(MODEL_LIST_BILLING_MODES.PER_CALL)
+      result.current.setShowFreeModelsOnly(true)
+    })
+    const inactive = {
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
+      showFreeModelsOnly: false,
+    }
+    expect(mockUseFilteredModels).toHaveBeenLastCalledWith(
+      expect.objectContaining(inactive),
+    )
+    expect(result.current).toMatchObject(inactive)
+  })
+
+  it("counts all account rows and missing prices before filtering", () => {
+    const unpriced = {
+      model_name: "shared",
+      price_metadata: { precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE },
+    }
+    mockUseAccountData.mockReturnValue({
+      enabledDisplayData: [ACCOUNT, SECOND_ACCOUNT],
+    })
+    mockUseModelData.mockReturnValue({
+      pricingData: null,
+      pricingContexts: [
+        {
+          account: ACCOUNT,
+          pricing: {
+            ...SETTLED_PRICING_DATA,
+            data: [unpriced, { model_name: "other" }],
+          },
+        },
+        {
+          account: SECOND_ACCOUNT,
+          pricing: { ...SETTLED_PRICING_DATA, data: [unpriced] },
+        },
+      ],
+      accountQueryStates: [],
+      isLoading: false,
+    })
+    const { result } = renderHook(() => useModelListData())
+    act(() => result.current.setSelectedSourceValue(ALL_ACCOUNTS_SOURCE_VALUE))
+    expect(result.current).toMatchObject({
+      totalModels: 3,
+      missingPriceCount: 2,
+    })
+  })
+
+  it("resets price sorting only after every account settles without prices", () => {
+    const unpriced = {
+      pricingData: null,
+      pricingContexts: [
+        {
+          account: ACCOUNT,
+          pricing: {
+            ...SETTLED_PRICING_DATA,
+            data: [
+              {
+                price_metadata: {
+                  precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+                },
+              },
+            ],
+          },
+        },
+      ],
+      accountQueryStates: [],
+    }
+    mockUseModelData.mockReturnValue({ ...unpriced, isLoading: true })
+    const { result, rerender } = renderHook(() => useModelListData())
+    act(() => result.current.setSelectedSourceValue(ALL_ACCOUNTS_SOURCE_VALUE))
+    act(() =>
+      result.current.setSortMode(MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST),
+    )
+    expect(result.current.sortMode).toBe(
+      MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
+    )
+
+    mockUseModelData.mockReturnValue({ ...unpriced, isLoading: false })
+    rerender()
+    expect(result.current.sortMode).toBe(MODEL_LIST_SORT_MODES.DEFAULT)
   })
 
   it("resets the per-model cheapest sort when leaving the all-accounts view", async () => {

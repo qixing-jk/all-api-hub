@@ -355,9 +355,12 @@ function getMockAccounts() {
   }))
 }
 
-/** Seed product-owned catalog snapshots so comparison never uses live prices. */
 /** Seed admitted provider catalogs with distinct prices for cross-site comparisons. */
 function getMockModelPricingCache() {
+  const cacheVersions = {
+    aimlapi: "structured-pricing-v13",
+    sub2api: "plaza-1",
+  }
   const providerSources = {
     openrouter: "openrouter-public",
     requesty: "requesty-public",
@@ -375,9 +378,9 @@ function getMockModelPricingCache() {
   ]
   const cache = {}
   getMockAccounts().forEach((account, index) => {
-    if (account.site_type === "sub2api") return
+    const version = cacheVersions[account.site_type]
     const sourceId = providerSources[account.site_type]
-    const grouped = ["laozhang", "anyrouter", "new-api"].includes(
+    const grouped = ["laozhang", "anyrouter", "sub2api", "new-api"].includes(
       account.site_type,
     )
     const catalogModels =
@@ -440,7 +443,7 @@ function getMockModelPricingCache() {
       account.account_info.id,
       account.site_type,
       account.authType,
-      ...(account.site_type === "aimlapi" ? ["structured-pricing-v13"] : []),
+      ...(version ? [version] : []),
     ].join("|")
     cache[accountKey] = entry
     if (sourceId) cache[`provider-catalog|${sourceId}`] = entry

@@ -3,9 +3,19 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { type Storage } from "@plasmohq/storage"
 
+import {
+  ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS,
+  ACCOUNT_LOGIN_PROVIDERS,
+} from "~/constants/accountLogin"
+import { BROWSER_LOGIN_STATUS } from "~/constants/browserLogin"
 import { SITE_TYPES } from "~/constants/siteType"
+import * as accountLogin from "~/services/accountLogin"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import * as transport from "~/services/apiTransport/request"
 import { USAGE_HISTORY_LIMITS } from "~/services/history/usageHistory/constants"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
 import {
@@ -62,6 +72,7 @@ function createConsumeLogItem(
 async function createTestAccount(
   baseUrl: string,
   siteType: SiteAccount["site_type"] = SITE_TYPES.NEW_API,
+  auth: Partial<Pick<SiteAccount, "authType" | "cookieAuth" | "login">> = {},
 ): Promise<string> {
   const accountData: Omit<
     SiteAccount,
@@ -91,9 +102,53 @@ async function createTestAccount(
     excludeFromTodayIncome: false,
     authType: AuthTypeEnum.AccessToken,
     checkIn: buildCheckInConfig(),
+    ...auth,
   }
 
   return await accountMutations.addAccount(accountData)
+}
+
+function createCookieAccount(automaticRecovery?: boolean) {
+  return createTestAccount("https://anyrouter.top", SITE_TYPES.ANYROUTER, {
+    authType: AuthTypeEnum.Cookie,
+    cookieAuth: { sessionCookie: "session=old" },
+    login: { methodId: ACCOUNT_LOGIN_PROVIDERS.Github, automaticRecovery },
+  })
+}
+
+function mockCookieHistory(
+  rejects: (page: string | null, cookie: string | undefined) => boolean,
+) {
+  const login = vi.spyOn(accountLogin, "loginAccount").mockResolvedValue({
+    status: BROWSER_LOGIN_STATUS.Authenticated,
+    identity: "1",
+    credential: { cookie: "session=new" },
+  })
+  const requests: [string, string | null, string | undefined][] = []
+  const now = Math.floor(Date.now() / 1000)
+  vi.spyOn(transport, "fetchApiData").mockImplementation(
+    async (request, options) => {
+      const { pathname, searchParams } = new URL(
+        options.endpoint,
+        request.baseUrl,
+      )
+      const page = searchParams.get("p")
+      requests.push([pathname, page, request.auth.cookie])
+      if (pathname === "/api/user/self") return { id: 1, username: "tester" }
+      if (rejects(page, request.auth.cookie)) {
+        throw new ApiError("expired", 401, pathname, API_ERROR_CODES.HTTP_401)
+      }
+      return {
+        items: [
+          createConsumeLogItem({
+            created_at: now - Number(page),
+          }),
+        ],
+        total: REQUEST_CONFIG.DEFAULT_PAGE_SIZE + 1,
+      }
+    },
+  )
+  return { login, requests }
 }
 
 describe("usageHistory sync (MSW)", () => {
@@ -138,6 +193,72 @@ describe("usageHistory sync (MSW)", () => {
   })
 
   afterEach(() => vi.restoreAllMocks())
+
+  it("recovers an opted-in saved Cookie once and uses it on subsequent pages", async () => {
+    const accountId = await createCookieAccount(true)
+    const { login, requests } = mockCookieHistory(
+      (_page, cookie) => cookie !== "session=new",
+    )
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    expect(result).toMatchObject({
+      status: "success",
+      ingestedCount: 2,
+      pagesFetched: 2,
+    })
+    expect(login).toHaveBeenCalledOnce()
+    expect(requests).toEqual([
+      ["/api/log/self", "1", "session=old"],
+      ["/api/user/self", null, "session=new"],
+      ["/api/log/self", "1", "session=new"],
+      ["/api/log/self", "2", "session=new"],
+    ])
+    expect(
+      (await accountQueries.getAccountById(accountId))?.cookieAuth
+        ?.sessionCookie,
+    ).toBe("session=new")
+  })
+
+  it("stops after a rejected page retry without committing earlier logs", async () => {
+    const accountId = await createCookieAccount(true)
+    const { login, requests } = mockCookieHistory((page) => page === "2")
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    expect(result).toMatchObject({ status: "error", ingestedCount: 0 })
+    expect(login).toHaveBeenCalledOnce()
+    expect(requests).toEqual([
+      ["/api/log/self", "1", "session=old"],
+      ["/api/log/self", "2", "session=old"],
+      ["/api/user/self", null, "session=new"],
+      ["/api/log/self", "2", "session=new"],
+    ])
+    const store = await usageHistoryStorage.getAccountStore(accountId)
+    expect(store.status.state).toBe("error")
+    expect(store.cursor.lastSeenCreatedAt).toBe(0)
+    expect(store.daily).toEqual({})
+  })
+
+  it.each([false, undefined])(
+    "does not log in for expired history without opt-in (%s)",
+    async (automaticRecovery) => {
+      const accountId = await createCookieAccount(automaticRecovery)
+      const { login, requests } = mockCookieHistory(() => true)
+      const result = await syncUsageHistoryForAccount({
+        accountId,
+        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+        force: true,
+      })
+      expect(result).toMatchObject({ status: "error", ingestedCount: 0 })
+      expect(login).not.toHaveBeenCalled()
+      expect(requests).toEqual([["/api/log/self", "1", "session=old"]])
+    },
+  )
 
   it("syncs RelayFor pagination into model, key and daily history without duplicate ingestion", async () => {
     const now = Date.UTC(2026, 9, 20, 12)
@@ -635,9 +756,13 @@ describe("usageHistory sync (MSW)", () => {
     })
   })
 
-  it.each([SITE_TYPES.NEW_API, SITE_TYPES.SHELL_API] as const)(
-    "routes %s log pages through the common request seam",
-    async (siteType) => {
+  it.each([
+    [SITE_TYPES.NEW_API, ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read],
+    [SITE_TYPES.SHELL_API, ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read],
+    [SITE_TYPES.SUB2API, undefined],
+  ] as const)(
+    "declares recovery for compatible log reads only (%s)",
+    async (siteType, credentialRecovery) => {
       const baseUrl = "https://usage-history.example.invalid"
       const accountId = await createTestAccount(baseUrl, siteType)
       const dataSpy = vi
@@ -657,9 +782,14 @@ describe("usageHistory sync (MSW)", () => {
       })
 
       expect(dataSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ baseUrl }),
+        expect.objectContaining({
+          baseUrl,
+          accountId,
+          allowAccountCredentialRecovery: true,
+        }),
         expect.objectContaining({
           endpoint: expect.stringContaining("/api/log/self?"),
+          credentialRecovery,
         }),
       )
       dataSpy.mockRestore()

@@ -5,13 +5,22 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { openAccountLoginSettings } from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
+import toast from "~/lib/notify"
 import { testI18n } from "~~/tests/test-utils/i18n"
 
 const { openSiteSupportRequestPageMock } = vi.hoisted(() => ({
   openSiteSupportRequestPageMock: vi.fn(),
 }))
+
+vi.mock(
+  "~/features/AccountManagement/credentialRecovery/accountLoginSettings",
+  () => ({
+    openAccountLoginSettings: vi.fn(),
+  }),
+)
 
 vi.mock("~/utils/navigation/feedbackPages", async (importOriginal) => {
   const actual =
@@ -56,37 +65,212 @@ function render(ui: ReactElement) {
 describe("StatusIndicator", () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it("opens the known account pricing page when the returned format is incompatible", async () => {
-    const user = userEvent.setup()
-    const open = vi.spyOn(window, "open").mockReturnValue(null)
-    const account = {
-      ...ACCOUNT,
-      siteType: SITE_TYPES.NEW_API,
-      baseUrl: "https://example.invalid/subpath",
-    }
-    const retry = vi.fn()
+  it.each([false, true])(
+    "anchors retained data to its successful load time (proof: %s)",
+    (isBrowserProofError) => {
+      const props = {
+        selectedSource: ACCOUNT_SOURCE,
+        currentAccount: ACCOUNT,
+        isLoading: false,
+        dataFormatError: false,
+        loadErrorMessage: "Refresh failed",
+        isBrowserProofError,
+        loadPricingData: vi.fn(),
+        accountFallback: null,
+        unsupportedSource: false,
+        retainedData: true,
+        dataUpdatedAt: Date.UTC(2026, 11, 4, 9, 30),
+      }
+      const { rerender } = render(<StatusIndicator {...props} />)
+      expect(screen.getByRole("time")).toHaveAttribute(
+        "datetime",
+        "2026-12-04T09:30:00.000Z",
+      )
+      expect(screen.getByRole("time")).toHaveTextContent("2026")
+      rerender(<StatusIndicator {...props} isLoading />)
+      expect(screen.getByRole("time")).toHaveAttribute(
+        "datetime",
+        "2026-12-04T09:30:00.000Z",
+      )
+    },
+  )
+
+  it("keeps proof recovery focused on login configuration, retry and text feedback", async () => {
     render(
       <StatusIndicator
-        selectedSource={{ ...ACCOUNT_SOURCE, account }}
-        currentAccount={account}
+        selectedSource={ACCOUNT_SOURCE}
+        currentAccount={ACCOUNT}
         isLoading={false}
-        dataFormatError
-        loadErrorMessage={null}
-        loadPricingData={retry}
+        dataFormatError={false}
+        loadErrorMessage="Proof rejected"
+        isBrowserProofError
+        loadPricingData={vi.fn()}
         accountFallback={null}
         unsupportedSource={false}
       />,
     )
-    await user.click(
-      screen.getByRole("button", { name: "modelList:status.goToSitePricing" }),
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.browserProofOpenSite",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:status.browserProofConfigureLogin",
+      }),
+    ).toBeVisible()
+    const feedback = screen.getByRole("button", {
+      name: "modelList:status.browserProofFeedback",
+    })
+    expect(feedback).toHaveAttribute("data-variant", "link")
+    await userEvent.setup().click(feedback)
+    expect(openSiteSupportRequestPageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: "model_list_proof_rejected" }),
     )
-    expect(open).toHaveBeenCalledWith(
-      "https://example.invalid/subpath/pricing",
-      "_blank",
-      "noopener,noreferrer",
-    )
-    expect(retry).not.toHaveBeenCalled()
   })
+
+  it("reports failed proof recovery links without exposing their errors", async () => {
+    const user = userEvent.setup()
+    const notify = vi.spyOn(toast, "error").mockReturnValue("error")
+    vi.mocked(openAccountLoginSettings).mockRejectedValueOnce(
+      new Error("settings unavailable"),
+    )
+    openSiteSupportRequestPageMock.mockRejectedValueOnce(
+      new Error("feedback unavailable"),
+    )
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        currentAccount={ACCOUNT}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage={null}
+        isBrowserProofError
+        retainedData
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+      />,
+    )
+    for (const action of [
+      "browserProofConfigureLogin",
+      "browserProofFeedback",
+    ]) {
+      await user.click(
+        screen.getByRole("button", { name: `modelList:status.${action}` }),
+      )
+      expect(notify).toHaveBeenLastCalledWith(
+        "messages:toast.error.operationFailedGeneric",
+      )
+    }
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [SITE_TYPES.SUB2API, "modelList:status.fallback.description"],
+    [SITE_TYPES.NEW_API, "modelList:status.genericLoadFailedTitle"],
+  ] as const)(
+    "explains a failed %s catalog when key recovery is unavailable",
+    (siteType, message) => {
+      const account = { ...ACCOUNT, siteType }
+      render(
+        <StatusIndicator
+          selectedSource={{ ...ACCOUNT_SOURCE, account }}
+          currentAccount={account}
+          isLoading={false}
+          dataFormatError={false}
+          loadErrorMessage="Unavailable"
+          loadPricingData={vi.fn()}
+          accountFallback={null}
+          unsupportedSource={false}
+        />,
+      )
+      expect(screen.getByRole("alert")).toHaveTextContent(message)
+    },
+  )
+
+  it("keeps the initial catalog loading status visible", () => {
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        isLoading={true}
+        dataFormatError={false}
+        loadErrorMessage={null}
+        currentAccount={ACCOUNT}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+      />,
+    )
+
+    expect(screen.getByText("modelList:status.loading")).toBeVisible()
+  })
+
+  it("explains that a failed refresh leaves previously loaded data visible", () => {
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="modelList:status.failureReasons.network"
+        currentAccount={ACCOUNT}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+        retainedData
+      />,
+    )
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent(
+      "modelList:status.refreshFailedRetainedTitle",
+    )
+    expect(alert).toHaveTextContent("modelList:status.failureReasons.network")
+    expect(alert).toHaveTextContent(
+      "modelList:status.refreshFailedRetainedDescription",
+    )
+    expect(
+      screen.getByRole("button", { name: "modelList:status.retryLoad" }),
+    ).toBeVisible()
+  })
+
+  it.each([true, false])(
+    "opens the known account pricing page for an incompatible format (retained: %s)",
+    async (retainedData) => {
+      const user = userEvent.setup()
+      const open = vi.spyOn(window, "open").mockReturnValue(null)
+      const account = {
+        ...ACCOUNT,
+        siteType: SITE_TYPES.NEW_API,
+        baseUrl: "https://example.invalid/subpath",
+      }
+      const retry = vi.fn()
+      render(
+        <StatusIndicator
+          selectedSource={{ ...ACCOUNT_SOURCE, account }}
+          currentAccount={account}
+          isLoading={false}
+          dataFormatError
+          retainedData={retainedData}
+          loadErrorMessage={null}
+          loadPricingData={retry}
+          accountFallback={null}
+          unsupportedSource={false}
+        />,
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: "modelList:status.goToSitePricing",
+        }),
+      )
+      expect(open).toHaveBeenCalledWith(
+        "https://example.invalid/subpath/pricing",
+        "_blank",
+        "noopener,noreferrer",
+      )
+      expect(retry).not.toHaveBeenCalled()
+    },
+  )
   beforeEach(() => {
     openSiteSupportRequestPageMock.mockReset()
     openSiteSupportRequestPageMock.mockResolvedValue(undefined)

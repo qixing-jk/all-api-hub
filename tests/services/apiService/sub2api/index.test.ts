@@ -2054,33 +2054,17 @@ describe("apiService sub2api exported operations", () => {
     },
   } as const
 
-  it("reads station prices with dashboard authentication and tolerates an unavailable optional endpoint", async () => {
-    vi.mocked(fetchApi).mockImplementation(async (_request, options) => {
-      if (options?.endpoint === "/api/v1/model-plaza")
-        return {
-          code: 0,
-          message: "ok",
-          data: { groups: [{ id: 9, models: [] }] },
-        }
-      throw new ApiError("not found", 404)
-    })
+  it("reads only optional channel prices with dashboard auth during key fallback", async () => {
+    vi.mocked(fetchApi).mockRejectedValueOnce(new ApiError("not found", 404))
     await expect(fetchSub2ApiPricingCatalogs(baseRequest)).resolves.toEqual({
-      plaza: { groups: [{ id: 9, models: [] }] },
       channels: undefined,
     })
-    expect(
-      vi
-        .mocked(fetchApi)
-        .mock.calls.map(([, options]) => options?.endpoint)
-        .sort(),
-    ).toEqual(["/api/v1/channels/available", "/api/v1/model-plaza"])
-    expect(
-      vi
-        .mocked(fetchApi)
-        .mock.calls.every(
-          ([request]) => request.auth?.accessToken === "jwt-token",
-        ),
-    ).toBe(true)
+    expect(fetchApi).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        auth: expect.objectContaining({ accessToken: "jwt-token" }),
+      }),
+      expect.objectContaining({ endpoint: "/api/v1/channels/available" }),
+    )
   })
 
   it("checks the public flag before fetching and encoding the affiliate code", async () => {
@@ -2137,77 +2121,80 @@ describe("apiService sub2api exported operations", () => {
     )
   })
 
-  it("does not reset one invite-link deadline through an authenticated 401 retry", async () => {
-    vi.useFakeTimers()
-    const abortDeadline = createDeferredAbortDeadline(1_000)
-    let callCount = 0
-    vi.mocked(fetchApi).mockImplementation(async (request) => {
-      if (request.abortSignal?.aborted) {
-        throw request.abortSignal.reason
-      }
+  it.each([
+    { phase: "at 401", retry: false },
+    { phase: "during retry", retry: true },
+  ])(
+    "preserves the invite-link deadline when it expires $phase",
+    async ({ retry }) => {
+      vi.useFakeTimers()
+      const abortDeadline = createDeferredAbortDeadline(1_000)
+      let callCount = 0
+      vi.mocked(fetchApi).mockImplementation(async (request) => {
+        request.abortSignal?.throwIfAborted()
 
-      request.abortDeadline?.start()
-      callCount += 1
+        request.abortDeadline?.start()
+        callCount += 1
 
-      if (callCount === 1) {
-        await vi.advanceTimersByTimeAsync(900)
+        if (callCount === 1) {
+          await vi.advanceTimersByTimeAsync(900)
+          return {
+            code: 0,
+            message: "ok",
+            data: { affiliate_enabled: true },
+          }
+        }
+
+        if (callCount === 2) {
+          await vi.advanceTimersByTimeAsync(retry ? 99 : 100)
+          throw new ApiError("Unauthorized", 401, "/api/v1/user/aff")
+        }
+
+        await vi.advanceTimersByTimeAsync(1)
+        request.abortSignal?.throwIfAborted()
         return {
           code: 0,
           message: "ok",
-          data: { affiliate_enabled: true },
-        } as any
+          data: { aff_code: "unexpected-retry" },
+        }
+      })
+      vi.mocked(resyncSub2ApiAuthToken).mockResolvedValueOnce({
+        accessToken: "retry-jwt",
+        source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
+      })
+
+      try {
+        await expect(
+          fetchInviteLink({
+            ...baseRequest,
+            baseUrl: "https://sub2.example.invalid",
+            abortSignal: abortDeadline.signal,
+            abortDeadline,
+          }),
+        ).rejects.toMatchObject({ name: "TimeoutError" })
+
+        expect(resyncSub2ApiAuthToken).toHaveBeenCalledTimes(retry ? 1 : 0)
+        for (const [request] of vi.mocked(fetchApi).mock.calls) {
+          expect(request.abortDeadline).toBe(abortDeadline)
+        }
+        expect(
+          vi.mocked(fetchApi).mock.calls.map(([, options]) => options.endpoint),
+        ).toEqual([
+          "/api/v1/settings/public",
+          "/api/v1/user/aff",
+          ...(retry ? ["/api/v1/user/aff"] : []),
+        ])
+        if (retry)
+          expect(vi.mocked(fetchApi).mock.calls[2]?.[0]?.auth.accessToken).toBe(
+            "retry-jwt",
+          )
+        expect(abortDeadline.signal.aborted).toBe(true)
+      } finally {
+        abortDeadline.dispose()
+        vi.useRealTimers()
       }
-
-      if (callCount === 2) {
-        await vi.advanceTimersByTimeAsync(100)
-        throw new ApiError("Unauthorized", 401, "/api/v1/user/aff")
-      }
-
-      return {
-        code: 0,
-        message: "ok",
-        data: { aff_code: "unexpected-retry" },
-      } as any
-    })
-    vi.mocked(resyncSub2ApiAuthToken).mockResolvedValueOnce({
-      accessToken: "retry-jwt",
-      source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
-    })
-
-    try {
-      await expect(
-        fetchInviteLink({
-          ...baseRequest,
-          baseUrl: "https://sub2.example.invalid",
-          abortSignal: abortDeadline.signal,
-          abortDeadline,
-        } as any),
-      ).rejects.toMatchObject({ name: "TimeoutError" })
-
-      expect(vi.mocked(fetchApi)).toHaveBeenCalledTimes(3)
-      for (const [request] of vi.mocked(fetchApi).mock.calls) {
-        expect(request.abortDeadline).toBe(abortDeadline)
-      }
-      expect(
-        vi
-          .mocked(fetchApi)
-          .mock.calls.map(
-            ([, options]) => (options as { endpoint: string }).endpoint,
-          ),
-      ).toEqual([
-        "/api/v1/settings/public",
-        "/api/v1/user/aff",
-        "/api/v1/user/aff",
-      ])
-      expect(vi.mocked(fetchApi).mock.calls[2]?.[0]?.auth.accessToken).toBe(
-        "retry-jwt",
-      )
-      expect(abortDeadline.signal.aborted).toBe(true)
-    } finally {
-      abortDeadline.dispose()
-      vi.useRealTimers()
-    }
-  })
+    },
+  )
 
   it.each([
     ["missing data", { code: 0, message: "ok" }],

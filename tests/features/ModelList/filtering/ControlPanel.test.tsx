@@ -286,6 +286,43 @@ function renderControlPanel(
 }
 
 describe("ControlPanel", () => {
+  it.each([
+    [MODEL_LIST_SORT_MODES.PRICE_ASC, "sortOptions.priceAsc"],
+    [MODEL_LIST_SORT_MODES.PRICE_DESC, "sortOptions.priceDesc"],
+  ] as const)(
+    "keeps only the selected price direction labeled while only catalog sources have loaded (%s)",
+    (sortMode, label) => {
+      renderControlPanel({
+        selectedSource: ALL_ACCOUNTS_SOURCE,
+        selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+        sourceCapabilities: {
+          ...CAPABILITIES,
+          supportsPricing: false,
+          supportsCurrencyPricing: false,
+        },
+        sortMode,
+        missingPriceCount: 2,
+      })
+      const sort = screen.getByRole("combobox", { name: "sortBy" })
+      expect(sort).toHaveValue(sortMode)
+      expect(
+        within(sort).getByRole("option", { selected: true }),
+      ).toHaveTextContent(label)
+      expect(
+        within(sort).getAllByRole("option", {
+          name: /sortOptions.price|quotaBilling.sort/,
+        }),
+      ).toHaveLength(1)
+    },
+  )
+
+  it("wraps the model result count when unavailable prices add a status label", () => {
+    renderControlPanel({ missingPriceCount: 2 })
+
+    const missingPriceStatus = screen.getByText("status.missingPriceCount")
+    expect(missingPriceStatus.parentElement).toHaveClass("flex-wrap")
+  })
+
   it("lets users jump from a search with matches to the results", async () => {
     const onJumpToResults = vi.fn()
     renderControlPanel({ searchTerm: "gpt", onJumpToResults })
@@ -810,15 +847,16 @@ describe("ControlPanel", () => {
     expect(within(searchRegion).getByTestId("field-sortBy")).toBeVisible()
     expect(within(searchRegion).getByText("totalModels")).toBeVisible()
     expect(within(searchRegion).getByText("Showing 1 model")).toBeVisible()
+    expect(filterRegion.closest("details")).toBeNull()
     expect(within(filterRegion).queryByTestId("field-sortBy")).toBeNull()
     expect(within(filterRegion).getByTestId("field-billingMode")).toBeVisible()
     expect(within(filterRegion).getByText("userGroup")).toBeVisible()
     expect(
       within(filterRegion).getByText("verificationResults.label"),
     ).toBeVisible()
-    expect(
-      screen.getByRole("group", { name: "displayOptions" }),
-    ).toBeInTheDocument()
+    const display = screen.getByRole("group", { name: "displayOptions" })
+    expect(display.closest("details")).toBeNull()
+    expect(display).toBeVisible()
     expect(
       screen.getByRole("group", {
         name: "controlPanelSections.actions",

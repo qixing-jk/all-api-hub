@@ -79,7 +79,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "Die Website-Verifizierung konnte nicht im Hintergrund abgeschlossen werden. Versuchen Sie es erneut. Melden Sie bei weiteren Fehlern ein Kompatibilitätsproblem für diese Website.",
       "browserLoginCleanupUnconfirmed": "Die Bereinigung der neuen Anmeldesitzung konnte nicht bestätigt werden. Prüfen Sie vor einem erneuten Versuch die aktiven Sitzungen auf der Website.",
-      "browserProofLoginRequired": "Diese Anmeldedaten gehören zu einer Website-Sitzung. Melden Sie sich auf der Website mit demselben Konto an und versuchen Sie es erneut. Sie können auch die Kontoanmeldung konfigurieren, um eine unabhängige Sitzung zu erhalten.",
+      "browserProofLoginRequired": "Die Erweiterung konnte diese Anfrage nicht mit der aktuellen Website-Sitzung signieren. Melden Sie sich auf der Website an, bevor Sie es erneut versuchen, oder konfigurieren Sie die Kontoanmeldung.",
       "browserProofRejected": "Die Website hat die Anfragesignatur abgelehnt. Versuchen Sie es erneut. Falls der Fehler bestehen bleibt, melden Sie ein Kompatibilitätsproblem mit dieser Website.",
       "browserProofSecondFactorRequired": "Dieses Konto erfordert einen zweiten Verifizierungsschritt, den die Erweiterung für diese Website noch nicht unterstützt.",
       "invalidResponseFormat": "Ungültiges Antwortformat",
