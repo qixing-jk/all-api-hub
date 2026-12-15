@@ -1,4 +1,76 @@
 // Keep samples at the wire boundary. There are no credentials or saved accounts.
+// BananaRouter /api/models and /api/tokens/group-options, gpt-image-2.
+export const bananaModels = [
+  {
+    id: 4,
+    name: "gpt-image-2",
+    modelCode: "gpt-image-2",
+    aliases: ["gpt-image-2-vip"],
+    type: "image",
+    vendor: "OpenAI",
+    adapterType: "openai",
+    allowedPricingShapes: [
+      "fixed_call",
+      "token",
+      "image_count",
+      "image_quality",
+    ],
+    officialTokenPrices: {
+      inputImageTokens: 8,
+      inputTextTokens: 5,
+      outputImageTokens: 30,
+    },
+  },
+]
+
+export const bananaGroupOptions = {
+  groups: [
+    {
+      id: 1,
+      code: "default-特价",
+      name: "default-特价",
+      modelId: 4,
+      modelCode: "gpt-image-2",
+      groupType: "public",
+      description: "1.5k分辨率原生，2k、4k分辨率是自动超分",
+      pricingShape: "fixed_call",
+      billingType: "per_call",
+      pricePerCall: 0.04,
+      priceBadgeType: "discount",
+      priceBadgeDiscount: 96,
+      inputImageFreeCount: 5,
+    },
+    {
+      id: 2,
+      code: "default",
+      name: "default",
+      modelId: 4,
+      modelCode: "gpt-image-2",
+      groupType: "public",
+      description: "支持全分辨率，质量参数和4K",
+      pricingShape: "fixed_call",
+      billingType: "per_call",
+      pricePerCall: 0.12,
+      priceBadgeType: "custom",
+      priceBadgeText: "支持4K图",
+      inputImageFreeCount: 5,
+    },
+    {
+      id: 3,
+      code: "OAI-5x",
+      name: "OAI-5x",
+      modelId: 4,
+      modelCode: "gpt-image-2",
+      groupType: "public",
+      pricingShape: "token",
+      billingType: "per_token",
+      priceInputTextTokens: 25,
+      priceInputImageTokens: 40,
+      priceOutputImageTokens: 150,
+    },
+  ],
+}
+
 // OpenRouter /api/v1/models?output_modalities=all, one public result.
 export const openRouterPage = {
   data: [
@@ -283,4 +355,101 @@ export const foxCodeChannels = {
 }
 export const foxCodePricing = {
   "channel-token": { times: false, input: 4, output: 8 },
+}
+
+// Constructed from the production BananaRouter pricing workflow fixtures.
+export const meterModels = [
+  {
+    id: 1,
+    modelCode: "peak-token",
+    type: "llm",
+    allowedPricingShapes: ["token"],
+  },
+  {
+    id: 2,
+    modelCode: "image-count",
+    type: "image",
+    allowedPricingShapes: ["image_count"],
+  },
+  {
+    id: 3,
+    modelCode: "duration",
+    type: "video",
+    allowedPricingShapes: ["video_duration"],
+  },
+  {
+    id: 4,
+    modelCode: "no-price",
+    type: "image",
+    allowedPricingShapes: ["image_count"],
+  },
+].map((model) => ({
+  ...model,
+  name: model.modelCode,
+  aliases: [],
+  vendor: "fixture",
+  adapterType: "openai",
+}))
+export const meterGroups = {
+  groups: [
+    {
+      id: 1,
+      modelId: 1,
+      modelCode: "peak-token",
+      code: "standard",
+      name: "Standard",
+      pricingShape: "token",
+      billingType: "token",
+      priceInputTokens: 10,
+      priceOutputTokens: 50,
+      pricePeakInputTokens: 20,
+      pricePeakOutputTokens: 80,
+      priceBadgeType: "discount",
+      priceBadgeDiscount: 40,
+      inputImageFreeCount: 5,
+    },
+    {
+      id: 5,
+      modelId: 1,
+      modelCode: "peak-token",
+      code: "premium",
+      name: "Premium",
+      pricingShape: "token",
+      billingType: "token",
+      priceInputTokens: 30,
+      priceOutputTokens: 90,
+      priceInput200kTokens: 40,
+      priceOutput200kTokens: 100,
+    },
+    {
+      id: 2,
+      modelId: 2,
+      modelCode: "image-count",
+      code: "image",
+      name: "Image",
+      pricingShape: "image_count",
+      billingType: "per_call",
+      pricePerCall: 0.243,
+    },
+    {
+      id: 3,
+      modelId: 3,
+      modelCode: "duration",
+      code: "video",
+      name: "Video",
+      pricingShape: "video_duration",
+      billingType: "per_call",
+      price480pPerSec: 0.08,
+      price720pPerSec: 0.15,
+    },
+    {
+      id: 4,
+      modelId: 4,
+      modelCode: "no-price",
+      code: "unpriced",
+      name: "Unpriced",
+      pricingShape: "image_count",
+      billingType: "per_call",
+    },
+  ],
 }

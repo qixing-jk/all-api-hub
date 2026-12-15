@@ -819,6 +819,45 @@ describe("RuntimeKeyHeader analytics", () => {
     })
   })
 
+  it("uses BananaRouter's inference origin when verifying a native key", async () => {
+    const resolvedSecret = "sk-bananarouter-resolved"
+    resolveDisplayAccountRuntimeKeySecretMock.mockResolvedValueOnce(
+      createResolvedKey(resolvedSecret),
+    )
+
+    const user = userEvent.setup()
+    renderRuntimeKeyHeader({
+      account: createAccount({
+        id: "bananarouter-account",
+        siteType: SITE_TYPES.BANANAROUTER,
+        baseUrl: "https://bananarouter.com",
+      }),
+      token: createToken({
+        id: 27,
+        name: "BananaRouter Key",
+        accountId: "bananarouter-account",
+        key: "masked-key",
+      }),
+      actionPolicy: RECOVERABLE_ACTION_POLICY,
+    })
+
+    await user.click(
+      screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.verifyTokenApiButton),
+    )
+
+    await waitFor(() => {
+      expect(verifyDialogRenderMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isOpen: true,
+          profile: expect.objectContaining({
+            baseUrl: "https://api.bananarouter.com",
+            apiKey: resolvedSecret,
+          }),
+        }),
+      )
+    })
+  })
+
   it("closes an open API verification when the same keyed resource changes security snapshot", async () => {
     const account = createAccount({
       id: "api-generation-account",

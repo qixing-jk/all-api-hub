@@ -8,6 +8,8 @@ import {
 } from "~/features/DevPanel/modelCardLoaders"
 import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
+import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
+import { MODEL_OFFER_DETAIL_KINDS } from "~/services/modelList/pricingModel"
 import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 
 describe("projectModelCard", () => {
@@ -161,6 +163,120 @@ describe("projectModelCard", () => {
       expect(fixed.verification.groups).toEqual([row.comparisonGroup])
       expect(fixed.summary.amount).toBe(row.comparisonGroup === "a" ? 2 : 6)
     }
+  })
+  it("projects only the active route's conditions, contributions, endpoint overrides and evidence", () => {
+    const raw = buildModelListItemFixture("route", { a: 2, b: 3 })
+    if (raw.source.kind !== "account") throw new Error("expected account")
+    raw.source.account.siteType = SITE_TYPES.BANANAROUTER
+    raw.model.supported_endpoint_types = ["openai"]
+    raw.model.presentation = { sections: [] }
+    raw.model.publishedOffers = ["a", "b"].map((id, index) => {
+      const input = {
+        amount: index ? 10 : 1,
+        unit: "token" as const,
+        currency: "USD" as const,
+        per: 1_000_000,
+      }
+      return {
+        scope: {
+          kind: "route",
+          id,
+          label: id,
+          details: index
+            ? []
+            : [
+                { kind: MODEL_OFFER_DETAIL_KINDS.DISCOUNT, percent: 40 },
+                { kind: MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES, count: 3 },
+              ],
+        },
+        billingType: 0,
+        ...(index ? { supportedEndpointTypes: [], presentation: {} } : {}),
+        pricingPlan: {
+          groupMultiplier: "included",
+          issues: [],
+          source: {
+            kind: index ? "estimate" : "catalog",
+            url: "https://example.invalid/" + id,
+          },
+          rates: { input, output: { ...input, amount: index ? 20 : 6 } },
+          rules: index
+            ? []
+            : [
+                {
+                  id: "peak",
+                  conditions: [
+                    {
+                      kind: "time-window",
+                      timeZone: "UTC",
+                      startMinute: 540,
+                      endMinute: 720,
+                    },
+                  ],
+                  rates: { input: { ...input, amount: 5 } },
+                },
+              ],
+        },
+      }
+    })
+    const project = (selectedModelGroup?: string) => {
+      const [item] = calculateModelListPrices({
+        rawItems: [raw],
+        getGroupCandidates: () =>
+          selectedModelGroup ? [selectedModelGroup] : undefined,
+        comparisonCurrency: CURRENCIES.USD,
+        isPriceComparisonActive: true,
+        pricingScenario: {
+          purpose: "token-index",
+          at: "2026-12-14T00:00:00Z",
+          usage: { input: 80, output: 20 },
+        },
+        priceComparisonWeights: {
+          input: 80,
+          output: 20,
+          cacheRead: 0,
+          cacheWrite: 0,
+        },
+      })
+      return projectModelCard(item!, {
+        selectedModelGroup,
+        showEndpointTypes: true,
+      })
+    }
+    for (const auto of [project(), project("a")]) {
+      expect(auto.summary.amount).toBe(2)
+      expect(auto.sections.route?.schedule.map((rule) => rule.id)).toEqual([
+        "base",
+        "peak",
+      ])
+      expect(
+        auto.sections.route?.breakdown?.lines.map((line) => line.amount),
+      ).toEqual([0.8, 1.2])
+      expect(auto.sections.route?.source?.url).toBe("https://example.invalid/a")
+      expect(auto.sections.modelDetails?.quote).toBeUndefined()
+      expect(auto.verification.endpoints).toEqual(["openai"])
+      expect(auto.sections.modelDetails?.endpointTypes).toEqual(["openai"])
+      expect(auto.current.effectiveOffer?.scope).toMatchObject({
+        id: "a",
+        details: [{ percent: 40 }, { count: 3 }],
+      })
+    }
+    const locked = project("b")
+    expect(locked.summary.amount).toBe(12)
+    expect(locked.sections.route?.schedule).toEqual([])
+    expect(
+      locked.sections.route?.breakdown?.lines.map((line) => line.amount),
+    ).toEqual([8, 4])
+    expect(locked.sections.route?.source?.url).toBe("https://example.invalid/b")
+    expect(locked.current.model.price_metadata?.precision).toBe("estimated")
+    expect(locked.current.effectiveOffer?.scope).toMatchObject({
+      id: "b",
+      details: [],
+    })
+    expect(locked.current.model.presentation).toEqual({})
+    expect(locked.verification.endpoints).toEqual([])
+    expect(locked.sections.modelDetails?.endpointTypes).toBeUndefined()
+    expect(project().selection.lockedGroup).toBeUndefined()
+    expect(project().summary.amount).toBe(2)
   })
 })
 

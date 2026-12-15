@@ -41,6 +41,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   Novita: "novita",
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
+  Bananarouter: "bananarouter",
   Refable: "refable",
   Midcode: "midcode",
   NameOnly: "name-only",
@@ -210,6 +211,10 @@ const policies = {
     editor: KEY_RESOURCE_EDITOR_KINDS.Novita,
     createUnavailableReason: (t) =>
       t("keyManagement:dialog.novitaConsoleRequired"),
+  },
+  [families.Bananarouter]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.Bananarouter,
   },
   [families.Midcode]: {
     ...native,

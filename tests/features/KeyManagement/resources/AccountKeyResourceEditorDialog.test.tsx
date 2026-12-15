@@ -21,6 +21,7 @@ import { NATIVE_RESOURCE_EDITOR_LOADING_REVEALS } from "~/features/ResourceEdito
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
 import { createAimlApiKeyEditor } from "~/services/apiAdapters/aimlapi/keyEditor"
+import { createBananaRouterKeyEditor } from "~/services/apiAdapters/bananarouter/keyEditor"
 import { RESOURCE_FIELD_OPTION_LOAD_TRIGGERS } from "~/services/apiAdapters/contracts/resourceNative"
 import { createCubenceKeyEditor } from "~/services/apiAdapters/cubence/keyEditor"
 import { createDayaKeyEditor } from "~/services/apiAdapters/daya/keyEditor"
@@ -47,6 +48,88 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 
 const field = OPENROUTER_KEY_FIELD_IDS
+
+it("sets and clears BananaRouter expiry from the create form", async () => {
+  const definition = createBananaRouterKeyEditor({ groups: [] })
+  const onValuesChange = vi.fn()
+  render(
+    <AccountKeyResourceEditorDialog
+      editor={{
+        editorId: 1,
+        siteType: SITE_TYPES.BANANAROUTER,
+        mode: editorModes.Create,
+        fields: definition.fields,
+        initialValues: definition.initialValues,
+        values: definition.initialValues,
+      }}
+      onClose={vi.fn()}
+      onSubmit={vi.fn()}
+      onValuesChange={onValuesChange}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+
+  const user = userEvent.setup()
+  const expiryPicker = screen.getByRole("button", {
+    name: "keyManagement:dialog.expiration",
+  })
+  expect(screen.getAllByText("keyManagement:dialog.expiration")).toHaveLength(1)
+  expect(expiryPicker).toHaveTextContent("common:datePicker.noExpiration")
+  await user.click(expiryPicker)
+  await user.click(
+    screen.getByRole("button", {
+      name: "keyManagement:native.editor.emrank.expirationOptions.day",
+    }),
+  )
+  const expiry = onValuesChange.mock.lastCall?.[1]?.expiresAt
+  expect(new Date(expiry).getTime() - Date.now()).toBeGreaterThan(
+    22 * 3_600_000,
+  )
+  await user.click(expiryPicker)
+  await user.click(
+    screen.getByRole("button", {
+      name: "keyManagement:native.editor.emrank.expirationOptions.never",
+    }),
+  )
+  expect(onValuesChange.mock.lastCall?.[1]?.expiresAt).toBeNull()
+})
+
+it("picks a local expiry date and preserves its time while changing the day", async () => {
+  const user = userEvent.setup()
+  const definition = createBananaRouterKeyEditor({ groups: [] })
+  const values = { ...definition.initialValues, expiresAt: "2030-01-10T09:45" }
+  const onValuesChange = vi.fn()
+  render(
+    <AccountKeyResourceEditorDialog
+      editor={{
+        editorId: 1,
+        siteType: SITE_TYPES.BANANAROUTER,
+        mode: editorModes.Create,
+        fields: definition.fields,
+        initialValues: values,
+        values,
+      }}
+      onClose={vi.fn()}
+      onSubmit={vi.fn()}
+      onValuesChange={onValuesChange}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+
+  const expiryPicker = screen.getByRole("button", {
+    name: "keyManagement:dialog.expiration",
+  })
+  await user.click(expiryPicker)
+  await user.click(screen.getByRole("button", { name: /January 18th, 2030/ }))
+  expect(onValuesChange.mock.lastCall?.[1]?.expiresAt).toBe("2030-01-18T09:45")
+
+  const time = screen.getByLabelText("common:datePicker.time")
+  expect(time).toHaveValue("09:45")
+  fireEvent.change(time, { target: { value: "17:20" } })
+  expect(onValuesChange.mock.lastCall?.[1]?.expiresAt).toBe("2030-01-18T17:20")
+  await user.keyboard("{Escape}")
+  expect(expiryPicker).toHaveFocus()
+})
 
 it("opens PM-Plan model editing without immutable expiry fields", () => {
   const definition = editPmplanKeyEditor(

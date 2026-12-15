@@ -130,6 +130,15 @@ it.each([
   ).toBe(storage)
 })
 
+it("does not link BananaRouter's missing announcements page", () => {
+  // https://bananarouter.com/announcements answers 404; the fetch capability is
+  // independent of that link, so the route stays absent rather than broken.
+  expect(
+    getAccountSiteDefinition(SITE_TYPES.BANANAROUTER)?.onboarding?.routes
+      ?.siteAnnouncementsPath,
+  ).toBeNull()
+})
+
 it("does not expose an unsupported Grsai announcements route", () => {
   expect(
     getAccountSiteDefinition(SITE_TYPES.GRSAI)?.onboarding?.routes
@@ -185,6 +194,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.VERCEL_AI_GATEWAY
   | typeof SITE_TYPES.NOVITA
   | typeof SITE_TYPES.NANOGPT
+  | typeof SITE_TYPES.BANANAROUTER
   | typeof SITE_TYPES.TEAMO_ROUTER
   | typeof SITE_TYPES.REFABLE
   | typeof SITE_TYPES.MIDCODE
@@ -618,6 +628,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.NOVITA,
       SITE_TYPES.AIMLAPI,
       SITE_TYPES.NANOGPT,
+      SITE_TYPES.BANANAROUTER,
       SITE_TYPES.TEAMO_ROUTER,
       SITE_TYPES.REFABLE,
       SITE_TYPES.MIDCODE,

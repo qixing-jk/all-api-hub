@@ -1,7 +1,7 @@
 import { expect, type Locator } from "@playwright/test"
 
 export type LayoutSample =
-  "detail" | "new-api" | "sub2api" | "pm-candidates" | "refable"
+  "route" | "detail" | "new-api" | "sub2api" | "pm-candidates" | "refable"
 
 /** Independent expectations for the English preview data, including every offer. */
 export const modelCardCases = {
@@ -22,6 +22,15 @@ export const modelCardCases = {
     summaryRates: 2,
     offers: [],
     base: 2,
+  },
+  route: {
+    bands: ["Compare routes"],
+    site: "BananaRouter",
+    model: "gpt-image-2",
+    summary: "3 routes",
+    summaryRates: 1,
+    offers: [1, 1, 3],
+    base: 0,
   },
   detail: {
     bands: [

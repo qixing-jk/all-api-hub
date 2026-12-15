@@ -22,6 +22,7 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 // Independent expectations for every packet, including deliberately empty ones.
 const expectedModels = {
+  route: ["gpt-image-2"],
   detail: ["openai/gpt-4o"],
   "new-api": ["claude-sonnet-4-5"],
   sub2api: ["gpt-5-mini"],
@@ -39,6 +40,7 @@ const expectedModels = {
   wong: ["direct-model"],
   fallback: ["ratio-model"],
   unresolved: ["expression-model"],
+  meters: ["peak-token", "image-count", "duration", "no-price"],
   rightcode: ["channel-model"],
   foxcode: ["channel-token"],
   "pm-candidates": ["group-chat"],
@@ -127,7 +129,7 @@ test("previews model cards across site types without saved accounts", async ({
       exact: true,
     })
     await expect(action).toBeVisible()
-    if (id === "details") {
+    if (id === "routes") {
       await captureVisualViews({
         page,
         extensionDir,
@@ -225,6 +227,17 @@ test("previews model cards across site types without saved accounts", async ({
       await toggle.click()
       await expect(toggle).toHaveAttribute("aria-expanded", "true")
     }
+    if (id === "routes") {
+      await expect(preview).toContainText("Image input tokens")
+      await preview
+        .getByRole("listitem")
+        .filter({ hasText: "OAI-5x" })
+        .getByRole("button")
+        .click()
+      await expect(
+        preview.getByRole("listitem").filter({ hasText: "OAI-5x" }),
+      ).toHaveAttribute("aria-current", "true")
+    }
     if (id === "details") {
       await expect(preview).toContainText("2026-12-14T00:00:00.000Z")
       await expect(preview).toContainText("16,384")
@@ -246,12 +259,15 @@ test("previews model cards across site types without saved accounts", async ({
       }
     }
     if (id === "mixed") {
+      await expect(
+        preview.getByRole("listitem").filter({ hasText: "default-特价" }),
+      ).toHaveAttribute("aria-current", "true")
       expect((await cards.nth(1).boundingBox())!.x).toBeGreaterThan(
         (await cards.first().boundingBox())!.x,
       )
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "59/59 scenarios loaded · 69 cards · 45/45 applicable sites · 0 missing · 0 failed · 8 not applicable",
+        "61/61 scenarios loaded · 74 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
       )
       await expect(preview.locator('[data-sample="empty"]')).toContainText(
         "Expected empty catalog",
@@ -313,6 +329,19 @@ test("previews model cards across site types without saved accounts", async ({
   const footer = preview.getByText(/MOCK · Management only/).locator("..")
   await expect(cards.last()).toContainText("time-window-model")
   await expect(packets.last()).toContainText("Expected empty catalog")
+  const duration = packets.filter({
+    has: page.getByText("duration", { exact: true }),
+  })
+  await expect(duration.getByRole("table")).toContainText("720p")
+  await expect(duration).not.toContainText("No published price")
+  const unpriced = packets.filter({
+    has: page.getByText("no-price", { exact: true }),
+  })
+  await expect(unpriced).toContainText("No published price")
+  await expect(unpriced).not.toContainText(
+    "the published reference rate is shown",
+  )
+  await expect(footer).toContainText("Management only")
   const shape = preview.getByRole("combobox", { name: "Mock card shape" })
   const sample = (id: ModelCardSample) =>
     preview.locator(`[data-sample="${id}"]`)
@@ -576,12 +605,14 @@ test("previews model cards across site types without saved accounts", async ({
   }
   await expect(sample("cache")).toContainText("$0.2000")
   await shape.selectOption("04")
-  await expect(cards).toHaveCount(2)
+  await expect(cards).toHaveCount(7)
   await expect(preview.getByRole("status")).toContainText(
-    "2/2 applicable sites",
+    "3/3 applicable sites",
   )
   await preview.getByRole("button", { name: "Expand all" }).click()
+  const peak = sample("meters").filter({ hasText: "peak-token" })
   const right = sample("rightcode")
+  await expect(peak.getByRole("table")).toContainText("Asia/Shanghai")
   await expect(right).toContainText("Base tier shown")
   await expect(
     right.getByText("Estimated", { exact: true }).first(),
@@ -600,6 +631,33 @@ test("previews model cards across site types without saved accounts", async ({
     /responses/i,
   )
   await captureSample("channel-locked", right)
+  await peak.getByRole("button", { name: "View quote for Premium" }).click()
+  await expect(peak.getByRole("table")).toHaveCount(1)
+  await expect(peak.getByRole("table")).toContainText("100")
+  await expect(peak.getByRole("table")).not.toContainText("Asia/Shanghai")
+  await captureSample("peak-locked", peak)
+  const toggle = peak.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await toggle.click()
+  await expect(peak.locator(".model-route-price-summary")).toContainText(
+    "30.00/M",
+  )
+  await expect(
+    peak
+      .getByRole("button", { pressed: false })
+      .filter({ hasText: "40% discount" }),
+  ).toBeVisible()
+  await captureSample("peak-collapsed", peak)
+  await toggle.click()
+  await peak.getByRole("button", { name: "Restore auto" }).click()
+  await expect(peak.getByRole("table")).toContainText("Asia/Shanghai")
+  await expect(peak.getByRole("table")).not.toContainText("100.0000")
+  await expect(right.getByTestId("model-list-model-details")).toContainText(
+    /messages/i,
+  )
+  await expect(peak.locator(".model-route-price-summary")).toContainText(
+    "10.00/M",
+  )
+  await captureSample("peak-auto", peak)
   const fox = sample("foxcode")
   const foxDetails = fox.getByTestId("model-list-model-details")
   await expect(foxDetails.getByText("openai", { exact: true })).toBeVisible()

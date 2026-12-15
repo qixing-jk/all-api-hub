@@ -6,7 +6,6 @@ import {
   AUTO_DETECT_FAILURE_REASONS,
   AutoDetectErrorType,
 } from "~/services/accounts/utils/autoDetectUtils"
-import * as accountSiteDefinitions from "~/services/accountSiteDefinitions"
 import { NEW_API_DASHBOARD_TRANSIENT_AUTH_KIND } from "~/services/accountSiteOnboarding/contracts"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
@@ -80,29 +79,14 @@ describe("accountAutoDetection", () => {
     resetAccountAutoDetectionMocks()
   })
 
-  function enableSiteLoginRecovery() {
-    const definition = accountSiteDefinitions.getAccountSiteDefinition(
-      SITE_TYPES.REFABLE,
-    )!
-    const lookup = vi.spyOn(accountSiteDefinitions, "getAccountSiteDefinition")
-    lookup.mockImplementationOnce(() => ({
-      ...definition,
-      onboarding: {
-        ...definition.onboarding!,
-        offerLoginOnMissingIdentity: true,
-      },
-    }))
-  }
-
-  it("offers opt-in site sign-in when the website identity is unconfirmed", async () => {
-    enableSiteLoginRecovery()
+  it("offers BananaRouter sign-in when the website identity is unconfirmed", async () => {
     mockAutoDetectSmart.mockResolvedValueOnce({
       success: true,
-      data: { siteType: SITE_TYPES.REFABLE },
+      data: { siteType: SITE_TYPES.BANANAROUTER },
     })
 
     const result = await autoDetectAccount(
-      "https://refable.ai",
+      "https://bananarouter.com",
       AuthTypeEnum.AccessToken,
     )
 
@@ -117,19 +101,18 @@ describe("accountAutoDetection", () => {
     })
   })
 
-  it("offers the same sign-in action when the direct fallback has no site session", async () => {
-    enableSiteLoginRecovery()
+  it("offers the same sign-in action when the direct fallback has no BananaRouter session", async () => {
     mockAutoDetectSmart.mockResolvedValueOnce({
       success: false,
       error: t("messages:operations.detection.getUserIdFailed"),
       autoDetectContext: {
         strategy: AUTO_DETECT_STRATEGIES.DirectApi,
-        siteType: SITE_TYPES.REFABLE,
+        siteType: SITE_TYPES.BANANAROUTER,
       },
     })
 
     const result = await autoDetectAccount(
-      "https://refable.ai",
+      "https://bananarouter.com",
       AuthTypeEnum.AccessToken,
     )
 

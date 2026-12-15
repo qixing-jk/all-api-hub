@@ -67,6 +67,38 @@ const request = {
   },
 }
 
+it.each([editorModes.Create, editorModes.Edit])(
+  "preserves ordered BananaRouter routes and native quota modes in %s",
+  (mode) => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      SITE_TYPES.BANANAROUTER,
+      mode,
+    )
+    const fields = presentation.policy.fields
+    const field = (id: string) => fields.find((item) => item.fieldId === id)!
+
+    expect(presentation.requireFreshOptions).toBe(true)
+    expect(field("groupIds")).toMatchObject({
+      renderer: "multi-select",
+      ordered: true,
+    })
+    expect(field("requestLimit").visibleWhen?.({ quotaMode: "count" })).toBe(
+      true,
+    )
+    expect(field("amountLimit").visibleWhen?.({ quotaMode: "count" })).toBe(
+      false,
+    )
+    expect(field("requestLimit").visibleWhen?.({ quotaMode: "amount" })).toBe(
+      false,
+    )
+    expect(field("amountLimit").visibleWhen?.({ quotaMode: "amount" })).toBe(
+      true,
+    )
+    expect(field("expiresAt").renderer).toBe("date-time")
+    expect(fields.some((item) => item.fieldId === "enabled")).toBe(false)
+  },
+)
+
 it("labels the MidCode consumption facts and retains an unassigned provider's pricing status", async () => {
   const i18n = createInstance()
   await i18n.init({

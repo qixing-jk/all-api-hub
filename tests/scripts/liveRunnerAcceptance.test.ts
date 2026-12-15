@@ -4,6 +4,7 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { main as aiRouter } from "~~/scripts/test-ai-router-e2e-live.mjs"
+import { main as bananarouter } from "~~/scripts/test-bananarouter-e2e-live.mjs"
 import { main as gptLoad } from "~~/scripts/test-gpt-load-e2e-live.mjs"
 import { main as grsai } from "~~/scripts/test-grsai-e2e-live.mjs"
 import { main as kimi } from "~~/scripts/test-kimi-e2e-live.mjs"
@@ -86,6 +87,12 @@ vi.mock("~~/scripts/suites/pmplan/upstream.mjs", () => ({
 vi.mock("~~/scripts/suites/pmplan/pricing.mjs", () => ({
   runPmplanPricing: mocks.pricing,
 }))
+vi.mock("~~/scripts/suites/bananarouter/probe.mjs", () => ({
+  runBananarouterProbe: mocks.probe,
+}))
+vi.mock("~~/scripts/suites/bananarouter/ui.mjs", () => ({
+  runBananarouterUiTest: mocks.ui,
+}))
 
 const runners = [
   { name: "AI-Router", main: aiRouter, args: ["--token=test-session"] },
@@ -123,6 +130,30 @@ afterEach(async () => {
   vi.restoreAllMocks()
   process.exitCode = 0
   await fs.rm(mocks.temporaryOutput, { recursive: true, force: true })
+})
+
+it("BananaRouter rejects an unknown suite before touching the browser", async () => {
+  await expect(bananarouter(["--suite=typo"])).rejects.toThrow(/Invalid suite/)
+  expect(mocks.probe).not.toHaveBeenCalled()
+  expect(mocks.connect).not.toHaveBeenCalled()
+})
+
+it("BananaRouter retains a failed probe result and still runs the UI suite", async () => {
+  mocks.probe.mockResolvedValue({ ok: false })
+  // The UI suite needs a console session; the profile lookup is what fails
+  // here, which keeps the run non-green rather than silently skipping.
+  mocks.connect.mockResolvedValue({
+    close: mocks.close,
+    extensionId: "test-extension",
+    context: {
+      newPage: async () => {
+        throw new Error("console session unavailable")
+      },
+    },
+    serviceWorker: { evaluate: async () => [] },
+  })
+  await expect(bananarouter(["--suite=all"])).rejects.toThrow(/probe/)
+  expect(mocks.close).toHaveBeenCalled()
 })
 
 it.each(runners)(

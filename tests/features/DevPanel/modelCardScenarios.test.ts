@@ -30,7 +30,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing,
     ),
-  ).toHaveLength(36)
+  ).toHaveLength(37)
   expect(
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog,
@@ -60,6 +60,7 @@ it("keeps all cross-cutting variants under their owning site without duplicating
   expect(
     Object.fromEntries([...bySite].filter(([, ids]) => ids.length > 1)),
   ).toEqual({
+    bananarouter: ["route", "meters"],
     openrouter: ["detail", "specs", "personal", "public-retry"],
     "new-api": ["new-api", "unresolved", "timed"],
     sub2api: ["sub2api", "sub-image", "sub-missing", "sub-ids"],

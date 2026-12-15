@@ -50,6 +50,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.REQUESTY]: ["$12.34"],
   [SITE_TYPES.VERCEL_AI_GATEWAY]: ["$12.34"],
   [SITE_TYPES.OPENROUTER]: ["$12.34"],
+  [SITE_TYPES.BANANAROUTER]: ["¥333.00"],
   [SITE_TYPES.KIMI]: ["¥8.00"],
   [SITE_TYPES.KIMI_GLOBAL]: ["$8.00"],
   [SITE_TYPES.CUBENCE]: [

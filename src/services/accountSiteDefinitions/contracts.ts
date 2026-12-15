@@ -68,6 +68,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Novita: "novita",
   AiMlApi: "aimlapi",
   NanoGPT: "nanogpt",
+  Bananarouter: "bananarouter",
   TeamRouter: "teamRouter",
   Refable: "refable",
   Midcode: "midcode",

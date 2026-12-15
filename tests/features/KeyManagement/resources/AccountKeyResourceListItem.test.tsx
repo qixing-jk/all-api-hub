@@ -1384,9 +1384,14 @@ it.each([true, false])(
   },
 )
 
-it.each([true, false])(
-  "offers the status action on a recoverable native key (enabled=%s)",
-  async (enabled) => {
+it.each([
+  { siteType: "refable", enabled: true },
+  { siteType: "refable", enabled: false },
+  { siteType: "bananarouter", enabled: true },
+  { siteType: "bananarouter", enabled: false },
+] as const)(
+  "offers the status action on a recoverable $siteType key (enabled=$enabled)",
+  async ({ siteType, enabled }) => {
     // Native providers that keep a revealable secret still expose enable/disable
     // through `statusActions`; the runtime-key header must render them.
     const user = userEvent.setup()
@@ -1395,7 +1400,7 @@ it.each([true, false])(
       ...row,
       facts: {
         ...row.facts,
-        ref: { ...row.facts.ref, siteType: "refable" },
+        ref: { ...row.facts.ref, siteType },
         status: enabled ? "enabled" : "disabled",
         actions: {
           canUpdate: true,
@@ -1411,9 +1416,9 @@ it.each([true, false])(
         row={nativeRow}
         account={createAccount({
           id: "account-example",
-          siteType: "refable",
+          siteType,
         })}
-        cardAdapter={getAccountKeyResourceCardAdapter("refable")}
+        cardAdapter={getAccountKeyResourceCardAdapter(siteType)}
         onEdit={onEdit}
         onDelete={vi.fn()}
         onExpandedChange={vi.fn()}

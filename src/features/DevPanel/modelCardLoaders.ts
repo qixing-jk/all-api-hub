@@ -5,13 +5,17 @@ import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePrepa
 import { createModelMetadataIndex } from "~/features/ModelList/filtering/modelCapabilityFilters"
 import type { ModelListItem } from "~/features/ModelList/presentation/modelListItems"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
-import { FREEMODEL_OPENAI_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  BANANAROUTER_WEB_ORIGIN,
+  FREEMODEL_OPENAI_BASE_URL,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { isOpenAICompatibleModelList } from "~/services/aiApi/openaiCompatible"
 import { loadAIHubMixPricing } from "~/services/apiAdapters/aihubmix/models/catalog"
 import {
   createAimlApiCatalogRows,
   createAimlApiCatalogSnapshot,
 } from "~/services/apiAdapters/aimlapi/modelCatalog"
+import { buildBananaRouterModelCatalog } from "~/services/apiAdapters/bananarouter/modelPricing"
 import type { ProviderModelCatalogCapability } from "~/services/apiAdapters/contracts/providerModelCatalog"
 import { buildCubenceCatalog } from "~/services/apiAdapters/cubence/modelCatalog"
 import { createDahlSnapshot } from "~/services/apiAdapters/dahl/modelPricing"
@@ -78,6 +82,10 @@ import { extractAIHubMixData } from "~/services/apiService/aihubmix/transport"
 import { AIMLAPI_CATALOG_PRICING_URL } from "~/services/apiService/aimlapi/constants"
 import { parseAimlApiModelCatalog } from "~/services/apiService/aimlapi/models"
 import { parseAimlApiPrices } from "~/services/apiService/aimlapi/pricing"
+import {
+  parseBananaRouterGroups,
+  parseBananaRouterModels,
+} from "~/services/apiService/bananarouter/models"
 import { parseCubenceModels } from "~/services/apiService/cubence/catalog"
 import { parseCubenceGroups } from "~/services/apiService/cubence/keys"
 import { parseDahlModels } from "~/services/apiService/dahl"
@@ -142,9 +150,13 @@ import {
 import * as catalogs from "./modelCardCatalogResponses"
 import * as packets from "./modelCardProtocolResponses"
 import {
+  bananaGroupOptions,
+  bananaModels,
   emptyModels,
   foxCodeChannels,
   foxCodePricing,
+  meterGroups,
+  meterModels,
   midcodeChannels,
   newApiPricing,
   openRouterPage,
@@ -180,6 +192,22 @@ function prepareSample(
     sourceIdentity: identify(id),
   })
   return projectModelListMetadata(items, createModelMetadataIndex([]))
+}
+
+/** Join the model and its native route schedules just as the account adapter does. */
+function routeSample(
+  models: unknown = bananaModels,
+  groups: unknown = bananaGroupOptions,
+) {
+  return prepareSample(
+    modelCardFixtures.route.site,
+    modelCardFixtures.route.title,
+    buildBananaRouterModelCatalog(
+      parseBananaRouterModels(models),
+      parseBananaRouterGroups(groups),
+      `${BANANAROUTER_WEB_ORIGIN}/model-plaza`,
+    ),
+  )
 }
 
 /** Keep public and personalized identities distinct and fix replay timestamps. */
@@ -460,6 +488,8 @@ export type SyncModelSample = Exclude<
 >
 const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
   {
+    route: () => routeSample(),
+    meters: () => routeSample(meterModels, meterGroups),
     ratios: sharedSample("ratios", "ratio"),
     direct: sharedSample("direct", "direct"),
     requests: sharedSample("requests", "request"),

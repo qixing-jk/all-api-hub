@@ -52,6 +52,7 @@ import {
   ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES,
   ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS,
   ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES,
+  MODEL_LIST_ROUTE_DETAILS,
 } from "~/services/accounts/accountSiteProfile/contracts"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
 import { REDEMPTION_CODE_KINDS } from "~/services/redemption/utils/redemptionCode"
@@ -88,6 +89,11 @@ import {
   AIMLAPI_USAGE_PATH,
   AIMLAPI_WEB_ORIGIN,
   APIYI_HOSTNAME,
+  BANANAROUTER_API_BASE_URL,
+  BANANAROUTER_API_ORIGIN,
+  BANANAROUTER_DISPLAY_NAME,
+  BANANAROUTER_HOSTNAMES,
+  BANANAROUTER_WEB_ORIGIN,
   CUBENCE_API_ORIGIN,
   CUBENCE_HOSTNAMES,
   CUBENCE_WEB_ORIGIN,
@@ -290,6 +296,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.NOVITA,
   SITE_TYPES.AIMLAPI,
   SITE_TYPES.NANOGPT,
+  SITE_TYPES.BANANAROUTER,
   SITE_TYPES.TEAMO_ROUTER,
   SITE_TYPES.REFABLE,
   SITE_TYPES.MIDCODE,
@@ -2205,6 +2212,72 @@ const ACCOUNT_SITE_DEFINITION_OVERRIDES = [
         inferenceApiBaseUrls: {
           openAiCompatible: "https://api.novita.ai/openai/v1",
           anthropic: "https://api.novita.ai/anthropic",
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.BANANAROUTER,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Bananarouter,
+    onboarding: {
+      displayName: BANANAROUTER_DISPLAY_NAME,
+      offerLoginOnMissingIdentity: true,
+      detection: {
+        // The console tab is titled exactly "BananaRouter"; marketing pages
+        // append the brand to a longer title. Both are covered.
+        titlePatterns: [/\bBananaRouter\b/i],
+        hostnames: BANANAROUTER_HOSTNAMES,
+      },
+      routes: {
+        loginPath: "/sign-in",
+        usagePath: "/console/dashboard",
+        adminCredentialsPath: "/console/tokens",
+        pricingPath: "/model-plaza",
+        checkInPath: null,
+        accessTokenPath: null,
+        redeemPath: "/console/recharge",
+        // `/announcements` answers 404; the account feed still comes from
+        // `/api/user/announcements`, which has no page to link to.
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        // The console stores a 30-day JWT in the JS-readable `nbp_access_token`
+        // cookie but every `/api/*` route requires it as `Authorization:
+        // Bearer`; the cookie alone answers 401. There is no refresh endpoint.
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        // A key binds one or more groups, and each group carries its own
+        // routing and price schedule, so groups are a real billing dimension.
+        groupSemantics:
+          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+        routeDetails: MODEL_LIST_ROUTE_DETAILS.SELECTED,
+      },
+      urls: {
+        recognizedHostnames: BANANAROUTER_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: BANANAROUTER_WEB_ORIGIN,
+        duplicateOrigin: BANANAROUTER_WEB_ORIGIN,
+        managedChannelOrigin: BANANAROUTER_API_ORIGIN,
+        inferenceApiBaseUrls: {
+          openAiCompatible: BANANAROUTER_API_BASE_URL,
         },
       },
     },

@@ -57,6 +57,7 @@
 | Novita AI | 面向开发者与 Agent 的 AI 模型 API 云平台，提供 OpenAI/Anthropic 兼容接口与密钥管理。 | [官网](https://novita.ai/) / [文档](https://docs.novita.ai/) |
 | AI/ML API | 独立 AI 模型聚合网关，提供统一模型接口、账号控制台与密钥管理。 | [官网](https://aimlapi.com/) / [文档](https://docs.aimlapi.com/) |
 | NanoGPT | 独立的 AI 模型聚合平台，聚合多家供应商的模型，提供统一 API 与账户控制台。 | — |
+| BananaRouter | 以 Gemini 图像模型为重点的统一 API 网关，提供余额、用量、令牌与分组计价管理。 | [官网](https://bananarouter.com/) |
 | TeamoRouter | 面向编程客户端与 Agent 的独立 AI 模型路由网关，提供预付余额、用量统计与密钥管理。 | [官网](https://teamorouter.com/) / [文档](https://teamorouter.com/docs/api-integration) |
 | Refable AI | 托管式 AI 模型中转平台，提供多协议兼容接口、账号余额与原生密钥管理。 | — |
 | MidCode | 独立 AI API 聚合网关，提供多协议模型接口、积分计费、分组路由与密钥管理。 | [主站](https://midcode.cc/) |

@@ -5,6 +5,7 @@ import {
 } from "~/services/accountSiteOnboarding/metadata"
 import { aihubmixBrowserIdentity } from "~/services/apiAdapters/aihubmix/account/browserIdentity"
 import { aimlApiAccountDetectionPrivacy } from "~/services/apiAdapters/aimlapi/accountDetection"
+import { bananaRouterBrowserIdentity } from "~/services/apiAdapters/bananarouter/browserIdentity"
 import type {
   AccountBrowserIdentityCapability,
   AccountBrowserIdentityContext,
@@ -41,6 +42,7 @@ import { xiaoenBrowserIdentity } from "~/services/apiAdapters/xiaoen/browserIden
 
 import { aimlApiContentSessionExtractor } from "./contentSession/aimlapi"
 import { apiyiContentSessionExtractor } from "./contentSession/apiyi"
+import { bananaRouterContentSessionExtractor } from "./contentSession/bananarouter"
 import { compatibleUserContentSessionExtractor } from "./contentSession/compatibleUser"
 import { cubenceContentSessionExtractor } from "./contentSession/cubence"
 import { dahlContentSessionExtractor } from "./contentSession/dahl"
@@ -95,6 +97,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: pmApiContentSessionExtractor,
     identity: pmApiBrowserIdentity,
+  },
+  {
+    sessionExtractor: bananaRouterContentSessionExtractor,
+    identity: bananaRouterBrowserIdentity,
   },
   {
     sessionExtractor: refableContentSessionExtractor,

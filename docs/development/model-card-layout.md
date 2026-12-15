@@ -36,11 +36,11 @@ Below 720px of card width, put the switches above variable-length rates or condi
 
 ## Selected route details
 
-An account can opt into `routeDetails: "selected"` on its account model-list profile. Within the existing disclosure, list comparable routes by billing unit and place the automatic or locked selection in the heading. Selecting any row pins the route. Restoring automatic selection keeps the card expanded.
+BananaRouter opts into `routeDetails: "selected"` on its account model-list profile. Within the existing disclosure, list comparable routes by billing unit and place the automatic or locked selection in the heading. Selecting any row pins the route. Restoring automatic selection keeps the card expanded.
 
 Pair the automatic label with a green background. Group the locked label and restore action on amber. Mark the selected row with a filled radio indicator and a tinted background. For a single comparison amount at 34rem and above, align the amount to the end and give the remaining width to the route description. Keep the 11rem gutter when aligning multiple meters. Tint the matrix base row and keep the total, weights and contributions together on a subtle background.
 
-Show the current route's conditional rates once, with shared units and a base row only when published. Group equivalent time windows and pivot two independent selection axes into rows and columns. Preserve zero and missing prices separately. When the selected quote has weights, show the existing evaluator's contributions below the matrix. Skip empty sections, including the comparison list for an unlocked single route.
+Show the current route's conditional rates once, with shared units and a base row only when published. Group equivalent time windows and pivot two independent selection axes into rows and columns. Preserve zero and missing prices separately. When the selected quote has weights, show the existing evaluator's contributions below the matrix. Skip empty sections, including the comparison list for an unlocked single route. [BananaRouter pricing E2E](../../e2e/bananaRouterModelPricing.spec.ts) covers the display and selection workflow.
 
 ## Access and price evidence
 
@@ -55,23 +55,23 @@ Show the current route's conditional rates once, with shared units and a base ro
 Run the complete controlled Chromium matrix from the repository root.
 
 ```sh
-pnpm e2e e2e/modelCardAccountPricing.spec.ts e2e/modelCardPreview.spec.ts e2e/modelListCatalogFallback.spec.ts e2e/modelListCommonFlows.spec.ts e2e/modelListNativePrices.spec.ts e2e/modelListPartialPricing.spec.ts e2e/modelListPricingDiagnostics.spec.ts e2e/modelListQuotaBilling.spec.ts e2e/modelListRightCodePricing.spec.ts e2e/relayForAccountParity.spec.ts e2e/sub2apiModelPricingCard.spec.ts --project=chromium --workers=2 --retries=0
+pnpm e2e e2e/bananaRouterBillingItems.spec.ts e2e/bananaRouterModelPricing.spec.ts e2e/bananaRouterMultiRouteQuotes.spec.ts e2e/bananaRouterSvgOnlyPricing.spec.ts e2e/bananaRouterToolbarZh.spec.ts e2e/modelCardAccountPricing.spec.ts e2e/modelCardPreview.spec.ts e2e/modelListCatalogFallback.spec.ts e2e/modelListCommonFlows.spec.ts e2e/modelListNativePrices.spec.ts e2e/modelListPartialPricing.spec.ts e2e/modelListPricingDiagnostics.spec.ts e2e/modelListQuotaBilling.spec.ts e2e/modelListRightCodePricing.spec.ts e2e/relayForAccountParity.spec.ts e2e/sub2apiModelPricingCard.spec.ts --project=chromium --workers=2 --retries=0
 ```
 
 The default build skips [pricing diagnostics](../../e2e/modelListPricingDiagnostics.spec.ts). Run that spec separately with `--no-deps`, `AAH_E2E_DIAGNOSTICS=1` and `AAH_EXTENSION_DIR` pointing to a development-mode build with current E2E metadata.
 
-For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAccountPricing.spec.ts --project=chromium --retries=0`. [Account pricing](../../e2e/modelCardAccountPricing.spec.ts) uses intercepted native responses in the ordinary Models page. This includes a narrow German plan card in dark mode with comfortable density. The [preview workflow](../../e2e/modelCardPreview.spec.ts) covers the two focused shortcuts, mixed mode and all ten shape filters. It checks the mixed grid at 1536px and stack at 390px and verifies mock action isolation. Its independent model inventory includes the expected empty catalog. These checks cover rendering and interaction with controlled inputs. Live availability, billing and writes require separate evidence.
+For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAccountPricing.spec.ts --project=chromium --retries=0`. [Account pricing](../../e2e/modelCardAccountPricing.spec.ts) uses intercepted native responses in the ordinary Models page. This includes a narrow German plan card in dark mode with comfortable density. The [preview workflow](../../e2e/modelCardPreview.spec.ts) covers the three focused shortcuts, mixed mode and all ten shape filters. It checks the mixed grid at 1536px and stack at 390px and verifies mock action isolation. Its independent model inventory includes the expected empty catalog. These checks cover rendering and interaction with controlled inputs. Live availability, billing and writes require separate evidence.
 
 ### Coverage by primary site
 
-The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 53 identifiers include 45 with a model source (36 direct, six provider catalogs and three runtime-key catalogs), one without a source and seven management-only types. The 59 packets produce 69 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 54 identifiers include 46 with a model source (37 direct, six provider catalogs and three runtime-key catalogs), one without a source and seven management-only types. The 61 packets produce 74 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
 
 | Shape | Sites | Packets | Cards | Distinguishing cases |
 | --- | ---: | ---: | ---: | --- |
 | 01 Common ratios | 10 | 12 | 12 | Equal and unequal ratios, direct, call and cache prices, time windows, unresolved expressions |
 | 02 Protocol variants | 7 | 7 | 7 | Group mapping, context boundaries, cache uncertainty, multimodal and dual per-call rates |
 | 03 Group access | 2 | 5 | 7 | PM-API candidates, unknown, empty and unpriced groups. Cubence flat, scheduled and tiered prices |
-| 04 Mixed routes | 2 | 2 | 2 | Automatic, pinned and restored offers, missing multipliers, endpoint overrides and conditional units |
+| 04 Mixed routes | 3 | 4 | 7 | Automatic, pinned and restored offers, missing multipliers, endpoint overrides and conditional units |
 | 05 Bindings and preferences | 3 | 7 | 9 | Key-bound rates, image sizes, missing groups, runtime IDs, routing context and simulated saves |
 | 06 Catalog details | 6 | 9 | 12 | Public, personalized and fallback catalogs, specifications, cache lifetimes, regional currency and incomplete rates |
 | 07 Unit and mixed pricing | 4 | 4 | 7 | Daya discounted text and image placeholder, Refable conditional call price, PM-Plan eligibility and channel minima, Grsai credits and variable cost |
@@ -87,6 +87,7 @@ Cross-cutting cases stay with their site. For example, Sub2API covers ID-only di
 
 | Packet | Site | Summary rates | Offer meters per row | Base meters | Alignment |
 | --- | --- | ---: | --- | ---: | --- |
+| route | BananaRouter | 1 | 1, 1, 3 | 0 | Single and multi-meter route grid |
 | detail | OpenRouter | 3 | None | 3 | Base grid and long facts |
 | new-api | New API | 4 | 5, 5 | 5 | Both groups against base |
 | sub2api | Sub2API | 3 | 4 | 0 | Final key-bound rates and their source |
