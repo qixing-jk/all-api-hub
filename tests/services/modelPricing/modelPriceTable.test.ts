@@ -103,6 +103,47 @@ describe("loadModelPriceTable", () => {
     })
   })
 
+  it("keeps the standard 1h write price when a priority tier overrides 12h", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          example: {
+            input_cost_per_token: 0.000001,
+            input_cost_per_token_priority: 0.000002,
+            cache_creation_input_token_cost_above_1hr: 0.000006,
+            cache_creation_input_token_cost_above_1hr_priority: 0.000009,
+            cache_creation_input_token_cost_above_12hr: 0.000012,
+            cache_creation_input_token_cost_above_12hr_priority: 0.000018,
+          },
+        }),
+      }),
+    )
+    const plan = atIndex(
+      (await loadModelPriceTable()).models,
+      "example",
+    ).pricingPlan!
+    const quote = (usage: PricingScenario["usage"]) =>
+      quoteModelPrice(
+        plan,
+        {
+          purpose: PRICING_PURPOSES.TOKEN_INDEX,
+          serviceTier: PRICING_SERVICE_TIERS.PRIORITY,
+          usage,
+        },
+        { groupMultiplier: 1 },
+      )
+    expect(quote({ cacheWrite1h: 1 })).toMatchObject({
+      status: "complete",
+      amount: 6,
+    })
+    expect(quote({ cacheWrite12h: 1 })).toMatchObject({
+      status: "complete",
+      amount: 18,
+    })
+  })
+
   it("selects LiteLLM interval tiers for the whole request with last-tier gap fallback", async () => {
     vi.stubGlobal(
       "fetch",
