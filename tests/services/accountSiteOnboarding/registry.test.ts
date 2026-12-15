@@ -161,6 +161,7 @@ describe("account site onboarding registry", () => {
       "krill",
       "daya",
       "pmapi",
+      "bananarouter",
       "refable",
       "xiaoen",
       "foxcode",

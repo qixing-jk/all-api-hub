@@ -12,6 +12,20 @@ import type { SiteAnnouncementRecord } from "~/types/siteAnnouncements"
 describe("announcement source planning", () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it("keeps BananaRouter announcements and read identities separate for accounts at the same origin", () => {
+    const sources = resolveAnnouncementSources(
+      ["a", "b"].map((id) => ({
+        id,
+        site_type: "bananarouter",
+        site_url: "https://bananarouter.com",
+      })) as SiteAccount[],
+    )
+    expect(sources.map((source) => source.siteKey)).toEqual([
+      "account:bananarouter:a:https://bananarouter.com",
+      "account:bananarouter:b:https://bananarouter.com",
+    ])
+  })
+
   it("projects available read actions independently of historical provider labels", () => {
     vi.spyOn(registry, "getSiteTypeCapabilities").mockReturnValue({
       siteType: "new-api",

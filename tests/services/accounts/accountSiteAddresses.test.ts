@@ -24,6 +24,15 @@ describe("account site address roles", () => {
     },
   )
 
+  it("uses BananaRouter's declared inference endpoint for credential verification", () => {
+    expect(
+      resolveAccountSiteAddresses({
+        siteType: SITE_TYPES.BANANAROUTER,
+        siteUrl: "https://bananarouter.com",
+      }).inferenceApi.openAiCompatible.mount,
+    ).toBe("https://api.bananarouter.com/v1")
+  })
+
   it("separates Kimi browser, management, and two inference protocols", () => {
     expect(
       resolveAccountSiteAddresses({

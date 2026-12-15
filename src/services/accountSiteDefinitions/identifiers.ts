@@ -56,6 +56,7 @@ export const SITE_TYPES = {
   VERCEL_AI_GATEWAY: "vercel-ai-gateway",
   NOVITA: "novita",
   NANOGPT: "nanogpt",
+  BANANAROUTER: "bananarouter",
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
   MIDCODE: "midcode",
@@ -448,6 +449,20 @@ export const NANOGPT_INFERENCE_BASE_URL = `${NANOGPT_API_ORIGIN}/api/v1`
 export const PMPLAN_HOSTNAMES = ["plan.pmcat.top"] as const
 export const PMPLAN_DISPLAY_NAME = "PM-Plan"
 export const PMPLAN_WEB_ORIGIN = `https://${PMPLAN_HOSTNAMES[0]}`
+
+/**
+ * BananaRouter is a closed-source Next.js console backed by its own API, not a
+ * One API/New API derivative (`/api/status`, `/api/user/self` and
+ * `/api/user/token` answer 404). `bananarouter.com` serves the console, every
+ * `/api/*` account route and the docs; the console rewrites `/v1` and `/v1beta`
+ * calls to `api.bananarouter.com`, which is inference-only and never an account
+ * origin. Verified 2026-10-29.
+ */
+export const BANANAROUTER_HOSTNAMES = ["bananarouter.com"] as const
+export const BANANAROUTER_DISPLAY_NAME = "BananaRouter"
+export const BANANAROUTER_WEB_ORIGIN = "https://bananarouter.com"
+export const BANANAROUTER_API_ORIGIN = "https://api.bananarouter.com"
+export const BANANAROUTER_API_BASE_URL = `${BANANAROUTER_API_ORIGIN}/v1`
 
 /**
  * Refable (https://refable.ai) is a hosted closed-source gateway with its own

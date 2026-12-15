@@ -64,6 +64,7 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `aimlapi` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `grsai` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `vercel-ai-gateway` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `bananarouter` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `nanogpt` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `refable` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `midcode` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |

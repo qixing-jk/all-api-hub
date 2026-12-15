@@ -1,6 +1,6 @@
 import { createInstance } from "i18next"
 import type { TFunction } from "i18next"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   ACCOUNT_SITE_ADAPTER_FAMILIES,
@@ -66,6 +66,59 @@ const request = {
     userId: 1,
   },
 }
+
+it.each([editorModes.Create, editorModes.Edit])(
+  "preserves ordered BananaRouter routes and native quota modes in %s",
+  (mode) => {
+    const presentation = getNativeKeyResourceEditorPresentation(
+      SITE_TYPES.BANANAROUTER,
+      mode,
+    )
+    const fields = presentation.policy.fields
+    const field = (id: string) => fields.find((item) => item.fieldId === id)!
+
+    expect(presentation.requireFreshOptions).toBe(true)
+    expect(field("groupIds")).toMatchObject({
+      renderer: "multi-select",
+      ordered: true,
+    })
+    expect(field("requestLimit").visibleWhen?.({ quotaMode: "count" })).toBe(
+      true,
+    )
+    expect(field("amountLimit").visibleWhen?.({ quotaMode: "count" })).toBe(
+      false,
+    )
+    expect(field("requestLimit").visibleWhen?.({ quotaMode: "amount" })).toBe(
+      false,
+    )
+    expect(field("amountLimit").visibleWhen?.({ quotaMode: "amount" })).toBe(
+      true,
+    )
+    const translate = ((key: string) => key) as TFunction
+    expect(field("amountLimit").resolveLabel?.(translate)).toBe(
+      "keyManagement:native.editor.bananarouter.amountLimit",
+    )
+    expect(field("amountLimit").resolveHelp?.(translate)).toBe(
+      "keyManagement:native.editor.bananarouter.amountLimitHelp",
+    )
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 20, 8, 30))
+      expect(
+        field("expiresAt").dateTimePresets?.map((preset) => preset.value()),
+      ).toEqual([
+        null,
+        "2026-12-21T08:30",
+        "2026-12-27T08:30",
+        "2027-01-19T08:30",
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(field("expiresAt").renderer).toBe("date-time")
+    expect(fields.some((item) => item.fieldId === "enabled")).toBe(false)
+  },
+)
 
 it("labels the MidCode consumption facts and retains an unassigned provider's pricing status", async () => {
   const i18n = createInstance()

@@ -4,6 +4,7 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { main as aiRouter } from "~~/scripts/test-ai-router-e2e-live.mjs"
+import { main as bananarouter } from "~~/scripts/test-bananarouter-e2e-live.mjs"
 import { main as gptLoad } from "~~/scripts/test-gpt-load-e2e-live.mjs"
 import { main as grsai } from "~~/scripts/test-grsai-e2e-live.mjs"
 import { main as kimi } from "~~/scripts/test-kimi-e2e-live.mjs"
@@ -86,6 +87,12 @@ vi.mock("~~/scripts/suites/pmplan/upstream.mjs", () => ({
 vi.mock("~~/scripts/suites/pmplan/pricing.mjs", () => ({
   runPmplanPricing: mocks.pricing,
 }))
+vi.mock("~~/scripts/suites/bananarouter/probe.mjs", () => ({
+  runBananarouterProbe: mocks.probe,
+}))
+vi.mock("~~/scripts/suites/bananarouter/ui.mjs", () => ({
+  runBananarouterUiTest: mocks.ui,
+}))
 
 const runners = [
   { name: "AI-Router", main: aiRouter, args: ["--token=test-session"] },
@@ -115,14 +122,39 @@ beforeEach(async () => {
     close: mocks.close,
     extensionId: "test-extension",
   })
+  vi.stubEnv("BANANAROUTER_EVIDENCE_DIR", mocks.temporaryOutput)
   mocks.probe.mockResolvedValue({ ok: true })
   mocks.upstream.mockResolvedValue({ ok: true })
   mocks.pricing.mockResolvedValue({ ok: true })
 })
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   process.exitCode = 0
   await fs.rm(mocks.temporaryOutput, { recursive: true, force: true })
+})
+
+it("BananaRouter rejects an unknown suite before touching the browser", async () => {
+  await expect(bananarouter(["--suite=typo"])).rejects.toThrow(/Invalid suite/)
+  expect(mocks.probe).not.toHaveBeenCalled()
+  expect(mocks.connect).not.toHaveBeenCalled()
+})
+
+it("BananaRouter retains a failed probe result and still runs the UI suite", async () => {
+  mocks.probe.mockResolvedValue({ ok: false })
+  bananaSession("fixture-session")
+  mocks.ui.mockResolvedValue({ ok: true })
+  await expect(bananarouter(["--suite=all"])).rejects.toMatchObject({
+    report: {
+      scenarios: [
+        expect.objectContaining({ id: "probe", status: "failed" }),
+        expect.objectContaining({ id: "ui", status: "passed" }),
+      ],
+    },
+  })
+  expect(mocks.probe).toHaveBeenCalledOnce()
+  expect(mocks.ui).toHaveBeenCalledOnce()
+  expect(mocks.close).toHaveBeenCalled()
 })
 
 it.each(runners)(
@@ -252,3 +284,131 @@ it.each([runners[0]!, runners[2]!])(
     await expect(main(["--suite=ui", "--token="])).rejects.toThrow(/blocked/)
   },
 )
+
+function bananaSession(token: string) {
+  const page = {
+    goto: vi.fn(),
+    setViewportSize: vi.fn(),
+    addInitScript: vi.fn(),
+    emulateMedia: vi.fn(),
+    getByTestId: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+    evaluate: vi
+      .fn()
+      .mockResolvedValueOnce(token)
+      .mockResolvedValueOnce({ status: "authenticated", identity: "1" })
+      .mockResolvedValueOnce("changed-session"),
+  }
+  mocks.connect.mockResolvedValue({
+    close: mocks.close,
+    extensionId: "test",
+    context: { newPage: async () => page },
+  })
+  return page
+}
+
+it("uses the verified BananaRouter session once and keeps evidence beside its own report", async () => {
+  const page = bananaSession("fixture-session")
+  const report = await bananarouter(["--suite=probe"])
+  expect(mocks.probe).toHaveBeenCalledWith({ consoleToken: "fixture-session" })
+  expect(page.evaluate).toHaveBeenCalledTimes(2)
+  expect(report.ok).toBe(true)
+  expect(JSON.stringify(report)).not.toContain("fixture-session")
+  await expect(
+    fs.readFile(
+      path.join(path.dirname(report.reportFile), "evidence.json"),
+      "utf8",
+    ),
+  ).resolves.toContain("checkedAt")
+})
+
+it("reports a missing BananaRouter login as blocked", async () => {
+  bananaSession("")
+  await expect(bananarouter(["--suite=ui"])).rejects.toMatchObject({
+    incompleteOnly: true,
+    report: {
+      scenarios: expect.arrayContaining([
+        expect.objectContaining({ id: "ui", status: "blocked" }),
+      ]),
+    },
+  })
+  expect(mocks.ui).not.toHaveBeenCalled()
+})
+
+it("records page cleanup failure in the final BananaRouter report and still disconnects", async () => {
+  bananaSession("fixture").close.mockRejectedValue(
+    new Error("page close failed"),
+  )
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    report: {
+      ok: false,
+      lifecycle: {
+        status: "failed",
+        reason: expect.stringContaining("page close failed"),
+      },
+    },
+  })
+  expect(mocks.close).toHaveBeenCalled()
+})
+
+it("does not publish a successful BananaRouter report when the evidence write failed", async () => {
+  bananaSession("fixture")
+  const write = fs.writeFile
+  vi.spyOn(fs, "writeFile").mockImplementation(async (file, ...args) => {
+    if (String(file).endsWith("evidence.json"))
+      throw new Error("evidence disk full")
+    return write(file, ...args)
+  })
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    report: {
+      ok: false,
+      lifecycle: {
+        status: "failed",
+        reason: expect.stringContaining("evidence disk full"),
+      },
+    },
+  })
+})
+
+it("keeps a BananaRouter profile outage distinct from a missing login in probe mode", async () => {
+  const page = bananaSession("fixture-session")
+  page.evaluate
+    .mockReset()
+    .mockResolvedValueOnce("fixture-session")
+    .mockResolvedValueOnce({ status: "error", reason: "http-503" })
+  mocks.probe.mockResolvedValue({
+    ok: true,
+    skipped: true,
+    reason: "missing login",
+  })
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    report: {
+      scenarios: expect.arrayContaining([
+        expect.objectContaining({
+          id: "probe",
+          status: "failed",
+          reason: expect.stringContaining("http-503"),
+        }),
+      ]),
+    },
+  })
+  expect(mocks.close).toHaveBeenCalled()
+})
+
+it("runs public checks but marks the BananaRouter probe blocked without a login", async () => {
+  bananaSession("")
+  mocks.probe.mockResolvedValue({
+    ok: true,
+    skipped: true,
+    reason: "missing login",
+  })
+  await expect(bananarouter(["--suite=probe"])).rejects.toMatchObject({
+    incompleteOnly: true,
+    report: {
+      scenarios: expect.arrayContaining([
+        expect.objectContaining({ id: "probe", status: "blocked" }),
+      ]),
+    },
+  })
+  expect(mocks.probe).toHaveBeenCalledWith()
+})

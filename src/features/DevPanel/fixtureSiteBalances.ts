@@ -420,6 +420,16 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           break
+        case SITE_TYPES.BANANAROUTER:
+          positions = [
+            position("balance", "333", {
+              asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.CNY },
+              collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+              nature: BALANCE_NATURES.Prepaid,
+              validity: { kind: BALANCE_VALIDITY_KINDS.NoExpiry },
+            }),
+          ]
+          break
         case SITE_TYPES.MIDCODE:
           positions = [
             position("balance_credits", "7.200001", {

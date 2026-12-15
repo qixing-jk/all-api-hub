@@ -2,7 +2,7 @@ import { fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { SITE_TYPES } from "~/constants/siteType"
+import { ACCOUNT_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import { AccountSiteSection } from "~/features/AccountManagement/components/AccountDialog/form/AccountSiteSection"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
@@ -51,7 +51,10 @@ describe("AccountSiteSection site type selection", () => {
       screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
     )
 
-    expect(screen.getAllByRole("option")).toHaveLength(45)
+    expect(screen.getAllByRole("option")).toHaveLength(
+      ACCOUNT_SITE_TYPES.filter((type) => type !== SITE_TYPES.UNKNOWN).length,
+    )
+    expect(screen.getByRole("option", { name: /BananaRouter/ })).toBeVisible()
     expect(
       screen.getByRole("option", { name: /New API.*Suggested/ }),
     ).toBeInTheDocument()

@@ -20,6 +20,7 @@ import { accountMutations } from "~/services/accounts/accountStorage/accountMuta
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import * as analytics from "~/services/productAnalytics/actions"
 import * as tabs from "~/utils/browser/tabs"
 import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
@@ -418,6 +419,30 @@ it("explains an unsupported formula before and after expansion", async () => {
   check()
 })
 
+it("keeps per-second quality rates without an unpublished fallback before and after expansion", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["meters"]} />)
+  const card = screen.getByText("duration").closest("article")!
+  expect(card).toHaveTextContent("¥0.0800")
+  expect(card).toHaveTextContent("¥0.1500")
+  expect(card).not.toHaveTextContent("groupQuotes.unpublished")
+  await user.click(
+    within(card).getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+  )
+  expect(within(card).getByRole("table")).toHaveTextContent("720p")
+  expect(card).not.toHaveTextContent("groupQuotes.unpublished")
+})
+
+it("shows only one missing-price explanation and the source when a route has no prices", () => {
+  render(<ModelCardSamples samples={["meters"]} />)
+  const card = screen.getByText("no-price").closest("article")!
+  expect(card).not.toHaveTextContent(
+    "unavailablePriceReasons.pricingRulesUnavailable",
+  )
+  expect(within(card).getAllByText(/groupQuotes.unpublished/)).toHaveLength(1)
+  expect(card).toHaveTextContent("scenario.source")
+})
+
 it("renders every model in a response and expands only the selected card", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["new-api"]} />)
@@ -427,6 +452,29 @@ it("renders every model in a response and expands only the selected card", async
   await user.click(toggles[1]!)
   expect(toggles[0]).toHaveAttribute("aria-expanded", "false")
   expect(toggles[1]).toHaveAttribute("aria-expanded", "true")
+})
+
+it("identifies the broken response while leaving the other cards usable", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["detail", "route"]} />)
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /OpenRouter.*parse failed/i,
+  )
+  expect(screen.getByText(/1 failed/i)).toBeVisible()
+  const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute("aria-expanded", "true")
+})
+
+it("disables external commands even after disclosure", async () => {
+  const user = userEvent.setup()
+  const track = vi.spyOn(analytics, "trackProductAnalyticsActionStarted")
+  const { container } = render(<ModelCardSamples samples={["route"]} />)
+  await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+  expect(track).not.toHaveBeenCalled()
+  expect(container.querySelector("a[href]")).toBeNull()
+  expect(screen.getByRole("button", { name: /copyModelName/ })).toBeDisabled()
+  expect(screen.queryByRole("button", { name: "BananaRouter" })).toBeNull()
 })
 
 it("shows only known standalone rates when a catalog omits input or output", () => {

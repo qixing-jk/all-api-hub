@@ -71,6 +71,25 @@ describe("modelManagementSources group semantics", () => {
     })
   })
 
+  it("maps a provider-published currency onto source capabilities", () => {
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.BANANAROUTER),
+    )
+
+    expect(
+      deriveModelListSourceCapabilities({
+        capabilities: source.capabilities,
+        modelListSource: { supportsPricing: true, pricingCurrency: "CNY" },
+      }),
+    ).toMatchObject({ sourceCurrency: "CNY" })
+    expect(
+      deriveModelListSourceCapabilities({
+        capabilities: source.capabilities,
+        modelListSource: { supportsPricing: true },
+      }),
+    ).not.toHaveProperty("sourceCurrency")
+  })
+
   it("keeps monetary controls available without assigning an aggregate currency", () => {
     const capabilities = createAllAccountsSource().capabilities
     const project = (

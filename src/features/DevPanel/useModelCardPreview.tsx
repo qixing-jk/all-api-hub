@@ -1,4 +1,11 @@
-import { Coins, FileText, FlaskConical, LayoutGrid, X } from "lucide-react"
+import {
+  Coins,
+  FileText,
+  FlaskConical,
+  LayoutGrid,
+  Route,
+  X,
+} from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
 
 import { RootErrorBoundary } from "~/components/RootErrorBoundary"
@@ -15,6 +22,7 @@ import type { DevPanelSection } from "./types"
 
 const ModelCardSamples = lazy(() => import("./ModelCardSamples"))
 const icons = {
+  routes: Route,
   details: FileText,
   tokens: Coins,
   mixed: LayoutGrid,

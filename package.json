@@ -124,6 +124,7 @@
     "e2e:cdp:vercel-ai-gateway": "node scripts/test-vercel-ai-gateway-e2e-live.mjs",
     "e2e:cdp:nanogpt": "node scripts/test-nanogpt-e2e-live.mjs",
     "e2e:cdp:novita": "node scripts/test-novita-e2e-live.mjs",
+    "e2e:cdp:bananarouter": "node scripts/test-bananarouter-e2e-live.mjs",
     "e2e:cdp:teamorouter": "node scripts/test-teamorouter-e2e-live.mjs",
     "e2e:cdp:refable": "node scripts/test-refable-e2e-live.mjs",
     "e2e:cdp:routerpark": "node scripts/test-routerpark-e2e-live.mjs",

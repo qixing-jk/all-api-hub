@@ -38,7 +38,7 @@ export const modelCardShapes = {
   },
   "04": {
     label: "Mixed routes",
-    sites: [SITE_TYPES.RIGHT_CODE, SITE_TYPES.FOXCODE],
+    sites: [SITE_TYPES.BANANAROUTER, SITE_TYPES.RIGHT_CODE, SITE_TYPES.FOXCODE],
   },
   "05": {
     label: "Bindings and preferences",
@@ -121,6 +121,12 @@ function protocol<T extends SiteType>(
 
 /** Protocol examples, fixed against the 2026-12-14 adapter contracts. */
 export const modelCardFixtures = {
+  route: {
+    site: SITE_TYPES.BANANAROUTER,
+    title: "BananaRouter",
+    variant: "Mixed routes",
+    scope: "Account",
+  },
   detail: {
     site: SITE_TYPES.OPENROUTER,
     title: "OpenRouter",
@@ -173,6 +179,12 @@ export const modelCardFixtures = {
   wong: sharedPricing(SITE_TYPES.WONG_GONGYI, "Direct prices"),
   fallback: sharedPricing(SITE_TYPES.UNKNOWN, "Unequal ratios"),
   unresolved: sharedPricing(SITE_TYPES.NEW_API, "Unparsed expression"),
+  meters: {
+    site: SITE_TYPES.BANANAROUTER,
+    title: "BananaRouter",
+    variant: "Peak, image, duration and missing rates",
+    scope: "Account",
+  },
   rightcode: {
     site: SITE_TYPES.RIGHT_CODE,
     title: "RightCode",
@@ -383,6 +395,7 @@ export const mixedSamples = Object.keys(modelCardFixtures) as ModelCardSample[]
 
 /** Preserve the original shortcuts. The mixed view includes every registered fixture. */
 export const modelCardScenarios = [
+  { id: "routes", label: "Route cards", samples: ["route"] },
   { id: "details", label: "Detail cards", samples: ["detail"] },
   { id: "tokens", label: "Token pricing", samples: ["new-api", "sub2api"] },
   { id: "mixed", label: "Mixed cards", samples: mixedSamples },

@@ -64,6 +64,7 @@ const collectedRequests = {
   novitaBalance: 0,
   aimlApiBilling: 0,
   nanoGptBalance: 0,
+  bananarouterOverview: 0,
   teamRouterBalance: 0,
   refableUsageLogs: 0,
   midcodeProfile: 0,
@@ -1121,6 +1122,57 @@ const producerFixturesByFamily = {
       expect(collectedRequests.nanoGptBalance).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Bananarouter]: {
+    baseUrl: "https://bananarouter.com",
+    authType: AuthTypeEnum.AccessToken,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://bananarouter.com/api/user/profile", () =>
+        HttpResponse.json({
+          id: 2651,
+          username: "probe-user",
+          email: "probe@example.com",
+          balance: 333,
+          creditLimit: 0,
+        }),
+      ),
+      http.get("https://bananarouter.com/api/user/stats/overview", () => {
+        collectedRequests.bananarouterOverview += 1
+        return HttpResponse.json({
+          balance: 333,
+          creditLimit: 0,
+          totalHistoryCost: 900,
+          requestCount: 12,
+          successRate: 0.75,
+          avgLatencySec: 16,
+          totalCost: 120,
+        })
+      }),
+      http.get("https://bananarouter.com/api/user/request-logs", () =>
+        HttpResponse.json({
+          items: [],
+          page: 1,
+          pageSize: 1,
+          total: 0,
+          totalPages: 0,
+          summary: {
+            totalUserAmount: 0,
+            requestCount: 12,
+            todayRequestCount: 4,
+            lastMinuteRequestCount: 0,
+          },
+        }),
+      ),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.bananarouterOverview).toBe(snapshotCount)
+    },
+  },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: {
     baseUrl: "https://teamorouter.example.invalid",
     authType: AuthTypeEnum.AccessToken,
@@ -1331,29 +1383,31 @@ const createRequest = (siteType: AccountSiteType) => {
     auth: {
       authType: fixture.authType,
       userId:
-        siteType === SITE_TYPES.DAHL
-          ? "00000000-0000-4000-8000-000000000001"
-          : siteType === SITE_TYPES.FREEMODEL ||
-              siteType === SITE_TYPES.CUBENCE ||
-              siteType === SITE_TYPES.KRILL
-            ? "7"
-            : siteType === SITE_TYPES.EMRANK
-              ? "6088"
-              : siteType === SITE_TYPES.DAYA
-                ? "615"
-                : siteType === SITE_TYPES.PMAPI
-                  ? "10171"
-                  : siteType === SITE_TYPES.PMPLAN ||
-                      siteType === SITE_TYPES.REFABLE ||
-                      siteType === SITE_TYPES.SUB2API
-                    ? "1"
-                    : siteType === SITE_TYPES.NANOGPT
-                      ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
-                      : siteType === SITE_TYPES.MIDCODE
-                        ? "404"
-                        : siteType === SITE_TYPES.ROUTERPARK
-                          ? ROUTERPARK_CONFORMANCE_USER_ID
-                          : "user-1",
+        siteType === SITE_TYPES.BANANAROUTER
+          ? "2651"
+          : siteType === SITE_TYPES.DAHL
+            ? "00000000-0000-4000-8000-000000000001"
+            : siteType === SITE_TYPES.FREEMODEL ||
+                siteType === SITE_TYPES.CUBENCE ||
+                siteType === SITE_TYPES.KRILL
+              ? "7"
+              : siteType === SITE_TYPES.EMRANK
+                ? "6088"
+                : siteType === SITE_TYPES.DAYA
+                  ? "615"
+                  : siteType === SITE_TYPES.PMAPI
+                    ? "10171"
+                    : siteType === SITE_TYPES.PMPLAN ||
+                        siteType === SITE_TYPES.REFABLE ||
+                        siteType === SITE_TYPES.SUB2API
+                      ? "1"
+                      : siteType === SITE_TYPES.NANOGPT
+                        ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
+                        : siteType === SITE_TYPES.MIDCODE
+                          ? "404"
+                          : siteType === SITE_TYPES.ROUTERPARK
+                            ? ROUTERPARK_CONFORMANCE_USER_ID
+                            : "user-1",
       accessToken:
         siteType === SITE_TYPES.TEAMO_ROUTER
           ? "sk-teamo-account-token"
@@ -1464,6 +1518,7 @@ describe("AccountData availability producer conformance", () => {
       novitaBalance: 0,
       aimlApiBilling: 0,
       nanoGptBalance: 0,
+      bananarouterOverview: 0,
       teamRouterBalance: 0,
       midcodeProfile: 0,
       midcodeBalance: 0,

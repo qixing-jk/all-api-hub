@@ -1,7 +1,7 @@
 import { expect, type Locator } from "@playwright/test"
 
 export type LayoutSample =
-  "detail" | "new-api" | "sub2api" | "pm-candidates" | "refable"
+  "route" | "detail" | "new-api" | "sub2api" | "pm-candidates" | "refable"
 
 /** Independent expectations for the English preview data, including every offer. */
 export const modelCardCases = {
@@ -22,6 +22,15 @@ export const modelCardCases = {
     summaryRates: 2,
     offers: [],
     base: 2,
+  },
+  route: {
+    bands: ["Compare routes"],
+    site: "BananaRouter",
+    model: "gpt-image-2",
+    summary: "3 routes",
+    summaryRates: 1,
+    offers: [1, 1, 3],
+    base: 0,
   },
   detail: {
     bands: [
@@ -160,11 +169,20 @@ export async function assertModelQuoteLayout(
     })
     expect(rates).toEqual({ display: "grid", gap: "8px 12px" })
     expect(cells).toHaveLength(meters[i]!)
-    for (const { meter, color } of summaryColors) {
-      expect(
-        cells.find((cell) => cell.meter === meter)?.color,
-        sample + " " + meter,
-      ).toBe(color)
+    if (sample === "route" && i === 2) {
+      // OAI-5x bills tokens, so it has no Request meter from the per-call summary.
+      expect(cells.map((cell) => cell.meter)).toEqual([
+        "Input",
+        "Image input tokens",
+        "Image output tokens",
+      ])
+    } else {
+      for (const { meter, color } of summaryColors) {
+        expect(
+          cells.find((cell) => cell.meter === meter)?.color,
+          sample + " " + meter,
+        ).toBe(color)
+      }
     }
     const start = width >= 544 ? 192 : 0
     const available = width - start

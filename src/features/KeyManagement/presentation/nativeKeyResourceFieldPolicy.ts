@@ -13,6 +13,7 @@ import type {
 } from "./accountKeyResourceEditorPresentation"
 import { buildAiHubMixFields } from "./aiHubMixKeyResourceFieldPolicy"
 import { buildAimlApiFields } from "./aimlApiKeyResourceFieldPolicy"
+import { buildBananaRouterKeyFields } from "./bananaRouterKeyResourceFieldPolicy"
 import { buildCubenceFields } from "./cubenceKeyResourceFieldPolicy"
 import { getDahlKeyResourceEditorPresentation } from "./dahlKeyResourceEditorPresentation"
 import { buildDayaFields } from "./dayaKeyResourceFieldPolicy"
@@ -78,6 +79,7 @@ const resolveSiteFields = (
     [editorKinds.Daya]: () => buildDayaFields(mode),
     [editorKinds.Pmplan]: () => buildPmplanKeyFields(mode),
     [editorKinds.Pmapi]: buildPmapiFields,
+    [editorKinds.Bananarouter]: buildBananaRouterKeyFields,
     [editorKinds.Midcode]: () => buildMidcodeFields(mode),
     [editorKinds.Cubence]: () => buildCubenceFields(mode),
     [editorKinds.AiHubMix]: buildAiHubMixFields,

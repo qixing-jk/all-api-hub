@@ -38,6 +38,7 @@ import {
 import { createTab } from "~/utils/browser/tabs"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { createLegacyAccountTokenSourceIdentity } from "~~/tests/test-utils/legacyModelListSourceIdentity"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 const { loggerWarnSpy, descriptionRenderSpy } = vi.hoisted(() => ({
   loggerWarnSpy: vi.fn(),
@@ -484,6 +485,87 @@ describe("ModelItem", () => {
     expect(panel).not.toBeVisible()
   })
 
+  it("opens BananaRouter routes and model details together below the source", async () => {
+    const props = createExpandableProps()
+    const user = userEvent.setup()
+    const onModelGroupChange = vi.fn()
+    const { container } = renderWithProviders(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: {
+            ...props.source.account,
+            siteType: SITE_TYPES.BANANAROUTER,
+          },
+        }}
+        model={{ ...props.model, supported_endpoint_types: ["openai"] }}
+        showEndpointTypes
+        effectiveGroup="vip"
+        effectiveOffer={{ scope: { kind: "route", id: "vip", label: "VIP" } }}
+        onModelGroupChange={onModelGroupChange}
+        readOfferPrices={(ids) =>
+          ids.map((id) => ({
+            offer: { scope: { kind: "route", id, label: id } },
+          }))
+        }
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+    expect(toggle).toHaveTextContent("disclosure.routesAndDetails:2")
+    expect(toggle).toHaveTextContent("disclosure.expand")
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(container.firstElementChild).toContainElement(toggle)
+    expect(
+      screen.queryByRole("button", { name: "groupQuotes.viewRoute" }),
+    ).not.toBeInTheDocument()
+    const panel = document.getElementById(
+      toggle.getAttribute("aria-controls")!,
+    )!
+    expect(panel).toBeInTheDocument()
+    expect(panel).not.toBeVisible()
+
+    toggle.focus()
+    await user.keyboard("{Enter}")
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(toggle).toHaveTextContent("disclosure.collapse")
+    expect(
+      toggle.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(panel).toHaveFocus()
+    expect(panel).toHaveAccessibleName("disclosure.routesAndDetails:2")
+    expect(
+      screen.getByRole("heading", { name: "groupQuotes.compareRoutes" }),
+    ).toBeVisible()
+    expect(screen.getByText("groupQuotes.autoRoute:VIP")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "groupQuotes.select:VIP" }),
+    )
+    expect(onModelGroupChange).toHaveBeenCalledWith("vip")
+    expect(panel).toBeVisible()
+    const source = screen.getByText("Account One")
+    expect(
+      source.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const route = screen.getByRole("button", {
+      name: "groupQuotes.select:default",
+    })
+    const details = screen.getByTestId("model-details")
+    expect(panel).toContainElement(route)
+    expect(panel).toContainElement(details)
+    expect(
+      route.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await user.click(route)
+    expect(onModelGroupChange).toHaveBeenCalledWith("default")
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(panel).not.toBeVisible()
+  })
+
   it("uses the same bottom disclosure for the OpenRouter provider catalog without route counts", async () => {
     const props = createExpandableProps()
     const { container } = render(
@@ -509,6 +591,33 @@ describe("ModelItem", () => {
       toggle.compareDocumentPosition(panel!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(panel).toContainElement(screen.getByTestId("model-details"))
+  })
+
+  it("does not offer expansion for a BananaRouter card with one flat route and no details", () => {
+    const props = createDefaultProps()
+    renderWithProviders(
+      <ModelItem
+        {...props}
+        source={{
+          ...props.source,
+          account: {
+            ...props.source.account,
+            siteType: SITE_TYPES.BANANAROUTER,
+          },
+        }}
+        effectiveGroup="vip"
+        effectiveOffer={{ scope: { kind: "route", id: "vip", label: "VIP" } }}
+        readOfferPrices={() => [
+          { offer: { scope: { kind: "route", id: "vip", label: "VIP" } } },
+        ]}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(screen.getByText(props.model.model_name)).toBeVisible()
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).not.toBeInTheDocument()
   })
 
   it("marks a pinned unpriced group as current in the offer disclosure", async () => {
