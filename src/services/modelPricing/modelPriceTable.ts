@@ -1,4 +1,7 @@
-import { buildLiteLlmPricingPlan } from "~/services/modelPricing/liteLlmPricingPlan"
+import {
+  buildLiteLlmPricingPlan,
+  LITELLM_TOKEN_FIELDS,
+} from "~/services/modelPricing/liteLlmPricingPlan"
 import { TOKENS_PER_MILLION } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { isAbortError as isSharedAbortError } from "~/services/verification/aiApiVerification/utils"
@@ -10,19 +13,14 @@ export type ModelPriceTableEntry = {
   output?: number | string | null
   cache_read?: number | string | null
   cache_write?: number | string | null
+  cache_write_1h?: number | string | null
+  cache_write_12h?: number | string | null
 }
 
 export type ModelPriceTable = {
   source: string
   source_date?: string
   models: Record<string, ModelPriceTableEntry>
-}
-
-type LiteLlmPriceTableEntry = {
-  input_cost_per_token?: unknown
-  output_cost_per_token?: unknown
-  cache_read_input_token_cost?: unknown
-  cache_creation_input_token_cost?: unknown
 }
 
 export const LITELLM_MODEL_PRICE_TABLE_URL =
@@ -64,18 +62,11 @@ const normalizeLiteLlmPriceTable = (payload: unknown): ModelPriceTable => {
         return []
       }
 
-      const entry = value as LiteLlmPriceTableEntry
-      const normalized: ModelPriceTableEntry = {
-        input: toUsdPerMillion(entry.input_cost_per_token),
-        output: toUsdPerMillion(entry.output_cost_per_token),
-        cache_read: toUsdPerMillion(entry.cache_read_input_token_cost),
-        cache_write: toUsdPerMillion(entry.cache_creation_input_token_cost),
+      const cleaned: ModelPriceTableEntry = {}
+      for (const { field, price } of LITELLM_TOKEN_FIELDS) {
+        const amount = toUsdPerMillion(value[field])
+        if (amount !== undefined) cleaned[price] = amount
       }
-      const cleaned = Object.fromEntries(
-        Object.entries(normalized).filter(
-          ([, price]) => typeof price === "number",
-        ),
-      ) as ModelPriceTableEntry
 
       const plan = buildLiteLlmPricingPlan(
         value,

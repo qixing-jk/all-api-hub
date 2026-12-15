@@ -16,7 +16,14 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 
-import { TOKEN_METERS, type PricingPlan } from "./pricingPlan"
+import { CACHE_TOKEN_METERS, type PricingPlan } from "./pricingPlan"
+
+// Flat adapters carry duration rates directly alongside the calculated prices.
+const FLAT_TOKEN_METERS = [
+  PRICING_METERS.INPUT,
+  PRICING_METERS.OUTPUT,
+  ...CACHE_TOKEN_METERS,
+] as const
 
 /** Normalizes published pricing independently of any usage scenario or quote. */
 export function resolveCanonicalPricingPlan(
@@ -59,16 +66,18 @@ export function resolveCanonicalPricingPlan(
     calculated.kind === CALCULATED_PRICE_KINDS.TOKEN ||
     calculated.perMillionTokens
   ) {
-    for (const meter of TOKEN_METERS) {
-      const amount =
-        meter === PRICING_METERS.INPUT ||
-        meter === PRICING_METERS.OUTPUT ||
-        meter === PRICING_METERS.CACHE_READ ||
-        meter === PRICING_METERS.CACHE_WRITE
-          ? calculated.kind === CALCULATED_PRICE_KINDS.TOKEN
+    const prices = model.token_price_usd_per_million
+    for (const meter of FLAT_TOKEN_METERS) {
+      let amount: number | undefined
+      if (meter === PRICING_METERS.CACHE_WRITE12H)
+        amount = prices?.cache_write_12h
+      else if (meter === PRICING_METERS.CACHE_WRITE1H)
+        amount = prices?.cache_write_1h
+      else
+        amount =
+          calculated.kind === CALCULATED_PRICE_KINDS.TOKEN
             ? calculated.usdPerMillionTokens[meter]
             : calculated.perMillionTokens?.[meter]?.amount
-          : undefined
       if (amount !== undefined && Number.isFinite(amount) && amount >= 0)
         plan.rates[meter] = {
           amount,

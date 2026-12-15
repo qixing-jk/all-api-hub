@@ -1,3 +1,4 @@
+import { CURRENCIES } from "~/constants/money"
 import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
@@ -15,13 +16,41 @@ import {
 } from "~/services/modelPricing/pricingPlan"
 import { isRecord } from "~/utils/core/object"
 
-const fields = {
-  input_cost_per_token: PRICING_METERS.INPUT,
-  output_cost_per_token: PRICING_METERS.OUTPUT,
-  cache_read_input_token_cost: PRICING_METERS.CACHE_READ,
-  cache_creation_input_token_cost: PRICING_METERS.CACHE_WRITE,
-  cache_creation_input_token_cost_above_1hr: PRICING_METERS.CACHE_WRITE1H,
-} as const
+const CACHE_WRITE_1H_FIELD = "cache_creation_input_token_cost_above_1hr"
+
+/** A LiteLLM column has the same meaning in the flat price table and the plan. */
+export const LITELLM_TOKEN_FIELDS = [
+  {
+    field: "input_cost_per_token",
+    price: "input",
+    meter: PRICING_METERS.INPUT,
+  },
+  {
+    field: "output_cost_per_token",
+    price: "output",
+    meter: PRICING_METERS.OUTPUT,
+  },
+  {
+    field: "cache_read_input_token_cost",
+    price: "cache_read",
+    meter: PRICING_METERS.CACHE_READ,
+  },
+  {
+    field: "cache_creation_input_token_cost",
+    price: "cache_write",
+    meter: PRICING_METERS.CACHE_WRITE,
+  },
+  {
+    field: CACHE_WRITE_1H_FIELD,
+    price: "cache_write_1h",
+    meter: PRICING_METERS.CACHE_WRITE1H,
+  },
+  {
+    field: "cache_creation_input_token_cost_above_12hr",
+    price: "cache_write_12h",
+    meter: PRICING_METERS.CACHE_WRITE12H,
+  },
+] as const
 
 /**
  * Standard service-tier estimate; highest matching threshold replaces base keys.
@@ -73,8 +102,7 @@ export function buildLiteLlmPricingPlan(
     for (const [key, value] of Object.entries(entry)) {
       if (key.endsWith(`_${tier}`) && value != null) {
         const standardKey = key.slice(0, -tier.length - 1)
-        if (standardKey !== "cache_creation_input_token_cost_above_1hr")
-          variant[standardKey] = value
+        if (standardKey !== CACHE_WRITE_1H_FIELD) variant[standardKey] = value
       }
     }
     // A tiered_pricing table takes precedence over service-tier prices upstream.
@@ -117,10 +145,7 @@ export function buildLiteLlmPricingPlan(
       off_peak_pricing: undefined,
     }
     for (const key of Object.keys(batchEntry))
-      if (
-        key.includes("_above_") &&
-        key !== "cache_creation_input_token_cost_above_1hr"
-      )
+      if (key.includes("_above_") && key !== CACHE_WRITE_1H_FIELD)
         delete batchEntry[key]
     const rates = buildStandardPlan(batchEntry, source, true)!.rates
     const batchRate = (raw: unknown, fallback: typeof rates.input) =>
@@ -131,7 +156,7 @@ export function buildLiteLlmPricingPlan(
               typeof raw === "number" || (typeof raw === "string" && raw.trim())
                 ? Number(raw)
                 : NaN,
-            currency: "USD" as const,
+            currency: CURRENCIES.USD,
             unit: PRICE_RATE_UNITS.TOKEN,
             per: 1,
           }
@@ -140,17 +165,20 @@ export function buildLiteLlmPricingPlan(
       undefined,
       rates.cacheWrite?.amount ? rates.cacheWrite : rates.input,
     )
+    // Only an explicit batch price publishes a separate 12h write rate.
+    const cacheWrite12h = batchRate(
+      entry.cache_creation_input_token_cost_above_12hr_batches,
+      undefined,
+    )
+    const hasBatchInput = entry.input_cost_per_token_batches != null
+    const batchWrite = hasBatchInput ? input : cacheWrite
     const batchRates = {
       input,
       output: batchRate(entry.output_cost_per_token_batches, rates.output),
-      cacheRead:
-        entry.input_cost_per_token_batches != null
-          ? input
-          : batchRate(undefined, rates.cacheRead),
-      cacheWrite:
-        entry.input_cost_per_token_batches != null ? input : cacheWrite,
-      cacheWrite1h:
-        entry.input_cost_per_token_batches != null ? input : cacheWrite,
+      cacheRead: hasBatchInput ? input : batchRate(undefined, rates.cacheRead),
+      cacheWrite: batchWrite,
+      cacheWrite1h: batchWrite,
+      ...(cacheWrite12h ? { cacheWrite12h } : {}),
     }
     base.serviceTiers.push(PRICING_SERVICE_TIERS.BATCH)
     base.rules.push({
@@ -205,7 +233,7 @@ function buildStandardPlan(
   }
   const readRates = (suffix = "", sourceEntry = entry) => {
     const rates: PricingPlan["rates"] = {}
-    for (const [field, meter] of Object.entries(fields)) {
+    for (const { field, meter } of LITELLM_TOKEN_FIELDS) {
       const raw = sourceEntry[field + suffix]
       if (raw === undefined || raw === null) continue
       const amount =
@@ -223,7 +251,7 @@ function buildStandardPlan(
       }
       rates[meter] = {
         amount,
-        currency: "USD",
+        currency: CURRENCIES.USD,
         unit: PRICE_RATE_UNITS.TOKEN,
         per: 1,
       }
