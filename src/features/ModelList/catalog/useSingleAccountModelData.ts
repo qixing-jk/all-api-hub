@@ -293,7 +293,7 @@ export function useSingleAccountModelData(params: {
     resetFallbackState,
   ])
 
-  const retryPrimary = useCallback(async () => {
+  const refreshPrimary = useCallback(async () => {
     if (!currentAccount) return
 
     const readiness = resolveModelListAccountSourceReadiness(currentAccount)
@@ -321,6 +321,20 @@ export function useSingleAccountModelData(params: {
       refetchType: "active",
     })
   }, [currentAccount, queryKey, queryClient])
+
+  // Cache eviction precedes query.isFetching. Keep the key picker busy for
+  // that interval without blocking another account when the source changes.
+  const [plazaRetries, setPlazaRetries] = useState<{ scopeKey: string }[]>([])
+  const retryPrimary = useCallback(async () => {
+    if (!isAccountVisiblePlaza) return refreshPrimary()
+    const retry = { scopeKey: currentAccountScopeKey }
+    setPlazaRetries((pending) => [...pending, retry])
+    try {
+      await refreshPrimary()
+    } finally {
+      setPlazaRetries((pending) => pending.filter((item) => item !== retry))
+    }
+  }, [currentAccountScopeKey, isAccountVisiblePlaza, refreshPrimary])
 
   const loadPricingData = useCallback(async () => {
     if (scopedFallbackPricingData && selectedFallbackRuntimeKey) {
@@ -390,7 +404,10 @@ export function useSingleAccountModelData(params: {
       : query.dataUpdatedAt,
     pricingData,
     pricingContexts,
-    isLoading: query.isFetching || scopedIsLoadingFallbackCatalog,
+    isLoading:
+      query.isFetching ||
+      scopedIsLoadingFallbackCatalog ||
+      plazaRetries.some((retry) => retry.scopeKey === currentAccountScopeKey),
     hasAuthoritativePricingData,
     dataFormatError,
     unsupportedSource,

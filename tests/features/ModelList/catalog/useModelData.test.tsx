@@ -581,11 +581,17 @@ describe("useModelData all-accounts loading", () => {
       .spyOn(modelPricingCache, "invalidate")
       .mockReturnValueOnce(invalidation.promise)
     try {
-      const retry = result.current.accountFallback!.retryPrimary!()
+      let retry: Promise<void>
+      act(() => {
+        retry = result.current.accountFallback!.retryPrimary!()
+      })
+      expect(result.current.isLoading).toBe(true)
+      expect(fetchPricing).toHaveBeenCalledTimes(1)
       rerender(1)
       await waitFor(() =>
         expect(result.current.pricingData?.data[0]?.model_name).toBe("plaza-b"),
       )
+      expect(result.current.isLoading).toBe(false)
       const read = vi.spyOn(modelPricingCache, "get")
       try {
         await act(async () => {
@@ -629,8 +635,15 @@ describe("useModelData all-accounts loading", () => {
     )
     const invalidate = vi
       .spyOn(modelPricingCache, "invalidate")
+      .mockRejectedValueOnce(new Error("invalidation failed"))
       .mockResolvedValueOnce(undefined)
     try {
+      await act(async () => {
+        await expect(
+          result.current.accountFallback!.retryPrimary!(),
+        ).rejects.toThrow("invalidation failed")
+      })
+      expect(result.current.isLoading).toBe(false)
       await act(async () => {
         await result.current.accountFallback!.retryPrimary!()
       })
@@ -640,6 +653,7 @@ describe("useModelData all-accounts loading", () => {
           "refreshed",
         ),
       )
+      expect(result.current.isLoading).toBe(false)
     } finally {
       invalidate.mockRestore()
     }
