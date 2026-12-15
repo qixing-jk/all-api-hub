@@ -2,6 +2,7 @@ import {
   PRICING_CONDITION_KINDS,
   PRICING_ISSUE_CODES,
   PRICING_MEASUREMENT_AXES,
+  PRICING_METERS,
   PRICING_PURPOSES,
   PRICING_RANGE_AXES,
   PRICING_RESPONSE_FORMATS,
@@ -56,10 +57,33 @@ function getPricingCalendarParts(timeZone: string, date: Date) {
   return formatter.formatToParts(date)
 }
 
+/** Check cache usage once per quote, including rates declared only in tiers. */
+export function excludesCacheUsage(
+  scenario: PricingScenario,
+  plan?: PricingPlan,
+) {
+  return CACHE_TOKEN_METERS.every((meter) => {
+    const quantity = scenario.usage[meter]
+    if (quantity != null) return quantity === 0
+    if (scenario.purpose === PRICING_PURPOSES.TOKEN_INDEX) return true
+    // The original three counters determine the input basis even when unpriced.
+    // A missing 12-hour counter only matters where the adapter declares it.
+    return (
+      meter === PRICING_METERS.CACHE_WRITE12H &&
+      quantity === undefined &&
+      !plan?.rates[meter] &&
+      !plan?.requiredUsage?.includes(meter) &&
+      !plan?.issues.some((issue) => issue.meters?.includes(meter)) &&
+      !plan?.rules.some((rule) => rule.rates[meter])
+    )
+  })
+}
+
 /** Predicates return unknown when the upstream axis or scenario is incomplete. */
 export function matchesPricingCondition(
   condition: PricingPlan["rules"][number]["conditions"][number],
   scenario: PricingScenario,
+  excludesCache?: boolean,
 ): boolean | typeof PRICING_ISSUE_CODES.CACHE_BASIS_UNKNOWN | undefined {
   if (condition.kind === PRICING_CONDITION_KINDS.MEASUREMENT) {
     const value = getPricingMeasurementValue(condition.axis, scenario)
@@ -73,7 +97,7 @@ export function matchesPricingCondition(
   if (condition.kind === PRICING_CONDITION_KINDS.SELECTION) {
     const value =
       condition.axis === PRICING_SELECTION_AXES.SERVICE_TIER
-        ? scenario.serviceTier ?? PRICING_SERVICE_TIERS.STANDARD
+        ? (scenario.serviceTier ?? PRICING_SERVICE_TIERS.STANDARD)
         : scenario[condition.axis]
     if (value === undefined) return undefined
     return condition.axis === PRICING_SELECTION_AXES.VIDEO_QUALITY
@@ -81,26 +105,17 @@ export function matchesPricingCondition(
       : value === condition.value
   }
   if (condition.kind === PRICING_CONDITION_KINDS.RANGE) {
-    // An index describes the selected mix: excluded cache meters contribute no
-    // tokens to that scenario. A real request needs explicit zero quantities.
-    const excludesCache = CACHE_TOKEN_METERS.every(
-      (meter) =>
-        scenario.usage[meter] === 0 ||
-        (scenario.purpose === PRICING_PURPOSES.TOKEN_INDEX &&
-          scenario.usage[meter] == null),
-    )
-    if (
-      condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN &&
-      !excludesCache &&
-      scenario.inputTokens !== undefined &&
-      Number.isSafeInteger(scenario.inputTokens) &&
-      scenario.inputTokens >= 0
-    )
-      return PRICING_ISSUE_CODES.CACHE_BASIS_UNKNOWN
+    const unknownCacheBasis =
+      condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN
+    if (unknownCacheBasis && !(excludesCache ?? excludesCacheUsage(scenario))) {
+      return scenario.inputTokens !== undefined &&
+        Number.isSafeInteger(scenario.inputTokens) &&
+        scenario.inputTokens >= 0
+        ? PRICING_ISSUE_CODES.CACHE_BASIS_UNKNOWN
+        : undefined
+    }
     let value =
-      condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS ||
-      (condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN &&
-        excludesCache)
+      condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS || unknownCacheBasis
         ? scenario.inputTokens
         : condition.axis === PRICING_RANGE_AXES.OUTPUT_TOKENS
           ? scenario.outputTokens

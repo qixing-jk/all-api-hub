@@ -17,6 +17,8 @@ import {
 } from "~/services/productAnalytics/contracts"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 
+import { LocalModelActions } from "../ModelCardActions"
+
 interface ModelItemHeaderProps {
   model: ModelPricing
   resolvedVendor: ResolvedModelVendor
@@ -28,11 +30,13 @@ interface ModelItemHeaderProps {
     title: string
   }
   groupControl?: React.ReactNode
+  capabilityControl?: React.ReactNode
   verificationSummary?: ApiVerificationHistorySummary | null
   onOpenKeyDialog?: () => void
   onVerifyApi?: () => void
   onVerifyCliSupport?: () => void
   trailingContent?: React.ReactNode
+  isComparisonOffer?: boolean
 }
 
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
@@ -46,142 +50,144 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
   handleCopyModelName,
   groupSummary,
   groupControl,
+  capabilityControl,
   verificationSummary,
   onOpenKeyDialog,
   onVerifyApi,
   onVerifyCliSupport,
   trailingContent,
+  isComparisonOffer = false,
 }) => {
   const { t } = useTranslation(["modelList", "aiApiVerification"])
+  const localActions = React.useContext(LocalModelActions)
   const displayName = model.display_name?.trim() || model.model_name
   const showRequestModelId = displayName !== model.model_name
   return (
-    <div className="@container min-w-0 flex-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2 sm:gap-x-3">
-        <div className="flex min-w-0 flex-[1_1_23rem] flex-wrap items-center gap-x-2 gap-y-density-1 sm:gap-x-3">
-          <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-x-2 gap-y-density-2 sm:gap-x-3 sm:gap-y-density-3">
-            <ModelVendorMark vendor={resolvedVendor} variant="badge" />
+    <div className="flex min-w-0 flex-1 flex-col gap-y-density-1-5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1 sm:gap-x-3">
+        <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-x-2 sm:gap-x-3">
+          <ModelVendorMark vendor={resolvedVendor} variant="badge" />
 
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1 sm:gap-x-3">
-                <h3
-                  className={`max-w-full min-w-0 truncate text-sm font-semibold sm:text-base md:text-lg ${
-                    isAvailableForUser
-                      ? "text-foreground"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {displayName}
-                </h3>
-                {onVerifyApi && (
-                  <VerificationHistorySummary summary={verificationSummary} />
-                )}
-              </div>
-              {showRequestModelId ? (
-                <p
-                  className="mt-0.5 truncate font-mono text-2xs text-muted-foreground sm:text-xs"
-                  title={model.model_name}
-                >
-                  {model.model_name}
-                </p>
-              ) : null}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3
+                className={`max-w-full min-w-0 truncate text-sm font-semibold sm:text-base md:text-lg ${isComparisonOffer ? "sr-only" : ""} ${
+                  isAvailableForUser
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }`}
+                aria-hidden={isComparisonOffer || undefined}
+              >
+                {displayName}
+              </h3>
+              {capabilityControl}
             </div>
+            {showRequestModelId ? (
+              <p
+                className="mt-0.5 truncate font-mono text-2xs text-muted-foreground sm:text-xs"
+                title={model.model_name}
+              >
+                {model.model_name}
+              </p>
+            ) : null}
           </div>
+        </div>
 
-          <ProductAnalyticsScope
-            entrypoint={optionsEntrypoint}
-            featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
-            surfaceId={rowActionsSurface}
-          >
-            <div className="ml-8 flex shrink-0 items-center gap-x-1 gap-y-density-1 sm:ml-0">
+        <ProductAnalyticsScope
+          entrypoint={optionsEntrypoint}
+          featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
+          surfaceId={rowActionsSurface}
+        >
+          <div className="ms-auto flex shrink-0 items-center gap-x-1">
+            <IconButton
+              variant="ghost"
+              size="sm"
+              disabled={!!localActions}
+              onClick={handleCopyModelName}
+              title={t("modelList:actions.copyModelName")}
+              aria-label={t("modelList:actions.copyModelName")}
+              className="shrink-0"
+              analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.CopyModelName}
+            >
+              <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            </IconButton>
+
+            {onOpenKeyDialog && (
               <IconButton
                 variant="ghost"
                 size="sm"
-                onClick={handleCopyModelName}
-                title={t("modelList:actions.copyModelName")}
-                aria-label={t("modelList:actions.copyModelName")}
+                onClick={onOpenKeyDialog}
+                title={t("modelList:actions.keyForModel")}
+                aria-label={t("modelList:actions.keyForModel")}
+                data-testid={MODEL_LIST_TEST_IDS.modelKeyDialogButton}
                 className="shrink-0"
-                analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.CopyModelName}
+                analyticsAction={
+                  PRODUCT_ANALYTICS_ACTION_IDS.OpenModelKeyDialog
+                }
               >
-                <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <KeyRound className="h-3 w-3 text-theme-600 sm:h-3.5 sm:w-3.5 dark:text-theme-400" />
               </IconButton>
+            )}
 
-              {onOpenKeyDialog && (
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={onOpenKeyDialog}
-                  title={t("modelList:actions.keyForModel")}
-                  aria-label={t("modelList:actions.keyForModel")}
-                  data-testid={MODEL_LIST_TEST_IDS.modelKeyDialogButton}
-                  className="shrink-0"
-                  analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.OpenModelKeyDialog
-                  }
-                >
-                  <KeyRound className="h-3 w-3 text-theme-600 sm:h-3.5 sm:w-3.5 dark:text-theme-400" />
-                </IconButton>
-              )}
+            {onVerifyApi && (
+              <IconButton
+                variant="ghost"
+                size="sm"
+                onClick={onVerifyApi}
+                title={t("modelList:actions.verifyApi")}
+                aria-label={t("modelList:actions.verifyApi")}
+                data-testid={MODEL_LIST_TEST_IDS.verifyApiButton}
+                className="shrink-0"
+                analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi}
+              >
+                <Wrench className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
+              </IconButton>
+            )}
 
-              {onVerifyApi && (
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={onVerifyApi}
-                  title={t("modelList:actions.verifyApi")}
-                  aria-label={t("modelList:actions.verifyApi")}
-                  data-testid={MODEL_LIST_TEST_IDS.verifyApiButton}
-                  className="shrink-0"
-                  analyticsAction={PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi}
-                >
-                  <Wrench className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
-                </IconButton>
-              )}
-
-              {onVerifyCliSupport && (
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={onVerifyCliSupport}
-                  aria-label={t("modelList:actions.verifyCliSupport")}
-                  tooltip={t(
-                    "aiApiVerification:verifyDialog.requestProfiles.shortcutTooltip",
-                  )}
-                  data-testid={MODEL_LIST_TEST_IDS.verifyCliSupportButton}
-                  className="shrink-0"
-                  analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelCliSupport
-                  }
-                >
-                  <Terminal className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
-                </IconButton>
-              )}
-            </div>
-          </ProductAnalyticsScope>
-        </div>
-
-        {(groupControl || groupSummary || trailingContent) && (
-          <div className="flex max-w-full min-w-0 flex-auto flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2 [@container(min-width:48rem)]:flex-none">
-            {groupControl ??
-              (groupSummary && (
-                <span
-                  className="inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
-                  title={groupSummary.title}
-                  aria-label={groupSummary.title}
-                >
-                  <span>{groupSummary.label}</span>
-                  {typeof groupSummary.overflowCount === "number" && (
-                    <span aria-hidden="true">
-                      +{groupSummary.overflowCount}
-                    </span>
-                  )}
-                </span>
-              ))}
-
-            {trailingContent}
+            {onVerifyCliSupport && (
+              <IconButton
+                variant="ghost"
+                size="sm"
+                onClick={onVerifyCliSupport}
+                aria-label={t("modelList:actions.verifyCliSupport")}
+                tooltip={t(
+                  "aiApiVerification:verifyDialog.requestProfiles.shortcutTooltip",
+                )}
+                data-testid={MODEL_LIST_TEST_IDS.verifyCliSupportButton}
+                className="shrink-0"
+                analyticsAction={
+                  PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelCliSupport
+                }
+              >
+                <Terminal className="h-3 w-3 text-link sm:h-3.5 sm:w-3.5" />
+              </IconButton>
+            )}
           </div>
-        )}
+        </ProductAnalyticsScope>
       </div>
+
+      {(onVerifyApi || groupControl || groupSummary || trailingContent) && (
+        <div className="@container flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2">
+          {onVerifyApi && (
+            <VerificationHistorySummary summary={verificationSummary} />
+          )}
+          {groupControl ??
+            (groupSummary && (
+              <span
+                className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
+                title={groupSummary.title}
+                aria-label={groupSummary.title}
+              >
+                <span className="truncate">{groupSummary.label}</span>
+                {typeof groupSummary.overflowCount === "number" && (
+                  <span aria-hidden="true">+{groupSummary.overflowCount}</span>
+                )}
+              </span>
+            ))}
+
+          {trailingContent}
+        </div>
+      )}
     </div>
   )
 }

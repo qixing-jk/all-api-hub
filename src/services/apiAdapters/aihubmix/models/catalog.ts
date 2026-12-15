@@ -35,29 +35,85 @@ export function invalidateAIHubMixPublicCatalogs(): void {
   publicWebsiteModels.invalidate()
 }
 
+interface UserCatalogRequests {
+  api: () => Promise<string[]>
+  web: () => Promise<string[]>
+  abortSignal?: AbortSignal
+  warn?: (message: string, error: unknown) => void
+}
+
+/** Bind both authenticated requests to the same account and cancellation signal. */
+function userCatalogRequests(request: ApiServiceRequest): UserCatalogRequests {
+  return {
+    api: () => fetchAIHubMixApiUserModelIds(request),
+    web: () => fetchAIHubMixWebUserModelIds(request),
+    abortSignal: request.abortSignal,
+    warn: (message, error) => logger.warn(message, error),
+  }
+}
+
 const fetchAIHubMixUserScopedModelIds = async (
-  request: ApiServiceRequest,
+  requests: UserCatalogRequests,
 ): Promise<string[] | null> => {
   try {
-    return await fetchAIHubMixApiUserModelIds(request)
+    return await requests.api()
   } catch (error) {
-    if (isAbortError(error, request.abortSignal)) throw error
-    logger.warn(
+    if (isAbortError(error, requests.abortSignal)) throw error
+    requests.warn?.(
       "Failed to fetch AIHubMix API user available models; trying web available models",
       error,
     )
   }
 
   try {
-    return await fetchAIHubMixWebUserModelIds(request)
+    return await requests.web()
   } catch (error) {
-    if (isAbortError(error, request.abortSignal)) throw error
-    logger.warn(
+    if (isAbortError(error, requests.abortSignal)) throw error
+    requests.warn?.(
       "Failed to fetch AIHubMix web available models; using catalog fallback",
       error,
     )
     return null
   }
+}
+
+/** Resolve account scope and public enrichment independently of transport and caches. */
+export async function loadAIHubMixPricing(
+  requests: UserCatalogRequests & {
+    catalog: typeof publicModelCatalog.get
+    website: typeof publicWebsiteModels.get
+  },
+): Promise<ModelCatalogSnapshot> {
+  const [catalog, userScopedModelIds, websiteModels] = await Promise.all([
+    requests.catalog(),
+    fetchAIHubMixUserScopedModelIds(requests),
+    requests.website().catch(() => undefined),
+  ])
+
+  const response = buildAIHubMixPricingResponse({
+    catalog,
+    userScopedModelIds,
+    websiteModels: websiteModels ?? new Map(),
+  })
+  if (!websiteModels) {
+    // Transport failure is distinct from an unsupported published rule. Preserve
+    // source prices for inspection without certifying an incomplete catalog.
+    for (const model of response.data) {
+      model.pricingPlan = {
+        rates: {},
+        rules: [],
+        groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+        ...model.pricingPlan,
+        source: {
+          ...getAIHubMixPricingSource(model.model_name),
+          ...model.pricingPlan?.source,
+          rulesUnavailable: true,
+        },
+        issues: [{ code: PRICING_ISSUE_CODES.SOURCE_UNAVAILABLE }],
+      }
+    }
+  }
+  return response
 }
 
 /**
@@ -67,38 +123,12 @@ export async function fetchModelPricing(
   request: ApiServiceRequest,
 ): Promise<ModelCatalogSnapshot> {
   return runAbortableTask(
-    async () => {
-      const [catalog, userScopedModelIds, websiteModels] = await Promise.all([
-        publicModelCatalog.get(),
-        fetchAIHubMixUserScopedModelIds(request),
-        publicWebsiteModels.get().catch(() => undefined),
-      ])
-
-      const response = buildAIHubMixPricingResponse({
-        catalog,
-        userScopedModelIds,
-        websiteModels: websiteModels ?? new Map(),
-      })
-      if (!websiteModels) {
-        // Transport failure is distinct from an unsupported published rule. Preserve
-        // source prices for inspection without certifying an incomplete catalog.
-        for (const model of response.data) {
-          model.pricingPlan = {
-            rates: {},
-            rules: [],
-            groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
-            ...model.pricingPlan,
-            source: {
-              ...getAIHubMixPricingSource(model.model_name),
-              ...model.pricingPlan?.source,
-              rulesUnavailable: true,
-            },
-            issues: [{ code: PRICING_ISSUE_CODES.SOURCE_UNAVAILABLE }],
-          }
-        }
-      }
-      return response
-    },
+    () =>
+      loadAIHubMixPricing({
+        ...userCatalogRequests(request),
+        catalog: publicModelCatalog.get,
+        website: publicWebsiteModels.get,
+      }),
     { signals: [request.abortSignal] },
   )
 }
@@ -111,7 +141,9 @@ export async function fetchAccountAvailableModels(
 ): Promise<string[]> {
   return runAbortableTask(
     async () => {
-      const userScopedModelIds = await fetchAIHubMixUserScopedModelIds(request)
+      const userScopedModelIds = await fetchAIHubMixUserScopedModelIds(
+        userCatalogRequests(request),
+      )
       if (userScopedModelIds !== null) {
         return userScopedModelIds
       }

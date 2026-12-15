@@ -32,7 +32,6 @@ interface PriceComparisonState {
   selectedBillingMode: ModelListBillingMode
   showFreeModelsOnly?: boolean
   selectedGroups: string[]
-  showRealPrice: boolean
 }
 
 /** Returns whether the model list already matches the one-click comparison state. */
@@ -42,8 +41,7 @@ function isModelPriceComparisonActive(state: PriceComparisonState): boolean {
     state.sortMode === MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST &&
     state.selectedBillingMode === MODEL_LIST_BILLING_MODES.ALL &&
     !state.showFreeModelsOnly &&
-    state.selectedGroups.length === 0 &&
-    state.showRealPrice
+    state.selectedGroups.length === 0
   )
 }
 
@@ -66,7 +64,6 @@ interface EnableModelPriceComparisonParams {
   setSelectedBillingMode: (mode: ModelListBillingMode) => void
   setShowFreeModelsOnly?: (show: boolean) => void
   setSelectedGroups: (groups: string[]) => void
-  setShowRealPrice: (show: boolean) => void
   searchTerm: string
   surfaceId: ProductAnalyticsSurfaceId
 }
@@ -79,7 +76,6 @@ export function enableModelPriceComparison({
   setSelectedBillingMode,
   setShowFreeModelsOnly,
   setSelectedGroups,
-  setShowRealPrice,
   searchTerm,
   surfaceId,
 }: EnableModelPriceComparisonParams): void {
@@ -90,7 +86,6 @@ export function enableModelPriceComparison({
   setSelectedBillingMode(MODEL_LIST_BILLING_MODES.ALL)
   setShowFreeModelsOnly?.(false)
   setSelectedGroups([])
-  setShowRealPrice(true)
 
   void trackProductAnalyticsActionCompleted({
     featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,

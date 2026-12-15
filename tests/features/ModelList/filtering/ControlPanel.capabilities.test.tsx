@@ -101,8 +101,8 @@ describe("ControlPanel profile capabilities", () => {
           setSelectedGroups={vi.fn()}
           availableGroups={[]}
           singleSourceGroupRatios={{}}
-          showRealPrice={false}
-          setShowRealPrice={vi.fn()}
+          currencyDisplay="original"
+          setCurrencyDisplay={vi.fn()}
           showEndpointTypes={true}
           setShowEndpointTypes={vi.fn()}
           totalModels={2}
@@ -231,8 +231,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={2}
@@ -303,8 +303,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={["default", "vip"]}
         singleSourceGroupRatios={{ default: 1, vip: 2 }}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={2}
@@ -322,7 +322,9 @@ describe("ControlPanel profile capabilities", () => {
       await screen.findByText("modelList:profileSourceNotice.description"),
     ).toBeInTheDocument()
     expect(screen.queryByText("modelList:userGroup")).not.toBeInTheDocument()
-    expect(screen.queryByText("modelList:realAmount")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:showConvertedPrice"),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
     expect(screen.queryByText("modelList:billingMode")).not.toBeInTheDocument()
     const sortSelect = atIndex(await screen.findAllByRole("combobox"), 0)
@@ -366,8 +368,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={["default"]}
         singleSourceGroupRatios={{ default: 1 }}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={1}
@@ -380,7 +382,9 @@ describe("ControlPanel profile capabilities", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText("modelList:userGroup")).not.toBeInTheDocument()
     expect(screen.queryByText("modelList:billingMode")).not.toBeInTheDocument()
-    expect(screen.queryByText("modelList:realAmount")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:showConvertedPrice"),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
     const sortSelect = atIndex(await screen.findAllByRole("combobox"), 0)
     fireEvent.click(sortSelect)
@@ -424,8 +428,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={["default"]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={1}
@@ -434,7 +438,7 @@ describe("ControlPanel profile capabilities", () => {
     )
 
     expect(await screen.findByText("modelList:billingMode")).toBeInTheDocument()
-    expect(screen.getByText("modelList:realAmount")).toBeInTheDocument()
+    expect(screen.getByText("modelList:showConvertedPrice")).toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
     const freeOnlySwitch = screen.getByRole("switch", {
       name: "modelList:freeModelsOnly",
@@ -449,7 +453,7 @@ describe("ControlPanel profile capabilities", () => {
     const setSortMode = vi.fn()
     const setSelectedBillingMode = vi.fn()
     const setSelectedGroups = vi.fn()
-    const setShowRealPrice = vi.fn()
+    const setCurrencyDisplay = vi.fn()
     const setShowEndpointTypes = vi.fn()
 
     render(
@@ -471,8 +475,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={setSelectedGroups}
         availableGroups={["vip", "default"]}
         singleSourceGroupRatios={{ vip: 2 }}
-        showRealPrice={false}
-        setShowRealPrice={setShowRealPrice}
+        currencyDisplay="original"
+        setCurrencyDisplay={setCurrencyDisplay}
         showEndpointTypes={true}
         setShowEndpointTypes={setShowEndpointTypes}
         totalModels={5}
@@ -513,10 +517,12 @@ describe("ControlPanel profile capabilities", () => {
     ).toBeInTheDocument()
 
     fireEvent.click(
-      screen.getByRole("switch", { name: "modelList:realAmount" }),
+      screen.getByRole("combobox", { name: "modelList:priceCurrency" }),
     )
-    expect(setShowRealPrice).toHaveBeenCalledWith(true)
-
+    fireEvent.click(
+      await screen.findByRole("option", { name: "settings:display.cny" }),
+    )
+    expect(setCurrencyDisplay).toHaveBeenCalledWith("CNY")
     fireEvent.click(
       screen.getByRole("switch", { name: "modelList:endpointTypes" }),
     )
@@ -581,8 +587,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={0}
@@ -597,7 +603,7 @@ describe("ControlPanel profile capabilities", () => {
     expect(toast.error).toHaveBeenCalledWith("modelList:noMatchingModels")
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
     expect(screen.queryByText("modelList:userGroup")).toBeNull()
-    expect(screen.queryByText("modelList:realAmount")).toBeNull()
+    expect(screen.queryByText("modelList:showConvertedPrice")).toBeNull()
     expect(screen.queryByText("modelList:showRatio")).toBeNull()
     expect(screen.queryByText("modelList:sortBy")).toBeNull()
     expect(screen.queryByText("modelList:billingMode")).toBeNull()
@@ -625,8 +631,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={1}
@@ -672,8 +678,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={1}
@@ -713,8 +719,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={2}
@@ -741,7 +747,7 @@ describe("ControlPanel profile capabilities", () => {
     const setSortMode = vi.fn()
     const setSelectedBillingMode = vi.fn()
     const setSelectedGroups = vi.fn()
-    const setShowRealPrice = vi.fn()
+    const setCurrencyDisplay = vi.fn()
     const setShowEndpointTypes = vi.fn()
 
     render(
@@ -763,8 +769,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={setSelectedGroups}
         availableGroups={["private-group", "default"]}
         singleSourceGroupRatios={{ "private-group": 2 }}
-        showRealPrice={false}
-        setShowRealPrice={setShowRealPrice}
+        currencyDisplay="original"
+        setCurrencyDisplay={setCurrencyDisplay}
         showEndpointTypes={true}
         setShowEndpointTypes={setShowEndpointTypes}
         totalModels={5}
@@ -832,8 +838,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={setSelectedGroups}
         availableGroups={["vip"]}
         singleSourceGroupRatios={{ vip: 2 }}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={3}
@@ -904,8 +910,8 @@ describe("ControlPanel profile capabilities", () => {
         setSelectedGroups={vi.fn()}
         availableGroups={[]}
         singleSourceGroupRatios={{}}
-        showRealPrice={false}
-        setShowRealPrice={vi.fn()}
+        currencyDisplay="original"
+        setCurrencyDisplay={vi.fn()}
         showEndpointTypes={true}
         setShowEndpointTypes={vi.fn()}
         totalModels={10}

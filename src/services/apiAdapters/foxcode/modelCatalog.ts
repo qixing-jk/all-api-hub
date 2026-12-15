@@ -34,7 +34,7 @@ const rate = (value: unknown) =>
 const priceUrl = `${FOXCODE_CONSOLE_ORIGIN}/model-square`
 
 /** Channel quota multipliers divide the provider's base USD prices; native tiers stay unavailable. */
-function buildCatalog(
+export function buildFoxCodeCatalog(
   channels: FoxCodeChannel[],
   pricing: Record<string, unknown>,
 ): ModelCatalogSnapshot {
@@ -130,7 +130,8 @@ function buildCatalog(
           ...new Set(groups.flatMap((channel) => channel.protocols)),
         ],
         ...(pricingPlan ? { pricingPlan } : {}),
-        publishedOffers: groups.map(({ key, name }) => ({
+        publishedOffers: groups.map(({ key, name, protocols }) => ({
+          supportedEndpointTypes: protocols,
           scope: { kind: "route", id: key, label: name },
           billingType,
           ...(pricingPlan && Object.hasOwn(ratios, key) ? { pricingPlan } : {}),
@@ -175,7 +176,7 @@ async function loadCatalog(request: ApiServiceRequest) {
     ])
     if (!isRecord(data.pricing))
       throw invalidFoxCodeResponse(FOXCODE_ENDPOINTS.Pricing)
-    return buildCatalog(channels, data.pricing)
+    return buildFoxCodeCatalog(channels, data.pricing)
   })
 }
 export const foxCodeModelPricing: ModelPricingCapability = {
@@ -229,15 +230,26 @@ export const foxCodeModelCatalog: ModelCatalogCapability = {
       ...catalog,
       data: catalog.data
         .filter((model) => ids.has(model.model_name))
-        .map((model) => ({
-          ...model,
-          enable_groups: groups.length
-            ? model.enable_groups.filter((group) => bound.has(group))
-            : model.enable_groups,
-          publishedOffers: groups.length
-            ? model.publishedOffers?.filter(({ scope }) => bound.has(scope.id))
-            : model.publishedOffers,
-        })),
+        .map((model) => {
+          if (!groups.length) return model
+          const publishedOffers = model.publishedOffers?.filter(({ scope }) =>
+            bound.has(scope.id),
+          )
+          return {
+            ...model,
+            enable_groups: model.enable_groups.filter((group) =>
+              bound.has(group),
+            ),
+            publishedOffers,
+            supported_endpoint_types: [
+              ...new Set(
+                publishedOffers?.flatMap(
+                  (offer) => offer.supportedEndpointTypes ?? [],
+                ),
+              ),
+            ],
+          }
+        }),
       groupAccess: groups.length
         ? {
             kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,

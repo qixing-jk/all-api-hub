@@ -32,6 +32,32 @@ const ACCOUNT = {
 } as const
 
 describe("StatusIndicator", () => {
+  it("explains an expired login and links to the account site's login page", async () => {
+    render(
+      <StatusIndicator
+        selectedSource={createAccountSource(ACCOUNT as any)}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="modelList:status.authenticationExpired"
+        currentAccount={ACCOUNT as any}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+        authenticationExpired={true}
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:status.authenticationExpiredTitle"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "modelList:status.siteLogin" }),
+    ).toHaveAttribute("href", "https://example.com/login")
+    expect(
+      screen.queryByText("modelList:status.fallback.title"),
+    ).not.toBeInTheDocument()
+  })
+
   it("shows Sub2API key-scoped model loading as an expected info state", async () => {
     const sub2apiAccount = {
       ...ACCOUNT,
@@ -340,7 +366,10 @@ describe("StatusIndicator", () => {
       setSelectedRuntimeKeyId: vi.fn(),
       loadCatalog,
     }
-    const renderIndicator = (accountFallback: typeof fallback) => (
+    const renderIndicator = (
+      accountFallback: typeof fallback,
+      expired = false,
+    ) => (
       <StatusIndicator
         selectedSource={createAccountSource(ACCOUNT as any)}
         isLoading={false}
@@ -349,6 +378,7 @@ describe("StatusIndicator", () => {
         currentAccount={ACCOUNT as any}
         loadPricingData={vi.fn()}
         unsupportedSource={false}
+        authenticationExpired={expired}
         accountFallback={accountFallback}
       />
     )
@@ -398,6 +428,16 @@ describe("StatusIndicator", () => {
 
     await user.click(loadingKeysButton)
     expect(loadRuntimeKeys).not.toHaveBeenCalled()
+    rerender(renderIndicator(fallback, true))
+    expect(
+      screen.queryByText("modelList:status.fallback.reloadKeys"),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.fallback.retryLoadWithKey",
+      }),
+    )
+    expect(loadCatalog).toHaveBeenCalledTimes(2)
   })
 
   it("shows profile-specific load errors without account fallback actions", async () => {

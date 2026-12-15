@@ -52,6 +52,25 @@ function pipeline(
   })
 }
 describe("model list filtering scopes", () => {
+  it("hides route-scoped catalog entries when authoritative account routes are empty", () => {
+    const row = item("a", "unavailable-route-model", "provider")
+    row.offerScopeKind = "route"
+    row.groupContext = {
+      ...row.groupContext,
+      accessState: MODEL_GROUP_ACCESS_STATES.KNOWN,
+      supportedGroups: [],
+      usableGroups: [],
+      priceableGroups: [],
+    }
+
+    const view = pipeline([row]).forVendor(MODEL_VENDOR_FILTER_VALUES.All)
+
+    expect(view.getFilteredModels()).toEqual([])
+    expect(view.getFilteredModels({ showUnavailableModels: true })).toEqual([
+      row,
+    ])
+  })
+
   it("uses known plan billing even when legacy price fields are unavailable", () => {
     const row = item("a", "native-currency", "provider")
     row.model = {

@@ -1,10 +1,16 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
+import { VirtuosoMockContext } from "react-virtuoso"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
+import { loadModelCardSample } from "~/features/DevPanel/modelCardLoaders"
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
+import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import ModelItem from "~/features/ModelList/presentation/ModelItem"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
+import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import toast from "~/lib/notify"
 import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import * as siteCapabilities from "~/services/apiAdapters/registry"
@@ -73,7 +79,12 @@ vi.mock("react-i18next", async (importOriginal) => {
     useTranslation: () => ({
       t: (
         translationKey: string,
-        options?: { group?: string; name?: string; remainingCount?: number },
+        options?: {
+          group?: string
+          name?: string
+          remainingCount?: number
+          count?: number
+        },
       ) => {
         const key = translationKey.replace(/^modelList:/u, "")
         if (options?.group) {
@@ -83,6 +94,9 @@ vi.mock("react-i18next", async (importOriginal) => {
         }
         if (options?.name) {
           return `${key}:${options.name}`
+        }
+        if (key.startsWith("disclosure.") && options?.count !== undefined) {
+          return `${key}:${options.count}`
         }
         return key
       },
@@ -96,6 +110,7 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemHeader", () => ({
     model,
     resolvedVendor,
     trailingContent,
+    capabilityControl,
     handleCopyModelName,
     onOpenKeyDialog,
     onVerifyApi,
@@ -106,6 +121,7 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemHeader", () => ({
     model: { model_name: string }
     resolvedVendor: { state: string; label?: string }
     trailingContent?: React.ReactNode
+    capabilityControl?: React.ReactNode
     groupControl?: React.ReactNode
     handleCopyModelName: () => void
     onOpenKeyDialog?: () => void
@@ -120,6 +136,7 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemHeader", () => ({
     <div>
       {groupControl}
       {model.model_name}
+      {capabilityControl}
       <button type="button" onClick={handleCopyModelName}>
         copy-model-name
       </button>
@@ -171,11 +188,9 @@ vi.mock(
 vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemPricing", () => ({
   ModelItemPricing: ({
     showPricing,
-    onShowDetails,
     calculatedPrice,
   }: {
     showPricing: boolean
-    onShowDetails?: () => void
     calculatedPrice: CalculatedPrice
   }) => (
     <div
@@ -186,42 +201,13 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemPricing", () => ({
           ? calculatedPrice.usdPerMillionTokens.input
           : undefined
       }
-    >
-      {onShowDetails && (
-        <button onClick={onShowDetails}>Calculation details</button>
-      )}
-    </div>
+    />
   ),
 }))
 
 vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemDetails", () => ({
   ModelItemDetails: () => <div data-testid="model-details" />,
 }))
-
-vi.mock(
-  "~/features/ModelList/presentation/ModelItem/ModelItemExpandButton",
-  () => ({
-    ModelItemExpandButton: ({
-      isExpanded,
-      onToggleExpand,
-      analyticsAction,
-    }: {
-      isExpanded: boolean
-      onToggleExpand: () => void
-      analyticsAction?: unknown
-    }) => (
-      <button
-        type="button"
-        data-testid="expand-button"
-        data-expanded={String(isExpanded)}
-        data-analytics-action={JSON.stringify(analyticsAction)}
-        onClick={onToggleExpand}
-      >
-        expand
-      </button>
-    ),
-  }),
-)
 
 function createDefaultProps() {
   const model: ModelPricing = {
@@ -245,7 +231,7 @@ function createDefaultProps() {
     resolvedVendor: { state: "unknown" } as const,
     calculatedPrice,
     exchangeRate: 7,
-    showRealPrice: false,
+    priceDisplay: { target: CURRENCIES.USD },
     showEndpointTypes: false,
     groupRatios: {},
     groupContext: {
@@ -279,9 +265,254 @@ function createDefaultProps() {
   }
 }
 
+function createExpandableProps() {
+  const props = createDefaultProps()
+  const groups = ["vip", "default"]
+  props.model.enable_groups = groups
+  props.groupContext = {
+    ...props.groupContext,
+    supportedGroups: groups,
+    usableGroups: groups,
+  }
+  props.activeGroupContext = {
+    ...props.activeGroupContext,
+    activeUsableGroups: groups,
+    actionGroups: ["vip"],
+  }
+  return props
+}
+
 describe("ModelItem", () => {
-  it("marks a pinned unpriced group as current in the offer disclosure", async () => {
+  it("uses the evaluated route for the summary and verification even when only alternatives are returned", async () => {
+    const props = createExpandableProps()
+    props.source.capabilities.supportsCredentialVerification = true
+    const verify = vi.fn()
+    const user = userEvent.setup()
+    const price = (amount: number) => ({
+      kind: "per-call" as const,
+      usdPerCall: amount,
+      publishedPricing: {
+        source: { kind: "catalog" as const },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              request: {
+                amount,
+                currency: "USD" as const,
+                unit: "request" as const,
+                per: 1,
+              },
+            },
+          },
+        ],
+      },
+    })
+    const { container } = render(
+      <ModelItem
+        {...props}
+        model={{ ...props.model, supported_endpoint_types: ["responses"] }}
+        calculatedPrice={price(0.42)}
+        isLowestPrice
+        effectiveGroup="vip"
+        effectiveOffer={{
+          scope: { kind: "route", id: "vip", label: "Premium" },
+        }}
+        priceDisplay={{ showReference: false }}
+        readOfferPrices={() => [
+          {
+            offer: {
+              scope: { kind: "route", id: "default", label: "Default" },
+            },
+            price: price(0.08),
+          },
+        ]}
+        onVerifyModel={verify}
+      />,
+    )
+    expect(screen.queryByTestId("model-pricing")).not.toBeInTheDocument()
+    expect(container).toHaveTextContent("$0.4200")
+    expect(screen.getByText("lowestPrice")).toBeVisible()
+    expect(container).not.toHaveTextContent("$0.0800")
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+    const current = screen.getByRole("listitem", { current: true })
+    expect(current).toHaveTextContent("Premium")
+    expect(current).toHaveTextContent("$0.4200")
+    expect(screen.getAllByRole("listitem")).toHaveLength(2)
+    await user.click(screen.getByText("verify-api"))
+    expect(verify).toHaveBeenCalledWith(
+      props.source,
+      props.model.model_name,
+      ["vip"],
+      ["responses"],
+    )
+  })
+
+  it.each([false, true])("RightCode estimate (compare %s)", async (compare) => {
+    const [raw] = loadModelCardSample("rightcode").items
+    const user = userEvent.setup()
+    const verify = vi.fn()
+    const renderChannel = (id?: string, fixed = false, clear = false) => {
+      const [item] = calculateModelListPrices({
+        rawItems: [raw!],
+        getGroupCandidates: () => (id ? [id] : undefined),
+        expandGroups: fixed,
+        isPriceComparisonActive: compare,
+        comparisonCurrency: CURRENCIES.USD,
+        priceComparisonWeights: {
+          input: 80,
+          output: 20,
+          cacheRead: 0,
+          cacheWrite: 0,
+        },
+      })
+      return (
+        <ModelItem
+          {...item!}
+          model={
+            clear
+              ? { ...item!.model, supported_endpoint_types: [] }
+              : item!.model
+          }
+          exchangeRate={7}
+          showEndpointTypes={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
+          selectedModelGroup={id}
+          onVerifyModel={verify}
+        />
+      )
+    }
+    const { rerender } = render(renderChannel())
+    for (const [id, fixed, clear, group, endpoint] of [
+      [undefined, false, false, "1", "responses"],
+      ["2", false, false, "2", "messages"],
+      ["1", false, false, "1", "responses"],
+      ["2", true, false, "2", "messages"],
+      ["2", false, true, "2", undefined],
+      [undefined, false, false, "1", "responses"],
+    ] as const) {
+      rerender(renderChannel(id, fixed, clear))
+      if (group === "1") {
+        expect(screen.getByText("estimatedPrice")).toBeVisible()
+      } else {
+        expect(screen.queryByText("estimatedPrice")).not.toBeInTheDocument()
+      }
+      await user.click(screen.getByText("verify-api"))
+      expect(verify).toHaveBeenLastCalledWith(
+        raw!.source,
+        "channel-model",
+        [group],
+        ...(endpoint ? [[endpoint]] : []),
+      )
+    }
+  })
+
+  it("verifies only the current FoxCode protocol on channel changes and restore", async () => {
+    const raw = loadModelCardSample("foxcode").items[0]!
+    const verify = vi.fn()
+    const user = userEvent.setup()
+    const channel = (id?: string) => {
+      const [item] = calculateModelListPrices({
+        rawItems: [raw],
+        getGroupCandidates: () => (id ? [id] : undefined),
+        comparisonCurrency: CURRENCIES.USD,
+        priceComparisonWeights: {
+          input: 80,
+          output: 20,
+          cacheRead: 0,
+          cacheWrite: 0,
+        },
+      })
+      return (
+        <ModelItem
+          {...item!}
+          exchangeRate={7}
+          showEndpointTypes
+          priceDisplay={{ target: CURRENCIES.USD }}
+          selectedModelGroup={id}
+          onVerifyModel={verify}
+        />
+      )
+    }
+    const { rerender } = render(channel())
+    for (const [id, group, protocol] of [
+      [undefined, "priority", "openai"],
+      ["standard", "standard", "anthropic"],
+      ["missing", "missing", undefined],
+      [undefined, "priority", "openai"],
+    ] as const) {
+      rerender(channel(id))
+      await user.click(screen.getByText("verify-api"))
+      expect(verify).toHaveBeenLastCalledWith(
+        raw.source,
+        "channel-token",
+        [group],
+        ...(protocol ? [[protocol]] : []),
+      )
+    }
+  })
+
+  it("keeps a single key-bound quote accessible below the source even without other details", async () => {
     const props = createDefaultProps()
+    props.source.account.siteType = SITE_TYPES.SUB2API
+    const offer = {
+      scope: { kind: "key-bound" as const, id: "vip", label: "VIP" },
+    }
+    render(
+      <ModelItem
+        {...props}
+        effectiveGroup="vip"
+        effectiveOffer={offer}
+        readOfferPrices={() => [{ offer }]}
+      />,
+    )
+    const toggle = screen.getByRole("button", {
+      name: "disclosure.details disclosure.expand",
+    })
+    expect(
+      screen.getByText("Account One").compareDocumentPosition(toggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await userEvent.click(toggle)
+    const panel = screen.getByRole("group", { name: "disclosure.details" })
+    expect(panel).toContainElement(
+      screen.getByRole("listitem", { current: true }),
+    )
+    expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(panel).not.toBeVisible()
+  })
+
+  it("uses the same bottom disclosure for the OpenRouter provider catalog without route counts", async () => {
+    const props = createExpandableProps()
+    const { container } = render(
+      <ModelItem
+        {...props}
+        sourceIdentity={createProviderCatalogModelListSourceIdentity({
+          sourceId: "openrouter-public",
+          provider: SITE_TYPES.OPENROUTER,
+          providerName: "OpenRouter",
+        })}
+      />,
+    )
+
+    const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+    expect(container.firstElementChild).toContainElement(toggle)
+    expect(toggle).toHaveAccessibleName("disclosure.details disclosure.expand")
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAccessibleName(
+      "disclosure.details disclosure.collapse",
+    )
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)
+    expect(
+      toggle.compareDocumentPosition(panel!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(panel).toContainElement(screen.getByTestId("model-details"))
+  })
+
+  it("marks a pinned unpriced group as current in the offer disclosure", async () => {
+    const props = createExpandableProps()
     const groups = ["default", "vip"]
     const user = userEvent.setup()
     const onModelGroupChange = vi.fn()
@@ -304,11 +535,14 @@ describe("ModelItem", () => {
         }
       />,
     )
-    const trigger = screen.getByRole("button", { name: "groupQuotes.view" })
-    expect(trigger).toHaveAttribute("aria-expanded", "false")
-    expect(trigger.querySelector(".lucide-chevron-down")).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "groupQuotes.view" }),
+    ).not.toBeInTheDocument()
+    const trigger = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
     await user.click(trigger)
-    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByText("groupQuotes.current:vip")).toBeVisible()
     await user.click(
       screen.getByRole("button", { name: "groupQuotes.automatic" }),
@@ -320,10 +554,98 @@ describe("ModelItem", () => {
         pressed: true,
       }),
     ).toBeVisible()
-    expect(trigger.querySelector(".lucide-chevron-up")).toBeVisible()
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("labels route selection separately and switches a route in place", async () => {
+    const user = userEvent.setup()
+    const props = createExpandableProps()
+    const onModelGroupChange = vi.fn()
+    const routes = ["route-a", "route-b"]
+    render(
+      <ModelItem
+        {...props}
+        model={{ ...props.model, enable_groups: routes }}
+        groupContext={{
+          ...props.groupContext,
+          supportedGroups: routes,
+          usableGroups: routes,
+        }}
+        activeGroupContext={{
+          activeUsableGroups: routes,
+          activePriceableGroups: routes,
+          actionGroups: ["route-a"],
+        }}
+        effectiveGroup="route-a"
+        effectiveOffer={{
+          scope: { kind: "route", id: "route-a", label: "Route A" },
+        }}
+        onModelGroupChange={onModelGroupChange}
+        readOfferPrices={(ids) =>
+          ids.map((id) => ({
+            offer: {
+              scope: {
+                kind: "route",
+                id,
+                label: id === "route-a" ? "Route A" : "Route B",
+              },
+            },
+          }))
+        }
+      />,
+    )
+
+    expect(
+      screen.getByRole("combobox", {
+        name: "groupQuotes.currentRoute:route-a",
+      }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /Route B/ }))
+    expect(onModelGroupChange).toHaveBeenCalledWith("route-b")
+  })
+
+  it("keeps capability discovery available without implying zero known capabilities", async () => {
+    const user = userEvent.setup()
+    render(<ModelItem {...createDefaultProps()} />)
+    const trigger = screen.getByRole("button", {
+      name: "modelCapabilityFilter.label",
+    })
+    expect(trigger).not.toHaveTextContent("0")
     await user.click(trigger)
-    expect(trigger).toHaveAttribute("aria-expanded", "false")
-    expect(trigger.querySelector(".lucide-chevron-down")).toBeVisible()
+    expect(screen.getByText("modelCapabilityFilter.missing")).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(trigger).toHaveFocus()
+  })
+
+  it("keeps the source and capability count before the price summary", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        modelMetadata={{
+          id: "gpt-4o-mini",
+          name: "GPT-4o mini",
+          provider_id: "openai",
+          capabilities: { reasoning: true },
+          modalities: { input: ["text", "image"], output: ["text"] },
+        }}
+      />,
+    )
+
+    const price = screen.getByTestId("model-pricing")
+    const capability = screen.getByRole("button", {
+      name: "modelCapabilityFilter.label",
+    })
+    for (const control of [screen.getByText("Account One"), capability]) {
+      expect(
+        control.compareDocumentPosition(price) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+    expect(capability).toHaveTextContent("2")
   })
 
   it("links to the pricing source when the reference offers are open", async () => {
@@ -426,7 +748,7 @@ describe("ModelItem", () => {
 
   it("reuses an unchanged offer while calling its latest actions and updating changed data", async () => {
     const user = userEvent.setup()
-    const props = createDefaultProps()
+    const props = createExpandableProps()
     props.source.capabilities.supportsCredentialVerification = true
     const previousVerify = vi.fn()
     const nextVerify = vi.fn()
@@ -453,7 +775,7 @@ describe("ModelItem", () => {
     )
     expect(descriptionRenderSpy).not.toHaveBeenCalled()
     await user.click(screen.getByRole("button", { name: "verify-api" }))
-    await user.click(screen.getByTestId("expand-button"))
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
     expect(previousVerify).not.toHaveBeenCalled()
     expect(previousExpand).not.toHaveBeenCalled()
     expect(nextVerify).toHaveBeenCalledWith(sameOffer.source, "gpt-4o-mini", [
@@ -501,7 +823,7 @@ describe("ModelItem", () => {
     expect(screen.queryByRole("button", { name: "verify-api" })).toBeNull()
   })
 
-  it("shows the model group control and labels only the expanded offer's group", () => {
+  it("keeps the expanded comparison offer fixed to its group", () => {
     const props = createDefaultProps()
     props.model.enable_groups = ["default", "vip"]
     props.groupContext.supportedGroups = ["default", "vip"]
@@ -523,8 +845,8 @@ describe("ModelItem", () => {
       />,
     )
     expect(
-      screen.getByRole("combobox", { name: "modelGroupQuickSelect" }),
-    ).toBeVisible()
+      screen.queryByRole("combobox", { name: "modelGroupQuickSelect" }),
+    ).toBeNull()
     expect(screen.getByText("vip", { exact: true })).toHaveAttribute(
       "title",
       "currentUsableGroups: vip",
@@ -532,7 +854,7 @@ describe("ModelItem", () => {
     expect(screen.queryByText("default+1")).not.toBeInTheDocument()
   })
 
-  it("allows published per-request prices to expand without endpoint or group details", () => {
+  it("hides expansion when a flat request price has no additional details", () => {
     const props = createDefaultProps()
     props.model.quota_type = 1
     props.source.capabilities.supportsGroupFiltering = false
@@ -567,59 +889,146 @@ describe("ModelItem", () => {
         }}
       />,
     )
-    expect(screen.getByTestId("expand-button")).toBeVisible()
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).not.toBeInTheDocument()
   })
-  it("saves official routing for the selected account and refreshes the catalog", async () => {
+
+  it("hides expansion for an unknown key group with no renderable pricing details", () => {
     const props = createDefaultProps()
-    const updateGroup = vi.fn().mockResolvedValue({})
-    const capabilitySpy = vi
-      .spyOn(siteCapabilities, "getSiteTypeCapabilities")
-      .mockReturnValue({
-        siteType: SITE_TYPES.RELAYFOR,
-        account: { modelPricing: { fetchPricing: vi.fn(), updateGroup } },
-      } as any)
-    const onCatalogChanged = vi.fn()
-    const user = userEvent.setup()
+    props.model.quota_type = 0
+    props.source.capabilities.supportsPricing = false
+    props.model.price_metadata = {
+      unavailable_reason: "key-group-unknown",
+    } as any
+    render(
+      <ModelItem
+        {...props}
+        calculatedPrice={{ kind: "unavailable", billingMode: "per-call" }}
+        groupContext={{
+          accessState: MODEL_GROUP_ACCESS_STATES.UNKNOWN,
+          supportedGroups: [],
+          usableGroups: [],
+          priceableGroups: [],
+        }}
+        activeGroupContext={{
+          activeUsableGroups: [],
+          activePriceableGroups: [],
+          actionGroups: [],
+        }}
+      />,
+    )
+
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).not.toBeInTheDocument()
+  })
+  it("cannot write a provider preference without a container action", () => {
+    const props = createDefaultProps()
     render(
       <ModelItem
         {...props}
         source={{
           ...props.source,
-          account: buildDisplaySiteData({
-            id: "relayfor-account",
-            siteType: SITE_TYPES.RELAYFOR,
-            baseUrl: "https://relayfor.xyz",
-          }),
+          account: buildDisplaySiteData({ siteType: SITE_TYPES.RELAYFOR }),
         }}
         model={{
           ...props.model,
           providerGroup: {
             selected: "standard",
-            options: [
-              { value: "standard", available: true },
-              { value: "premium", available: true },
-            ],
+            options: [{ value: "standard", available: true }],
           },
         }}
-        onCatalogChanged={onCatalogChanged}
       />,
     )
-    await user.click(
-      screen.getByRole("button", { name: "providerGroup.action" }),
-    )
-    await user.click(screen.getByRole("combobox"))
-    await user.click(screen.getByRole("option", { name: "premium" }))
-    await user.click(
-      screen.getByRole("button", { name: "providerGroup.apply" }),
-    )
-    expect(updateGroup).toHaveBeenCalledWith(
-      expect.objectContaining({ baseUrl: "https://relayfor.xyz" }),
-      props.model.model_name,
-      "premium",
-    )
-    expect(onCatalogChanged).toHaveBeenCalledOnce()
-    capabilitySpy.mockRestore()
+    expect(
+      screen.queryByRole("button", { name: "providerGroup.action" }),
+    ).not.toBeInTheDocument()
   })
+  it.each([true, false])(
+    "delegates official routing once and refreshes only on success (accepted=%s)",
+    async (accepted) => {
+      const props = createDefaultProps()
+      const updateGroup = vi.fn().mockResolvedValue({})
+      if (!accepted)
+        updateGroup.mockRejectedValueOnce(new Error("Rejected by provider"))
+      const capabilitySpy = vi
+        .spyOn(siteCapabilities, "getSiteTypeCapabilities")
+        .mockReturnValue({
+          siteType: SITE_TYPES.RELAYFOR,
+          account: { modelPricing: { fetchPricing: vi.fn(), updateGroup } },
+        })
+      const onCatalogChanged = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 600, itemHeight: 120 }}
+        >
+          <ModelDisplay
+            verificationSummariesByKey={{}}
+            priceDisplay={{ target: CURRENCIES.USD }}
+            showEndpointTypes={false}
+            handleGroupClick={vi.fn()}
+            onCatalogChanged={onCatalogChanged}
+            models={[
+              {
+                ...props,
+                comparableModelIdentity: {
+                  key: "gpt-4o-mini",
+                  displayName: "gpt-4o-mini",
+                },
+                source: {
+                  ...props.source,
+                  account: buildDisplaySiteData({
+                    id: "relayfor-account",
+                    siteType: SITE_TYPES.RELAYFOR,
+                    baseUrl: "https://relayfor.xyz",
+                  }),
+                },
+                model: {
+                  ...props.model,
+                  providerGroup: {
+                    selected: "standard",
+                    options: [
+                      { value: "standard", available: true },
+                      { value: "premium", available: true },
+                    ],
+                  },
+                },
+              },
+            ]}
+          />
+        </VirtuosoMockContext.Provider>,
+      )
+      await user.click(
+        screen.getByRole("button", { name: "providerGroup.action" }),
+      )
+      await user.click(screen.getByRole("combobox"))
+      await user.click(screen.getByRole("option", { name: "premium" }))
+      expect(updateGroup).not.toHaveBeenCalled()
+      expect(onCatalogChanged).not.toHaveBeenCalled()
+      await user.click(
+        screen.getByRole("button", { name: "providerGroup.apply" }),
+      )
+      expect(updateGroup).toHaveBeenCalledOnce()
+      expect(updateGroup).toHaveBeenCalledWith(
+        expect.objectContaining({ baseUrl: "https://relayfor.xyz" }),
+        props.model.model_name,
+        "premium",
+      )
+      if (accepted) {
+        expect(onCatalogChanged).toHaveBeenCalledOnce()
+        expect(updateGroup).toHaveBeenCalledBefore(onCatalogChanged)
+      } else {
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "providerGroup.refreshRequired",
+        )
+        expect(screen.getByText(/providerGroup.label.*standard/)).toBeVisible()
+        expect(onCatalogChanged).not.toHaveBeenCalled()
+      }
+      capabilitySpy.mockRestore()
+    },
+  )
   it("marks a full-site fallback catalog on its model row", () => {
     const props = createDefaultProps()
     props.source.capabilities.supportsPricing = false
@@ -636,22 +1045,24 @@ describe("ModelItem", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("expands and focuses calculation details from the price summary", async () => {
+  it("focuses the panel from the single account disclosure and collapses it again", async () => {
     const user = userEvent.setup()
-    render(<ModelItem {...createDefaultProps()} />)
+    const props = createExpandableProps()
+    props.source.account.siteType = SITE_TYPES.NEW_API
+    render(<ModelItem {...props} />)
+    const toggle = screen.getByRole("button", {
+      name: "disclosure.details disclosure.expand",
+    })
     expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
-    await user.click(
-      screen.getByRole("button", { name: "Calculation details" }),
-    )
-    expect(screen.getByTestId("model-details")).toBeVisible()
-    expect(document.activeElement).toContainElement(
-      screen.getByTestId("model-details"),
-    )
-    await user.click(
-      screen.getByRole("button", { name: "Calculation details" }),
-    )
-    expect(screen.getByTestId("model-details")).toBeVisible()
+    toggle.focus()
+    await user.keyboard("{Enter}")
+    const panel = screen.getByRole("group", { name: "disclosure.details" })
+    expect(panel).toHaveFocus()
+    expect(panel).toContainElement(screen.getByTestId("model-details"))
+    await user.click(toggle)
+    expect(panel).not.toBeVisible()
   })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
@@ -660,7 +1071,7 @@ describe("ModelItem", () => {
   it("passes the supplied resolved vendor to the row header unchanged", () => {
     render(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         resolvedVendor={{
           state: "resolved",
           kind: "known",
@@ -687,7 +1098,7 @@ describe("ModelItem", () => {
 
     rerender(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         isComparisonOffer={true}
         isLowestPrice={true}
       />,
@@ -951,7 +1362,9 @@ describe("ModelItem", () => {
     expect(screen.queryByRole("button", { name: "verify-api" })).toBeNull()
     expect(screen.queryByRole("button", { name: "verify-cli" })).toBeNull()
 
-    const expandButton = screen.getByRole("button", { name: "expand" })
+    const expandButton = screen.getByRole("button", {
+      name: "disclosure.details disclosure.expand",
+    })
     expandButton.focus()
     await user.keyboard("{Enter}")
 
@@ -1212,7 +1625,12 @@ describe("ModelItem", () => {
     {
       accessState: MODEL_GROUP_ACCESS_STATES.UNKNOWN,
       supportedGroups: ["vip"],
-      expectedGroups: undefined,
+      expectedGroups: { supportedGroups: ["vip"] },
+    },
+    {
+      accessState: MODEL_GROUP_ACCESS_STATES.COMPATIBLE_PRICED_FALLBACK,
+      supportedGroups: ["vip"],
+      expectedGroups: { supportedGroups: ["vip"] },
     },
   ])(
     "preserves $accessState group evidence for account actions with support $supportedGroups",
@@ -1222,6 +1640,10 @@ describe("ModelItem", () => {
       const onVerifyModel = vi.fn()
       const onVerifyCliSupport = vi.fn()
       const props = createDefaultProps()
+      const candidates =
+        accessState === MODEL_GROUP_ACCESS_STATES.COMPATIBLE_PRICED_FALLBACK
+          ? ["vip"]
+          : []
 
       render(
         <ModelItem
@@ -1251,13 +1673,13 @@ describe("ModelItem", () => {
           groupContext={{
             accessState,
             supportedGroups,
-            usableGroups: [],
-            priceableGroups: [],
+            usableGroups: candidates,
+            priceableGroups: candidates,
           }}
           activeGroupContext={{
-            activeUsableGroups: [],
-            activePriceableGroups: [],
-            actionGroups: [],
+            activeUsableGroups: candidates,
+            activePriceableGroups: candidates,
+            actionGroups: candidates,
           }}
           onOpenModelKeyDialog={onOpenModelKeyDialog}
           onVerifyModel={onVerifyModel}
@@ -1331,7 +1753,9 @@ describe("ModelItem", () => {
       props.model.model_name,
       undefined,
     )
-    expect(screen.queryByTestId("expand-button")).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).not.toBeInTheDocument()
   })
 
   it("keeps account actions disabled when source capabilities disallow them", () => {
@@ -1368,6 +1792,10 @@ describe("ModelItem", () => {
     {
       name: "endpoint details",
       props: {
+        model: {
+          ...createDefaultProps().model,
+          supported_endpoint_types: ["openai"],
+        },
         showEndpointTypes: true,
         displayCapabilities: {
           supportsPricing: false,
@@ -1379,10 +1807,6 @@ describe("ModelItem", () => {
           supportsCliVerification: true,
         },
       },
-    },
-    {
-      name: "detailed token pricing",
-      props: {},
     },
   ])(
     "allows not-applicable account rows to expand for $name",
@@ -1407,7 +1831,9 @@ describe("ModelItem", () => {
         />,
       )
 
-      await user.click(screen.getByTestId("expand-button"))
+      await user.click(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+      )
 
       expect(screen.getByTestId("model-details")).toBeInTheDocument()
     },
@@ -1474,35 +1900,33 @@ describe("ModelItem", () => {
   it("uses internal expansion state when expansion props are omitted", async () => {
     const user = userEvent.setup()
 
-    render(<ModelItem {...createDefaultProps()} />)
+    render(<ModelItem {...createExpandableProps()} />)
 
     expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
-    expect(screen.getByTestId("expand-button")).toHaveAttribute(
-      "data-expanded",
-      "false",
-    )
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "false")
 
-    await user.click(screen.getByTestId("expand-button"))
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
 
     expect(screen.getByTestId("model-details")).toBeInTheDocument()
-    expect(screen.getByTestId("expand-button")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    )
-    expect(screen.getByTestId("expand-button")).toHaveAttribute(
-      "data-analytics-action",
-      JSON.stringify({
-        featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
-        actionId: PRODUCT_ANALYTICS_ACTION_IDS.ToggleModelDetails,
-        surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListRowActions,
-        entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
-      }),
-    )
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "true")
+    expect(
+      trackProductAnalyticsActionStartedMock,
+    ).toHaveBeenCalledExactlyOnceWith({
+      featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
+      actionId: PRODUCT_ANALYTICS_ACTION_IDS.ToggleModelDetails,
+      surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListRowActions,
+      entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+    })
   })
 
   it("hides orphaned details when an expanded row becomes catalog-only", async () => {
     const user = userEvent.setup()
     const props = createDefaultProps()
+    props.model.supported_endpoint_types = ["openai"]
     const catalogOnlyDisplayCapabilities = {
       ...props.source.capabilities,
       supportsPricing: false,
@@ -1513,7 +1937,7 @@ describe("ModelItem", () => {
       <ModelItem {...props} showEndpointTypes={true} />,
     )
 
-    await user.click(screen.getByTestId("expand-button"))
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
     expect(screen.getByTestId("model-details")).toBeInTheDocument()
 
     rerender(
@@ -1535,7 +1959,9 @@ describe("ModelItem", () => {
       />,
     )
 
-    expect(screen.queryByTestId("expand-button")).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).not.toBeInTheDocument()
     expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
   })
 
@@ -1549,7 +1975,7 @@ describe("ModelItem", () => {
 
     render(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         source={{
           ...createDefaultProps().source,
           account: {
@@ -1623,7 +2049,7 @@ describe("ModelItem", () => {
 
     render(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         sourceIdentity={createProviderCatalogModelListSourceIdentity({
           sourceId: "example-public",
           provider: SITE_TYPES.OPENROUTER,
@@ -1670,34 +2096,32 @@ describe("ModelItem", () => {
     const onToggleExpand = vi.fn()
     const { rerender } = render(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         isExpanded={false}
         onToggleExpand={onToggleExpand}
       />,
     )
 
-    await user.click(screen.getByTestId("expand-button"))
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
 
     expect(onToggleExpand).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId("model-details")).not.toBeInTheDocument()
-    expect(screen.getByTestId("expand-button")).toHaveAttribute(
-      "data-expanded",
-      "false",
-    )
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "false")
 
     rerender(
       <ModelItem
-        {...createDefaultProps()}
+        {...createExpandableProps()}
         isExpanded={true}
         onToggleExpand={onToggleExpand}
       />,
     )
 
     expect(screen.getByTestId("model-details")).toBeInTheDocument()
-    expect(screen.getByTestId("expand-button")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    )
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "true")
   })
 
   it.each([
@@ -1716,7 +2140,7 @@ describe("ModelItem", () => {
     async ({ props, expectedCallbackCalls }) => {
       const user = userEvent.setup()
 
-      render(<ModelItem {...createDefaultProps()} {...props} />)
+      render(<ModelItem {...createExpandableProps()} {...props} />)
 
       expect(loggerWarnSpy).toHaveBeenCalledWith(
         "ModelItem expects isExpanded and onToggleExpand to be provided together. Falling back to uncontrolled expansion state.",
@@ -1726,13 +2150,14 @@ describe("ModelItem", () => {
         },
       )
 
-      await user.click(screen.getByTestId("expand-button"))
+      await user.click(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+      )
 
       expect(screen.getByTestId("model-details")).toBeInTheDocument()
-      expect(screen.getByTestId("expand-button")).toHaveAttribute(
-        "data-expanded",
-        "true",
-      )
+      expect(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+      ).toHaveAttribute("aria-expanded", "true")
 
       if ("onToggleExpand" in props) {
         expect(props.onToggleExpand).toHaveBeenCalledTimes(

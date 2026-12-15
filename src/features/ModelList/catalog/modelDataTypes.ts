@@ -63,6 +63,7 @@ export interface UseModelDataReturn {
   accountQueryStates: AccountQueryState[]
   loadPricingData: () => Promise<void>
   loadErrorMessage: string | null
+  authenticationExpired?: boolean
   accountFallback: AccountFallbackControls | null
   personalizedCatalogFallback: PersonalizedCatalogFallbackControls | null
 }

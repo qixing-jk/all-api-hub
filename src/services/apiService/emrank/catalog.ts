@@ -27,6 +27,7 @@ export type EmRankCatalogModel = {
   releasedOn: string | null
 }
 
+const catalogEndpoint = `${EMRANK_ENDPOINTS.Catalog}?page=0`
 const modelKinds: readonly string[] = Object.values(EMRANK_MODEL_KINDS)
 
 /**
@@ -37,9 +38,15 @@ const modelKinds: readonly string[] = Object.values(EMRANK_MODEL_KINDS)
 export async function fetchCatalogModels(
   request: ApiServiceRequest,
 ): Promise<EmRankCatalogModel[]> {
-  const endpoint = `${EMRANK_ENDPOINTS.Catalog}?page=0`
-  const body = await readEmRank(request, endpoint)
-  if (!Array.isArray(body.data)) invalidEmRankResponse(endpoint)
+  const body = await readEmRank(request, catalogEndpoint)
+  return parseEmRankModels(body)
+}
+
+/** Validate the complete catalog before applying native quota rules. */
+export function parseEmRankModels(body: {
+  data?: unknown
+}): EmRankCatalogModel[] {
+  if (!Array.isArray(body.data)) invalidEmRankResponse(catalogEndpoint)
   return body.data.map((value) => {
     if (
       !isRecord(value) ||
@@ -55,9 +62,10 @@ export async function fetchCatalogModels(
         typeof value.context_tokens !== "number") ||
       !Array.isArray(value.supported_dimensions)
     )
-      invalidEmRankResponse(endpoint)
+      invalidEmRankResponse(catalogEndpoint)
     const ratio = Number(value.modelratio)
-    if (!Number.isFinite(ratio) || ratio < 0) invalidEmRankResponse(endpoint)
+    if (!Number.isFinite(ratio) || ratio < 0)
+      invalidEmRankResponse(catalogEndpoint)
     return {
       id: value.id.trim(),
       kind: value.kind as EmRankModelKind,

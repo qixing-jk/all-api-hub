@@ -14,6 +14,7 @@ import {
 } from "~/features/ModelList/pricing/priceComparison"
 import type { ModelPricingScenarioSettings } from "~/features/ModelList/pricing/pricingScenario"
 import { type ModelListVerificationResultFilter } from "~/features/ModelList/verification/verificationResultFilters"
+import type { CurrencyDisplay } from "~/types"
 
 export interface ControlPanelProps {
   expandGroups?: boolean
@@ -53,8 +54,10 @@ export interface ControlPanelProps {
   availableGroups: string[]
   singleSourceGroupDisplayNames?: Readonly<Record<string, string>>
   singleSourceGroupRatios: Record<string, number>
-  showRealPrice: boolean
-  setShowRealPrice: (show: boolean) => void
+  currencyDisplay: CurrencyDisplay
+  setCurrencyDisplay: (currency: CurrencyDisplay) => void
+  showConvertedPrice?: boolean
+  setShowConvertedPrice?: (show: boolean) => void
   showEndpointTypes: boolean
   setShowEndpointTypes: (show: boolean) => void
   totalModels: number

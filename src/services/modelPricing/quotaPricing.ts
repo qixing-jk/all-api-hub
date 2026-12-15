@@ -76,7 +76,7 @@ export const quotaPricingPlanSchema = z.strictObject({
   /** Reference rates with unresolved adjustments can only compare within a source. */
   comparisonScope: z.enum(QUOTA_COMPARISON_SCOPES),
   rounding: z.enum(QUOTA_ROUNDING_MODES),
-  sourceUrl: z.url({ protocol: /^https?$/ }),
+  sourceUrl: z.url({ protocol: /^https?$/ }).optional(),
 })
 
 export type QuotaPricingPlan = z.infer<typeof quotaPricingPlanSchema>

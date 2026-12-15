@@ -15,6 +15,7 @@ import {
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { VerifyApiCredentialProfileDialog } from "~/features/ApiCredentialProfiles/verification/VerifyApiCredentialProfileDialog"
+import { useModelCardPreview } from "~/features/DevPanel/useModelCardPreview"
 import { AccountSelector } from "~/features/ModelList/catalog/AccountSelector"
 import { AccountSummaryBar } from "~/features/ModelList/catalog/AccountSummaryBar"
 import {
@@ -113,8 +114,11 @@ export default function ModelList(props: {
     // Display options
     showUnavailableModels,
     setShowUnavailableModels,
-    showRealPrice,
-    setShowRealPrice,
+    target,
+    currencyDisplay,
+    setCurrencyDisplay,
+    showConvertedPrice,
+    setShowConvertedPrice,
     showEndpointTypes,
     setShowEndpointTypes,
     selectedVerificationResults,
@@ -125,6 +129,7 @@ export default function ModelList(props: {
     dataFormatError,
     unsupportedSource,
     loadErrorMessage,
+    authenticationExpired,
     accountFallback,
     personalizedCatalogFallback,
     isProviderCatalogFallbackActive,
@@ -149,6 +154,14 @@ export default function ModelList(props: {
     loadPricingData,
     allAccountsFilterAccountIds,
   } = modelListData
+  const resetModelFilters = useCallback(() => {
+    setSearchTerm("")
+    setSelectedGroups([])
+  }, [setSearchTerm, setSelectedGroups])
+  const showUnavailableModelsAction = useCallback(
+    () => setShowUnavailableModels(true),
+    [setShowUnavailableModels],
+  )
 
   useEffect(() => {
     if (!shouldRepairSelectedVendor) return
@@ -189,6 +202,27 @@ export default function ModelList(props: {
     getFilteredModels,
     getFilteredResultCount,
   })
+  const priceDisplay = useMemo(
+    () => ({ target, showReference: showConvertedPrice }),
+    [target, showConvertedPrice],
+  )
+
+  const hasHiddenUnavailableModels = useMemo(() => {
+    if (
+      showUnavailableModels ||
+      filteredModels.length > 0 ||
+      searchTerm.trim().length > 0 ||
+      typeof getFilteredModels !== "function"
+    ) {
+      return false
+    }
+    return getFilteredModels({ showUnavailableModels: true }).length > 0
+  }, [
+    filteredModels.length,
+    getFilteredModels,
+    searchTerm,
+    showUnavailableModels,
+  ])
 
   const {
     verifyContext,
@@ -270,6 +304,9 @@ export default function ModelList(props: {
     return duplicates
   }, [sortedAccounts])
 
+  const preview = useModelCardPreview()
+  if (preview) return preview
+
   const renderModelDisplay = () => (
     <ModelDisplay
       modelGroupOverrides={modelGroupOverrides}
@@ -285,6 +322,11 @@ export default function ModelList(props: {
       selectedGroups={isAllAccountsScope ? undefined : selectedGroups}
       onCatalogChanged={loadPricingData}
       models={displayedModels}
+      isEmptyCatalog={totalModels === 0}
+      onRefreshModels={loadPricingData}
+      onResetFilters={resetModelFilters}
+      hasHiddenUnavailableModels={hasHiddenUnavailableModels}
+      onShowUnavailableModels={showUnavailableModelsAction}
       duplicateAccountNames={duplicateAccountNames}
       filteredAccountIds={allAccountsFilterAccountIds}
       selectedAccountId={
@@ -302,7 +344,7 @@ export default function ModelList(props: {
           ? handleAccountSummaryClick
           : undefined
       }
-      showRealPrice={showRealPrice}
+      priceDisplay={priceDisplay}
       showEndpointTypes={showEndpointTypes}
       showPriceComparisonGroups={
         isAllAccountsScope &&
@@ -488,6 +530,7 @@ export default function ModelList(props: {
           dataFormatError={dataFormatError}
           unsupportedSource={unsupportedSource}
           loadErrorMessage={loadErrorMessage}
+          authenticationExpired={authenticationExpired}
           currentAccount={currentAccount}
           loadPricingData={loadPricingData}
           accountFallback={accountFallback}
@@ -568,7 +611,7 @@ export default function ModelList(props: {
               initialSupportedEndpointTypes={
                 verifyContext.supportedEndpointTypes
               }
-              modelEnableGroups={verifyContext.modelEnableGroups}
+              modelEnableGroups={verifyContext.compatibleGroups}
               onManageModelKey={handleManageVerifyModelKey}
             />
           )}
@@ -582,7 +625,7 @@ export default function ModelList(props: {
                   onClose={handleCloseCliVerification}
                   account={verifyCliContext.source.account}
                   initialModelId={verifyCliContext.modelId}
-                  modelEnableGroups={verifyCliContext.modelEnableGroups}
+                  modelEnableGroups={verifyCliContext.compatibleGroups}
                 />
               ) : (
                 <VerifyCliSupportDialog
@@ -613,7 +656,8 @@ export default function ModelList(props: {
               onClose={handleCloseModelKeyDialog}
               account={modelKeyContext.account}
               modelId={modelKeyContext.modelId}
-              modelEnableGroups={modelKeyContext.modelEnableGroups}
+              modelEnableGroups={modelKeyContext.creationGroups}
+              compatibleGroups={modelKeyContext.compatibleGroups}
               groupDisplayNames={modelKeyContext.groupDisplayNames}
             />
           )}
@@ -656,8 +700,10 @@ export default function ModelList(props: {
             availableGroups={availableGroups}
             singleSourceGroupRatios={singleSourceGroupRatios}
             singleSourceGroupDisplayNames={singleSourceGroupDisplayNames}
-            showRealPrice={showRealPrice}
-            setShowRealPrice={setShowRealPrice}
+            currencyDisplay={currencyDisplay}
+            setCurrencyDisplay={setCurrencyDisplay}
+            showConvertedPrice={showConvertedPrice}
+            setShowConvertedPrice={setShowConvertedPrice}
             expandGroups={expandGroups}
             setExpandGroups={setExpandGroups}
             showEndpointTypes={showEndpointTypes}

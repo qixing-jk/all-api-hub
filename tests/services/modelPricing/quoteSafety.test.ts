@@ -32,6 +32,7 @@ it("retains published rates when an account multiplier is unknown without claimi
     NaN,
   )
   expect(published.schedule[0]!.rates).toEqual(plan.rates)
+  expect(published.groupRateBasis).toBeUndefined()
   expect(published.issues).toContainEqual({ code: "group-rate-missing" })
   expect(
     quoteModelPrice(
@@ -42,6 +43,25 @@ it("retains published rates when an account multiplier is unknown without claimi
     status: "unavailable",
     amount: null,
   })
+})
+
+it("records when published rates keep source prices instead of applying a known group factor", () => {
+  const pending = { ...plan, groupMultiplier: "pending" } as const
+  const unverified = readPublishedPricing(
+    {
+      ...pending,
+      source: { ...pending.source, rulesUnavailable: true },
+    },
+    2,
+  )
+  expect(unverified.schedule[0]!.rates).toEqual(plan.rates)
+  expect(unverified.groupRateBasis).toEqual({ multiplier: 2, included: false })
+  expect(readPublishedPricing(pending, 0).groupRateBasis).toEqual({
+    multiplier: 0,
+    included: true,
+  })
+  expect(readPublishedPricing(pending, 1).groupRateBasis).toBeUndefined()
+  expect(readPublishedPricing(plan, 2).groupRateBasis).toBeUndefined()
 })
 
 it("retains catalogue estimate status and its source date through public quoting", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
 import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
@@ -129,7 +130,7 @@ describe("buildRightCodePricingResponse", () => {
         getGroupCandidates: (item) =>
           getModelBillingGroupCandidates(item, undefined, billingMode),
         isPriceComparisonActive: true,
-        showRealPrice: false,
+        comparisonCurrency: CURRENCIES.USD,
         priceComparisonWeights: {
           input: 1,
           output: 0,
@@ -189,7 +190,7 @@ describe("buildRightCodePricingResponse", () => {
           expandGroups,
           getGroupCandidates: () => groups,
           isPriceComparisonActive: true,
-          showRealPrice: false,
+          comparisonCurrency: CURRENCIES.USD,
           priceComparisonWeights: {
             input,
             output,

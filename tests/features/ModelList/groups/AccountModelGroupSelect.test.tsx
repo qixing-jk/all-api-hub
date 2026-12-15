@@ -1,13 +1,19 @@
-import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
+import { screen } from "~~/tests/test-utils/render"
+import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (original) => ({
+  ...(await original<typeof import("react-i18next")>()),
   useTranslation: () => ({
-    t: (key: string, params?: { selected: number; total: number }) =>
-      params ? `${params.selected}/${params.total}` : `modelList:${key}`,
+    t: (
+      key: string,
+      params?: { selected: number; total: number; group?: string },
+    ) =>
+      params?.group ??
+      (params ? `${params.selected}/${params.total}` : `modelList:${key}`),
   }),
 }))
 
@@ -91,12 +97,31 @@ it("selects one account group and restores all groups", async () => {
   const view = render(<AccountModelGroupSelect {...props} />)
   await user.click(screen.getByRole("combobox"))
   await user.click(screen.getByRole("option", { name: "b (3x)" }))
-  expect(onChange).toHaveBeenLastCalledWith("b")
+  expect(onChange).toHaveBeenLastCalledWith({ kind: "group", group: "b" })
   view.rerender(<AccountModelGroupSelect {...props} selectedGroup="b" />)
   expect(screen.getByRole("combobox")).toHaveAttribute("title", "1/2")
   await user.click(screen.getByRole("combobox"))
   await user.click(
     screen.getByRole("option", { name: "modelList:allAccountGroups (2)" }),
   )
-  expect(onChange).toHaveBeenLastCalledWith(undefined)
+  expect(onChange).toHaveBeenLastCalledWith({ kind: "group", group: undefined })
+})
+
+it("announces all routes before a route is selected", async () => {
+  const onChange = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <AccountModelGroupSelect
+      groups={["standard", "premium"]}
+      excludedGroups={[]}
+      groupRatios={{}}
+      selectionKind="route"
+      onChange={onChange}
+    />,
+  )
+  const picker = screen.getByRole("combobox")
+  expect(picker).toHaveAccessibleName("modelList:allAccountGroups")
+  await user.click(picker)
+  await user.click(screen.getByRole("option", { name: /premium/ }))
+  expect(onChange).toHaveBeenCalledWith({ kind: "route", route: "premium" })
 })

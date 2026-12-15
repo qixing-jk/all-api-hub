@@ -23,6 +23,10 @@ import {
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { resolveAccountSitePricingUrl } from "~/services/accounts/accountSiteProfile/urls"
+import {
+  getStaticAccountSiteRouteUrl,
+  SITE_ROUTE_KINDS,
+} from "~/services/accounts/utils/siteRouteResolver"
 import type { DisplaySiteData } from "~/types"
 import { createLogger } from "~/utils/core/logger"
 import { SITE_SUPPORT_ERROR_TYPES } from "~/utils/navigation/feedbackLinks"
@@ -39,6 +43,7 @@ interface StatusIndicatorProps {
   loadPricingData: () => void
   accountFallback: AccountFallbackControls | null
   unsupportedSource: boolean
+  authenticationExpired?: boolean
 }
 
 /**
@@ -63,9 +68,20 @@ export function StatusIndicator({
   loadPricingData,
   accountFallback,
   unsupportedSource,
+  authenticationExpired = false,
 }: StatusIndicatorProps) {
   const { t } = useTranslation("modelList")
   const fallbackRuntimeKeySelectId = `model-list-fallback-runtime-key-${useId()}`
+  const siteLoginUrl =
+    authenticationExpired && currentAccount?.baseUrl
+      ? getStaticAccountSiteRouteUrl(
+          {
+            baseUrl: currentAccount.baseUrl,
+            siteType: currentAccount.siteType,
+          },
+          SITE_ROUTE_KINDS.Login,
+        )
+      : null
   if (!selectedSource) {
     return (
       <EmptyState
@@ -78,8 +94,8 @@ export function StatusIndicator({
   if (isLoading) {
     return (
       <div className="py-density-12 text-center">
-        <Spinner size="lg" className="mb-density-4 mx-auto" />
-        <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+        <Spinner size="lg" className="mx-auto mb-density-4" />
+        <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
           {t("status.loading")}
         </p>
       </div>
@@ -128,7 +144,11 @@ export function StatusIndicator({
     !accountFallback.isActive
 
   const renderAccountFallbackSection = () => {
-    if (!currentAccount || !accountFallback?.isAvailable) {
+    if (
+      !currentAccount ||
+      !accountFallback?.isAvailable ||
+      (authenticationExpired && !accountFallback.runtimeKeys.length)
+    ) {
       return null
     }
 
@@ -140,21 +160,22 @@ export function StatusIndicator({
         accountFallback.selectedRuntimeKeyId !== null)
 
     return (
-      <div className="border-border mt-density-4 space-y-density-4 pt-density-4 border-t">
+      <div className="mt-density-4 space-y-density-4 border-t border-border pt-density-4">
         <div>
-          <h4 className="text-foreground text-sm font-semibold">
+          <h4 className="text-sm font-semibold text-foreground">
             {isKeyScopedStatus
               ? t("status.runtimeKeyScopedCatalogFallbackTitle")
               : t("status.fallback.title")}
           </h4>
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-1 text-sm">
+          <p className="mt-density-1 text-sm text-muted-foreground dark:text-secondary-foreground">
             {isKeyScopedStatus
               ? t("status.runtimeKeyScopedCatalogFallbackDescription")
               : t("status.fallback.description")}
           </p>
         </div>
 
-        {accountFallback.runtimeKeyLoadErrorMessage ? (
+        {!authenticationExpired &&
+        accountFallback.runtimeKeyLoadErrorMessage ? (
           <Alert
             variant="destructive"
             title={t("status.fallback.runtimeKeysLoadFailedTitle")}
@@ -172,11 +193,12 @@ export function StatusIndicator({
           </Alert>
         ) : null}
 
-        {!accountFallback.hasLoadedRuntimeKeys &&
+        {!authenticationExpired &&
+        !accountFallback.hasLoadedRuntimeKeys &&
         !accountFallback.runtimeKeyLoadErrorMessage ? (
-          <div className="gap-y-density-3 py-density-1 flex items-center gap-x-3">
+          <div className="flex items-center gap-x-3 gap-y-density-3 py-density-1">
             <Spinner size="sm" />
-            <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("status.fallback.loadingKeys")}
             </p>
           </div>
@@ -209,7 +231,7 @@ export function StatusIndicator({
             <div>
               <label
                 htmlFor={fallbackRuntimeKeySelectId}
-                className="text-secondary-foreground text-sm font-medium"
+                className="text-sm font-medium text-secondary-foreground"
               >
                 {t("status.fallback.selectLabel")}
               </label>
@@ -247,7 +269,7 @@ export function StatusIndicator({
               </div>
               {requiresExplicitSelection &&
               accountFallback.selectedRuntimeKeyId === null ? (
-                <p className="text-muted-foreground mt-density-2 text-sm">
+                <p className="mt-density-2 text-sm text-muted-foreground">
                   {t("status.fallback.selectHint")}
                 </p>
               ) : null}
@@ -261,7 +283,7 @@ export function StatusIndicator({
               />
             ) : null}
 
-            <div className="gap-y-density-3 flex flex-col gap-x-3 sm:flex-row">
+            <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row">
               <Button
                 onClick={accountFallback.loadCatalog}
                 loading={accountFallback.isLoadingCatalog}
@@ -273,17 +295,19 @@ export function StatusIndicator({
                     ? t("status.fallback.retryLoadWithKey")
                     : t("status.fallback.loadWithKey")}
               </Button>
-              <Button
-                variant="secondary"
-                onClick={accountFallback.loadRuntimeKeys}
-                loading={accountFallback.isLoadingRuntimeKeys}
-                disabled={accountFallback.isLoadingCatalog}
-                leftIcon={<RefreshCw className="h-4 w-4" />}
-              >
-                {accountFallback.isLoadingRuntimeKeys
-                  ? t("status.fallback.loadingKeys")
-                  : t("status.fallback.reloadKeys")}
-              </Button>
+              {!authenticationExpired && (
+                <Button
+                  variant="secondary"
+                  onClick={accountFallback.loadRuntimeKeys}
+                  loading={accountFallback.isLoadingRuntimeKeys}
+                  disabled={accountFallback.isLoadingCatalog}
+                  leftIcon={<RefreshCw className="h-4 w-4" />}
+                >
+                  {accountFallback.isLoadingRuntimeKeys
+                    ? t("status.fallback.loadingKeys")
+                    : t("status.fallback.reloadKeys")}
+                </Button>
+              )}
             </div>
           </div>
         ) : null}
@@ -311,13 +335,25 @@ export function StatusIndicator({
         variant="destructive"
         className="mb-density-6"
         title={
-          selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-            ? t("status.profileLoadFailedTitle")
-            : t("status.genericLoadFailedTitle")
+          authenticationExpired
+            ? t("status.authenticationExpiredTitle")
+            : selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
+              ? t("status.profileLoadFailedTitle")
+              : t("status.genericLoadFailedTitle")
         }
         description={loadErrorMessage}
       >
-        <div className="mt-density-4 gap-y-density-3 flex flex-col gap-x-3 sm:flex-row">
+        {authenticationExpired && siteLoginUrl ? (
+          <a
+            href={siteLoginUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-10 items-center text-sm font-medium text-link underline underline-offset-4"
+          >
+            {t("status.siteLogin")}
+          </a>
+        ) : null}
+        <div className="mt-density-4 flex flex-col gap-x-3 gap-y-density-3 sm:flex-row">
           <Button
             variant="secondary"
             onClick={loadPricingData}
@@ -345,7 +381,7 @@ export function StatusIndicator({
             {t("status.incompatibleFormat")}
           </h3>
           <p className="mb-density-4 text-sm">{t("status.incompatibleDesc")}</p>
-          <div className="gap-y-density-3 flex flex-col gap-x-3 sm:flex-row">
+          <div className="flex flex-col gap-x-3 gap-y-density-3 sm:flex-row">
             {pricingUrl && (
               <WorkflowTransitionButton
                 variant="default"

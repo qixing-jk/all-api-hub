@@ -85,6 +85,11 @@ export async function fetchAimlApiModelCatalog(
   const body = await fetchAimlApiJson<unknown>(request, endpoint, {
     anonymous: true,
   })
+  return parseAimlApiModelCatalog(body, endpoint)
+}
+
+/** Decode the response at the same boundary for live and replayed catalogs. */
+export function parseAimlApiModelCatalog(body: unknown, endpoint: string) {
   if (!isRecord(body) || !Array.isArray(body.data))
     invalidAimlApiResponse(endpoint)
   return body.data.map((value) => parseAimlApiPublicModel(value, endpoint))

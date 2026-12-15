@@ -269,8 +269,9 @@ function renderControlPanel(
     setSelectedGroups: vi.fn(),
     availableGroups: ["vip"],
     singleSourceGroupRatios: { vip: 1 },
-    showRealPrice: false,
-    setShowRealPrice: vi.fn(),
+    currencyDisplay: "original",
+    setShowConvertedPrice: vi.fn(),
+    setCurrencyDisplay: vi.fn(),
     showEndpointTypes: false,
     setShowEndpointTypes: vi.fn(),
     totalModels: 2,
@@ -334,21 +335,68 @@ describe("ControlPanel", () => {
     for (const name of [
       "expandAccountGroups",
       "showUnavailableModels",
-      "realAmount",
+      "showConvertedPrice",
       "endpointTypes",
     ]) {
       await user.click(options.getByRole("checkbox", { name }))
     }
     expect(props.setExpandGroups).toHaveBeenCalledWith(true)
     expect(props.setShowUnavailableModels).toHaveBeenCalledWith(true)
-    expect(props.setShowRealPrice).toHaveBeenCalledWith(true)
+    expect(props.setShowConvertedPrice).toHaveBeenCalledWith(false)
     expect(props.setShowEndpointTypes).toHaveBeenCalledWith(true)
   })
+  it("shows the comparison basis when browsing all accounts in original currencies without references", () => {
+    renderControlPanel({
+      selectedSource: ALL_ACCOUNTS_SOURCE,
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+      sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+      currencyDisplay: "original",
+      showConvertedPrice: false,
+      filteredModels: [
+        { model: { model_name: "shared" }, isLowestPrice: true },
+      ],
+    })
+    expect(screen.getByText("comparison.currency")).toBeVisible()
+  })
+
+  it("omits the USD note when browsing original prices without a lowest price", () => {
+    renderControlPanel({
+      selectedSource: ALL_ACCOUNTS_SOURCE,
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+      sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+      currencyDisplay: "original",
+    })
+    expect(screen.queryByText("comparison.currency")).toBeNull()
+  })
+
+  it("keeps the currency dropdown independent of the reference switch", async () => {
+    const setShowConvertedPrice = vi.fn()
+    renderControlPanel({
+      sourceCapabilities: { ...CAPABILITIES, sourceCurrency: "CNY" },
+      showConvertedPrice: true,
+      setShowConvertedPrice,
+    })
+    const options = within(
+      screen.getByRole("group", { name: "displayOptions" }),
+    )
+    const converted = options.getByRole("checkbox", {
+      name: "showConvertedPrice",
+    })
+    expect(converted).toBeChecked()
+    expect(
+      options.getByRole("combobox", { name: "priceCurrency" }),
+    ).toBeVisible()
+    await userEvent.setup().click(converted)
+    expect(setShowConvertedPrice).toHaveBeenCalledWith(false)
+  })
+
   it("keeps quota controls separate from currency conversion and one-click monetary comparison", () => {
     renderControlPanel({
       sourceCapabilities: { ...CAPABILITIES, supportsCurrencyPricing: false },
     })
-    expect(screen.queryByText("realAmount")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: "priceCurrency" }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "comparison.cta" }),
     ).not.toBeInTheDocument()
@@ -424,7 +472,7 @@ describe("ControlPanel", () => {
       MODEL_LIST_BILLING_MODES.ALL,
     )
     expect(props.setSelectedGroups).toHaveBeenCalledWith([])
-    expect(props.setShowRealPrice).toHaveBeenCalledWith(true)
+    expect(props.setCurrencyDisplay).not.toHaveBeenCalled()
     expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
       expect.objectContaining({
         actionId: PRODUCT_ANALYTICS_ACTION_IDS.EnableModelPriceComparison,
@@ -658,7 +706,7 @@ describe("ControlPanel", () => {
       sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
       selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
       selectedGroups: [],
-      showRealPrice: true,
+      currencyDisplay: "USD",
     })
 
     expect(

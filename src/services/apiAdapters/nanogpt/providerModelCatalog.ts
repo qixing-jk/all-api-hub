@@ -59,30 +59,37 @@ export const nanoGptProviderModelCatalog: ProviderModelCatalogCapability = {
   async fetchPricing(request) {
     try {
       const models = await fetchNanoGptDetailedModelCatalog(request.abortSignal)
-      return {
-        data: models.map(createNanoGptCatalogModel),
-        groupRatios: {},
-        success: true,
-        groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
-        model_list_source: {
-          kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
-          provider: SITE_TYPES.NANOGPT,
-          catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
-          supportsRuntimeModelList: false,
-          supportsPricing: true,
-          actionPolicy: {
-            supportsGroupFiltering: false,
-            supportsAccountSummary: false,
-            supportsTokenCompatibility: false,
-            // Public membership does not prevent probing with an account runtime key.
-            supportsCredentialVerification: true,
-            supportsBatchCredentialVerification: true,
-            supportsCliVerification: true,
-          },
-        },
-      }
+      return createNanoGptCatalog(models)
     } catch (error) {
       throw toCatalogDisclosureError(error, request.abortSignal)
     }
   },
+}
+
+/** Project the same catalog and permission policy for all readers. */
+export function createNanoGptCatalog(
+  models: Awaited<ReturnType<typeof fetchNanoGptDetailedModelCatalog>>,
+) {
+  return {
+    data: models.map(createNanoGptCatalogModel),
+    groupRatios: {},
+    success: true,
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+    model_list_source: {
+      kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
+      provider: SITE_TYPES.NANOGPT,
+      catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
+      supportsRuntimeModelList: false,
+      supportsPricing: true,
+      actionPolicy: {
+        supportsGroupFiltering: false,
+        supportsAccountSummary: false,
+        supportsTokenCompatibility: false,
+        // Public membership does not prevent probing with an account runtime key.
+        supportsCredentialVerification: true,
+        supportsBatchCredentialVerification: true,
+        supportsCliVerification: true,
+      },
+    },
+  } as const
 }

@@ -21,12 +21,12 @@ export const ModelItemDescription: React.FC<ModelItemDescriptionProps> = ({
   }
 
   return (
-    <div className="mb-density-2">
+    <div>
       <p
         className={`text-sm leading-relaxed ${
           isAvailableForUser
-            ? "dark:text-secondary-foreground text-muted-foreground"
-            : "dark:text-muted-foreground text-faint-foreground"
+            ? "text-muted-foreground dark:text-secondary-foreground"
+            : "text-faint-foreground dark:text-muted-foreground"
         } overflow-hidden`}
         style={{
           display: "-webkit-box",

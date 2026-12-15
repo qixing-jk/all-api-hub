@@ -106,10 +106,11 @@
   "cacheRead1MTokens": "快取讀取(1M tokens)",
   "cacheWrite": "快取寫入:",
   "cacheWrite1MTokens": "快取寫入(1M tokens)",
+  "candidateGroups": "候選分組",
   "clickSwitchGroup": "點擊切換到 {{group}} 分組",
-  "collapseDetails": "收起詳細資訊",
   "comparison": {
     "cta": "一鍵比價",
+    "currency": "以 {{currency}} 比價，各站分別換算。缺少匯率的跨幣報價不列入排名。",
     "tooltip": "清空目前篩選，切換到所有帳號，並按同模型最低價優先排序。"
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
@@ -164,6 +165,13 @@
       "unavailable": "無法報價"
     },
     "title": "[DEV] 報價診斷"
+  },
+  "disclosure": {
+    "collapse": "收合",
+    "details": "詳細資訊",
+    "expand": "展開",
+    "routes_other": "{{count}} 條路線",
+    "routesAndDetails_other": "{{count}} 條路線與詳細資訊"
   },
   "displayFacts": {
     "accessReason": "存取條件",
@@ -315,7 +323,7 @@
     "providerAvailable": "站點可用",
     "providerReferenceCatalog": "站點公共目錄",
     "releaseDate": "發布日期",
-    "requestPrice": "每次請求價格",
+    "requestPrice": "每次請求價格（僅按次計費群組）",
     "routingSuppliers": "上游供應商",
     "sections": {
       "specifications": "規格"
@@ -332,6 +340,8 @@
     "viewOnSite": "前往官網查看"
   },
   "displayOptions": "顯示內容",
+  "emptyCatalogDescription": "此來源傳回的模型清單為空。重新整理後可以再次檢查。",
+  "emptyCatalogTitle": "此目錄沒有模型",
   "endpointType": "端點型別",
   "endpointTypes": "端點型別",
   "endpointTypesHint": "顯示模型支援的 API 端點類型。",
@@ -339,7 +349,6 @@
   "estimatedPriceTitle": "根據參考費率或計價假設推算；實際費用可能不同。",
   "expandAccountGroups": "平鋪帳號群組",
   "expandAccountGroupsHint": "同一模型的可用分組分別列出，同一帳號可以顯示多筆報價。 候選分組由帳號分組篩選決定，卡片內改選只調整目前模型的報價。",
-  "expandDetails": "展開詳細資訊",
   "fallbackSourceNotice": {
     "description": "目前模型目錄是透過帳號金鑰回退載入，僅支援模型發現與驗證。點擊重新整理資料會重新嘗試帳號介面。",
     "title": "帳號金鑰回退目錄"
@@ -347,14 +356,39 @@
   "freeModelsOnly": "只顯示免費模型",
   "freeModelsOnlyHint": "只顯示目前帳號和群組中，報價明確為零的模型。",
   "groupQuotes": {
-    "automatic": "自動選擇報價群組",
+    "allRoutes": "全部線路",
+    "automatic": "自動選擇群組",
+    "automaticRoute": "自動選擇路線",
+    "autoRoute": "自動選擇 · {{group}}",
     "bestRoute": "最佳路線：{{group}}",
+    "breakdown": "比價公式拆解",
+    "compareRoutes": "路線比較",
     "current": "報價群組：{{group}}",
     "currentKeyGroup": "目前 Key 綁定群組：{{group}}",
     "currentRoute": "報價路線：{{group}}",
+    "currentRouteBadge": "目前",
+    "differentUnit": "不同單位",
+    "discount": "{{percent}}% 折扣",
+    "excessInputImage": "超出輸入圖片 {{price}} / 張",
+    "freeInputImages_other": "免費輸入圖片：{{count}} 張",
+    "groupRates": "下表費率已含 {{multiplier}}× 分組倍率",
+    "lockedRoute": "已鎖定 · {{group}}",
+    "lowest": "最低",
+    "noQuote": "無報價",
+    "peakWindow": "{{days}}高峰時段 {{windows}}（{{timeZone}}）",
+    "referenceVideo": "參考影片 {{rates}}",
+    "relativeToRoute": "相對目前（{{group}}）",
+    "restoreAuto": "恢復自動",
+    "routeLabel": "報價線路",
+    "routeNoteLabel": "線路說明",
+    "sameAsBase": "同基礎價",
+    "samePrice": "同價",
     "select": "查看 {{group}} 的報價",
+    "separateImageMeters": "文字輸入、圖像輸入和圖像輸出分別計費",
+    "sourceRates": "下表為站點原價，未含 {{multiplier}}× 分組倍率",
     "unpublished": "未公布價格",
-    "view_other": "查看 {{count}} 項報價"
+    "view_other": "查看 {{count}} 項報價",
+    "viewRoute_other": "查看 {{count}} 條路線"
   },
   "groupRatioTooltip": "{{group}} 分組倍率: {{ratio}}x",
   "groupRatioUnavailable": "分組倍率不可用",
@@ -408,7 +442,7 @@
     "modelNamesCopied": "模型名稱已複製",
     "siteUrlCopied": "站點 URL 已複製"
   },
-  "minimumReferencePrice": "管道最低價",
+  "minimumReferencePrice": "管道最低價估算",
   "modelCapabilityFilter": {
     "coverageHint_one": "目前列表中有 {{count}} 個模型暫無能力說明，選擇能力篩選時會先略過。",
     "coverageHint_other": "目前列表中有 {{count}} 個模型暫無能力說明，選擇能力篩選時會先略過。",
@@ -431,6 +465,7 @@
       "output": "輸出:"
     },
     "label": "模型能力",
+    "missing": "暫無此模型的能力資訊。",
     "options": {
       "all": "全部能力",
       "attachment": "附件",
@@ -448,7 +483,10 @@
     "selectionHint": "選擇多個能力時，模型需要同時符合所有條件。"
   },
   "modelGroupQuickSelect": "模型群組",
+  "noAvailableModelsDescription": "符合條件的模型都沒有可用分組。你可以顯示無權使用的模型或重設篩選條件。",
+  "noAvailableModelsTitle": "目前篩選條件下沒有可用模型",
   "noMatchingModels": "沒有找到匹配的模型",
+  "noMatchingModelsDescription": "目前的搜尋和群組篩選沒有符合的模型。你可能隱藏了無權使用的模型。",
   "noSourcesDescription": "請先新增站點帳號或 API 憑據，然後查看模型列表。",
   "noSourcesTitle": "暫無可用資料來源",
   "noUsableGroupsForModel": "當前帳號沒有可用於此模型的分組。",
@@ -457,6 +495,8 @@
   "optimalGroupLowestPriceWithinBillingMode": "已在目前篩選分組範圍內自動選擇最優組: {{group}}；且在相同計費模式下價格最低",
   "optimalGroupWithinAccountFilters": "已在目前帳號分組篩選範圍內自動選擇最優組: {{group}}",
   "optimalGroupWithinSelectedGroups": "已在目前篩選分組範圍內自動選擇最優組: {{group}}",
+  "originalCurrency": "原幣",
+  "originalPrice": "原",
   "output": "輸出:",
   "output1MTokens": "輸出(1M tokens)",
   "personalizedCatalogFallback": {
@@ -512,6 +552,7 @@
     },
     "weightSectionTitle": "比較占比"
   },
+  "priceCurrency": "價格幣別",
   "pricingDescription": "價格來自站點。不同計費單位（如百萬 Token、張、秒、次）分別比較，請留意每筆報價的單位。實際扣費以站點為準。",
   "pricingNote": "模型定價說明",
   "pricingNotes": {
@@ -563,6 +604,7 @@
   "quotaBilling": {
     "adjustments": "額外計費因素：{{names}}。",
     "comparison": "每百萬模擬 Token 消耗 {{amount}}。",
+    "floor": "最終扣除的額度無條件捨去小數。",
     "invalid": "額度價格暫不可用。",
     "perMillionModeledTokens": "每百萬模型 Token",
     "reference": "僅為基礎消耗，未包含額外倍率。",
@@ -570,9 +612,9 @@
     "sortDesc": "額度消耗：由高到低",
     "source": "計費規則"
   },
-  "realAmount": "人民幣價格",
-  "realAmountHint": "優先使用服務商目錄匯率，其次使用帳號設定的有效匯率。兩者皆無法使用時採用預設匯率。",
+  "refreshCatalog": "重新整理模型清單",
   "refreshData": "重新整理資料",
+  "resetFilters": "重設搜尋和群組篩選",
   "runtimeKeyFallbackSourceNotice": {
     "description": "目前模型目錄是透過此帳號既有的金鑰載入，僅支援模型發現與驗證。此帳號不支援在此建立新的 API 金鑰；點擊重新整理資料會重新嘗試帳號介面。",
     "title": "帳號金鑰模型目錄"
@@ -591,10 +633,13 @@
     "billableQuantity": "計費數量：{{value}}",
     "billingComparison": "比較計費單價",
     "blendedPrice": "預估綜合單價",
+    "cacheWrite12h": "12 小時快取寫入",
     "cacheWrite1h": "1 小時快取寫入",
+    "calculationAmount": "金額",
     "calculationDetails": "查看計算明細",
     "calculationHint": "依目前設定的輸入、輸出及快取占比估算",
     "calculationItem": "項目",
+    "calculationQuantity": "用量",
     "calculationShare": "比例 / 用量",
     "calculationTotal": "合計",
     "catalogExplanation": "依站點公開標價及目前使用情境估算，不代表帳號實際扣費。",
@@ -615,6 +660,8 @@
     "contextSummary": "價格級距參考：輸入 {{input}} · 輸出 {{output}} Token",
     "contribution": "計入金額",
     "currentBaseTier": "目前適用基礎級距",
+    "currentOffPeak": "目前：離峰時段",
+    "currentPeak": "目前：尖峰時段",
     "currentTier": "目前適用級距",
     "day": "日期",
     "displayConversion": "顯示換算：1 USD = {{rate}} CNY",
@@ -636,14 +683,21 @@
     "imageCache": "快取圖片 tokens",
     "imageInput": "圖片輸入 tokens",
     "imageMegapixels": "圖片像素面積（百萬像素）",
+    "imageMode": "圖像模式",
     "imageOutput": "圖片輸出 tokens",
+    "imagePixelBucket": "圖像像素區間",
+    "imagePixelBucketAbove463mp": "> 4.63 MP",
+    "imagePixelBucketUpTo261mp": "≤ 2.61 MP",
+    "imagePixelBucketUpTo463mp": "2.61–4.63 MP",
     "imagePrice": "預估每張圖片價格",
     "imageQuality": "圖片品質",
     "imageSize": "圖片尺寸",
     "imageUnit": "張圖片",
     "input": "參考輸入長度（Token，含快取）",
+    "inputCacheBasisUnknown": "參考輸入長度（是否計入快取未知）",
     "knownCost": "已知費用",
     "knownPrice": "已知價格",
+    "layerDecomposition": "圖層分解",
     "lowest": "本次比較最低",
     "matched": "符合規則",
     "mediaSettingsEffect": "用量會影響報價；尺寸、品質等規格用於比對價格規則。",
@@ -656,7 +710,7 @@
       "request": "按次計費"
     },
     "minute": "分鐘",
-    "missingConversion": "缺少人民幣換算依據，可關閉「真實價格」查看美元標價。",
+    "missingConversion": "缺少匯率，無法跨幣比價。可切換至標價幣別。",
     "missingGroupRate": "缺少目前分組的價格倍率，暫時無法換算價格。",
     "missingMeterRate": "未提供可用的{{meter}}單價。",
     "missingPrice": "站點未提供足夠的價格資訊，暫時無法計算。請查看站點價格說明。",
@@ -670,6 +724,7 @@
     "noComparisonTotal": "目前條件下的綜合價格待補充",
     "noRange": "目前用量未對應到可用價格，請查看此模型的價格級距。",
     "numericRequirement": "{{field}}：目前值 {{current}}。請填寫有效數值；已知範圍：{{ranges}}。",
+    "offPeakRates": "離峰：{{rates}} · 尖峰時段：{{schedule}}",
     "originalRate": "來源單價",
     "otherSettingsEffect": "頁數、字元數和搜尋用量會影響報價；服務等級、格式和時間用於比對價格規則。",
     "output": "參考輸出長度（Token）",
@@ -680,6 +735,7 @@
     "page": "頁",
     "pages": "每次處理頁數",
     "partial": "報價不完整",
+    "peakRates": "尖峰：{{rates}} · 時段：{{schedule}}",
     "perMillionTokens": "百萬 Token",
     "perMillionVideoTokens": "百萬影片輸出 Token",
     "plainDocument": "一般輸出",
@@ -688,7 +744,7 @@
     "pricingTimeEffect": "用於比較不同時段的價格，請依裝置本地時間填寫。僅影響採用分時定價的模型；並非價格資料的更新時間。",
     "priority": "優先",
     "publishedCurrency": "站點以 {{currency}} 標價",
-    "publishedPrices": "單項價格參考：",
+    "publishedPrices": "網站公布價格：",
     "rateChange": "{{meter}}：{{from}} → {{to}} / 百萬 Token",
     "rateItems": {
       "audio": "音訊",
@@ -719,12 +775,15 @@
     "selectionUnavailable": "{{field}}：目前選擇的 {{selected}} 不在此模型已公布的級別中。可選：{{values}}。",
     "serviceTier": "服務等級",
     "serviceTierUnavailable": "此來源未提供所選服務等級的價格。",
+    "singleImage": "單張圖片",
     "siteConversion": "站點標價換算：{{rate}} CNY = 1 USD（與儲值成本分開）。",
     "sitePricingDescription": "站點價格說明",
     "source": "查看定價來源",
     "sourceConflict": "站點公開價格表與說明不一致，暫時無法確認價格。請查看定價來源。",
     "standard": "標準",
     "startingRate": "起價",
+    "svgInput": "SVG 創作輸入",
+    "svgOutput": "SVG 創作輸出",
     "taskBasis": "依設定的任務用量計算費用，再換算為每單位價格。",
     "thousandCharacters": "千字元",
     "tiered": "分檔計價",
@@ -760,6 +819,8 @@
   "searchResults": "搜尋結果",
   "selectSource": "選擇資料來源",
   "selectSourceToContinue": "請先在上方選擇一個資料來源，然後查看模型列表。",
+  "showConvertedPrice": "換算參考",
+  "showConvertedPriceHint": "原幣依各項公布費率顯示。換算優先使用目錄匯率，其次使用帳號匯率。缺少匯率時保留原價。",
   "showing_other": "顯示 {{count}} 個模型",
   "showingGroupQuotes_other": "顯示 {{count}} 筆報價",
   "showUnavailableModels": "同時顯示無權使用的模型",
@@ -777,9 +838,13 @@
     "personalizedCatalogBadge": "{{account}} · 個人化模型目錄",
     "profileBadge": "憑據：{{name}} · {{host}}",
     "profileOption": "API 憑據：{{name}} · {{host}}",
-    "providerCatalogBadge": "{{provider}} · 供應商模型目錄"
+    "providerCatalogBadge": "{{provider}} · 供應商模型目錄",
+    "siteAndGroup": "站點與分組",
+    "siteAndRoute": "站點與線路"
   },
   "status": {
+    "authenticationExpired": "登入狀態或存取權杖已過期。請先登入網站，再重試載入模型。",
+    "authenticationExpiredTitle": "需要重新登入",
     "dataLoaded": "模型資料載入成功",
     "fallback": {
       "catalogLoadFailedTitle": "使用金鑰載入模型失敗",
@@ -815,6 +880,7 @@
     "runtimeKeyScopedCatalogFallbackDescription": "請選擇一個 API 密鑰；如果只有一個可用密鑰，擴充功能會自動使用它載入模型。",
     "runtimeKeyScopedCatalogFallbackTitle": "透過密鑰取得模型",
     "runtimeKeyScopedCatalogTitle": "正在透過 API 密鑰取得模型列表",
+    "siteLogin": "登入網站",
     "unsupportedSourceDescription": "目前帳號的站點類型已支援帳號功能，但模型列表協議尚未適配。你可以提交站點支援請求，協助我們補齊此站點的模型列表支援。",
     "unsupportedSourceSupportRequestErrorMessage": "{{siteType}} 尚未實作模型列表",
     "unsupportedSourceTitle": "此站點類型尚未支援模型列表"
@@ -827,6 +893,7 @@
     "keyGroupUnknown": "價格不可用，因為無法解析此金鑰的 Sub2API 分組。",
     "modelListOnly": "此金鑰可使用這些模型，但價格不可用。",
     "nativeQuotaOnly": "僅提供站點原生額度計價，請參閱站點說明。",
+    "noFixedUnitPrice": "此模型沒有可用的固定單價。",
     "officialPriceInvalid": "此模型的官方價格資料無效。",
     "officialPriceMissing": "未查到此模型的價格。",
     "pricingRulesUnavailable": "計費條件不完整，暫時顯示參考價。",

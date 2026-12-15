@@ -79,6 +79,7 @@ type UseModelKeyDialogParams = {
   account: DisplaySiteData | null
   modelId: string
   modelEnableGroups?: string[]
+  compatibleGroups?: string[]
   onLateCreated?: (created: AccountKeyCreationResult) => void
 }
 
@@ -87,6 +88,7 @@ type UseModelKeyDialogParams = {
  */
 export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   const { isOpen, account, modelId, modelEnableGroups } = params
+  const compatibleGroups = modelEnableGroups ?? params.compatibleGroups
   const sourceKey = JSON.stringify([
     isOpen,
     account?.id,
@@ -99,6 +101,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     account?.disabled,
     modelId,
     modelEnableGroups,
+    compatibleGroups,
   ])
   const sourceRef = useRef(sourceKey)
   useLayoutEffect(() => {
@@ -211,8 +214,8 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   }, [account, canLoadRuntimeKeys, sourceKey])
 
   const modelContext = useMemo(
-    () => ({ id: modelId, enableGroups: modelEnableGroups }),
-    [modelEnableGroups, modelId],
+    () => ({ id: modelId, enableGroups: compatibleGroups }),
+    [compatibleGroups, modelId],
   )
 
   const compatibleRuntimeKeys = useMemo(

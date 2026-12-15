@@ -118,11 +118,22 @@ test("browses structured video variants without fetching optional webpage detail
     expectations: { totalModels: 1, modelNames: [id] },
   })
   const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
-  await page.getByRole("button", { name: "View 2 price tiers" }).click()
+  // The collapsed card shows the conditional starting price and its tier pills;
+  // the full schedule lives in the shared expand drawer.
+  await expect(display).toContainText("Video output · From")
+  await expect(display).toContainText("720p $0.1570 / s")
+  await expect(display).toContainText("1080p $0.2350 / s")
+  await expect(display).not.toContainText("View 2 price tiers")
+  const expandButton = display.getByTestId(
+    MODEL_LIST_TEST_IDS.modelExpandButton,
+  )
+  await expandButton.click()
+  await expect(expandButton).toHaveAttribute("aria-expanded", "true")
   await expect(display).toContainText("Video quality: 720p")
   await expect(display).toContainText("Video quality: 1080p")
   await expect(display).toContainText("0.157")
   await expect(display).toContainText("0.235")
+  await expect(display).not.toContainText("View 2 price tiers")
   await expect(
     display.getByRole("button", { name: "Price details", exact: true }),
   ).toHaveCount(0)
@@ -132,9 +143,13 @@ test("browses structured video variants without fetching optional webpage detail
     ready: display,
     id: "structured-video-variants",
     extensionDir,
+    views: [
+      { id: "expanded-desktop", width: 1440, height: 1200, theme: "light" },
+      { id: "expanded-narrow", width: 390, height: 1600, theme: "light" },
+    ],
   })
-  await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
-  await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  await expandButton.click()
+  await expandButton.click()
   expect(webpageReads).toBe(0)
 })
 

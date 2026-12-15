@@ -3,6 +3,8 @@ import type { TFunction } from "i18next"
 import { UNSPECIFIED_PRICING_OPTION } from "~/features/ModelList/pricing/pricingScenarioFields"
 import {
   PRICING_DOCUMENT_ANNOTATIONS,
+  PRICING_IMAGE_MODES,
+  PRICING_IMAGE_PIXEL_BUCKETS,
   PRICING_IMAGE_SIZES,
   PRICING_RANGE_AXES,
   PRICING_RESPONSE_FORMATS,
@@ -15,6 +17,7 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type {
   PriceMeter,
+  PriceRate,
   PricingPlan,
   QuoteResult,
 } from "~/services/modelPricing/pricingPlan"
@@ -29,6 +32,8 @@ export function pricingRangeLabel(
 ): string {
   if (condition.outputTokenDeductions) return t("scenario.netOutput")
   if (condition.inputTokenDeductions) return t("scenario.netInput")
+  if (condition.axis === PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN)
+    return t("scenario.inputCacheBasisUnknown")
   if (condition.axis === PRICING_RANGE_AXES.OUTPUT_TOKENS)
     return t("scenario.output")
   if (condition.axis === PRICING_RANGE_AXES.TOTAL_TOKENS)
@@ -43,6 +48,8 @@ export function pricingScenarioOptions(t: TFunction<"modelList">) {
       serviceTier: t("scenario.serviceTier"),
       responseFormat: t("scenario.responseFormat"),
       imageSize: t("scenario.imageSize"),
+      imageMode: t("scenario.imageMode"),
+      imagePixelBucket: t("scenario.imagePixelBucket"),
       videoInput: t("scenario.videoInput"),
       imageQuality: t("scenario.imageQuality"),
       documentAnnotation: t("scenario.documentAnnotation"),
@@ -90,6 +97,29 @@ export function pricingScenarioOptions(t: TFunction<"modelList">) {
       { value: PRICING_IMAGE_SIZES.K2, label: "2K" },
       { value: PRICING_IMAGE_SIZES.K3, label: "3K" },
       { value: PRICING_IMAGE_SIZES.K4, label: "4K" },
+    ],
+    imageMode: [
+      { value: UNSPECIFIED_PRICING_OPTION, label: t("scenario.unspecified") },
+      { value: PRICING_IMAGE_MODES.SINGLE, label: t("scenario.singleImage") },
+      {
+        value: PRICING_IMAGE_MODES.LAYER,
+        label: t("scenario.layerDecomposition"),
+      },
+    ],
+    imagePixelBucket: [
+      { value: UNSPECIFIED_PRICING_OPTION, label: t("scenario.unspecified") },
+      {
+        value: PRICING_IMAGE_PIXEL_BUCKETS.UP_TO_2_61MP,
+        label: t("scenario.imagePixelBucketUpTo261mp"),
+      },
+      {
+        value: PRICING_IMAGE_PIXEL_BUCKETS.UP_TO_4_63MP,
+        label: t("scenario.imagePixelBucketUpTo463mp"),
+      },
+      {
+        value: PRICING_IMAGE_PIXEL_BUCKETS.ABOVE_4_63MP,
+        label: t("scenario.imagePixelBucketAbove463mp"),
+      },
     ],
     videoInput: [
       { value: UNSPECIFIED_PRICING_OPTION, label: t("scenario.unspecified") },
@@ -178,7 +208,10 @@ export function pricingMeterLabels(
     output: t("scenario.meters.output"),
     cacheRead: t("scenario.meters.cacheRead"),
     cacheWrite: t("scenario.meters.cacheWrite"),
+    cacheWrite12h: t("scenario.cacheWrite12h"),
     cacheWrite1h: t("scenario.cacheWrite1h"),
+    svgInput: t("scenario.svgInput"),
+    svgOutput: t("scenario.svgOutput"),
     request: t("scenario.meters.request"),
     image: t("scenario.image"),
     audio: t("scenario.audio"),
@@ -190,6 +223,24 @@ export function pricingMeterLabels(
     audioCache: t("scenario.audioCache"),
     outputImage: t("scenario.outputImage"),
   }
+}
+
+/** Formats ISO weekdays (0 = Sunday) as a locale-owned, non-breaking list. */
+export function formatWeekdayList(days: readonly number[], language: string) {
+  const formatter = new Intl.DateTimeFormat(language, {
+    weekday: "short",
+    timeZone: "UTC",
+  })
+  const labels = days.map((day) =>
+    // Keep each label atomic so narrow cards cannot split `周五` across lines.
+    Array.from(formatter.format(new Date(Date.UTC(2024, 0, 7 + day)))).join(
+      "\u2060",
+    ),
+  )
+  return new Intl.ListFormat(language, {
+    style: "narrow",
+    type: "conjunction",
+  }).format(labels)
 }
 
 /** Names what is billed without including the quantity or price denominator. */
@@ -214,13 +265,31 @@ const priceRateTextClasses: Partial<Record<PriceMeter, string>> = {
   output: "text-pricing-output",
   cacheRead: "text-pricing-cache-read",
   cacheWrite: "text-pricing-cache-write",
+  cacheWrite12h: "text-pricing-cache-write",
   cacheWrite1h: "text-pricing-cache-write",
+  svgInput: "text-pricing-input",
+  svgOutput: "text-pricing-output",
   request: "text-pricing-per-call",
 }
 
 /** Shares price colors across the flat and tiered catalog views. */
 export function getPriceRateTextClass(meter: PriceMeter) {
   return priceRateTextClasses[meter] ?? "text-secondary-foreground"
+}
+
+/** Label a cache lifetime only when the provider specifies it. */
+export function formatRateLabel(
+  label: string,
+  rate: PriceRate,
+  language: string,
+) {
+  if (!rate.cacheTtlMinutes) return label
+  const ttl = new Intl.NumberFormat(language, {
+    style: "unit",
+    unit: "minute",
+    unitDisplay: "short",
+  }).format(rate.cacheTtlMinutes)
+  return `${label} (${ttl})`
 }
 
 /** Labels rate units consistently in published schedules and quote calculations. */

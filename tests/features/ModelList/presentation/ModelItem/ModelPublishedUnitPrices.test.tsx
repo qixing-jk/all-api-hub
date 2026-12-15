@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import type { PublishedUnitPrice } from "~/services/modelList/pricingModel"
 import { render, screen } from "~~/tests/test-utils/render"
@@ -65,7 +66,7 @@ it.each([
           },
         ]}
         isAvailableForUser
-        showRealPrice={exchangeRate !== undefined}
+        priceDisplay={{ target: exchangeRate ? "CNY" : "USD" }}
         exchangeRate={exchangeRate}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -236,7 +237,7 @@ it("converts published USD prices, including tiny rates and zero, while preservi
         },
       ]}
       isAvailableForUser
-      showRealPrice
+      priceDisplay={{ target: CURRENCIES.CNY }}
       exchangeRate={7}
     />,
     { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -294,4 +295,43 @@ it("explains a known unit that does not match its meter", () => {
     screen.getByText("modelList:scenario.unrecognizedRateUnit"),
   ).toBeVisible()
   expect(screen.queryByText(/\$0\.25/)).not.toBeInTheDocument()
+})
+
+it("projects each published currency independently and keeps the original beside a converted price", () => {
+  const prices = [
+    currencyImageRate,
+    {
+      ...currencyImageRate,
+      asset: { kind: "currency", code: "CNY" },
+      amount: 4,
+    } as const,
+  ]
+  const view = (
+    target?: "USD" | "CNY",
+    showReference = true,
+    exchangeRate = 8,
+  ) => (
+    <ModelPublishedUnitPrices
+      prices={prices}
+      isAvailableForUser
+      exchangeRate={exchangeRate}
+      priceDisplay={{ target, showReference }}
+    />
+  )
+  const { rerender, container } = render(view("USD"), {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+  expect(screen.getByText("$0.5")).toBeVisible()
+  expect(container).toHaveTextContent("≈ ¥2")
+  expect(container).toHaveTextContent("originalPrice ¥4")
+  rerender(view("CNY", false))
+  expect(screen.getByText("¥2")).toBeVisible()
+  expect(container).not.toHaveTextContent("$")
+  rerender(view())
+  expect(screen.getByText("¥4")).toBeVisible()
+  expect(screen.getByText("$0.25")).toBeVisible()
+  rerender(view("USD", true, 0))
+  expect(screen.getByText("¥4")).toBeVisible()
+  expect(container).not.toHaveTextContent("$4")
 })

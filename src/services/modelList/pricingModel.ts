@@ -14,9 +14,49 @@ import type {
 
 export type PerCallPrice = number | { input: number; output: number }
 
+export const MODEL_OFFER_DETAIL_KINDS = {
+  DISCOUNT: "discount",
+  CUSTOM_BADGE: "custom-badge",
+  FREE_INPUT_IMAGES: "free-input-images",
+  PEAK_WINDOW: "peak-window",
+  SEPARATE_IMAGE_METERS: "separate-image-meters",
+  EXCESS_INPUT_IMAGE: "excess-input-image",
+  REFERENCE_VIDEO: "reference-video",
+} as const
+
+/** Structured, localizable promotion facts attached to one native scope. */
+export type ModelOfferScopeDetail =
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.DISCOUNT; percent: number }
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE; text: string }
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES; count: number }
+  | {
+      kind: typeof MODEL_OFFER_DETAIL_KINDS.PEAK_WINDOW
+      timeZone: string
+      windows: readonly { startMinute: number; endMinute: number }[]
+      days: readonly number[]
+    }
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS }
+  | {
+      kind: typeof MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE
+      amount: number
+      currency: "CNY" | "USD"
+    }
+  | {
+      kind: typeof MODEL_OFFER_DETAIL_KINDS.REFERENCE_VIDEO
+      currency: "CNY" | "USD"
+      rates: readonly { label: string; amount: number }[]
+    }
+
 /** A provider-published offer for one native scope. */
 export interface PublishedModelOffer {
-  scope: { kind: "route" | "group" | "reference"; id: string; label: string }
+  scope: {
+    kind: "route" | "group" | "reference"
+    id: string
+    label: string
+    description?: string
+    /** App-owned copy facts, localized by the presentation layer. */
+    details?: readonly ModelOfferScopeDetail[]
+  }
   pricingPlan?: PricingPlan
   publishedUnitPrices?: readonly PublishedUnitPrice[]
   /** Offer-specific conditions; an empty object clears source-level details. */
@@ -157,6 +197,8 @@ export const MODEL_UNAVAILABLE_PRICE_REASONS = {
   NATIVE_QUOTA_ONLY: "native-quota-only",
   OFFICIAL_PRICE_INVALID: "official-price-invalid",
   PRICING_SOURCE_UNAVAILABLE: "pricing-source-unavailable",
+  NO_FIXED_UNIT_PRICE: "no-fixed-unit-price",
+  UNSUPPORTED_RULE: "unsupported-rule",
   PRICING_RULES_UNAVAILABLE: "pricing-rules-unavailable",
 } as const
 
@@ -166,6 +208,8 @@ export type ModelUnavailablePriceReason =
 export interface ModelPriceMetadata {
   /** Provider-published catalog display conversion; independent of saved recharge rates. */
   usd_to_cny_rate?: number
+  /** A model-specific multiplier already included in its key-bound rates. Display only. */
+  included_multiplier?: number
   source: ModelPriceSourceKind
   precision: ModelPricePrecisionKind
   /** False when quota_type is only a legacy placeholder, not billing evidence. */
@@ -187,6 +231,12 @@ export interface ModelListSourceInfo {
   offerScopeKind?: "route"
   /** Explicit pricing basis; omitted legacy sources retain currency semantics. */
   pricingKind?: (typeof MODEL_LIST_PRICING_KINDS)[keyof typeof MODEL_LIST_PRICING_KINDS]
+  /**
+   * Currency the provider publishes prices in. Omitted legacy sources keep the
+   * existing USD-first presentation; `CNY` opts into source-currency-first
+   * display with conversion as an optional footnote.
+   */
+  pricingCurrency?: "USD" | "CNY"
   /** Live models loaded using maintained routes after route discovery failed. */
   inferenceRouteFallback?: boolean
   kind: ModelListSourceKind

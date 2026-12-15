@@ -275,6 +275,14 @@ async function fetchPriceTable(
 /** Account and provider views share the same public rows and price provenance. */
 async function fetchPricingSnapshot(request: ApiServiceRequest) {
   const { entries, origin } = await fetchPriceTable(request)
+  return createTeamorouterCatalogSnapshot(entries, origin)
+}
+
+/** Map the parsed public table without requiring an account request. */
+export function createTeamorouterCatalogSnapshot(
+  entries: TeamorouterPriceTableEntry[],
+  origin = PUBLIC_ORIGIN,
+) {
   const sourceUrl = pricingSourceUrl(origin)
   return {
     success: true,

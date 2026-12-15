@@ -44,8 +44,8 @@ export function buildCubenceCatalog(
         cacheRead = rate(model.cache_read_price),
         cacheWrite = rate(model.cache_write_price)
       const complex =
-        !Array.isArray(model.pricing_tiers) ||
-        model.pricing_tiers.length > 0 ||
+        (Array.isArray(model.pricing_tiers) &&
+          model.pricing_tiers.length > 0) ||
         (Array.isArray(model.groups) &&
           model.groups.some(
             (group) => isRecord(group) && group.schedule_enabled === true,
@@ -56,6 +56,7 @@ export function buildCubenceCatalog(
         output !== undefined &&
         cacheRead !== undefined &&
         cacheWrite !== undefined &&
+        Array.isArray(model.pricing_tiers) &&
         !complex
       return {
         model_name: String(model.model_name),
@@ -115,7 +116,15 @@ export function buildCubenceCatalog(
           : {
               source: "none",
               precision: "unavailable",
-              unavailable_reason: "pricing-source-unavailable",
+              unavailable_reason: complex
+                ? "unsupported-rule"
+                : "pricing-source-unavailable",
+              ...(complex
+                ? {
+                    source_url:
+                      "https://docs.cubence.com/en/docs/guides/pricing",
+                  }
+                : {}),
             },
         enable_groups: modelGroups.map((group) => String(group.id)),
         groupDisplayNames: Object.fromEntries(

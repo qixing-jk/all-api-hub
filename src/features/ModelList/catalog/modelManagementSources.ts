@@ -7,7 +7,7 @@ import {
   MODEL_LIST_PRICING_KINDS,
   type ModelListSourceInfo,
 } from "~/services/modelList/pricingModel"
-import type { DisplaySiteData } from "~/types"
+import type { CurrencyType, DisplaySiteData } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 
 export const MODEL_MANAGEMENT_SOURCE_KINDS = {
@@ -34,6 +34,8 @@ export type ModelManagementSourceCapabilities = {
   supportsPricing: boolean
   /** Legacy omitted values inherit supportsPricing; quota-only sources set false. */
   supportsCurrencyPricing?: boolean
+  /** Optional single-catalog declaration. Each rate owns its currency. */
+  sourceCurrency?: CurrencyType
   supportsGroupFiltering: boolean
   supportsAccountSummary: boolean
   supportsTokenCompatibility: boolean
@@ -85,8 +87,7 @@ export type ModelManagementProfileSource = Extract<
 >
 
 export type ModelManagementItemSource =
-  | ModelManagementAccountSource
-  | ModelManagementProfileSource
+  ModelManagementAccountSource | ModelManagementProfileSource
 
 export const EMPTY_MODEL_MANAGEMENT_CAPABILITIES: ModelManagementSourceCapabilities =
   {
@@ -156,6 +157,7 @@ export function deriveModelListSourceCapabilities(params: {
     | "supportsRuntimeModelList"
     | "supportsPricing"
     | "pricingKind"
+    | "pricingCurrency"
     | "actionPolicy"
   >
 }): ModelManagementSourceCapabilities {
@@ -177,6 +179,9 @@ export function deriveModelListSourceCapabilities(params: {
     ...(modelListSource.pricingKind === MODEL_LIST_PRICING_KINDS.Quota
       ? { supportsCurrencyPricing: false }
       : {}),
+    ...(modelListSource.pricingCurrency === undefined
+      ? {}
+      : { sourceCurrency: modelListSource.pricingCurrency }),
     supportsGroupFiltering: applyDowngrade(
       pricingCapabilities.supportsGroupFiltering,
       actionPolicy?.supportsGroupFiltering,
@@ -219,6 +224,7 @@ export function deriveAllAccountsModelListCapabilities(params: {
     | "supportsRuntimeModelList"
     | "supportsPricing"
     | "pricingKind"
+    | "pricingCurrency"
     | "actionPolicy"
   >[]
 }): ModelManagementSourceCapabilities {
@@ -233,7 +239,6 @@ export function deriveAllAccountsModelListCapabilities(params: {
   )
   const supportsAny = (capability: keyof ModelManagementSourceCapabilities) =>
     projectedCapabilities.some((source) => source[capability] === true)
-
   return {
     ...capabilities,
     supportsPricing: supportsAny("supportsPricing"),

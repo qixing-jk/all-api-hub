@@ -22,6 +22,15 @@ import {
   SearchableSelect,
   Switch,
 } from "~/components/ui"
+import { InlineMessage } from "~/components/ui/InlineMessage"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select"
+import { CURRENCY_DISPLAY_MODES, isSupportedCurrency } from "~/constants/money"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import {
   MODEL_LIST_GROUP_SEMANTICS,
@@ -31,6 +40,7 @@ import {
 import type { ControlPanelProps } from "~/features/ModelList/filtering/ControlPanel.types"
 import { isModelListPriceSortMode } from "~/features/ModelList/filtering/sortModes"
 import { useModelListFilterViewModel } from "~/features/ModelList/filtering/useModelListFilterViewModel"
+import { resolvePriceCurrencies } from "~/features/ModelList/presentation/priceDisplay"
 import {
   DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID,
   DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
@@ -49,6 +59,9 @@ import {
 /**
  * Top control strip for searching, filtering, and display options.
  * @param props Component props bundle.
+ * @param props.expandGroups Show each account group as a separate offer.
+ * @param props.setExpandGroups Setter for group expansion.
+ * @param props.onJumpToResults Moves focus to the filtered list.
  * @param props.showUnavailableModels Whether unavailable models are included.
  * @param props.setShowUnavailableModels Setter for unavailable model visibility.
  * @param props.selectedSource Active model-management source.
@@ -80,8 +93,10 @@ import {
  * @param props.availableGroups Available group options.
  * @param props.singleSourceGroupRatios Normalized ratios used in group labels.
  * @param props.singleSourceGroupDisplayNames Display names keyed by native group identity.
- * @param props.showRealPrice Whether to display real price values.
- * @param props.setShowRealPrice Setter for real price toggle.
+ * @param props.currencyDisplay Main currency for model prices.
+ * @param props.setCurrencyDisplay Changes the currency for this page only.
+ * @param props.showConvertedPrice Whether to show converted reference prices.
+ * @param props.setShowConvertedPrice Setter for the converted-price toggle.
  * @param props.showEndpointTypes Whether to show endpoint types.
  * @param props.setShowEndpointTypes Setter for endpoint type toggle.
  * @param props.totalModels Total models available.
@@ -124,8 +139,10 @@ export function ControlPanel({
   availableGroups,
   singleSourceGroupRatios,
   singleSourceGroupDisplayNames,
-  showRealPrice,
-  setShowRealPrice,
+  currencyDisplay,
+  setCurrencyDisplay,
+  showConvertedPrice = true,
+  setShowConvertedPrice = () => {},
   showEndpointTypes,
   setShowEndpointTypes,
   totalModels,
@@ -134,7 +151,7 @@ export function ControlPanel({
   onJumpToResults,
   onBatchVerifyModels,
 }: ControlPanelProps) {
-  const { t } = useTranslation(["modelList", "ui"])
+  const { t } = useTranslation(["modelList", "ui", "settings"])
   const {
     isProfileSource,
     isAllAccountsSource,
@@ -178,8 +195,7 @@ export function ControlPanel({
     availableGroups,
     singleSourceGroupRatios,
     singleSourceGroupDisplayNames,
-    showRealPrice,
-    setShowRealPrice,
+
     filteredModels,
     getFilteredResultCount,
   })
@@ -461,20 +477,54 @@ export function ControlPanel({
                     </Tooltip>
                   )}
                 {supportsModelCurrencyPricing(sourceCapabilities) && (
-                  <Tooltip content={t("realAmountHint")}>
-                    <label className="flex cursor-pointer items-center space-x-2">
-                      <Switch
-                        checked={showRealPrice}
-                        onChange={setShowRealPrice}
-                        size="sm"
-                      />
-                      <Label className="cursor-pointer">
-                        {t("realAmount")}
-                      </Label>
-                    </label>
-                  </Tooltip>
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">
+                        {t("priceCurrency")}
+                      </span>
+                      <Select
+                        value={currencyDisplay}
+                        onValueChange={(value) => {
+                          if (
+                            value === CURRENCY_DISPLAY_MODES.Original ||
+                            isSupportedCurrency(value)
+                          )
+                            setCurrencyDisplay(value)
+                        }}
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          className="w-fit"
+                          aria-label={t("priceCurrency")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={CURRENCY_DISPLAY_MODES.Original}>
+                            {t("originalCurrency")}
+                          </SelectItem>
+                          <SelectItem value={CURRENCY_DISPLAY_MODES.USD}>
+                            {t("settings:display.usd")}
+                          </SelectItem>
+                          <SelectItem value={CURRENCY_DISPLAY_MODES.CNY}>
+                            {t("settings:display.cny")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Tooltip content={t("showConvertedPriceHint")}>
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <Switch
+                          checked={showConvertedPrice}
+                          onChange={setShowConvertedPrice}
+                          size="sm"
+                          aria-label={t("showConvertedPrice")}
+                        />
+                        <span>{t("showConvertedPrice")}</span>
+                      </label>
+                    </Tooltip>
+                  </>
                 )}
-
                 <Tooltip content={t("endpointTypesHint")}>
                   <label className="flex cursor-pointer items-center space-x-2">
                     <Switch
@@ -488,6 +538,21 @@ export function ControlPanel({
                   </label>
                 </Tooltip>
               </div>
+              {supportsModelCurrencyPricing(sourceCapabilities) &&
+                (isModelListPriceSortMode(sortMode) ||
+                  (isAllAccountsSource &&
+                    currencyDisplay === CURRENCY_DISPLAY_MODES.Original &&
+                    filteredModels.some(
+                      (row) => row.isLowestPrice && !row.model.quotaPricing,
+                    ))) && (
+                  <InlineMessage role="note" size="sm" className="mt-density-2">
+                    {t("comparison.currency", {
+                      currency:
+                        resolvePriceCurrencies(currencyDisplay)
+                          .comparisonCurrency,
+                    })}
+                  </InlineMessage>
+                )}
             </fieldset>
 
             <fieldset className="ml-auto max-w-full shrink-0">

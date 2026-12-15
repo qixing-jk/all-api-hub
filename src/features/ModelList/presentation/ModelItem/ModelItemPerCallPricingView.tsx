@@ -1,20 +1,23 @@
 import { useTranslation } from "react-i18next"
 
+import { CURRENCIES } from "~/constants/money"
 import {
   PriceRateView,
   PriceView,
 } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
-import type { PerCallPrice } from "~/services/modelList/pricingModel"
 import {
-  formatPriceCompact,
-  resolvePriceAmount,
-} from "~/services/models/utils/modelPricing"
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
+import type { PerCallPrice } from "~/services/modelList/pricingModel"
+import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
 interface ModelItemPerCallPricingViewProps {
   perCallPrice: PerCallPrice
   isAvailableForUser: boolean
-  exchangeRate: number
-  showRealPrice: boolean
+  exchangeRate?: number
+  priceDisplay?: PriceDisplay
   tokenBillingType: boolean
 }
 
@@ -22,7 +25,7 @@ export const ModelItemPerCallPricingView = ({
   perCallPrice,
   isAvailableForUser,
   exchangeRate,
-  showRealPrice,
+  priceDisplay,
   tokenBillingType,
 }: ModelItemPerCallPricingViewProps) => {
   const { t } = useTranslation("modelList")
@@ -35,12 +38,15 @@ export const ModelItemPerCallPricingView = ({
           {
             key: "request",
             label: t("scenario.rateItems.request"),
-            value: showRealPrice
-              ? formatPriceCompact(
-                  resolvePriceAmount(perCallPrice, "CNY", exchangeRate),
-                  "CNY",
-                )
-              : formatPriceCompact(perCallPrice, "USD"),
+            ...formatProjectedPrice(
+              t,
+              projectPrice(
+                { amount: perCallPrice, currency: CURRENCIES.USD },
+                priceDisplay ?? {},
+                exchangeRate,
+              ),
+              formatPriceCompact,
+            ),
             suffix: ` / ${t("scenario.requestUnit")}`,
             className: "text-pricing-per-call",
           },
@@ -52,7 +58,7 @@ export const ModelItemPerCallPricingView = ({
       <PriceView
         prices={perCallPrice}
         exchangeRate={exchangeRate}
-        showRealPrice={showRealPrice}
+        priceDisplay={priceDisplay}
         tokenBillingType={tokenBillingType}
         isAvailableForUser={isAvailableForUser}
         formatPriceCompact={formatPriceCompact}

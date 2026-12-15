@@ -84,7 +84,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
     sortMode,
     setSortMode,
     priceComparisonWeights,
-    showRealPrice,
+    comparisonCurrency,
     allAccountsFilterAccountIds,
     setAllAccountsFilterAccountIds,
   } = state
@@ -269,6 +269,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
     supportsRuntimeModelList,
     supportsPricing,
     supportsCurrencyPricing,
+    sourceCurrency,
     supportsGroupFiltering,
     supportsAccountSummary,
     supportsTokenCompatibility,
@@ -283,6 +284,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
         : { supportsRuntimeModelList }),
       supportsPricing,
       supportsCurrencyPricing,
+      ...(sourceCurrency === undefined ? {} : { sourceCurrency }),
       supportsGroupFiltering,
       supportsAccountSummary,
       supportsTokenCompatibility,
@@ -294,6 +296,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
       supportsRuntimeModelList,
       supportsPricing,
       supportsCurrencyPricing,
+      sourceCurrency,
       supportsGroupFiltering,
       supportsAccountSummary,
       supportsTokenCompatibility,
@@ -352,7 +355,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
     modelMetadata,
     sortMode,
     priceComparisonWeights,
-    showRealPrice,
+    comparisonCurrency,
     accountFilterAccountIds: allAccountsFilterAccountIds,
   })
 

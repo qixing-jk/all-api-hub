@@ -1114,6 +1114,7 @@ it("resolves native channel aliases to canonical runtime pricing groups while re
           config: {
             channels: [
               { ...config.channels[0], key: "official", aliases: ["legacy"] },
+              { ...config.channels[1], models: ["claude-sonnet"] },
             ],
           },
         },
@@ -1167,6 +1168,10 @@ it("resolves native channel aliases to canonical runtime pricing groups while re
     models: [{ id: "claude-sonnet" }],
   })
   expect(pricing.data[0]?.enable_groups).toEqual(["official"])
+  expect(pricing.data[0]?.supported_endpoint_types).toEqual(["anthropic"])
+  expect(pricing.data[0]?.publishedOffers).toMatchObject([
+    { scope: { id: "official" }, supportedEndpointTypes: ["anthropic"] },
+  ])
   expect(pricing.groupAccess).toMatchObject({ usableGroups: ["official"] })
   expect(pricing.groupRatios.official).toBe(8)
 })

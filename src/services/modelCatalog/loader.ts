@@ -274,19 +274,38 @@ async function loadPersonalizedProviderModelCatalogPricing(params: {
     })
   }
 
+  return loadCatalogWithPublicFallback({
+    provider: params.capability.source.provider,
+    abortSignal: params.abortSignal,
+    personalized: () =>
+      params.personalized.fetchPricing({
+        accountId: params.account.id,
+        userId: params.account.userId,
+        credential: params.account.token,
+        abortSignal: params.abortSignal,
+      }),
+    publicCatalog: () =>
+      loadSharedProviderModelCatalogFallback({
+        loadScope: params.loadScope,
+        capability: params.capability,
+        abortSignal: params.abortSignal,
+      }),
+  })
+}
+
+/** Keep failure classification and scope evidence independent of transport and cache. */
+export async function loadCatalogWithPublicFallback(params: {
+  provider: ProviderModelCatalogCapability["source"]["provider"]
+  abortSignal?: AbortSignal
+  personalized: () => Promise<ModelCatalogSnapshot>
+  publicCatalog: () => Promise<{
+    pricing: ModelCatalogSnapshot
+    cacheHit: boolean
+  }>
+}): Promise<PersonalizedProviderModelCatalogLoadResult> {
   try {
-    const pricing = await params.personalized.fetchPricing({
-      accountId: params.account.id,
-      userId: params.account.userId,
-      credential: params.account.token,
-      abortSignal: params.abortSignal,
-    })
-    if (
-      !isValidProviderModelCatalogPricing(
-        pricing,
-        params.capability.source.provider,
-      )
-    ) {
+    const pricing = await params.personalized()
+    if (!isValidProviderModelCatalogPricing(pricing, params.provider)) {
       throw createInvalidFormatError()
     }
     return { pricing, cacheHit: false }
@@ -294,11 +313,7 @@ async function loadPersonalizedProviderModelCatalogPricing(params: {
     if (isAbortError(error, params.abortSignal)) throw error
 
     const category = getPersonalizedCatalogFailureCategory(error)
-    const { pricing, cacheHit } = await loadSharedProviderModelCatalogFallback({
-      loadScope: params.loadScope,
-      capability: params.capability,
-      abortSignal: params.abortSignal,
-    })
+    const { pricing, cacheHit } = await params.publicCatalog()
     if (!pricing.model_list_source) {
       throw createInvalidFormatError()
     }

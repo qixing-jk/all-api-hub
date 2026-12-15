@@ -28,6 +28,12 @@ export interface ModelGroupContext {
   priceableGroups: string[]
 }
 
+/**
+ * Arrays are confirmed action groups (including an explicit empty scope).
+ * Model support alone can filter existing keys but cannot authorize creation.
+ */
+export type ModelActionGroups = string[] | { supportedGroups: string[] }
+
 export interface ActiveModelGroupContext {
   activeUsableGroups: string[]
   activePriceableGroups: string[]
@@ -98,11 +104,11 @@ export function createModelGroupResolver(params: {
       accessState:
         evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.UNAVAILABLE
           ? MODEL_GROUP_ACCESS_STATES.UNKNOWN
-          : evidence.kind ===
-                MODEL_GROUP_ACCESS_EVIDENCE_KINDS.COMPATIBLE_PRICED_FALLBACK &&
-              usableGroups.length > 0
-            ? MODEL_GROUP_ACCESS_STATES.COMPATIBLE_PRICED_FALLBACK
-            : MODEL_GROUP_ACCESS_STATES.KNOWN,
+          : evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE
+            ? MODEL_GROUP_ACCESS_STATES.KNOWN
+            : usableGroups.length
+              ? MODEL_GROUP_ACCESS_STATES.COMPATIBLE_PRICED_FALLBACK
+              : MODEL_GROUP_ACCESS_STATES.UNKNOWN,
       supportedGroups,
       usableGroups,
       priceableGroups: usableGroups.filter((group) => {

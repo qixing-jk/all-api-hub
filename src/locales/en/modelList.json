@@ -113,10 +113,11 @@
   "cacheRead1MTokens": "Cache read (1M tokens)",
   "cacheWrite": "Cache write:",
   "cacheWrite1MTokens": "Cache write (1M tokens)",
+  "candidateGroups": "Candidate groups",
   "clickSwitchGroup": "Click to switch to {{group}} group",
-  "collapseDetails": "Collapse details",
   "comparison": {
     "cta": "Compare Prices",
+    "currency": "Comparing in {{currency}} using each site’s rate. Prices requiring a missing rate are excluded from ranking.",
     "tooltip": "Clear current filters, switch to all accounts, and sort each model by the lowest price."
   },
   "contextTokenRange": "Context: {{min}}–{{max}} tokens",
@@ -171,6 +172,15 @@
       "unavailable": "Quote unavailable"
     },
     "title": "[DEV] Pricing diagnostics"
+  },
+  "disclosure": {
+    "collapse": "Collapse",
+    "details": "Details",
+    "expand": "Expand",
+    "routes_one": "{{count}} route",
+    "routes_other": "{{count}} routes",
+    "routesAndDetails_one": "{{count}} route and details",
+    "routesAndDetails_other": "{{count}} routes and details"
   },
   "displayFacts": {
     "accessReason": "Access condition",
@@ -323,7 +333,7 @@
     "providerAvailable": "Available on site",
     "providerReferenceCatalog": "Full site catalogue",
     "releaseDate": "Release date",
-    "requestPrice": "Request price",
+    "requestPrice": "Request price (per-request groups only)",
     "routingSuppliers": "Routed upstreams",
     "sections": {
       "specifications": "Specifications"
@@ -341,6 +351,8 @@
     "viewOnSite": "View on site"
   },
   "displayOptions": "Display",
+  "emptyCatalogDescription": "This source returned an empty model list. Refresh to check again.",
+  "emptyCatalogTitle": "No models in this catalog",
   "endpointType": "Endpoint Type",
   "endpointTypes": "Endpoint Types",
   "endpointTypesHint": "Show the API endpoint types supported by each model.",
@@ -348,7 +360,6 @@
   "estimatedPriceTitle": "Calculated from reference rates or pricing assumptions; actual charges may vary.",
   "expandAccountGroups": "Expand account groups",
   "expandAccountGroupsHint": "List each eligible group separately. An account can have multiple offers for the same model. Account group filters determine eligible groups. A card’s group choice applies to that model’s quote.",
-  "expandDetails": "Expand details",
   "fallbackSourceNotice": {
     "description": "This catalog is currently loaded through an account-key fallback, so it only supports model discovery and verification. Refresh Data will retry the direct account route.",
     "title": "Account-key fallback catalog"
@@ -356,15 +367,42 @@
   "freeModelsOnly": "Free models only",
   "freeModelsOnlyHint": "Show models with confirmed zero pricing for the current accounts and groups.",
   "groupQuotes": {
+    "allRoutes": "All routes",
     "automatic": "Choose group automatically",
+    "automaticRoute": "Choose route automatically",
+    "autoRoute": "Auto · {{group}}",
     "bestRoute": "Best route: {{group}}",
+    "breakdown": "Price breakdown",
+    "compareRoutes": "Compare routes",
     "current": "Quote group: {{group}}",
     "currentKeyGroup": "Key-bound group: {{group}}",
     "currentRoute": "Quote route: {{group}}",
+    "currentRouteBadge": "Current",
+    "differentUnit": "Different unit",
+    "discount": "{{percent}}% discount",
+    "excessInputImage": "Excess input image {{price}} / image",
+    "freeInputImages_one": "Free input image: {{count}}",
+    "freeInputImages_other": "Free input images: {{count}}",
+    "groupRates": "Rates below include the {{multiplier}}× group multiplier",
+    "lockedRoute": "Locked · {{group}}",
+    "lowest": "Lowest",
+    "noQuote": "No quote",
+    "peakWindow": "Peak rates on {{days}} {{windows}} ({{timeZone}})",
+    "referenceVideo": "Reference video {{rates}}",
+    "relativeToRoute": "vs. {{group}}",
+    "restoreAuto": "Restore auto",
+    "routeLabel": "Route",
+    "routeNoteLabel": "Route details",
+    "sameAsBase": "Same as base",
+    "samePrice": "Same price",
     "select": "View quote for {{group}}",
+    "separateImageMeters": "Text input, image input, and image output are billed separately",
+    "sourceRates": "Site rates below exclude the {{multiplier}}× group multiplier",
     "unpublished": "No published price",
     "view_one": "View {{count}} offer",
-    "view_other": "View {{count}} offers"
+    "view_other": "View {{count}} offers",
+    "viewRoute_one": "View {{count}} route",
+    "viewRoute_other": "View {{count}} routes"
   },
   "groupRatioTooltip": "Group {{group}} ratio: {{ratio}}x",
   "groupRatioUnavailable": "Group multiplier unavailable",
@@ -418,7 +456,7 @@
     "modelNamesCopied": "Model names copied",
     "siteUrlCopied": "Site URL copied"
   },
-  "minimumReferencePrice": "Lowest channel price",
+  "minimumReferencePrice": "Estimated channel minimum",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} model in this list does not have capability details yet, so capability filters skip it.",
     "coverageHint_other": "{{count}} models in this list do not have capability details yet, so capability filters skip them.",
@@ -441,6 +479,7 @@
       "output": "Output:"
     },
     "label": "Model Capabilities",
+    "missing": "Capability details are unavailable for this model.",
     "options": {
       "all": "All Capabilities",
       "attachment": "Attachments",
@@ -458,7 +497,10 @@
     "selectionHint": "When multiple capabilities are selected, models must match all selected capabilities."
   },
   "modelGroupQuickSelect": "Model group",
+  "noAvailableModelsDescription": "None of the matching models have a usable group. You can show unavailable models or reset the filters.",
+  "noAvailableModelsTitle": "No available models match the filters",
   "noMatchingModels": "No matching models found",
+  "noMatchingModelsDescription": "No models match the current search and group filters. Models you cannot use may be hidden.",
   "noSourcesDescription": "Add a site account or API credential before viewing the model list.",
   "noSourcesTitle": "No model sources yet",
   "noUsableGroupsForModel": "This account currently has no usable group for this model.",
@@ -467,6 +509,8 @@
   "optimalGroupLowestPriceWithinBillingMode": "Best group within the selected groups: {{group}}. This row is also the lowest price within the same billing mode.",
   "optimalGroupWithinAccountFilters": "Best group within the current account-group filter: {{group}}",
   "optimalGroupWithinSelectedGroups": "Best group within the selected groups: {{group}}",
+  "originalCurrency": "Original",
+  "originalPrice": "Original",
   "output": "Output:",
   "output1MTokens": "Output (1M tokens)",
   "personalizedCatalogFallback": {
@@ -499,7 +543,7 @@
       "toolAgent": "Tool / Agent"
     },
     "results": {
-      "comparable": "Comparable offers",
+      "comparable": "Comparable models",
       "notCompared": "Not compared under current conditions",
       "notComparedHint": "Some prices or applicability conditions are incomplete for the current scenario. The offers below are excluded from comparison; see each offer for the reason.",
       "publishedUnitPricesHint": "Each offer displays its published unit prices, which are not comparable as token or request quotes."
@@ -522,6 +566,7 @@
     },
     "weightSectionTitle": "Comparison shares"
   },
+  "priceCurrency": "Price currency",
   "pricingDescription": "Prices come from the site. Different billing units, such as million tokens, images, seconds and requests, are compared separately. Check the unit beside each quote; the site determines actual charges.",
   "pricingNote": "Model Pricing Note",
   "pricingNotes": {
@@ -573,6 +618,7 @@
   "quotaBilling": {
     "adjustments": "Additional billing factors: {{names}}.",
     "comparison": "{{amount}} / million modeled tokens.",
+    "floor": "Final usage is rounded down.",
     "invalid": "Quota pricing is unavailable.",
     "perMillionModeledTokens": "Per million modeled tokens",
     "reference": "Base usage only; additional multipliers are not included.",
@@ -580,9 +626,9 @@
     "sortDesc": "Quota usage: high to low",
     "source": "Billing rules"
   },
-  "realAmount": "CNY prices",
-  "realAmountHint": "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
+  "refreshCatalog": "Refresh model list",
   "refreshData": "Refresh Data",
+  "resetFilters": "Reset search and group filters",
   "runtimeKeyFallbackSourceNotice": {
     "description": "This catalog is loaded through an existing key for this account, so it only supports model discovery and verification. This account cannot create new API keys here; Refresh Data will retry the direct account route.",
     "title": "Account key model catalog"
@@ -601,10 +647,13 @@
     "billableQuantity": "Billed quantity: {{value}}",
     "billingComparison": "Compare billing rates",
     "blendedPrice": "Estimated blended price",
+    "cacheWrite12h": "12-hour cache write",
     "cacheWrite1h": "1-hour cache write",
+    "calculationAmount": "Amount",
     "calculationDetails": "View calculation",
     "calculationHint": "Estimated from your configured input, output and cache mix",
     "calculationItem": "Item",
+    "calculationQuantity": "Quantity",
     "calculationShare": "Share / quantity",
     "calculationTotal": "Total",
     "catalogExplanation": "Estimated from the site’s public prices and your current scenario; this is not your account’s actual charge.",
@@ -625,6 +674,8 @@
     "contextSummary": "Price tier reference: {{input}} input · {{output}} output tokens",
     "contribution": "Contribution",
     "currentBaseTier": "Using the base price tier",
+    "currentOffPeak": "Current: Off-peak",
+    "currentPeak": "Current: Peak",
     "currentTier": "Using the price tier",
     "day": "Day",
     "displayConversion": "Display conversion: {{rate}} CNY per USD",
@@ -646,14 +697,21 @@
     "imageCache": "Cached image tokens",
     "imageInput": "Image input tokens",
     "imageMegapixels": "Image area (megapixels)",
+    "imageMode": "Image mode",
     "imageOutput": "Image output tokens",
+    "imagePixelBucket": "Image pixel bucket",
+    "imagePixelBucketAbove463mp": "> 4.63 MP",
+    "imagePixelBucketUpTo261mp": "≤ 2.61 MP",
+    "imagePixelBucketUpTo463mp": "2.61–4.63 MP",
     "imagePrice": "Estimated price per image",
     "imageQuality": "Image quality",
     "imageSize": "Image size",
     "imageUnit": "image",
     "input": "Reference input length (tokens, including cache)",
+    "inputCacheBasisUnknown": "Reference input length (cache inclusion unknown)",
     "knownCost": "Known cost",
     "knownPrice": "Known price",
+    "layerDecomposition": "Layer decomposition",
     "lowest": "Lowest in this comparison",
     "matched": "Matched rule",
     "mediaSettingsEffect": "Usage affects the quote; specifications such as size and quality select the applicable pricing rules.",
@@ -666,7 +724,7 @@
       "request": "Per-call price"
     },
     "minute": "Minute",
-    "missingConversion": "CNY conversion is unavailable. Turn off real-price display to view USD list prices.",
+    "missingConversion": "No exchange rate available. Switch to the published currency to compare.",
     "missingGroupRate": "The current group’s price multiplier is missing, so its price cannot be calculated.",
     "missingMeterRate": "No usable rate is available for {{meter}}.",
     "missingPrice": "The site has not provided enough price information to calculate a quote. Check the site’s pricing details.",
@@ -680,6 +738,7 @@
     "noComparisonTotal": "Unable to calculate a combined price yet",
     "noRange": "No available price matches this usage. Check this model’s price tiers.",
     "numericRequirement": "{{field}}: current value {{current}}. Enter a valid number; known range: {{ranges}}.",
+    "offPeakRates": "Off-peak: {{rates}} · Peak hours: {{schedule}}",
     "originalRate": "Source unit price",
     "otherSettingsEffect": "Pages, characters and search usage affect the quote; service tier, format and time select the applicable pricing rules.",
     "output": "Reference output length (tokens)",
@@ -690,6 +749,7 @@
     "page": "page",
     "pages": "Pages per task",
     "partial": "Incomplete quote",
+    "peakRates": "Peak: {{rates}} · Peak hours: {{schedule}}",
     "perMillionTokens": "million tokens",
     "perMillionVideoTokens": "million video output tokens",
     "plainDocument": "Plain output",
@@ -698,7 +758,7 @@
     "pricingTimeEffect": "Compare prices at different times using your device’s local time. This only affects models with time-based pricing; it is not when price data was updated.",
     "priority": "Priority",
     "publishedCurrency": "Published in {{currency}}",
-    "publishedPrices": "Item prices:",
+    "publishedPrices": "Item prices",
     "rateChange": "{{meter}}: {{from}} → {{to}} / million tokens",
     "rateItems": {
       "audio": "Audio",
@@ -729,12 +789,15 @@
     "selectionUnavailable": "{{field}}: the current selection {{selected}} is not among this model’s published tiers. Available: {{values}}.",
     "serviceTier": "Service tier",
     "serviceTierUnavailable": "This source has no price for the selected service tier.",
+    "singleImage": "Single image",
     "siteConversion": "Site price conversion: {{rate}} CNY = 1 USD (separate from recharge cost).",
     "sitePricingDescription": "Site pricing notes",
     "source": "View pricing source",
     "sourceConflict": "The public price table and description disagree. Check the pricing source.",
     "standard": "Standard",
     "startingRate": "From",
+    "svgInput": "SVG authoring input",
+    "svgOutput": "SVG authoring output",
     "taskBasis": "Costs are calculated for the configured task usage, then converted to a price per unit.",
     "thousandCharacters": "1,000 characters",
     "tiered": "Price tiers",
@@ -771,6 +834,8 @@
   "searchResults": "Search results",
   "selectSource": "Select Source",
   "selectSourceToContinue": "Select a source above before viewing the model list.",
+  "showConvertedPrice": "Conversion reference",
+  "showConvertedPriceHint": "Original uses each published rate’s currency. Conversion uses the catalog rate first, then the account rate. Without either, the published price stays visible.",
   "showing_one": "Showing {{count}} model",
   "showing_other": "Showing {{count}} models",
   "showingGroupQuotes_one": "Showing {{count}} offer",
@@ -790,9 +855,13 @@
     "personalizedCatalogBadge": "{{account}} · Personalized Model Catalog",
     "profileBadge": "Credential: {{name}} · {{host}}",
     "profileOption": "API Credential: {{name}} · {{host}}",
-    "providerCatalogBadge": "{{provider}} · Provider Model Catalog"
+    "providerCatalogBadge": "{{provider}} · Provider Model Catalog",
+    "siteAndGroup": "Site and group",
+    "siteAndRoute": "Site and route"
   },
   "status": {
+    "authenticationExpired": "Your login or access token has expired. Sign in to the site, then retry loading models.",
+    "authenticationExpiredTitle": "Sign-in required",
     "dataLoaded": "Model data loaded successfully",
     "fallback": {
       "catalogLoadFailedTitle": "Failed to load models with the selected key",
@@ -828,6 +897,7 @@
     "runtimeKeyScopedCatalogFallbackDescription": "Select an API key. If only one available key exists, the extension will use it automatically.",
     "runtimeKeyScopedCatalogFallbackTitle": "Fetch models through a key",
     "runtimeKeyScopedCatalogTitle": "Fetching the model list through an API key",
+    "siteLogin": "Sign in to the site",
     "unsupportedSourceDescription": "This account's site type can be managed, but its model-list protocol has not been adapted yet. Submit a site-support request to help us add this model-list path.",
     "unsupportedSourceSupportRequestErrorMessage": "Model list is not implemented for {{siteType}}",
     "unsupportedSourceTitle": "Model List is not supported for this site type yet"
@@ -841,6 +911,7 @@
     "keyGroupUnknown": "Prices are unavailable because this key's Sub2API group could not be resolved.",
     "modelListOnly": "Models are available for this key. Prices are unavailable.",
     "nativeQuotaOnly": "Only native quota pricing is available. See the site description.",
+    "noFixedUnitPrice": "No fixed unit price is available for this model.",
     "officialPriceInvalid": "This model's official price data is invalid.",
     "officialPriceMissing": "No price found for this model.",
     "pricingRulesUnavailable": "Billing rules are incomplete; the published reference rate is shown.",

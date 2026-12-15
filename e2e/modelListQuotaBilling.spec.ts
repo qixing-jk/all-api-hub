@@ -59,6 +59,10 @@ test("shows native quota rates with token-based billing", async ({
   await expect(row.getByText("每百万模型 Token", { exact: true })).toBeVisible()
   await expect(row.getByText("3 M Token", { exact: true })).toBeVisible()
   await expect(row.getByText("0 M Token", { exact: true })).toBeVisible()
+  await expect(row).toContainText("未包含额外倍率")
+  await expect(row).toContainText("用户等级, RPM")
+  await expect(row).toContainText("向下取整")
+  await expect(row).not.toContainText(/[$¥]/)
   if (process.env.AAH_VISUAL_CAPTURE_DIR) {
     await expect(
       page.getByText("模型数据加载成功", { exact: true }),

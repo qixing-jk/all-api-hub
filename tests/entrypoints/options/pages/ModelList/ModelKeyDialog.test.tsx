@@ -129,8 +129,18 @@ vi.mock(
   }),
 )
 vi.mock("~/features/TokenProvisioning/creation/AddTokenDialog", () => ({
-  default: ({ isOpen }: { isOpen: boolean }) =>
-    isOpen ? <div>Native key editor</div> : null,
+  default: ({
+    isOpen,
+    createPrefill,
+  }: {
+    isOpen: boolean
+    createPrefill: { allowedGroups?: string[] }
+  }) =>
+    isOpen ? (
+      <div data-groups={createPrefill.allowedGroups?.join(",")}>
+        Native key editor
+      </div>
+    ) : null,
 }))
 
 vi.mock("~/utils/navigation", () => ({
@@ -420,6 +430,45 @@ describe("ModelKeyDialog", () => {
         name: "modelList:keyDialog.createCustomKey",
       }),
     ).toBeInTheDocument()
+  })
+
+  it("filters existing keys by model support without claiming or provisioning those groups", async () => {
+    const user = userEvent.setup()
+    fetchAccountTokensMock.mockResolvedValueOnce([{ ...TOKEN, group: "other" }])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        compatibleGroups={["standard", "plus"]}
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:keyDialog.noCompatibleTitle"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:keyDialog.createGroupAutoSelectedHint"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("modelList:availability.unknownHint"),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          preferredGroup: "default",
+          allowedGroups: undefined,
+        }),
+      }),
+    )
+    expect(createKeyMock).not.toHaveBeenCalled()
   })
 
   it("shows a read-only auto-selected group when only one create group is available", async () => {
@@ -1144,6 +1193,27 @@ describe("ModelKeyDialog", () => {
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Failure,
       { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
+    )
+  })
+
+  it("leaves native group discovery open for compatible fallback offers", async () => {
+    fetchAccountTokensMock.mockResolvedValue([])
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={vi.fn()}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        compatibleGroups={["vip"]}
+      />,
+    )
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: "modelList:keyDialog.createCustomKey",
+      }),
+    )
+    expect(await screen.findByText("Native key editor")).not.toHaveAttribute(
+      "data-groups",
     )
   })
 

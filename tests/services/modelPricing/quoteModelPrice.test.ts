@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { matchesPricingCondition } from "~/services/modelPricing/pricingConditions"
 import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
@@ -18,6 +19,7 @@ import {
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
+import { getQuoteConditionDetails } from "~/services/modelPricing/quoteRequirements"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const plan: PricingPlan = {
@@ -311,26 +313,73 @@ describe("quoteModelPrice", () => {
       lines: [{ meter: "videoOutput", quantity: 1, amount: 12 }],
     })
   })
-  it("reports unresolved tier requirements independently of the provider", () => {
-    const tieredPlan: PricingPlan = {
-      ...plan,
-      rates: {},
-      requiresRuleMatch: true,
-      rules: [
+
+  const tieredPlan: PricingPlan = {
+    ...plan,
+    rates: {},
+    requiresRuleMatch: true,
+    rules: [
+      {
+        id: "input-tier",
+        conditions: [
+          {
+            kind: PRICING_CONDITION_KINDS.RANGE,
+            axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
+            min: 0,
+            maxExclusive: 32001,
+          },
+        ],
+        rates: { input: plan.rates.input },
+      },
+    ],
+  }
+
+  it("only requires 12-hour cache writes for tiers whose plan supports them", () => {
+    const quote = (pricing: PricingPlan, cacheWrite12h?: number | null) =>
+      quoteModelPrice(
+        pricing,
         {
-          id: "input-tier",
-          conditions: [
-            {
-              kind: PRICING_CONDITION_KINDS.RANGE,
-              axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
-              min: 0,
-              maxExclusive: 32001,
-            },
-          ],
-          rates: { input: plan.rates.input },
+          purpose: PRICING_PURPOSES.REQUEST,
+          inputTokens: 32000,
+          usage: {
+            input: 32000,
+            cacheRead: 0,
+            cacheWrite: 0,
+            cacheWrite1h: 0,
+            ...(cacheWrite12h === undefined ? {} : { cacheWrite12h }),
+          },
         },
-      ],
+        { groupMultiplier: 1 },
+      )
+    expect(quote(tieredPlan)).toMatchObject({
+      status: "complete",
+      amount: 0.16,
+    })
+    const writeRate = { cacheWrite12h: plan.rates.input }
+    const withWriteRate = { ...tieredPlan, rates: writeRate }
+    expect(quote(withWriteRate, 0).status).toBe("complete")
+    for (const result of [
+      quote(tieredPlan, null),
+      quote(tieredPlan, 1),
+      quote(withWriteRate),
+      quote(withWriteRate, 1),
+      quote({ ...tieredPlan, requiredUsage: [PRICING_METERS.CACHE_WRITE12H] }),
+      quote({
+        ...tieredPlan,
+        rules: tieredPlan.rules.map((rule) => ({
+          ...rule,
+          rates: { ...rule.rates, ...writeRate },
+        })),
+      }),
+    ]) {
+      expect(result.issues).toContainEqual({
+        code: "cache-basis-unknown",
+        meter: "input",
+      })
     }
+  })
+
+  it("reports unresolved tier requirements independently of the provider", () => {
     const quote = (
       purpose: "request" | "token-index",
       inputTokens?: number,
@@ -881,4 +930,43 @@ it("does not block selected-token comparison on unmodeled request fees", () => {
       usage: { input: 1, output: 1, request: 1 },
     }),
   ).toMatchObject({ status: "partial", issues: [{ code: "unknown-fees" }] })
+})
+
+it("reports the default service tier when only priority is published", () => {
+  const tiered: PricingPlan = {
+    ...plan,
+    rules: [
+      {
+        id: "priority",
+        conditions: [
+          { kind: "selection", axis: "serviceTier", value: "priority" },
+        ],
+        rates: plan.rates,
+      },
+    ],
+  }
+  const scenario = { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: {} }
+  expect(getQuoteConditionDetails(tiered, scenario)).toEqual([
+    { axis: "serviceTier", selected: "standard", available: ["priority"] },
+  ])
+  expect(
+    getQuoteConditionDetails(tiered, { ...scenario, serviceTier: "priority" }),
+  ).toEqual([])
+})
+
+it("treats a cache-dependent threshold as unknown when cache reads are included", () => {
+  expect(
+    matchesPricingCondition(
+      {
+        kind: "range",
+        axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
+        min: 1,
+      },
+      {
+        purpose: PRICING_PURPOSES.TOKEN_INDEX,
+        inputTokens: 5,
+        usage: { cacheRead: 2 },
+      },
+    ),
+  ).toBe(PRICING_ISSUE_CODES.CACHE_BASIS_UNKNOWN)
 })

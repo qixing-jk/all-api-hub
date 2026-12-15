@@ -12,6 +12,7 @@ import {
   fetchPmplanModels,
   fetchPmplanModelSquare,
 } from "~/services/apiService/pmplan/models"
+import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
   MODEL_CATALOG_SCOPES,
@@ -62,105 +63,114 @@ export const pmplanModelPricing: ModelPricingCapability = {
           await fetchPmplanModels(scoped),
         ] as const,
     )
-    const eligibleByName = new Map(
-      eligibleModels.map((model) => [model.name, model]),
-    )
-    const url = `${new URL(request.baseUrl).origin}/#/models`
-    return {
-      success: true,
-      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
-      groupRatios: {},
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.USER_SCOPED,
-        catalogScope: MODEL_CATALOG_SCOPES.PERSONALIZED,
-        provider: SITE_TYPES.PMPLAN,
-        supportsPricing: true,
-        actionPolicy: { supportsGroupFiltering: false },
-      },
-      data: square.models.map((model) => {
-        // /api/models evaluates access per channel, unlike model-square's
-        // merged tier map; an unrestricted channel can make the model usable.
-        const eligible = eligibleByName.get(model.name)
-        const prices = eligible ?? model
-        const multipleChannels = prices.channel_count !== 1
-        return {
-          model_name: model.name,
-          presentation: {
-            summaryLayout: MODEL_PRESENTATION_SUMMARY_LAYOUTS.Inline,
-            summaryFacts: [
-              {
-                type: MODEL_DISPLAY_FACT_TYPES.StringList,
-                label: createModelDisplayLabel(
-                  "displayFacts.supportedPlans",
-                  "Available plans",
-                ),
-                values: model.tiers.map(planLabel),
-                ...(square.plan && model.tiers.includes(square.plan)
-                  ? { currentValue: planLabel(square.plan) }
-                  : {}),
-              },
-            ],
-          },
-          availability: { available: Boolean(eligible) },
-          quota_type: 0,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: prices.input_micro
-            ? prices.output_micro / prices.input_micro
-            : 1,
-          enable_groups: [],
-          supported_endpoint_types: ["openai"],
-          pricingPlan: {
-            usageMode: PRICING_USAGE_MODES.TOKENS,
-            // usage.rs::cost_micro establishes USD/1M. /api/models restricts
-            // the independent channel minima to this plan; model-square does not.
-            rates: {
-              input: {
-                amount: prices.input_micro / PMPLAN_MICRO_USD_PER_USD,
-                currency: CURRENCIES.USD,
-                unit: PRICE_RATE_UNITS.TOKEN,
-                per: TOKENS_PER_MILLION,
-              },
-              output: {
-                amount: prices.output_micro / PMPLAN_MICRO_USD_PER_USD,
-                currency: CURRENCIES.USD,
-                unit: PRICE_RATE_UNITS.TOKEN,
-                per: TOKENS_PER_MILLION,
-              },
-            },
-            rules: [],
-            groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
-            source: {
-              kind: multipleChannels
-                ? PRICING_SOURCE_KINDS.ESTIMATE
-                : eligible
-                  ? PRICING_SOURCE_KINDS.ACCOUNT
-                  : PRICING_SOURCE_KINDS.CATALOG,
-              url,
-              notes: multipleChannels
-                ? [
-                    {
-                      kind: PRICING_SOURCE_NOTE_KINDS.CHANNEL_MINIMUM,
-                      scope: eligible
-                        ? PRICING_SOURCE_KINDS.ACCOUNT
-                        : PRICING_SOURCE_KINDS.CATALOG,
-                    },
-                  ]
-                : [],
-            },
-            issues: [],
-          },
-          price_metadata: {
-            source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
-            precision: multipleChannels
-              ? MODEL_PRICE_PRECISION_KINDS.ESTIMATED
-              : MODEL_PRICE_PRECISION_KINDS.EXACT,
-            source_url: url,
-          },
-        }
-      }),
-    }
+    return buildPmplanCatalog(square, eligibleModels, request.baseUrl)
   },
+}
+
+/** Join plan eligibility with published rates by model ID. */
+export function buildPmplanCatalog(
+  square: Awaited<ReturnType<typeof fetchPmplanModelSquare>>,
+  eligibleModels: Awaited<ReturnType<typeof fetchPmplanModels>>,
+  baseUrl: string,
+): ModelCatalogSnapshot {
+  const eligibleByName = new Map(
+    eligibleModels.map((model) => [model.name, model]),
+  )
+  const url = `${new URL(baseUrl).origin}/#/models`
+  return {
+    success: true,
+    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+    groupRatios: {},
+    model_list_source: {
+      kind: MODEL_LIST_SOURCE_KINDS.USER_SCOPED,
+      catalogScope: MODEL_CATALOG_SCOPES.PERSONALIZED,
+      provider: SITE_TYPES.PMPLAN,
+      supportsPricing: true,
+      actionPolicy: { supportsGroupFiltering: false },
+    },
+    data: square.models.map((model) => {
+      // /api/models evaluates access per channel, unlike model-square's
+      // merged tier map; an unrestricted channel can make the model usable.
+      const eligible = eligibleByName.get(model.name)
+      const prices = eligible ?? model
+      const multipleChannels = prices.channel_count !== 1
+      return {
+        model_name: model.name,
+        presentation: {
+          summaryLayout: MODEL_PRESENTATION_SUMMARY_LAYOUTS.Inline,
+          summaryFacts: [
+            {
+              type: MODEL_DISPLAY_FACT_TYPES.StringList,
+              label: createModelDisplayLabel(
+                "displayFacts.supportedPlans",
+                "Available plans",
+              ),
+              values: model.tiers.map(planLabel),
+              ...(square.plan && model.tiers.includes(square.plan)
+                ? { currentValue: planLabel(square.plan) }
+                : {}),
+            },
+          ],
+        },
+        availability: { available: Boolean(eligible) },
+        quota_type: 0,
+        model_ratio: 0,
+        model_price: 0,
+        completion_ratio: prices.input_micro
+          ? prices.output_micro / prices.input_micro
+          : 1,
+        enable_groups: [],
+        supported_endpoint_types: ["openai"],
+        pricingPlan: {
+          usageMode: PRICING_USAGE_MODES.TOKENS,
+          // usage.rs::cost_micro establishes USD/1M. /api/models restricts
+          // the independent channel minima to this plan; model-square does not.
+          rates: {
+            input: {
+              amount: prices.input_micro / PMPLAN_MICRO_USD_PER_USD,
+              currency: CURRENCIES.USD,
+              unit: PRICE_RATE_UNITS.TOKEN,
+              per: TOKENS_PER_MILLION,
+            },
+            output: {
+              amount: prices.output_micro / PMPLAN_MICRO_USD_PER_USD,
+              currency: CURRENCIES.USD,
+              unit: PRICE_RATE_UNITS.TOKEN,
+              per: TOKENS_PER_MILLION,
+            },
+          },
+          rules: [],
+          groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+          source: {
+            kind: multipleChannels
+              ? PRICING_SOURCE_KINDS.ESTIMATE
+              : eligible
+                ? PRICING_SOURCE_KINDS.ACCOUNT
+                : PRICING_SOURCE_KINDS.CATALOG,
+            url,
+            notes: multipleChannels
+              ? [
+                  {
+                    kind: PRICING_SOURCE_NOTE_KINDS.CHANNEL_MINIMUM,
+                    scope: eligible
+                      ? PRICING_SOURCE_KINDS.ACCOUNT
+                      : PRICING_SOURCE_KINDS.CATALOG,
+                  },
+                ]
+              : [],
+          },
+          issues: [],
+        },
+        price_metadata: {
+          source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+          precision: multipleChannels
+            ? MODEL_PRICE_PRECISION_KINDS.ESTIMATED
+            : MODEL_PRICE_PRECISION_KINDS.EXACT,
+          source_url: url,
+        },
+      }
+    }),
+  }
 }
 
 /** /v1/models is scoped to the selected inference key and never borrows console Cookies. */

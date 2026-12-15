@@ -1,18 +1,36 @@
+import { cloneDeep } from "lodash-es"
 import { describe, expect, it } from "vitest"
 
-import { createProfileSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { CURRENCIES } from "~/constants/money"
+import { SITE_TYPES } from "~/constants/siteType"
+import { loadModelCardSample } from "~/features/DevPanel/modelCardLoaders"
+import {
+  createAccountSource,
+  createProfileSource,
+} from "~/features/ModelList/catalog/modelManagementSources"
+import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
+import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
+import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
 import type {
   CalculatedModelItem,
   ModelListItem,
 } from "~/features/ModelList/presentation/modelListItems"
 import { getModelItemKey } from "~/features/ModelList/presentation/modelListItems"
 import { createPriceComparisonDisplayGroups } from "~/features/ModelList/presentation/priceComparisonDisplayGroups"
+import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
 import {
   calculateModelListPrices,
   rankModelListPrices,
 } from "~/features/ModelList/pricing/priceEvaluation"
-import { MODEL_UNAVAILABLE_PRICE_REASONS } from "~/services/modelList/pricingModel"
+import { createBatchVerifyModelItems } from "~/features/ModelList/verification/batchVerification"
+import { buildAIHubMixPricingResponse } from "~/services/apiAdapters/aihubmix/models/catalogMapping"
+import { createOpenRouterCatalogPricingResponse } from "~/services/apiAdapters/openrouter/models/providerModelCatalog"
+import {
+  MODEL_CATALOG_SCOPES,
+  MODEL_UNAVAILABLE_PRICE_REASONS,
+  type PublishedModelOffer,
+} from "~/services/modelList/pricingModel"
 import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import {
@@ -20,12 +38,17 @@ import {
   QUOTA_QUOTE_STATUSES,
   QUOTA_ROUNDING_MODES,
 } from "~/services/modelPricing/quotaPricing"
+import { createModelIdentityIndex } from "~/services/models/modelMetadata/modelIdentityIndex"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
+import type { CurrencyType } from "~/types"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
-import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
+import {
+  buildModelListAccountFixture,
+  buildModelListItemFixture,
+} from "~~/tests/test-utils/modelListSource"
 
 const options = {
-  showRealPrice: false,
+  comparisonCurrency: CURRENCIES.USD,
   priceComparisonWeights: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 },
 }
 function calculate(rawItems: ModelListItem[], groups?: string[]) {
@@ -36,7 +59,378 @@ function calculate(rawItems: ModelListItem[], groups?: string[]) {
   })
 }
 
+function rankAcrossSources(
+  rawItems: ModelListItem[],
+  comparisonCurrency: CurrencyType,
+  isPriceComparisonActive: boolean,
+  priceComparisonWeights = DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+) {
+  const params = { comparisonCurrency, priceComparisonWeights }
+  return rankModelListPrices({
+    ...params,
+    items: calculateModelListPrices({
+      ...params,
+      rawItems,
+      getGroupCandidates: () => undefined,
+      isPriceComparisonActive,
+    }),
+    sortMode: isPriceComparisonActive
+      ? MODEL_LIST_SORT_MODES.PRICE_ASC
+      : MODEL_LIST_SORT_MODES.DEFAULT,
+    compareAcrossSources: true,
+  })
+}
+
 describe("model list price evaluation", () => {
+  it("keeps automatic and pinned verification groups when browsing without an exchange rate", () => {
+    const raw = buildModelListItemFixture("legacy", { a: 2, b: 1 })
+    if (raw.source.kind === "account") raw.source.account.exchangeRate = 0
+    for (const comparisonCurrency of ["USD", "CNY"] as const) {
+      for (const pin of [undefined, "a"] as const) {
+        const params = { ...options, comparisonCurrency }
+        const items = calculateModelListPrices({
+          ...params,
+          rawItems: [raw],
+          getGroupCandidates: () => (pin ? [pin] : undefined),
+          isPriceComparisonActive: false,
+        })
+        const selected = pin ?? "b"
+        expect(items[0]!.effectiveGroup).toBe(selected)
+        expect(projectModelCard(items[0]!, {}).verification.groups).toEqual([
+          selected,
+        ])
+        expect(createBatchVerifyModelItems(items)[0]!.enableGroups).toEqual([
+          selected,
+        ])
+        const ranked = rankModelListPrices({
+          ...params,
+          items,
+          sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+          compareAcrossSources: true,
+        })
+        expect(ranked[0]!.isPriceComparable).toBe(comparisonCurrency === "USD")
+      }
+    }
+  })
+
+  it("marks the same lowest fixed rate before and after enabling price sorting", () => {
+    const rawItems = (
+      [
+        ["alpha", "USD", 1, 8],
+        ["beta", "CNY", 3.5, 7],
+        ["gamma", "USD", 2, 7],
+      ] as const
+    ).map(([id, currency, amount, exchangeRate]) => {
+      const item = buildModelListItemFixture(id, { a: 1 }, ["a"])
+      if (item.source.kind === "account")
+        item.source.account.exchangeRate = exchangeRate
+      item.model.publishedOffers = [
+        {
+          scope: { kind: "route", id: "a", label: "Standard" },
+          billingType: 1,
+          pricingPlan: {
+            rates: { request: { amount, currency, unit: "request", per: 1 } },
+            source: { kind: "catalog" },
+            groupMultiplier: "included",
+            usageMode: "request",
+            issues: [],
+            rules: [],
+          },
+        },
+      ]
+      return item
+    })
+    for (const comparisonCurrency of ["USD", "CNY"] as const) {
+      for (const isPriceComparisonActive of [false, true]) {
+        const params = { ...options, comparisonCurrency }
+        const ranked = rankModelListPrices({
+          ...params,
+          items: calculateModelListPrices({
+            ...params,
+            rawItems,
+            getGroupCandidates: () => undefined,
+            isPriceComparisonActive,
+          }),
+          sortMode: isPriceComparisonActive
+            ? MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST
+            : MODEL_LIST_SORT_MODES.DEFAULT,
+          compareAcrossSources: true,
+        })
+        expect(
+          ranked.filter((row) => row.isLowestPrice).map((row) => row.source),
+        ).toEqual([rawItems[1]!.source])
+        expect(ranked.every((row) => row.isPriceComparable)).toBe(true)
+        expect(ranked[0]!.source).toBe(
+          rawItems[isPriceComparisonActive ? 1 : 0]!.source,
+        )
+      }
+    }
+  })
+
+  it.each([false, true])(
+    "keeps AIHubMix token ranking consistent across sort modes (website rules available: %s)",
+    (available) => {
+      const model = "qwen-flash"
+      const alpha = buildModelListItemFixture("alpha", { a: 1 }, ["a"])
+      const gamma = buildModelListItemFixture("gamma", { a: 2 }, ["a"])
+      for (const item of [alpha, gamma]) {
+        item.model.model_name = model
+        if (item.source.kind === "account") item.source.account.exchangeRate = 7
+      }
+      const beta = prepareModelListSource({
+        source: createAccountSource({
+          ...buildModelListAccountFixture(SITE_TYPES.AIHUBMIX),
+          exchangeRate: 7,
+        }),
+        pricing: buildAIHubMixPricingResponse({
+          catalog: [{ model_id: model, pricing: { input: 0.02, output: 0.2 } }],
+          userScopedModelIds: [model],
+          websiteModels: available
+            ? new Map([[model, { model, billing_config: "" }]])
+            : new Map(),
+        }),
+      })
+      const rawItems = projectModelListMetadata(
+        [alpha, ...beta.items, gamma],
+        createModelIdentityIndex([]),
+      )
+      for (const comparisonCurrency of ["USD", "CNY"] as const) {
+        for (const isPriceComparisonActive of [false, true]) {
+          const ranked = rankAcrossSources(
+            rawItems,
+            comparisonCurrency,
+            isPriceComparisonActive,
+          )
+          expect(
+            ranked.find((row) => row.source === beta.source)?.isPriceComparable,
+          ).toBe(available)
+          expect(
+            ranked.filter((row) => row.isLowestPrice).map((row) => row.source),
+          ).toEqual([available ? beta.source : alpha.source])
+          expect(ranked[0]!.source).toBe(
+            available && isPriceComparisonActive ? beta.source : alpha.source,
+          )
+        }
+      }
+    },
+  )
+
+  it.each([
+    ["0.000003", false],
+    ["0.000008", true],
+  ] as const)(
+    "uses the complete OpenRouter token quote for minima despite a missing request price (reasoning %s)",
+    (reasoning, complete) => {
+      const model = "perplexity/sonar-deep-research"
+      const alpha = buildModelListItemFixture("alpha", { a: 2 }, ["a"])
+      const gamma = buildModelListItemFixture("gamma", { a: 3 }, ["a"])
+      for (const item of [alpha, gamma]) {
+        item.model.model_name = model
+        if (item.source.kind === "account") item.source.account.exchangeRate = 7
+      }
+      const beta = prepareModelListSource({
+        source: createAccountSource({
+          ...buildModelListAccountFixture(SITE_TYPES.OPENROUTER),
+          exchangeRate: 7,
+        }),
+        pricing: createOpenRouterCatalogPricingResponse(
+          [
+            {
+              id: model,
+              pricing: {
+                prompt: "0.000002",
+                completion: "0.000008",
+                internal_reasoning: reasoning,
+                web_search: "0.005",
+                request: "-1",
+              },
+            },
+          ],
+          MODEL_CATALOG_SCOPES.PERSONALIZED,
+        ),
+      })
+      const rawItems = projectModelListMetadata(
+        [alpha, ...beta.items, gamma],
+        createModelIdentityIndex([]),
+      )
+      for (const currency of ["USD", "CNY"] as const) {
+        for (const sorted of [false, true]) {
+          const ranked = rankAcrossSources(rawItems, currency, sorted)
+          const row = ranked.find((item) => item.source === beta.source)!
+          expect(row.isPriceComparable).toBe(complete)
+          expect(
+            ranked
+              .filter((item) => item.isLowestPrice)
+              .map((item) => item.source),
+          ).toEqual([complete ? beta.source : alpha.source])
+          expect(ranked[0]!.source).toBe(
+            sorted && complete ? beta.source : alpha.source,
+          )
+          if (sorted) {
+            expect(row.calculatedPrice.quote?.status).toBe(
+              complete ? "complete" : "partial",
+            )
+          } else {
+            expect(row.calculatedPrice.quote).toBeUndefined()
+            expect(
+              row.calculatedPrice.publishedPricing?.schedule[0]?.rates.output,
+            ).toBeDefined()
+          }
+        }
+      }
+    },
+  )
+
+  it("compares token rates in their own currencies only with a complete base and known conversion", () => {
+    const legacy = buildModelListItemFixture("legacy", { a: 1 }, ["a"])
+    const mixed = buildModelListItemFixture("mixed", { a: 2 }, ["a"])
+    if (mixed.source.kind !== "account") throw new Error("Expected an account")
+    mixed.source.account.exchangeRate = 7
+    mixed.model.pricingPlan = {
+      rates: {
+        input: { amount: 0.0035, per: 1000, unit: "token", currency: "CNY" },
+        output: { amount: 1, per: 1_000_000, unit: "token", currency: "USD" },
+      },
+      groupMultiplier: "pending",
+      source: { kind: "catalog" },
+      usageMode: "tokens",
+      rules: [],
+      issues: [],
+    }
+    const params = {
+      ...options,
+      priceComparisonWeights: { ...options.priceComparisonWeights, output: 1 },
+    }
+    const rank = () =>
+      rankModelListPrices({
+        ...params,
+        items: calculateModelListPrices({
+          ...params,
+          rawItems: [legacy, mixed],
+          getGroupCandidates: () => undefined,
+        }),
+        compareAcrossSources: true,
+        sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+      }).map((row) => [row.isPriceComparable, row.isLowestPrice])
+    // The mixed group costs $1 input + $2 output, against $2 + $2.
+    expect(rank()).toEqual([
+      [true, false],
+      [true, true],
+    ])
+    mixed.source.account.exchangeRate = 0
+    expect(rank()).toEqual([
+      [true, false],
+      [false, false],
+    ])
+    mixed.source.account.exchangeRate = 7
+    mixed.model.pricingPlan.requiresRuleMatch = true
+    expect(rank()).toEqual([
+      [true, false],
+      [false, false],
+    ])
+  })
+
+  it("keeps the verification route when a cheaper route has an independent fee warning", () => {
+    const item = buildModelListItemFixture("routes", { a: 1, b: 1 })
+    item.model.publishedOffers = ["a", "b"].map((id) => {
+      const rate = {
+        amount: id === "a" ? 2 : 1,
+        currency: "USD",
+        unit: "token",
+        per: 1_000_000,
+      } as const
+      return {
+        scope: { kind: "route", id, label: id },
+        billingType: 0,
+        pricingPlan: {
+          rates: { input: rate, output: rate },
+          groupMultiplier: "included",
+          source: { kind: "catalog" },
+          rules: [],
+          issues:
+            id === "a" ? [] : [{ code: "unknown-fees", meters: ["request"] }],
+        },
+      }
+    })
+    for (const pin of [undefined, "b"]) {
+      const rows = calculate([item], pin ? [pin] : undefined)
+      const expected = [pin ?? "a"]
+      expect(projectModelCard(rows[0]!, {}).verification.groups).toEqual(
+        expected,
+      )
+      expect(createBatchVerifyModelItems(rows)[0]!.enableGroups).toEqual(
+        expected,
+      )
+    }
+  })
+
+  it("blocks diagnostics for charged meters and unadjusted group rates when browsing", () => {
+    const item = buildModelListItemFixture("catalog", { a: 2 }, ["a"])
+    const rate = {
+      amount: 1,
+      per: 1_000_000,
+      unit: "token",
+      currency: "USD",
+    } as const
+    const plan: PricingPlan = {
+      rates: { input: rate, output: rate, cacheRead: rate },
+      groupMultiplier: "included",
+      source: { kind: "catalog" },
+      rules: [],
+      issues: [{ code: "unsupported-rule", meters: ["cacheRead"] }],
+    }
+    item.model.pricingPlan = plan
+    const comparable = (cacheRead = 0) =>
+      rankAcrossSources([item], "USD", false, {
+        ...options.priceComparisonWeights,
+        cacheRead,
+      })[0]!.isPriceComparable
+    expect(comparable()).toBe(true)
+    expect(comparable(1)).toBe(false)
+    plan.groupMultiplier = "pending"
+    expect(comparable()).toBe(false)
+    plan.groupMultiplier = "included"
+    plan.issues = [{ code: "unknown-fees", meters: ["request"] }]
+    item.model.quota_type = 1
+    plan.rates = {
+      request: { amount: 1, per: 1, unit: "request", currency: "USD" },
+    }
+    expect(comparable()).toBe(false)
+    plan.issues = []
+    expect(comparable()).toBe(true)
+  })
+
+  it("compares native usage without admitting descriptive or incomplete catalog prices", () => {
+    const items = calculate([
+      ...loadModelCardSample("dahl").items,
+      ...loadModelCardSample("emrank").items,
+      ...loadModelCardSample("xiaoen").items,
+      ...loadModelCardSample("novita").items.slice(1),
+    ])
+    const ranked = rankModelListPrices({
+      ...options,
+      items,
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      compareAcrossSources: true,
+    })
+    expect(
+      ranked
+        .filter((row) => row.isPriceComparable)
+        .map((row) => row.model.model_name)
+        .sort(),
+    ).toEqual(["dahl-model", "example/embedding"])
+    expect(ranked.some((row) => row.isLowestPrice)).toBe(false)
+    expect(items[0]?.calculatedPrice.quotaQuote).toMatchObject({
+      status: "complete",
+      amount: 1000000,
+    })
+    expect(items[1]?.calculatedPrice.quotaQuote).toMatchObject({
+      status: "reference",
+      baseAmount: 3000000,
+      amount: null,
+      missingAdjustments: ["account-level", "rpm"],
+    })
+  })
   it("keeps published search rates in the search-unit group", () => {
     const raw = buildModelListItemFixture("native-search", {})
     raw.model.publishedUnitPrices = [
@@ -281,6 +675,160 @@ describe("model list price evaluation", () => {
     expect(lowest(rank(undefined, true))).toEqual([0.1])
   })
 
+  it("counts a hidden per-call minimum when the visible token quote is partial", () => {
+    const mixed = buildModelListItemFixture("mixed", { a: 1, b: 1 })
+    const base = {
+      source: { kind: "catalog" },
+      groupMultiplier: "included",
+      rules: [],
+      issues: [],
+    } satisfies Partial<PricingPlan>
+    const token = { currency: "USD", unit: "token", per: 1_000_000 } as const
+    mixed.model.publishedOffers = [
+      {
+        scope: { kind: "route", id: "a", label: "Tokens" },
+        billingType: 0,
+        pricingPlan: {
+          ...base,
+          usageMode: "tokens",
+          rates: {
+            input: { ...token, amount: 2 },
+            output: {
+              ...token,
+              amount: 8,
+              unverifiedReason: "output-token-mix",
+            },
+          },
+        },
+      },
+      {
+        scope: { kind: "route", id: "b", label: "Call" },
+        billingType: 1,
+        pricingPlan: {
+          ...base,
+          usageMode: "request",
+          rates: {
+            request: { amount: 0.1, currency: "USD", unit: "request", per: 1 },
+          },
+        },
+      },
+    ]
+    const calls = [0.3, 0.4].map((amount) => {
+      const item = buildModelListItemFixture(String(amount), { a: 1 }, ["a"])
+      item.model.quota_type = 1
+      item.model.model_price = amount
+      return item
+    })
+    const rawItems = [mixed, ...calls]
+    const params = {
+      comparisonCurrency: CURRENCIES.USD,
+      priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+    }
+    const rank = (mode: "browse" | "pin" | "sort" | "expand") =>
+      rankModelListPrices({
+        ...params,
+        items: calculateModelListPrices({
+          ...params,
+          rawItems,
+          getGroupCandidates: (item) =>
+            item === mixed && mode === "pin" ? ["a"] : undefined,
+          expandGroups: mode === "expand",
+          isPriceComparisonActive: mode === "sort",
+        }),
+        sortMode:
+          mode === "sort"
+            ? MODEL_LIST_SORT_MODES.PRICE_ASC
+            : MODEL_LIST_SORT_MODES.DEFAULT,
+        compareAcrossSources: true,
+      })
+    const winners = (rows: CalculatedModelItem[]) =>
+      rows
+        .filter((row) => row.isLowestPrice)
+        .map((row) => [row.source.value, row.effectiveGroup])
+    const browsing = rank("browse")
+    expect(browsing[0]).toMatchObject({
+      effectiveGroup: "a",
+      isPriceComparable: false,
+    })
+    expect(winners(browsing)).toEqual([])
+    expect(winners(rank("pin"))).toEqual([[calls[0]!.source.value, "a"]])
+    expect(winners(rank("sort"))).toEqual([[mixed.source.value, "b"]])
+    expect(winners(rank("expand"))).toEqual([[mixed.source.value, "b"]])
+
+    mixed.model.availability = { available: false }
+    expect(winners(rank("browse"))).toEqual([[calls[0]!.source.value, "a"]])
+  })
+
+  it("checks hidden alternatives by complete quote even when their cheapest published rate is partial", () => {
+    const mixed = buildModelListItemFixture("mixed", { a: 1, b: 1, c: 1 })
+    const groups = ["a", "b", "c"]
+    mixed.model.enable_groups = groups
+    mixed.groupContext = {
+      ...mixed.groupContext,
+      supportedGroups: groups,
+      usableGroups: groups,
+      priceableGroups: groups,
+    }
+    mixed.model.publishedOffers = [
+      {
+        scope: { kind: "route", id: "a", label: "Call" },
+        billingType: 1,
+        pricingPlan: {
+          rates: {
+            request: { amount: 1, currency: "USD", unit: "request", per: 1 },
+          },
+          usageMode: "request",
+          groupMultiplier: "included",
+          rules: [],
+          issues: [],
+          source: { kind: "catalog" },
+        },
+      },
+      ...["b", "c"].map((id) => {
+        const rate = {
+          amount: id === "b" ? 0.1 : 0.5,
+          currency: "USD",
+          unit: "token",
+          per: 1_000_000,
+        } as const
+        return {
+          scope: { kind: "route", id, label: id },
+          billingType: 0,
+          pricingPlan: {
+            rates: {
+              input: rate,
+              output:
+                id === "b"
+                  ? { ...rate, unverifiedReason: "output-token-mix" }
+                  : rate,
+            },
+            usageMode: "tokens",
+            groupMultiplier: "included",
+            rules: [],
+            issues: [],
+            source: { kind: "catalog" },
+          },
+        } satisfies PublishedModelOffer
+      }),
+    ]
+    const other = buildModelListItemFixture("other", { a: 1 }, ["a"])
+    const last = buildModelListItemFixture("last", { a: 2 }, ["a"])
+    for (const sorted of [false, true]) {
+      const rows = rankAcrossSources([mixed, other, last], "USD", sorted)
+      expect(
+        rows.find((row) => row.source === mixed.source)?.effectiveGroup,
+      ).toBe("a")
+      expect(rows.some((row) => row.isLowestPrice)).toBe(false)
+    }
+    mixed.groupContext.priceableGroups = ["a", "b"]
+    for (const sorted of [false, true]) {
+      const rows = rankAcrossSources([mixed, other, last], "USD", sorted)
+      expect(
+        rows.filter((row) => row.isLowestPrice).map((row) => row.source),
+      ).toEqual([other.source])
+    }
+  })
+
   it.each([true, false])(
     "compares compatible routes across native billing families (preferred route quotable: %s)",
     (hasImageSize) => {
@@ -325,7 +873,7 @@ describe("model list price evaluation", () => {
       expect(calculate([item])[0]?.effectiveGroup).toBe("a")
       const [compared] = calculateModelListPrices({
         ...options,
-        showRealPrice: true,
+        comparisonCurrency: CURRENCIES.CNY,
         rawItems: [item],
         getGroupCandidates: () => undefined,
         pricingScenario: {
@@ -344,30 +892,26 @@ describe("model list price evaluation", () => {
   )
 
   it("compares CNY prices using each catalog's reported conversion", () => {
-    const items = calculate([
+    const items = [
       buildModelListItemFixture("provider-rate", { a: 1 }),
       buildModelListItemFixture("account-rate", { a: 1 }),
-    ])
-    for (const item of items)
-      item.calculatedPrice = {
-        kind: CALCULATED_PRICE_KINDS.TOKEN,
-        usdPerMillionTokens: { input: 5, output: 25 },
-      }
+    ]
+    for (const item of items) {
+      if (item.source.kind === "account") item.source.account.exchangeRate = 7.2
+      item.model.token_price_usd_per_million = { input: 5, output: 25 }
+    }
     items[0]!.model.price_metadata = {
       source: "provider-catalog",
       precision: "exact",
       usd_to_cny_rate: 6.7,
     }
-    const result = rankModelListPrices({
-      ...options,
-      items: [items[1]!, items[0]!],
-      showRealPrice: true,
-      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
-      compareAcrossSources: true,
-    })
-    expect(result[0]!.source).toEqual(items[0]!.source)
-    expect(result[0]!.isLowestPrice).toBe(true)
-    expect(result[1]!.isLowestPrice).toBe(false)
+    for (const sorted of [false, true]) {
+      const result = rankAcrossSources([items[1]!, items[0]!], "CNY", sorted)
+      expect(result[0]!.source).toBe(items[sorted ? 0 : 1]!.source)
+      expect(
+        result.filter((row) => row.isLowestPrice).map((row) => row.source),
+      ).toEqual([items[0]!.source])
+    }
   })
   it("keeps raw model identifiers distinct from expanded group offers", () => {
     const base = buildModelListItemFixture("one", { a: 1, b: 3 })
@@ -460,6 +1004,31 @@ describe("model list price evaluation", () => {
       }).map((item) => item.effectiveGroup),
     ).toEqual(["b"])
   })
+  it("keeps unavailable flat prices unranked while browsing a single source", () => {
+    const item = buildModelListItemFixture("catalog", { a: 1 })
+    item.model.price_metadata = {
+      source: "provider-catalog",
+      precision: "unavailable",
+    }
+    item.model.pricingPlan = {
+      rates: {
+        input: { amount: 1, currency: "USD", unit: "token", per: 1_000_000 },
+      },
+      groupMultiplier: "included",
+      source: { kind: "catalog" },
+      rules: [],
+      issues: [],
+    }
+    const [row] = rankModelListPrices({
+      ...options,
+      items: calculate([item]),
+      sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+      compareAcrossSources: false,
+    })
+    expect(row?.isPriceComparable).toBe(false)
+    expect(row?.calculatedPrice.quote).toBeUndefined()
+  })
+
   it("retains unavailable-price metadata when comparing a legacy model without a plan", () => {
     const item = buildModelListItemFixture("no-price", { a: 1 })
     item.model.price_metadata = {
@@ -535,6 +1104,172 @@ describe("model list price evaluation", () => {
       )
     },
   )
+  function videoTierItem(id = "conditional-video") {
+    const item = buildModelListItemFixture(id, {})
+    item.groupContext = {
+      ...item.groupContext,
+      accessState: "not-applicable",
+    }
+    item.model.quota_type = 1
+    item.model.pricingPlan = {
+      rates: {},
+      rules: [
+        {
+          id: "720p",
+          conditions: [
+            { kind: "selection", axis: "videoQuality", value: "720p" },
+          ],
+          rates: {
+            videoSeconds: {
+              amount: 0.08,
+              currency: "CNY",
+              unit: "second",
+              per: 1,
+            },
+          },
+        },
+        {
+          id: "1080p",
+          conditions: [
+            { kind: "selection", axis: "videoQuality", value: "1080p" },
+          ],
+          rates: {
+            videoSeconds: {
+              amount: 0.1,
+              currency: "CNY",
+              unit: "second",
+              per: 1,
+            },
+          },
+        },
+      ],
+      groupMultiplier: "included",
+      usageMode: "metered",
+      comparison: { meter: "videoSeconds" },
+      requiresRuleMatch: true,
+      source: { kind: "catalog" },
+      issues: [],
+    }
+    return item
+  }
+
+  it.each([false, true])(
+    "compares matching video resolutions only (comparison %s)",
+    (active) => {
+      const other = videoTierItem("other")
+      const rate = other.model.pricingPlan!.rules[1]!.rates.videoSeconds!
+      const rank = (quality?: string) => {
+        const params = { ...options, comparisonCurrency: CURRENCIES.CNY }
+        return rankModelListPrices({
+          ...params,
+          items: calculateModelListPrices({
+            ...params,
+            rawItems: [videoTierItem(), other],
+            getGroupCandidates: () => undefined,
+            isPriceComparisonActive: active,
+            ...(quality
+              ? {
+                  pricingScenario: {
+                    purpose: "token-index" as const,
+                    usage: {},
+                    videoQuality: quality,
+                  },
+                }
+              : {}),
+          }),
+          sortMode: active
+            ? MODEL_LIST_SORT_MODES.PRICE_ASC
+            : MODEL_LIST_SORT_MODES.DEFAULT,
+          compareAcrossSources: true,
+        })
+          .filter((item) => item.isLowestPrice)
+          .map(
+            (item) => item.source.kind === "account" && item.source.account.id,
+          )
+      }
+      rate.amount = 0.06
+      expect(rank()).toEqual([])
+      expect(rank("1080p")).toEqual(["other"])
+      rate.amount = 0.12
+      expect(rank().sort()).toEqual(["conditional-video", "other"])
+    },
+  )
+
+  it("compares single-axis price schedules on the lowest published tier", () => {
+    const item = videoTierItem()
+    const [calculated] = calculateModelListPrices({
+      ...options,
+      comparisonCurrency: CURRENCIES.CNY,
+      rawItems: [item],
+      getGroupCandidates: () => undefined,
+      isPriceComparisonActive: true,
+    })
+    const [result] = rankModelListPrices({
+      ...options,
+      comparisonCurrency: CURRENCIES.CNY,
+      items: [calculated!],
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      compareAcrossSources: true,
+    })
+    expect(result?.calculatedPrice.quote).toMatchObject({
+      status: "complete",
+      amount: 0.08,
+    })
+    expect(result?.calculatedPrice.isStartingTier).toBe(true)
+    expect(result?.isPriceComparable).toBe(true)
+  })
+
+  it("keeps an explicit video tier even when a lower price exists", () => {
+    const [item] = calculateModelListPrices({
+      ...options,
+      rawItems: [videoTierItem()],
+      comparisonCurrency: CURRENCIES.CNY,
+      getGroupCandidates: () => undefined,
+      pricingScenario: {
+        purpose: "token-index",
+        usage: {},
+        videoQuality: "1080p",
+      },
+    })
+    expect(item?.calculatedPrice.quote).toMatchObject({
+      status: "complete",
+      amount: 0.1,
+    })
+    expect(item?.calculatedPrice.isStartingTier).toBeUndefined()
+  })
+
+  it.each(["unit", "axis", "extra charge", "currency", "denominator"])(
+    "does not auto-select a tier when one rule has a different %s",
+    (difference) => {
+      const item = videoTierItem()
+      const rules = item.model.pricingPlan!.rules
+      const extra = structuredClone(rules[1]!)
+      extra.id = "4k"
+      extra.conditions = [
+        {
+          kind: "selection",
+          axis: difference === "axis" ? "imageSize" : "videoQuality",
+          value: "4k",
+        },
+      ]
+      const rate = extra.rates.videoSeconds!
+      if (difference === "unit") rate.unit = "request"
+      if (difference === "currency") rate.currency = "USD"
+      if (difference === "denominator") rate.per = 10
+      if (difference === "extra charge")
+        extra.rates.request = { ...rate, unit: "request" }
+      rules.push(extra)
+      const [result] = calculateModelListPrices({
+        ...options,
+        rawItems: [item],
+        getGroupCandidates: () => undefined,
+        isPriceComparisonActive: true,
+      })
+      expect(result!.calculatedPrice.quote?.status).not.toBe("complete")
+      expect(result!.calculatedPrice.isStartingTier).toBeUndefined()
+    },
+  )
+
   it.each(["pending", "included"] as const)(
     "applies %s group rates consistently while browsing",
     (groupMultiplier) => {
@@ -755,7 +1490,7 @@ describe("model list price evaluation", () => {
     expect(ranked.every((item) => item.isPriceComparable)).toBe(true)
   })
   it.each([false, true])(
-    "sorts finite secondary prices before missing ones in either input order (reverse: %s)",
+    "locally sorts finite secondary prices before missing ones in either input order (reverse: %s)",
     (reverse) => {
       const items = calculate([
         buildModelListItemFixture("missing-secondary", { a: 1 }),
@@ -772,20 +1507,20 @@ describe("model list price evaluation", () => {
         ...options,
         items: reverse ? [...items].reverse() : items,
         sortMode: MODEL_LIST_SORT_MODES.PRICE_DESC,
-        compareAcrossSources: true,
+        compareAcrossSources: false,
       })
       expect(result.map((item) => item.source)).toEqual([
         atIndex(items, 1).source,
         atIndex(items, 0).source,
       ])
-      expect(result.map((item) => item.isLowestPrice)).toEqual([true, false])
+      expect(result.map((item) => item.isLowestPrice)).toEqual([false, false])
     },
   )
   it("uses profile names to order equal legacy prices without account currency conversion", () => {
-    const items = calculate([
+    const items = [
       buildModelListItemFixture("zulu", { a: 1 }),
       buildModelListItemFixture("alpha", { a: 1 }),
-    ])
+    ]
     for (const [index, item] of items.entries()) {
       item.source = createProfileSource({
         id: `profile-${index}`,
@@ -798,71 +1533,82 @@ describe("model list price evaluation", () => {
         createdAt: 1,
         updatedAt: 1,
       })
-      item.calculatedPrice = {
-        kind: CALCULATED_PRICE_KINDS.TOKEN,
-        usdPerMillionTokens: { input: 1, output: 1 },
-      }
+      item.model.token_price_usd_per_million = { input: 1, output: 1 }
     }
-    const result = rankModelListPrices({
-      ...options,
-      items,
-      showRealPrice: true,
-      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
-      compareAcrossSources: true,
-    })
+    const result = rankAcrossSources(items, "USD", true)
     expect(result.map((item) => item.source)).toEqual([
       atIndex(items, 1).source,
       atIndex(items, 0).source,
     ])
     expect(result.every((item) => item.isLowestPrice)).toBe(true)
+    const missingRate = rankAcrossSources(items, "CNY", true)
+    expect(
+      missingRate.every(
+        (item) => !item.isPriceComparable && !item.isLowestPrice,
+      ),
+    ).toBe(true)
   })
   it("ranks legacy token prices using output and cache weights in the account currency", () => {
-    const items = calculate([
+    const items = [
       buildModelListItemFixture("cached", { a: 1 }),
       buildModelListItemFixture("uncached", { a: 1 }),
-    ])
-    atIndex(items, 0).calculatedPrice = {
-      kind: CALCULATED_PRICE_KINDS.TOKEN,
-      usdPerMillionTokens: {
-        input: 10,
-        output: 2,
-        cacheRead: 1,
-        cacheWrite: 1,
-      },
+    ]
+    for (const item of items)
+      if (item.source.kind === "account") item.source.account.exchangeRate = 7.2
+    atIndex(items, 0).model.token_price_usd_per_million = {
+      input: 10,
+      output: 2,
+      cache_read: 1,
+      cache_write: 1,
     }
-    atIndex(items, 1).calculatedPrice = {
-      kind: CALCULATED_PRICE_KINDS.TOKEN,
-      usdPerMillionTokens: {
-        input: 1,
-        output: 10,
-        cacheRead: 4,
-        cacheWrite: 4,
-      },
+    atIndex(items, 1).model.token_price_usd_per_million = {
+      input: 1,
+      output: 10,
+      cache_read: 4,
+      cache_write: 4,
     }
-    const result = rankModelListPrices({
-      ...options,
-      items,
-      showRealPrice: true,
-      priceComparisonWeights: {
+    for (const sorted of [false, true]) {
+      const result = rankAcrossSources(items, "CNY", sorted, {
         input: 1,
         output: 1,
         cacheRead: 2,
         cacheWrite: 2,
-      },
-      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
-      compareAcrossSources: true,
-    })
-    expect(result.map((item) => item.source)).toEqual(
-      items.map((item) => item.source),
-    )
-    expect(result.map((item) => item.isLowestPrice)).toEqual([true, false])
+      })
+      expect(result.map((item) => item.source)).toEqual(
+        items.map((item) => item.source),
+      )
+      expect(result.map((item) => item.isLowestPrice)).toEqual([true, false])
+    }
   })
-  it("orders legacy per-call prices by input then output and keeps missing prices last", () => {
+  it("keeps separate per-call components visible but out of cross-account minima", () => {
+    const raw = [3, 2].map((output) => {
+      const item = buildModelListItemFixture(String(output), { a: 1 })
+      item.model.quota_type = 1
+      item.model.model_price = { input: 1, output }
+      return item
+    })
+    for (const sorted of [false, true]) {
+      const rows = rankAcrossSources(raw, "USD", sorted)
+      expect(rows.map((row) => row.source)).toEqual(
+        raw.map((item) => item.source),
+      )
+      for (const row of rows) {
+        expect(
+          row.calculatedPrice.publishedPricing?.schedule[0]?.rates.output,
+        ).toBeDefined()
+        expect(row.isPriceComparable).toBe(false)
+        expect(row.isLowestPrice).toBe(false)
+      }
+    }
+  })
+  it("locally orders legacy per-call prices by input then output and keeps missing prices last", () => {
     const items = calculate([
       buildModelListItemFixture("high-output", { a: 1 }),
       buildModelListItemFixture("low-output", { a: 1 }),
       buildModelListItemFixture("missing", { a: 1 }),
     ])
+    for (const item of items)
+      if (item.source.kind === "account") item.source.account.exchangeRate = 7.2
     for (const item of items) item.model = { ...item.model, quota_type: 1 }
     atIndex(items, 0).calculatedPrice = {
       kind: CALCULATED_PRICE_KINDS.PER_CALL,
@@ -879,9 +1625,9 @@ describe("model list price evaluation", () => {
     const result = rankModelListPrices({
       ...options,
       items,
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
       sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
-      compareAcrossSources: true,
+      compareAcrossSources: false,
     })
     expect(result.map((item) => item.source)).toEqual([
       atIndex(items, 1).source,
@@ -889,7 +1635,7 @@ describe("model list price evaluation", () => {
       atIndex(items, 2).source,
     ])
     expect(result.map((item) => item.isLowestPrice)).toEqual([
-      true,
+      false,
       false,
       false,
     ])
@@ -899,7 +1645,7 @@ describe("model list price evaluation", () => {
       false,
     ])
   })
-  it("compares finite legacy secondary prices even when the primary price is missing", () => {
+  it("locally compares finite legacy secondary prices even when the primary price is missing", () => {
     const items = calculate([
       buildModelListItemFixture("missing-output", { a: 1 }),
       buildModelListItemFixture("finite-output", { a: 1 }),
@@ -915,7 +1661,7 @@ describe("model list price evaluation", () => {
       ...options,
       items,
       sortMode: MODEL_LIST_SORT_MODES.PRICE_DESC,
-      compareAcrossSources: true,
+      compareAcrossSources: false,
     })
     expect(result.map((item) => item.isPriceComparable)).toEqual([true, false])
     expect(atIndex(result, 0).source).toEqual(atIndex(items, 1).source)
@@ -1146,8 +1892,7 @@ describe("model list price evaluation", () => {
       buildModelListItemFixture("first", { a: 1 }),
       buildModelListItemFixture("second", { a: 1 }),
     ])
-    const rowData = items.map(({ readOfferPrices: _, ...item }) => item)
-    const before = structuredClone(rowData)
+    const before = cloneDeep(items)
     const result = rankModelListPrices({
       ...options,
       items,
@@ -1171,6 +1916,63 @@ describe("model list price evaluation", () => {
       true,
       false,
     ])
-    expect(items.map(({ readOfferPrices: _, ...item }) => item)).toEqual(before)
+    expect(items).toEqual(before)
   })
+})
+
+it("flips the lowest same-model quote with the selected currency and skips missing cross rates", () => {
+  const offer = (
+    id: string,
+    currency: "USD" | "CNY",
+    amount: number,
+    rate: number,
+  ) => {
+    const item = buildModelListItemFixture(id, { a: 1 }, ["a"])
+    if (item.source.kind === "account") item.source.account.exchangeRate = rate
+    item.model.quota_type = 1
+    item.model.pricingPlan = {
+      rates: { request: { currency, amount, unit: "request", per: 1 } },
+      rules: [],
+      groupMultiplier: "included",
+      usageMode: "request",
+      source: { kind: "catalog" },
+      issues: [],
+    }
+    return item
+  }
+  const rawItems = [
+    offer("A", "USD", 1, 8),
+    offer("B", "CNY", 7.5, 7),
+    offer("C", "CNY", 9, 0),
+  ]
+  const rank = (comparisonCurrency: CurrencyType) => {
+    const items = calculateModelListPrices({
+      ...options,
+      rawItems,
+      comparisonCurrency,
+      getGroupCandidates: () => undefined,
+      isPriceComparisonActive: true,
+    })
+    return rankModelListPrices({
+      ...options,
+      items,
+      comparisonCurrency,
+      compareAcrossSources: true,
+      sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
+    }).map((row) => [
+      row.source.kind === "account" && row.source.account.id,
+      row.isLowestPrice,
+      row.isPriceComparable,
+    ])
+  }
+  expect(rank("USD")).toEqual([
+    ["A", true, true],
+    ["B", false, true],
+    ["C", false, false],
+  ])
+  expect(rank("CNY")).toEqual([
+    ["B", true, true],
+    ["A", false, true],
+    ["C", false, true],
+  ])
 })

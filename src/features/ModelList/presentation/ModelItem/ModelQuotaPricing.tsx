@@ -1,10 +1,11 @@
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
-import Tooltip from "~/components/Tooltip"
 import { PriceRateView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import { TOKENS_PER_MILLION } from "~/services/modelPricing/pricingConstants"
 import {
   QUOTA_QUOTE_STATUSES,
+  QUOTA_ROUNDING_MODES,
   quotaPricingPlanSchema,
   type QuotaPricingPlan,
   type QuotaQuote,
@@ -14,6 +15,8 @@ import {
   QUOTE_AMOUNT_KINDS,
 } from "~/services/modelPricing/quoteAmount"
 import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
+
+import { ModelExternalLink } from "../ModelCardActions"
 
 /** Adapts native assets to the same published-rate rows used by currency prices. */
 export function ModelQuotaPricing({
@@ -28,6 +31,7 @@ export function ModelQuotaPricing({
   isAvailableForUser?: boolean
 }) {
   const { t, i18n } = useTranslation("modelList")
+  const ruleId = useId()
   const parsed = quotaPricingPlanSchema.safeParse(plan)
   if (!parsed.success)
     return (
@@ -67,17 +71,34 @@ export function ModelQuotaPricing({
         ]
       : []
   })
-  const rules = current.adjustments.length
-    ? `${t("quotaBilling.reference")} ${t("quotaBilling.adjustments", {
-        names: current.adjustments
-          .map((item) =>
-            i18n.language.startsWith("zh")
-              ? (item.label.zh ?? item.label.en)
-              : item.label.en,
-          )
-          .join(", "),
-      })}`
-    : t("quotaBilling.source")
+  const showComparison =
+    isComparisonActive &&
+    quoteAmount !== undefined &&
+    quote !== undefined &&
+    quote.status !== QUOTA_QUOTE_STATUSES.Unavailable
+  const showReferenceInComparison =
+    showComparison && quote.status === QUOTA_QUOTE_STATUSES.Reference
+  const rules = [
+    current.adjustments.length && !showReferenceInComparison
+      ? t("quotaBilling.reference")
+      : undefined,
+    current.adjustments.length
+      ? t("quotaBilling.adjustments", {
+          names: current.adjustments
+            .map((item) =>
+              i18n.language.startsWith("zh")
+                ? (item.label.zh ?? item.label.en)
+                : item.label.en,
+            )
+            .join(", "),
+        })
+      : undefined,
+    current.rounding === QUOTA_ROUNDING_MODES.Floor
+      ? t("quotaBilling.floor")
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(" ")
   return (
     <div className="mt-density-2 space-y-density-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-density-2">
@@ -85,29 +106,31 @@ export function ModelQuotaPricing({
           {t("quotaBilling.perMillionModeledTokens")}
         </span>
         <PriceRateView items={items} isAvailableForUser={isAvailableForUser} />
-        <Tooltip content={rules} anchorAsChild>
-          <a
+        {current.sourceUrl && (
+          <ModelExternalLink
+            aria-describedby={rules ? ruleId : undefined}
             href={current.sourceUrl}
             target="_blank"
             rel="noreferrer noopener"
             className="text-xs text-muted-foreground underline underline-offset-2"
           >
             {t("quotaBilling.source")}
-          </a>
-        </Tooltip>
-      </div>
-      {isComparisonActive &&
-        quoteAmount !== undefined &&
-        quote !== undefined &&
-        quote.status !== QUOTA_QUOTE_STATUSES.Unavailable && (
-          <p className="text-xs text-muted-foreground">
-            {t("quotaBilling.comparison", {
-              amount: quantity(Number(quoteAmount.value)),
-            })}
-            {quote.status === QUOTA_QUOTE_STATUSES.Reference &&
-              ` ${t("quotaBilling.reference")}`}
-          </p>
+          </ModelExternalLink>
         )}
+      </div>
+      {rules && (
+        <p id={ruleId} className="text-xs text-muted-foreground">
+          {rules}
+        </p>
+      )}
+      {showComparison && (
+        <p className="text-xs text-muted-foreground">
+          {t("quotaBilling.comparison", {
+            amount: quantity(Number(quoteAmount.value)),
+          })}
+          {showReferenceInComparison && ` ${t("quotaBilling.reference")}`}
+        </p>
+      )}
     </div>
   )
 }

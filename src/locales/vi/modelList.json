@@ -106,10 +106,11 @@
   "cacheRead1MTokens": "Đọc bộ nhớ đệm (1M tokens)",
   "cacheWrite": "Ghi bộ nhớ đệm:",
   "cacheWrite1MTokens": "Ghi bộ nhớ đệm (1M tokens)",
+  "candidateGroups": "Nhóm tiềm năng",
   "clickSwitchGroup": "Nhấp để chuyển sang nhóm {{group}}",
-  "collapseDetails": "Thu gọn chi tiết",
   "comparison": {
     "cta": "So sánh giá",
+    "currency": "So sánh bằng {{currency}} theo tỷ giá từng trang. Không xếp hạng các giá thiếu tỷ giá cần thiết.",
     "tooltip": "Xóa bộ lọc hiện tại, chuyển sang tất cả tài khoản và ưu tiên giá thấp nhất cho cùng mô hình."
   },
   "contextTokenRange": "Ngữ cảnh: {{min}}–{{max}} token",
@@ -164,6 +165,13 @@
       "unavailable": "Không thể báo giá"
     },
     "title": "[DEV] Chẩn đoán giá"
+  },
+  "disclosure": {
+    "collapse": "Thu gọn",
+    "details": "Chi tiết",
+    "expand": "Mở rộng",
+    "routes_other": "{{count}} tuyến",
+    "routesAndDetails_other": "{{count}} tuyến và chi tiết"
   },
   "displayFacts": {
     "accessReason": "Điều kiện truy cập",
@@ -315,7 +323,7 @@
     "providerAvailable": "Có sẵn trên trang",
     "providerReferenceCatalog": "Danh mục đầy đủ của trang web",
     "releaseDate": "Ngày phát hành",
-    "requestPrice": "Giá mỗi yêu cầu",
+    "requestPrice": "Giá yêu cầu (chỉ nhóm tính phí theo yêu cầu)",
     "routingSuppliers": "Nhà cung cấp thượng nguồn",
     "sections": {
       "specifications": "Thông số kỹ thuật"
@@ -332,6 +340,8 @@
     "viewOnSite": "Xem trên trang"
   },
   "displayOptions": "Hiển thị",
+  "emptyCatalogDescription": "Nguồn này trả về danh sách mô hình trống. Hãy làm mới để kiểm tra lại.",
+  "emptyCatalogTitle": "Danh mục này không có mô hình",
   "endpointType": "Loại endpoint",
   "endpointTypes": "Loại endpoint",
   "endpointTypesHint": "Hiển thị các loại điểm cuối API mà mỗi mô hình hỗ trợ.",
@@ -339,7 +349,6 @@
   "estimatedPriceTitle": "Tính từ mức giá tham khảo hoặc giả định về giá; phí thực tế có thể khác.",
   "expandAccountGroups": "Mở rộng nhóm tài khoản",
   "expandAccountGroupsHint": "Liệt kê riêng từng nhóm khả dụng. Một tài khoản có thể có nhiều báo giá cho cùng mô hình. Bộ lọc nhóm tài khoản xác định các nhóm khả dụng. Lựa chọn nhóm trên thẻ chỉ áp dụng cho báo giá của mô hình đó.",
-  "expandDetails": "Mở rộng chi tiết",
   "fallbackSourceNotice": {
     "description": "Thư mục mô hình hiện tại được tải dự phòng thông qua khóa tài khoản, chỉ hỗ trợ phát hiện và xác minh mô hình. Nhấp vào làm mới dữ liệu sẽ thử lại API của tài khoản.",
     "title": "Thư mục dự phòng khóa tài khoản"
@@ -347,14 +356,39 @@
   "freeModelsOnly": "Chỉ hiện mô hình miễn phí",
   "freeModelsOnlyHint": "Hiện các mô hình có giá được xác nhận là 0 trong các tài khoản và nhóm hiện tại.",
   "groupQuotes": {
+    "allRoutes": "Tất cả tuyến",
     "automatic": "Tự động chọn nhóm",
+    "automaticRoute": "Tự động chọn tuyến",
+    "autoRoute": "Tự động · {{group}}",
     "bestRoute": "Tuyến tốt nhất: {{group}}",
+    "breakdown": "Chi tiết giá",
+    "compareRoutes": "So sánh tuyến",
     "current": "Nhóm báo giá: {{group}}",
     "currentKeyGroup": "Nhóm gắn với khóa: {{group}}",
     "currentRoute": "Tuyến báo giá: {{group}}",
+    "currentRouteBadge": "Hiện tại",
+    "differentUnit": "Khác đơn vị",
+    "discount": "Giảm {{percent}}%",
+    "excessInputImage": "Ảnh đầu vào vượt mức {{price}} / ảnh",
+    "freeInputImages_other": "Ảnh đầu vào miễn phí: {{count}}",
+    "groupRates": "Đơn giá bên dưới đã bao gồm hệ số nhóm {{multiplier}}×",
+    "lockedRoute": "Đã khóa · {{group}}",
+    "lowest": "Thấp nhất",
+    "noQuote": "Chưa có giá",
+    "peakWindow": "Giá cao điểm {{days}} {{windows}} ({{timeZone}})",
+    "referenceVideo": "Video tham chiếu {{rates}}",
+    "relativeToRoute": "So với {{group}}",
+    "restoreAuto": "Khôi phục tự động",
+    "routeLabel": "Tuyến",
+    "routeNoteLabel": "Chi tiết tuyến",
+    "sameAsBase": "Như giá gốc",
+    "samePrice": "Cùng giá",
     "select": "Xem báo giá của {{group}}",
+    "separateImageMeters": "Đầu vào văn bản, đầu vào hình ảnh và đầu ra hình ảnh được tính phí riêng",
+    "sourceRates": "Đơn giá gốc của trang bên dưới chưa bao gồm hệ số nhóm {{multiplier}}×",
     "unpublished": "Chưa công bố giá",
-    "view_other": "Xem {{count}} báo giá"
+    "view_other": "Xem {{count}} báo giá",
+    "viewRoute_other": "Xem {{count}} tuyến"
   },
   "groupRatioTooltip": "Tỷ lệ nhóm {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Không có hệ số nhóm",
@@ -408,7 +442,7 @@
     "modelNamesCopied": "Đã sao chép tên các mô hình",
     "siteUrlCopied": "Đã sao chép URL trang"
   },
-  "minimumReferencePrice": "Giá kênh thấp nhất",
+  "minimumReferencePrice": "Giá kênh thấp nhất ước tính",
   "modelCapabilityFilter": {
     "coverageHint_one": "{{count}} mô hình trong danh sách này chưa có mô tả năng lực, nên bộ lọc năng lực sẽ tạm bỏ qua mô hình này.",
     "coverageHint_other": "{{count}} mô hình trong danh sách này chưa có mô tả năng lực, nên bộ lọc năng lực sẽ tạm bỏ qua chúng.",
@@ -431,6 +465,7 @@
       "output": "Đầu ra:"
     },
     "label": "Năng lực mô hình",
+    "missing": "Chưa có thông tin về khả năng của mô hình này.",
     "options": {
       "all": "Tất cả năng lực",
       "attachment": "Tệp đính kèm",
@@ -448,7 +483,10 @@
     "selectionHint": "Khi chọn nhiều năng lực, mô hình phải khớp với tất cả năng lực đã chọn."
   },
   "modelGroupQuickSelect": "Nhóm mô hình",
+  "noAvailableModelsDescription": "Không mô hình nào khớp với bộ lọc có nhóm dùng được. Bạn có thể hiển thị mô hình không có quyền truy cập hoặc đặt lại bộ lọc.",
+  "noAvailableModelsTitle": "Không có mô hình khả dụng khớp với bộ lọc",
   "noMatchingModels": "Không tìm thấy mô hình nào phù hợp",
+  "noMatchingModelsDescription": "Không có mô hình phù hợp với tìm kiếm và nhóm hiện tại. Các mô hình bạn không có quyền dùng có thể đang bị ẩn.",
   "noSourcesDescription": "Vui lòng thêm tài khoản trang web hoặc thông tin xác thực API trước, sau đó xem danh sách mô hình.",
   "noSourcesTitle": "Hiện chưa có nguồn dữ liệu khả dụng",
   "noUsableGroupsForModel": "Tài khoản này hiện không có nhóm dùng được cho mô hình này.",
@@ -457,6 +495,8 @@
   "optimalGroupLowestPriceWithinBillingMode": "Đã tự động chọn nhóm tối ưu trong phạm vi các nhóm được lọc hiện tại: {{group}}; và có mức giá thấp nhất trong cùng phương thức tính phí",
   "optimalGroupWithinAccountFilters": "Đã tự động chọn nhóm tối ưu trong phạm vi bộ lọc nhóm tài khoản hiện tại: {{group}}",
   "optimalGroupWithinSelectedGroups": "Đã tự động chọn nhóm tối ưu trong phạm vi các nhóm được lọc hiện tại: {{group}}",
+  "originalCurrency": "Tiền tệ gốc",
+  "originalPrice": "Giá gốc",
   "output": "Đầu ra:",
   "output1MTokens": "Đầu ra (1M tokens)",
   "personalizedCatalogFallback": {
@@ -512,6 +552,7 @@
     },
     "weightSectionTitle": "Tỷ lệ so sánh"
   },
+  "priceCurrency": "Đơn vị tiền tệ",
   "pricingDescription": "Giá được lấy từ trang web. Các đơn vị tính phí khác nhau như triệu token, ảnh, giây và yêu cầu được so sánh riêng. Hãy xem đơn vị cạnh mỗi báo giá; phí thực tế do trang web quyết định.",
   "pricingNote": "Ghi chú định giá mô hình",
   "pricingNotes": {
@@ -563,6 +604,7 @@
   "quotaBilling": {
     "adjustments": "Các yếu tố tính phí bổ sung: {{names}}.",
     "comparison": "{{amount}} trên một triệu token mô phỏng.",
+    "floor": "Mức sử dụng cuối cùng được làm tròn xuống.",
     "invalid": "Giá hạn mức hiện không khả dụng.",
     "perMillionModeledTokens": "Trên mỗi triệu token được xử lý",
     "reference": "Chỉ gồm mức dùng cơ bản, chưa tính các hệ số bổ sung.",
@@ -570,9 +612,9 @@
     "sortDesc": "Mức dùng hạn mức: giảm dần",
     "source": "Quy tắc tính phí"
   },
-  "realAmount": "Giá bằng CNY",
-  "realAmountHint": "Dùng tỷ giá trong danh mục của nhà cung cấp nếu có. Nếu không, dùng tỷ giá đã cấu hình cho tài khoản hoặc tỷ giá mặc định khi tài khoản không có tỷ giá hợp lệ.",
+  "refreshCatalog": "Làm mới danh sách mô hình",
   "refreshData": "Làm mới dữ liệu",
+  "resetFilters": "Đặt lại tìm kiếm và nhóm",
   "runtimeKeyFallbackSourceNotice": {
     "description": "Danh mục mô hình hiện tại được tải bằng khóa hiện có của tài khoản này, chỉ hỗ trợ phát hiện và xác minh mô hình. Tài khoản này không thể tạo khóa API mới tại đây; nhấp vào làm mới dữ liệu sẽ thử lại API của tài khoản.",
     "title": "Danh mục mô hình bằng khóa tài khoản"
@@ -591,10 +633,13 @@
     "billableQuantity": "Số lượng tính phí: {{value}}",
     "billingComparison": "So sánh đơn giá",
     "blendedPrice": "Đơn giá tổng hợp ước tính",
+    "cacheWrite12h": "Ghi bộ nhớ đệm 12 giờ",
     "cacheWrite1h": "Ghi bộ nhớ đệm 1 giờ",
+    "calculationAmount": "Thành tiền",
     "calculationDetails": "Xem phép tính",
     "calculationHint": "Ước tính theo tỷ lệ đầu vào, đầu ra và bộ nhớ đệm đã thiết lập",
     "calculationItem": "Mục",
+    "calculationQuantity": "Số lượng",
     "calculationShare": "Tỷ lệ / số lượng",
     "calculationTotal": "Tổng",
     "catalogExplanation": "Ước tính theo giá công khai của trang web và kịch bản hiện tại; không phải khoản phí thực tế của tài khoản.",
@@ -615,6 +660,8 @@
     "contextSummary": "Tham chiếu bậc giá: {{input}} token đầu vào · {{output}} token đầu ra",
     "contribution": "Số tiền đóng góp",
     "currentBaseTier": "Áp dụng bậc giá cơ bản",
+    "currentOffPeak": "Hiện tại: ngoài giờ cao điểm",
+    "currentPeak": "Hiện tại: giờ cao điểm",
     "currentTier": "Bậc giá đang áp dụng",
     "day": "Ngày",
     "displayConversion": "Tỷ giá hiển thị: {{rate}} CNY mỗi USD",
@@ -636,14 +683,21 @@
     "imageCache": "Token ảnh lưu đệm",
     "imageInput": "Token ảnh đầu vào",
     "imageMegapixels": "Diện tích ảnh (megapixel)",
+    "imageMode": "Chế độ hình ảnh",
     "imageOutput": "Token ảnh đầu ra",
+    "imagePixelBucket": "Khoảng điểm ảnh",
+    "imagePixelBucketAbove463mp": "> 4.63 MP",
+    "imagePixelBucketUpTo261mp": "≤ 2.61 MP",
+    "imagePixelBucketUpTo463mp": "2.61–4.63 MP",
     "imagePrice": "Giá ước tính cho mỗi hình ảnh",
     "imageQuality": "Chất lượng ảnh",
     "imageSize": "Kích thước ảnh",
     "imageUnit": "ảnh",
     "input": "Độ dài đầu vào tham chiếu (token, gồm bộ nhớ đệm)",
+    "inputCacheBasisUnknown": "Độ dài đầu vào tham chiếu (chưa rõ có tính bộ nhớ đệm hay không)",
     "knownCost": "Chi phí đã biết",
     "knownPrice": "Giá đã biết",
+    "layerDecomposition": "Phân tách lớp",
     "lowest": "Thấp nhất trong lần so sánh này",
     "matched": "Quy tắc áp dụng",
     "mediaSettingsEffect": "Mức sử dụng ảnh hưởng đến báo giá; các thông số như kích thước và chất lượng xác định quy tắc giá áp dụng.",
@@ -656,7 +710,7 @@
       "request": "Giá mỗi lượt gọi"
     },
     "minute": "Phút",
-    "missingConversion": "Chưa có cơ sở quy đổi sang CNY. Tắt hiển thị giá thực để xem giá niêm yết USD.",
+    "missingConversion": "Thiếu tỷ giá. Hãy chọn đồng tiền niêm yết của mức giá (CNY hoặc USD) để so sánh.",
     "missingGroupRate": "Thiếu hệ số giá của nhóm hiện tại nên chưa thể tính giá.",
     "missingMeterRate": "Không có đơn giá hợp lệ cho {{meter}}.",
     "missingPrice": "Trang web chưa cung cấp đủ thông tin giá để tính báo giá. Hãy xem chi tiết giá trên trang web.",
@@ -670,6 +724,7 @@
     "noComparisonTotal": "Cần thêm thông tin để tính giá so sánh",
     "noRange": "Không có giá phù hợp với mức sử dụng này. Hãy xem các bậc giá của mô hình.",
     "numericRequirement": "{{field}}: giá trị hiện tại {{current}}. Nhập số hợp lệ; phạm vi đã biết: {{ranges}}.",
+    "offPeakRates": "Ngoài giờ cao điểm: {{rates}} · Giờ cao điểm: {{schedule}}",
     "originalRate": "Đơn giá nguồn",
     "otherSettingsEffect": "Số trang, ký tự và mức sử dụng tìm kiếm ảnh hưởng đến báo giá; cấp dịch vụ, định dạng và thời gian xác định quy tắc giá áp dụng.",
     "output": "Độ dài đầu ra tham chiếu (token)",
@@ -680,6 +735,7 @@
     "page": "trang",
     "pages": "Số trang mỗi tác vụ",
     "partial": "Báo giá chưa đầy đủ",
+    "peakRates": "Giờ cao điểm: {{rates}} · Khung giờ cao điểm: {{schedule}}",
     "perMillionTokens": "triệu token",
     "perMillionVideoTokens": "triệu token đầu ra video",
     "plainDocument": "Đầu ra không chú thích",
@@ -719,12 +775,15 @@
     "selectionUnavailable": "{{field}}: lựa chọn hiện tại {{selected}} không nằm trong các mức giá được công bố của mô hình này. Tùy chọn: {{values}}.",
     "serviceTier": "Cấp dịch vụ",
     "serviceTierUnavailable": "Nguồn này không có giá cho cấp dịch vụ đã chọn.",
+    "singleImage": "Một hình ảnh",
     "siteConversion": "Quy đổi giá niêm yết: {{rate}} CNY = 1 USD (tách biệt với chi phí nạp tiền).",
     "sitePricingDescription": "Ghi chú giá của trang web",
     "source": "Xem nguồn giá",
     "sourceConflict": "Bảng giá công khai và mô tả không khớp. Hãy kiểm tra nguồn giá.",
     "standard": "Tiêu chuẩn",
     "startingRate": "Từ",
+    "svgInput": "Đầu vào tạo SVG",
+    "svgOutput": "Đầu ra tạo SVG",
     "taskBasis": "Chi phí được tính theo mức sử dụng mỗi tác vụ đã đặt, rồi quy đổi thành giá trên mỗi đơn vị.",
     "thousandCharacters": "1.000 ký tự",
     "tiered": "Giá theo bậc",
@@ -760,6 +819,8 @@
   "searchResults": "Kết quả tìm kiếm",
   "selectSource": "Chọn nguồn dữ liệu",
   "selectSourceToContinue": "Vui lòng chọn một nguồn dữ liệu ở trên trước, sau đó xem danh sách mô hình.",
+  "showConvertedPrice": "Giá tham khảo",
+  "showConvertedPriceHint": "Dùng đơn vị tiền tệ của từng mức giá đã công bố. Ưu tiên tỷ giá danh mục, sau đó là tỷ giá tài khoản. Giữ nguyên giá gốc nếu thiếu tỷ giá.",
   "showing_other": "Đang hiển thị {{count}} mô hình",
   "showingGroupQuotes_other": "Đang hiển thị {{count}} báo giá",
   "showUnavailableModels": "Hiển thị cả mô hình tài khoản không có quyền sử dụng",
@@ -777,9 +838,13 @@
     "personalizedCatalogBadge": "{{account}} · Danh mục mô hình cá nhân hóa",
     "profileBadge": "Thông tin xác thực: {{name}} · {{host}}",
     "profileOption": "Thông tin xác thực API: {{name}} · {{host}}",
-    "providerCatalogBadge": "{{provider}} · Danh mục mô hình của nhà cung cấp"
+    "providerCatalogBadge": "{{provider}} · Danh mục mô hình của nhà cung cấp",
+    "siteAndGroup": "Trang web và nhóm",
+    "siteAndRoute": "Trang web và tuyến"
   },
   "status": {
+    "authenticationExpired": "Phiên đăng nhập hoặc mã truy cập đã hết hạn. Hãy đăng nhập vào trang web rồi thử tải mô hình lại.",
+    "authenticationExpiredTitle": "Cần đăng nhập lại",
     "dataLoaded": "Tải dữ liệu mô hình thành công",
     "fallback": {
       "catalogLoadFailedTitle": "Tải mô hình bằng khóa thất bại",
@@ -815,6 +880,7 @@
     "runtimeKeyScopedCatalogFallbackDescription": "Chọn một API key. Nếu chỉ có một key khả dụng, tiện ích sẽ tự động dùng key đó để tải mô hình.",
     "runtimeKeyScopedCatalogFallbackTitle": "Lấy mô hình qua key",
     "runtimeKeyScopedCatalogTitle": "Đang lấy danh sách mô hình qua API key",
+    "siteLogin": "Đăng nhập vào trang web",
     "unsupportedSourceDescription": "Loại trang của tài khoản này đã có thể quản lý tài khoản, nhưng giao thức danh sách mô hình chưa được thích ứng. Hãy gửi yêu cầu hỗ trợ trang để giúp chúng tôi bổ sung đường dẫn danh sách mô hình này.",
     "unsupportedSourceSupportRequestErrorMessage": "Danh sách mô hình chưa được triển khai cho {{siteType}}",
     "unsupportedSourceTitle": "Loại trang này chưa hỗ trợ danh sách mô hình"
@@ -827,6 +893,7 @@
     "keyGroupUnknown": "Không có giá vì không thể xác định nhóm Sub2API của khóa này.",
     "modelListOnly": "Các mô hình này khả dụng cho khóa này. Không có dữ liệu giá.",
     "nativeQuotaOnly": "Chỉ có giá theo hạn mức của nhà cung cấp. Xem mô tả của trang web.",
+    "noFixedUnitPrice": "Mô hình này không có đơn giá cố định.",
     "officialPriceInvalid": "Dữ liệu giá chính thức của mô hình này không hợp lệ.",
     "officialPriceMissing": "Không tìm thấy giá cho mô hình này.",
     "pricingRulesUnavailable": "Quy tắc tính phí chưa đầy đủ; hiển thị mức giá tham khảo đã công bố.",

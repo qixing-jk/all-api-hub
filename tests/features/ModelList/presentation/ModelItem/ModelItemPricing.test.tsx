@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { MODEL_LIST_GROUP_SELECTION_SCOPES } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelItemDescription } from "~/features/ModelList/presentation/ModelItem/ModelItemDescription"
@@ -18,19 +19,23 @@ import {
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type ModelPricing,
+  type ModelUnavailablePriceReason,
 } from "~/services/modelList/pricingModel"
+import { resolveCanonicalPricingPlan } from "~/services/modelPricing/canonicalPricingPlan"
 import {
   CALCULATED_PRICE_KINDS,
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_GROUP_MULTIPLIERS,
   PRICING_ISSUE_CODES,
+  PRICING_ISSUE_REASONS,
   PRICING_PURPOSES,
   PRICING_RANGE_AXES,
   PRICING_SOURCE_NOTE_KINDS,
   PRICING_USAGE_MODES,
   QUOTE_STATUSES,
 } from "~/services/modelPricing/pricingConstants"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { readPublishedPricing } from "~/services/modelPricing/publishedPricing"
 import {
   QUOTA_COMPARISON_SCOPES,
@@ -69,7 +74,7 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
         usdPerCall: 0.0167,
       }}
       exchangeRate={7.2}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       effectiveGroup="standard"
@@ -96,7 +101,7 @@ it("shows Qulink native image prices in points per image", () => {
         isComparisonActive: false,
       }}
       exchangeRate={1}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -141,7 +146,7 @@ it("identifies an unknown published unit without suggesting a refresh", () => {
         billingMode: "per-call",
       }}
       exchangeRate={1}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -164,7 +169,7 @@ it("shows published image prices with a specific comparison unavailability reaso
         reason: MODEL_UNAVAILABLE_PRICE_REASONS.GROUP_RATIO_UNAVAILABLE,
       }}
       exchangeRate={1}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -178,11 +183,11 @@ it("shows published image prices with a specific comparison unavailability reaso
 })
 
 it.each([
-  { showRealPrice: false, amount: "USD:0.015", otherCurrency: /CNY:/ },
-  { showRealPrice: true, amount: "CNY:0.12", otherCurrency: /USD:/ },
+  { showCny: false, amount: "USD:0.015", otherCurrency: /CNY:/ },
+  { showCny: true, amount: "CNY:0.12", otherCurrency: /USD:/ },
 ])(
   "shows only $amount for published per-call pricing",
-  ({ showRealPrice, amount, otherCurrency }) => {
+  ({ showCny, amount, otherCurrency }) => {
     const request = {
       amount: 0.12,
       currency: "CNY",
@@ -214,7 +219,7 @@ it.each([
           },
         }}
         exchangeRate={8}
-        showRealPrice={showRealPrice}
+        priceDisplay={{ target: showCny ? "CNY" : "USD" }}
         showPricing
         isAvailableForUser
         effectiveGroup="standard"
@@ -260,7 +265,7 @@ it("identifies image and reference-image charges with the same unit", () => {
         },
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -292,7 +297,7 @@ it("renders local pricing explanations through translation keys without labeling
         },
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -316,7 +321,7 @@ it("directs users to the native quota description when a monetary price is unava
       })}
       calculatedPrice={{ kind: "unavailable", billingMode: "per-call" }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -328,6 +333,121 @@ it("directs users to the native quota description when a monetary price is unava
   expect(
     screen.queryByText("unavailablePriceReasons.officialPriceMissing"),
   ).toBeNull()
+})
+
+const accountPricingUrl = "https://example.test/pricing?search=expression-model"
+
+function renderUnresolvedPricing({
+  reason,
+  url,
+  metadataUrl,
+  unavailableReason,
+  plan = {
+    rates: {},
+    rules: [],
+    groupMultiplier: "pending",
+    source: { kind: "account" },
+    issues: [{ code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE, reason }],
+  },
+}: {
+  reason?: PricingPlan["issues"][number]["reason"]
+  url?: string
+  metadataUrl?: string
+  unavailableReason?: ModelUnavailablePriceReason
+  plan?: PricingPlan | null
+}) {
+  const model = createModel({
+    pricingPlan: plan ?? undefined,
+    price_metadata: {
+      source: "none",
+      precision: "unavailable",
+      source_url: metadataUrl,
+      unavailable_reason: unavailableReason,
+    },
+  })
+  const publishedPricing = readPublishedPricing(
+    resolveCanonicalPricingPlan(model, 1),
+    1,
+  )
+  render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={{
+        kind: "unavailable",
+        billingMode: "token",
+        isComparisonActive: false,
+        publishedPricing: {
+          ...publishedPricing,
+          source: { ...publishedPricing.source, url },
+        },
+      }}
+      exchangeRate={7}
+      priceDisplay={{ target: CURRENCIES.USD }}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+}
+
+it.each([...Object.values(PRICING_ISSUE_REASONS), undefined])(
+  "keeps the account pricing source for an unsupported rule without rates (%s)",
+  (reason) => {
+    renderUnresolvedPricing({ reason, url: accountPricingUrl })
+    expect(screen.getByText("scenario.unsupportedRule")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "scenario.source" }),
+    ).toHaveAttribute("href", accountPricingUrl)
+    expect(screen.queryByRole("table")).toBeNull()
+  },
+)
+
+it("prefers model metadata over the fallback source for an unsupported rule", () => {
+  const metadataUrl = "https://example.test/specific-rule"
+  renderUnresolvedPricing({ url: accountPricingUrl, metadataUrl })
+  expect(screen.getByRole("link")).toHaveAttribute("href", metadataUrl)
+})
+
+it("keeps the source alongside a more specific reason for unavailability", () => {
+  renderUnresolvedPricing({
+    url: accountPricingUrl,
+    unavailableReason: MODEL_UNAVAILABLE_PRICE_REASONS.NO_USABLE_GROUP,
+  })
+  expect(screen.getByText("noUsableGroupsForModel")).toBeVisible()
+  expect(screen.getByRole("link")).toHaveAttribute("href", accountPricingUrl)
+})
+
+it("labels an unpublished pricing rule without claiming a usable price", () => {
+  renderUnresolvedPricing({
+    unavailableReason:
+      MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE,
+  })
+  expect(screen.getByText("groupQuotes.unpublished")).toBeVisible()
+})
+
+it("omits the pricing link for an unsupported rule without a source", () => {
+  renderUnresolvedPricing({})
+  expect(screen.queryByRole("link")).toBeNull()
+})
+
+it("does not treat a catalog without pricing as an unresolved account rule", () => {
+  renderUnresolvedPricing({
+    plan: normalizeOpenRouterPricingPlan(undefined),
+    url: "https://openrouter.ai/demo/specs",
+    unavailableReason: MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+  })
+  expect(
+    screen.getByText("unavailablePriceReasons.officialPriceMissing"),
+  ).toBeVisible()
+  expect(screen.queryByRole("link")).toBeNull()
+})
+
+it("does not turn a synthetic missing-price plan into an account pricing link", () => {
+  renderUnresolvedPricing({ plan: null, url: accountPricingUrl })
+  expect(
+    screen.getByText("unavailablePriceReasons.pricingSourceUnavailable"),
+  ).toBeVisible()
+  expect(screen.queryByRole("link")).toBeNull()
 })
 
 it("shows the declared billing reason and source for an empty structured schedule without asking to load it", () => {
@@ -356,7 +476,7 @@ it("shows the declared billing reason and source for an empty structured schedul
         publishedPricing: { source, schedule: [] },
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}
@@ -424,7 +544,7 @@ it.each([
           },
         }}
         exchangeRate={7}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -500,7 +620,7 @@ it.each([
           isComparisonActive: false,
         }}
         exchangeRate={7}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -585,7 +705,7 @@ it.each([false, true])(
           isComparisonActive,
         }}
         exchangeRate={7}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -626,7 +746,7 @@ it.each(["card", "details"])(
           model={model}
           calculatedPrice={{ ...price, isComparisonActive: false }}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing
           isAvailableForUser
           groupRatios={{}}
@@ -682,7 +802,7 @@ it.each(["exact", "reference"])(
         model={model}
         calculatedPrice={createCalculatedPrice({ inputUSD: 2, outputUSD: 10 })}
         exchangeRate={7}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -697,7 +817,7 @@ it.each(["exact", "reference"])(
 
 it.each([true, false])(
   "shows native published USD rates normally (CNY=%s)",
-  (showRealPrice) => {
+  (showCny) => {
     const model = createModel({
       price_metadata: { source: "provider-catalog", precision: "exact" },
     })
@@ -712,7 +832,7 @@ it.each([true, false])(
           },
         }}
         exchangeRate={7}
-        showRealPrice={showRealPrice}
+        priceDisplay={{ target: showCny ? "CNY" : "USD" }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -720,14 +840,14 @@ it.each([true, false])(
     )
     expect(screen.queryByText("referencePrice")).not.toBeInTheDocument()
     expect(screen.queryByText("estimatedPrice")).not.toBeInTheDocument()
-    if (showRealPrice) expect(screen.getByText("convertedPrice")).toBeVisible()
+    if (showCny) expect(screen.getByText("convertedPrice")).toBeVisible()
     else expect(screen.queryByText("convertedPrice")).not.toBeInTheDocument()
   },
 )
 
 it.each([true, false])(
   "shows published CNY rates while browsing (CNY=%s)",
-  (showRealPrice) => {
+  (showCny) => {
     const rate = (amount: number) => ({
       amount,
       currency: "CNY" as const,
@@ -756,17 +876,17 @@ it.each([true, false])(
         model={model}
         calculatedPrice={{ ...price, isComparisonActive: false }}
         exchangeRate={5}
-        showRealPrice={showRealPrice}
+        priceDisplay={{ target: showCny ? "CNY" : "USD" }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
       />,
     )
-    expect(priceText(showRealPrice ? "CNY:20/M" : "USD:4/M")).toBeVisible()
+    expect(priceText(showCny ? "CNY:20/M" : "USD:4/M")).toBeVisible()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()
-    if (!showRealPrice) {
+    if (!showCny) {
       expect(screen.getByText("convertedPrice")).toHaveAttribute(
         "title",
         "convertedPriceTitle",
@@ -833,7 +953,7 @@ describe("published CNY catalog prices", () => {
           isComparisonActive: false,
         }}
         exchangeRate={7.2}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -861,7 +981,7 @@ describe("published CNY catalog prices", () => {
           isComparisonActive: true,
         }}
         exchangeRate={7.2}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showPricing
         isAvailableForUser
         groupRatios={{}}
@@ -984,7 +1104,7 @@ it.each([
   [false, 0.25],
 ] as const)(
   "shows native input multipliers and free output without monetary pricing (CNY=%s, multiplier=%s)",
-  (showRealPrice, inputMultiplier) => {
+  (showCny, inputMultiplier) => {
     const model = createModel({
       quotaPricing: {
         unit: {
@@ -1014,7 +1134,7 @@ it.each([
         model={model}
         calculatedPrice={calculateModelPrice(model, 1)}
         exchangeRate={7}
-        showRealPrice={showRealPrice}
+        priceDisplay={{ target: showCny ? "CNY" : "USD" }}
         showPricing={false}
         isAvailableForUser
         groupRatios={{}}
@@ -1036,6 +1156,69 @@ describe("Model item pricing and description", () => {
       (price: number, currency?: string) => `${currency}:${price}`,
     )
     isTokenBillingTypeMock.mockReturnValue(true)
+  })
+
+  it("does not repeat a request rate already shown as a published unit price", () => {
+    const requestRate = {
+      amount: 0.005,
+      currency: "USD",
+      per: 1,
+      unit: "request",
+    }
+    const model = createModel({
+      pricingPlan: {
+        rates: { request: requestRate },
+        rules: [],
+        issues: [],
+        groupMultiplier: "included",
+        usageMode: "request",
+        source: { kind: "catalog" },
+      },
+      publishedUnitPrices: [
+        {
+          asset: { kind: "currency", code: "USD" },
+          meter: "request",
+          unit: "request",
+          amount: requestRate.amount,
+          per: requestRate.per,
+        },
+      ],
+    })
+
+    render(
+      <ModelItemPricing
+        model={model}
+        usesCardDisclosure
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.PER_CALL,
+          usdPerCall: 0.005,
+          isComparisonActive: false,
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: [
+              { id: "base", conditions: [], rates: { request: requestRate } },
+              {
+                id: "long-context",
+                conditions: [
+                  { kind: "range", axis: "input-tokens", min: 200001 },
+                ],
+                rates: { request: requestRate },
+              },
+            ],
+          } as any,
+        }}
+        exchangeRate={1}
+        priceDisplay={{ target: CURRENCIES.USD }}
+        showPricing
+        isAvailableForUser
+        groupRatios={{}}
+      />,
+    )
+
+    expect(screen.getAllByText("scenario.rateItems.request")).toHaveLength(1)
+    expect(
+      screen.queryByRole("button", { name: "scenario.viewPriceTiers" }),
+    ).not.toBeInTheDocument()
   })
 
   describe("ModelItemDescription", () => {
@@ -1085,7 +1268,7 @@ describe("Model item pricing and description", () => {
         <PriceView
           prices={{ input: 1.25, output: 2.5 }}
           exchangeRate={7.2}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           tokenBillingType={true}
           isAvailableForUser={true}
           formatPriceCompact={formatPriceCompactMock}
@@ -1105,7 +1288,7 @@ describe("Model item pricing and description", () => {
         <PriceView
           prices={{ input: 1.25, output: 2.5 }}
           exchangeRate={7.2}
-          showRealPrice={true}
+          priceDisplay={{ target: CURRENCIES.CNY }}
           tokenBillingType={false}
           isAvailableForUser={false}
           formatPriceCompact={formatPriceCompactMock}
@@ -1133,7 +1316,7 @@ describe("Model item pricing and description", () => {
             cacheWrite: 1.25,
           }}
           exchangeRate={8}
-          showRealPrice={true}
+          priceDisplay={{ target: CURRENCIES.CNY }}
           tokenBillingType={true}
           isAvailableForUser={true}
           formatPriceCompact={formatPriceCompactMock}
@@ -1151,7 +1334,7 @@ describe("Model item pricing and description", () => {
         <PriceView
           prices={{ input: 1, output: 2 }}
           exchangeRate={8}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           tokenBillingType={true}
           isAvailableForUser={true}
           formatPriceCompact={formatPriceCompactMock}
@@ -1177,7 +1360,7 @@ describe("Model item pricing and description", () => {
           perCallPrice={0}
           isAvailableForUser={true}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           tokenBillingType={true}
         />,
       )
@@ -1191,7 +1374,7 @@ describe("Model item pricing and description", () => {
           perCallPrice={4}
           isAvailableForUser={true}
           exchangeRate={7}
-          showRealPrice={true}
+          priceDisplay={{ target: CURRENCIES.CNY }}
           tokenBillingType={false}
         />,
       )
@@ -1208,7 +1391,7 @@ describe("Model item pricing and description", () => {
           perCallPrice={{ input: 0.2, output: 0.5 }}
           isAvailableForUser={false}
           exchangeRate={10}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           tokenBillingType={false}
         />,
       )
@@ -1229,7 +1412,7 @@ describe("Model item pricing and description", () => {
           perCallPrice={0}
           isAvailableForUser={false}
           exchangeRate={10}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           tokenBillingType={false}
         />,
       )
@@ -1246,7 +1429,7 @@ describe("Model item pricing and description", () => {
           perCallPrice={0}
           isAvailableForUser={true}
           exchangeRate={10}
-          showRealPrice={true}
+          priceDisplay={{ target: CURRENCIES.CNY }}
           tokenBillingType={false}
         />,
       )
@@ -1265,7 +1448,7 @@ describe("Model item pricing and description", () => {
           model={createModel()}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={false}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1283,7 +1466,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 3.5 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={false}
           groupRatios={{}}
@@ -1303,7 +1486,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ quota_type: 2 })}
           calculatedPrice={createCalculatedPrice({ perCallPrice: 6 })}
           exchangeRate={5}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1323,7 +1506,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ quota_type: 2 })}
           calculatedPrice={createCalculatedPrice({ perCallPrice: 0 })}
           exchangeRate={5}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1343,7 +1526,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 2 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={true}
@@ -1370,7 +1553,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 2 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={false}
@@ -1395,7 +1578,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 2 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={true}
@@ -1420,7 +1603,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 0 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={true}
@@ -1444,7 +1627,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 2 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={true}
@@ -1484,7 +1667,7 @@ describe("Model item pricing and description", () => {
             outputCNY: 0,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1520,7 +1703,7 @@ describe("Model item pricing and description", () => {
               MODEL_UNAVAILABLE_PRICE_REASONS.KEY_GROUP_UNKNOWN,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1549,7 +1732,7 @@ describe("Model item pricing and description", () => {
             unavailableReason: undefined,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1579,7 +1762,7 @@ describe("Model item pricing and description", () => {
             priceAvailability: "unavailable",
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{}}
@@ -1603,7 +1786,7 @@ describe("Model item pricing and description", () => {
             unavailableReason: MODEL_UNAVAILABLE_PRICE_REASONS.NO_USABLE_GROUP,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={false}
           groupRatios={{}}
@@ -1642,7 +1825,7 @@ describe("Model item pricing and description", () => {
             outputCNY: 7,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{ default: 1 }}
@@ -1683,7 +1866,7 @@ describe("Model item pricing and description", () => {
             outputCNY: 7,
           })}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           effectiveGroup="vip"
@@ -1711,7 +1894,7 @@ describe("Model item pricing and description", () => {
           })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           groupRatios={{ default: 1 }}
@@ -1742,7 +1925,7 @@ describe("Model item pricing and description", () => {
           })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           effectiveGroup="vip"
@@ -1765,7 +1948,7 @@ describe("Model item pricing and description", () => {
           model={createModel({ model_ratio: 2 })}
           calculatedPrice={createCalculatedPrice()}
           exchangeRate={7}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showPricing={true}
           isAvailableForUser={true}
           isLowestPrice={false}
@@ -1813,13 +1996,13 @@ it("renders a scenario image quote when a flat per-call price cannot describe th
         }),
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing={true}
       isAvailableForUser={true}
       groupRatios={{ default: 1 }}
     />,
   )
-  expect(screen.getByText("$0.400000")).toBeVisible()
+  expect(screen.getByText("$0.4")).toBeVisible()
   expect(
     screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
   ).not.toBeInTheDocument()
@@ -1856,7 +2039,7 @@ it("keeps published unit prices and a tier badge visible while browsing an incom
         },
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{ default: 1 }}
@@ -1894,7 +2077,7 @@ it("renders structured placeholder guidance even when legacy prices are unavaila
         isComparisonActive: true,
       }}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showPricing
       isAvailableForUser
       groupRatios={{}}

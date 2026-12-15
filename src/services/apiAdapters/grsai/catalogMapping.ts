@@ -55,7 +55,7 @@ const toModelPricing = (model: GrsaiModel): ModelPricing | null => {
           // Models the console prices per resolution (video) or per quality
           // tier report no per-call figure, so no single price is honest.
           unavailable_reason:
-            MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
+            MODEL_UNAVAILABLE_PRICE_REASONS.NO_FIXED_UNIT_PRICE,
         },
     completion_ratio: 1,
     // The console sells one catalog for the whole account and groups keys

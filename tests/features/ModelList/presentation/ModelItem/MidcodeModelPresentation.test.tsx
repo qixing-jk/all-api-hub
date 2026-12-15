@@ -3,6 +3,8 @@ import { http, HttpResponse } from "msw"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
+import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
 import { ModelGroupQuotes } from "~/features/ModelList/presentation/ModelItem/ModelGroupQuotes"
 import {
   ModelPresentationDetails,
@@ -40,7 +42,7 @@ async function openReferenceOffers(count: number) {
         },
       ],
       getGroupCandidates: () => undefined,
-      showRealPrice: false,
+      comparisonCurrency: CURRENCIES.USD,
       priceComparisonWeights: {
         input: 1,
         output: 1,
@@ -57,10 +59,8 @@ async function openReferenceOffers(count: number) {
   render(
     <I18nextProvider i18n={i18n}>
       <ModelGroupQuotes
-        groups={item.referenceOfferIds!}
-        kind="reference"
-        readOfferPrices={item.readOfferPrices!}
-        showRealPrice={false}
+        {...projectModelCard(item, {}).reference!}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />
     </I18nextProvider>,
@@ -100,8 +100,8 @@ describe("MidCode model price presentation", () => {
     expect(tiered).toHaveTextContent(disclosure)
     expect(vip).toHaveTextContent(disclosure)
     expect(flat).not.toHaveTextContent(disclosure)
-    expect(flat).toHaveTextContent("¥2")
-    expect(flat).not.toHaveTextContent("$")
+    expect(flat).toHaveTextContent("$0.2857")
+    expect(flat).not.toHaveTextContent("¥")
   })
 
   it("shows each image size rate and preserves unparsed reference text", async () => {
@@ -127,9 +127,9 @@ describe("MidCode model price presentation", () => {
     await openReferenceOffers(2)
     const [small, large] = screen.getAllByRole("group", { name: /image size/i })
     expect(small).toHaveAccessibleName(/1k/i)
-    expect(small).toHaveTextContent("¥0.15")
+    expect(small).toHaveTextContent("$0.0214")
     expect(large).toHaveAccessibleName(/4k/i)
-    expect(large).toHaveTextContent("¥0.65")
+    expect(large).toHaveTextContent("$0.0929")
     expect(screen.getByText("Contact sales")).toBeVisible()
   })
 

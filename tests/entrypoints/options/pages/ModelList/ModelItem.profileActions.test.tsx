@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import {
   createAccountSource,
   createProfileSource,
@@ -14,6 +15,7 @@ import {
   type ModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
 import ModelItem from "~/features/ModelList/presentation/ModelItem"
+import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
@@ -106,7 +108,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{}}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -133,9 +135,7 @@ describe("ModelItem profile actions", () => {
       }),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", {
-        name: "modelList:expandDetails",
-      }),
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).not.toBeInTheDocument()
 
     await user.click(
@@ -196,7 +196,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{}}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -275,7 +275,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{}}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -327,7 +327,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{}}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -382,7 +382,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{}}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -455,7 +455,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -513,7 +513,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -576,7 +576,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -628,7 +628,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -696,7 +696,7 @@ describe("ModelItem profile actions", () => {
             usdPerMillionTokens: { input: 0, output: 0 },
           }}
           exchangeRate={1}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showEndpointTypes={true}
           groupRatios={{ default: 1 }}
           effectiveGroup="default"
@@ -748,7 +748,7 @@ describe("ModelItem profile actions", () => {
             usdPerMillionTokens: { input: 0, output: 0 },
           }}
           exchangeRate={1}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showEndpointTypes={true}
           groupRatios={{ default: 1 }}
           effectiveGroup="default"
@@ -806,7 +806,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -834,9 +834,7 @@ describe("ModelItem profile actions", () => {
       screen.queryByText(/modelList:(currentUsableGroups|siteSupportedGroups)/),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("button", {
-        name: "modelList:expandDetails",
-      }),
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).not.toBeInTheDocument()
   })
 
@@ -882,7 +880,7 @@ describe("ModelItem profile actions", () => {
           reason: MODEL_UNAVAILABLE_PRICE_REASONS.MODEL_LIST_ONLY,
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         groupContext={NOT_APPLICABLE_GROUP_CONTEXT}
@@ -954,7 +952,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 0, output: 0 },
         }}
         exchangeRate={1}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"
@@ -1021,7 +1019,7 @@ describe("ModelItem profile actions", () => {
           usdPerMillionTokens: { input: 2, output: 2 },
         }}
         exchangeRate={7}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         groupRatios={{ default: 1 }}
         effectiveGroup="default"

@@ -1,7 +1,11 @@
 import { useTranslation } from "react-i18next"
 
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
-import { pricingRateUnitLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
+import { type PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
+import {
+  formatRateLabel,
+  pricingRateUnitLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
 import {
   PRICE_RATE_UNITS,
   QUOTE_STATUSES,
@@ -12,13 +16,19 @@ import type {
   PriceMeter,
   QuoteResult,
 } from "~/services/modelPricing/pricingPlan"
+import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
 import { formatPrice } from "~/services/models/utils/modelPricing"
+
+import { ModelDetailBand } from "./ModelDetailBand"
 
 /** Renders published pricing schedules and optional computed quote details. */
 export function ModelPriceCalculationDetails({
   calculationId,
+  priceDisplay,
+  exchangeRate,
   quote,
   displayedSchedule,
+  groupRateBasis,
   showsPublishedSchedule,
   indexUnitLabel,
   meterLabels,
@@ -27,8 +37,11 @@ export function ModelPriceCalculationDetails({
   groupMultiplier,
 }: {
   calculationId: string
+  priceDisplay?: PriceDisplay
+  exchangeRate?: number
   quote: QuoteResult
   displayedSchedule: QuoteResult["schedule"]
+  groupRateBasis?: PublishedPricing["groupRateBasis"]
   showsPublishedSchedule: boolean
   indexUnitLabel: string
   meterLabels: Record<PriceMeter, string>
@@ -38,6 +51,10 @@ export function ModelPriceCalculationDetails({
 }) {
   const { t, i18n } = useTranslation("modelList")
   const unitLabels = pricingRateUnitLabels(t)
+  // Request lines are priced per token. Weighted comparisons already use
+  // the million-token denominator printed by pricingRateUnitLabels.
+  const weighted = quote.calculation?.totalWeight !== undefined
+  const tokenScale = weighted ? 1 : TOKENS_PER_MILLION
   const showsGroupMultiplier =
     !!quote.calculation &&
     (groupMultiplier === 1 || quote.calculation.groupMultiplier !== 1)
@@ -46,10 +63,10 @@ export function ModelPriceCalculationDetails({
     quote.lines.some((line) => line.rate.currency !== quote.currency)
 
   return (
-    <div id={calculationId} className="space-y-density-3">
-      <h4 className="text-sm font-medium">
-        {t("scenario.calculationDetails")}
-      </h4>
+    <ModelDetailBand
+      id={calculationId}
+      title={t("scenario.calculationDetails")}
+    >
       {quote.calculation && (showsGroupMultiplier || showsConversion) && (
         <p className="text-muted-foreground">
           {showsGroupMultiplier &&
@@ -77,7 +94,7 @@ export function ModelPriceCalculationDetails({
       )}
       {quote.lines.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs tabular-nums">
+          <table className="w-full text-left text-xs [overflow-wrap:normal] tabular-nums @max-[28rem]/disclosure:[&_tr>:not(:last-child)]:pr-1">
             <thead>
               <tr>
                 <th className="py-density-2 pr-3">
@@ -87,21 +104,42 @@ export function ModelPriceCalculationDetails({
                   {t("scenario.effectiveRate")}
                 </th>
                 <th className="py-density-2 pr-3">
-                  {t("scenario.calculationShare")}
+                  {t(
+                    weighted
+                      ? "scenario.calculationShare"
+                      : "scenario.calculationQuantity",
+                  )}
                 </th>
-                <th className="py-density-2">{t("scenario.contribution")}</th>
+                <th className="py-density-2">
+                  {t(
+                    weighted
+                      ? "scenario.contribution"
+                      : "scenario.calculationAmount",
+                  )}
+                </th>
               </tr>
             </thead>
             <tbody>
               {quote.lines.map((line) => (
                 <tr key={line.meter} className="border-t">
                   <td className="py-density-2 pr-3">
-                    {meterLabels[line.meter]}
+                    {formatRateLabel(
+                      meterLabels[line.meter],
+                      line.rate,
+                      i18n.language,
+                    )}
                   </td>
                   <td className="py-density-2 pr-3">
                     {line.effectiveUnitRate === undefined
                       ? "—"
-                      : formatPrice(line.effectiveUnitRate, quote.currency, 6)}
+                      : formatPrice(
+                          line.effectiveUnitRate *
+                            (line.rate.unit === PRICE_RATE_UNITS.TOKEN
+                              ? tokenScale
+                              : 1),
+                          quote.currency,
+                          6,
+                        )}
                     {" / "}
                     {unitLabels[line.rate.unit]}
                     <div className="text-muted-foreground">
@@ -160,12 +198,15 @@ export function ModelPriceCalculationDetails({
       )}
       <ModelPricingSchedule
         schedule={displayedSchedule}
+        priceDisplay={priceDisplay}
+        exchangeRate={quote.calculation?.cnyPerUsd ?? exchangeRate}
+        groupRateBasis={groupRateBasis}
         source={quote.source}
         matchedRuleIds={quote.matchedRules.map((rule) => rule.id)}
         sourceLabel={sourceLabel}
         effectiveGroup={effectiveGroup}
         explainQuote
       />
-    </div>
+    </ModelDetailBand>
   )
 }

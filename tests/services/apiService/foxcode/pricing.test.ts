@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
 import {
@@ -173,7 +174,7 @@ it.each([
         rawItems: filtered,
         getGroupCandidates: (item) =>
           getModelBillingGroupCandidates(item, undefined, billingMode),
-        showRealPrice: false,
+        comparisonCurrency: CURRENCIES.USD,
         priceComparisonWeights: {
           input: 1,
           output: 0,
@@ -267,6 +268,13 @@ it("projects native USD token and request rates with channel multipliers through
     supportsPricing: true,
   })
   expect(catalog.groupRatios).toEqual({ official: 8, discount: 0.25 })
+  expect(
+    catalog.data.find((model) => model.model_name === "claude")
+      ?.publishedOffers,
+  ).toMatchObject([
+    { scope: { id: "official" }, supportedEndpointTypes: ["anthropic"] },
+    { scope: { id: "discount" }, supportedEndpointTypes: ["openai"] },
+  ])
   const model = catalog.data.find((model) => model.model_name === "claude")!
   expect(model.price_metadata?.precision).toBe("exact")
   expect(
@@ -338,7 +346,7 @@ it.each([
     ],
     getGroupCandidates: () => undefined,
     expandGroups: true,
-    showRealPrice: false,
+    comparisonCurrency: CURRENCIES.USD,
     priceComparisonWeights: weights,
     pricingScenario: { purpose: "token-index", usage: weights },
   }).sort((left, right) =>

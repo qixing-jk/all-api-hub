@@ -106,10 +106,11 @@
   "cacheRead1MTokens": "缓存读取(1M tokens)",
   "cacheWrite": "缓存写入:",
   "cacheWrite1MTokens": "缓存写入(1M tokens)",
+  "candidateGroups": "候选分组",
   "clickSwitchGroup": "点击切换到 {{group}} 分组",
-  "collapseDetails": "收起详细信息",
   "comparison": {
     "cta": "一键比价",
+    "currency": "按 {{currency}} 比价，各站分别换算。缺少汇率的跨币报价不参与排名。",
     "tooltip": "清空当前筛选，切换到所有账号，并按同模型最低价优先排序。"
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
@@ -164,6 +165,13 @@
       "unavailable": "无法报价"
     },
     "title": "[DEV] 报价诊断"
+  },
+  "disclosure": {
+    "collapse": "收起",
+    "details": "详情",
+    "expand": "展开",
+    "routes": "{{count}} 条线路",
+    "routesAndDetails": "{{count}} 条线路与详情"
   },
   "displayFacts": {
     "accessReason": "访问条件",
@@ -314,7 +322,7 @@
     "providerAvailable": "站点可用",
     "providerReferenceCatalog": "站点公共目录",
     "releaseDate": "发布日期",
-    "requestPrice": "单次请求价格",
+    "requestPrice": "单次请求价格（仅按次计费组）",
     "routingSuppliers": "上游供应商",
     "sections": {
       "specifications": "规格"
@@ -331,6 +339,8 @@
     "viewOnSite": "前往官网查看"
   },
   "displayOptions": "显示内容",
+  "emptyCatalogDescription": "此来源返回的模型列表为空。刷新后可以重新检查。",
+  "emptyCatalogTitle": "目录中没有模型",
   "endpointType": "端点类型",
   "endpointTypes": "端点类型",
   "endpointTypesHint": "显示模型支持的 API 端点类型。",
@@ -338,7 +348,6 @@
   "estimatedPriceTitle": "根据参考费率或计价假设推算；实际费用可能不同。",
   "expandAccountGroups": "平铺账号分组",
   "expandAccountGroupsHint": "同一模型的可用分组分别列出，同一账号可以显示多条报价。 候选分组由账号分组筛选决定，卡片内改选只调整当前模型的报价。",
-  "expandDetails": "展开详细信息",
   "fallbackSourceNotice": {
     "description": "当前模型目录通过账号密钥回退加载，仅支持模型发现与验证。点击刷新数据会重新尝试账号接口。",
     "title": "账号密钥回退目录"
@@ -346,14 +355,39 @@
   "freeModelsOnly": "只看免费模型",
   "freeModelsOnlyHint": "只显示当前账号和分组中，报价明确为零的模型。",
   "groupQuotes": {
-    "automatic": "自动选择报价组",
+    "allRoutes": "全部线路",
+    "automatic": "自动选择分组",
+    "automaticRoute": "自动选择线路",
+    "autoRoute": "自动选择 · {{group}}",
     "bestRoute": "最优线路：{{group}}",
+    "breakdown": "比价公式拆分",
+    "compareRoutes": "线路对比",
     "current": "报价组：{{group}}",
     "currentKeyGroup": "当前 Key 绑定组：{{group}}",
     "currentRoute": "报价线路：{{group}}",
+    "currentRouteBadge": "当前",
+    "differentUnit": "异单位",
+    "discount": "{{percent}}% 折扣",
+    "excessInputImage": "超出输入图片 {{price}} / 张",
+    "freeInputImages": "免费输入图片：{{count}} 张",
+    "groupRates": "下表费率已含 {{multiplier}}× 分组倍率",
+    "lockedRoute": "已锁定 · {{group}}",
+    "lowest": "最低",
+    "noQuote": "无报价",
+    "peakWindow": "{{days}}高峰时段 {{windows}}（{{timeZone}}）",
+    "referenceVideo": "参考视频 {{rates}}",
+    "relativeToRoute": "相对当前（{{group}}）",
+    "restoreAuto": "恢复自动",
+    "routeLabel": "报价线路",
+    "routeNoteLabel": "线路说明",
+    "sameAsBase": "同基础价",
+    "samePrice": "同价",
     "select": "查看 {{group}} 的报价",
+    "separateImageMeters": "文本输入、图像输入和图像输出分别计费",
+    "sourceRates": "下表为站点原价，未含 {{multiplier}}× 分组倍率",
     "unpublished": "未公布价格",
-    "view": "查看 {{count}} 项报价"
+    "view": "查看 {{count}} 项报价",
+    "viewRoute": "查看 {{count}} 条线路"
   },
   "groupRatioTooltip": "{{group}} 分组倍率: {{ratio}}x",
   "groupRatioUnavailable": "分组倍率不可用",
@@ -407,7 +441,7 @@
     "modelNamesCopied": "模型名称已复制",
     "siteUrlCopied": "站点 URL 已复制"
   },
-  "minimumReferencePrice": "渠道最低价",
+  "minimumReferencePrice": "渠道最低价估算",
   "modelCapabilityFilter": {
     "coverageHint": "当前列表中有 {{count}} 个模型暂无能力说明，选择能力筛选时会先跳过。",
     "descriptions": {
@@ -429,6 +463,7 @@
       "output": "输出:"
     },
     "label": "模型能力",
+    "missing": "暂无此模型的能力信息。",
     "options": {
       "all": "全部能力",
       "attachment": "附件",
@@ -446,7 +481,10 @@
     "selectionHint": "选择多个能力时，模型需要同时满足所有条件。"
   },
   "modelGroupQuickSelect": "模型分组",
+  "noAvailableModelsDescription": "符合条件的模型都没有可用分组。你可以显示无权使用的模型或重置筛选。",
+  "noAvailableModelsTitle": "当前筛选条件下没有可用模型",
   "noMatchingModels": "没有找到匹配的模型",
+  "noMatchingModelsDescription": "当前搜索和分组筛选没有匹配的模型。你可能隐藏了无权使用的模型。",
   "noSourcesDescription": "请先添加站点账号或 API 凭据，然后查看模型列表。",
   "noSourcesTitle": "暂无可用数据源",
   "noUsableGroupsForModel": "当前账号没有可用于此模型的分组。",
@@ -455,6 +493,8 @@
   "optimalGroupLowestPriceWithinBillingMode": "已在当前筛选分组范围内自动选择最优组: {{group}}；且在相同计费模式下价格最低",
   "optimalGroupWithinAccountFilters": "已在当前账号分组筛选范围内自动选择最优组: {{group}}",
   "optimalGroupWithinSelectedGroups": "已在当前筛选分组范围内自动选择最优组: {{group}}",
+  "originalCurrency": "原币",
+  "originalPrice": "原",
   "output": "输出:",
   "output1MTokens": "输出(1M tokens)",
   "personalizedCatalogFallback": {
@@ -487,7 +527,7 @@
       "toolAgent": "Tool / Agent"
     },
     "results": {
-      "comparable": "可比较报价",
+      "comparable": "可比模型",
       "notCompared": "未参与当前条件比较",
       "notComparedHint": "当前条件下，部分价格或适用条件尚不完整，以下报价未参与比较。具体原因见各条报价说明。",
       "publishedUnitPricesHint": "每项报价都会显示已发布的计量单价，无法与 Token 或按次报价进行比较。"
@@ -510,6 +550,7 @@
     },
     "weightSectionTitle": "比较占比"
   },
+  "priceCurrency": "价格币种",
   "pricingDescription": "价格来自站点。不同计费单位（如百万 Token、张、秒、次）分别比较，请留意每条报价的单位。实际扣费以站点为准。",
   "pricingNote": "模型定价说明",
   "pricingNotes": {
@@ -561,6 +602,7 @@
   "quotaBilling": {
     "adjustments": "额外计费因素：{{names}}。",
     "comparison": "每百万模拟 Token 消耗 {{amount}}。",
+    "floor": "最终扣除的额度向下取整。",
     "invalid": "额度价格暂不可用。",
     "perMillionModeledTokens": "每百万模型 Token",
     "reference": "仅为基础消耗，未包含额外倍率。",
@@ -568,9 +610,9 @@
     "sortDesc": "额度消耗：从高到低",
     "source": "计费规则"
   },
-  "realAmount": "人民币价格",
-  "realAmountHint": "优先使用服务商目录汇率，其次使用账号设置的有效汇率。两者均不可用时使用默认汇率。",
+  "refreshCatalog": "刷新模型列表",
   "refreshData": "刷新数据",
+  "resetFilters": "重置搜索和分组筛选",
   "runtimeKeyFallbackSourceNotice": {
     "description": "当前模型目录通过该账号已有的密钥加载，仅支持模型发现与验证。该账号不支持在此创建新的 API 密钥；点击刷新数据会重新尝试账号接口。",
     "title": "账号密钥模型目录"
@@ -589,10 +631,13 @@
     "billableQuantity": "计费数量：{{value}}",
     "billingComparison": "比较计费单价",
     "blendedPrice": "预估综合单价",
+    "cacheWrite12h": "12 小时缓存写入",
     "cacheWrite1h": "1 小时缓存写入",
+    "calculationAmount": "金额",
     "calculationDetails": "查看计算明细",
     "calculationHint": "按当前设置的输入、输出及缓存占比估算",
     "calculationItem": "项目",
+    "calculationQuantity": "用量",
     "calculationShare": "占比 / 用量",
     "calculationTotal": "合计",
     "catalogExplanation": "根据站点公开标价和当前使用场景估算，不代表账号实际扣费。",
@@ -613,6 +658,8 @@
     "contextSummary": "价格档位参考：输入 {{input}} · 输出 {{output}} Token",
     "contribution": "计入金额",
     "currentBaseTier": "当前使用基础价格档位",
+    "currentOffPeak": "当前：非高峰时段",
+    "currentPeak": "当前：高峰时段",
     "currentTier": "当前使用价格档位",
     "day": "日期",
     "displayConversion": "展示换算：1 USD = {{rate}} CNY",
@@ -634,14 +681,21 @@
     "imageCache": "缓存图片 tokens",
     "imageInput": "图片输入 tokens",
     "imageMegapixels": "图片像素面积（百万像素）",
+    "imageMode": "图像模式",
     "imageOutput": "图片输出 tokens",
+    "imagePixelBucket": "图像像素区间",
+    "imagePixelBucketAbove463mp": "> 4.63 MP",
+    "imagePixelBucketUpTo261mp": "≤ 2.61 MP",
+    "imagePixelBucketUpTo463mp": "2.61–4.63 MP",
     "imagePrice": "预估每张图片价格",
     "imageQuality": "图片质量",
     "imageSize": "图片尺寸",
     "imageUnit": "张图片",
     "input": "参考输入长度（Token，含缓存）",
+    "inputCacheBasisUnknown": "参考输入长度（是否计入缓存未知）",
     "knownCost": "已知费用",
     "knownPrice": "已知价格",
+    "layerDecomposition": "图层分解",
     "lowest": "本次比较最低",
     "matched": "命中规则",
     "mediaSettingsEffect": "用量影响报价；尺寸、质量等规格用于匹配价格规则。",
@@ -654,7 +708,7 @@
       "request": "按次计费"
     },
     "minute": "分钟",
-    "missingConversion": "缺少人民币换算依据，可关闭“真实价格”查看美元标价。",
+    "missingConversion": "缺少汇率，无法跨币比价。可切换到标价币种。",
     "missingGroupRate": "缺少当前分组的价格倍率，暂无法换算价格。",
     "missingMeterRate": "未提供可用的{{meter}}单价。",
     "missingPrice": "站点未提供足够的价格信息，暂无法计算。请查看站点价格说明。",
@@ -668,6 +722,7 @@
     "noComparisonTotal": "暂时无法算出综合价格",
     "noRange": "当前用量未匹配到可用价格，请查看此模型的价格档位。",
     "numericRequirement": "{{field}}：当前值 {{current}}。请填写有效数值；已知范围：{{ranges}}。",
+    "offPeakRates": "非高峰：{{rates}} · 高峰时段：{{schedule}}",
     "originalRate": "来源单价",
     "otherSettingsEffect": "页数、字符数和搜索用量影响报价；服务等级、格式和时间用于匹配价格规则。",
     "output": "参考输出长度（Token）",
@@ -678,6 +733,7 @@
     "page": "页",
     "pages": "每次处理页数",
     "partial": "报价不完整",
+    "peakRates": "高峰：{{rates}} · 时段：{{schedule}}",
     "perMillionTokens": "百万 Token",
     "perMillionVideoTokens": "百万视频输出 Token",
     "plainDocument": "普通输出",
@@ -686,7 +742,7 @@
     "pricingTimeEffect": "用于比较不同时段的价格，请按设备本地时间填写。仅影响采用分时定价的模型；不是价格数据的更新时间。",
     "priority": "优先",
     "publishedCurrency": "站点以 {{currency}} 标价",
-    "publishedPrices": "单项价格参考：",
+    "publishedPrices": "单项价格",
     "rateChange": "{{meter}}：{{from}} → {{to}} / 百万 Token",
     "rateItems": {
       "audio": "音频",
@@ -717,12 +773,15 @@
     "selectionUnavailable": "{{field}}：当前选择 {{selected}} 不在此模型已公布的档位中。可选：{{values}}。",
     "serviceTier": "服务档次",
     "serviceTierUnavailable": "此来源未提供所选服务档次的价格。",
+    "singleImage": "单张图片",
     "siteConversion": "站点标价换算：{{rate}} CNY = 1 USD（与充值成本分开）。",
     "sitePricingDescription": "站点价格说明",
     "source": "查看定价来源",
     "sourceConflict": "站点公开价格表与说明不一致，暂无法确认价格。请查看定价来源。",
     "standard": "标准",
     "startingRate": "起价",
+    "svgInput": "SVG 创作输入",
+    "svgOutput": "SVG 创作输出",
     "taskBasis": "按设置的任务用量计算费用，再折算为每单位价格。",
     "thousandCharacters": "千字符",
     "tiered": "价格分档",
@@ -758,6 +817,8 @@
   "searchResults": "搜索结果",
   "selectSource": "选择数据源",
   "selectSourceToContinue": "请先在上方选择一个数据源，然后查看模型列表。",
+  "showConvertedPrice": "换算参考",
+  "showConvertedPriceHint": "原币按每项发布费率显示。换算优先采用目录汇率，其次采用账号汇率。缺少汇率时保留原价。",
   "showing": "显示 {{count}} 个模型",
   "showingGroupQuotes": "显示 {{count}} 条报价",
   "showUnavailableModels": "同时显示无权使用的模型",
@@ -775,9 +836,13 @@
     "personalizedCatalogBadge": "{{account}} · 个性化模型目录",
     "profileBadge": "凭据：{{name}} · {{host}}",
     "profileOption": "API 凭据：{{name}} · {{host}}",
-    "providerCatalogBadge": "{{provider}} · 提供商模型目录"
+    "providerCatalogBadge": "{{provider}} · 提供商模型目录",
+    "siteAndGroup": "站点与分组",
+    "siteAndRoute": "站点与线路"
   },
   "status": {
+    "authenticationExpired": "登录状态或访问令牌已过期。请先登录站点，再重试加载模型。",
+    "authenticationExpiredTitle": "需要重新登录",
     "dataLoaded": "模型数据加载成功",
     "fallback": {
       "catalogLoadFailedTitle": "使用密钥加载模型失败",
@@ -813,6 +878,7 @@
     "runtimeKeyScopedCatalogFallbackDescription": "请选择一个 API 密钥；如果只有一个可用密钥，插件会自动使用它加载模型。",
     "runtimeKeyScopedCatalogFallbackTitle": "通过密钥获取模型",
     "runtimeKeyScopedCatalogTitle": "正在通过 API 密钥获取模型列表",
+    "siteLogin": "登录站点",
     "unsupportedSourceDescription": "当前账号的站点类型已支持账号能力，但模型列表还没有适配。你可以提交站点支持请求，帮助我们补齐该站点的模型列表协议。",
     "unsupportedSourceSupportRequestErrorMessage": "{{siteType}} 暂未实现模型列表",
     "unsupportedSourceTitle": "该站点类型暂未适配模型列表"
@@ -825,6 +891,7 @@
     "keyGroupUnknown": "价格不可用，因为无法解析此密钥的 Sub2API 分组。",
     "modelListOnly": "此密钥可使用这些模型，但价格不可用。",
     "nativeQuotaOnly": "仅提供站点原生额度计价，请参阅站点说明。",
+    "noFixedUnitPrice": "该模型没有可用的固定单价。",
     "officialPriceInvalid": "此模型的官方价格数据无效。",
     "officialPriceMissing": "未查到此模型的价格。",
     "pricingRulesUnavailable": "计费条件不完整，暂显示参考价。",

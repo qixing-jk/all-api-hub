@@ -198,7 +198,11 @@ export async function fetchNanoGptDetailedModelCatalog(
     )
   }
 
-  const body = response.body
+  return parseNanoGptCatalog(response.body)
+}
+
+/** Parse public model rows without requiring a live transport. */
+export function parseNanoGptCatalog(body: unknown) {
   if (!isRecord(body) || body.object !== "list" || !Array.isArray(body.data)) {
     throw createInvalidCatalogResponseError()
   }

@@ -18,6 +18,14 @@ import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/account
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { buildAIHubMixModelListSource } from "~~/tests/test-utils/modelListSource"
 
+const preferences = vi.hoisted(() => ({
+  currencyDisplay: "original" as string | undefined,
+  currencyType: "USD",
+}))
+vi.mock("~/contexts/UserPreferencesContext", () => ({
+  useUserPreferencesContext: () => preferences,
+}))
+
 const mockUseAccountData = vi.fn()
 const mockUseApiCredentialProfiles = vi.fn()
 const mockUseModelData = vi.fn()
@@ -101,6 +109,39 @@ const PROFILE = {
 }
 
 describe("useModelListData", () => {
+  it("uses the legacy balance currency until a display preference is available", () => {
+    preferences.currencyDisplay = undefined
+    try {
+      const { result } = renderHook(() => useModelListData())
+      expect(result.current.currencyDisplay).toBe(preferences.currencyType)
+      expect(result.current.target).toBe("USD")
+    } finally {
+      preferences.currencyDisplay = "original"
+    }
+  })
+  it("inherits the balance currency until overridden locally and keeps references independent of comparison", () => {
+    const { result, rerender } = renderHook(() => useModelListData())
+    expect(result.current.currencyDisplay).toBe("original")
+    expect(result.current.showConvertedPrice).toBe(true)
+    expect(mockUseFilteredModels.mock.lastCall?.[0].comparisonCurrency).toBe(
+      "USD",
+    )
+    preferences.currencyDisplay = "CNY"
+    rerender()
+    expect(mockUseFilteredModels.mock.lastCall?.[0].comparisonCurrency).toBe(
+      "CNY",
+    )
+    act(() => result.current.setCurrencyDisplay("USD"))
+    act(() => result.current.setShowConvertedPrice(false))
+    expect(preferences.currencyDisplay).toBe("CNY")
+    expect(result.current.currencyDisplay).toBe("USD")
+    expect(mockUseFilteredModels.mock.lastCall?.[0].comparisonCurrency).toBe(
+      "USD",
+    )
+    preferences.currencyDisplay = "original"
+    rerender()
+    expect(result.current.currencyDisplay).toBe("USD")
+  })
   it("passes reference conditions to quotes even under default sorting", async () => {
     const { result } = renderHook(() => useModelListData())
     await waitFor(() =>

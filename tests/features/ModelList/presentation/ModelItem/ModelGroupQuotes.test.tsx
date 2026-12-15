@@ -1,10 +1,24 @@
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { ModelGroupQuotes } from "~/features/ModelList/presentation/ModelItem/ModelGroupQuotes"
+import { CURRENCIES } from "~/constants/money"
+import { projectOfferPrice } from "~/features/ModelList/presentation/modelCardProjection"
+import {
+  ModelGroupQuotes,
+  QUOTE_PARTS,
+} from "~/features/ModelList/presentation/ModelItem/ModelGroupQuotes"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
-import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
-import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
+import {
+  DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+  MODEL_PRICE_COMPARISON_PRESETS,
+} from "~/features/ModelList/pricing/priceComparison"
+import {
+  calculateModelListPrices,
+  rankModelListPrices,
+} from "~/features/ModelList/pricing/priceEvaluation"
+import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
+import enModelList from "~/locales/en/modelList.json"
+import { MODEL_OFFER_DETAIL_KINDS } from "~/services/modelList/pricingModel"
 import {
   PRICE_RATE_UNITS,
   QUOTE_STATUSES,
@@ -12,8 +26,14 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { QuoteResult } from "~/services/modelPricing/pricingPlan"
 import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
+import { testI18n } from "~~/tests/test-utils/i18n"
 import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 import { render, screen } from "~~/tests/test-utils/render"
+
+function rowsFor(offers: ModelOfferPrice[]) {
+  return () =>
+    offers.map((row) => ({ ...row, ...projectOfferPrice(row.price) }))
+}
 
 const publishedPricing: PublishedPricing = {
   source: { kind: "catalog" },
@@ -46,6 +66,805 @@ const quote = (amount: number): QuoteResult => ({
 })
 
 describe("ModelGroupQuotes", () => {
+  it("keeps per-call and token rates out of a shared per-million heading", () => {
+    render(
+      <ModelGroupQuotes
+        groups={["mixed"]}
+        expanded
+        readRows={rowsFor([
+          {
+            offer: { scope: { kind: "group", id: "mixed", label: "Mixed" } },
+            price: {
+              publishedPricing: {
+                source: { kind: "catalog" },
+                schedule: [
+                  {
+                    ...baseSchedule,
+                    rates: {
+                      ...baseSchedule.rates,
+                      request: {
+                        unit: "request",
+                        currency: "USD",
+                        amount: 2,
+                        per: 1,
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ])}
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const list = screen.getByRole("list")
+    expect(list).toHaveAccessibleName("modelList:groupQuotes.view")
+    expect(list).toHaveTextContent("$0.2500/M")
+    expect(list).toHaveTextContent("$2.00 / modelList:scenario.requestUnit")
+  })
+
+  it("shows just the selected route schedule and folds equal peak windows into one row", () => {
+    const peak = (startMinute: number) => ({
+      id: String(startMinute),
+      conditions: [
+        {
+          kind: "time-window" as const,
+          timeZone: "Asia/Shanghai",
+          startMinute,
+          endMinute: startMinute + 180,
+          days: [1, 2],
+        },
+      ],
+      rates: {
+        input: { ...baseSchedule.rates.input!, amount: 0.5 },
+        output: baseSchedule.rates.input!,
+      },
+    })
+    const offer = { scope: { kind: "route" as const, id: "a", label: "Alpha" } }
+    const schedule = [
+      {
+        ...baseSchedule,
+        rates: {
+          ...baseSchedule.rates,
+          output: baseSchedule.rates.input!,
+        },
+      },
+      peak(540),
+      peak(840),
+    ]
+    render(
+      <ModelGroupQuotes
+        part={QUOTE_PARTS.ROWS}
+        expanded
+        selectedRouteDetails
+        route={{
+          schedule,
+          source: publishedPricing.source,
+          breakdown: undefined,
+        }}
+        groups={["a", "b"]}
+        currentGroup="a"
+        currentOffer={offer}
+        readRows={rowsFor([
+          {
+            offer,
+            price: {
+              publishedPricing: {
+                ...publishedPricing,
+                schedule,
+              },
+            },
+          },
+          {
+            offer: { scope: { kind: "route", id: "b", label: "Beta" } },
+            price: {
+              publishedPricing: {
+                ...publishedPricing,
+                schedule: [baseSchedule, peak(60)],
+              },
+            },
+          },
+        ])}
+        exchangeRate={7}
+        priceDisplay={{ showReference: true }}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByRole("table")).toHaveTextContent("$0.5000")
+    expect(screen.getAllByRole("row")).toHaveLength(3)
+    expect(
+      screen.getByRole("row", { name: /9:00–12:00.*14:00–17:00/ }),
+    ).toHaveTextContent("¥3.5000")
+    expect(screen.getByRole("table")).not.toHaveTextContent("1:00–4:00")
+    expect(screen.getByRole("table")).toHaveTextContent(
+      "modelList:groupQuotes.sameAsBase",
+    )
+    expect(
+      screen
+        .getByRole("row", { name: /9:00–12:00/ })
+        .textContent?.match(/Asia\/Shanghai/g),
+    ).toHaveLength(1)
+  })
+
+  it("compares two-axis image tiers by output mode and pixel bucket without filling missing prices", () => {
+    const offer = {
+      scope: { kind: "route" as const, id: "image", label: "Image" },
+    }
+    const schedule = ["single", "layer"].flatMap((mode, i) =>
+      ["up-to-2.61mp", "up-to-4.63mp", "above-4.63mp"].flatMap((bucket, j) =>
+        i === 1 && j === 2
+          ? []
+          : [
+              {
+                id: mode + bucket,
+                conditions: [
+                  {
+                    kind: "selection" as const,
+                    axis: "imageMode" as const,
+                    value: mode,
+                  },
+                  {
+                    kind: "selection" as const,
+                    axis: "imagePixelBucket" as const,
+                    value: bucket,
+                  },
+                ],
+                rates: {
+                  image: {
+                    amount: i * 3 + j,
+                    currency: "CNY" as const,
+                    unit: "image" as const,
+                    per: 1,
+                  },
+                },
+              },
+            ],
+      ),
+    )
+    render(
+      <ModelGroupQuotes
+        part={QUOTE_PARTS.ROWS}
+        expanded
+        selectedRouteDetails
+        showRouteList={false}
+        route={{
+          schedule,
+          source: publishedPricing.source,
+          breakdown: undefined,
+        }}
+        groups={["image"]}
+        currentGroup="image"
+        currentOffer={offer}
+        readRows={rowsFor([
+          {
+            offer,
+            price: { publishedPricing: { ...publishedPricing, schedule } },
+          },
+        ])}
+        priceDisplay={{ target: CURRENCIES.CNY }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getAllByRole("row")).toHaveLength(3)
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4)
+    expect(screen.queryByRole("list")).not.toBeInTheDocument()
+    expect(screen.getByRole("row", { name: /singleImage/ })).toHaveTextContent(
+      "¥0",
+    )
+    expect(
+      screen.getByRole("row", { name: /layerDecomposition/ }),
+    ).toHaveTextContent("¥4.0000")
+    expect(
+      screen.getByRole("row", { name: /layerDecomposition/ }),
+    ).toHaveTextContent("—")
+  })
+
+  it("shows the active weighted quote contributions immediately, without repeating base rates", () => {
+    const offer = { scope: { kind: "route" as const, id: "a", label: "Alpha" } }
+    const weighted: QuoteResult = {
+      ...quote(0.4002),
+      unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
+      calculation: { totalWeight: 100, groupMultiplier: 1 },
+      lines: [
+        {
+          meter: "input",
+          rate: { ...baseSchedule.rates.input!, amount: 0.25025 },
+          quantity: 80,
+          amount: 0.2002,
+          effectiveUnitRate: 0.25025,
+        },
+        {
+          meter: "output",
+          rate: { ...baseSchedule.rates.input!, amount: 1 },
+          quantity: 20,
+          amount: 0.2,
+          effectiveUnitRate: 1,
+        },
+      ],
+    }
+    render(
+      <ModelGroupQuotes
+        part={QUOTE_PARTS.ROWS}
+        expanded
+        selectedRouteDetails
+        showRouteList={false}
+        route={{
+          schedule: [],
+          source: publishedPricing.source,
+          breakdown: weighted,
+        }}
+        groups={["a"]}
+        currentGroup="a"
+        currentOffer={offer}
+        readRows={rowsFor([
+          { offer, price: { publishedPricing, quote: weighted } },
+        ])}
+        priceDisplay={{ showReference: true }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const breakdown = screen.getByRole("region", {
+      name: /groupQuotes.breakdown/,
+    })
+    expect(breakdown).toHaveTextContent("80%")
+    expect(breakdown).toHaveTextContent("20%")
+    expect(breakdown).toHaveTextContent("$0.2002")
+    expect(breakdown).toHaveTextContent("≈ ¥2.80")
+    expect(breakdown).toHaveTextContent("$0.40")
+    expect(
+      screen.queryByText("modelList:scenario.baseRates"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows route prices and descriptions beside quick switches", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const rows: ModelOfferPrice[] = [
+      {
+        offer: {
+          scope: {
+            kind: "route",
+            id: "default",
+            label: "Default",
+            description: "Supports all resolutions",
+          },
+        },
+        price: { quote: quote(0.25) },
+      },
+      {
+        offer: {
+          scope: {
+            kind: "route",
+            id: "economy",
+            label: "Economy",
+            description: "Native 1.5K, upscaled above",
+          },
+        },
+        price: { quote: quote(0.1) },
+      },
+    ]
+    render(
+      <ModelGroupQuotes
+        groups={["default", "economy"]}
+        currentGroup="default"
+        currentOffer={{
+          scope: {
+            kind: "route",
+            id: "default",
+            label: "Default",
+            description: "Supports all resolutions",
+          },
+        }}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(screen.getByText("Supports all resolutions")).toBeVisible()
+    expect(screen.getByText("Native 1.5K, upscaled above")).toBeVisible()
+    expect(screen.getByText("-60%")).toBeVisible()
+    const economy = screen.getByRole("button", { name: /Economy.*\$0\.1/ })
+    await user.click(economy)
+    expect(onSelect).toHaveBeenCalledWith("economy")
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.viewRoute" }),
+    )
+    expect(screen.getAllByText("Native 1.5K, upscaled above")).toHaveLength(2)
+  })
+
+  it("keeps the selected route and its facts in place after switching", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
+    try {
+      const currentScope = {
+        kind: "route" as const,
+        id: "special",
+        label: "Special",
+        description: "Native 1.5K, upscaled above",
+        details: [
+          { kind: MODEL_OFFER_DETAIL_KINDS.DISCOUNT, percent: 40 },
+          { kind: MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES, count: 5 },
+        ],
+      }
+      const otherScope = {
+        kind: "route" as const,
+        id: "default",
+        label: "Default",
+      }
+      const card = (scope: typeof currentScope | typeof otherScope) => (
+        <ModelGroupQuotes
+          groups={["special", "default"]}
+          currentGroup={scope.id}
+          currentOffer={{ scope }}
+          currentPrice={projectOfferPrice({
+            quote: quote(scope === currentScope ? 0.04 : 0.12),
+          })}
+          readRows={rowsFor([
+            { offer: { scope: currentScope }, price: { quote: quote(0.04) } },
+            { offer: { scope: otherScope }, price: { quote: quote(0.12) } },
+          ])}
+          onSelect={onSelect}
+          showQuickSwitch
+          isStartingTier
+
+          priceDisplay={{ showReference: false }}
+          exchangeRate={7}
+        />
+      )
+      const { rerender } = render(card(currentScope), {
+        withUserPreferencesProvider: false,
+        withThemeProvider: false,
+      })
+
+      const rows = () =>
+        screen.getAllByRole("button", { name: /Special|Default/ })
+      const [special, standard] = rows()
+      expect(special).toHaveAttribute("aria-pressed", "true")
+      expect(special).toHaveTextContent("$0.0400 / call")
+      expect(standard).toHaveTextContent("$0.1200 / call")
+      expect(standard).toHaveTextContent("+200%")
+      expect(special).toHaveTextContent("Lowest")
+      expect(standard).not.toHaveTextContent("Lowest")
+      expect(screen.getByText("From")).toBeVisible()
+      await user.click(special!)
+      expect(onSelect).not.toHaveBeenCalled()
+      await user.click(standard!)
+      expect(onSelect).toHaveBeenCalledWith("default")
+      rerender(card(otherScope))
+      expect(rows()).toEqual([special, standard])
+      expect(standard).toHaveAttribute("aria-pressed", "true")
+      expect(special).toHaveTextContent("-67%")
+      expect(special).toHaveTextContent("Lowest")
+      expect(special).toHaveTextContent("Native 1.5K, upscaled above")
+      expect(special).toHaveTextContent("40% discount")
+      expect(special).toHaveTextContent("Free input images: 5")
+    } finally {
+      testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
+  it("compares shared positive meters and distinguishes incompatible or missing prices", () => {
+    const scoped = (
+      id: string,
+      price?: ModelOfferPrice["price"],
+    ): ModelOfferPrice => ({
+      offer: { scope: { kind: "route", id, label: id } },
+      price,
+    })
+    const rates = (
+      input: number,
+      output: number,
+      currency: "USD" | "CNY" = "USD",
+    ): ModelOfferPrice["price"] => {
+      const token = { ...baseSchedule.rates.input!, currency }
+      return {
+        publishedPricing: {
+          ...publishedPricing,
+          schedule: [
+            {
+              ...baseSchedule,
+              rates: {
+                input: { ...token, amount: input },
+                output: { ...token, amount: output },
+              },
+            },
+          ],
+        },
+      }
+    }
+    const rows = [
+      scoped("Base", rates(10, 50)),
+      scoped("Premium", rates(18, 72)),
+      scoped("Double", rates(20, 100)),
+      scoped("Different", rates(1, 2, "CNY")),
+      scoped("Missing"),
+      scoped("Equal", rates(10, 50)),
+      scoped("Call", { quote: quote(0.5) }),
+    ]
+    render(
+      <ModelGroupQuotes
+        groups={[
+          "Base",
+          "Premium",
+          "Double",
+          "Different",
+          "Missing",
+          "Equal",
+          "Call",
+        ]}
+        currentOffer={rows[0]!.offer}
+        currentPrice={projectOfferPrice(rows[0]!.price)}
+        readRows={rowsFor(rows)}
+        onSelect={vi.fn()}
+        showQuickSwitch
+
+        priceDisplay={{ showReference: false }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const button = (name: RegExp) => screen.getByRole("button", { name })
+    expect(button(/^Premium/)).toHaveTextContent("+44%~+80%")
+    expect(screen.getByText("+44%~+80%").title).toMatch(
+      /input.*\+80%.*output.*\+44%/,
+    )
+    expect(button(/^Double/)).toHaveTextContent("+100%")
+    expect(button(/^Double/)).toHaveTextContent("input $20.00/M")
+    expect(button(/^Double/)).not.toHaveTextContent("$100.00/M")
+    expect(button(/^Different/)).toHaveTextContent("groupQuotes.differentUnit")
+    expect(button(/^Missing/)).toHaveTextContent("groupQuotes.noQuote")
+    expect(button(/^Call/)).not.toHaveTextContent("%")
+    expect(button(/^Equal/)).toHaveTextContent("groupQuotes.samePrice")
+  })
+
+  it("does not compare different starting resolutions in the ledger or drawer", () => {
+    const rows: ModelOfferPrice[] = ["720p", "1080p"].map((value, index) => ({
+      offer: { scope: { kind: "route", id: value, label: value } },
+      price: {
+        isStartingTier: true,
+        quote: {
+          ...quote(index + 1),
+          unit: QUOTE_UNITS.VIDEO_SECOND,
+          matchedRules: [
+            {
+              id: value,
+              conditions: [{ kind: "selection", axis: "videoQuality", value }],
+              rates: {},
+            },
+          ],
+        },
+      },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={["720p", "1080p"]}
+        currentGroup="720p"
+        currentOffer={rows[0]!.offer}
+        currentPrice={projectOfferPrice(rows[0]!.price)}
+        readRows={rowsFor(rows)}
+        expanded
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("button", { name: /^1080p/ }),
+    ).not.toHaveTextContent("+100%")
+    expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
+  })
+
+  it("keeps small price changes signed and tiny positive rates distinct from zero", () => {
+    const rows: ModelOfferPrice[] = [100, 100.4, 99.6, 0.0000004, 99.5].map(
+      (amount, index) => ({
+        offer: {
+          scope: { kind: "route", id: String(index), label: "Rate " + index },
+        },
+        price: { quote: quote(amount) },
+      }),
+    )
+    render(
+      <ModelGroupQuotes
+        groups={["0", "1", "2", "3", "4"]}
+        currentOffer={rows[0]!.offer}
+        currentPrice={projectOfferPrice(rows[0]!.price)}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        onSelect={vi.fn()}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const row = (index: number) =>
+      screen.getByRole("button", { name: new RegExp("^Rate " + index) })
+    expect.soft(row(1)).toHaveTextContent("+<1%")
+    expect.soft(row(2)).toHaveTextContent("-<1%")
+    expect(row(3)).toHaveTextContent("$4.00e-7")
+    expect(row(4)).toHaveTextContent("-1%")
+  })
+
+  it("distinguishes zero, missing and partial quotes with published rates when selected", () => {
+    const offers: ModelOfferPrice[] = [0, 1, undefined].map(
+      (amount, index) => ({
+        offer: {
+          scope: {
+            kind: "route" as const,
+            id: String(index),
+            label: ["Free", "Paid", "Unavailable"][index]!,
+          },
+        },
+        price: amount === undefined ? undefined : { quote: quote(amount) },
+      }),
+    )
+    offers.push({
+      offer: { scope: { kind: "route", id: "3", label: "Partial" } },
+      price: {
+        publishedPricing,
+        quote: { ...quote(0.1), status: QUOTE_STATUSES.PARTIAL },
+      },
+    })
+    const card = (index: number) => (
+      <ModelGroupQuotes
+        groups={["0", "1", "2", "3"]}
+        currentOffer={offers[index]!.offer}
+        currentPrice={projectOfferPrice(offers[index]!.price)}
+        readRows={rowsFor(offers)}
+        onSelect={vi.fn()}
+        showQuickSwitch
+
+        priceDisplay={{ showReference: false }}
+        exchangeRate={7}
+      />
+    )
+    const { rerender } = render(card(0), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    const free = screen.getByRole("button", { name: /^Free/ })
+    const missing = screen.getByRole("button", { name: /^Unavailable/ })
+    expect(free).toHaveTextContent("$0 /")
+    expect(free).toHaveTextContent("groupQuotes.lowest")
+    expect(screen.getByRole("button", { name: /^Paid/ })).not.toHaveTextContent(
+      /%|Infinity|NaN/,
+    )
+    rerender(card(1))
+    expect(free).toHaveTextContent("-100%")
+    const partialRow = screen.getByRole("button", { name: /^Partial/ })
+    expect(partialRow).toHaveTextContent("$0.2500/M")
+    expect(partialRow).toHaveTextContent("groupQuotes.noQuote")
+    expect(partialRow).not.toHaveTextContent(/%|groupQuotes.lowest/)
+    rerender(card(2))
+    expect(missing).toHaveTextContent("groupQuotes.noQuote")
+    expect(missing).toHaveAttribute("aria-pressed", "true")
+    expect(free).not.toHaveTextContent(/%|groupQuotes.lowest/)
+    rerender(card(3))
+    expect(partialRow).toHaveAttribute("aria-pressed", "true")
+    expect(partialRow).toHaveTextContent("groupQuotes.currentRouteBadge")
+    expect(partialRow).toHaveTextContent("$0.2500/M")
+    expect(partialRow).toHaveTextContent("groupQuotes.noQuote")
+    expect(free).not.toHaveTextContent(/%|groupQuotes.lowest/)
+  })
+
+  it("lists token meters in the price column without repeating the route", () => {
+    const tokenSchedule = [
+      {
+        id: "base",
+        conditions: [],
+        rates: {
+          input: {
+            amount: 0.25,
+            currency: "USD",
+            unit: "token",
+            per: 1_000_000,
+          },
+          output: {
+            amount: 1,
+            currency: "USD",
+            unit: "token",
+            per: 1_000_000,
+          },
+          cacheRead: {
+            amount: 0.05,
+            currency: "USD",
+            unit: "token",
+            per: 1_000_000,
+          },
+        },
+      },
+    ] as PublishedPricing["schedule"]
+    const scope = { kind: "route" as const, id: "default", label: "Default" }
+
+    render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentGroup="default"
+        currentOffer={{ scope }}
+        currentPrice={projectOfferPrice({
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: tokenSchedule,
+          },
+        })}
+        readRows={rowsFor([
+          {
+            offer: { scope },
+            price: {
+              publishedPricing: {
+                source: { kind: "catalog" },
+                schedule: tokenSchedule,
+              },
+            },
+          },
+        ])}
+
+        priceDisplay={{ showReference: false }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(screen.getAllByText("$0.2500/M")).toHaveLength(1)
+    expect(screen.getByText("$1.00/M")).toBeVisible()
+    expect(screen.getByText("$0.0500/M")).toBeVisible()
+    expect(screen.getByText("modelList:scenario.meters.input")).toBeVisible()
+    expect(screen.getByText("modelList:scenario.meters.output")).toBeVisible()
+    expect(
+      screen.getByText("modelList:scenario.meters.cacheRead"),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: /Default/ })).toBeNull()
+  })
+
+  it("keeps the route trigger while toggling controlled expansion", async () => {
+    const user = userEvent.setup()
+    const onExpand = vi.fn()
+    const scope = { kind: "route" as const, id: "default", label: "Default" }
+    const other = { kind: "route" as const, id: "alt", label: "Alt" }
+    const view = (expanded: boolean) => (
+      <ModelGroupQuotes
+        groups={["default", "alt"]}
+        currentGroup="default"
+        currentOffer={{ scope }}
+        readRows={rowsFor([
+          { offer: { scope }, price: { quote: quote(0.25) } },
+          { offer: { scope: other }, price: { quote: quote(0.1) } },
+        ])}
+        onSelect={vi.fn()}
+        expanded={expanded}
+        onExpand={onExpand}
+        showQuickSwitch
+        priceDisplay={{ showReference: false }}
+        exchangeRate={7}
+      />
+    )
+    const { rerender } = render(view(false), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+
+    const triggerName = "modelList:groupQuotes.viewRoute"
+    await user.click(screen.getByRole("button", { name: triggerName }))
+    expect(onExpand).toHaveBeenCalledTimes(1)
+
+    rerender(view(true))
+    await user.click(screen.getByRole("button", { name: triggerName }))
+    expect(onExpand).toHaveBeenCalledTimes(2)
+  })
+
+  it("shows each selected-route amount with its unit, supports locking and restoring automatic selection", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onReset = vi.fn()
+    const rows: ModelOfferPrice[] = ["Standard", "Other"].map(
+      (label, index) => ({
+        offer: { scope: { kind: "route", id: label, label } },
+        price: { quote: quote(index + 1) },
+      }),
+    )
+    const view = (locked: boolean, open = true) => (
+      <ModelGroupQuotes
+        groups={["Standard", "Other"]}
+        currentGroup="Standard"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        part={QUOTE_PARTS.ROWS}
+        selectedRouteDetails
+        expanded={open}
+        onSelect={onSelect}
+        onReset={locked ? onReset : undefined}
+      />
+    )
+    const { rerender } = render(view(false), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(screen.getByText(/groupQuotes.autoRoute/)).toBeVisible()
+    const current = screen.getByText("Standard")
+    expect(current.closest("li")).toHaveTextContent(
+      "$1.00 / modelList:scenario.requestUnit",
+    )
+    await user.click(current)
+    expect(onSelect).toHaveBeenCalledWith("Standard")
+    rerender(view(true))
+    expect(screen.getByText(/groupQuotes.lockedRoute/)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: /groupQuotes.restoreAuto/ }),
+    )
+    expect(onReset).toHaveBeenCalledOnce()
+    rerender(view(false, false))
+    expect(screen.queryByText("Standard")).toBeNull()
+  })
+
+  it("uses locale plurals and weekdays in route scope details", () => {
+    testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
+    try {
+      const scope = {
+        kind: "route" as const,
+        id: "default",
+        label: "Default",
+        details: [
+          { kind: MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES, count: 1 },
+          { kind: MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE, text: "Trial" },
+          { kind: MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS },
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
+            currency: "CNY" as const,
+            amount: 0.2,
+          },
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.REFERENCE_VIDEO,
+            currency: "USD" as const,
+            rates: [{ label: "HD", amount: 0.05 }],
+          },
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.PEAK_WINDOW,
+            days: [1, 2, 3, 4, 5],
+            windows: [{ startMinute: 9 * 60, endMinute: 12 * 60 }],
+            timeZone: "Asia/Shanghai",
+          },
+        ],
+      }
+      render(
+        <ModelGroupQuotes
+          groups={["default"]}
+          currentGroup="default"
+          currentOffer={{ scope }}
+          readRows={rowsFor([
+            { offer: { scope }, price: { quote: quote(0.25) } },
+          ])}
+
+          priceDisplay={{ showReference: false }}
+          exchangeRate={7}
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+
+      expect(screen.getByText(/Free input image: 1/)).toBeVisible()
+      expect(screen.getByText("Trial")).toBeVisible()
+      expect(screen.getByText(/billed separately/)).toBeVisible()
+      expect(
+        screen.getByText("Excess input image ¥0.2000 / image"),
+      ).toBeVisible()
+      expect(screen.getByText("Reference video HD $0.0500/s")).toBeVisible()
+      expect(
+        screen.getByText(/Peak rates on/).textContent?.replaceAll("⁠", ""),
+      ).toBe(
+        "Peak rates on Mon, Tue, Wed, Thu, Fri 09:00–12:00 (Asia/Shanghai)",
+      )
+    } finally {
+      testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
   it("shows a reference offer's native price when expanded", async () => {
     const user = userEvent.setup()
     const raw = buildModelListItemFixture("native-reference", { a: 1 })
@@ -80,15 +899,17 @@ describe("ModelGroupQuotes", () => {
         },
       ],
       getGroupCandidates: () => undefined,
-      showRealPrice: false,
+      comparisonCurrency: CURRENCIES.USD,
       priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
     })
     render(
       <ModelGroupQuotes
         groups={item!.referenceOfferIds!}
         kind="reference"
-        readOfferPrices={item!.readOfferPrices!}
-        showRealPrice={false}
+        readRows={rowsFor(
+          item!.readOfferPrices!(item!.referenceOfferIds!, "reference"),
+        )}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -125,32 +946,70 @@ describe("ModelGroupQuotes", () => {
         currentOffer={{
           scope: { kind: "route", id: "default", label: "Default" },
         }}
-        readOfferPrices={vi.fn(() => rows)}
+        readRows={rowsFor(rows)}
         onSelect={onSelect}
         onReset={onReset}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
 
-    expect(screen.getByText("modelList:groupQuotes.currentRoute")).toBeVisible()
+    expect(
+      screen.getByText("modelList:groupQuotes.currentRouteBadge"),
+    ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
+      screen.getByRole("button", {
+        name: "modelList:groupQuotes.viewRoute",
+      }),
     )
-    expect(screen.getByText("Default").closest("li")).toHaveTextContent(
-      "$0.250000",
+    const quoteRow = (name: string) =>
+      screen
+        .getAllByText(name)
+        .map((element) => element.closest("li"))
+        .find((element): element is HTMLLIElement => element !== null)
+    expect(quoteRow("Default")).toHaveTextContent(
+      "$0.25 / modelList:scenario.requestUnit",
     )
-    expect(screen.getByText("Economy").closest("li")).toHaveTextContent(
-      "$0.100000",
-    )
+    expect(quoteRow("Economy")).toHaveTextContent("$0.1")
     expect(screen.getByText("modelList:scenario.lowest")).toBeVisible()
     await user.click(screen.getByText("Economy"))
     expect(onSelect).toHaveBeenCalledWith("economy")
     await user.click(
-      screen.getByRole("button", { name: "modelList:groupQuotes.automatic" }),
+      screen.getByRole("button", {
+        name: "modelList:groupQuotes.automaticRoute",
+      }),
     )
     expect(onReset).toHaveBeenCalledOnce()
+  })
+
+  it("trims insignificant zeroes while retaining quote precision", async () => {
+    const rows: ModelOfferPrice[] = [
+      {
+        offer: { scope: { kind: "route", id: "precise", label: "Precise" } },
+        price: { quote: quote(0.123456) },
+      },
+      {
+        offer: { scope: { kind: "route", id: "rounded", label: "Rounded" } },
+        price: { quote: quote(0.1) },
+      },
+    ]
+    render(
+      <ModelGroupQuotes
+        groups={["precise", "rounded"]}
+        readRows={rowsFor(rows)}
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "modelList:groupQuotes.view" }))
+
+    expect(screen.getByText("$0.123456")).toBeVisible()
+    expect(screen.getByText("$0.1")).toBeVisible()
   })
 
   it("keeps reset available for a pinned single route while collapsed", async () => {
@@ -164,16 +1023,16 @@ describe("ModelGroupQuotes", () => {
         currentOffer={{
           scope: { kind: "route", id: "channel", label: "Channel" },
         }}
-        readOfferPrices={() => []}
+        readRows={() => []}
         onReset={onReset}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
 
     const resetButton = screen.getByRole("button", {
-      name: "modelList:groupQuotes.automatic",
+      name: "modelList:groupQuotes.automaticRoute",
     })
     expect(resetButton).toBeVisible()
     await user.click(resetButton)
@@ -181,13 +1040,36 @@ describe("ModelGroupQuotes", () => {
     expect(onReset).toHaveBeenCalledOnce()
   })
 
+  it("uses the route term when resetting a route-scoped selection", () => {
+    render(
+      <ModelGroupQuotes
+        groups={["route"]}
+        currentGroup="route"
+        currentOffer={{
+          scope: { kind: "route", id: "route", label: "Default route" },
+        }}
+        readRows={() => []}
+        onReset={vi.fn()}
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:groupQuotes.automaticRoute",
+      }),
+    ).toBeVisible()
+  })
+
   it("labels a selected group when no scoped offer is provided", () => {
     render(
       <ModelGroupQuotes
         groups={["vip"]}
         currentGroup="vip"
-        readOfferPrices={() => []}
-        showRealPrice={false}
+        readRows={() => []}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -216,7 +1098,7 @@ describe("ModelGroupQuotes", () => {
       <>
         <ModelGroupQuotes
           groups={["simple", "conditional", "unpublished"]}
-          readOfferPrices={() => [
+          readRows={rowsFor([
             {
               offer: {
                 scope: { kind: "route", id: "simple", label: "Simple" },
@@ -273,8 +1155,8 @@ describe("ModelGroupQuotes", () => {
               },
               publishedPriceText: "Contact sales",
             },
-          ]}
-          showRealPrice={true}
+          ])}
+          priceDisplay={{ target: CURRENCIES.USD }}
           exchangeRate={7}
         />
       </>,
@@ -285,9 +1167,9 @@ describe("ModelGroupQuotes", () => {
       screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
     )
 
-    expect(screen.getByText("¥7.00/M")).toBeVisible()
-    expect(screen.getByText("$1.00/M")).toBeVisible()
-    expect(screen.getByText("modelList:scenario.conditional")).toBeVisible()
+    expect(screen.getAllByText("$1.00/M")).toHaveLength(1)
+    expect(screen.queryByText(/¥/)).not.toBeInTheDocument()
+    expect(screen.queryByText("modelList:scenario.conditional")).toBeNull()
     expect(screen.getByText("Contact sales")).toBeVisible()
   })
 
@@ -297,7 +1179,7 @@ describe("ModelGroupQuotes", () => {
       <ModelGroupQuotes
         groups={["vip"]}
         kind="reference"
-        readOfferPrices={() => [
+        readRows={rowsFor([
           {
             offer: { scope: { kind: "reference", id: "vip", label: "VIP" } },
             price: {
@@ -337,9 +1219,9 @@ describe("ModelGroupQuotes", () => {
               },
             },
           },
-        ]}
+        ])}
         pricingSourceUrl="https://example.com/pricing"
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -353,11 +1235,9 @@ describe("ModelGroupQuotes", () => {
     expect(screen.getByText("Unpublished").closest("li")).toHaveTextContent(
       "modelList:groupQuotes.unpublished",
     )
-    expect(
-      screen.getByText(
-        "modelList:unavailablePriceReasons.pricingRulesUnavailable",
-      ),
-    ).toBeVisible()
+    expect(screen.getByText("Unpublished").closest("li")).not.toHaveTextContent(
+      "modelList:unavailablePriceReasons.pricingRulesUnavailable",
+    )
     expect(
       screen.getByRole("link", { name: "modelList:scenario.source" }),
     ).toHaveAttribute("href", "https://example.com/pricing")
@@ -457,9 +1337,9 @@ describe("ModelGroupQuotes", () => {
         currentOffer={{
           scope: { kind: "key-bound", id: "bound", label: "Bound route" },
         }}
-        readOfferPrices={() => rows}
+        readRows={rowsFor(rows)}
         onSelect={onSelect}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         exchangeRate={7}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -494,5 +1374,447 @@ describe("ModelGroupQuotes", () => {
     expect(onSelect).not.toHaveBeenCalled()
     await user.click(screen.getByText("Request route"))
     expect(onSelect).toHaveBeenCalledWith("request")
+  })
+
+  it("shows every conditional route price in the comparison details", async () => {
+    const user = userEvent.setup()
+    render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentOffer={{
+          scope: { kind: "route", id: "default", label: "default" },
+        }}
+        readRows={rowsFor([
+          {
+            offer: {
+              scope: { kind: "route", id: "default", label: "default" },
+            },
+            price: {
+              publishedPricing: {
+                source: { kind: "catalog" },
+                schedule: [
+                  {
+                    id: "720p",
+                    conditions: [
+                      {
+                        kind: "selection",
+                        axis: "videoQuality",
+                        value: "720p",
+                      },
+                    ],
+                    rates: {
+                      videoSeconds: {
+                        amount: 0.08,
+                        currency: "CNY",
+                        unit: "second",
+                        per: 1,
+                      },
+                    },
+                  },
+                  {
+                    id: "1080p",
+                    conditions: [
+                      {
+                        kind: "selection",
+                        axis: "videoQuality",
+                        value: "1080p",
+                      },
+                    ],
+                    rates: {
+                      videoSeconds: {
+                        amount: 0.1,
+                        currency: "CNY",
+                        unit: "second",
+                        per: 1,
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ])}
+        onSelect={vi.fn()}
+        priceDisplay={{ target: CURRENCIES.CNY }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.viewRoute" }),
+    )
+
+    expect(
+      screen.getByRole("group", {
+        name: "modelList:scenario.videoQuality: 720p",
+      }),
+    ).toHaveTextContent("¥0.0800")
+    expect(
+      screen.getByRole("group", {
+        name: "modelList:scenario.videoQuality: 1080p",
+      }),
+    ).toHaveTextContent("¥0.1000")
+  })
+
+  it("keeps the full conditional schedule visible beside comparison quotes", async () => {
+    const user = userEvent.setup()
+    render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentOffer={{
+          scope: { kind: "route", id: "default", label: "Default route" },
+        }}
+        readRows={rowsFor([
+          {
+            offer: {
+              scope: { kind: "route", id: "default", label: "Default route" },
+            },
+            price: {
+              quote: quote(0.08),
+              publishedPricing: {
+                source: { kind: "catalog" },
+                schedule: [
+                  {
+                    id: "720p",
+                    conditions: [
+                      {
+                        kind: "selection",
+                        axis: "videoQuality",
+                        value: "720p",
+                      },
+                    ],
+                    rates: {
+                      videoSeconds: {
+                        amount: 0.08,
+                        currency: "USD",
+                        unit: "second",
+                        per: 1,
+                      },
+                    },
+                  },
+                  {
+                    id: "1080p",
+                    conditions: [
+                      {
+                        kind: "selection",
+                        axis: "videoQuality",
+                        value: "1080p",
+                      },
+                    ],
+                    rates: {
+                      videoSeconds: {
+                        amount: 0.1,
+                        currency: "USD",
+                        unit: "second",
+                        per: 1,
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ])}
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.viewRoute" }),
+    )
+
+    expect(screen.getByText("$0.08")).toBeVisible()
+    expect(
+      screen.getByRole("group", {
+        name: "modelList:scenario.videoQuality: 720p",
+      }),
+    ).toHaveTextContent("$0.0800")
+    expect(
+      screen.getByRole("group", {
+        name: "modelList:scenario.videoQuality: 1080p",
+      }),
+    ).toHaveTextContent("$0.1000")
+  })
+  it("converts the footnote from the displayed main quote, not the USD source quote", () => {
+    const rows: ModelOfferPrice[] = [
+      {
+        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        price: {
+          quote: {
+            ...quote(30),
+            publishedSchedule: [
+              {
+                id: "base",
+                conditions: [],
+                rates: {
+                  request: {
+                    unit: "request",
+                    amount: 216,
+                    currency: "CNY",
+                    per: 1,
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    ]
+    const { container } = render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentGroup="default"
+        readRows={rowsFor(rows)}
+
+        priceDisplay={{ showReference: true }}
+        exchangeRate={7.2}
+        expanded
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(container).toHaveTextContent("¥216")
+    expect(container).toHaveTextContent("≈ $30")
+    expect(container).not.toHaveTextContent("≈ ¥216.00")
+  })
+
+  it("keeps the subtotal and missing cache cost beside a single route without a catalog currency", () => {
+    const raw = buildModelListItemFixture("partial", { a: 1 }, ["a"])
+    const rate = { currency: "USD", unit: "token", per: 1_000_000 } as const
+    raw.model.publishedOffers = [
+      {
+        scope: { kind: "route", id: "a", label: "Standard" },
+        billingType: 0,
+        pricingPlan: {
+          rates: {
+            input: { ...rate, amount: 1 },
+            output: { ...rate, amount: 3 },
+          },
+          groupMultiplier: "included",
+          usageMode: "tokens",
+          source: { kind: "catalog" },
+          rules: [],
+          issues: [],
+        },
+      },
+    ]
+    const options = {
+      comparisonCurrency: CURRENCIES.USD,
+      priceComparisonWeights:
+        MODEL_PRICE_COMPARISON_PRESETS["tracelab-coding-agent"].weights,
+    }
+    const [item] = rankModelListPrices({
+      ...options,
+      items: calculateModelListPrices({
+        ...options,
+        rawItems: [raw],
+        getGroupCandidates: () => undefined,
+        isPriceComparisonActive: true,
+      }),
+      sortMode: "price-asc",
+      compareAcrossSources: true,
+    })
+    expect(item).toMatchObject({
+      isPriceComparable: false,
+      isLowestPrice: false,
+    })
+    testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
+    try {
+      const { container } = render(
+        <ModelGroupQuotes
+          groups={["a"]}
+          currentGroup="a"
+          currentOffer={item!.effectiveOffer}
+          currentPrice={projectOfferPrice(item!.calculatedPrice)}
+          readRows={() => []}
+          isLowestPrice={item!.isLowestPrice}
+          priceDisplay={{ target: CURRENCIES.USD }}
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      expect(container).toHaveTextContent("$1.00/M")
+      expect(container).toHaveTextContent("$3.00/M")
+      expect(container).toHaveTextContent("Known price")
+      expect(container).toHaveTextContent("$0.0527")
+      expect(container).toHaveTextContent("Not included: Cache read")
+      expect(container).not.toHaveTextContent(enModelList.lowestPrice)
+    } finally {
+      testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
+  it("opens the usage controls for a route with a missing condition", async () => {
+    const onConfigure = vi.fn()
+    const incomplete: QuoteResult = {
+      ...quote(0),
+      status: "unavailable",
+      amount: null,
+      issues: [{ code: "condition-missing" }],
+    }
+    render(
+      <PricingScenarioNavigation onConfigure={onConfigure}>
+        <ModelGroupQuotes
+          groups={["a"]}
+          currentGroup="a"
+          currentOffer={{ scope: { kind: "route", id: "a", label: "A" } }}
+          currentPrice={projectOfferPrice({
+            publishedPricing,
+            quote: incomplete,
+          })}
+          readRows={() => []}
+        />
+      </PricingScenarioNavigation>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /scenario.configure/ }))
+    expect(onConfigure).toHaveBeenCalledOnce()
+  })
+
+  it("retains the published route rate and explains a missing comparison rate", () => {
+    const offer = { scope: { kind: "route" as const, id: "a", label: "A" } }
+    const unpriced = {
+      ...quote(0),
+      status: "unavailable" as const,
+      amount: null,
+      issues: [{ code: "exchange-rate-missing" }],
+    }
+    const { container } = render(
+      <ModelGroupQuotes
+        groups={["a"]}
+        currentGroup="a"
+        currentOffer={offer}
+        currentPrice={projectOfferPrice({ publishedPricing, quote: unpriced })}
+        readRows={() => []}
+        priceDisplay={{ target: CURRENCIES.CNY }}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(container).toHaveTextContent("$0.2500/M")
+    expect(container).toHaveTextContent("scenario.missingConversion")
+    expect(container).not.toHaveTextContent("scenario.unavailable")
+  })
+
+  it("keeps route order, labels the original and converts each rate in the ledger and drawer", () => {
+    const rows: ModelOfferPrice[] = ["a", "b", "c", "d"].map((id) => ({
+      offer: { scope: { kind: "route", id, label: id } },
+      price: { publishedPricing },
+    }))
+    const view = (target?: "CNY" | "USD") => (
+      <ModelGroupQuotes
+        groups={["a", "b", "c", "d"]}
+        currentGroup="b"
+        currentOffer={rows[1]!.offer}
+        readRows={rowsFor(rows)}
+        onSelect={vi.fn()}
+        showQuickSwitch
+        priceDisplay={{ target, showReference: true }}
+        exchangeRate={8}
+        expanded
+      />
+    )
+    const { container, rerender } = render(view("CNY"), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    const ledger = () =>
+      Array.from(container.querySelectorAll("button[aria-pressed]")).slice(0, 4)
+    expect(
+      ledger().map((row) => row.querySelector("[title]")?.textContent),
+    ).toEqual(["a", "b", "c", "d"])
+    expect(ledger()[1]).toHaveAttribute("aria-pressed", "true")
+    expect(ledger()[1]).toHaveTextContent("¥2.00/M")
+    expect(container.querySelector("li")).toHaveTextContent(
+      "originalPrice $0.2500/M",
+    )
+    rerender(view())
+    expect(ledger()[1]).toHaveTextContent("$0.2500/M")
+    expect(container.querySelector("li")).toHaveTextContent("≈ ¥2.00/M")
+  })
+
+  it("shows source-currency route prices with an optional converted footnote", () => {
+    const cnyPricing: PublishedPricing = {
+      source: { kind: "catalog" },
+      schedule: [
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: {
+              amount: 25,
+              currency: "CNY",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+      ],
+    }
+    const rows: ModelOfferPrice[] = [
+      {
+        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        price: { publishedPricing: cnyPricing },
+      },
+    ]
+    const { container } = render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentGroup="default"
+        readRows={rowsFor(rows)}
+
+        priceDisplay={{ showReference: true }}
+        exchangeRate={7.2}
+        expanded
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(container).toHaveTextContent("¥25.00/M")
+    expect(container).toHaveTextContent("≈ $3.47/M")
+  })
+
+  it("hides the converted footnote when the display option is off", () => {
+    const cnyPricing: PublishedPricing = {
+      source: { kind: "catalog" },
+      schedule: [
+        {
+          id: "base",
+          conditions: [],
+          rates: {
+            input: {
+              amount: 25,
+              currency: "CNY",
+              unit: "token",
+              per: 1_000_000,
+            },
+          },
+        },
+      ],
+    }
+    const rows: ModelOfferPrice[] = [
+      {
+        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        price: { publishedPricing: cnyPricing },
+      },
+    ]
+    const { container } = render(
+      <ModelGroupQuotes
+        groups={["default"]}
+        currentGroup="default"
+        readRows={rowsFor(rows)}
+
+        priceDisplay={{ showReference: false }}
+        exchangeRate={7.2}
+        expanded
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(container).toHaveTextContent("¥25.00/M")
+    expect(container).not.toHaveTextContent("≈ $3.47/M")
   })
 })

@@ -23,6 +23,7 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAccountCatalogFallback } from "~/features/ModelList/catalog/useAccountCatalogFallback"
 import toast from "~/lib/notify"
+import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
@@ -62,7 +63,6 @@ export function useSingleAccountModelData(params: {
   const { t, i18n } = useTranslation("modelList")
   const [dataFormatError, setDataFormatError] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
-  const loadErrorMessage = loadFailed ? t("status.loadFailed") : null
   const safeDisplayData = useMemo(() => accounts || [], [accounts])
 
   const currentAccount = useMemo(
@@ -102,8 +102,8 @@ export function useSingleAccountModelData(params: {
     staleTime:
       currentReadiness?.route ===
       MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
-        ? currentReadiness.providerModelCatalog.personalized?.cacheTtlMs ??
-          currentReadiness.providerModelCatalog.source.cacheTtlMs
+        ? (currentReadiness.providerModelCatalog.personalized?.cacheTtlMs ??
+          currentReadiness.providerModelCatalog.source.cacheTtlMs)
         : MODEL_PRICING_CACHE_TTL_MS,
     refetchOnWindowFocus: false,
     retry: shouldRetryModelPricingQuery,
@@ -122,6 +122,14 @@ export function useSingleAccountModelData(params: {
     },
   })
 
+  const authenticationExpired =
+    query.isError &&
+    (query.error as { code?: string } | null)?.code === API_ERROR_CODES.HTTP_401
+  const loadErrorMessage = authenticationExpired
+    ? t("status.authenticationExpired")
+    : loadFailed
+      ? t("status.loadFailed")
+      : null
   const directPricingData = query.data?.contexts[0]?.pricing
 
   const onFallbackCatalogLoaded = useCallback(() => {
@@ -187,8 +195,7 @@ export function useSingleAccountModelData(params: {
 
     if (query.isError) {
       const typedError = (query.error ?? undefined) as
-        | { code?: string }
-        | undefined
+        { code?: string } | undefined
 
       if (typedError?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) {
         setDataFormatError(true)
@@ -306,9 +313,9 @@ export function useSingleAccountModelData(params: {
       !scopedFallbackCatalogLoadErrorMessage)
   const unsupportedSource = Boolean(
     query.isError &&
-      isUnsupportedModelPricingError(query.error) &&
-      currentAccount &&
-      currentReadiness?.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
+    isUnsupportedModelPricingError(query.error) &&
+    currentAccount &&
+    currentReadiness?.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
   )
 
   const pricingContexts: AccountPricingContext[] = useMemo(() => {
@@ -318,7 +325,7 @@ export function useSingleAccountModelData(params: {
       ? scopedFallbackCatalogContext
         ? [scopedFallbackCatalogContext]
         : []
-      : query.data?.contexts ?? []
+      : (query.data?.contexts ?? [])
     // Catalog facts are cached; account display/action inputs remain live.
     return contexts.map((context) => ({ ...context, account: currentAccount }))
   }, [
@@ -355,6 +362,7 @@ export function useSingleAccountModelData(params: {
     accountQueryStates: [],
     loadPricingData,
     loadErrorMessage,
+    authenticationExpired,
     accountFallback,
     personalizedCatalogFallback,
   }

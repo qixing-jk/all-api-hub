@@ -232,7 +232,7 @@ function buildKrillPricing(
 }
 
 /** Channels gate billing routes rather than model groups, so group access is N/A. */
-function snapshot(
+export function createKrillCatalogSnapshot(
   entries: readonly KrillModelPricingEntry[],
   baseUrl: string,
   context: KrillPricingContext,
@@ -268,7 +268,12 @@ async function loadSnapshot(request: ApiServiceRequest) {
       fetchKrillPricingContext(request),
       fetchKrillChannels(request),
     ])
-    return snapshot(entries, request.baseUrl, context, channels)
+    return createKrillCatalogSnapshot(
+      entries,
+      request.baseUrl,
+      context,
+      channels,
+    )
   })
 }
 

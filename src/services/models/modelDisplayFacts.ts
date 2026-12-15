@@ -82,7 +82,7 @@ export const MODEL_DISPLAY_FACT_LABELS = {
   /** Flat price charged once per call, published beside token rates. */
   RequestPrice: createModelDisplayLabel(
     "displayFacts.requestPrice",
-    "Request price",
+    "Request price (per-request groups only)",
   ),
 } as const
 

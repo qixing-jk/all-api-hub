@@ -1,6 +1,5 @@
-import { useId } from "react"
-
 import { Badge } from "~/components/ui"
+import { cn } from "~/lib/utils"
 import {
   MODEL_DISPLAY_FACT_TYPES,
   MODEL_PRESENTATION_SUMMARY_LAYOUTS,
@@ -8,7 +7,10 @@ import {
   type ModelPresentation,
 } from "~/services/models/modelDisplayFacts"
 
+import { ModelExternalLink } from "../ModelCardActions"
+import { ModelDetailBand } from "./ModelDetailBand"
 import { ModelPriceTable } from "./ModelPriceTable"
+import { ModelRateGrid } from "./ModelQuoteLayout"
 import { useModelDisplayFactText } from "./useModelDisplayFactText"
 
 /** Renders one typed model display fact value. */
@@ -75,14 +77,14 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
       return <time dateTime={fact.value}>{formatDate(fact.value)}</time>
     case MODEL_DISPLAY_FACT_TYPES.Link:
       return (
-        <a
+        <ModelExternalLink
           href={fact.href}
           target="_blank"
           rel="noreferrer noopener"
           className="break-all text-theme-600 underline-offset-2 hover:underline dark:text-theme-400"
         >
           {resolveLabel(fact.text)}
-        </a>
+        </ModelExternalLink>
       )
     case MODEL_DISPLAY_FACT_TYPES.CurrencyPrice:
       return <span>{formatPrice(fact)}</span>
@@ -126,7 +128,7 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
             aria-label={resolveLabel(fact.label)}
             className="w-full min-w-[32rem] border-collapse text-left text-xs"
           >
-            <thead>
+            <thead className="whitespace-nowrap">
               <tr>
                 <th className="pr-3 pb-density-1">
                   {t("modelList:displayFacts.benchmarkTable.arena", {
@@ -158,10 +160,10 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
             <tbody>
               {fact.entries.map((entry) => (
                 <tr key={`${entry.arena}:${entry.category}`}>
-                  <td className="border-t py-density-1 pr-3 break-all">
+                  <td className="border-t py-density-1 pr-3 wrap-anywhere">
                     {entry.arena}
                   </td>
-                  <td className="border-t py-density-1 pr-3 break-all">
+                  <td className="border-t py-density-1 pr-3 wrap-anywhere">
                     {entry.category}
                   </td>
                   <td className="border-t py-density-1 pr-3">
@@ -186,11 +188,21 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
 function ModelDisplayFactItem({
   fact,
   inline = false,
+  details = false,
 }: {
   fact: ModelDisplayFact
   inline?: boolean
+  details?: boolean
 }) {
   const { resolveLabel } = useModelDisplayFactText()
+
+  const fullWidth =
+    fact.type === MODEL_DISPLAY_FACT_TYPES.PriceTable ||
+    (details &&
+      (fact.type === MODEL_DISPLAY_FACT_TYPES.BenchmarkList ||
+        fact.type === MODEL_DISPLAY_FACT_TYPES.PriceOverrides ||
+        (fact.type === MODEL_DISPLAY_FACT_TYPES.StringList &&
+          fact.values.length > 3)))
 
   return (
     <div
@@ -198,7 +210,7 @@ function ModelDisplayFactItem({
       className={
         inline
           ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1"
-          : `min-w-0 space-y-density-1 ${fact.type === MODEL_DISPLAY_FACT_TYPES.PriceTable ? "col-span-full" : ""}`
+          : cn("min-w-0 space-y-density-1", fullWidth && "col-span-full")
       }
     >
       <dt
@@ -210,7 +222,12 @@ function ModelDisplayFactItem({
       >
         {resolveLabel(fact.label)}
       </dt>
-      <dd className="min-w-0 text-sm text-secondary-foreground">
+      <dd
+        className={cn(
+          "min-w-0 text-secondary-foreground",
+          details ? "wrap-anywhere tabular-nums" : "text-sm",
+        )}
+      >
         <ModelDisplayFactValue fact={fact} />
       </dd>
     </div>
@@ -254,34 +271,41 @@ export function ModelPresentationDetails({
   presentation?: ModelPresentation
 }) {
   const { resolveLabel } = useModelDisplayFactText()
-  const instanceId = useId()
   const sections = (presentation?.sections ?? []).filter(
     (section) => section.facts.length > 0,
   )
   if (sections.length === 0) return null
 
   return (
-    <div data-testid="model-presentation-details" className="space-y-density-4">
+    <div
+      data-testid="model-presentation-details"
+      className="flex flex-wrap gap-x-6 gap-y-density-3"
+    >
       {sections.map((section) => {
-        const headingId = `${instanceId}-model-facts-${section.id}`
-
+        const hasTable = section.facts.some(
+          ({ type }) =>
+            type === MODEL_DISPLAY_FACT_TYPES.PriceTable ||
+            type === MODEL_DISPLAY_FACT_TYPES.BenchmarkList,
+        )
         return (
-          <section key={section.id} aria-labelledby={headingId}>
-            <h4
-              id={headingId}
-              className="mb-density-2 text-sm font-medium text-secondary-foreground"
-            >
-              {resolveLabel(section.label)}
-            </h4>
-            <dl className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-density-3 md:grid-cols-2">
+          <ModelDetailBand
+            key={section.id}
+            title={resolveLabel(section.label)}
+            className={cn(
+              "basis-full border-t border-border-subtle pt-density-3",
+              !hasTable && "@min-[720px]/disclosure:flex-[1_1_45%]",
+            )}
+          >
+            <ModelRateGrid facts>
               {section.facts.map((fact, index) => (
                 <ModelDisplayFactItem
                   key={`${fact.label.translationKey ?? fact.label.fallback}:${index}`}
                   fact={fact}
+                  details
                 />
               ))}
-            </dl>
-          </section>
+            </ModelRateGrid>
+          </ModelDetailBand>
         )
       })}
     </div>

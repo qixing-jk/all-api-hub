@@ -22,6 +22,7 @@ import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeK
 import { canListAccountRuntimeKeys } from "~/services/accounts/keys/keyProductCapabilities"
 import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
@@ -284,7 +285,7 @@ export function useAccountCatalogFallback({
 
       const errorMessage =
         error instanceof AccountKeyResourceError
-          ? error.failure.message?.trim() ?? ""
+          ? (error.failure.message?.trim() ?? "")
           : getErrorMessage(error)
 
       setFallbackStateScopeKey(requestScopeKey)
@@ -400,8 +401,8 @@ export function useAccountCatalogFallback({
     if (!query.isError) return
 
     const typedError = (query.error ?? undefined) as
-      | { code?: string }
-      | undefined
+      { code?: string } | undefined
+    if (typedError?.code === API_ERROR_CODES.HTTP_401) return
     if (typedError?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) return
     if (
       scopedHasLoadedFallbackRuntimeKeys ||

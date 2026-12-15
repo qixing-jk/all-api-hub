@@ -71,6 +71,32 @@ describe("modelManagementSources group semantics", () => {
     })
   })
 
+  it("keeps monetary controls available without assigning an aggregate currency", () => {
+    const capabilities = createAllAccountsSource().capabilities
+    const project = (
+      modelListSources: Parameters<
+        typeof deriveAllAccountsModelListCapabilities
+      >[0]["modelListSources"],
+    ) =>
+      deriveAllAccountsModelListCapabilities({ capabilities, modelListSources })
+
+    expect(
+      project([{ supportsPricing: true, pricingCurrency: "CNY" }]),
+    ).toMatchObject({ supportsCurrencyPricing: true })
+    expect(
+      project([
+        { supportsPricing: true, pricingCurrency: "CNY" },
+        { supportsPricing: true, pricingCurrency: "USD" },
+      ]),
+    ).not.toHaveProperty("sourceCurrency")
+    expect(
+      project([
+        { supportsPricing: true, pricingCurrency: "CNY" },
+        { supportsPricing: true },
+      ]),
+    ).not.toHaveProperty("sourceCurrency")
+  })
+
   it("marks account and aggregate sources as account-or-runtime-key scoped", () => {
     expect(
       createAccountSource(buildModelListAccountFixture(SITE_TYPES.NEW_API)),

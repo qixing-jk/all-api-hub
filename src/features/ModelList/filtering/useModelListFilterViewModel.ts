@@ -66,8 +66,6 @@ type ModelFilterInputs = Pick<
   | "availableGroups"
   | "singleSourceGroupRatios"
   | "singleSourceGroupDisplayNames"
-  | "showRealPrice"
-  | "setShowRealPrice"
   | "filteredModels"
   | "getFilteredResultCount"
 >
@@ -99,8 +97,6 @@ export function useModelListFilterViewModel({
   availableGroups,
   singleSourceGroupRatios,
   singleSourceGroupDisplayNames,
-  showRealPrice,
-  setShowRealPrice,
   filteredModels,
   getFilteredResultCount,
 }: ModelFilterInputs) {
@@ -123,7 +119,6 @@ export function useModelListFilterViewModel({
     selectedBillingMode,
     showFreeModelsOnly,
     selectedGroups,
-    showRealPrice,
   })
   const shouldShowModelCapabilityCoverageHint =
     supportsModelCapabilityFilter &&
@@ -404,7 +399,6 @@ export function useModelListFilterViewModel({
       setSelectedBillingMode,
       setShowFreeModelsOnly,
       setSelectedGroups,
-      setShowRealPrice,
       searchTerm,
       surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListControlPanel,
     })

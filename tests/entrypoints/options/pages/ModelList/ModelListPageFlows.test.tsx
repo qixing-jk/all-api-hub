@@ -374,8 +374,8 @@ function buildState(overrides: Record<string, any> = {}) {
     selectedVerificationResults: DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
     setSelectedVerificationResults: vi.fn(),
 
-    showRealPrice: false,
-    setShowRealPrice: vi.fn(),
+    currencyDisplay: "original",
+    setCurrencyDisplay: vi.fn(),
     showEndpointTypes: false,
     setShowEndpointTypes: vi.fn(),
 
@@ -1099,7 +1099,7 @@ describe("ModelList page flows", () => {
     const setSortMode = vi.fn()
     const setSelectedBillingMode = vi.fn()
     const setSelectedGroups = vi.fn()
-    const setShowRealPrice = vi.fn()
+    const setCurrencyDisplay = vi.fn()
 
     mockUseModelListData.mockReturnValue(
       buildState({
@@ -1107,7 +1107,7 @@ describe("ModelList page flows", () => {
         setSortMode,
         setSelectedBillingMode,
         setSelectedGroups,
-        setShowRealPrice,
+        setCurrencyDisplay,
       }),
     )
 
@@ -1133,7 +1133,7 @@ describe("ModelList page flows", () => {
       MODEL_LIST_BILLING_MODES.ALL,
     )
     expect(setSelectedGroups).toHaveBeenCalledWith([])
-    expect(setShowRealPrice).toHaveBeenCalledWith(true)
+    expect(setCurrencyDisplay).not.toHaveBeenCalled()
     expect(mockTrackProductAnalyticsActionCompleted).toHaveBeenCalledWith(
       expect.objectContaining({
         featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
@@ -1151,7 +1151,7 @@ describe("ModelList page flows", () => {
     const setSortMode = vi.fn()
     const setSelectedBillingMode = vi.fn()
     const setSelectedGroups = vi.fn()
-    const setShowRealPrice = vi.fn()
+    const setCurrencyDisplay = vi.fn()
 
     mockUseModelListData.mockReturnValue(
       buildState({
@@ -1163,7 +1163,7 @@ describe("ModelList page flows", () => {
         setSortMode,
         setSelectedBillingMode,
         setSelectedGroups,
-        setShowRealPrice,
+        setCurrencyDisplay,
         pricingData: null,
         filteredModels: [],
         baseFilteredModels: [],
@@ -1195,7 +1195,7 @@ describe("ModelList page flows", () => {
       MODEL_LIST_BILLING_MODES.ALL,
     )
     expect(setSelectedGroups).toHaveBeenCalledWith([])
-    expect(setShowRealPrice).toHaveBeenCalledWith(true)
+    expect(setCurrencyDisplay).not.toHaveBeenCalled()
   })
 
   it("hides the page comparison shortcut when comparison is already active", async () => {
@@ -1208,7 +1208,7 @@ describe("ModelList page flows", () => {
         sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
         selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
         selectedGroups: [],
-        showRealPrice: true,
+        currencyDisplay: "USD",
         pricingData: null,
         pricingContexts: [{ account: ACCOUNT, pricing: { data: [] } }],
       }),

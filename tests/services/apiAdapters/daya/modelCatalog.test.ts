@@ -110,7 +110,7 @@ describe("Daya model pricing", () => {
     expect(snapshot.data[0]?.token_price_usd_per_million).toBeUndefined()
     expect(snapshot.data[0]?.price_metadata).toMatchObject({
       precision: "unavailable",
-      unavailable_reason: "pricing-source-unavailable",
+      unavailable_reason: "no-fixed-unit-price",
       billing_mode_known: false,
     })
   })

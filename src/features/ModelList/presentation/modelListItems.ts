@@ -7,7 +7,6 @@ import type {
   ActiveModelGroupContext,
   ModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
-import type { ComparablePrice } from "~/features/ModelList/pricing/priceMinima"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
 import {
@@ -21,10 +20,7 @@ import type {
   ModelMetadata,
   ResolvedModelVendor,
 } from "~/services/models/modelMetadata/types"
-import type {
-  CalculatedPrice,
-  calculateModelPrice,
-} from "~/services/models/utils/modelPricing"
+import type { CalculatedPrice } from "~/services/models/utils/modelPricing"
 
 export interface AccountGroupOption {
   name: string
@@ -34,7 +30,7 @@ export interface AccountGroupOption {
 
 export interface ModelOfferPrice {
   offer: Pick<ModelOffer, "scope" | "multiplier">
-  price?: Pick<CalculatedPrice, "publishedPricing" | "quote">
+  price?: Pick<CalculatedPrice, "publishedPricing" | "quote" | "isStartingTier">
   publishedUnitPrices?: readonly PublishedUnitPrice[]
   publishedPriceText?: string
 }
@@ -47,7 +43,10 @@ export type ReadModelOfferPrices = (
 export type CalculatedModelItem = {
   model: ModelCatalogSnapshot["data"][number]
   isProviderCatalogFallback?: boolean
-  calculatedPrice: ReturnType<typeof calculateModelPrice>
+  calculatedPrice: CalculatedPrice & {
+    /** Lazily compare a published offer without switching the card to scenario display. */
+    readRankingQuote?: () => Pick<CalculatedPrice, "quote" | "isStartingTier">
+  }
   source: ModelManagementItemSource
   sourceIdentity?: ModelListSourceIdentity
   groupRatios: Record<string, number>
@@ -58,7 +57,10 @@ export type CalculatedModelItem = {
   readOfferPrices?: ReadModelOfferPrices
   offerGroupCandidates?: string[]
   offerPricingPlans?: PricingPlan[]
-  alternateComparisonPrices?: ComparablePrice[]
+  alternateComparisonOffers?: Pick<
+    CalculatedModelItem,
+    "model" | "calculatedPrice"
+  >[]
   comparisonPriceDomain?: string
   referenceOfferIds?: string[]
   comparisonGroup?: string

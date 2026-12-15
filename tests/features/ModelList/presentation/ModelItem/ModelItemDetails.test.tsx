@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event"
 import React, { type ComponentProps } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import { ModelItemDetails } from "~/features/ModelList/presentation/ModelItem/ModelItemDetails"
 import {
@@ -25,6 +26,7 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
+      i18n: { language: "en" },
       t: (key: string, options?: { group?: string; ratio?: number }) => {
         if (key === "groupRatioTooltip" && options?.group) {
           return `${key}:${options.group}:${options.ratio}`
@@ -65,6 +67,7 @@ const baseProps: ComponentProps<typeof ModelItemDetails> = {
     usdPerMillionTokens: { input: 1, output: 2 },
   } as any,
   exchangeRate: 7,
+  priceDisplay: { target: CURRENCIES.USD, showReference: true },
   showEndpointTypes: false,
   groupRatios: { default: 1, vip: 2 },
   groupContext: {
@@ -96,8 +99,52 @@ describe("ModelItemDetails", () => {
       showPricingDetails: true,
       exchangeRate: 7,
     })
+    expect(
+      screen.getAllByRole("term").map((label) => label.textContent),
+    ).toEqual([
+      "input1MTokens",
+      "output1MTokens",
+      "cacheRead1MTokens",
+      "cacheWrite1MTokens",
+    ])
+    expect(screen.getAllByRole("definition")[0]).toHaveTextContent("USD: USD:1")
     expect(screen.getByText("USD: USD:1")).toBeVisible()
-    expect(screen.getByText("CNY: CNY:7")).toBeVisible()
+    expect(screen.getByText("originalPrice CNY:7")).toBeVisible()
+  })
+  it("keeps published tiers available in the drawer while comparing prices", () => {
+    renderDetails({
+      model: { ...baseProps.model, quota_type: 1 },
+      calculatedPrice: {
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        isComparisonActive: true,
+        publishedPricing: {
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              id: "720p",
+              conditions: [
+                { kind: "selection", axis: "videoQuality", value: "720p" },
+              ],
+              rates: {
+                videoSeconds: {
+                  amount: 0.08,
+                  currency: "USD",
+                  unit: "second",
+                  per: 1,
+                },
+              },
+            },
+          ],
+        },
+      } as any,
+      showGroupDetails: false,
+      showPricingDetails: true,
+    })
+
+    expect(screen.getByText("scenario.publishedPrices")).toBeVisible()
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      /scenario\.videoQuality: 720p/,
+    )
   })
   it("explains an unavailable comparison even when published pricing exists without a quote", () => {
     renderDetails({
@@ -128,6 +175,53 @@ describe("ModelItemDetails", () => {
       (quotaType: number) => quotaType === 0,
     )
   })
+
+  it.each([
+    { showCny: true, exchangeRate: 7, expected: "CNY: CNY:0.243" },
+    {
+      showCny: false,
+      exchangeRate: 7,
+      expected: `USD: USD:${0.243 / 7}`,
+    },
+    { showCny: false, exchangeRate: 0, expected: "CNY: CNY:0.243" },
+  ])(
+    "shows $expected for a published image rate with showCny=$showCny and exchangeRate=$exchangeRate",
+    ({ showCny, exchangeRate, expected }) => {
+      renderDetails({
+        calculatedPrice: {
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "per-call",
+          isComparisonActive: false,
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: [
+              {
+                id: "base",
+                conditions: [],
+                rates: {
+                  image: {
+                    amount: 0.243,
+                    currency: "CNY",
+                    unit: "image",
+                    per: 1,
+                  },
+                },
+              },
+            ],
+          },
+        },
+        priceDisplay: { target: showCny ? "CNY" : "USD" },
+        exchangeRate,
+        showGroupDetails: false,
+        showPricingDetails: true,
+      })
+
+      const baseRates = screen.getByRole("group", {
+        name: "scenario.baseRates",
+      })
+      expect(baseRates).toHaveTextContent(`${expected} / scenario.imageUnit`)
+    },
+  )
 
   it("renders nothing when every details section is disabled", () => {
     const { container } = renderDetails({
@@ -260,7 +354,7 @@ describe("ModelItemDetails", () => {
 
     expect(screen.getByText("detailedPricing")).toBeInTheDocument()
     expect(screen.getByText("USD: USD:1.25")).toBeInTheDocument()
-    expect(screen.getByText("CNY: CNY:17.5")).toBeInTheDocument()
+    expect(screen.getByText("≈ CNY:17.5")).toBeInTheDocument()
     expect(formatPriceMock).toHaveBeenCalledTimes(4)
   })
 

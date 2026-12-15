@@ -11,13 +11,7 @@ export async function fetchRefableCnyRate(
 ): Promise<number | undefined> {
   try {
     const data = await fetchRefableData(request, REFABLE_ENDPOINTS.PublicConfig)
-    const rate =
-      isRecord(data) && isRecord(data.currency)
-        ? data.currency.cnyRate
-        : undefined
-    return typeof rate === "number" && Number.isFinite(rate) && rate > 0
-      ? rate
-      : undefined
+    return parseRefableCnyRate(data)
   } catch (error) {
     if (request.abortSignal?.aborted) throw error
     return undefined
@@ -29,4 +23,15 @@ export async function fetchRefableAccountExchangeRate(
   request: ApiServiceRequest,
 ): Promise<number> {
   return (await fetchRefableCnyRate(request)) ?? DEFAULT_USD_TO_CNY_RATE
+}
+
+/** Read the optional display rate from the public configuration. */
+export function parseRefableCnyRate(data: unknown) {
+  const rate =
+    isRecord(data) && isRecord(data.currency)
+      ? data.currency.cnyRate
+      : undefined
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0
+    ? rate
+    : undefined
 }

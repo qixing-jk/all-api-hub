@@ -24,6 +24,9 @@ const MODEL_LIST_URL = "https://native-pricing.example.com"
 async function seedModelListAccount(
   context: BrowserContext,
   models: ModelPricing[],
+  groups: Record<string, { desc: string; ratio: number }> = {
+    default: { desc: "Default", ratio: 1 },
+  },
 ) {
   const serviceWorker = await getServiceWorker(context)
   await seedStoredAccounts(serviceWorker, [
@@ -42,7 +45,7 @@ async function seedModelListAccount(
     baseUrl: MODEL_LIST_URL,
     models: models.map((model) => model.model_name),
     pricingModels: models,
-    groups: { default: { desc: "Default", ratio: 1 } },
+    groups,
   })
 }
 
@@ -280,8 +283,10 @@ test("renders native unit pricing variants", async ({
     ],
   })
 
-  const cnyPrices = page.getByRole("switch", { name: "CNY prices" })
-  if (!(await cnyPrices.isChecked())) await cnyPrices.click()
+  const currency = page.getByRole("combobox", { name: "Price currency" })
+  await currency.click()
+  await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await expect(currency).toHaveText("CNY (¥)")
   await expect(page.getByText(/¥14\.00\/M/).first()).toBeVisible()
   await expect(page.getByText(/¥0\.0000007\/M/)).toBeVisible()
   await expect(page.getByText(/¥0\/M/)).toBeVisible()
@@ -355,6 +360,12 @@ test("renders native unit pricing variants", async ({
   await expect(
     page.getByRole("heading", { name: "currency-and-native-price", level: 2 }),
   ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "native-price-only", exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "unknown-unit", exact: true }),
+  ).toBeVisible()
   const nativeOnlyComparison = page.getByRole("region", {
     name: /native-price-only/,
   })
@@ -379,5 +390,112 @@ test("renders native unit pricing variants", async ({
       { id: "light", width: 1440, height: 2200, theme: "light" },
       { id: "dark", width: 1440, height: 2200, theme: "dark" },
     ],
+  })
+})
+
+test("shows complete route schedules in expanded price comparison", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  const conditionalRoutePlan = {
+    usageMode: "tokens" as const,
+    groupMultiplier: "included" as const,
+    rates: {
+      input: {
+        amount: 2,
+        currency: "USD" as const,
+        unit: "token" as const,
+        per: 1_000_000,
+      },
+      output: {
+        amount: 8,
+        currency: "USD" as const,
+        unit: "token" as const,
+        per: 1_000_000,
+      },
+    },
+    rules: [
+      {
+        id: "long-context",
+        conditions: [
+          {
+            kind: "range" as const,
+            axis: "inputTokens" as const,
+            min: 128_000,
+          },
+        ],
+        rates: {
+          input: {
+            amount: 1,
+            currency: "USD" as const,
+            unit: "token" as const,
+            per: 1_000_000,
+          },
+        },
+      },
+    ],
+    source: { kind: "catalog" as const },
+    issues: [],
+  }
+  const routeModel = model("conditional-route-model", {
+    enable_groups: ["default", "economy"],
+    publishedOffers: ["default", "economy"].map((id) => ({
+      scope: {
+        kind: "route" as const,
+        id,
+        label: id === "default" ? "Default route" : "Economy route",
+      },
+      pricingPlan: conditionalRoutePlan,
+      billingType: 0 as const,
+    })),
+  })
+
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedModelListAccount(context, [routeModel], {
+    default: { desc: "Default", ratio: 1 },
+    economy: { desc: "Economy", ratio: 1 },
+  })
+  await page.setViewportSize({ width: 1440, height: 1900 })
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "native-pricing-account" },
+    expectations: {
+      sourceLabel: "Native Pricing Account",
+      totalModels: 1,
+      modelNames: [routeModel.model_name],
+    },
+  })
+
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+    .getByRole("button", { name: "Compare Prices", exact: true })
+    .click()
+  await expect(
+    page.getByRole("heading", { name: "conditional-route-model", level: 2 }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: /^2 routes.*Expand$/ }).click()
+  await page.getByRole("combobox", { name: "Price currency" }).click()
+  await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await expect(page.getByText("¥20.4932").first()).toBeVisible()
+  await expect(page.getByText(/CNY: ¥14\.0000 \/ million tokens/)).toHaveCount(
+    2,
+  )
+  await expect(page.getByText(/CNY: ¥7\.0000 \/ million tokens/)).toHaveCount(2)
+  await expect(page.getByText(/128000–∞ tokens/)).toHaveCount(2)
+  await expect(
+    page.getByText("Model data loaded successfully", { exact: true }),
+  ).toBeHidden()
+  await prepareVisualCapture(page)
+  await captureVisualViews({
+    page,
+    ready: page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+    id: "native-price-route-compare-expanded",
+    extensionDir,
+    views: [{ id: "desktop", width: 1440, height: 1900, theme: "light" }],
   })
 })

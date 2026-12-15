@@ -4,11 +4,13 @@ import { I18nextProvider } from "react-i18next"
 import { expect, it } from "vitest"
 
 import { ModelQuotaPricing } from "~/features/ModelList/presentation/ModelItem/ModelQuotaPricing"
+import { MODEL_PRICE_COMPARISON_PRESETS } from "~/features/ModelList/pricing/priceComparison"
 import en from "~/locales/en/modelList.json"
 import {
   QUOTA_COMPARISON_SCOPES,
   QUOTA_QUOTE_STATUSES,
   QUOTA_ROUNDING_MODES,
+  quoteQuotaUsage,
 } from "~/services/modelPricing/quotaPricing"
 import type { QuotaPricingPlan } from "~/services/modelPricing/quotaPricing"
 
@@ -25,6 +27,47 @@ const plan: QuotaPricingPlan = {
   rounding: QUOTA_ROUNDING_MODES.Floor,
   sourceUrl: "https://example.test/pricing",
 }
+
+it("shows the base usage warning once even when the comparison needs an unpublished rate", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "en", resources: { en: { modelList: en } } })
+  const comparison = (id: "azure-conversation" | "tracelab-coding-agent") => (
+    <I18nextProvider i18n={i18n}>
+      <ModelQuotaPricing
+        plan={plan}
+        isComparisonActive
+        quote={quoteQuotaUsage(
+          plan,
+          MODEL_PRICE_COMPARISON_PRESETS[id].weights,
+          { comparison: true },
+        )}
+      />
+    </I18nextProvider>
+  )
+  const { rerender } = render(comparison("azure-conversation"))
+  expect(screen.getByText(/Base usage only/)).toHaveTextContent(
+    "/ million modeled tokens",
+  )
+  rerender(comparison("tracelab-coding-agent"))
+  expect(screen.getByText(/Base usage only/)).toHaveTextContent("Membership")
+  expect(screen.queryByText(/\/ million modeled tokens/)).toBeNull()
+  expect(screen.getByText("0 K Points")).toBeVisible()
+})
+
+it("keeps native rates and explains settlement even without a source link", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "en", resources: { en: { modelList: en } } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelQuotaPricing plan={{ ...plan, sourceUrl: undefined }} />
+    </I18nextProvider>,
+  )
+  expect(screen.getByText("0 K Points")).toBeVisible()
+  expect(
+    screen.getByText(/Base usage only.*Membership.*rounded down/),
+  ).toBeVisible()
+  expect(screen.queryByRole("link")).toBeNull()
+})
 
 it("falls back to the published English adjustment name in Chinese and explains invalid pricing", async () => {
   const i18n = createInstance()
