@@ -2,10 +2,12 @@ import { resolveDeploymentApiOrigin } from "~/constants/deploymentApiOrigins"
 import type { AccountSiteType } from "~/constants/siteType"
 import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
 import {
+  bindSavedAccountRequest,
   shouldDecorateAccountApiRequestWithAuthSession,
-  withAccountAuthSession,
+  type SavedAccountRequestIntent,
 } from "~/services/accounts/accountSiteProfile/authSession"
 import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
+import { buildAccountKeyResourceOpenInput } from "~/services/accounts/keys/accountKeyResourceOpenInput"
 import {
   ACCOUNT_RUNTIME_KEY_STATUSES,
   buildAccountKeyResourceRuntimeKeyFromFacts,
@@ -16,6 +18,7 @@ import {
   getAccountRuntimeKeyLocator,
   isAccountKeyResourceRuntimeKey,
   isServiceCredentialRuntimeKey,
+  type AccountKeyResourceRuntimeKey,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
@@ -44,14 +47,19 @@ import {
   createDeferredAbortDeadline,
   runAbortableTask,
 } from "~/services/apiTransport/abortableTask"
-import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import { isSafariNativeCookieEnabled } from "~/services/apiTransport/safariNativeCookie"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { normalizeInviteLinkError } from "~/services/inviteLinks/errors"
-import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
+import {
+  createAutomaticProtectionBypassExecution,
+  PROTECTION_BYPASS_AUTOMATIC_FEATURES,
+  PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
+  type ProtectionBypassExecution,
+} from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, type DisplaySiteData, type SiteAccount } from "~/types"
+import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 
 const hasNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0
@@ -70,13 +78,16 @@ export const requireDisplayAccountInviteLink = (
   return inviteLink
 }
 
+const ACCOUNT_CONTEXT_ERRORS = {
+  MissingAccountId: "MISSING_ACCOUNT_ID",
+  AccountNotFound: "ACCOUNT_NOT_FOUND",
+  MissingBaseUrl: "MISSING_BASE_URL",
+  MissingUserId: "MISSING_USER_ID",
+  MissingCredential: "MISSING_CREDENTIAL",
+} as const
+
 export class StoredAccountApiContextError extends Error {
-  readonly code:
-    | "MISSING_ACCOUNT_ID"
-    | "ACCOUNT_NOT_FOUND"
-    | "MISSING_BASE_URL"
-    | "MISSING_USER_ID"
-    | "MISSING_CREDENTIAL"
+  readonly code: (typeof ACCOUNT_CONTEXT_ERRORS)[keyof typeof ACCOUNT_CONTEXT_ERRORS]
 
   constructor(code: StoredAccountApiContextError["code"], message: string) {
     super(message)
@@ -145,24 +156,25 @@ interface AccountApiRequestSource {
 
 const createAccountApiContextFromSource = (
   source: AccountApiRequestSource,
+  intent: SavedAccountRequestIntent = API_DIRECT_REQUEST_REASONS.CallerManaged,
 ): AccountApiContext => {
   if (!hasNonEmptyString(source.id)) {
     throw new StoredAccountApiContextError(
-      "MISSING_ACCOUNT_ID",
+      ACCOUNT_CONTEXT_ERRORS.MissingAccountId,
       "account_api_context_missing_account_id",
     )
   }
 
   if (!hasNonEmptyString(source.siteUrl)) {
     throw new StoredAccountApiContextError(
-      "MISSING_BASE_URL",
+      ACCOUNT_CONTEXT_ERRORS.MissingBaseUrl,
       "account_api_context_missing_base_url",
     )
   }
 
   if (!hasNonEmptyString(source.userId)) {
     throw new StoredAccountApiContextError(
-      "MISSING_USER_ID",
+      ACCOUNT_CONTEXT_ERRORS.MissingUserId,
       "account_api_context_missing_user_id",
     )
   }
@@ -171,110 +183,118 @@ const createAccountApiContextFromSource = (
     typeof source.accessToken === "string" ? source.accessToken : ""
   const cookie = typeof source.cookie === "string" ? source.cookie : undefined
 
-  if (
-    source.authType === AuthTypeEnum.None ||
-    (source.authType === AuthTypeEnum.AccessToken &&
-      !hasNonEmptyString(accessToken) &&
-      !source.canHydrateRefreshToken)
-  ) {
-    throw new StoredAccountApiContextError(
-      "MISSING_CREDENTIAL",
-      "account_api_context_missing_credential",
-    )
-  }
-
-  if (
+  const missingAccessToken =
+    source.authType === AuthTypeEnum.AccessToken &&
+    !hasNonEmptyString(accessToken) &&
+    !source.canHydrateRefreshToken
+  const missingCookie =
     source.authType === AuthTypeEnum.Cookie &&
     !getAccountSiteProductProfile(source.siteType).auth
       .usesBrowserCookieSession &&
     !hasNonEmptyString(accessToken) &&
     !hasNonEmptyString(cookie)
+
+  if (
+    source.authType === AuthTypeEnum.None ||
+    missingAccessToken ||
+    missingCookie
   ) {
     throw new StoredAccountApiContextError(
-      "MISSING_CREDENTIAL",
+      ACCOUNT_CONTEXT_ERRORS.MissingCredential,
       "account_api_context_missing_credential",
     )
   }
 
   const aimlApiKey =
     typeof source.aimlApiKey === "string" ? source.aimlApiKey.trim() : ""
-  const request: ApiServiceRequest = {
-    directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
-    protectionBypassExecution: undefined,
-    siteType: source.siteType,
-    baseUrl: source.siteUrl,
-    ...(aimlApiKey ? { aimlApiKey } : {}),
-    managementApiBaseUrl: resolveDeploymentApiOrigin(source.siteUrl),
-    accountId: source.id,
-    allowAccountCredentialRecovery: true,
-    ...(isSafariNativeCookieEnabled() &&
-    source.authType === AuthTypeEnum.Cookie &&
-    hasNonEmptyString(cookie)
-      ? {
-          cookieSession: {
-            origin: new URL(source.siteUrl).origin,
-            cookieHeader: cookie,
-          },
-        }
-      : {}),
-    auth: {
-      authType: source.authType,
-      userId: source.userId,
-      accessToken,
-      cookie,
+  const request = bindSavedAccountRequest(
+    {
+      siteType: source.siteType,
+      baseUrl: source.siteUrl,
+      ...(aimlApiKey ? { aimlApiKey } : {}),
+      managementApiBaseUrl: resolveDeploymentApiOrigin(source.siteUrl),
+      accountId: source.id,
+      ...(isSafariNativeCookieEnabled() &&
+      source.authType === AuthTypeEnum.Cookie &&
+      hasNonEmptyString(cookie)
+        ? {
+            cookieSession: {
+              origin: new URL(source.siteUrl).origin,
+              cookieHeader: cookie,
+            },
+          }
+        : {}),
+      auth: {
+        authType: source.authType,
+        userId: source.userId,
+        accessToken,
+        cookie,
+      },
     },
-  }
+    intent,
+  )
 
   return {
     accountId: source.id,
     siteType: source.siteType,
-    request: withAccountAuthSession(source.siteType, request),
+    request,
   }
 }
 
 export const createAccountApiRequestFromStoredAccount = (
   account: StoredAccountApiRequestSource,
-  options?: { allowStoredSub2ApiRefreshToken?: boolean },
+  options?: {
+    allowStoredSub2ApiRefreshToken?: boolean
+    protectionBypassExecution?: ProtectionBypassExecution
+  },
 ): AccountApiContext =>
-  createAccountApiContextFromSource({
-    id: account.id,
-    siteUrl: account.site_url,
-    siteType: account.site_type,
-    authType: account.authType,
-    userId: account.account_info?.id,
-    accessToken: account.account_info?.access_token ?? "",
-    canHydrateRefreshToken:
-      options?.allowStoredSub2ApiRefreshToken &&
-      hasStoredSub2ApiRefreshToken(account),
-    cookie: account.cookieAuth?.sessionCookie,
-    aimlApiKey: account.aimlApiAuth?.apiKey ?? "",
-  })
+  createAccountApiContextFromSource(
+    {
+      id: account.id,
+      siteUrl: account.site_url,
+      siteType: account.site_type,
+      authType: account.authType,
+      userId: account.account_info?.id,
+      accessToken: account.account_info?.access_token ?? "",
+      canHydrateRefreshToken:
+        options?.allowStoredSub2ApiRefreshToken &&
+        hasStoredSub2ApiRefreshToken(account),
+      cookie: account.cookieAuth?.sessionCookie,
+      aimlApiKey: account.aimlApiAuth?.apiKey ?? "",
+    },
+    options?.protectionBypassExecution,
+  )
 
 /**
  * Build the request DTO for a display account snapshot.
  */
 export const createDisplayAccountRequestContext = (
   account: DisplayAccountApiSnapshot,
+  execution?: ProtectionBypassExecution,
 ): AccountApiContext =>
-  createAccountApiContextFromSource({
-    id: account.id,
-    siteUrl: account.baseUrl,
-    siteType: account.siteType,
-    authType: account.authType,
-    userId: account.userId,
-    accessToken: account.token,
-    cookie: account.cookieAuthSessionCookie,
-    aimlApiKey: account.aimlApiKey,
-  })
+  createAccountApiContextFromSource(
+    {
+      id: account.id,
+      siteUrl: account.baseUrl,
+      siteType: account.siteType,
+      authType: account.authType,
+      userId: account.userId,
+      accessToken: account.token,
+      cookie: account.cookieAuthSessionCookie,
+      aimlApiKey: account.aimlApiKey,
+    },
+    execution,
+  )
 
 /**
  * Resolve the site adapter and request DTO for a display account.
  */
 export const createDisplayAccountApiContext = (
   account: DisplayAccountApiSnapshot,
+  execution?: ProtectionBypassExecution,
 ): DisplayAccountApiCapabilityContext => {
   const capabilities = getSiteTypeCapabilities(account.siteType)
-  const context = createDisplayAccountRequestContext(account)
+  const context = createDisplayAccountRequestContext(account, execution)
   const accountCapabilities = capabilities.account
 
   return {
@@ -358,23 +378,28 @@ class AccountRuntimeKeySecretUnavailableError extends Error {
   }
 }
 
-const buildSecretResolutionRequest = (
-  request: ApiServiceRequest,
-  options: ResolveAccountRuntimeKeySecretOptions,
-): ApiServiceRequest =>
-  bindApiTransportRequest(
-    {
-      ...request,
-      ...(options.requestScheduling
-        ? { requestScheduling: options.requestScheduling }
-        : {}),
-      ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
-      ...(options.protectionBypassExecution
-        ? { protectionBypassExecution: options.protectionBypassExecution }
-        : {}),
-    },
-    API_DIRECT_REQUEST_REASONS.CallerManaged,
+interface AccountKeyReadOptions {
+  signal?: AbortSignal
+  protectionBypassExecution?: ProtectionBypassExecution
+}
+
+/** Key reads inherit the originating feature or use automatic key-management policy. */
+export function createDisplayAccountKeyReadContext(
+  account: DisplayAccountApiSnapshot,
+  options: AccountKeyReadOptions = {},
+) {
+  const context = createDisplayAccountApiContext(
+    account,
+    options.protectionBypassExecution ??
+      createAutomaticProtectionBypassExecution(
+        PROTECTION_BYPASS_AUTOMATIC_FEATURES.KeyManagement,
+        PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
+        getCurrentTempWindowRequestSource(),
+      ),
   )
+  if (options.signal) context.request.abortSignal = options.signal
+  return context
+}
 
 const resolveRequiredAssociatedProfileSecret = async (
   locator: ReturnType<typeof getAccountRuntimeKeyLocator>,
@@ -400,22 +425,20 @@ const usesAssociatedProfileByDefault = (
  */
 export async function fetchDisplayAccountRuntimeKeys(
   account: DisplayAccountApiSnapshot,
-  options: { signal?: AbortSignal } = {},
+  options: AccountKeyReadOptions = {},
 ): Promise<AccountRuntimeKey[]> {
-  const { capabilities, serviceCredential, request } =
-    createDisplayAccountApiContext(account)
+  const context = createDisplayAccountKeyReadContext(account, options)
+  const { accountKeyResources: resources, serviceCredential, request } = context
   const runtimeKeyAccount = buildAccountRuntimeKeyAccount(account)
 
-  const resources = capabilities.account?.keyResourceManagement
   let serviceFailure: { error: unknown } | undefined
-  const serviceKeys = await fetchDisplayAccountServiceRuntimeKeys(
-    account,
-    options,
-  ).catch((error: unknown) => {
-    if (!resources || options.signal?.aborted) throw error
-    serviceFailure = { error }
-    return []
-  })
+  const serviceKeys = await readServiceRuntimeKeys(account, context).catch(
+    (error: unknown) => {
+      if (!resources || options.signal?.aborted) throw error
+      serviceFailure = { error }
+      return []
+    },
+  )
   if (resources) {
     try {
       const session = await resources.open(
@@ -462,14 +485,21 @@ export async function fetchDisplayAccountRuntimeKeys(
 /** Reads the independent saved service credential without opening management inventory. */
 export async function fetchDisplayAccountServiceRuntimeKeys(
   account: DisplayAccountApiSnapshot,
-  options: { signal?: AbortSignal } = {},
+  options: AccountKeyReadOptions = {},
 ): Promise<AccountRuntimeKey[]> {
-  const { serviceCredential, request } = createDisplayAccountApiContext(account)
+  return readServiceRuntimeKeys(
+    account,
+    createDisplayAccountKeyReadContext(account, options),
+  )
+}
+
+/** Share the inventory's session and execution when a site also offers a service key. */
+async function readServiceRuntimeKeys(
+  account: DisplayAccountApiSnapshot,
+  { serviceCredential, request }: DisplayAccountApiCapabilityContext,
+): Promise<AccountRuntimeKey[]> {
   if (!serviceCredential) return []
-  const credential = await serviceCredential.fetch({
-    ...request,
-    ...(options.signal ? { abortSignal: options.signal } : {}),
-  })
+  const credential = await serviceCredential.fetch(request)
   return credential.key.trim()
     ? [
         buildServiceCredentialRuntimeKey(
@@ -485,10 +515,9 @@ export async function fetchDisplayAccountServiceRuntimeKeys(
 
 const resolveProviderAccountKeyResourceSecret = async (
   account: DisplayAccountApiSnapshot,
-  runtimeKey: Extract<AccountRuntimeKey, { source: "account_key_resource" }>,
-  accountKeyResources: AccountKeyResourceCapability | undefined,
-  request: ApiServiceRequest,
-  options: ResolveAccountRuntimeKeySecretOptions,
+  runtimeKey: AccountKeyResourceRuntimeKey,
+  { accountKeyResources, request }: DisplayAccountApiCapabilityContext,
+  signal?: AbortSignal,
 ): Promise<AccountRuntimeKeyResolution> => {
   if (!accountKeyResources) {
     throw new AccountRuntimeKeySecretUnavailableError(
@@ -496,18 +525,9 @@ const resolveProviderAccountKeyResourceSecret = async (
     )
   }
 
-  const operationOptions = options.abortSignal
-    ? { signal: options.abortSignal }
-    : undefined
+  const operationOptions = signal ? { signal } : undefined
   const session = await accountKeyResources.open(
-    {
-      account: {
-        id: account.id,
-        name: account.name,
-        siteType: account.siteType,
-      },
-      request: buildSecretResolutionRequest(request, options),
-    },
+    buildAccountKeyResourceOpenInput(account, request),
     operationOptions,
   )
   if (!session.runtimeKey) {
@@ -535,6 +555,20 @@ const requireResolvedProviderAccountKeyResourceSecret = (
   return resolution.secret
 }
 
+const createSecretResolutionContext = (
+  account: DisplayAccountApiSnapshot,
+  options: ResolveAccountRuntimeKeySecretOptions,
+) => {
+  const context = createDisplayAccountKeyReadContext(account, {
+    signal: options.abortSignal,
+    protectionBypassExecution: options.protectionBypassExecution,
+  })
+  if (options.requestScheduling) {
+    context.request.requestScheduling = options.requestScheduling
+  }
+  return context
+}
+
 /**
  * Resolves a runtime-key clone, using an in-hand secret in automatic mode.
  * Callers that require a fresh provider read select the Provider source.
@@ -547,16 +581,17 @@ export async function resolveDisplayAccountRuntimeKeySecret<
   options: ResolveAccountRuntimeKeySecretOptions = {},
 ): Promise<TRuntimeKey> {
   if (isServiceCredentialRuntimeKey(runtimeKey)) {
-    const { serviceCredential, request } =
-      createDisplayAccountApiContext(account)
-    const resolutionRequest = buildSecretResolutionRequest(request, options)
+    const { serviceCredential, request } = createSecretResolutionContext(
+      account,
+      options,
+    )
     if (!serviceCredential) {
       throw new Error(
         `serviceCredential is not implemented for ${account.siteType}`,
       )
     }
 
-    const credential = await serviceCredential.fetch(resolutionRequest)
+    const credential = await serviceCredential.fetch(request)
 
     return formatAccountRuntimeKeySecretForSite({
       ...runtimeKey,
@@ -566,8 +601,8 @@ export async function resolveDisplayAccountRuntimeKeySecret<
   }
 
   if (isAccountKeyResourceRuntimeKey(runtimeKey)) {
-    const { accountKeyResources, request } =
-      createDisplayAccountApiContext(account)
+    const context = createSecretResolutionContext(account, options)
+    const { accountKeyResources } = context
     const source =
       options.secretSource ?? ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto
     const availability = getInventorySecretAvailability(
@@ -585,9 +620,8 @@ export async function resolveDisplayAccountRuntimeKeySecret<
         await resolveProviderAccountKeyResourceSecret(
           account,
           runtimeKey,
-          accountKeyResources,
-          request,
-          options,
+          context,
+          options.abortSignal,
         ),
       )
     const projectResolvedRuntimeKey = (secret: string, baseUrl?: string) =>

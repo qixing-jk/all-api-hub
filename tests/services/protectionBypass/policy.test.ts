@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import {
   TEMP_CONTEXT_MODES,
   TEMP_CONTEXT_PREFERENCE_MODES,
@@ -24,6 +25,7 @@ import {
   type ProtectionBypassAutomaticFeature,
   type ProtectionBypassAutomaticTrigger,
   type ProtectionBypassCause,
+  type ProtectionBypassDeniedReason,
   type ProtectionBypassFeature,
   type ProtectionBypassOperation,
   type ProtectionBypassSurface,
@@ -42,6 +44,8 @@ import {
   readProtectionBypassPolicy,
 } from "~/services/protectionBypass/preferencePolicy"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+
+import { modelListExecution } from "./fixtures"
 
 const fetchParams = {
   originUrl: "https://example.invalid",
@@ -248,35 +252,70 @@ describe("normalizeProtectionBypassPreferences", () => {
 })
 
 describe("evaluateProtectionBypassPolicy", () => {
-  it.each([
-    ["GET", true, "allowed", undefined],
-    ["GET", false, "denied", "feature_disabled"],
-    ["POST", true, "denied", "task_not_permitted"],
-  ] as const)(
-    "evaluates Model List %s with automatic recovery %s",
-    (method, enabled, kind, reason) => {
-      const policy = buildPolicy()
-      const decision = evaluateProtectionBypassPolicy({
-        execution: automaticExecution(
-          PROTECTION_BYPASS_FEATURES.ModelList,
-          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
-          PROTECTION_BYPASS_SURFACES.Options,
-        ),
-        task: {
-          kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+  const expectedDecision = (reason?: ProtectionBypassDeniedReason) =>
+    reason
+      ? { kind: PROTECTION_BYPASS_DECISION_RESULTS.Denied, reason }
+      : { kind: PROTECTION_BYPASS_DECISION_RESULTS.Allowed }
+
+  const evaluateModelListTask = (
+    task: TempContextTask,
+    enabled: boolean,
+    automaticMasterEnabled = true,
+  ) => {
+    const policy = buildPolicy({ automaticMasterEnabled })
+    policy.automaticFeatureBypass[PROTECTION_BYPASS_FEATURES.ModelList] =
+      enabled
+    return evaluateProtectionBypassPolicy({
+      execution: modelListExecution,
+      task,
+      policy,
+      capability: availableCapability,
+    })
+  }
+
+  describe.each([
+    TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+    TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+  ])("Model List %s", (kind) => {
+    it.each([
+      ["GET", true, undefined],
+      [undefined, true, undefined],
+      [" get ", true, undefined],
+      ["GET", false, PROTECTION_BYPASS_DENIED_REASONS.FeatureDisabled],
+      ["POST", true, PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted],
+      ["HEAD", true, PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted],
+    ] as const)(
+      "checks method %s with automatic recovery %s",
+      (method, enabled, reason) => {
+        const task = {
+          kind,
           params: { ...fetchParams, fetchOptions: { method } },
+        }
+        expect(evaluateModelListTask(task, enabled)).toMatchObject(
+          expectedDecision(reason),
+        )
+      },
+    )
+  })
+
+  it.each([
+    [true, true, undefined],
+    [true, false, PROTECTION_BYPASS_DENIED_REASONS.FeatureDisabled],
+    [false, true, PROTECTION_BYPASS_DENIED_REASONS.AutomaticDisabled],
+  ] as const)(
+    "gates Model List session reads on master %s and feature %s",
+    (automaticMasterEnabled, enabled, reason) => {
+      const task = {
+        kind: TEMP_CONTEXT_TASK_KINDS.SessionRead,
+        params: {
+          url: fetchParams.originUrl,
+          requestId: "catalog",
+          siteType: SITE_TYPES.SUB2API,
         },
-        policy: {
-          ...policy,
-          automaticFeatureBypass: {
-            ...policy.automaticFeatureBypass,
-            model_list: enabled,
-          },
-        },
-        capability: availableCapability,
-      })
-      expect(decision.kind).toBe(kind)
-      if (decision.kind === "denied") expect(decision.reason).toBe(reason)
+      } as const
+      expect(
+        evaluateModelListTask(task, enabled, automaticMasterEnabled),
+      ).toMatchObject(expectedDecision(reason))
     },
   )
 
@@ -588,7 +627,7 @@ describe("evaluateProtectionBypassPolicy", () => {
         "new_api_session_read",
       ],
       managed_site_channels: ["new_api_session_read", "octopus_api_fetch"],
-      model_list: ["api_fallback_fetch"],
+      model_list: ["api_fallback_fetch", "explicit_page_fetch", "session_read"],
       managed_site_model_sync: ["new_api_session_read", "octopus_api_fetch"],
       account_onboarding: [
         "credential_page_inspect",

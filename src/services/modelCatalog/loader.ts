@@ -28,7 +28,10 @@ import { modelPricingCache } from "~/services/models/modelPricingCache"
 import { isAbortError } from "~/services/verification/aiApiVerification/utils"
 import type { DisplaySiteData } from "~/types"
 
-import { createAccountModelPricingRequest } from "./accountRequest"
+import {
+  createAccountModelPricingRequest,
+  modelListReadExecution,
+} from "./accountRequest"
 import { hasValidCatalogFacts } from "./admission"
 import { MODEL_LIST_DATA_ERROR_CODES } from "./errors"
 import type { ModelCatalogSnapshot } from "./snapshot"
@@ -337,9 +340,21 @@ export async function loadCatalogWithPublicFallback(params: {
 }
 
 /** Native inventories may omit secrets; resolve a selectable active key on load. */
-export const isUsableCatalogRuntimeKey = (runtimeKey: AccountRuntimeKey) =>
+const isUsableCatalogRuntimeKey = (runtimeKey: AccountRuntimeKey) =>
   runtimeKey.status === ACCOUNT_RUNTIME_KEY_STATUSES.Active &&
   isSelectableAccountRuntimeKey(runtimeKey)
+
+/** Both selected-account and comparison fallback use the originating Model List policy. */
+export async function loadAccountCatalogRuntimeKeys(
+  account: DisplaySiteData,
+  signal?: AbortSignal,
+) {
+  const keys = await fetchDisplayAccountRuntimeKeys(account, {
+    signal,
+    protectionBypassExecution: modelListReadExecution,
+  })
+  return keys.filter(isUsableCatalogRuntimeKey)
+}
 
 const RUNTIME_KEY_SCOPED_CATALOG_CONCURRENCY = 4
 
@@ -408,9 +423,7 @@ async function fetchRuntimeKeyScopedCatalogPricingContexts(
 ): Promise<AccountPricingQueryResult> {
   throwIfCatalogLoadAborted(abortSignal)
 
-  const runtimeKeys = (await fetchDisplayAccountRuntimeKeys(account)).filter(
-    isUsableCatalogRuntimeKey,
-  )
+  const runtimeKeys = await loadAccountCatalogRuntimeKeys(account, abortSignal)
   throwIfCatalogLoadAborted(abortSignal)
   if (runtimeKeys.length === 0) {
     throw createUnsupportedModelPricingError()

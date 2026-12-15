@@ -1,6 +1,5 @@
+import { bindSavedAccountRequest } from "~/services/accounts/accountSiteProfile/authSession"
 import type { ModelPricingRequest } from "~/services/apiAdapters/contracts/modelPricing"
-import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   createAutomaticProtectionBypassExecution,
   PROTECTION_BYPASS_AUTOMATIC_FEATURES,
@@ -9,30 +8,31 @@ import {
 } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
 
-const accountPricingExecution = createAutomaticProtectionBypassExecution(
+export const modelListReadExecution = createAutomaticProtectionBypassExecution(
   PROTECTION_BYPASS_AUTOMATIC_FEATURES.ModelList,
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
   PROTECTION_BYPASS_SURFACES.Options,
 )
 
+export type AccountModelPricingSource = Pick<
+  DisplaySiteData,
+  | "id"
+  | "siteType"
+  | "baseUrl"
+  | "authType"
+  | "userId"
+  | "token"
+  | "cookieAuthSessionCookie"
+>
+
 /** Preserves account authentication when requesting catalog facts or enrichment. */
 export function createAccountModelPricingRequest(
-  account: Pick<
-    DisplaySiteData,
-    | "id"
-    | "baseUrl"
-    | "authType"
-    | "userId"
-    | "token"
-    | "cookieAuthSessionCookie"
-  >,
+  account: AccountModelPricingSource,
   abortSignal?: AbortSignal,
-  purpose: "account-pricing" | "runtime-catalog" = "account-pricing",
 ): ModelPricingRequest {
-  return bindApiTransportRequest(
+  return bindSavedAccountRequest(
     {
-      protectionBypassExecution:
-        purpose === "account-pricing" ? accountPricingExecution : undefined,
+      siteType: account.siteType,
       baseUrl: account.baseUrl,
       accountId: account.id,
       abortSignal,
@@ -43,6 +43,6 @@ export function createAccountModelPricingRequest(
         cookie: account.cookieAuthSessionCookie,
       },
     },
-    API_DIRECT_REQUEST_REASONS.CallerManaged,
+    modelListReadExecution,
   )
 }
