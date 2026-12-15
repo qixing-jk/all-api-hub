@@ -1,8 +1,6 @@
-import { render as rtlRender, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { ReactElement, ReactNode, Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import { memo, useState } from "react"
-import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -23,6 +21,8 @@ import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { screen, within } from "~~/tests/test-utils/render"
+import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
 const {
   mockUseModelListData,
@@ -309,14 +309,6 @@ vi.mock("~/features/ModelList/keySelection", () => ({
     </div>
   ),
 }))
-
-function render(ui: ReactElement) {
-  return rtlRender(ui, {
-    wrapper: ({ children }) => (
-      <I18nextProvider i18n={testI18n}>{children}</I18nextProvider>
-    ),
-  })
-}
 
 const ACCOUNT = {
   id: "account-1",

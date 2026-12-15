@@ -1,10 +1,12 @@
-import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
+import { screen } from "~~/tests/test-utils/render"
+import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (original) => ({
+  ...(await original<typeof import("react-i18next")>()),
   useTranslation: () => ({
     t: (
       key: string,

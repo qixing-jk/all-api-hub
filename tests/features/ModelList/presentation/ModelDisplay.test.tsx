@@ -1,4 +1,3 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -45,6 +44,8 @@ import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { act, screen, waitFor, within } from "~~/tests/test-utils/render"
+import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
 const {
   mockTotalListHeightChanged,

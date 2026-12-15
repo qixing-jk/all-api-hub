@@ -1,4 +1,3 @@
-import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 
@@ -11,6 +10,8 @@ import {
   PRICE_RATE_UNITS,
   PRICING_METERS,
 } from "~/services/modelPricing/pricingConstants"
+import { cleanup, screen } from "~~/tests/test-utils/render"
+import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
 const locale = vi.hoisted(() => ({ language: "en" }))
 vi.mock("react-i18next", async (original) => ({
