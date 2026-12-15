@@ -6,6 +6,7 @@ import {
   MODEL_LIST_SOURCE_KINDS,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
+  MODEL_PRICING_BILLING_TYPES,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type ModelPricing,
 } from "~/services/modelList/pricingModel"
@@ -38,7 +39,7 @@ export function normalizeModelListModelIds(modelIds: unknown[]): string[] {
 /**
  * Convert a model descriptor into the minimal pricing-model shape used by Model List.
  */
-function createModelListCatalogModel(
+export function createModelListCatalogModel(
   model: ModelDescriptor,
   unavailableReason: (typeof MODEL_UNAVAILABLE_PRICE_REASONS)[keyof typeof MODEL_UNAVAILABLE_PRICE_REASONS] = MODEL_UNAVAILABLE_PRICE_REASONS.MODEL_LIST_ONLY,
 ): ModelPricing {
@@ -47,7 +48,7 @@ function createModelListCatalogModel(
     ...(model.vendorEvidence === undefined
       ? {}
       : { vendorEvidence: model.vendorEvidence }),
-    quota_type: 0,
+    quota_type: MODEL_PRICING_BILLING_TYPES.TOKEN,
     model_ratio: 0,
     model_price: 0,
     price_metadata: {

@@ -43,6 +43,15 @@ A provider-wide catalogue describes published models and prices, without guarant
 
 Catalogue prices may cover only some billing conditions. Use the official link to check group, long-context and image rules. Discounts already included in display prices are not applied twice; a zero value with unknown billing meaning is not treated as free.
 
+#### Browse the Sub2API Model Plaza
+
+Select a Sub2API account to see the models and group prices visible to that account in the model plaza. You can browse without selecting an API key first. Your current key may only have access to some of the listed models.
+
+- If the plaza fails to load the first time, you can retry. If the page lists available keys, choose one and click **Load with selected key** to see the models available to that key. Prices depend on the key’s group and the rates available for it. If switching keys fails, the list keeps showing results for the previous key.
+- If the website session rejects the request signature, check that you’re signed in to the site. Follow the prompts to configure account login and retry the request.
+- If a refresh fails, the page keeps the previous models. Prices may be out of date. If you were refreshing the plaza, the page also shows when it last loaded successfully.
+- In **All Accounts**, comparisons use only the plaza catalog for each Sub2API account. The extension skips individual key catalogs.
+
 ### 2. Search, Filter, and Sort
 
 - **Search**: Matches model ID, display name, and description; it does not search site names.

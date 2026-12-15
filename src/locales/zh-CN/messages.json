@@ -77,7 +77,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "无法在后台完成站点验证。请重试，仍失败时可反馈该站点的兼容问题。",
       "browserLoginCleanupUnconfirmed": "无法确认新登录会话已清理。重试前请在站点检查活动会话。",
-      "browserProofLoginRequired": "此凭据属于网页登录会话。请在网站登录同一账号后重试，也可配置账号登录以获取独立会话。",
+      "browserProofLoginRequired": "扩展无法用当前网站会话完成请求签名。请在站点登录后重试，或配置账号登录。",
       "browserProofRejected": "网站拒绝了请求签名。请重试；仍失败时，可反馈该站点的兼容问题。",
       "browserProofSecondFactorRequired": "此账号需要二次验证，扩展暂未适配该站点的二次验证登录。",
       "invalidResponseFormat": "响应数据格式错误",

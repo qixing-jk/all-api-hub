@@ -24,7 +24,6 @@ import {
   MODEL_LIST_SOURCE_KINDS,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
-  MODEL_UNAVAILABLE_PRICE_REASONS,
 } from "~/services/modelList/pricingModel"
 import { modelPricingCache } from "~/services/models/modelPricingCache"
 import {
@@ -45,6 +44,7 @@ import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -490,6 +490,220 @@ describe("useModelData all-accounts loading", () => {
       (call) => call[0]?.accountId,
     )
     expect(calledAccountIds).toEqual(expect.arrayContaining(["a", "b"]))
+  })
+
+  const pricedCatalog = (model: string) => ({
+    data: [createProviderCatalogModel(model)],
+    groupRatios: {},
+    success: true,
+    groupAccess: {
+      kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+      usableGroups: [],
+    },
+  })
+
+  it.each(["single", "all"] as const)(
+    "refreshes the inactive %s catalog when its source is selected again",
+    async (scope) => {
+      const account = createDisplayAccount({
+        id: `inactive-${scope}`,
+        siteType: SITE_TYPES.SUB2API,
+      })
+      const source =
+        scope === "all"
+          ? createAllAccountsSource()
+          : createAccountSource(account)
+      const fetchPricing = vi
+        .fn()
+        .mockResolvedValueOnce(pricedCatalog("before"))
+        .mockResolvedValueOnce(pricedCatalog("after"))
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing, {
+          siteType: SITE_TYPES.SUB2API,
+        }),
+      )
+      const { result, rerender } = renderHook(
+        (active: boolean) =>
+          useModelData({
+            accounts: [account],
+            selectedSource: active ? source : null,
+          }),
+        { initialProps: true, wrapper: createWrapper() },
+      )
+      const model = () =>
+        result.current.pricingContexts[0]?.pricing.data[0]?.model_name
+      await waitFor(() => expect(model()).toBe("before"))
+      const invalidation = createDeferred<void>()
+      const invalidate = vi
+        .spyOn(modelPricingCache, "invalidate")
+        .mockReturnValueOnce(invalidation.promise)
+      try {
+        const pending = result.current.loadPricingData()
+        rerender(false)
+        await act(async () => {
+          invalidation.resolve()
+          await pending
+        })
+        expect(fetchPricing).toHaveBeenCalledTimes(1)
+        rerender(true)
+        await waitFor(() => expect(model()).toBe("after"))
+      } finally {
+        invalidate.mockRestore()
+      }
+    },
+  )
+
+  it("does not refetch the next account when a plaza retry invalidates its cache slowly", async () => {
+    const accounts = ["plaza-a", "plaza-b"].map((id) =>
+      createDisplayAccount({ id, siteType: SITE_TYPES.SUB2API }),
+    )
+    const fetchPricing = vi
+      .fn()
+      .mockImplementation(async ({ accountId }) => pricedCatalog(accountId))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing, {
+        siteType: SITE_TYPES.SUB2API,
+      }),
+    )
+    const { result, rerender } = renderHook(
+      (index: number) =>
+        useModelData({
+          accounts,
+          selectedSource: createAccountSource(atIndex(accounts, index)),
+        }),
+      { initialProps: 0, wrapper: createWrapper() },
+    )
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("plaza-a"),
+    )
+    const invalidation = createDeferred<void>()
+    const invalidate = vi
+      .spyOn(modelPricingCache, "invalidate")
+      .mockReturnValueOnce(invalidation.promise)
+    try {
+      let retry: Promise<void>
+      act(() => {
+        retry = result.current.accountFallback!.retryPrimary!()
+      })
+      expect(result.current.isLoading).toBe(true)
+      expect(fetchPricing).toHaveBeenCalledTimes(1)
+      rerender(1)
+      await waitFor(() =>
+        expect(result.current.pricingData?.data[0]?.model_name).toBe("plaza-b"),
+      )
+      expect(result.current.isLoading).toBe(false)
+      const read = vi.spyOn(modelPricingCache, "get")
+      try {
+        await act(async () => {
+          invalidation.resolve()
+          await retry
+        })
+        expect(read).not.toHaveBeenCalled()
+        expect(fetchPricing).toHaveBeenCalledTimes(2)
+      } finally {
+        read.mockRestore()
+      }
+    } finally {
+      invalidate.mockRestore()
+    }
+  })
+
+  it("requests new plaza data even if persisted cache invalidation is a no-op", async () => {
+    const account = createDisplayAccount({
+      id: "plaza-stale",
+      siteType: SITE_TYPES.SUB2API,
+    })
+    const fetchPricing = vi
+      .fn()
+      .mockResolvedValueOnce(pricedCatalog("initial"))
+      .mockResolvedValueOnce(pricedCatalog("refreshed"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing, {
+        siteType: SITE_TYPES.SUB2API,
+      }),
+    )
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          accounts: [account],
+          selectedSource: createAccountSource(account),
+        }),
+      { wrapper: createWrapper() },
+    )
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("initial"),
+    )
+    const invalidate = vi
+      .spyOn(modelPricingCache, "invalidate")
+      .mockRejectedValueOnce(new Error("invalidation failed"))
+      .mockResolvedValueOnce(undefined)
+    try {
+      await act(async () => {
+        await expect(
+          result.current.accountFallback!.retryPrimary!(),
+        ).rejects.toThrow("invalidation failed")
+      })
+      expect(result.current.isLoading).toBe(false)
+      await act(async () => {
+        await result.current.accountFallback!.retryPrimary!()
+      })
+      expect(fetchPricing).toHaveBeenCalledTimes(2)
+      await waitFor(() =>
+        expect(result.current.pricingData?.data[0]?.model_name).toBe(
+          "refreshed",
+        ),
+      )
+      expect(result.current.isLoading).toBe(false)
+    } finally {
+      invalidate.mockRestore()
+    }
+  })
+
+  it("keeps the oldest retained data timestamp after an all-accounts refresh fails", async () => {
+    const later = createDeferred<ReturnType<typeof pricedCatalog>>()
+    let refreshing = false
+    const fetchPricing = vi.fn().mockImplementation(async ({ accountId }) => {
+      if (accountId === "all-retained-time") {
+        if (refreshing) throw new Error("refresh failed")
+        return pricedCatalog("retained")
+      }
+      return refreshing ? pricedCatalog("updated") : later.promise
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const accounts = ["all-retained-time", "all-newer-time"].map((id) =>
+      createDisplayAccount({ id }),
+    )
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          selectedSource: createAllAccountsSource(),
+          accounts,
+        }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(1))
+    const successfulLoadAt = result.current.dataUpdatedAt
+    expect(successfulLoadAt).toBeGreaterThan(0)
+    await waitFor(() => expect(Date.now()).toBeGreaterThan(successfulLoadAt!))
+    later.resolve(pricedCatalog("newer"))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
+
+    refreshing = true
+    await act(async () => {
+      await result.current.loadPricingData()
+    })
+
+    await waitFor(() => expect(result.current.loadErrorMessage).toBeTruthy())
+    expect(
+      result.current.pricingContexts
+        .map((context) => context.pricing.data[0]?.model_name)
+        .sort(),
+    ).toEqual(["retained", "updated"])
+    expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
   })
 
   it("loads a selected provider catalog without passing saved account secrets", async () => {
@@ -2107,12 +2321,63 @@ describe("useModelData all-accounts loading", () => {
     ])
   })
 
-  it("does not invoke model pricing for unsupported Sub2API accounts", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch should not be called"))
+  it.each([
+    [401, API_ERROR_CODES.HTTP_401, "modelList:status.failureReasons.auth"],
+    [
+      404,
+      API_ERROR_CODES.HTTP_OTHER,
+      "modelList:status.failureReasons.unavailable",
+    ],
+    [
+      503,
+      API_ERROR_CODES.HTTP_OTHER,
+      "modelList:status.failureReasons.network",
+    ],
+    [
+      undefined,
+      API_ERROR_CODES.NETWORK_ERROR,
+      "modelList:status.failureReasons.network",
+    ],
+  ])(
+    "explains plaza failure %s inline without duplicate notifications",
+    async (status, code, reason) => {
+      const fetchPricing = vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError(
+            "private diagnostic",
+            status as number | undefined,
+            undefined,
+            code,
+          ),
+        )
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing, {
+          siteType: SITE_TYPES.SUB2API,
+        }),
+      )
+      const account = createDisplayAccount({
+        id: "failed-plaza",
+        siteType: SITE_TYPES.SUB2API,
+      })
+      const { result } = renderHook(
+        () =>
+          useModelData({
+            selectedSource: createAccountSource(account),
+            accounts: [account],
+          }),
+        { wrapper: createWrapper() },
+      )
+      await waitFor(
+        () => expect(result.current.loadErrorMessage).toBe(testI18n.t(reason)),
+        { timeout: 3000 },
+      )
+      expect(toastErrorMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("offers the Sub2API runtime-key catalog after plaza support is unavailable", async () => {
+    const fetchPricing = vi.fn()
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing, {
         siteType: SITE_TYPES.SUB2API,
@@ -2137,16 +2402,17 @@ describe("useModelData all-accounts loading", () => {
       { wrapper: createWrapper() },
     )
 
-    await waitFor(
-      () => {
-        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
-          account,
-          modelListKeyRead,
-        )
-      },
-      { timeout: 3000 },
+    await waitFor(() => {
+      expect(result.current.accountFallback?.isAvailable).toBe(true)
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledOnce()
+    })
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
+      account,
+      modelListKeyRead,
     )
-    expect(result.current.loadErrorMessage).toBeNull()
+    expect(
+      mockLoadAccountRuntimeKeyFallbackPricingResponse,
+    ).not.toHaveBeenCalled()
     expect(fetchPricing).not.toHaveBeenCalled()
   })
 
@@ -2231,19 +2497,14 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPricing).not.toHaveBeenCalled()
   })
 
-  it("does not invoke all-account pricing when Sub2API has no fallback key", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch should not be called"))
+  it("does not load runtime-key catalogs for Sub2API aggregate model lists", async () => {
+    const fetchPricing = vi.fn()
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing, {
         siteType: SITE_TYPES.SUB2API,
         modelPricing: false,
       }),
     )
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
 
     const accounts = [
       createDisplayAccount({
@@ -2269,622 +2530,14 @@ describe("useModelData all-accounts loading", () => {
       { wrapper: createWrapper() },
     )
 
-    await waitFor(
-      () => {
-        expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailedWithReason",
-        )
-      },
-      { timeout: 3000 },
-    )
-    expect(fetchPricing).not.toHaveBeenCalled()
-    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(2)
-    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
-      accounts[0],
-      modelListKeyRead,
-    )
-    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
-      accounts[1],
-      modelListKeyRead,
-    )
-  })
-
-  it("loads every Sub2API fallback key in all-accounts mode so each key can be compared", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("common pricing should not be called"))
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-all-accounts",
-      name: "Sub2API Account",
-      baseUrl: "https://sub2api-all.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-      userId: "sub2api-all-user",
+    await waitFor(() => {
+      expect(result.current.accountQueryStates).toHaveLength(2)
     })
-    const fallbackTokens = [
-      {
-        id: 21,
-        user_id: 21,
-        key: "sk-sub2api-all-masked-a",
-        status: 1,
-        name: "Default runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 22,
-        user_id: 21,
-        key: "sk-sub2api-all-masked-b",
-        status: 1,
-        name: "VIP runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-    const defaultPricing = {
-      data: [
-        {
-          model_name: "example-runtime-priced-model",
-          quota_type: 0,
-          model_ratio: 2,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: ["default"],
-          supported_endpoint_types: [],
-          price_metadata: {
-            source: MODEL_PRICE_SOURCE_KINDS.OFFICIAL_RATE_ESTIMATE,
-            precision: MODEL_PRICE_PRECISION_KINDS.ESTIMATED,
-          },
-        },
-      ],
-      groupRatios: { default: 1 },
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: ["default"],
-      },
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
-        provider: SITE_TYPES.SUB2API,
-        supportsRuntimeModelList: true,
-        supportsPricing: true,
-      },
-    }
-    const vipPricing = {
-      ...defaultPricing,
-      data: [
-        {
-          ...defaultPricing.data[0],
-          model_name: "example-runtime-vip-model",
-          enable_groups: ["vip"],
-        },
-      ],
-      groupRatios: { vip: 0.5 },
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: ["vip"],
-      },
-    }
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce(fallbackTokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse
-      .mockResolvedValueOnce(defaultPricing)
-      .mockResolvedValueOnce(vipPricing)
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(
-          mockLoadAccountRuntimeKeyFallbackPricingResponse,
-        ).toHaveBeenCalledTimes(2)
-      },
-      { timeout: 3000 },
-    )
-
-    expect(fetchPricing).not.toHaveBeenCalled()
-    expect(result.current.loadErrorMessage).toBeNull()
-    expect(result.current.pricingContexts).toEqual([
-      {
-        account,
-        pricing: defaultPricing,
-        sourceIdentity: {
-          kind: "account-runtime-key",
-          id: "sub2api-all-accounts:runtime-key:account_key_resource:sub2api-all-accounts:sub2api:account:21",
-          runtimeKeyId:
-            "account_key_resource:sub2api-all-accounts:sub2api:account:21",
-          runtimeKeyName: "Default runtime key",
-        },
-      },
-      {
-        account,
-        pricing: vipPricing,
-        sourceIdentity: {
-          kind: "account-runtime-key",
-          id: "sub2api-all-accounts:runtime-key:account_key_resource:sub2api-all-accounts:sub2api:account:22",
-          runtimeKeyId:
-            "account_key_resource:sub2api-all-accounts:sub2api:account:22",
-          runtimeKeyName: "VIP runtime key",
-        },
-      },
-    ])
-  })
-
-  it("loads only active recoverable Sub2API keys in all-accounts mode", async () => {
-    const fetchPricing = vi.fn()
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-active-only",
-      name: "Sub2API Active Only",
-      baseUrl: "https://sub2api-active-only.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-    })
-    const tokens = [
-      {
-        id: 21,
-        user_id: 21,
-        key: "",
-        status: 1,
-        name: "Active runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 22,
-        user_id: 21,
-        key: "sk-disabled",
-        status: 0,
-        name: "Disabled runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-    const pricing = {
-      data: [
-        {
-          model_name: "active-model",
-          quota_type: 0,
-          model_ratio: 1,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: ["default"],
-          supported_endpoint_types: [],
-        },
-      ],
-      groupRatios: { default: 1 },
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: ["default"],
-      },
-    }
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce(tokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce(
-      pricing,
-    )
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(
-          mockLoadAccountRuntimeKeyFallbackPricingResponse,
-        ).toHaveBeenCalledTimes(1)
-      },
-      { timeout: 3000 },
-    )
-
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
     expect(
       mockLoadAccountRuntimeKeyFallbackPricingResponse,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        account,
-        runtimeKey: expect.objectContaining({
-          id: "account_key_resource:sub2api-active-only:sub2api:account:21",
-          label: "Active runtime key",
-          legacyTokenId: atIndex(tokens, 0).id,
-        }),
-        abortSignal: expect.anything(),
-      }),
-    )
+    ).not.toHaveBeenCalled()
     expect(fetchPricing).not.toHaveBeenCalled()
-    expect(result.current.loadErrorMessage).toBeNull()
-    expect(result.current.pricingContexts).toEqual([
-      {
-        account,
-        pricing,
-        sourceIdentity: {
-          kind: "account-runtime-key",
-          id: "sub2api-active-only:runtime-key:account_key_resource:sub2api-active-only:sub2api:account:21",
-          runtimeKeyId:
-            "account_key_resource:sub2api-active-only:sub2api:account:21",
-          runtimeKeyName: "Active runtime key",
-        },
-      },
-    ])
-  })
-
-  it("keeps successful Sub2API token contexts as partial instead of load failed when another token fails", async () => {
-    mockTrackProductAnalyticsActionCompleted.mockReset()
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch should not be called"))
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-partial",
-      name: "Sub2API Partial",
-      baseUrl: "https://sub2api-partial.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-    })
-    const tokens = [
-      {
-        id: 31,
-        user_id: 31,
-        key: "sk-success",
-        status: 1,
-        name: "Success key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 32,
-        user_id: 31,
-        key: "sk-failure",
-        status: 1,
-        name: "Failure key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-    const pricing = {
-      data: [
-        {
-          model_name: "surviving-model",
-          quota_type: 0,
-          model_ratio: 1,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: ["default"],
-          supported_endpoint_types: [],
-        },
-      ],
-      groupRatios: { default: 1 },
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: ["default"],
-      },
-    }
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(tokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse
-      .mockResolvedValueOnce(pricing)
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(result.current.pricingContexts).toHaveLength(1)
-      },
-      { timeout: 3000 },
-    )
-
-    expect(result.current.loadErrorMessage).toBeNull()
-    expect(result.current.accountQueryStates).toEqual([
-      expect.objectContaining({
-        account,
-        isLoading: false,
-        hasData: true,
-        hasError: true,
-        errorType: "partial-load-failed",
-        errorMessage: "modelList:accountSummary.partialLoadFailedReason",
-      }),
-    ])
-    expectLastModelDataAnalyticsCompletion({
-      result: PRODUCT_ANALYTICS_RESULTS.Failure,
-      sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAllAccounts,
-      modelCount: 1,
-      successCount: 1,
-      failureCount: 1,
-      errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Network,
-      failureStage: PRODUCT_ANALYTICS_FAILURE_STAGES.Execute,
-      failureReason: PRODUCT_ANALYTICS_FAILURE_REASONS.NetworkUnreachable,
-    })
-  })
-
-  it("marks a Sub2API account failed when every fallback key fails", async () => {
-    const fetchPricing = vi.fn()
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-all-failed",
-      name: "Sub2API Failed",
-      baseUrl: "https://sub2api-failed.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-    })
-    const tokens = [
-      {
-        id: 41,
-        user_id: 41,
-        key: "sk-failed",
-        status: 1,
-        name: "Failed key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(tokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockRejectedValue(
-      new Error("token failed"),
-    )
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailedWithReason",
-        )
-      },
-      { timeout: 3000 },
-    )
-
-    expect(result.current.pricingContexts).toEqual([])
-    expect(result.current.accountQueryStates).toEqual([
-      expect.objectContaining({
-        account,
-        isLoading: false,
-        hasData: false,
-        hasError: true,
-        errorType: "load-failed",
-        errorMessage: "token failed",
-      }),
-    ])
-  })
-
-  it("reports invalid format when every runtime-key catalog is malformed", async () => {
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(vi.fn(), {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-    const account = createDisplayAccount({ siteType: SITE_TYPES.SUB2API })
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
-      {
-        id: 51,
-        user_id: 51,
-        key: "sk-invalid",
-        status: 1,
-        name: "Invalid key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ])
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValue({
-      data: null,
-      groupRatios: {},
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: [],
-      },
-    })
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-    await waitFor(
-      () =>
-        expect(result.current.accountQueryStates).toEqual([
-          expect.objectContaining({
-            hasError: true,
-            errorType: "invalid-format",
-          }),
-        ]),
-      { timeout: 3000 },
-    )
-  })
-
-  it("marks mixed Sub2API all-token failures as load failed instead of invalid format", async () => {
-    const fetchPricing = vi.fn()
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-mixed-failed",
-      name: "Sub2API Mixed Failed",
-      baseUrl: "https://sub2api-mixed-failed.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-    })
-    const tokens = [
-      {
-        id: 51,
-        user_id: 51,
-        key: "sk-invalid",
-        status: 1,
-        name: "Invalid key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 52,
-        user_id: 51,
-        key: "sk-generic",
-        status: 1,
-        name: "Generic failure key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(tokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse
-      .mockResolvedValueOnce({
-        data: null,
-        groupRatios: {},
-        success: true,
-        groupAccess: {
-          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-          usableGroups: [],
-        },
-      })
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce({
-        data: null,
-        groupRatios: {},
-        success: true,
-        groupAccess: {
-          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-          usableGroups: [],
-        },
-      })
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailedWithReason",
-        )
-      },
-      { timeout: 3000 },
-    )
-
-    expect(result.current.dataFormatError).toBe(false)
-    expect(result.current.accountQueryStates).toEqual([
-      expect.objectContaining({
-        account,
-        isLoading: false,
-        hasData: false,
-        hasError: true,
-        errorType: "load-failed",
-        errorMessage: "Failed to fetch",
-      }),
-    ])
-    expectLastModelDataAnalyticsCompletion({
-      result: PRODUCT_ANALYTICS_RESULTS.Failure,
-      sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAllAccounts,
-      modelCount: 0,
-      successCount: 0,
-      failureCount: 1,
-      errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Network,
-      failureStage: PRODUCT_ANALYTICS_FAILURE_STAGES.Execute,
-      failureReason: PRODUCT_ANALYTICS_FAILURE_REASONS.NetworkUnreachable,
-    })
   })
 
   it("refetches all-accounts pricing after single-account query cache was populated", async () => {
@@ -3143,7 +2796,7 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(
       () => {
         expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailed",
+          "modelList:status.failureReasons.unknown",
         )
       },
       { timeout: 3000 },
@@ -4029,95 +3682,6 @@ describe("useModelData all-accounts loading", () => {
     }
   })
 
-  it("uses token-scoped runtime catalog readiness in all-accounts mode", async () => {
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("common pricing should not be called"))
-    const runtimePricing = {
-      data: [
-        {
-          model_name: "runtime-model",
-          quota_type: 0,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: [],
-          supported_endpoint_types: [],
-        },
-      ],
-      groupRatios: {},
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: [],
-      },
-    }
-
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
-      siteType: SITE_TYPES.SUB2API,
-      account: {
-        modelCatalog: {
-          fetchModels: vi.fn().mockResolvedValue(["runtime-model"]),
-        },
-      },
-    } as any)
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
-      {
-        id: 10,
-        user_id: 10,
-        key: "sk-runtime-masked",
-        status: 1,
-        name: "Runtime Key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ])
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce(
-      runtimePricing,
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-readiness-all-accounts",
-      name: "Sub2API Readiness",
-      baseUrl: "https://sub2api-readiness.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-      userId: "sub2api-readiness-user",
-    })
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAllAccountsSource(),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(() => {
-      expect(
-        result.current.pricingContexts[0]?.pricing.data[0]?.model_name,
-      ).toBe("runtime-model")
-    })
-    expect(fetchPricing).not.toHaveBeenCalled()
-    expect(
-      mockLoadAccountRuntimeKeyFallbackPricingResponse,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        account,
-        runtimeKey: expect.objectContaining({
-          id: "account_key_resource:sub2api-readiness-all-accounts:sub2api:account:10",
-          label: "Runtime Key",
-          legacyTokenId: 10,
-        }),
-        abortSignal: expect.anything(),
-      }),
-    )
-  })
-
   it("loads all-accounts service-credential runtime keys without legacy token fallback", async () => {
     const runtimePricing = {
       data: [
@@ -4234,202 +3798,6 @@ describe("useModelData all-accounts loading", () => {
     })
   })
 
-  it("loads Sub2API selected-key fallback runtime models without enabling common pricing", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("common pricing should not be called"))
-    const sub2apiAdapter = createMockSiteTypeCapabilities(fetchPricing, {
-      siteType: SITE_TYPES.SUB2API,
-      modelPricing: false,
-    })
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(sub2apiAdapter)
-
-    const account = createDisplayAccount({
-      id: "sub2api-runtime-fallback-account",
-      baseUrl: "https://sub2api.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-      userId: "sub2api-runtime-user",
-    })
-    const fallbackTokens = [
-      {
-        id: 17,
-        user_id: 17,
-        key: "sk-sub2api-other-masked",
-        status: 1,
-        name: "Other runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 18,
-        user_id: 18,
-        key: "sk-sub2api-masked",
-        status: 1,
-        name: "Runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ]
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(fallbackTokens)
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce({
-      data: [
-        {
-          model_name: "example-runtime-model",
-          quota_type: 0,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: [],
-          supported_endpoint_types: [],
-          price_metadata: {
-            source: MODEL_PRICE_SOURCE_KINDS.NONE,
-            precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
-            unavailable_reason: MODEL_UNAVAILABLE_PRICE_REASONS.MODEL_LIST_ONLY,
-          },
-        },
-      ],
-      groupRatios: {},
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: [],
-      },
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
-        provider: SITE_TYPES.SUB2API,
-        supportsRuntimeModelList: true,
-        supportsPricing: false,
-      },
-    })
-
-    const selectedSource = createAccountSource(account)
-    expect(sub2apiAdapter.modelPricing).toBeUndefined()
-    expect(selectedSource.capabilities.supportsPricing).toBe(true)
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource,
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
-          account,
-          modelListKeyRead,
-        )
-      },
-      { timeout: 3000 },
-    )
-    expect(result.current.loadErrorMessage).toBeNull()
-    expect(fetchPricing).not.toHaveBeenCalled()
-    await waitFor(() => {
-      expect(result.current.accountFallback?.selectedRuntimeKeyId).toBeNull()
-      expect(result.current.accountFallback?.statusScope).toBe("runtime-key")
-      expect(result.current.accountFallback?.runtimeKeys).toEqual([
-        expect.objectContaining({
-          id: "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:17",
-          legacyTokenId: atIndex(fallbackTokens, 0).id,
-        }),
-        expect.objectContaining({
-          id: "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-          legacyTokenId: atIndex(fallbackTokens, 1).id,
-        }),
-      ])
-    })
-
-    expect(
-      mockLoadAccountRuntimeKeyFallbackPricingResponse,
-    ).not.toHaveBeenCalled()
-
-    act(() => {
-      result.current.accountFallback?.setSelectedRuntimeKeyId(
-        "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-      )
-    })
-
-    await waitFor(() => {
-      expect(result.current.accountFallback?.selectedRuntimeKeyId).toBe(
-        "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-      )
-    })
-
-    await act(async () => {
-      await result.current.accountFallback?.loadCatalog()
-    })
-
-    await waitFor(() => {
-      expect(
-        mockLoadAccountRuntimeKeyFallbackPricingResponse,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          account,
-          runtimeKey: expect.objectContaining({
-            id: "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-            legacyTokenId: atIndex(fallbackTokens, 1).id,
-          }),
-          abortSignal: expect.anything(),
-        }),
-      )
-      expect(result.current.accountFallback?.isActive).toBe(true)
-    })
-    expect(result.current.pricingData).toEqual(
-      expect.objectContaining({
-        model_list_source: {
-          kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
-          provider: SITE_TYPES.SUB2API,
-          supportsRuntimeModelList: true,
-          supportsPricing: false,
-        },
-        data: [
-          expect.objectContaining({
-            model_name: "example-runtime-model",
-            price_metadata: {
-              source: MODEL_PRICE_SOURCE_KINDS.NONE,
-              precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
-              unavailable_reason:
-                MODEL_UNAVAILABLE_PRICE_REASONS.MODEL_LIST_ONLY,
-            },
-          }),
-        ],
-      }),
-    )
-    expect(result.current.pricingContexts).toEqual([
-      {
-        account,
-        pricing: expect.objectContaining({
-          data: [
-            expect.objectContaining({
-              model_name: "example-runtime-model",
-            }),
-          ],
-        }),
-        sourceIdentity: {
-          kind: "account-runtime-key",
-          id: "sub2api-runtime-fallback-account:runtime-key:account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-          runtimeKeyId:
-            "account_key_resource:sub2api-runtime-fallback-account:sub2api:account:18",
-          runtimeKeyName: "Runtime key",
-        },
-      },
-    ])
-  })
-
   it("loads SharedChat Codex service credentials as token-scoped fallback keys", async () => {
     const fetchPricing = vi
       .fn()
@@ -4494,6 +3862,7 @@ describe("useModelData all-accounts loading", () => {
     })
 
     expect(result.current.accountFallback?.isAvailable).toBe(true)
+    expect(result.current.accountFallback?.statusScope).toBe("runtime-key")
     expect(result.current.accountFallback?.selectedRuntimeKeyId).toBe(
       "service_credential:sharedchat-runtime-fallback-account:codex",
     )
@@ -4534,7 +3903,7 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(
       () => {
         expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailed",
+          "modelList:status.failureReasons.unknown",
         )
       },
       { timeout: 3000 },
@@ -4586,301 +3955,6 @@ describe("useModelData all-accounts loading", () => {
       "modelList:status.authenticationExpired",
     )
     expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
-  })
-
-  it("excludes inactive runtime keys from single-account fallback loading", async () => {
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("account pricing should not be called"))
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-single-active-only",
-      name: "Sub2API Single Active Only",
-      baseUrl: "https://sub2api-single-active-only.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-    })
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
-      {
-        id: 31,
-        user_id: 31,
-        key: "sk-inactive",
-        status: 2,
-        name: "Inactive runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-      {
-        id: 32,
-        user_id: 32,
-        key: "sk-active",
-        status: 1,
-        name: "Active runtime key",
-        created_time: 0,
-        accessed_time: 0,
-        expired_time: -1,
-        remain_quota: 0,
-        unlimited_quota: true,
-        used_quota: 0,
-      },
-    ])
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAccountSource(account),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(() => {
-      expect(result.current.accountFallback?.runtimeKeys).toEqual([
-        expect.objectContaining({
-          id: "account_key_resource:sub2api-single-active-only:sub2api:account:32",
-          label: "Active runtime key",
-        }),
-      ])
-    })
-    expect(result.current.accountFallback?.selectedRuntimeKeyId).toBe(
-      "account_key_resource:sub2api-single-active-only:sub2api:account:32",
-    )
-  })
-
-  it("auto-loads Sub2API runtime models with a single recoverable key", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("common pricing should not be called"))
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-auto-runtime-account",
-      baseUrl: "https://sub2api-auto.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-      userId: "sub2api-auto-user",
-    })
-    const fallbackToken = {
-      id: 19,
-      user_id: 19,
-      key: "",
-      status: 1,
-      name: "Only runtime key",
-      created_time: 0,
-      accessed_time: 0,
-      expired_time: -1,
-      remain_quota: 0,
-      unlimited_quota: true,
-      used_quota: 0,
-    }
-    const fallbackPricing = {
-      data: [
-        {
-          model_name: "example-runtime-auto-model",
-          quota_type: 0,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: [],
-          supported_endpoint_types: [],
-          price_metadata: {
-            source: MODEL_PRICE_SOURCE_KINDS.NONE,
-            precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
-            unavailable_reason: MODEL_UNAVAILABLE_PRICE_REASONS.MODEL_LIST_ONLY,
-          },
-        },
-      ],
-      groupRatios: {},
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: [],
-      },
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
-        provider: SITE_TYPES.SUB2API,
-        supportsRuntimeModelList: true,
-        supportsPricing: false,
-      },
-    }
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([fallbackToken])
-    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce(
-      fallbackPricing,
-    )
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAccountSource(account),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
-          account,
-          modelListKeyRead,
-        )
-      },
-      { timeout: 3000 },
-    )
-
-    await waitFor(
-      () => {
-        expect(
-          mockLoadAccountRuntimeKeyFallbackPricingResponse,
-        ).toHaveBeenCalledWith(
-          expect.objectContaining({
-            account,
-            runtimeKey: expect.objectContaining({
-              id: "account_key_resource:sub2api-auto-runtime-account:sub2api:account:19",
-              legacyTokenId: fallbackToken.id,
-            }),
-            abortSignal: expect.anything(),
-          }),
-        )
-      },
-      { timeout: 3000 },
-    )
-
-    await waitFor(() => {
-      expect(result.current.accountFallback?.isActive).toBe(true)
-      expect(result.current.accountFallback?.statusScope).toBe("runtime-key")
-      expect(result.current.pricingData).toEqual(fallbackPricing)
-    })
-    expect(fetchPricing).not.toHaveBeenCalled()
-    expect(result.current.loadErrorMessage).toBeNull()
-  })
-
-  it("refreshes an active Sub2API runtime fallback catalog with the selected key", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-
-    const fetchPricing = vi
-      .fn()
-      .mockRejectedValue(new Error("common pricing should not be called"))
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing, {
-        siteType: SITE_TYPES.SUB2API,
-        modelPricing: false,
-      }),
-    )
-
-    const account = createDisplayAccount({
-      id: "sub2api-refresh-runtime-account",
-      baseUrl: "https://sub2api-refresh.example.invalid",
-      siteType: SITE_TYPES.SUB2API,
-      userId: "sub2api-refresh-user",
-    })
-    const fallbackToken = {
-      id: 20,
-      user_id: 20,
-      key: "sk-sub2api-refresh-masked",
-      status: 1,
-      name: "Runtime refresh key",
-      created_time: 0,
-      accessed_time: 0,
-      expired_time: -1,
-      remain_quota: 0,
-      unlimited_quota: true,
-      used_quota: 0,
-    }
-    const createFallbackPricing = (modelName: string) => ({
-      data: [
-        {
-          model_name: modelName,
-          quota_type: 0,
-          model_ratio: 0,
-          model_price: 0,
-          completion_ratio: 1,
-          enable_groups: [],
-          supported_endpoint_types: [],
-        },
-      ],
-      groupRatios: {},
-      success: true,
-      groupAccess: {
-        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-        usableGroups: [],
-      },
-      model_list_source: {
-        kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
-        provider: SITE_TYPES.SUB2API,
-        supportsRuntimeModelList: true,
-        supportsPricing: false,
-      },
-    })
-
-    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([fallbackToken])
-    mockLoadAccountRuntimeKeyFallbackPricingResponse
-      .mockResolvedValueOnce(createFallbackPricing("stale-runtime-model"))
-      .mockResolvedValueOnce(createFallbackPricing("fresh-runtime-model"))
-
-    const { result } = renderHook(
-      () =>
-        useModelData({
-          selectedSource: createAccountSource(account),
-          accounts: [account],
-        }),
-      { wrapper: createWrapper() },
-    )
-
-    await waitFor(
-      () => {
-        expect(
-          mockLoadAccountRuntimeKeyFallbackPricingResponse,
-        ).toHaveBeenCalledTimes(1)
-        expect(result.current.pricingData?.data[0]?.model_name).toBe(
-          "stale-runtime-model",
-        )
-      },
-      { timeout: 3000 },
-    )
-
-    await act(async () => {
-      await result.current.loadPricingData()
-    })
-
-    await waitFor(() => {
-      expect(
-        mockLoadAccountRuntimeKeyFallbackPricingResponse,
-      ).toHaveBeenCalledTimes(2)
-      expect(result.current.pricingData?.data[0]?.model_name).toBe(
-        "fresh-runtime-model",
-      )
-    })
-    expect(
-      mockLoadAccountRuntimeKeyFallbackPricingResponse,
-    ).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        account,
-        runtimeKey: expect.objectContaining({
-          id: "account_key_resource:sub2api-refresh-runtime-account:sub2api:account:20",
-          legacyTokenId: fallbackToken.id,
-        }),
-        abortSignal: expect.anything(),
-      }),
-    )
-    expect(fetchPricing).not.toHaveBeenCalled()
   })
 
   it("marks all-account queries as loading before each account returns data", async () => {
@@ -5052,6 +4126,52 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPricing).not.toHaveBeenCalled()
   })
 
+  it("retains profile models and sanitized diagnostics after a failed refresh", async () => {
+    toastSuccessMock.mockReset()
+    toastErrorMock.mockReset()
+    mockFetchApiCredentialModelIds
+      .mockResolvedValueOnce(["gpt-4o-mini"])
+      .mockRejectedValue(new Error("refresh failed with sk-private"))
+
+    const profileSource = createProfileSource({
+      id: "profile-retained-refresh",
+      name: "Reusable Key",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://profile.example.com",
+      apiKey: "sk-private",
+      tagIds: [],
+      notes: "",
+      createdAt: 1,
+      updatedAt: 2,
+    })
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          selectedSource: profileSource,
+          accounts: [],
+        }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() =>
+      expect(result.current.pricingData?.data).toHaveLength(1),
+    )
+    const successfulLoadAt = result.current.dataUpdatedAt
+    expect(successfulLoadAt).toBeGreaterThan(0)
+    await act(async () => {
+      await result.current.loadPricingData()
+    })
+
+    await waitFor(() => {
+      expect(result.current.loadErrorMessage).toBe(
+        "refresh failed with [REDACTED]",
+      )
+    })
+    expect(result.current.pricingData?.data[0]?.model_name).toBe("gpt-4o-mini")
+    expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
+    expect(toastErrorMock).not.toHaveBeenCalled()
+  })
+
   it("clears single-account errors when the query becomes idle", async () => {
     toastSuccessMock.mockReset()
     toastErrorMock.mockReset()
@@ -5180,9 +4300,7 @@ describe("useModelData all-accounts loading", () => {
     })
     await waitFor(
       () => {
-        expect(toastErrorMock).toHaveBeenCalledWith(
-          "modelList:status.loadFailed",
-        )
+        expect(toastErrorMock).not.toHaveBeenCalled()
       },
       { timeout: 3000 },
     )
@@ -5245,6 +4363,39 @@ describe("useModelData all-accounts loading", () => {
     expect(
       mockLoadAccountRuntimeKeyFallbackPricingResponse,
     ).toHaveBeenCalledTimes(1)
+
+    const firstId = atIndex(result.current.accountFallback!.runtimeKeys, 0).id
+    const before = fetchPricing.mock.calls.length
+    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockRejectedValueOnce(
+      new Error("Key unavailable"),
+    )
+    await act(async () => {
+      await result.current.accountFallback?.loadCatalog(firstId)
+    })
+    expect(
+      mockLoadAccountRuntimeKeyFallbackPricingResponse,
+    ).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        runtimeKey: expect.objectContaining({ id: firstId }),
+      }),
+    )
+    expect(result.current.accountFallback?.activeRuntimeKeyName).toBe(
+      "Second key",
+    )
+    expect(result.current.accountFallback?.failedRuntimeKeyId).toBe(firstId)
+    expect(result.current.pricingContexts[0]?.sourceIdentity).toEqual(identity)
+    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce(
+      result.current.pricingData!,
+    )
+    await act(async () => {
+      await result.current.accountFallback?.loadCatalog(firstId)
+    })
+    expect(result.current.accountFallback?.activeRuntimeKeyName).toBe(
+      "First key",
+    )
+    expect(result.current.accountFallback?.selectedRuntimeKeyId).toBe(firstId)
+    expect(result.current.accountFallback?.catalogLoadErrorMessage).toBeNull()
+    expect(fetchPricing).toHaveBeenCalledTimes(before)
   })
 
   it("refreshes an active account-key fallback catalog instead of retrying direct pricing", async () => {
@@ -5319,7 +4470,7 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(
       () => {
         expect(result.current.loadErrorMessage).toBe(
-          "modelList:status.loadFailed",
+          "modelList:status.failureReasons.unknown",
         )
       },
       { timeout: 3000 },
@@ -5466,6 +4617,88 @@ describe("useModelData all-accounts loading", () => {
       })
     })
   })
+
+  it.each(["success", "failure"])(
+    "ignores a superseded key catalog's late %s while the current key is loading",
+    async (outcome) => {
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(
+          vi.fn().mockRejectedValue(new Error("unavailable")),
+        ),
+      )
+      const account = createDisplayAccount({
+        id: "switching-keys",
+        baseUrl: "https://switching-keys.example.com",
+        userId: "31",
+      })
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
+        buildNewApiToken({ id: 1, name: "First", key: "sk-first" }),
+        buildNewApiToken({ id: 2, name: "Second", key: "sk-second" }),
+      ])
+      const first = createDeferred<unknown>()
+      const second = createDeferred<unknown>()
+      mockLoadAccountRuntimeKeyFallbackPricingResponse
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+      const catalog = (name: string) => ({
+        success: true,
+        data: [{ model_name: name }],
+        groupRatios: {},
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: [],
+        },
+      })
+      const { result } = renderHook(
+        () =>
+          useModelData({
+            selectedSource: createAccountSource(account),
+            accounts: [account],
+          }),
+        { wrapper: createWrapper() },
+      )
+      await waitFor(() =>
+        expect(result.current.accountFallback?.runtimeKeys).toHaveLength(2),
+      )
+      const fallback = result.current.accountFallback!
+      const earlier = atIndex(fallback.runtimeKeys, 0)
+      const latest = atIndex(fallback.runtimeKeys, 1)
+      await act(async () => {
+        await fallback.loadCatalog("removed-key")
+      })
+      expect(
+        mockLoadAccountRuntimeKeyFallbackPricingResponse,
+      ).not.toHaveBeenCalled()
+      let pending!: Promise<void>
+      let current!: Promise<void>
+      act(() => {
+        pending = fallback.loadCatalog(earlier.id)
+        current = fallback.loadCatalog(latest.id)
+      })
+      await act(async () => {
+        if (outcome === "success") first.resolve(catalog("stale-model"))
+        else first.reject(new Error("stale error"))
+        await pending
+      })
+      expect(result.current.accountFallback).toMatchObject({
+        isLoadingCatalog: true,
+        catalogLoadErrorMessage: null,
+        isActive: false,
+      })
+      await act(async () => {
+        second.resolve(catalog("current-model"))
+        await current
+      })
+      expect(result.current.accountFallback).toMatchObject({
+        selectedRuntimeKeyId: latest.id,
+        isLoadingCatalog: false,
+        isActive: true,
+      })
+      expect(result.current.pricingData?.data).toMatchObject([
+        { model_name: "current-model" },
+      ])
+    },
+  )
 
   it("aborts manual fallback catalog loading when the hook unmounts", async () => {
     toastSuccessMock.mockReset()
@@ -5900,9 +5133,7 @@ describe("useModelData all-accounts loading", () => {
       },
       { timeout: 3000 },
     )
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      "modelList:status.formatNotStandard",
-    )
+    expect(toastErrorMock).not.toHaveBeenCalled()
     expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
   })
 
@@ -5940,9 +5171,7 @@ describe("useModelData all-accounts loading", () => {
       },
       { timeout: 3000 },
     )
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      "modelList:status.profileLoadFailed",
-    )
+    expect(toastErrorMock).not.toHaveBeenCalled()
     const fetchCount = mockFetchApiCredentialModelIds.mock.calls.length
     const toastCount = toastErrorMock.mock.calls.length
     testI18n.addResourceBundle(

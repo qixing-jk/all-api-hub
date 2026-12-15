@@ -148,26 +148,35 @@ export function useModelListFilterViewModel({
       singleSourceGroupDisplayNames,
     ),
   }))
+  const quotaPricing =
+    sourceCapabilities.supportsPricing &&
+    sourceCapabilities.supportsCurrencyPricing === false
+  // A catalog-only response can arrive before the other accounts' prices.
+  const showPriceDirection = (direction: ModelListSortMode) =>
+    sourceCapabilities.supportsPricing ||
+    (isAllAccountsSource && sortMode === direction)
   const sortOptions = [
     {
       value: MODEL_LIST_SORT_MODES.DEFAULT,
       label: t("sortOptions.default"),
     },
-    ...(sourceCapabilities.supportsPricing
+    ...(showPriceDirection(MODEL_LIST_SORT_MODES.PRICE_ASC)
       ? [
           {
             value: MODEL_LIST_SORT_MODES.PRICE_ASC,
-            label:
-              sourceCapabilities.supportsCurrencyPricing === false
-                ? t("quotaBilling.sortAsc")
-                : t("sortOptions.priceAsc"),
+            label: quotaPricing
+              ? t("quotaBilling.sortAsc")
+              : t("sortOptions.priceAsc"),
           },
+        ]
+      : []),
+    ...(showPriceDirection(MODEL_LIST_SORT_MODES.PRICE_DESC)
+      ? [
           {
             value: MODEL_LIST_SORT_MODES.PRICE_DESC,
-            label:
-              sourceCapabilities.supportsCurrencyPricing === false
-                ? t("quotaBilling.sortDesc")
-                : t("sortOptions.priceDesc"),
+            label: quotaPricing
+              ? t("quotaBilling.sortDesc")
+              : t("sortOptions.priceDesc"),
           },
         ]
       : []),

@@ -77,7 +77,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "無法在背景完成站點驗證。請重試，仍失敗時可回報此站點的相容性問題。",
       "browserLoginCleanupUnconfirmed": "無法確認新登入工作階段已清理。重試前請在站點檢查活動工作階段。",
-      "browserProofLoginRequired": "此憑證屬於網站登入工作階段。請在網站登入同一帳號後重試，也可設定帳號登入以取得獨立工作階段。",
+      "browserProofLoginRequired": "擴充功能無法使用目前的網站工作階段完成請求簽章。請先在網站登入後重試，或設定帳號登入。",
       "browserProofRejected": "網站拒絕了請求簽章。請重試；若仍失敗，可回報該網站的相容性問題。",
       "browserProofSecondFactorRequired": "此帳號需要二次驗證，擴充功能暫未適配此站點的二次驗證登入。",
       "invalidResponseFormat": "響應資料格式錯誤",

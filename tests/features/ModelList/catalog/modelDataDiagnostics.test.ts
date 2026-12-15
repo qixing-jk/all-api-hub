@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from "vitest"
+
+import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
+import {
+  getModelDataFailureReason,
+  isAccountVisiblePlazaProofError,
+} from "~/features/ModelList/catalog/modelDataDiagnostics"
+import { SUB2API_MODEL_PLAZA_ENDPOINT } from "~/services/apiService/sub2api/type"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+
+describe("account-visible plaza failure messages", () => {
+  it.each([
+    [{ code: API_ERROR_CODES.TEMP_WINDOW_PERMISSION_REQUIRED }, "permission"],
+    [{ statusCode: 408 }, "timeout"],
+    [{ statusCode: 429 }, "rateLimit"],
+    [{ statusCode: 422 }, "validation"],
+    ["private upstream response", "unknown"],
+  ] as const)(
+    "localizes %j without echoing raw diagnostics",
+    (error, reason) => {
+      const translate = vi.fn((key: string) => key)
+      expect(getModelDataFailureReason(error, translate as never, true)).toBe(
+        `status.failureReasons.${reason}`,
+      )
+    },
+  )
+
+  it("explains how to recover when the website session proof is rejected", () => {
+    const translate = vi.fn((key: string) => key)
+    const error = new ApiError(
+      "messages:errors.api.browserProofRejected",
+      401,
+      SUB2API_MODEL_PLAZA_ENDPOINT,
+      API_ERROR_CODES.REQUEST_PROOF_INVALID,
+    )
+
+    expect(getModelDataFailureReason(error, translate as never, true)).toBe(
+      "status.browserProofDescription",
+    )
+    expect(translate).toHaveBeenCalledExactlyOnceWith(
+      "status.browserProofDescription",
+    )
+  })
+
+  it.each(Object.values(SUB2API_PANEL_PROOF_REASONS))(
+    "recognizes %s from upstream",
+    (reason) => {
+      const translate = vi.fn((key: string) => key)
+      const error = new ApiError(
+        "Invalid browser request proof",
+        401,
+        SUB2API_MODEL_PLAZA_ENDPOINT,
+        API_ERROR_CODES.HTTP_401,
+        reason,
+      )
+
+      expect(getModelDataFailureReason(error, translate as never, true)).toBe(
+        "status.browserProofDescription",
+      )
+      expect(isAccountVisiblePlazaProofError(error)).toBe(true)
+    },
+  )
+
+  it("does not classify an ordinary unauthorized response as a proof failure", () => {
+    const error = new ApiError(
+      "Unauthorized",
+      401,
+      SUB2API_MODEL_PLAZA_ENDPOINT,
+      API_ERROR_CODES.HTTP_401,
+    )
+
+    expect(isAccountVisiblePlazaProofError(error)).toBe(false)
+  })
+
+  it("uses account-neutral recovery copy for unauthorized requests", () => {
+    const translate = vi.fn((key: string) => key)
+    const error = new ApiError(
+      "messages:sub2api.loginRequired",
+      401,
+      SUB2API_MODEL_PLAZA_ENDPOINT,
+      API_ERROR_CODES.HTTP_401,
+    )
+
+    expect(getModelDataFailureReason(error, translate as never)).toBe(
+      "status.failureReasons.auth",
+    )
+  })
+})

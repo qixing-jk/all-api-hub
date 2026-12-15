@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
+  MODEL_PRICING_BILLING_TYPES,
   MODEL_UNAVAILABLE_PRICE_REASONS,
 } from "~/services/modelList/pricingModel"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
@@ -125,7 +126,6 @@ export interface Sub2ApiPricingCatalogs {
 export function applySub2ApiStationPrice(
   model: ModelPricing,
   groupId: string,
-  groupName: string,
   effectiveRate: number,
   catalogs?: Sub2ApiPricingCatalogs,
 ): ModelPricing | undefined {
@@ -388,8 +388,9 @@ export function applySub2ApiStationPrice(
   return {
     ...model,
     pricingPlan: admitted,
-    quota_type: perCall ? 1 : 0,
-    enable_groups: [groupName],
+    quota_type: perCall
+      ? MODEL_PRICING_BILLING_TYPES.PER_CALL
+      : MODEL_PRICING_BILLING_TYPES.TOKEN,
     token_price_usd_per_million: {
       input: admitted.rates.input
         ? admitted.rates.input.amount * TOKENS_PER_MILLION

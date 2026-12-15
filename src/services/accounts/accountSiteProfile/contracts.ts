@@ -54,8 +54,15 @@ export const ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS = {
   NOT_APPLICABLE: "not-applicable",
 } as const
 
+export const ACCOUNT_SITE_MODEL_LIST_PRESENTATIONS = {
+  ACCOUNT_VISIBLE_PLAZA: "account-visible-plaza",
+} as const
+
 export type AccountSiteModelListGroupSemantics =
   (typeof ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS)[keyof typeof ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS]
+
+export type AccountSiteModelListPresentation =
+  (typeof ACCOUNT_SITE_MODEL_LIST_PRESENTATIONS)[keyof typeof ACCOUNT_SITE_MODEL_LIST_PRESENTATIONS]
 
 export type AccountSiteInferenceProtocols = {
   openAiCompatible?: string
@@ -118,6 +125,7 @@ export type AccountSiteModelListProfile = {
   groupSemantics: AccountSiteModelListGroupSemantics
   /** Compare routes in one list and show only the active schedule below it. */
   routeDetails?: typeof MODEL_LIST_ROUTE_DETAILS.SELECTED
+  presentation?: AccountSiteModelListPresentation
 }
 
 export type AccountSiteMetricProfile = {

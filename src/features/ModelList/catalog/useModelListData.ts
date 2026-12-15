@@ -28,9 +28,12 @@ import {
   repairAllAccountGroupExclusions,
   repairSelectedGroups,
 } from "~/features/ModelList/groups/groupSelectionState"
+import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { resolvePricingScenario } from "~/features/ModelList/pricing/pricingScenario"
 import { modelMetadataService } from "~/services/models/modelMetadata"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
+
+import { countCatalogModels, hasOnlyUnpricedModels } from "./catalogModelCounts"
 
 const ROUTE_SOURCE_PENDING = Symbol("route-source-pending")
 
@@ -73,7 +76,6 @@ export function useModelListData(routeParams?: Record<string, string>) {
     showUnavailableModels,
     selectedSourceValue,
     setSelectedSourceValue,
-    selectedBillingMode,
     selectedGroups,
     setSelectedGroups,
     allAccountsExcludedGroupsByAccountId,
@@ -254,8 +256,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
             modelListSource: modelData.pricingData?.model_list_source,
           })
 
-    // Account-key fallback keeps the same owning account selected, but the
-    // rendered catalog is no longer pricing-authoritative.
+    // Keep pricing controls only when the selected key catalog provides prices.
     const shouldDowngradeFallbackCatalog =
       isFallbackCatalogActive &&
       modelData.pricingData?.model_list_source?.supportsPricing !== true
@@ -306,8 +307,28 @@ export function useModelListData(routeParams?: Record<string, string>) {
     ],
   )
 
+  const { pricingData, pricingContexts, isLoading } = modelData
+  const isAllAccountsScope =
+    selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
+  const { totalModels, missingPriceCount } = useMemo(() => {
+    if (!isAllAccountsScope) return countCatalogModels(pricingData?.data)
+    return pricingContexts.reduce(
+      (counts, context) => {
+        const current = countCatalogModels(context.pricing?.data)
+        counts.totalModels += current.totalModels
+        counts.missingPriceCount += current.missingPriceCount
+        return counts
+      },
+      { totalModels: 0, missingPriceCount: 0 },
+    )
+  }, [pricingContexts, pricingData, isAllAccountsScope])
+
+  const hasNoPriceData = hasOnlyUnpricedModels(totalModels, missingPriceCount)
+
   useEffect(() => {
-    if (!sourceCapabilities.supportsPricing) {
+    // A partial aggregate cannot determine whether comparison will be available.
+    if (isAllAccountsScope && isLoading) return
+    if (!sourceCapabilities.supportsPricing || hasNoPriceData) {
       if (isModelListPriceSortMode(sortMode)) {
         setSortMode(MODEL_LIST_SORT_MODES.DEFAULT)
       }
@@ -316,12 +337,14 @@ export function useModelListData(routeParams?: Record<string, string>) {
 
     if (
       sortMode === MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST &&
-      selectedSource?.kind !== MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
+      !isAllAccountsScope
     ) {
       setSortMode(MODEL_LIST_SORT_MODES.DEFAULT)
     }
   }, [
-    selectedSource?.kind,
+    hasNoPriceData,
+    isAllAccountsScope,
+    isLoading,
     setSortMode,
     sortMode,
     sourceCapabilities.supportsPricing,
@@ -335,18 +358,25 @@ export function useModelListData(routeParams?: Record<string, string>) {
       ),
     [state.pricingScenarioSettings, priceComparisonWeights],
   )
+  // Keep saved choices intact, but exclude hidden filters from both rows and counts.
+  const priceFilters = {
+    selectedBillingMode: hasNoPriceData
+      ? MODEL_LIST_BILLING_MODES.ALL
+      : state.selectedBillingMode,
+    showFreeModelsOnly: !hasNoPriceData && state.showFreeModelsOnly,
+  }
   const filteredData = useFilteredModels({
     modelGroupOverrides: state.modelGroupOverrides,
     expandGroups: state.expandGroups,
     showUnavailableModels,
     showFreeModelsOnly:
-      sourceCapabilities.supportsPricing && state.showFreeModelsOnly,
+      sourceCapabilities.supportsPricing && priceFilters.showFreeModelsOnly,
     pricingScenario,
     isPriceComparisonActive: isModelListPriceSortMode(sortMode),
-    pricingData: modelData.pricingData,
-    pricingContexts: modelData.pricingContexts,
+    pricingData,
+    pricingContexts,
     selectedSource,
-    selectedBillingMode,
+    selectedBillingMode: priceFilters.selectedBillingMode,
     selectedGroups,
     allAccountsExcludedGroupsByAccountId,
     searchTerm,
@@ -430,7 +460,10 @@ export function useModelListData(routeParams?: Record<string, string>) {
       modelData.accountFallback?.activeRuntimeKeyName ?? null,
 
     ...state,
+    ...priceFilters,
     ...modelData,
+    totalModels,
+    missingPriceCount,
     ...filteredData,
   }
 }

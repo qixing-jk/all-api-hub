@@ -104,11 +104,6 @@ export function useProfileModelData(
       const trackingKey = `${currentProfile.id}:failure:${query.errorUpdatedAt}`
       if (trackedProfileLoadKeyRef.current !== trackingKey) {
         trackedProfileLoadKeyRef.current = trackingKey
-        toast.error(
-          t("status.profileLoadFailed", {
-            errorMessage: loadErrorMessage,
-          }),
-        )
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Failure,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelProfile,
@@ -137,6 +132,7 @@ export function useProfileModelData(
   }, [currentProfile, query])
 
   return {
+    dataUpdatedAt: query.dataUpdatedAt,
     pricingData: query.data ?? null,
     pricingContexts: [],
     isLoading: query.isFetching,

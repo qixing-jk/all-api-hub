@@ -108,7 +108,7 @@ describe("resolveModelListAccountSourceReadiness", () => {
       modelCatalog,
       requiresTokenKeyResolution: false,
 
-      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
       displayCapabilitiesSource:
         ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Response,
     })
@@ -211,7 +211,7 @@ describe("resolveModelListAccountSourceReadiness", () => {
     ).toEqual({
       route: MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
       reason: MODEL_LIST_ACCOUNT_SOURCE_UNSUPPORTED_REASONS.NoSupportedRoute,
-      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
       displayCapabilitiesSource:
         ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Response,
     })

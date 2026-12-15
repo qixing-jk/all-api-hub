@@ -485,7 +485,7 @@ const toFacts = (
   status: tokenStatus(token),
   runtimeKey: {
     modelAccess: {
-      groups: token.group_name ? [token.group_name] : null,
+      groups: token.group_id ? [String(token.group_id)] : null,
       allowedModelIds: null,
       suggestedModelIds: [],
     },

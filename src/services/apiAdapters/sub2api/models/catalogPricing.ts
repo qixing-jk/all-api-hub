@@ -15,6 +15,7 @@ import {
   type ModelCatalogSnapshot,
 } from "~/services/modelCatalog/snapshot"
 import {
+  isModelPriceUnavailable,
   MODEL_LIST_SOURCE_KINDS,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
@@ -66,7 +67,6 @@ const hasFinitePrice = (value: number | undefined): value is number =>
 
 const createEstimatedModel = (
   model: ModelPricing,
-  group: ResolvedSub2ApiPriceGroup,
   effectiveRate: number,
   priceTable: ModelPriceTable,
 ): ModelPricing => {
@@ -119,7 +119,6 @@ const createEstimatedModel = (
         : {}),
     },
     completion_ratio: 0,
-    enable_groups: [group.groupName],
     supported_endpoint_types: [],
   }
 }
@@ -146,33 +145,34 @@ export function applySub2ApiPriceEstimates(
     MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
   )
 
+  const data = response.data.map((model) => ({
+    ...(applySub2ApiStationPrice(
+      model,
+      group.groupId,
+      effectiveRate,
+      params.pricingCatalogs,
+    ) ?? createEstimatedModel(model, effectiveRate, params.priceTable)),
+    enable_groups: [group.groupId],
+    groupDisplayNames: { [group.groupId]: group.groupName },
+  }))
+
   return {
     ...response,
     success: true,
     groupRatios: {
-      [group.groupName]: effectiveRate,
+      [group.groupId]: effectiveRate,
     },
     groupAccess: {
       kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-      usableGroups: [group.groupName],
+      usableGroups: [group.groupId],
     },
     model_list_source: {
       kind: MODEL_LIST_SOURCE_KINDS.SUB2API_RUNTIME_KEY,
       provider: SITE_TYPES.SUB2API,
       supportsRuntimeModelList: true,
-      supportsPricing: true,
+      supportsPricing: data.some((model) => !isModelPriceUnavailable(model)),
     },
-    data: response.data.map(
-      (model) =>
-        applySub2ApiStationPrice(
-          model,
-          group.groupId,
-          group.groupName,
-          effectiveRate,
-          params.pricingCatalogs,
-        ) ??
-        createEstimatedModel(model, group, effectiveRate, params.priceTable),
-    ),
+    data,
   }
 }
 

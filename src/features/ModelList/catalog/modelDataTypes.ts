@@ -32,6 +32,8 @@ export interface AccountFallbackControls {
   isAvailable: boolean
   isActive: boolean
   statusScope: ModelListFallbackStatusScope
+  statusCode?: number
+  supportsPricing?: boolean
   runtimeKeys: AccountRuntimeKey[]
   selectedRuntimeKeyId: string | null
   setSelectedRuntimeKeyId: (runtimeKeyId: string | null) => void
@@ -42,7 +44,9 @@ export interface AccountFallbackControls {
   isLoadingCatalog: boolean
   activeRuntimeKeyName: string | null
   loadRuntimeKeys: () => Promise<void>
-  loadCatalog: () => Promise<void>
+  failedRuntimeKeyId?: string
+  loadCatalog: (runtimeKeyId?: string) => Promise<void>
+  retryPrimary?: () => Promise<void>
 }
 
 export interface PersonalizedCatalogFallbackControls {
@@ -54,6 +58,8 @@ export interface PersonalizedCatalogFallbackControls {
 }
 
 export interface UseModelDataReturn {
+  /** Oldest successful load time represented in the displayed model data. */
+  dataUpdatedAt?: number
   pricingData: ModelCatalogSnapshot | null
   pricingContexts: AccountPricingContext[]
   isLoading: boolean
@@ -64,6 +70,7 @@ export interface UseModelDataReturn {
   loadPricingData: () => Promise<void>
   loadErrorMessage: string | null
   authenticationExpired?: boolean
+  isBrowserProofError?: boolean
   accountFallback: AccountFallbackControls | null
   personalizedCatalogFallback: PersonalizedCatalogFallbackControls | null
 }

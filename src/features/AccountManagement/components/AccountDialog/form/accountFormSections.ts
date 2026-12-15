@@ -6,6 +6,7 @@ import {
   AccountTagIcon,
   AutoCheckinIcon,
 } from "~/components/icons/productIcons"
+import { ACCOUNT_LOGIN_SECTION_ID } from "~/features/AccountManagement/routeParams"
 import {
   ACCOUNT_FORM_FIELDS,
   type AccountFormIssue,
@@ -14,7 +15,7 @@ import {
 export const ACCOUNT_FORM_SECTIONS = {
   SITE_INFO: "site-info",
   AUTH: "account-auth",
-  LOGIN: "account-login",
+  LOGIN: ACCOUNT_LOGIN_SECTION_ID,
   TAGS_NOTES: "tags-notes",
   CHECK_IN: "check-in",
   BALANCE: "balance",

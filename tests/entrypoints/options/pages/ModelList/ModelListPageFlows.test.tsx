@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { Tabs } from "~/components/ui"
 import ModelList from "~/entrypoints/options/pages/ModelList"
+import { MODEL_LIST_FALLBACK_STATUS_SCOPES } from "~/features/ModelList/catalog/modelDataTypes"
 import {
   createAccountSource,
   createAllAccountsSource,
@@ -27,7 +28,9 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum } from "~/types"
+import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { buildAIHubMixModelListSource } from "~~/tests/test-utils/modelListSource"
 import { render, screen } from "~~/tests/test-utils/render"
 
@@ -413,6 +416,12 @@ function buildState(overrides: Record<string, any> = {}) {
     setAllAccountsFilterAccountIds: mockSetAllAccountsFilterAccountIds,
     ...overrides,
   }
+  state.totalModels ??=
+    state.pricingData?.data.length ??
+    state.pricingContexts.flatMap(
+      ({ pricing }: { pricing: { data: unknown[] } }) => pricing.data,
+    ).length
+  state.missingPriceCount ??= 0
   state.filteredModels = state.filteredModels.map(withGroupContexts)
   state.baseFilteredModels = state.baseFilteredModels.map(withGroupContexts)
   state.getFilteredModels ??= vi.fn(() => state.filteredModels)
@@ -519,7 +528,7 @@ describe("ModelList page flows", () => {
     expect(loadPricingData).toHaveBeenCalledTimes(1)
   })
 
-  it("shows the fallback notice and toggles the all-accounts summary filter", async () => {
+  it("keeps account-key controls out of aggregate views and toggles the all-accounts summary filter", async () => {
     const user = userEvent.setup()
 
     mockUseModelListData.mockReturnValue(
@@ -565,8 +574,8 @@ describe("ModelList page flows", () => {
     })
 
     expect(
-      await screen.findByText("modelList:fallbackSourceNotice.title"),
-    ).toBeInTheDocument()
+      screen.queryByText("modelList:status.fallback.title"),
+    ).not.toBeInTheDocument()
     expect(
       screen.getByText("Account Summary Bar active:none"),
     ).toBeInTheDocument()
@@ -664,8 +673,105 @@ describe("ModelList page flows", () => {
       screen.getByText("modelList:providerCatalogFallbackNotice.description"),
     ).toBeInTheDocument()
     expect(
-      screen.queryByText("modelList:fallbackSourceNotice.title"),
+      screen.queryByText("modelList:status.fallback.title"),
     ).not.toBeInTheDocument()
+  })
+
+  it("retries the primary source when a refresh fails with retained rows", async () => {
+    const user = userEvent.setup()
+    const retryPrimary = vi.fn()
+    const loadPricingData = vi.fn()
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        loadErrorMessage: "Refresh failed",
+        loadPricingData,
+        accountFallback: { retryPrimary },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    await user.click(await screen.findByRole("button", { name: "Retry load" }))
+    expect(retryPrimary).toHaveBeenCalledOnce()
+    expect(loadPricingData).not.toHaveBeenCalled()
+  })
+
+  it("keeps the active key and switch control when retrying the plaza fails browser proof", async () => {
+    const account = { ...ACCOUNT, siteType: "sub2api" }
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        currentAccount: account,
+        selectedSource: createAccountSource(account),
+        isFallbackCatalogActive: true,
+        isBrowserProofError: true,
+        loadErrorMessage: "Proof rejected",
+        accountFallback: {
+          isActive: true,
+          statusScope: MODEL_LIST_FALLBACK_STATUS_SCOPES.Account,
+          runtimeKeys: [],
+          activeRuntimeKeyName: "Active key",
+        },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(
+      await screen.findByRole("button", { name: "Retry load" }),
+    ).toBeVisible()
+    expect(screen.getByTitle("Active key")).toBeVisible()
+    expect(
+      screen.getByRole("combobox", {
+        name: "modelList:status.fallback.switchKey",
+      }),
+    ).toBeVisible()
+  })
+
+  it("keeps the active key visible and retries only the failed switch", async () => {
+    const user = userEvent.setup()
+    const loadCatalog = vi.fn()
+    const active = buildNewApiRuntimeKey(
+      ACCOUNT,
+      buildNewApiToken({ id: 1, name: "Active key" }),
+    )
+    const failed = buildNewApiRuntimeKey(
+      ACCOUNT,
+      buildNewApiToken({ id: 2, name: "Backup key" }),
+    )
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        isFallbackCatalogActive: true,
+        accountFallback: {
+          isActive: true,
+          statusScope: MODEL_LIST_FALLBACK_STATUS_SCOPES.Account,
+          runtimeKeys: [active, failed],
+          activeRuntimeKeyName: active.label,
+          selectedRuntimeKeyId: active.id,
+          failedRuntimeKeyId: failed.id,
+          catalogLoadErrorMessage: "Switch failed",
+          loadCatalog,
+        },
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    expect(await screen.findByRole("alert")).toHaveTextContent(failed.label)
+    expect(screen.getByTitle(active.label)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(loadCatalog).toHaveBeenCalledExactlyOnceWith(failed.id)
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "modelList:status.fallback.switchKey",
+      }),
+    )
+    await user.click(await screen.findByRole("option", { name: /Backup key/ }))
+    expect(loadCatalog).toHaveBeenNthCalledWith(2, failed.id)
   })
 
   it("labels runtime-key fallback catalogs separately from token-management fallback catalogs", async () => {
@@ -683,7 +789,12 @@ describe("ModelList page flows", () => {
           supportsPricing: false,
         },
         isFallbackCatalogActive: true,
-        fallbackRuntimeKeyName: "SharedChat service credential",
+        accountFallback: {
+          isActive: true,
+          statusScope: MODEL_LIST_FALLBACK_STATUS_SCOPES.RuntimeKey,
+          runtimeKeys: [],
+          activeRuntimeKeyName: "SharedChat service credential",
+        },
         pricingData: {
           success: true,
           data: [{ model_name: "gpt-runtime" }],
@@ -708,15 +819,16 @@ describe("ModelList page flows", () => {
     })
 
     expect(
-      await screen.findByText("modelList:runtimeKeyFallbackSourceNotice.title"),
+      await screen.findByText(/SharedChat service credential/),
     ).toBeInTheDocument()
     expect(
-      screen.getByText("modelList:runtimeKeyFallbackSourceNotice.description", {
-        exact: false,
-      }),
-    ).toBeInTheDocument()
+      screen.getByText("modelList:status.fallback.discovery"),
+    ).toBeVisible()
     expect(
-      screen.queryByText("modelList:fallbackSourceNotice.title"),
+      screen.queryByRole("button", { name: /status.fallback.account/ }),
+    ).toBeNull()
+    expect(
+      screen.queryByText("modelList:status.fallback.title"),
     ).not.toBeInTheDocument()
   })
 
@@ -1020,7 +1132,7 @@ describe("ModelList page flows", () => {
     ).toEqual(["Summary Primary Account:1", "Summary Backup Account:3"])
   })
 
-  it("aggregates total model count from all account pricing contexts", async () => {
+  it("shows aggregate and filtered counts in the control panel", async () => {
     mockUseModelListData.mockReturnValue(
       buildState({
         selectedSource: ALL_ACCOUNTS_SOURCE,
@@ -1210,7 +1322,9 @@ describe("ModelList page flows", () => {
         selectedGroups: [],
         currencyDisplay: "USD",
         pricingData: null,
-        pricingContexts: [{ account: ACCOUNT, pricing: { data: [] } }],
+        pricingContexts: [
+          { account: ACCOUNT, pricing: { data: [{ model_name: "gpt-4" }] } },
+        ],
       }),
     )
 

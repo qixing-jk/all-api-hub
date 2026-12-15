@@ -85,6 +85,21 @@ const token = (overrides: Partial<Sub2ApiNativeKey>): Sub2ApiNativeKey => ({
 })
 
 describe("Sub2API account key resources", () => {
+  it("matches plaza and key-scoped models by the stable group id when two groups share a label", async () => {
+    mockFetchSub2ApiKeys.mockResolvedValueOnce([
+      token({ id: 7, group_id: 4, group_name: "Standard" }),
+      token({ id: 8, group_id: 5, group_name: "Standard" }),
+    ])
+    const session = await sub2ApiAccountKeyResources.open({
+      account: { id: "account-example", siteType: SITE_TYPES.SUB2API },
+      request,
+    })
+    const { items } = await (await session.openCollection("account")).list()
+    expect(items.map((item) => item.runtimeKey?.modelAccess.groups)).toEqual([
+      ["4"],
+      ["5"],
+    ])
+  })
   it.each(["already-present", "concurrent"])(
     "keeps an ID-less lost create response uncertain with a %s matching key",
     async (timing) => {

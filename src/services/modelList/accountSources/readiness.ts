@@ -10,7 +10,10 @@ import {
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
 import type { ModelCatalogCapability } from "~/services/apiAdapters/contracts/modelCatalog"
-import type { ModelPricingCapability } from "~/services/apiAdapters/contracts/modelPricing"
+import {
+  MODEL_PRICING_RUNTIME_KEY_FALLBACKS,
+  type ModelPricingCapability,
+} from "~/services/apiAdapters/contracts/modelPricing"
 import type { ProviderModelCatalogCapability } from "~/services/apiAdapters/contracts/providerModelCatalog"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 
@@ -37,6 +40,7 @@ type ModelListAccountSourceReadiness =
   | (ModelListAccountSourceBaseReadiness & {
       route: typeof MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
       modelPricing: ModelPricingCapability
+      modelCatalog?: ModelCatalogCapability
     })
   | (ModelListAccountSourceBaseReadiness & {
       route: typeof MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog
@@ -74,6 +78,11 @@ export function resolveModelListAccountSourceReadiness(account: {
       ...base,
       route: MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing,
       modelPricing: accountCapabilities.modelPricing,
+      modelCatalog:
+        accountCapabilities.modelPricing.runtimeKeyFallback ===
+        MODEL_PRICING_RUNTIME_KEY_FALLBACKS.MODEL_CATALOG
+          ? accountCapabilities.modelCatalog
+          : undefined,
     }
   }
 
@@ -92,9 +101,9 @@ export function resolveModelListAccountSourceReadiness(account: {
       modelCatalog: accountCapabilities.modelCatalog,
       requiresTokenKeyResolution: Boolean(
         accountCapabilities.keyResourceManagement &&
-          getInventorySecretAvailability(
-            accountCapabilities.keyResourceManagement,
-          ) === INVENTORY_SECRET_AVAILABILITIES.Recoverable,
+        getInventorySecretAvailability(
+          accountCapabilities.keyResourceManagement,
+        ) === INVENTORY_SECRET_AVAILABILITIES.Recoverable,
       ),
     }
   }

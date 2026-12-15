@@ -352,6 +352,28 @@ describe("ModelSourceUrlActions", () => {
     )
   })
 
+  it("uses equal-size ghost icon actions when requested for the source row", () => {
+    const source = createAccountSource(
+      buildModelListAccountFixture(SITE_TYPES.NEW_API),
+    )
+    render(
+      <ModelSourceUrlActions source={source} showOpenLabel iconOnlyActions />,
+      renderOptions,
+    )
+
+    for (const name of [
+      "modelList:actions.copySiteUrl",
+      "modelList:actions.openSite",
+    ]) {
+      const action = screen.getByRole("button", { name })
+      expect(action).toHaveClass("size-8")
+      expect(action).toHaveClass("bg-transparent")
+    }
+    expect(
+      screen.queryByText("modelList:actions.openSite"),
+    ).not.toBeInTheDocument()
+  })
+
   it("renders a source label without a URL as a non-interactive badge", () => {
     const source = createProfileSource({
       ...profileSource.profile,

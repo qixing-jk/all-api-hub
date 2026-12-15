@@ -32,17 +32,22 @@ import {
   MODEL_LIST_SORT_MODES,
 } from "~/features/ModelList/filtering/sortModes"
 import ModelKeyDialog from "~/features/ModelList/keySelection"
+import { ActiveFallbackBar } from "~/features/ModelList/presentation/ActiveFallbackBar"
+import { getPrimarySource } from "~/features/ModelList/presentation/FallbackKeys"
 import { Footer } from "~/features/ModelList/presentation/Footer"
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
 import { useModelListSourcePresentation } from "~/features/ModelList/presentation/useModelListSourcePresentation"
+import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { PricingDiagnostics } from "~/features/ModelList/pricing/PricingDiagnosticsPanel"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import { BatchVerifyModelsDialog } from "~/features/ModelList/verification/BatchVerifyModelsDialog"
 import { useModelListVerificationResults } from "~/features/ModelList/verification/useModelListVerificationResults"
 import { useModelListVerificationWorkflow } from "~/features/ModelList/verification/useModelListVerificationWorkflow"
+import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { VerifyApiDialog } from "~/features/Verification/api"
 import { VerifyCliSupportDialog } from "~/features/Verification/cli"
+import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -82,7 +87,6 @@ export default function ModelList(props: {
     selectedSource,
     currentAccount,
     sourceCapabilities,
-
     selectedSourceValue,
     searchTerm,
     setSearchTerm,
@@ -105,6 +109,7 @@ export default function ModelList(props: {
     setSelectedGroups,
     allAccountsExcludedGroupsByAccountId,
     setAllAccountsExcludedGroupsByAccountId,
+    setAllAccountsFilterAccountIds,
 
     modelGroupOverrides,
     setModelGroupOverrides,
@@ -125,13 +130,18 @@ export default function ModelList(props: {
     setSelectedVerificationResults,
 
     // Data state
+    totalModels,
+    missingPriceCount,
+    dataUpdatedAt,
     isLoading,
     dataFormatError,
     unsupportedSource,
     loadErrorMessage,
     authenticationExpired,
+    isBrowserProofError,
     accountFallback,
     personalizedCatalogFallback,
+    isFallbackCatalogActive,
     isProviderCatalogFallbackActive,
 
     filteredModels,
@@ -181,14 +191,11 @@ export default function ModelList(props: {
     hasModelData,
     shouldShowRefreshAction,
     shouldShowHeaderActions,
-    isRuntimeKeyOnlyFallbackCatalog,
     hasInferenceRouteFallback,
-    showCatalogOnlyNotice,
     shouldShowSourceSetupEmptyState,
     shouldShowSourceSelectionEmptyState,
     providerCatalogFallbackAccounts,
     accountSummaryItems,
-    totalModels,
   } = useModelListSourcePresentation(modelListData)
 
   const {
@@ -223,6 +230,15 @@ export default function ModelList(props: {
     searchTerm,
     showUnavailableModels,
   ])
+  const hasAccountVisiblePlazaCatalog = currentAccount
+    ? isAccountVisiblePlazaModelList(currentAccount.siteType)
+    : false
+  const hasRetainedError =
+    selectedSource?.kind !== MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
+    hasModelData &&
+    (dataFormatError ||
+      loadErrorMessage !== null ||
+      (isLoading && isBrowserProofError))
 
   const {
     verifyContext,
@@ -272,6 +288,40 @@ export default function ModelList(props: {
     if (!isModelListPriceSortMode(sortMode))
       setSortMode(MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST)
   }, [sortMode, setSortMode])
+
+  const handleClearModelFilters = useCallback(() => {
+    setSearchTerm("")
+    setSelectedProvider(MODEL_VENDOR_FILTER_VALUES.All)
+    setSelectedGroups([])
+    setAllAccountsFilterAccountIds([])
+    setAllAccountsExcludedGroupsByAccountId({})
+    setSelectedModelCapabilities([])
+    setSelectedBillingMode(MODEL_LIST_BILLING_MODES.ALL)
+    setShowFreeModelsOnly(false)
+    setShowUnavailableModels(false)
+    setSelectedVerificationResults(
+      DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
+    )
+  }, [
+    setAllAccountsExcludedGroupsByAccountId,
+    setAllAccountsFilterAccountIds,
+    setSelectedBillingMode,
+    setSelectedGroups,
+    setSelectedModelCapabilities,
+    setSelectedProvider,
+    setSelectedVerificationResults,
+    setSearchTerm,
+    setShowFreeModelsOnly,
+    setShowUnavailableModels,
+  ])
+  const modelDisplayEmptyState = useMemo(
+    () => ({
+      hasSourceModels: totalModels > 0,
+      onReload: loadPricingData,
+      onClearFilters: handleClearModelFilters,
+    }),
+    [handleClearModelFilters, loadPricingData, totalModels],
+  )
 
   const handleModelGroupChange = useCallback(
     (itemKey: string, group: string | undefined) => {
@@ -354,6 +404,9 @@ export default function ModelList(props: {
       groupSelectionScope={modelDisplayGroupSelectionScope}
       isGroupSelectionInteractive={isModelGroupSelectionInteractive}
       displayCapabilities={sourceCapabilities}
+      emptyState={
+        hasHiddenUnavailableModels ? undefined : modelDisplayEmptyState
+      }
     />
   )
 
@@ -362,11 +415,8 @@ export default function ModelList(props: {
       className="px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-testid={MODEL_LIST_TEST_IDS.page}
       data-model-source={selectedSourceValue}
-      data-options-page-pending={
-        isSourceLoading || (selectedSource && isLoading && !hasModelData)
-          ? ""
-          : undefined
-      }
+      aria-busy={isLoading || undefined}
+      data-options-page-pending={isSourceLoading ? "" : undefined}
     >
       <PageHeader
         icon={Cpu}
@@ -409,39 +459,44 @@ export default function ModelList(props: {
               featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
               surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
             >
-              {shouldShowRefreshAction && (
-                <Button
-                  size="sm"
-                  onClick={loadPricingData}
-                  variant="secondary"
-                  leftIcon={<RefreshCw className="h-4 w-4" />}
-                  loading={isLoading}
-                  analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.RefreshModelPricingData
-                  }
-                >
-                  {isLoading ? t("common:status.refreshing") : t("refreshData")}
-                </Button>
-              )}
-              {shouldShowPriceComparisonAction && (
-                <Tooltip
-                  content={t("comparison.tooltip")}
-                  wrapperClassName="contents"
-                >
+              {shouldShowRefreshAction &&
+                !hasRetainedError &&
+                totalModels > 0 && (
                   <Button
                     size="sm"
-                    type="button"
-                    variant="default"
-                    data-testid={
-                      MODEL_LIST_TEST_IDS.headerPriceComparisonButton
+                    onClick={loadPricingData}
+                    variant="secondary"
+                    leftIcon={<RefreshCw className="h-4 w-4" />}
+                    loading={isLoading}
+                    analyticsAction={
+                      PRODUCT_ANALYTICS_ACTION_IDS.RefreshModelPricingData
                     }
-                    leftIcon={<TrendingDown className="h-4 w-4" />}
-                    onClick={handleEnablePriceComparison}
                   >
-                    {t("comparison.cta")}
+                    {isLoading
+                      ? t("common:status.refreshing")
+                      : t("refreshData")}
                   </Button>
-                </Tooltip>
-              )}
+                )}
+              {shouldShowPriceComparisonAction &&
+                (!selectedSource || displayedModels.length > 0) && (
+                  <Tooltip
+                    content={t("comparison.tooltip")}
+                    wrapperClassName="contents"
+                  >
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="default"
+                      data-testid={
+                        MODEL_LIST_TEST_IDS.headerPriceComparisonButton
+                      }
+                      leftIcon={<TrendingDown className="h-4 w-4" />}
+                      onClick={handleEnablePriceComparison}
+                    >
+                      {t("comparison.cta")}
+                    </Button>
+                  </Tooltip>
+                )}
             </ProductAnalyticsScope>
           ) : undefined
         }
@@ -455,7 +510,13 @@ export default function ModelList(props: {
               featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
               surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
             >
-              <ModelSourceUrlActions source={selectedSource} showOpenLabel />
+              <ModelSourceUrlActions
+                source={selectedSource}
+                showOpenLabel
+                iconOnlyActions={isAccountVisiblePlazaModelList(
+                  selectedSource.account.siteType,
+                )}
+              />
             </ProductAnalyticsScope>
           ) : undefined
         }
@@ -523,53 +584,57 @@ export default function ModelList(props: {
           />
         )}
 
-      {selectedSource && !hasModelData && (
-        <StatusIndicator
-          selectedSource={selectedSource}
-          isLoading={isLoading}
-          dataFormatError={dataFormatError}
-          unsupportedSource={unsupportedSource}
-          loadErrorMessage={loadErrorMessage}
-          authenticationExpired={authenticationExpired}
-          currentAccount={currentAccount}
-          loadPricingData={loadPricingData}
-          accountFallback={accountFallback}
-        />
-      )}
+      {selectedSource &&
+        !hasModelData &&
+        (!hasAccountVisiblePlazaCatalog ||
+          isLoading ||
+          dataFormatError ||
+          unsupportedSource ||
+          loadErrorMessage) && (
+          <StatusIndicator
+            selectedSource={selectedSource}
+            isLoading={isLoading}
+            dataFormatError={dataFormatError}
+            unsupportedSource={unsupportedSource}
+            loadErrorMessage={loadErrorMessage}
+            authenticationExpired={authenticationExpired}
+            isBrowserProofError={isBrowserProofError}
+            currentAccount={currentAccount}
+            loadPricingData={loadPricingData}
+            accountFallback={accountFallback}
+          />
+        )}
 
       {selectedSource && hasModelData && (
         <>
+          {hasRetainedError && (
+            <StatusIndicator
+              selectedSource={selectedSource}
+              isLoading={isLoading}
+              dataFormatError={dataFormatError}
+              unsupportedSource={false}
+              loadErrorMessage={loadErrorMessage}
+              isBrowserProofError={isBrowserProofError}
+              currentAccount={currentAccount}
+              loadPricingData={accountFallback?.retryPrimary ?? loadPricingData}
+              accountFallback={null}
+              retainedData
+              dataUpdatedAt={dataUpdatedAt}
+            />
+          )}
           {personalizedCatalogFallback && (
             <PersonalizedCatalogFallbackNotice
               fallback={personalizedCatalogFallback}
             />
           )}
 
-          {(showCatalogOnlyNotice || hasInferenceRouteFallback) && (
+          {hasInferenceRouteFallback && (
             <Alert
-              variant={hasInferenceRouteFallback ? "warning" : "default"}
+              variant="warning"
               className="mb-density-6"
-              title={
-                hasInferenceRouteFallback
-                  ? t("inferenceRouteFallbackNotice.title")
-                  : isRuntimeKeyOnlyFallbackCatalog
-                    ? t("runtimeKeyFallbackSourceNotice.title")
-                    : t("fallbackSourceNotice.title")
-              }
-              description={
-                !showCatalogOnlyNotice
-                  ? t("inferenceRouteFallbackNotice.description")
-                  : isRuntimeKeyOnlyFallbackCatalog
-                    ? t("runtimeKeyFallbackSourceNotice.description")
-                    : t("fallbackSourceNotice.description")
-              }
-            >
-              {showCatalogOnlyNotice && hasInferenceRouteFallback && (
-                <p className="text-sm">
-                  {t("inferenceRouteFallbackNotice.description")}
-                </p>
-              )}
-            </Alert>
+              title={t("inferenceRouteFallbackNotice.title")}
+              description={t("inferenceRouteFallbackNotice.description")}
+            />
           )}
 
           {isProviderCatalogFallbackActive && (
@@ -670,54 +735,73 @@ export default function ModelList(props: {
             />
           )}
 
-          <ControlPanel
-            showUnavailableModels={showUnavailableModels}
-            setShowUnavailableModels={setShowUnavailableModels}
-            selectedSource={selectedSource}
-            sourceCapabilities={sourceCapabilities}
-            selectedSourceValue={selectedSourceValue}
-            setSelectedSourceValue={handleSelectedSourceValueChange}
-            searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm}
-            sortMode={sortMode}
-            setSortMode={setSortMode}
-            priceComparisonPresetId={priceComparisonPresetId}
-            setPriceComparisonPresetId={setPriceComparisonPresetId}
-            pricingScenarioSettings={pricingScenarioSettings}
-            setPricingScenarioSettings={setPricingScenarioSettings}
-            priceComparisonWeights={priceComparisonWeights}
-            setPriceComparisonWeights={setPriceComparisonWeights}
-            selectedBillingMode={selectedBillingMode}
-            setSelectedBillingMode={setSelectedBillingMode}
-            showFreeModelsOnly={showFreeModelsOnly}
-            setShowFreeModelsOnly={setShowFreeModelsOnly}
-            supportsModelCapabilityFilter={supportsModelCapabilityFilter}
-            modelCapabilityMetadataCoverage={modelCapabilityMetadataCoverage}
-            selectedModelCapabilities={selectedModelCapabilities}
-            setSelectedModelCapabilities={setSelectedModelCapabilities}
-            selectedGroups={selectedGroups}
-            setSelectedGroups={setSelectedGroups}
-            availableGroups={availableGroups}
-            singleSourceGroupRatios={singleSourceGroupRatios}
-            singleSourceGroupDisplayNames={singleSourceGroupDisplayNames}
-            currencyDisplay={currencyDisplay}
-            setCurrencyDisplay={setCurrencyDisplay}
-            showConvertedPrice={showConvertedPrice}
-            setShowConvertedPrice={setShowConvertedPrice}
-            expandGroups={expandGroups}
-            setExpandGroups={setExpandGroups}
-            showEndpointTypes={showEndpointTypes}
-            setShowEndpointTypes={setShowEndpointTypes}
-            totalModels={totalModels}
-            filteredModels={displayedModels}
-            getFilteredResultCount={getDisplayedResultCount}
-            onJumpToResults={handleJumpToResults}
-            selectedVerificationResults={selectedVerificationResults}
-            setSelectedVerificationResults={setSelectedVerificationResults}
-            onBatchVerifyModels={
-              canBatchVerifyModels ? handleOpenBatchVerify : undefined
-            }
-          />
+          {isFallbackCatalogActive && currentAccount && accountFallback && (
+            <ActiveFallbackBar
+              accountId={currentAccount.id}
+              primarySource={getPrimarySource(
+                t,
+                accountFallback.statusScope,
+                hasAccountVisiblePlazaCatalog,
+              )}
+              fallback={accountFallback}
+              supportsPricing={sourceCapabilities.supportsPricing}
+              isLoading={isLoading}
+            />
+          )}
+          {(!hasAccountVisiblePlazaCatalog || totalModels > 0) && (
+            <ControlPanel
+              showUnavailableModels={showUnavailableModels}
+              setShowUnavailableModels={setShowUnavailableModels}
+              selectedSource={selectedSource}
+              sourceCapabilities={sourceCapabilities}
+              selectedSourceValue={selectedSourceValue}
+              setSelectedSourceValue={handleSelectedSourceValueChange}
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              sortMode={sortMode}
+              setSortMode={setSortMode}
+              priceComparisonPresetId={priceComparisonPresetId}
+              setPriceComparisonPresetId={setPriceComparisonPresetId}
+              pricingScenarioSettings={pricingScenarioSettings}
+              setPricingScenarioSettings={setPricingScenarioSettings}
+              priceComparisonWeights={priceComparisonWeights}
+              setPriceComparisonWeights={setPriceComparisonWeights}
+              selectedBillingMode={selectedBillingMode}
+              setSelectedBillingMode={setSelectedBillingMode}
+              showFreeModelsOnly={showFreeModelsOnly}
+              setShowFreeModelsOnly={setShowFreeModelsOnly}
+              supportsModelCapabilityFilter={supportsModelCapabilityFilter}
+              modelCapabilityMetadataCoverage={modelCapabilityMetadataCoverage}
+              selectedModelCapabilities={selectedModelCapabilities}
+              setSelectedModelCapabilities={setSelectedModelCapabilities}
+              selectedGroups={selectedGroups}
+              setSelectedGroups={setSelectedGroups}
+              availableGroups={availableGroups}
+              singleSourceGroupRatios={singleSourceGroupRatios}
+              singleSourceGroupDisplayNames={singleSourceGroupDisplayNames}
+              currencyDisplay={currencyDisplay}
+              setCurrencyDisplay={setCurrencyDisplay}
+              showConvertedPrice={showConvertedPrice}
+              setShowConvertedPrice={setShowConvertedPrice}
+              expandGroups={expandGroups}
+              setExpandGroups={setExpandGroups}
+              showEndpointTypes={showEndpointTypes}
+              setShowEndpointTypes={setShowEndpointTypes}
+              totalModels={totalModels}
+              missingPriceCount={
+                sourceCapabilities.supportsPricing ? missingPriceCount : 0
+              }
+              filteredModels={displayedModels}
+              getFilteredResultCount={getDisplayedResultCount}
+              onJumpToResults={handleJumpToResults}
+              selectedVerificationResults={selectedVerificationResults}
+              setSelectedVerificationResults={setSelectedVerificationResults}
+              onBatchVerifyModels={
+                canBatchVerifyModels ? handleOpenBatchVerify : undefined
+              }
+              showInlinePriceComparisonAction={!hasAccountVisiblePlazaCatalog}
+            />
+          )}
 
           <PricingDiagnostics
             models={displayedModels}
@@ -729,33 +813,45 @@ export default function ModelList(props: {
             tabIndex={-1}
             role="region"
             aria-label={t("searchResults")}
+            aria-busy={
+              accountFallback?.isActive && accountFallback.isLoadingCatalog
+                ? "true"
+                : undefined
+            }
           >
-            <ProviderTabs
-              vendorCatalog={vendorCatalog}
-              effectiveSelectedVendor={effectiveSelectedVendor}
-              setSelectedProvider={setSelectedProvider}
-              allVendorsFilteredCount={allVendorsFilteredCount}
-              unclassifiedVendorCount={unclassifiedVendorCount}
-            >
-              <TabsContent value={MODEL_VENDOR_FILTER_VALUES.All}>
-                {renderModelDisplay()}
-              </TabsContent>
-              {vendorCatalog.map((vendor) => (
-                <TabsContent key={vendor.key} value={vendor.key}>
+            {!hasAccountVisiblePlazaCatalog ||
+            (totalModels > 0 && allVendorsFilteredCount > 0) ? (
+              <ProviderTabs
+                vendorCatalog={vendorCatalog}
+                effectiveSelectedVendor={effectiveSelectedVendor}
+                setSelectedProvider={setSelectedProvider}
+                allVendorsFilteredCount={allVendorsFilteredCount}
+                unclassifiedVendorCount={unclassifiedVendorCount}
+              >
+                <TabsContent value={MODEL_VENDOR_FILTER_VALUES.All}>
                   {renderModelDisplay()}
                 </TabsContent>
-              ))}
-              {unclassifiedVendorCount > 0 && (
-                <TabsContent value={MODEL_VENDOR_FILTER_VALUES.Unclassified}>
-                  {renderModelDisplay()}
-                </TabsContent>
-              )}
-            </ProviderTabs>
+                {vendorCatalog.map((vendor) => (
+                  <TabsContent key={vendor.key} value={vendor.key}>
+                    {renderModelDisplay()}
+                  </TabsContent>
+                ))}
+                {unclassifiedVendorCount > 0 && (
+                  <TabsContent value={MODEL_VENDOR_FILTER_VALUES.Unclassified}>
+                    {renderModelDisplay()}
+                  </TabsContent>
+                )}
+              </ProviderTabs>
+            ) : (
+              renderModelDisplay()
+            )}
           </div>
 
-          <Footer
-            showPricingNote={supportsModelCurrencyPricing(sourceCapabilities)}
-          />
+          {totalModels > 0 && displayedModels.length > 0 && (
+            <Footer
+              showPricingNote={supportsModelCurrencyPricing(sourceCapabilities)}
+            />
+          )}
         </>
       )}
     </div>

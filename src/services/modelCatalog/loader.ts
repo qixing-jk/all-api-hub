@@ -33,7 +33,7 @@ import {
   modelListReadExecution,
 } from "./accountRequest"
 import { hasValidCatalogFacts } from "./admission"
-import { MODEL_LIST_DATA_ERROR_CODES } from "./errors"
+import { createInvalidFormatError, MODEL_LIST_DATA_ERROR_CODES } from "./errors"
 import type { ModelCatalogSnapshot } from "./snapshot"
 import {
   createAccountModelListSourceIdentity,
@@ -48,10 +48,14 @@ export async function loadAccountModelCatalog(params: {
   account: DisplaySiteData
   capability: ModelPricingCapability
   abortSignal?: AbortSignal
+  bypassPricingCache?: boolean
 }): Promise<{ pricing: ModelCatalogSnapshot; cacheHit: boolean }> {
   throwIfCatalogLoadAborted(params.abortSignal)
   const cacheKey = createModelPricingCacheKey(params.account)
-  const cached = await modelPricingCache.get(cacheKey)
+  // A manual refresh must reach the site even if persisted eviction failed.
+  const cached = params.bypassPricingCache
+    ? null
+    : await modelPricingCache.get(cacheKey)
   throwIfCatalogLoadAborted(params.abortSignal)
   if (cached && hasValidCatalogFacts(cached))
     return { pricing: cached, cacheHit: true }
@@ -80,14 +84,6 @@ interface AccountPricingQueryResult {
 interface SettledContextResult {
   context?: AccountPricingContext
   error?: unknown
-}
-
-/** Creates the normalized invalid-format error used by pricing loaders. */
-function createInvalidFormatError() {
-  const error = new Error(MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT)
-  ;(error as { code?: string }).code =
-    MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
-  return error
 }
 
 const MODEL_PRICING_UNSUPPORTED_ERROR = "model_pricing_unsupported"
@@ -478,6 +474,7 @@ export async function loadAccountCatalogSource(params: {
   account: DisplaySiteData
   loadScope: object
   abortSignal?: AbortSignal
+  bypassPricingCache?: boolean
   includeRuntimeKeyCatalogs?: boolean
 }): Promise<AccountPricingQueryResult & { cacheHit?: boolean }> {
   const { account, abortSignal } = params
@@ -523,6 +520,7 @@ export async function loadAccountCatalogSource(params: {
     account,
     capability: readiness.modelPricing,
     abortSignal,
+    bypassPricingCache: params.bypassPricingCache,
   })
   return {
     contexts: [

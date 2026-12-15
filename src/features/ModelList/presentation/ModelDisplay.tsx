@@ -1,4 +1,4 @@
-import { Cpu, Info } from "lucide-react"
+import { Cpu, Info, LayoutGrid, SearchX } from "lucide-react"
 import type { HTMLAttributes } from "react"
 import {
   forwardRef,
@@ -51,6 +51,11 @@ import {
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
 interface ModelDisplayProps {
+  emptyState?: {
+    hasSourceModels: boolean
+    onReload: () => void
+    onClearFilters: () => void
+  }
   modelGroupOverrides?: Record<string, string>
   onModelGroupChange?: (itemKey: string, group: string | undefined) => void
   excludedGroupsByAccountId?: Record<string, string[]>
@@ -150,6 +155,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
 ) {
   const {
     models,
+    emptyState,
     selectedAccountId,
     duplicateAccountNames,
     filteredAccountIds,
@@ -533,6 +539,39 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   ])
 
   if (models.length === 0) {
+    if (emptyState) {
+      const { hasSourceModels, onClearFilters, onReload } = emptyState
+      return (
+        <EmptyState
+          className={
+            hasSourceModels ? "py-density-4" : "py-density-8 sm:py-density-12"
+          }
+          icon={
+            hasSourceModels ? (
+              <SearchX className="h-12 w-12 dark:text-muted-foreground" />
+            ) : (
+              <LayoutGrid className="h-12 w-12 dark:text-muted-foreground" />
+            )
+          }
+          title={
+            hasSourceModels ? t("noMatchingModels") : t("emptySource.title")
+          }
+          description={
+            hasSourceModels
+              ? t("emptySource.noMatchingDescription")
+              : t("emptySource.description")
+          }
+          action={{
+            label: hasSourceModels
+              ? t("emptySource.clearFilters")
+              : t("emptySource.reload"),
+            onClick: hasSourceModels ? onClearFilters : onReload,
+            variant: "outline",
+            className: "w-full sm:w-auto",
+          }}
+        />
+      )
+    }
     const hasUnavailableModels =
       hasHiddenUnavailableModels && !!onShowUnavailableModels
     const emptyTitle = isEmptyCatalog
