@@ -332,7 +332,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     "Text input, image input, and image output are billed separately",
   )
   await expect(imageTokenCard).toContainText("Image input")
-  await expect(imageTokenCard).toContainText("Output image")
+  await expect(imageTokenCard).toContainText("Image output tokens")
   await captureVisualViews({
     page,
     ready: imageTokenCard,
@@ -603,7 +603,12 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await videoUsageCard
     .getByRole("button", { pressed: false, name: /video-usage-model/ })
     .click()
-  await expect(videoUsageCard.getByText(/480p · From/)).toBeVisible()
+  await expect(videoUsageCard).toContainText("Video output · Reference")
+  await expect(videoUsageCard).toContainText(/480p\s*¥0\.1000 \/ s/)
+  await expect(videoUsageCard).toContainText(/720p\s*¥0\.2000 \/ s/)
+  await expect(videoUsageCard).toContainText(
+    "Other unverified billing items are excluded from this estimate.",
+  )
   expect(await offset()).toBe(original)
   await page.setViewportSize(desktopViewport)
   await modelSearch.fill("")
@@ -767,7 +772,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     .getByRole("button", { name: "Details Collapse" })
     .click()
   await modelSearch.fill("video-usage-model")
-  await expect(videoUsageCard).toContainText("From")
+  await expect(videoUsageCard).toContainText("Video output · Reference")
   await expect(videoUsageCard).toContainText("¥")
   await captureVisualViews({
     page,

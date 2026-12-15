@@ -510,7 +510,7 @@
         "quotaMode": "額度方式",
         "quotaModeAmount": "依儲值金額",
         "quotaModeCount": "依成功請求次數",
-        "quotaModeHelp": "依次數計費時以成功請求為單位；依儲值金額時以網站的人民幣儲值額度為單位。",
+        "quotaModeHelp": "依次數限制時以成功請求為單位；依儲值金額時以網站的人民幣儲值額度為單位。",
         "requestLimit": "請求次數上限",
         "requestLimitHelp": "此權杖最多可成功呼叫多少次，0 表示不限制。失敗的請求不消耗次數。"
       },

@@ -14,6 +14,7 @@ import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteP
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
   isModelPriceUnavailable,
+  MODEL_OFFER_DETAIL_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type ModelPricePrecisionKind,
 } from "~/services/modelList/pricingModel"
@@ -69,10 +70,25 @@ interface CardContext {
 export function projectOfferPrice(
   price: ModelOfferPrice["price"],
   precision?: ModelPricePrecisionKind,
+  scope?: ModelOfferPrice["offer"]["scope"],
 ) {
-  const schedule = normalizePublishedSchedule(
+  const published = normalizePublishedSchedule(
     price?.publishedPricing?.schedule ?? price?.quote?.publishedSchedule ?? [],
   )
+  // The route terms already show the excess input-image charge. Keep it
+  // in settlement, but don't use it as the starting price of an output.
+  const schedule =
+    scope?.kind === "route" &&
+    scope.details?.some(
+      (detail) => detail.kind === MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
+    )
+      ? published.filter(
+          (rule) =>
+            rule.conditions.length ||
+            !rule.rates[PRICING_METERS.REFERENCE_IMAGE] ||
+            Object.keys(rule.rates).length > 1,
+        )
+      : published
   return {
     price,
     precision,
@@ -168,7 +184,10 @@ function quoteRows(
       for (const row of read(alternatives, kind)) {
         const { scope } = row.offer
         if (scope.kind === "source" || scope.id === activeId) continue
-        byId.set(scope.id, { ...row, ...projectOfferPrice(row.price) })
+        byId.set(scope.id, {
+          ...row,
+          ...projectOfferPrice(row.price, undefined, scope),
+        })
       }
     }
     rows = groups.flatMap((id) => byId.get(id) ?? [])
@@ -591,6 +610,7 @@ export function projectModelCard(input: CardItem, context: CardContext) {
   const summary = projectOfferPrice(
     calculatedPrice,
     model.price_metadata?.precision,
+    effectiveOffer?.scope,
   )
   const read = showPricing ? item.readOfferPrices : undefined
   const groupPricing = projectGroupPricing(

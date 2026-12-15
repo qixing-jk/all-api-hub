@@ -20,9 +20,14 @@ import {
   deleteBananaRouterKey,
   fetchBananaRouterKeys,
   fetchBananaRouterKeySecret,
+  findBananaRouterKey,
   updateBananaRouterKey,
 } from "~/services/apiService/bananarouter/keys"
-import { fetchBananaRouterGroups } from "~/services/apiService/bananarouter/models"
+import {
+  fetchBananaRouterGroups,
+  parseBananaRouterGroups,
+  parseBananaRouterModels,
+} from "~/services/apiService/bananarouter/models"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
@@ -356,6 +361,12 @@ describe("BananaRouter account contract", () => {
   it("advertises the access-token credential and no check-in", async () => {
     const capabilities = bananaRouterCapabilities
     expect(capabilities.family).toBe("bananarouter")
+    await expect(
+      capabilities.account!.bootstrap!.resolveRoutePath(
+        { baseUrl: origin, siteType: SITE_TYPES.BANANAROUTER },
+        "login",
+      ),
+    ).resolves.toBe("/sign-in")
     expect(capabilities.account!.keyResourceManagement).toBeDefined()
     expect(capabilities.account!.modelPricing).toBeDefined()
     const bootstrap = capabilities.account!.bootstrap!
@@ -674,5 +685,225 @@ describe("BananaRouter native keys", () => {
       bananaRouterCapabilities.account!.keyResourceManagement!
         .inventorySecretAvailability,
     ).toBe("recoverable")
+  })
+})
+
+it("distinguishes a missing key after scanning all pages from a malformed inventory", async () => {
+  const pages: string[] = []
+  mockAccount([
+    http.get(origin + BANANAROUTER_ENDPOINTS.Tokens, ({ request }) => {
+      pages.push(new URL(request.url).searchParams.get("page")!)
+      return HttpResponse.json({ items: [wireKey], total: 101 })
+    }),
+  ])
+  await expect(findBananaRouterKey(request(), "99")).rejects.toMatchObject({
+    failure: { code: "not_found" },
+  })
+  expect(pages).toEqual(["1", "2"])
+})
+
+describe("BananaRouter partial and invalid responses", () => {
+  it("rejects invalid identities and returns a failed refresh without inventing a zero balance", async () => {
+    server.use(
+      http.get(origin + BANANAROUTER_ENDPOINTS.Profile, () =>
+        HttpResponse.json(null),
+      ),
+    )
+    await expect(
+      bananaRouterCapabilities.account!.refresh!.refreshAccount(
+        accountRequest(),
+      ),
+    ).resolves.toMatchObject({ success: false })
+  })
+  it("allows a balance-only refresh without fetching optional statistics", async () => {
+    server.use(
+      http.get(origin + BANANAROUTER_ENDPOINTS.Profile, () =>
+        HttpResponse.json({ ...profile, creditLimit: undefined }),
+      ),
+    )
+    const result = await fetchAccountData({
+      ...accountRequest(),
+      includeTodayCashflow: false,
+    })
+    expect(result.usage).toBeUndefined()
+    expect(result.todayStatsAvailability?.requests.reason).toBe(
+      ACCOUNT_TODAY_METRIC_REASONS.NotCollected,
+    )
+  })
+  it.each([
+    [null, {}],
+    [{ ...overview, totalCost: -1 }, { summary: { todayRequestCount: -1 } }],
+  ])(
+    "preserves the balance when statistics are malformed %#",
+    async (cost, logs) => {
+      mockAccount([
+        http.get(origin + BANANAROUTER_ENDPOINTS.StatsOverview, () =>
+          HttpResponse.json(cost),
+        ),
+        http.get(origin + BANANAROUTER_ENDPOINTS.RequestLogs, () =>
+          HttpResponse.json(logs),
+        ),
+      ])
+      const result = await fetchAccountData(accountRequest())
+      expect(result.todayStatsAvailability).toMatchObject({
+        requests: { reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload },
+        consumption: { reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload },
+      })
+      expect(result.usage).toBeUndefined()
+    },
+  )
+  it("does not downgrade expired statistics credentials to unavailable values", async () => {
+    mockAccount([
+      http.get(origin + BANANAROUTER_ENDPOINTS.StatsOverview, unauthorized),
+      http.get(origin + BANANAROUTER_ENDPOINTS.RequestLogs, () =>
+        HttpResponse.json(requestLogs),
+      ),
+    ])
+    await expect(fetchAccountData(accountRequest())).rejects.toMatchObject({
+      statusCode: 401,
+    })
+  })
+  it("filters malformed notices and keeps summary text with the creation timestamp", async () => {
+    const createdAt = "2026-12-01T12:00:00Z"
+    mockAccount([
+      http.get(origin + BANANAROUTER_ENDPOINTS.UserAnnouncements, () =>
+        HttpResponse.json({
+          items: [
+            null,
+            { id: 1, title: " " },
+            { id: 2, title: "  Notice ", summary: "Fallback", createdAt },
+            { id: 3, title: "Empty" },
+          ],
+        }),
+      ),
+    ])
+    await expect(
+      bananaRouterCapabilities.account!.announcements!.fetch(request()),
+    ).resolves.toEqual([
+      {
+        id: "2",
+        title: "Notice",
+        content: "Fallback",
+        createdAt: Date.parse(createdAt),
+      },
+      { id: "3", title: "Empty", content: "", createdAt: undefined },
+    ])
+  })
+  it.each(["", "<html>", "{}"])(
+    "rejects a malformed announcement envelope %#",
+    async (text) => {
+      mockAccount([
+        http.get(origin + BANANAROUTER_ENDPOINTS.UserAnnouncements, () =>
+          HttpResponse.text(text),
+        ),
+      ])
+      await expect(
+        fetchBananaRouterAnnouncements(request()),
+      ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+    },
+  )
+  it.each([null, { items: [] }, { total: 1, items: [{}] }])(
+    "does not report a malformed inventory as a missing token %#",
+    async (body) => {
+      mockAccount([
+        http.get(origin + BANANAROUTER_ENDPOINTS.Tokens, () =>
+          HttpResponse.json(body),
+        ),
+      ])
+      await expect(findBananaRouterKey(request(), "1")).rejects.toMatchObject({
+        code: "JSON_PARSE_ERROR",
+      })
+    },
+  )
+  it("rejects bad IDs before using a token path", async () => {
+    mockAccount()
+    await expect(findBananaRouterKey(request(), "0")).rejects.toMatchObject({
+      code: "JSON_PARSE_ERROR",
+    })
+    await expect(
+      fetchBananaRouterKeySecret(request(), "../secret"),
+    ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+  })
+  it.each([{}, [{}]])(
+    "rejects invalid token binding evidence %#",
+    async (body) => {
+      mockAccount([
+        http.get(origin + BANANAROUTER_ENDPOINTS.Tokens, () =>
+          HttpResponse.json({ total: 1, items: [wireKey] }),
+        ),
+        http.get(origin + BANANAROUTER_ENDPOINTS.Tokens + "/6386/groups", () =>
+          HttpResponse.json(body),
+        ),
+      ])
+      await expect(fetchBananaRouterKeys(request())).rejects.toMatchObject({
+        code: "JSON_PARSE_ERROR",
+      })
+    },
+  )
+  it("orders bindings by priority for both inventory and detail", async () => {
+    const groups = [
+      { ...wireGroups[0], priority: 2 },
+      { ...wireGroups[0], groupId: 5, modelName: undefined, priority: 1 },
+    ]
+    mockAccount([
+      http.get(origin + BANANAROUTER_ENDPOINTS.Tokens, () =>
+        HttpResponse.json({ total: 1, items: [wireKey] }),
+      ),
+      http.get(origin + BANANAROUTER_ENDPOINTS.Tokens + "/6386/groups", () =>
+        HttpResponse.json(groups),
+      ),
+    ])
+    for (const key of [
+      (await fetchBananaRouterKeys(request()))[0]!,
+      await findBananaRouterKey(request(), "6386"),
+    ])
+      expect(key.groups.map((g) => g.groupId)).toEqual([5, 4])
+  })
+  it("rejects empty creation and reveal secrets", async () => {
+    mockAccount([
+      http.post(origin + BANANAROUTER_ENDPOINTS.Tokens, () =>
+        HttpResponse.json({ id: 1, key: " " }),
+      ),
+      http.get(origin + BANANAROUTER_ENDPOINTS.Tokens + "/1/secret", () =>
+        HttpResponse.json({ key: " " }),
+      ),
+    ])
+    await expect(
+      createBananaRouterKey(request(), {
+        name: "key",
+        groups: ["4"],
+        expiredAt: null,
+        maxRetries: 1,
+        quotaMode: "count",
+        quotaLimit: 0,
+        quotaAmountLimit: 0,
+        remark: "",
+      }),
+    ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+    await expect(
+      fetchBananaRouterKeySecret(request(), "1"),
+    ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
+  })
+  it("rejects missing catalog identities and malformed official pricing", () => {
+    for (const body of [null, [{}]])
+      expect(() => parseBananaRouterModels(body)).toThrow()
+    for (const body of [null, { groups: [{}] }])
+      expect(() => parseBananaRouterGroups(body)).toThrow()
+    for (const officialTokenPrices of [false, { input: -1 }])
+      expect(() =>
+        parseBananaRouterModels([
+          {
+            id: 1,
+            name: "m",
+            modelCode: "m",
+            type: "llm",
+            vendor: "V",
+            adapterType: "openai",
+            aliases: [],
+            allowedPricingShapes: [],
+            officialTokenPrices,
+          },
+        ]),
+      ).toThrow()
   })
 })

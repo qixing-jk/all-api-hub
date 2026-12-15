@@ -8,7 +8,7 @@ import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../src/features/Account
 import { TOKEN_PROVISIONING_TEST_IDS as provisioning } from "../src/features/TokenProvisioning/testIds.ts"
 import { connectWorktreeExtension, defaultCdpUrl } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
-import { runLiveSuites } from "./cdp/live-suites.mjs"
+import { finalizeLiveSuiteReport, runLiveSuites } from "./cdp/live-suites.mjs"
 import { getAccounts, withUiCreatedAccount } from "./cdp/sandbox.mjs"
 import { preflightSession } from "./cdp/session-preflight.mjs"
 import { configureExtensionPage, createUiCapture } from "./cdp/ui-driver.mjs"
@@ -78,10 +78,11 @@ async function ensureConsoleSession(dev, createdPages) {
       const match = document.cookie.match(/(?:^|; )nbp_access_token=([^;]+)/)
       return match ? decodeURIComponent(match[1]) : ""
     })
+  let verifiedToken
   const probe = async () => {
     const token = await readConsoleToken()
     if (!token) return { status: "unauthenticated" }
-    return site.evaluate(async (bearer) => {
+    const result = await site.evaluate(async (bearer) => {
       const response = await fetch("/api/user/profile", {
         headers: { Authorization: `Bearer ${bearer}` },
         signal: AbortSignal.timeout(10_000),
@@ -95,15 +96,18 @@ async function ensureConsoleSession(dev, createdPages) {
         ? { status: "authenticated", identity: String(body.id) }
         : { status: "error", reason: "invalid-identity" }
     }, token)
+    if (result.status === "authenticated") verifiedToken = token
+    return result
   }
 
   const readiness = await preflightSession({ probeTarget: probe })
-  if (readiness.status !== "ready")
+  if (readiness.target.status === "unauthenticated") return null
+  if (readiness.status !== "ready" || !verifiedToken)
     throw new Error(`BananaRouter session is not ready: ${readiness.status}`)
   return {
     site,
     userId: readiness.target.identity,
-    consoleToken: await readConsoleToken(),
+    consoleToken: verifiedToken,
   }
 }
 
@@ -129,7 +133,6 @@ export async function main(args = process.argv.slice(2)) {
     process.env.BANANAROUTER_EVIDENCE_DIR ||
       `.scratch/bananarouter-adaptation/artifacts/cdp-${Date.now()}`,
   )
-  await fs.mkdir(evidenceDir, { recursive: true })
   const evidence = {
     worktree: process.cwd(),
     checkedAt: new Date().toISOString(),
@@ -159,11 +162,13 @@ export async function main(args = process.argv.slice(2)) {
       return ensureConsoleSession(dev, createdPages)
     })())
 
+  let report
+  let lifecycleError
   try {
-    await fs.mkdir(evidenceDir, { recursive: true })
-    return await runScenarioWithCleanup({
-      run: () =>
-        runLiveSuites({
+    await runScenarioWithCleanup({
+      run: async () => {
+        report = await runLiveSuites({
+          deferCompletion: true,
           suite: options.suite,
           evidenceDir,
           environment,
@@ -178,6 +183,7 @@ export async function main(args = process.argv.slice(2)) {
                 } catch {
                   return runBananarouterProbe()
                 }
+                if (!prepared) return runBananarouterProbe()
                 return runBananarouterProbe({
                   consoleToken: prepared.consoleToken,
                 })
@@ -190,8 +196,14 @@ export async function main(args = process.argv.slice(2)) {
                 "bananarouter.keys",
                 "bananarouter.catalog",
               ],
-              run: async () => {
-                const { site, userId, consoleToken } = await session()
+              run: async ({ evidenceDir }) => {
+                const prepared = await session()
+                if (!prepared)
+                  return {
+                    skipped: true,
+                    reason: "BananaRouter console sign-in required",
+                  }
+                const { site, userId, consoleToken } = prepared
                 // A pre-existing saved account for this identity would let the
                 // UI checks reuse it instead of proving ordinary onboarding.
                 const ensureNoSavedAccount = async () => {
@@ -251,9 +263,12 @@ export async function main(args = process.argv.slice(2)) {
               },
             },
           ],
-        }),
+        })
+      },
       finalizers: [
         async () => {
+          if (!report) return
+          const evidenceDir = path.dirname(report.reportFile)
           const extensionId = environment.extensionId ?? null
           await fs.writeFile(
             path.join(evidenceDir, "evidence.json"),
@@ -262,8 +277,14 @@ export async function main(args = process.argv.slice(2)) {
           console.log(`Evidence: ${evidenceDir}`)
         },
         async () => {
-          for (const page of createdPages.reverse())
-            await page.close().catch(() => {})
+          const results = await Promise.allSettled(
+            createdPages.reverse().map(async (page) => page.close()),
+          )
+          const failures = results.flatMap((result) =>
+            result.status === "rejected" ? [result.reason] : [],
+          )
+          if (failures.length)
+            throw new AggregateError(failures, "BananaRouter page close failed")
         },
         async () => {
           if (dev) await dev.close()
@@ -272,9 +293,15 @@ export async function main(args = process.argv.slice(2)) {
       cleanupMessage: "Live CDP connection cleanup failed",
       failureMessage: "Live suites and cleanup failed",
     })
-  } finally {
-    // runScenarioWithCleanup reports execution and cleanup failures separately.
+  } catch (error) {
+    lifecycleError = error
   }
+  if (!report)
+    throw (
+      lifecycleError ??
+      new Error("BananaRouter run ended without a suite report")
+    )
+  return finalizeLiveSuiteReport(report, lifecycleError)
 }
 
 if (

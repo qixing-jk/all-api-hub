@@ -1,4 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
+import { readIdentityCookie } from "~/services/accountBrowserSession/localIdentityState"
 import { BANANAROUTER_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import type { AccountBrowserIdentityCapability } from "~/services/apiAdapters/contracts/accountBrowserIdentity"
 import {
@@ -6,17 +7,6 @@ import {
   BANANAROUTER_ENDPOINTS,
 } from "~/services/apiService/bananarouter/constants"
 import { isRecord } from "~/utils/core/object"
-
-/** Reads one JS-visible cookie value the console wrote. */
-function readCookie(name: string): string | null {
-  if (typeof document === "undefined") return null
-  const prefix = `${name}=`
-  for (const entry of document.cookie.split("; ")) {
-    if (entry.startsWith(prefix))
-      return decodeURIComponent(entry.slice(prefix.length))
-  }
-  return null
-}
 
 /**
  * BananaRouter stores its 30-day JWT in the JS-readable `nbp_access_token`
@@ -28,7 +18,7 @@ export const bananaRouterBrowserIdentity: AccountBrowserIdentityCapability = {
   canObserve: ({ siteType, origin }) =>
     siteType === SITE_TYPES.BANANAROUTER && origin === BANANAROUTER_WEB_ORIGIN,
   observe: ({ origin }) => {
-    const token = readCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)?.trim()
+    const token = readIdentityCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)
     if (!token) return null
     return {
       sessionKey: token,

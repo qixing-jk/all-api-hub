@@ -1,7 +1,25 @@
 import assert from "node:assert/strict"
-import { setTimeout as delay } from "node:timers/promises"
 
 import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
+
+/** Use the console inventory's total, even when totalPages is missing. */
+export async function readBananarouterTokens(get, remainingMs) {
+  const items = []
+  for (let page = 1; ; page++) {
+    const result = await get(
+      `/api/tokens?page=${page}&pageSize=100`,
+      remainingMs?.(),
+    )
+    assert.ok(
+      Array.isArray(result?.items) &&
+        Number.isSafeInteger(result.total) &&
+        result.total >= 0,
+      "Invalid BananaRouter token inventory",
+    )
+    items.push(...result.items)
+    if (page * 100 >= result.total) return items
+  }
+}
 
 /** Own only disposable resources from this run, including uncertain creates. */
 export async function withBananarouterTokenCleanup({
@@ -24,63 +42,122 @@ export async function withBananarouterTokenCleanup({
       async () => {
         const deadline = Date.now() + cleanupTimeoutMs
         const errors = []
-        const attemptedIds = new Set()
-        let remaining
-        // A dispatched create may appear after the first read. Never retry the
-        // create; discover only this run's unique names within a bounded window.
-        do {
+        const remainingMs = () => {
+          const ms = deadline - Date.now()
+          if (ms <= 0) throw new Error("Token cleanup deadline reached")
+          return ms
+        }
+        // Playwright enforces each request's budget. Bound the entire operation
+        // too, including response decoding and injected inventory readers.
+        async function bounded(operation, message) {
+          const ms = remainingMs()
+          let timer
           try {
-            remaining = await readTokens()
+            return await Promise.race([
+              new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error(message)), ms)
+              }),
+              operation(ms),
+            ])
+          } finally {
+            clearTimeout(timer)
+          }
+        }
+        const attempts = new Map()
+        const settled = new Set()
+        let remaining
+        async function discover() {
+          remaining = undefined
+          try {
+            remaining = await bounded(
+              () => readTokens(remainingMs),
+              "Token inventory read timed out",
+            )
             for (const token of remaining) {
               if (
-                !baselineIds.includes(token.id) &&
-                ownedTokenNames.has(token.name)
-              ) {
-                ownedTokenIds.add(token.id)
-                pendingTokenNames.delete(token.name)
-              }
+                baselineIds.includes(token.id) ||
+                !ownedTokenNames.has(token.name)
+              )
+                continue
+              ownedTokenIds.add(token.id)
+              pendingTokenNames.delete(token.name)
             }
           } catch (error) {
             errors.push(error)
-            // Confirmed IDs remain owned even when discovery is offline.
-            remaining = undefined
           }
+        }
+        await discover()
+        while (Date.now() < deadline) {
+          const visible = new Set(remaining?.map((token) => token.id))
+          let attempted = false
           for (const id of ownedTokenIds) {
-            if (baselineIds.includes(id) || attemptedIds.has(id)) continue
-            attemptedIds.add(id)
+            if (Date.now() >= deadline) break
+            const count = attempts.get(id) ?? 0
+            // Confirmed IDs survive a stale read. Retry only once, after a
+            // fresh read confirms the failed deletion left the same ID.
+            if (
+              baselineIds.includes(id) ||
+              settled.has(id) ||
+              count >= 2 ||
+              (count && !visible.has(id))
+            )
+              continue
+            attempted = true
+            attempts.set(id, count + 1)
+            remaining = undefined
             try {
-              await deleteToken(id)
+              await bounded(
+                (ms) => deleteToken(id, ms),
+                `Token ${id} deletion unverified`,
+              )
+              settled.add(id)
             } catch (error) {
-              errors.push(error)
+              errors.push(
+                new Error(`Token ${id} deletion unverified`, { cause: error }),
+              )
             }
           }
-          try {
-            remaining = await readTokens()
-          } catch (error) {
-            errors.push(error)
-            break
-          }
-          const ownedRemain = remaining.some(
-            (token) =>
-              !baselineIds.includes(token.id) &&
-              (ownedTokenIds.has(token.id) || ownedTokenNames.has(token.name)),
-          )
-          if (!ownedRemain && !pendingTokenNames.size) break
           if (Date.now() >= deadline) break
-          await delay(pollIntervalMs)
-        } while (Date.now() < deadline)
+          await discover()
+          const leftovers = remaining?.filter(
+            (token) =>
+              ownedTokenIds.has(token.id) && !baselineIds.includes(token.id),
+          )
+          if (remaining && !leftovers.length && !pendingTokenNames.size) break
+          if (leftovers?.some((token) => !attempts.has(token.id))) continue
+          if (
+            attempted &&
+            leftovers?.some(
+              (token) => !settled.has(token.id) && attempts.get(token.id) < 2,
+            )
+          )
+            continue
+          const wait = Math.min(pollIntervalMs, deadline - Date.now())
+          if (wait < 0) break
+          await new Promise((resolve) => setTimeout(resolve, wait))
+        }
         if (pendingTokenNames.size)
           errors.push(
             new Error(
               "Dispatched token creation remains unconfirmed after bounded cleanup readback",
             ),
           )
+        if (!remaining && settled.size) {
+          errors.push(
+            new Error(
+              `Token ${[...settled].join(", ")} deletion unverified after cleanup deadline`,
+            ),
+          )
+        }
         if (remaining) {
           try {
             assert.deepEqual(
               remaining.map(({ id }) => id).sort((a, b) => a - b),
               baselineIds,
-              "Live key cleanup left provider inventory changed",
+              `Live key cleanup left provider inventory changed. Remaining owned IDs: ${remaining
+                .filter((token) => ownedTokenIds.has(token.id))
+                .map((token) => token.id)
+                .join(", ")}`,
             )
           } catch (error) {
             errors.push(error)

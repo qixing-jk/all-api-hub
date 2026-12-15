@@ -148,18 +148,55 @@ describe("BananaRouter model pricing", () => {
     )
   })
 
-  it("links unsupported published pricing rules to the model plaza", async () => {
+  it("keeps models without a usable group separate from incomplete tariffs", async () => {
+    const { row } = await load([model({})], [])
+    expect(row("model")).toMatchObject({
+      enable_groups: [],
+      publishedOffers: [],
+      price_metadata: { unavailable_reason: "no-usable-group" },
+    })
+  })
+
+  it("preserves ordinary token prices during a cache-only peak window", async () => {
+    const { row } = await load(
+      [model({ type: "llm", allowedPricingShapes: ["token"] })],
+      [
+        group({
+          pricingShape: "token",
+          billingType: "per_token",
+          prices: {
+            priceInputTokens: 2,
+            priceOutputTokens: 3,
+            pricePeakCacheReadTokens: 0.2,
+          },
+        }),
+      ],
+    )
+    expect(row("model").pricingPlan?.rules[0]?.rates).toMatchObject({
+      [PRICING_METERS.INPUT]: { amount: 2 },
+      [PRICING_METERS.OUTPUT]: { amount: 3 },
+      [PRICING_METERS.CACHE_READ]: { amount: 0.2 },
+    })
+  })
+
+  it.each([
+    "resolution_bucket",
+    "volcengine_seedream_pro",
+    "video_duration",
+    "video_usage",
+    "video_token",
+  ])("links unsupported %s pricing rules to the model plaza", async (shape) => {
     const { row } = await load(
       [
         model({
           modelCode: "unmapped",
-          allowedPricingShapes: ["resolution_bucket"],
+          allowedPricingShapes: [shape],
         }),
       ],
       [
         group({
           modelCode: "unmapped",
-          pricingShape: "resolution_bucket",
+          pricingShape: shape,
           prices: {},
         }),
       ],
@@ -509,8 +546,16 @@ describe("BananaRouter model pricing", () => {
     expect(plan?.rates).toMatchObject({
       [PRICING_METERS.INPUT]: { amount: 25 },
       [PRICING_METERS.IMAGE_INPUT]: { amount: 40 },
-      [PRICING_METERS.OUTPUT_IMAGE]: { amount: 150 },
+      [PRICING_METERS.IMAGE_OUTPUT]: { amount: 150 },
     })
+    expect(pricingPlanSchema.safeParse(plan).success).toBe(true)
+    expect(
+      quoteCanonicalModelPrice(
+        row("gpt-image-2"),
+        { purpose: "token-index", usage: { imageOutput: 1 } },
+        { currency: "CNY", cnyPerUsd: 7.2, groupMultiplier: 1 },
+      ),
+    ).toMatchObject({ status: "complete", amount: 150 })
     expect(
       row("gpt-image-2").publishedOffers?.[0]?.scope.details,
     ).toContainEqual({ kind: MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS })
@@ -569,6 +614,7 @@ describe("BananaRouter model pricing", () => {
             priceCacheWrite12hTokens: 5,
             priceInput200kTokens: 4,
             priceOutput200kTokens: 15,
+            priceCacheRead200kTokens: 0.3,
             priceCacheWrite200kTokens: 5,
             priceCacheWrite12h200kTokens: 10,
           },
@@ -584,6 +630,9 @@ describe("BananaRouter model pricing", () => {
       amount: 5,
     })
     const longContext = plan?.rules.find((rule) => rule.id === "long-context")
+    expect(longContext?.rates[PRICING_METERS.CACHE_READ]).toMatchObject({
+      amount: 0.3,
+    })
     expect(longContext?.rates[PRICING_METERS.CACHE_WRITE12H]).toMatchObject({
       amount: 10,
     })

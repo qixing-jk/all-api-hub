@@ -11,6 +11,11 @@ export type ModelPricingCapability = {
   /** Retires persisted and in-memory snapshots when the adapter's pricing contract changes. */
   cacheVersion?: string
   fetchPricing(request: ModelPricingRequest): Promise<ModelCatalogSnapshot>
+  /** Restrict account pricing to a selected key's explicit group bindings. */
+  fetchPricingForGroups?(
+    request: ModelPricingRequest,
+    groups: readonly string[],
+  ): Promise<ModelCatalogSnapshot>
   /** Persists a provider routing preference; the host refresh owns catalog readback. */
   updateGroup?(
     request: ModelPricingRequest,

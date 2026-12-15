@@ -120,9 +120,17 @@ export async function loadAccountRuntimeKeyFallbackPricingResponse(
       readiness.modelPricing.runtimeKeyFallback ===
         MODEL_PRICING_RUNTIME_KEY_FALLBACKS.ACCOUNT_PRICING
     ) {
-      return await readiness.modelPricing.fetchPricing(
-        createAccountModelPricingRequest(params.account, params.abortSignal),
+      const request = createAccountModelPricingRequest(
+        params.account,
+        params.abortSignal,
       )
+      const groups = params.runtimeKey.modelAccess.groups
+      if (groups != null && readiness.modelPricing.fetchPricingForGroups)
+        return await readiness.modelPricing.fetchPricingForGroups(
+          request,
+          groups,
+        )
+      return await readiness.modelPricing.fetchPricing(request)
     }
 
     if (readiness.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported) {

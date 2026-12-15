@@ -38,6 +38,7 @@ import {
 import { createTab } from "~/utils/browser/tabs"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { createLegacyAccountTokenSourceIdentity } from "~~/tests/test-utils/legacyModelListSourceIdentity"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 const { loggerWarnSpy, descriptionRenderSpy } = vi.hoisted(() => ({
   loggerWarnSpy: vi.fn(),
@@ -488,7 +489,7 @@ describe("ModelItem", () => {
     const props = createExpandableProps()
     const user = userEvent.setup()
     const onModelGroupChange = vi.fn()
-    const { container } = render(
+    const { container } = renderWithProviders(
       <ModelItem
         {...props}
         source={{
@@ -509,6 +510,7 @@ describe("ModelItem", () => {
           }))
         }
       />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
     )
 
     const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
@@ -593,7 +595,7 @@ describe("ModelItem", () => {
 
   it("does not offer expansion for a BananaRouter card with one flat route and no details", () => {
     const props = createDefaultProps()
-    render(
+    renderWithProviders(
       <ModelItem
         {...props}
         source={{
@@ -609,8 +611,10 @@ describe("ModelItem", () => {
           { offer: { scope: { kind: "route", id: "vip", label: "VIP" } } },
         ]}
       />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
     )
 
+    expect(screen.getByText(props.model.model_name)).toBeVisible()
     expect(
       screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).not.toBeInTheDocument()

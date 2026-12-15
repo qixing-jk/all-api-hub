@@ -2,7 +2,10 @@ import { http, HttpResponse } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { editBananaRouterKeyEditor } from "~/services/apiAdapters/bananarouter/keyEditor"
+import {
+  createBananaRouterKeyEditor,
+  editBananaRouterKeyEditor,
+} from "~/services/apiAdapters/bananarouter/keyEditor"
 import {
   BANANAROUTER_KEY_FACT_FIELDS as factFields,
   BANANAROUTER_KEY_EDITOR_FIELDS as fields,
@@ -137,6 +140,60 @@ const mockInventory = (rows: object[] = [{}], groups = wireGroups) => [
 afterEach(() => vi.restoreAllMocks())
 
 describe("BananaRouter key resources", () => {
+  it("rejects invalid quotas, retry counts and expiry, then submits only the active CNY limit", () => {
+    const editor = createBananaRouterKeyEditor({
+      groups: [{ ...group, prices: {} }],
+    })
+    const values = {
+      ...editor.initialValues,
+      [fields.Groups]: ["4"],
+      [fields.Name]: "key",
+    }
+    for (const [field, value] of [
+      [fields.Name, " "],
+      [fields.QuotaMode, "other"],
+      [fields.MaxRetries, -1],
+      [fields.RequestLimit, 1.5],
+      [fields.ExpiresAt, "bad-date"],
+    ] as const) {
+      expect(editor.validate?.({ ...values, [field]: value })).toMatchObject({
+        valid: false,
+        issues: [{ fieldId: field }],
+      })
+    }
+    const amount = {
+      ...values,
+      [fields.QuotaMode]: "amount",
+      [fields.RequestLimit]: 99,
+      [fields.AmountLimit]: 1.25,
+    }
+    expect(
+      editor.validate?.({ ...amount, [fields.AmountLimit]: -1 }),
+    ).toMatchObject({ valid: false, issues: [{ fieldId: fields.AmountLimit }] })
+    expect(editor.validate?.(amount)).toMatchObject({ valid: true })
+    expect(editor.buildCommand(amount)).toMatchObject({
+      payload: { quotaLimit: 0, quotaMode: "amount", quotaAmountLimit: 1.25 },
+    })
+  })
+
+  it("rejects masked reveal results and deletes only the selected token in the default scope", async () => {
+    const remove = vi.fn(() => HttpResponse.json({}))
+    const session = await openSession([
+      ...mockInventory(),
+      http.get(`${origin}${BANANAROUTER_ENDPOINTS.Tokens}/6386/secret`, () =>
+        HttpResponse.json({ key: wireKey.keyMasked }),
+      ),
+      http.delete(`${origin}${BANANAROUTER_ENDPOINTS.Tokens}/6386`, remove),
+    ])
+    expect((await session.resolveDefaultScope()).scopeKey).toBe("account")
+    await expect(session.runtimeKey!.resolve(ref)).resolves.toMatchObject({
+      kind: "unavailable",
+      failure: { code: "unavailable" },
+    })
+    await (await session.openCollection("account")).delete(ref)
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
   it("preserves second-precision expiry when only renaming a key", () => {
     const expiredAt = "2027-01-02T03:04:59.750Z"
     const key = {
@@ -560,24 +617,38 @@ describe("BananaRouter key resources", () => {
     expect(written[0]).not.toHaveProperty("status")
   })
 
-  it("sends only the lifecycle field for an enable action", async () => {
-    const written: unknown[] = []
-    const collection = await openCollection(
-      mockInventory([{ status: BANANAROUTER_KEY_STATUSES.Disabled }]),
-    )
-    const editor = await collection.openEditEditor(ref, undefined, {
-      action: "enable",
-    })
-    server.use(
-      http.put(
-        `${origin}${BANANAROUTER_ENDPOINTS.Tokens}/6386`,
-        async (info) => {
-          written.push(await info.request.json())
-          return HttpResponse.json({ ...wireKey, status: 1 })
-        },
-      ),
-    )
-    await editor.submit(editor.initialValues)
-    expect(written[0]).toEqual({ status: 1 })
-  })
+  it.each([
+    [
+      "enable",
+      BANANAROUTER_KEY_STATUSES.Disabled,
+      BANANAROUTER_KEY_STATUSES.Active,
+    ],
+    [
+      "disable",
+      BANANAROUTER_KEY_STATUSES.Active,
+      BANANAROUTER_KEY_STATUSES.Disabled,
+    ],
+  ] as const)(
+    "sends only the lifecycle field for a %s action",
+    async (action, initial, status) => {
+      const written: unknown[] = []
+      const collection = await openCollection(
+        mockInventory([{ status: initial }]),
+      )
+      const editor = await collection.openEditEditor(ref, undefined, {
+        action,
+      })
+      server.use(
+        http.put(
+          `${origin}${BANANAROUTER_ENDPOINTS.Tokens}/6386`,
+          async (info) => {
+            written.push(await info.request.json())
+            return HttpResponse.json({ ...wireKey, status })
+          },
+        ),
+      )
+      await editor.submit(editor.initialValues)
+      expect(written[0]).toEqual({ status })
+    },
+  )
 })

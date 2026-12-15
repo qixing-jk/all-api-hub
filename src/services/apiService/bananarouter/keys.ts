@@ -1,3 +1,7 @@
+import {
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
+  AccountKeyResourceError,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
@@ -212,7 +216,10 @@ export async function findBananaRouterKey(
   const row = [first.items, ...rest.map((page) => page.items)]
     .flat()
     .find((item) => item.id === target)
-  if (!row) return invalidBananaRouterResponse(keyPath(id))
+  if (!row)
+    throw new AccountKeyResourceError({
+      code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.NotFound,
+    })
   const groups = parseKeyGroups(
     await fetchBananaRouterData(request, `${keyPath(id)}/groups`),
   )

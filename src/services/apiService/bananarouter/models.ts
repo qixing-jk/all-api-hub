@@ -224,13 +224,13 @@ export function parseBananaRouterGroups(body: unknown): BananaRouterGroup[] {
       const amount = value[field]
       if (amount === null || amount === undefined) continue
       if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0)
-        return invalidBananaRouterResponse(endpoint)
+        continue
       prices[field] = amount
     }
     return {
       id: value.id as number,
       code: value.code.trim(),
-      name: typeof value.name === "string" ? value.name : "",
+      name: value.name,
       description:
         typeof value.description === "string" ? value.description : "",
       groupType: typeof value.groupType === "string" ? value.groupType : "",

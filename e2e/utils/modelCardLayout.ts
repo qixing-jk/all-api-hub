@@ -174,7 +174,7 @@ export async function assertModelQuoteLayout(
       expect(cells.map((cell) => cell.meter)).toEqual([
         "Input",
         "Image input tokens",
-        "Output images",
+        "Image output tokens",
       ])
     } else {
       for (const { meter, color } of summaryColors) {

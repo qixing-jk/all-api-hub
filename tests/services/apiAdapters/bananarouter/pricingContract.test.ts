@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
+import { SITE_TYPES } from "~/constants/siteType"
+import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
+import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { bananaRouterModelPricing } from "~/services/apiAdapters/bananarouter/modelPricing"
 import { fetchBananaRouterData } from "~/services/apiService/bananarouter/transport"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { loadAccountRuntimeKeyFallbackPricingResponse } from "~/services/modelList/accountSources/runtimeKeyFallback"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { AuthTypeEnum } from "~/types"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -17,6 +21,7 @@ vi.mock("~/services/apiService/bananarouter/transport", () => ({
   },
 }))
 vi.mock("~/services/apiService/bananarouter/identity", () => ({
+  fetchBananaRouterUserInfo: vi.fn(),
   fetchBananaRouterIdentity: vi.fn().mockResolvedValue({ id: 1 }),
 }))
 
@@ -411,4 +416,177 @@ describe("BananaRouter native pricing contracts", () => {
       }
     },
   )
+})
+
+it("limits selected-key pricing and published routes to its bindings, including an empty binding", async () => {
+  const account = {
+    id: "banana",
+    name: "banana",
+    tagIds: [],
+    baseUrl: request.baseUrl,
+    siteType: SITE_TYPES.BANANAROUTER,
+    authType: AuthTypeEnum.AccessToken,
+    userId: "1",
+    token: "fixture",
+  }
+  const key = buildServiceCredentialRuntimeKey(account, {
+    kind: "singleton_service_key",
+    service: "codex",
+    label: "test",
+    key: "fixture",
+    isAuthenticated: true,
+    baseUrl: account.baseUrl,
+  })
+  const full = await load(
+    "openai",
+    "fixed_call",
+    { pricePerCall: 0.12 },
+    { pricePerCall: 0.04 },
+  )
+  expect(full.enable_groups).toEqual(["a", "b"])
+  for (const groups of [["a"], [], null]) {
+    const catalog = await loadAccountRuntimeKeyFallbackPricingResponse({
+      account,
+      runtimeKey: { ...key, modelAccess: { ...key.modelAccess, groups } },
+    })
+    const row = atIndex(catalog.data, 0)
+    expect(catalog.groupAccess).toMatchObject({
+      usableGroups: groups ?? ["a", "b"],
+    })
+    expect(row.enable_groups).toEqual(groups ?? ["a", "b"])
+    expect(row.publishedOffers?.map((offer) => offer.scope.id)).toEqual(
+      groups ?? ["b", "a"],
+    )
+    expect(row.pricingPlan?.rates.request?.amount).toBe(
+      groups === null ? 0.04 : groups.length ? 0.12 : undefined,
+    )
+  }
+})
+
+it("retains usable group identities and independent rates when one tariff is malformed", async () => {
+  const row = await load(
+    "openai",
+    "fixed_call",
+    { pricePerCall: 0.12, pricePeakInputTokens: -1 },
+    { pricePerCall: -1 },
+  )
+  expect(row.enable_groups).toEqual(["a", "b"])
+  expect(
+    row.publishedOffers?.map((o) => o.pricingPlan?.rates.request?.amount),
+  ).toEqual([0.12, undefined])
+})
+
+it("uses a published one-sided long-context tariff without inventing the missing price", async () => {
+  const row = await load("openai", "token", {
+    priceInputTokens: 2,
+    priceOutputTokens: 10,
+    priceInput200kTokens: 4,
+    priceCacheRead200kTokens: 1,
+  })
+  const quote = (inputTokens: number, usage: Record<string, number>) =>
+    quoteCanonicalModelPrice(
+      row,
+      { purpose: "token-index", inputTokens, usage },
+      cost,
+    )
+  expect(quote(272000, { input: 1, output: 1 })).toMatchObject({
+    status: "complete",
+    amount: 6,
+  })
+  expect(quote(272001, { input: 1 })).toMatchObject({
+    status: "complete",
+    amount: 4,
+  })
+  expect(quote(272001, { cacheRead: 1 })).toMatchObject({
+    status: "complete",
+    amount: 1,
+  })
+  expect(quote(272001, { output: 1 }).status).toBe("unavailable")
+})
+
+it("charges excess image inputs separately while preserving the output-only unit quote", async () => {
+  const row = await load("openai", "volcengine_seedream_pro", {
+    priceSeedreamProSingleLow: 0.27,
+    priceInputImage: 0.018,
+    inputImageFreeCount: 1,
+  })
+  const selection = { imageMode: "single", imagePixelBucket: "up-to-2.61mp" }
+  expect(
+    quoteCanonicalModelPrice(
+      row,
+      { purpose: "token-index", usage: {}, ...selection },
+      cost,
+    ),
+  ).toMatchObject({ status: "complete", amount: 0.27 })
+  expect(
+    quoteCanonicalModelPrice(
+      row,
+      { purpose: "request", usage: { image: 1 }, ...selection },
+      cost,
+    ).status,
+  ).toBe("partial")
+  const quote = quoteCanonicalModelPrice(
+    row,
+    {
+      purpose: "request",
+      usage: { image: 1, referenceImage: 3 },
+      ...selection,
+    },
+    cost,
+  )
+  expect(quote.status).toBe("complete")
+  expect(quote.amount).toBeCloseTo(0.306)
+})
+it("does not claim a full request price when input video fees are outside the quote", async () => {
+  const row = await load("openai", "video_usage", {
+    price720pPerSec: 1,
+    priceInputVideo768pPerSec: 0.1,
+  })
+  expect(
+    quoteCanonicalModelPrice(
+      row,
+      { purpose: "request", videoQuality: "720p", usage: { videoSeconds: 2 } },
+      cost,
+    ),
+  ).toMatchObject({ status: "partial", amount: 2 })
+  expect(
+    quoteCanonicalModelPrice(
+      row,
+      { purpose: "token-index", videoQuality: "720p", usage: {} },
+      cost,
+    ),
+  ).toMatchObject({ status: "complete", amount: 1 })
+})
+
+it("keeps base image surcharges out of the output price matrix and route order", async () => {
+  const row = await load(
+    "openai",
+    "volcengine_seedream_pro",
+    { priceSeedreamProSingleLow: 0.27, priceInputImage: 0.018 },
+    { priceSeedreamProSingleLow: 0.2, priceInputImage: 0.05 },
+  )
+  const [item] = calculateModelListPrices({
+    rawItems: [
+      { ...buildModelListItemFixture("banana", { a: 1, b: 1 }), model: row },
+    ],
+    comparisonCurrency: CURRENCIES.CNY,
+    priceComparisonWeights: {
+      input: 1,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+    getGroupCandidates: () => undefined,
+    isPriceComparisonActive: false,
+  })
+  const card = projectModelCard(item!, {})
+  expect(
+    card.summary.schedule.map((entry) => Object.keys(entry.rates)),
+  ).toEqual([["image"]])
+  expect(row.pricingPlan?.rules[0]?.rates.image?.amount).toBe(0.2)
+  expect(
+    card.quotes
+      ?.readRows()
+      .map((entry) => Object.keys(entry.schedule[0]!.rates)),
+  ).toEqual([["image"], ["image"]])
 })

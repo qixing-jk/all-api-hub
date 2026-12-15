@@ -1,5 +1,8 @@
 import { SITE_TYPES } from "~/constants/siteType"
-import type { ModelPricingCapability } from "~/services/apiAdapters/contracts/modelPricing"
+import type {
+  ModelPricingCapability,
+  ModelPricingRequest,
+} from "~/services/apiAdapters/contracts/modelPricing"
 import {
   BANANAROUTER_MODEL_FIELDS,
   BANANAROUTER_PRICING_SHAPES as PRICING_SHAPES,
@@ -31,6 +34,7 @@ import {
   PRICING_IMAGE_MODES,
   PRICING_IMAGE_PIXEL_BUCKETS,
   PRICING_IMAGE_SIZES,
+  PRICING_ISSUE_CODES,
   PRICING_METERS,
   PRICING_RANGE_AXES,
   PRICING_SELECTION_AXES,
@@ -105,6 +109,19 @@ const positive = (value: number | undefined): number | undefined =>
 const price = (group: BananaRouterGroup, field: string): number | undefined =>
   positive(group.prices[field])
 
+/** Reference images are charged only above the provider's per-task allowance. */
+function referenceImageRates(group: BananaRouterGroup) {
+  const amount = price(group, "priceInputImage")
+  return amount === undefined
+    ? {}
+    : {
+        [PRICING_METERS.REFERENCE_IMAGE]: {
+          ...cnyPerImage(amount),
+          freeQuantity: group.inputImageFreeCount ?? 0,
+        },
+      }
+}
+
 /** Token billing: per-million input/output rates plus the cache meters. */
 function tokenRates(
   group: BananaRouterGroup,
@@ -136,7 +153,7 @@ function tokenRates(
   if (imageInput !== undefined)
     rates[PRICING_METERS.IMAGE_INPUT] = cnyTokens(imageInput)
   if (imageOutput !== undefined)
-    rates[PRICING_METERS.OUTPUT_IMAGE] = cnyTokens(imageOutput)
+    rates[PRICING_METERS.IMAGE_OUTPUT] = cnyTokens(imageOutput)
   if (svgInput !== undefined)
     rates[PRICING_METERS.SVG_INPUT] = cnyTokens(svgInput)
   if (svgOutput !== undefined)
@@ -196,11 +213,10 @@ function longContextRates(
 ): Record<string, PriceRate> | null {
   const input = price(group, "priceInput200kTokens")
   const output = price(group, "priceOutput200kTokens")
-  if (input === undefined || output === undefined) return null
-  const rates: Record<string, PriceRate> = {
-    [PRICING_METERS.INPUT]: cnyTokens(input),
-    [PRICING_METERS.OUTPUT]: cnyTokens(output),
-  }
+  if (input === undefined && output === undefined) return null
+  const rates: Record<string, PriceRate> = {}
+  if (input !== undefined) rates[PRICING_METERS.INPUT] = cnyTokens(input)
+  if (output !== undefined) rates[PRICING_METERS.OUTPUT] = cnyTokens(output)
   const cacheRead = price(group, "priceCacheRead200kTokens")
   if (cacheRead !== undefined)
     rates[PRICING_METERS.CACHE_READ] = cnyTokens(cacheRead)
@@ -251,6 +267,28 @@ function buildPlan(
           },
         ]
       : []
+    // A partial long tier proves the ordinary rate only below the boundary.
+    if (long) {
+      const short: Record<string, PriceRate> = {}
+      for (const meter of [PRICING_METERS.INPUT, PRICING_METERS.OUTPUT]) {
+        if (!long[meter] && rates[meter]) {
+          short[meter] = rates[meter]
+          delete rates[meter]
+        }
+      }
+      if (Object.keys(short).length)
+        rules.unshift({
+          id: "short-context",
+          conditions: [
+            {
+              kind: PRICING_CONDITION_KINDS.RANGE,
+              axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+              maxExclusive: threshold + 1,
+            },
+          ],
+          rates: short,
+        })
+    }
     if (peak) {
       rules.push(
         ...PEAK_WINDOWS.map((window, index) => ({
@@ -405,7 +443,7 @@ function buildPlan(
     )
     if (!rules.length) return null
     return {
-      rates: {},
+      rates: referenceImageRates(group),
       rules,
       groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
       comparison: { meter: PRICING_METERS.IMAGE },
@@ -473,21 +511,22 @@ function buildPlan(
     const hasInputSurcharge = [
       "priceInputVideo768pPerSec",
       "priceInputVideo2kPerSec",
-      "priceInputImage",
     ].some((field) => price(group, field) !== undefined)
     return {
-      rates: {},
+      rates: referenceImageRates(group),
       rules,
       groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
       comparison: { meter: PRICING_METERS.VIDEO_SECONDS },
       usageMode: PRICING_USAGE_MODES.METERED,
       requiresRuleMatch: true,
-      // A variable input-video/image surcharge has no single published amount
+      // A variable input-video surcharge has no single published amount
       // in this group's columns, so the quote must not imply it is included.
       source: hasInputSurcharge
         ? { ...source, hasUnpricedCharges: true }
         : source,
-      issues: [],
+      issues: hasInputSurcharge
+        ? [{ code: PRICING_ISSUE_CODES.UNKNOWN_FEES }]
+        : [],
     }
   }
   if (group.pricingShape === PRICING_SHAPES.VideoToken) {
@@ -558,26 +597,42 @@ function lowestAmount(plan: PricingPlan): number | null {
     plan.usageMode === PRICING_USAGE_MODES.TOKENS
       ? rates.filter(([meter]) => browsingMeters.has(meter))
       : []
-  const browsingRates = preferred.length > 0 ? preferred : rates
+  const browsingRates = plan.comparison
+    ? rates.filter(([meter]) => meter === plan.comparison?.meter)
+    : preferred.length > 0
+      ? preferred
+      : rates
   const amounts = browsingRates
     .map(([, rate]) => rate.amount / rate.per)
     .filter((amount) => Number.isFinite(amount) && amount > 0)
   return amounts.length ? Math.min(...amounts) : null
 }
 
+/** Limit the catalog to the key’s bound routes before choosing default prices. */
+async function fetchPricing(
+  request: ModelPricingRequest,
+  boundGroups?: readonly string[],
+): Promise<ModelCatalogSnapshot> {
+  const sourceUrl = `${new URL(request.baseUrl).origin}/model-plaza`
+  // The catalogue is provider-wide and public; the groups are account-scoped
+  // and carry the only price schedule the deployment publishes.
+  const [models, groups] = await Promise.all([
+    fetchBananaRouterModels(request),
+    fetchBananaRouterGroups(request),
+  ])
+  const allowed = boundGroups && new Set(boundGroups)
+  return buildBananaRouterModelCatalog(
+    models,
+    allowed ? groups.filter((group) => allowed.has(group.code)) : groups,
+    sourceUrl,
+  )
+}
+
 export const bananaRouterModelPricing: ModelPricingCapability = {
-  cacheVersion: "published-currency-v1",
+  cacheVersion: "published-currency-v2",
   runtimeKeyFallback: "account-pricing",
-  async fetchPricing(request): Promise<ModelCatalogSnapshot> {
-    const sourceUrl = `${new URL(request.baseUrl).origin}/model-plaza`
-    // The catalogue is provider-wide and public; the groups are account-scoped
-    // and carry the only price schedule the deployment publishes.
-    const [models, groups] = await Promise.all([
-      fetchBananaRouterModels(request),
-      fetchBananaRouterGroups(request),
-    ])
-    return buildBananaRouterModelCatalog(models, groups, sourceUrl)
-  },
+  fetchPricing,
+  fetchPricingForGroups: fetchPricing,
 }
 
 /** Keep route promotions with their native group, including groups without a quote. */

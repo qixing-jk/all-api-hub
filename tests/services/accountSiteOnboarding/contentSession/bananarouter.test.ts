@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { bananaRouterContentSessionExtractor as extractor } from "~/services/accountSiteOnboarding/contentSession/bananarouter"
+import { bananaRouterBrowserIdentity } from "~/services/apiAdapters/bananarouter/browserIdentity"
 import { BANANAROUTER_ACCESS_TOKEN_COOKIE } from "~/services/apiService/bananarouter/constants"
 
 const CONSOLE_ORIGIN = "https://bananarouter.com"
@@ -119,4 +120,73 @@ describe("bananaRouterContentSessionExtractor", () => {
     })
     await expect(extractor.extract(context())).resolves.toBeNull()
   })
+})
+
+it.each(["fetch", "body"])(
+  "bounds a stalled %s and releases its timeout",
+  async (stage) => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockImplementation(async (_url, { signal }) => {
+        const stall = () =>
+          new Promise((_, reject) =>
+            signal?.addEventListener("abort", () => reject(signal.reason)),
+          )
+        return stage === "fetch"
+          ? stall()
+          : { ok: true, status: 200, json: stall }
+      })
+      const result = extractor.extract(context())
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(fetchMock.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+      await expect(result).resolves.toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+it("only observes the console and verifies a positive identity without caching the cookie", async () => {
+  const target = {
+    origin: CONSOLE_ORIGIN,
+    siteType: SITE_TYPES.BANANAROUTER,
+    candidateUserIds: [],
+  }
+  expect(bananaRouterBrowserIdentity.canObserve(target)).toBe(true)
+  expect(
+    bananaRouterBrowserIdentity.canObserve({
+      ...target,
+      origin: "https://example.invalid",
+    }),
+  ).toBe(false)
+  const observation = bananaRouterBrowserIdentity.observe(target)!
+  expect(observation.cacheResult).toBe(false)
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({ id: 7 })
+    .mockResolvedValueOnce({ id: 0 })
+    .mockRejectedValueOnce(new Error("offline"))
+  await expect(observation.verify(read)).resolves.toBe(7)
+  expect(read).toHaveBeenCalledWith({
+    url: CONSOLE_ORIGIN + "/api/user/profile",
+    headers: { Authorization: "Bearer " + TOKEN },
+  })
+  await expect(observation.verify(read)).resolves.toBeNull()
+  await expect(observation.verify(read)).resolves.toBeNull()
+  cookieJar[BANANAROUTER_ACCESS_TOKEN_COOKIE] = "%ZZ"
+  expect(bananaRouterBrowserIdentity.observe(target)).toBeNull()
+})
+
+it("does not start an already cancelled profile request or trust a non-object response", async () => {
+  await expect(
+    extractor.extract({
+      url: CONSOLE_ORIGIN,
+      siteTypeHint: SITE_TYPES.BANANAROUTER,
+      abortSignal: AbortSignal.abort(),
+    }),
+  ).resolves.toBeNull()
+  expect(fetchMock).not.toHaveBeenCalled()
+  fetchMock.mockResolvedValueOnce(new Response("null"))
+  await expect(extractor.extract(context())).resolves.toBeNull()
 })

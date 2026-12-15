@@ -1,6 +1,16 @@
-import { expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-import { withBananarouterTokenCleanup } from "~~/scripts/suites/bananarouter/token-cleanup.mjs"
+import {
+  readBananarouterTokens,
+  withBananarouterTokenCleanup,
+} from "~~/scripts/suites/bananarouter/token-cleanup.mjs"
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it("does not let a stale cleanup list erase ownership of a confirmed creation", async () => {
   const deleteToken = vi.fn().mockResolvedValue(undefined)
@@ -11,7 +21,7 @@ it("does not let a stale cleanup list erase ownership of a confirmed creation", 
       ownedTokenIds.add(2)
     },
   })
-  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2)
+  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number))
 })
 
 it("still deletes confirmed owned ids when cleanup discovery fails", async () => {
@@ -31,7 +41,7 @@ it("still deletes confirmed owned ids when cleanup discovery fails", async () =>
       },
     }),
   ).rejects.toMatchObject({ errors: [expect.any(Error), expect.any(Error)] })
-  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2)
+  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number))
 })
 
 it("discovers and removes an uncertain creation that appears during cleanup verification", async () => {
@@ -50,7 +60,7 @@ it("discovers and removes an uncertain creation that appears during cleanup veri
           : [...baseline, { id: 2, name: "late" }],
       deleteToken,
       cleanupTimeoutMs: 10,
-      pollIntervalMs: 0,
+      pollIntervalMs: 1,
       run: async ({ ownedTokenNames, pendingTokenNames }) => {
         ownedTokenNames.add("late")
         pendingTokenNames.add("late")
@@ -58,7 +68,7 @@ it("discovers and removes an uncertain creation that appears during cleanup veri
       },
     }),
   ).rejects.toBe(failure)
-  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2)
+  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number))
 })
 
 it("recovers a created token after the UI fails before retaining its id", async () => {
@@ -72,7 +82,7 @@ it("recovers a created token after the UI fails before retaining its id", async 
       readTokens: async () => tokens,
       deleteToken,
       cleanupTimeoutMs: 10,
-      pollIntervalMs: 0,
+      pollIntervalMs: 1,
       run: async ({ ownedTokenNames }) => {
         ownedTokenNames.add("unique-run-name")
         tokens.push({ id: 2, name: "unique-run-name" })
@@ -80,7 +90,7 @@ it("recovers a created token after the UI fails before retaining its id", async 
       },
     }),
   ).rejects.toBe(failure)
-  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2)
+  expect(deleteToken).toHaveBeenCalledExactlyOnceWith(2, expect.any(Number))
   expect(tokens).toEqual([{ id: 1, name: "preexisting" }])
 })
 
@@ -91,7 +101,7 @@ it("retains both scenario and cleanup errors and attempts every owned deletion",
     readTokens: async () => tokens,
     deleteToken,
     cleanupTimeoutMs: 10,
-    pollIntervalMs: 0,
+    pollIntervalMs: 1,
     run: async ({ ownedTokenNames }) => {
       ownedTokenNames.add("run-a")
       ownedTokenNames.add("run-b")
@@ -99,11 +109,170 @@ it("retains both scenario and cleanup errors and attempts every owned deletion",
       throw new Error("scenario failed")
     },
   })
-  await expect(result).rejects.toMatchObject({
+  const rejected = expect(result).rejects.toMatchObject({
     errors: [
       expect.objectContaining({ message: "scenario failed" }),
       expect.any(Error),
     ],
   })
-  expect(deleteToken.mock.calls).toEqual([[2], [3]])
+  await vi.advanceTimersByTimeAsync(10)
+  await rejected
+  expect(deleteToken.mock.calls.map(([id]) => id)).toEqual([2, 3, 2, 3])
+})
+
+it("continues after a temporary verification failure and retries a failed delete only with fresh ownership evidence", async () => {
+  let reads = 0
+  const token = { id: 3, name: "late" }
+  const before = { id: 1, name: "late" }
+  const deleteToken = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("503"))
+    .mockResolvedValue(undefined)
+  const result = withBananarouterTokenCleanup({
+    readTokens: async () => {
+      reads++
+      if (reads === 3) throw new Error("temporary verification failure")
+      if (reads < 4 || reads > 6) return [before]
+      return [before, token]
+    },
+    deleteToken,
+    cleanupTimeoutMs: 100,
+    pollIntervalMs: 10,
+    run: async ({ ownedTokenNames, pendingTokenNames }) => {
+      ownedTokenNames.add("late")
+      pendingTokenNames.add("late")
+    },
+  })
+  const rejected = expect(result).rejects.toMatchObject({
+    errors: [
+      expect.objectContaining({ message: "temporary verification failure" }),
+      expect.objectContaining({ message: "Token 3 deletion unverified" }),
+    ],
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  await rejected
+  expect(deleteToken.mock.calls.map(([id]) => id)).toEqual([3, 3])
+})
+
+it("retains an owned ID first visible at expiry without starting an overdue delete", async () => {
+  let reads = 0
+  const deleteToken = vi.fn()
+  const result = withBananarouterTokenCleanup({
+    readTokens: async () => {
+      if (++reads < 3) return []
+      vi.setSystemTime(Date.now() + 10)
+      return [{ id: 7, name: "late" }]
+    },
+    cleanupTimeoutMs: 10,
+    deleteToken,
+    run: async ({ ownedTokenNames, pendingTokenNames }) => {
+      ownedTokenNames.add("late")
+      pendingTokenNames.add("late")
+    },
+  })
+  await expect(result).rejects.toMatchObject({
+    errors: [
+      expect.objectContaining({ message: expect.stringContaining("7") }),
+    ],
+  })
+  expect(deleteToken).not.toHaveBeenCalled()
+})
+
+it("bounds a hung delete and reports an uncertain outcome without trusting stale inventory", async () => {
+  const deleteToken = vi.fn(() => new Promise<void>(() => {}))
+  const result = withBananarouterTokenCleanup({
+    readTokens: async () => [],
+    deleteToken,
+    cleanupTimeoutMs: 50,
+    run: async ({ ownedTokenIds }) => {
+      ownedTokenIds.add(6)
+    },
+  })
+  const rejection = expect(result).rejects.toMatchObject({
+    errors: expect.arrayContaining([
+      expect.objectContaining({
+        message: expect.stringMatching(/6.*unverified/),
+      }),
+    ]),
+  })
+  await vi.advanceTimersByTimeAsync(50)
+  expect(deleteToken).toHaveBeenCalledWith(6, 50)
+  await rejection
+})
+
+it("caps pending creation polling at the remaining deadline", async () => {
+  const readTokens = vi.fn(async () => [])
+  const result = withBananarouterTokenCleanup({
+    readTokens,
+    deleteToken: vi.fn(),
+    cleanupTimeoutMs: 20,
+    pollIntervalMs: 500,
+    run: async ({ pendingTokenNames }) => {
+      pendingTokenNames.add("late")
+    },
+  })
+  const rejection = expect(result).rejects.toThrow(/cleanup failed/)
+  await vi.advanceTimersByTimeAsync(20)
+  await rejection
+  expect(readTokens).toHaveBeenCalledTimes(3)
+})
+
+it("derives pages from total, budgets every page and rejects an invalid inventory", async () => {
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [{ id: 1 }], total: 101 })
+    .mockResolvedValueOnce({ items: [{ id: 2 }], total: 101 })
+    .mockResolvedValueOnce({ items: [] })
+  const budget = vi.fn().mockReturnValueOnce(300).mockReturnValueOnce(130)
+  expect(await readBananarouterTokens(get, budget)).toEqual([
+    { id: 1 },
+    { id: 2 },
+  ])
+  expect(get.mock.calls).toEqual([
+    ["/api/tokens?page=1&pageSize=100", 300],
+    ["/api/tokens?page=2&pageSize=100", 130],
+  ])
+  await expect(readBananarouterTokens(get)).rejects.toThrow(/inventory/)
+})
+
+it("rejects incomplete cleanup when the inventory stops responding", async () => {
+  const readTokens = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockImplementation(() => new Promise(() => {}))
+  const result = withBananarouterTokenCleanup({
+    readTokens,
+    deleteToken: vi.fn(),
+    cleanupTimeoutMs: 20,
+    run: async () => {},
+  })
+  const rejection = expect(result).rejects.toMatchObject({
+    errors: [
+      expect.objectContaining({
+        message: expect.stringMatching(/inventory read timed out/),
+      }),
+    ],
+  })
+  await vi.advanceTimersByTimeAsync(20)
+  await rejection
+})
+
+it("requires a fresh inventory even if the last successful deletion consumed the budget", async () => {
+  const result = withBananarouterTokenCleanup({
+    readTokens: async () => [],
+    deleteToken: async () => {
+      vi.setSystemTime(Date.now() + 50)
+    },
+    cleanupTimeoutMs: 50,
+    run: async ({ ownedTokenIds }) => {
+      ownedTokenIds.add(6)
+    },
+  })
+  await expect(result).rejects.toMatchObject({
+    errors: [
+      expect.objectContaining({
+        message: expect.stringMatching(/6.*unverified/),
+      }),
+    ],
+  })
 })

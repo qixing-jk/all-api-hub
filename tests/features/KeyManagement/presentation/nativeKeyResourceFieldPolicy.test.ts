@@ -1,6 +1,6 @@
 import { createInstance } from "i18next"
 import type { TFunction } from "i18next"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   ACCOUNT_SITE_ADAPTER_FAMILIES,
@@ -94,6 +94,27 @@ it.each([editorModes.Create, editorModes.Edit])(
     expect(field("amountLimit").visibleWhen?.({ quotaMode: "amount" })).toBe(
       true,
     )
+    const translate = ((key: string) => key) as TFunction
+    expect(field("amountLimit").resolveLabel?.(translate)).toBe(
+      "keyManagement:native.editor.bananarouter.amountLimit",
+    )
+    expect(field("amountLimit").resolveHelp?.(translate)).toBe(
+      "keyManagement:native.editor.bananarouter.amountLimitHelp",
+    )
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 20, 8, 30))
+      expect(
+        field("expiresAt").dateTimePresets?.map((preset) => preset.value()),
+      ).toEqual([
+        null,
+        "2026-12-21T08:30",
+        "2026-12-27T08:30",
+        "2027-01-19T08:30",
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
     expect(field("expiresAt").renderer).toBe("date-time")
     expect(fields.some((item) => item.fieldId === "enabled")).toBe(false)
   },

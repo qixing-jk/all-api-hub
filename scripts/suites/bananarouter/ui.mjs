@@ -7,6 +7,7 @@ import { addDays, format } from "date-fns"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../../../src/features/KeyManagement/testIds.ts"
 import { TOKEN_PROVISIONING_TEST_IDS as provisioning } from "../../../src/features/TokenProvisioning/testIds.ts"
+import { getAccounts } from "../../cdp/sandbox.mjs"
 import { dismissModals } from "../../cdp/ui-driver.mjs"
 import { assertAccountDetectionOutcome } from "../../flows/auto-detect.mjs"
 import { readModelCatalog } from "../../flows/model-catalog.mjs"
@@ -15,7 +16,10 @@ import {
   setNativeKeyEditorDateTime,
   submitNativeKeyEditor,
 } from "../../flows/native-key-editor.mjs"
-import { withBananarouterTokenCleanup } from "./token-cleanup.mjs"
+import {
+  readBananarouterTokens,
+  withBananarouterTokenCleanup,
+} from "./token-cleanup.mjs"
 
 const CONSOLE_ORIGIN = "https://bananarouter.com"
 // Required native fields render a trailing marker in their labels.
@@ -40,10 +44,23 @@ async function detectAccount(ui, extensionId, site, userId, consoleToken) {
   const dialog = await assertAccountDetectionOutcome({
     page: ui,
     expectedType: "bananarouter",
-    fields: { userIdInput: userId, accessTokenInput: consoleToken },
+    fields: { userIdInput: userId },
     saveState: "enabled",
     timeoutMs: 60_000,
   })
+  // Never hand a credential to Playwright's mismatch formatter.
+  await expect
+    .poll(
+      async () =>
+        (await dialog.getByTestId(accounts.accessTokenInput).inputValue()) ===
+        consoleToken,
+      {
+        timeout: 60_000,
+        message:
+          "Detected console credential did not match the verified session",
+      },
+    )
+    .toBe(true)
   return dialog
 }
 
@@ -71,6 +88,7 @@ async function openKeys(ui, extensionId, accountId) {
  */
 export async function runBananarouterUiTest({
   context,
+  serviceWorker,
   extensionId,
   ui,
   site,
@@ -82,8 +100,9 @@ export async function runBananarouterUiTest({
   capture,
   check,
 }) {
-  const siteGet = async (endpoint) => {
+  const siteGet = async (endpoint, timeout) => {
     const response = await context.request.get(`${CONSOLE_ORIGIN}${endpoint}`, {
+      timeout,
       headers: {
         Authorization: `Bearer ${consoleToken}`,
         Accept: "application/json",
@@ -92,16 +111,8 @@ export async function runBananarouterUiTest({
     assert.equal(response.status(), 200, `unexpected status for ${endpoint}`)
     return response.json()
   }
-  const readTokens = async () => {
-    const items = []
-    let page = 1
-    while (true) {
-      const result = await siteGet(`/api/tokens?page=${page}&pageSize=100`)
-      items.push(...result.items)
-      if (page >= result.totalPages) return items
-      page += 1
-    }
-  }
+  const readTokens = (remainingMs) =>
+    readBananarouterTokens(siteGet, remainingMs)
   const profile = await siteGet("/api/user/profile")
 
   await ensureNoSavedAccount()
@@ -119,10 +130,11 @@ export async function runBananarouterUiTest({
 
   return withBananarouterTokenCleanup({
     readTokens,
-    deleteToken: async (id) => {
+    deleteToken: async (id, timeout) => {
       const response = await context.request.delete(
         `${CONSOLE_ORIGIN}/api/tokens/${id}`,
         {
+          timeout,
           headers: { Authorization: `Bearer ${consoleToken}` },
         },
       )
@@ -155,7 +167,28 @@ export async function runBananarouterUiTest({
           `account-management-account-list-item-${accountId}`,
         )
         await row.waitFor({ state: "visible", timeout: 30_000 })
+        const readAccount = async () =>
+          (await getAccounts(serviceWorker)).find(
+            (account) => account.id === accountId,
+          )
+        const before = (await readAccount()).last_sync_time
         await row.getByTitle(REFRESH_BALANCE_TITLE).click()
+        await expect
+          .poll(
+            async () => {
+              const current = await readAccount()
+              return (
+                current?.last_sync_time > before &&
+                current.health?.status === "healthy"
+              )
+            },
+            {
+              timeout: 60_000,
+              message:
+                "Manual refresh did not produce a healthy account snapshot",
+            },
+          )
+          .toBe(true)
         await row.screenshot({
           path: path.join(evidenceDir, "account-row.png"),
           animations: "disabled",
@@ -197,16 +230,16 @@ export async function runBananarouterUiTest({
         const cancelled = await openCreate()
         // Cancel path: a dirty draft asks for confirmation, then discards without
         // creating a token.
-        await cancelled.getByLabel(NAME_LABEL).fill("aah-cancelled-draft")
+        const cancelledName = `aah-cancelled-${randomUUID()}`
+        ownedTokenNames.add(cancelledName)
+        await cancelled.getByLabel(NAME_LABEL).fill(cancelledName)
         await cancelled.getByRole("button", { name: /^(Cancel|取消)$/ }).click()
         await ui
           .getByRole("button", { name: /^(Discard changes|放弃更改)$/ })
           .click({ timeout: 15_000 })
         await expect(cancelled).toBeHidden({ timeout: 15_000 })
         assert.equal(
-          (await readTokens()).some(
-            (item) => item.name === "aah-cancelled-draft",
-          ),
+          (await readTokens()).some((item) => item.name === cancelledName),
           false,
           "cancelling the create dialog must not create a token",
         )
@@ -399,7 +432,10 @@ export async function runBananarouterUiTest({
         await expect(editor2).toBeHidden({ timeout: 60_000 })
         await secretClose.click({ timeout: 30_000 })
         const secret = await siteGet(`/api/tokens/${revealId}/secret`)
-        assert.match(secret.key, /^sk-/)
+        assert.ok(
+          typeof secret.key === "string" && secret.key.startsWith("sk-"),
+          "Unexpected token format",
+        )
         const revealRow = ui
           .getByTestId(keys.nativeKeyRow)
           .and(ui.locator(`[data-resource-id="${revealId}"]`))
@@ -612,7 +648,14 @@ export async function runBananarouterUiTest({
           },
         )
 
-        await display.getByTestId("model-list-model-key-dialog-button").click()
+        const suffix = JSON.stringify([
+          "gpt-image-1.5",
+          tokenGroups[0].code,
+        ]).slice(1)
+        const route = display.locator(
+          `[data-model-row-key$=${JSON.stringify(suffix)}]`,
+        )
+        await route.getByTestId("model-list-model-key-dialog-button").click()
         const compatibleEditor = await openNativeKeyEditor(ui, {
           trigger: ui.getByTestId("model-list-create-custom-key-button"),
           readyField: NAME_LABEL,

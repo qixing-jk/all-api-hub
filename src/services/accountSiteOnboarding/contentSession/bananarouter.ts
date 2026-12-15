@@ -1,3 +1,4 @@
+import { readIdentityCookie } from "~/services/accountBrowserSession/localIdentityState"
 import {
   BANANAROUTER_WEB_ORIGIN,
   SITE_TYPES,
@@ -12,17 +13,6 @@ import { isRecord } from "~/utils/core/object"
 import type { ContentSessionExtractor } from "../contracts"
 import { matchesContentSessionOrigin } from "./origin"
 
-/** Reads one JS-visible cookie value the console wrote. */
-function readCookie(name: string): string | null {
-  if (typeof document === "undefined") return null
-  const prefix = `${name}=`
-  for (const entry of document.cookie.split("; ")) {
-    if (entry.startsWith(prefix))
-      return decodeURIComponent(entry.slice(prefix.length))
-  }
-  return null
-}
-
 /**
  * The console persists its 30-day JWT in the JS-readable `nbp_access_token`
  * cookie and replays it as `Authorization: Bearer`; the cookie alone is
@@ -35,21 +25,26 @@ export const bananaRouterContentSessionExtractor: ContentSessionExtractor = {
   canExtract: (context) =>
     context.siteTypeHint === SITE_TYPES.BANANAROUTER &&
     matchesContentSessionOrigin(context.url, BANANAROUTER_WEB_ORIGIN) &&
-    Boolean(readCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)?.trim()),
+    Boolean(readIdentityCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)),
   async extract(context) {
     if (
       !bananaRouterContentSessionExtractor.canExtract(context) ||
       location.origin !== BANANAROUTER_WEB_ORIGIN
     )
       return null
-    const token = readCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)?.trim()
-    if (!token) return null
+    const token = readIdentityCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)
+    if (!token || context.abortSignal?.aborted) return null
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    const timeout = setTimeout(abort, 10_000)
+    context.abortSignal?.addEventListener("abort", abort, { once: true })
     let body: unknown
     try {
       const response = await fetch(
         new URL(BANANAROUTER_ENDPOINTS.Profile, BANANAROUTER_WEB_ORIGIN),
         {
           method: "GET",
+          signal: controller.signal,
           cache: "no-store",
           credentials: "omit",
           headers: { Authorization: `Bearer ${token}` },
@@ -60,6 +55,9 @@ export const bananaRouterContentSessionExtractor: ContentSessionExtractor = {
       body = await response.json()
     } catch {
       return null
+    } finally {
+      clearTimeout(timeout)
+      context.abortSignal?.removeEventListener("abort", abort)
     }
     if (!isRecord(body)) return null
     let identity
@@ -70,7 +68,7 @@ export const bananaRouterContentSessionExtractor: ContentSessionExtractor = {
     }
     // A website account switch may have replaced the cookie mid-flight; only
     // extract the identity the verified token still belongs to.
-    if (readCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE)?.trim() !== token)
+    if (readIdentityCookie(BANANAROUTER_ACCESS_TOKEN_COOKIE) !== token)
       return null
     return {
       userId: String(identity.id),
