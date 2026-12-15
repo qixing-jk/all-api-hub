@@ -75,9 +75,12 @@ export function buildLiteLlmPricingPlan(
         entry[key] != null,
     ),
   )
+  const hasBatchInput = entry.input_cost_per_token_batches != null
+  const batch12h = entry.cache_creation_input_token_cost_above_12hr_batches
   const hasBatch =
-    entry.input_cost_per_token_batches != null ||
-    entry.output_cost_per_token_batches != null
+    hasBatchInput ||
+    entry.output_cost_per_token_batches != null ||
+    batch12h != null
   const base = buildStandardPlan(
     entry,
     source,
@@ -165,19 +168,27 @@ export function buildLiteLlmPricingPlan(
       undefined,
       rates.cacheWrite?.amount ? rates.cacheWrite : rates.input,
     )
-    // Only an explicit batch price publishes a separate 12h write rate.
-    const cacheWrite12h = batchRate(
-      entry.cache_creation_input_token_cost_above_12hr_batches,
-      undefined,
-    )
-    const hasBatchInput = entry.input_cost_per_token_batches != null
+    // The batch entry drops _above_ keys, including the standard 12h column.
+    // Override that meter only when the source publishes a 12h price.
+    const standard12h = base.rates.cacheWrite12h
+    const cacheWrite12h =
+      batch12h != null
+        ? batchRate(batch12h, undefined)
+        : standard12h &&
+          (hasBatchInput ? input : batchRate(undefined, standard12h))
     const batchWrite = hasBatchInput ? input : cacheWrite
+    const cacheRead = hasBatchInput
+      ? input
+      : batchRate(undefined, rates.cacheRead)
+    const output = batchRate(entry.output_cost_per_token_batches, rates.output)
+    // Missing meters must stay absent so a partial batch schedule remains valid.
     const batchRates = {
-      input,
-      output: batchRate(entry.output_cost_per_token_batches, rates.output),
-      cacheRead: hasBatchInput ? input : batchRate(undefined, rates.cacheRead),
-      cacheWrite: batchWrite,
-      cacheWrite1h: batchWrite,
+      ...(input ? { input } : {}),
+      ...(output ? { output } : {}),
+      ...(cacheRead ? { cacheRead } : {}),
+      ...(batchWrite
+        ? { cacheWrite: batchWrite, cacheWrite1h: batchWrite }
+        : {}),
       ...(cacheWrite12h ? { cacheWrite12h } : {}),
     }
     base.serviceTiers.push(PRICING_SERVICE_TIERS.BATCH)

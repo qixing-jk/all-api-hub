@@ -1,6 +1,10 @@
 import { expect, it } from "vitest"
 
 import { buildLiteLlmPricingPlan } from "~/services/modelPricing/liteLlmPricingPlan"
+import {
+  PRICING_PURPOSES,
+  PRICING_SERVICE_TIERS,
+} from "~/services/modelPricing/pricingConstants"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 
 const base = { input_cost_per_token: 0.000002, output_cost_per_token: 0.000006 }
@@ -102,6 +106,67 @@ it.each(["xai", "other"])(
     expect(quote(200 + offset)).toBe(6)
   },
 )
+
+it.each([
+  {
+    scenario: "explicit batch input",
+    prices: {
+      ...base,
+      cache_creation_input_token_cost_above_12hr: 0.000012,
+      input_cost_per_token_batches: 0.000001,
+    },
+    expected: 1,
+  },
+  {
+    scenario: "only batch output",
+    prices: {
+      ...base,
+      cache_creation_input_token_cost_above_12hr: 0.000012,
+      output_cost_per_token_batches: 0.000003,
+    },
+    expected: 6,
+  },
+  {
+    scenario: "only 12h batch pricing alongside standard input and output",
+    prices: {
+      ...base,
+      cache_creation_input_token_cost_above_12hr_batches: 0.000004,
+    },
+    expected: 4,
+  },
+  {
+    scenario: "a standalone 12h rate",
+    prices: { cache_creation_input_token_cost_above_12hr_batches: 0.000005 },
+    expected: 5,
+  },
+  {
+    scenario: "an explicit free override",
+    prices: {
+      ...base,
+      cache_creation_input_token_cost_above_12hr: 0.000012,
+      cache_creation_input_token_cost_above_12hr_batches: 0,
+      input_cost_per_token_batches: 0.000001,
+    },
+    expected: 0,
+  },
+  {
+    scenario: "no 12h price",
+    prices: { ...base, input_cost_per_token_batches: 0.000001 },
+    expected: null,
+  },
+])("quotes 12h batch writes with $scenario", ({ prices, expected }) => {
+  const plan = buildLiteLlmPricingPlan(prices, source)!
+  const quote = quoteModelPrice(
+    plan,
+    {
+      purpose: PRICING_PURPOSES.TOKEN_INDEX,
+      serviceTier: PRICING_SERVICE_TIERS.BATCH,
+      usage: { cacheWrite12h: 1 },
+    },
+    { groupMultiplier: 1 },
+  )
+  expect(quote.amount).toBe(expected)
+})
 
 it("halves standard prompt and cache prices when only batch output is explicit", () => {
   const plan = buildLiteLlmPricingPlan(
