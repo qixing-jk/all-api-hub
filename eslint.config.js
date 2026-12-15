@@ -92,6 +92,11 @@ const newApiAdapterLegacyApiServiceImportPattern = {
 // new dynamic import inside an allowlisted file still needs a config diff.
 const dynamicImportAllowlist = [
   {
+    // Load sample cards only after choosing a preview in the Dev Panel.
+    file: "src/features/DevPanel/useModelCardPreview.tsx",
+    imports: ["./ModelCardSamples"],
+  },
+  {
     // Account setup loads session acquisition only after explicit token creation intent.
     file: "src/features/AccountManagement/components/AccountDialog/newApiToken/NewApiTokenCreator.tsx",
     imports: ["~/services/apiService/newApiFamily/accessTokens/client"],

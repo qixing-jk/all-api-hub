@@ -6,6 +6,8 @@ Start with Chromium. For changes with a browser-specific compatibility risk, exe
 
 Use Playwright when behavior depends on the extension runtime or browser interactions.
 
+The [model card layout contract](../docs/development/model-card-layout.md) lists the Dev Panel scenarios, shared disclosure and pricing rules, and the Chromium matrix for new card types.
+
 ```bash
 # Install the Chromium test browser
 pnpm e2e:install

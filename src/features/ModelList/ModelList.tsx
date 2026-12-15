@@ -15,6 +15,7 @@ import {
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { VerifyApiCredentialProfileDialog } from "~/features/ApiCredentialProfiles/verification/VerifyApiCredentialProfileDialog"
+import { useModelCardPreview } from "~/features/DevPanel/useModelCardPreview"
 import { AccountSelector } from "~/features/ModelList/catalog/AccountSelector"
 import { AccountSummaryBar } from "~/features/ModelList/catalog/AccountSummaryBar"
 import {
@@ -302,6 +303,9 @@ export default function ModelList(props: {
     }
     return duplicates
   }, [sortedAccounts])
+
+  const preview = useModelCardPreview()
+  if (preview) return preview
 
   const renderModelDisplay = () => (
     <ModelDisplay

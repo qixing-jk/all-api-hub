@@ -1,0 +1,100 @@
+# Model card layout contract
+
+[projectModelCard](../../src/features/ModelList/presentation/modelCardProjection.ts) projects each evaluated row into its current scope, summary, action arguments and nonempty sections. [ModelItem](../../src/features/ModelList/presentation/ModelItem/index.tsx) renders this projection in the account list and the Dev Panel. Its layout depends on the content and the available width. Site adapters supply data only. Keep quote selection, units, precision, conversion and access rules in their existing owners.
+
+## Shared layout
+
+- Keep the capability pill beside the model name in [ModelItemHeader](../../src/features/ModelList/presentation/ModelItem/ModelItemHeader.tsx). Show a count only for known capabilities. When metadata is missing, use a dashed outline and explain the missing data in the popover.
+- Place the verification status above pricing, followed by the site menu and group or route selector. When paired, these two controls share a segmented outline and wrap together. Keep their keyboard actions independent. Numeric site names still identify the source and retain their URL actions.
+- Mount one [ModelItemDisclosure](../../src/features/ModelList/presentation/ModelItem/ModelItemDisclosure.tsx) after the summary and source. Keep the summary and panel at 16px horizontal and density-4 vertical padding. The full-width button has 16px horizontal and density-2 vertical padding, medium XS text, a leading summary and a trailing action. Keep its position stable when toggling. Its `aria-controls` names the immediately following group. Enter reveals and focuses the group. Collapse hides it. Omit the control for cards without additional content. Independent reference prices retain their own scope.
+- Render summary rates with [PriceRateView](../../src/features/ModelList/presentation/ModelItem/ModelItemPicingView.tsx). Use small labels, an 8px gap and medium small tabular amounts. Separate rates by 24px horizontally and density-2 vertically. Keep any secondary amount below the amount in muted XS. Route metadata and switching controls can sit alongside the shared summary.
+- Use [modelQuoteRow, ModelRateGrid and ModelRate](../../src/features/ModelList/presentation/ModelItem/ModelQuoteLayout.tsx) for expanded offers and schedule rows. Starting at **34rem of container width**, reserve 11rem for the group, route with description, or condition, followed by a 16px gap. On smaller cards place this label above the rates. Use density-2 vertical padding and row gaps.
+- Use 12px column gaps and density-2 row gaps between rates. Fill tracks from 6.5rem, capped at available width. At **720px of disclosure content width**, fit tracks from 8rem. Keep equal meter sequences aligned across group and base rows, including wrapped rows. A single rate can share a line with its label. Multiple rates place amounts under their labels. Use XS, muted labels and tabular numbers. Keep absent values distinct from zero.
+- Legacy token details reuse the meter grid without a group gutter. A scalar comparison result has no meter columns. The compact tier comparison retains its table semantics and shared column headers.
+
+## Expanded sections
+
+Use [ModelDetailBand](../../src/features/ModelList/presentation/ModelItem/ModelDetailBand.tsx) for route comparison, conditional pricing, calculations, published prices and model facts. Give each visible section a named region and a semibold XS heading. The decorative numbers follow reading order within one disclosure. Leave density-2 below each heading and density-3 on each side of the fine divider between bands. Keep the pricing source link at the trailing edge of its own section.
+
+Use the same meter colors as the summary. Model facts reuse the grid gaps and XS text with auto-fitting 8rem tracks. Tables, overrides and long parameter lists span their section. At 720px of disclosure content width, two non-table sections can sit side by side.
+
+## Price currency and cross-account ranking
+
+Start with the balance display preference, including the legacy currency setting. The list can temporarily show original prices, USD or CNY. Keep the conversion reference on by default. Switching it affects only the secondary amount. Use the catalog rate before the account rate. Without a valid rate, retain the published amount and exclude comparisons that require conversion.
+
+[Price display](../../src/features/ModelList/presentation/priceDisplay.ts) retains each rate’s currency in original mode. Compare in USD in that mode and in the selected currency otherwise. Account rates can differ, so changing the comparison currency can change the winner. Keep the same route layout across currencies and account filters.
+
+[Cross-account ranking](../../src/features/ModelList/pricing/priceEvaluation.ts) uses complete monetary quotes for the current scenario in both browse and price order. Compare like models, assets and billing units. With at least two comparable quotes, mark every visible winner, including ties and zero prices. An eligible alternate route in another billing unit still participates when the selected quote is partial. Its result cannot earn a badge for the selected route or change that row’s sort key. Keep the local route marker separate.
+
+## Collapsed route comparison
+
+When a card offers multiple selectable routes, keep every route in its original position. Each row retains its description, benefits and compact price or pricing status. Selecting another row pins it. Pressing the current row leaves automatic selection unchanged. Show the full price once, keeping any missing-quote status visible even when the route has published base rates.
+
+In browse mode, compare matching meters with the same currency, unit and denominator. Show a range when their relative changes differ. Only the first displayed meter determines the lowest marker. In comparison mode, use complete quotes in the same currency and unit. Require a unique minimum among at least two comparable prices. A zero price can win, but a zero baseline cannot produce a percentage.
+
+Below 720px of card width, put the switches above variable-length rates or conditional guidance so the active price can change height beneath them. Compact single-amount rows can share a reserved price slot with the missing-price message. Keep the starting-rate badge in that measurement. Below 410px of list width, stack and right-align the comparison labels.
+
+## Selected route details
+
+An account can opt into `routeDetails: "selected"` on its account model-list profile. Within the existing disclosure, list comparable routes by billing unit and place the automatic or locked selection in the heading. Selecting any row pins the route. Restoring automatic selection keeps the card expanded.
+
+Pair the automatic label with a green background. Group the locked label and restore action on amber. Mark the selected row with a filled radio indicator and a tinted background. For a single comparison amount at 34rem and above, align the amount to the end and give the remaining width to the route description. Keep the 11rem gutter when aligning multiple meters. Tint the matrix base row and keep the total, weights and contributions together on a subtle background.
+
+Show the current route's conditional rates once, with shared units and a base row only when published. Group equivalent time windows and pivot two independent selection axes into rows and columns. Preserve zero and missing prices separately. When the selected quote has weights, show the existing evaluator's contributions below the matrix. Skip empty sections, including the comparison list for an unlocked single route.
+
+## Access and price evidence
+
+- Keep account eligibility, group membership, published prices and the current quote separate. An explicit plan restriction stays visible alongside published prices. When a price uses independent channel minima, label it as an estimate and explain whether the eligible channels or the whole catalog supplied those minima.
+- A failed membership lookup with published ratios can still support switching candidate quotes. Label the candidates and show unconfirmed availability. A missing match in that list also leaves access unknown. The source capability policy continues to control which actions exist.
+- API verification, CLI verification and the compatible-key list filter existing keys by the active confirmed groups. Preserve an explicitly empty scope. When membership is unknown, use all groups the model explicitly supports, independent of the candidate quote. Leave the filter unset if support is unknown too or groups do not apply. Verification preselects the first compatible key and leaves the selection empty if none match. Only confirmed account groups constrain key creation.
+- Show a group access explanation once and retain any pricing link. A confirmed group can have no published price. Distinguish unsupported rules, a missing fixed unit price and missing source data. None of these supplies a zero price. When a tariff applies only to per-request groups, keep it as a labelled fact outside the token calculation.
+- Preserve each native denominator and currency. Label the original amount or approximate conversion when shown as a reference, label estimates and preserve native quota rounding and adjustment notes. A specification-only model can expand without rates. An ID-only model with no further details has no disclosure.
+
+## Browser matrix
+
+Run the complete controlled Chromium matrix from the repository root.
+
+```sh
+pnpm e2e e2e/modelCardAccountPricing.spec.ts e2e/modelCardPreview.spec.ts e2e/modelListCatalogFallback.spec.ts e2e/modelListCommonFlows.spec.ts e2e/modelListNativePrices.spec.ts e2e/modelListPartialPricing.spec.ts e2e/modelListPricingDiagnostics.spec.ts e2e/modelListQuotaBilling.spec.ts e2e/modelListRightCodePricing.spec.ts e2e/relayForAccountParity.spec.ts e2e/sub2apiModelPricingCard.spec.ts --project=chromium --workers=2 --retries=0
+```
+
+The default build skips [pricing diagnostics](../../e2e/modelListPricingDiagnostics.spec.ts). Run that spec separately with `--no-deps`, `AAH_E2E_DIAGNOSTICS=1` and `AAH_EXTENSION_DIR` pointing to a development-mode build with current E2E metadata.
+
+For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAccountPricing.spec.ts --project=chromium --retries=0`. [Account pricing](../../e2e/modelCardAccountPricing.spec.ts) uses intercepted native responses in the ordinary Models page. This includes a narrow German plan card in dark mode with comfortable density. The [preview workflow](../../e2e/modelCardPreview.spec.ts) covers the two focused shortcuts, mixed mode and all ten shape filters. It checks the mixed grid at 1536px and stack at 390px and verifies mock action isolation. Its independent model inventory includes the expected empty catalog. These checks cover rendering and interaction with controlled inputs. Live availability, billing and writes require separate evidence.
+
+### Coverage by primary site
+
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 53 identifiers include 45 with a model source (36 direct, six provider catalogs and three runtime-key catalogs), one without a source and seven management-only types. The 59 packets produce 69 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+
+| Shape | Sites | Packets | Cards | Distinguishing cases |
+| --- | ---: | ---: | ---: | --- |
+| 01 Common ratios | 10 | 12 | 12 | Equal and unequal ratios, direct, call and cache prices, time windows, unresolved expressions |
+| 02 Protocol variants | 7 | 7 | 7 | Group mapping, context boundaries, cache uncertainty, multimodal and dual per-call rates |
+| 03 Group access | 2 | 5 | 7 | PM-API candidates, unknown, empty and unpriced groups. Cubence flat, scheduled and tiered prices |
+| 04 Mixed routes | 2 | 2 | 2 | Automatic, pinned and restored offers, missing multipliers, endpoint overrides and conditional units |
+| 05 Bindings and preferences | 3 | 7 | 9 | Key-bound rates, image sizes, missing groups, runtime IDs, routing context and simulated saves |
+| 06 Catalog details | 6 | 9 | 12 | Public, personalized and fallback catalogs, specifications, cache lifetimes, regional currency and incomplete rates |
+| 07 Unit and mixed pricing | 4 | 4 | 7 | Daya discounted text and image placeholder, Refable conditional call price, PM-Plan eligibility and channel minima, Grsai credits and variable cost |
+| 08 Meters and references | 5 | 6 | 6 | Promotion windows, missing inputs, unpriced extras and independent official, VIP and text references |
+| 09 Native quota | 3 | 3 | 4 | Token consumption, real zero output, adjustments, label-only and unpriced rows |
+| 10 IDs and unavailable sources | 11 | 4 | 3 | Runtime IDs, disabled pricing, empty discovery, one unsupported account type and seven management-only types |
+
+Cross-cutting cases stay with their site. For example, Sub2API covers ID-only discovery under 05, New API covers time windows under 01 and PM-Plan combines eligibility and estimates under 07. Filtering by site keeps all its packets, even when several use the same model ID. Mixed mode counts each packet once. The [RelayFor workflow](../../e2e/relayForAccountParity.spec.ts) checks the account request and catalog refresh. [Common flows](../../e2e/modelListCommonFlows.spec.ts) cover API credentials, source switching and comparison.
+
+### Geometry and keyboard checks
+
+[Layout assertions](../../e2e/utils/modelCardLayout.ts) measure styles and rendered edges at default density and text size. The single OpenRouter fixture constrains the surrounding host to test disclosure content at 543, 544, 545, 719, 720 and 721px. The fixture keeps the card’s production CSS. Each row below checks keyboard focus, stable disclosure position, spacing, wrapping, summary and expanded meter counts independently.
+
+| Packet | Site | Summary rates | Offer meters per row | Base meters | Alignment |
+| --- | --- | ---: | --- | ---: | --- |
+| detail | OpenRouter | 3 | None | 3 | Base grid and long facts |
+| new-api | New API | 4 | 5, 5 | 5 | Both groups against base |
+| sub2api | Sub2API | 3 | 4 | 0 | Final key-bound rates and their source |
+| pm-candidates | PM-API | 2 | 3, 3 | 3 | Both candidate groups against base |
+| refable | Refable | 2 | None | 2 | Token base excludes conditional request fact |
+
+The New API packet uses equal multipliers to expose both group rows without changing the base quote. Production group selection also checks unequal multipliers at 1536, 1100 and 390px. OpenRouter fallback adds four base rates with a prompt-length override. It checks a single line at 1280px and wrapped lines at 390px. Measure the space between rendered rate edges. A wrapper with `display: contents` can report the expected CSS gap even when another element lays out its children.
+
+## Adding a card type
+
+Register each site once in [modelCardScenarios.ts](../../src/features/DevPanel/modelCardScenarios.ts). Give each protocol variant a stable packet ID, source scope and description. Supply native inputs and replay them through the production parser and adapter in [modelCardLoaders.ts](../../src/features/DevPanel/modelCardLoaders.ts). Use [fixed scenario inputs](../../src/features/DevPanel/modelCardUsage.ts) for conditional quotes. Add independent model IDs, visible and forbidden values, action arguments and disclosure assertions. Extend `modelCardCases` for new geometry. Update the matrix above when counts change.
