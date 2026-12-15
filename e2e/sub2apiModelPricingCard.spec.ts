@@ -293,7 +293,8 @@ for (const selected of runtimeKeys) {
     page,
   }) => {
     let plazaReads = 0
-    let rejectProof = false
+    let plazaState: "unavailable" | "invalid-proof" | "recovered" =
+      "unavailable"
     const authorizations: string[] = []
     await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
       route.fulfill({
@@ -310,7 +311,23 @@ for (const selected of runtimeKeys) {
       const url = new URL(request.url())
       if (url.pathname === "/api/v1/model-plaza") {
         plazaReads++
-        if (rejectProof)
+        if (plazaState === "recovered")
+          return route.fulfill({
+            json: {
+              code: 0,
+              message: "ok",
+              data: {
+                groups: [
+                  {
+                    id: 1,
+                    name: "Standard",
+                    models: [{ name: "recovered-model" }],
+                  },
+                ],
+              },
+            },
+          })
+        if (plazaState === "invalid-proof")
           return route.fulfill({
             status: 401,
             json: {
@@ -460,14 +477,14 @@ for (const selected of runtimeKeys) {
       `Bearer ${other.key}`,
     ])
     expect(plazaReads).toBe(beforeRecovery)
-    rejectProof = selected.group_id === 1
+    if (selected.group_id === 1) plazaState = "invalid-proof"
     await page.getByRole("button", { name: /Model plaza.*Retry/ }).click()
     await expect.poll(() => plazaReads).toBeGreaterThan(beforeRecovery)
     await expect(
       page.getByRole("button", { name: /Model plaza.*Retry/ }),
     ).toBeEnabled()
     await expect(modelCard).toContainText(other.name)
-    if (rejectProof) {
+    if (plazaState === "invalid-proof") {
       const configure = page.getByRole("button", {
         name: "Configure account login",
       })
@@ -487,6 +504,18 @@ for (const selected of runtimeKeys) {
         .click()
       await expect(modelCard).toContainText(selected.name)
       expect(authorizations.at(-1)).toBe(`Bearer ${selected.key}`)
+      await expect(configure).toBeVisible()
+      const feedback = page.getByRole("button", {
+        name: "Report site compatibility issue",
+      })
+      await expect(feedback).toBeVisible()
+
+      plazaState = "recovered"
+      await page.getByRole("button", { name: /Model plaza.*Retry/ }).click()
+      await expect(cardFor(page, "recovered-model")).toBeVisible()
+      await expect(configure).toHaveCount(0)
+      await expect(feedback).toHaveCount(0)
+      await expect(picker).toHaveCount(0)
     }
   })
 }

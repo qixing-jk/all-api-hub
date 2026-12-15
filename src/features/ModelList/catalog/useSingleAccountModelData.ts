@@ -145,7 +145,7 @@ export function useSingleAccountModelData(params: {
   )
   const loadErrorMessage = authenticationExpired
     ? t("status.authenticationExpired")
-    : loadFailed || (query.isFetching && isBrowserProofError)
+    : loadFailed || isBrowserProofError
       ? query.error
         ? getModelDataFailureReason(query.error, t, isAccountVisiblePlaza)
         : t("status.loadFailed")
