@@ -19,15 +19,13 @@ import toast from "~/lib/notify"
 import { ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES } from "~/services/accounts/accountSiteProfile/contracts"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { canListAccountRuntimeKeys } from "~/services/accounts/keys/keyProductCapabilities"
-import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { MODEL_PRICING_RUNTIME_KEY_FALLBACKS } from "~/services/apiAdapters/contracts/modelPricing"
 import { ApiError } from "~/services/apiTransport/errors"
-import { getModelListKeyRequestOptions } from "~/services/modelCatalog/accountRequest"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
   isUnsupportedModelPricingError,
-  isUsableCatalogRuntimeKey,
+  loadAccountCatalogRuntimeKeys,
   loadRuntimeKeyCatalogSource,
 } from "~/services/modelCatalog/loader"
 import {
@@ -261,12 +259,7 @@ export function useAccountCatalogFallback({
     setFallbackCatalogLoadDiagnostic(null)
 
     try {
-      const runtimeKeys = (
-        await fetchDisplayAccountRuntimeKeys(
-          currentAccount,
-          getModelListKeyRequestOptions(currentAccount.siteType),
-        )
-      ).filter(isUsableCatalogRuntimeKey)
+      const runtimeKeys = await loadAccountCatalogRuntimeKeys(currentAccount)
 
       if (!isActiveFallbackRuntimeKeysRequest(requestScopeKey, requestId)) {
         return

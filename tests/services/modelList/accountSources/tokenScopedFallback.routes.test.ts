@@ -13,6 +13,7 @@ import {
   MODEL_UNAVAILABLE_PRICE_REASONS,
 } from "~/services/modelList/pricingModel"
 import { AuthTypeEnum } from "~/types"
+import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 
 import { loadAccountRuntimeKeyFallbackPricingResponseFromToken } from "./runtimeKeyFallbackTestUtils"
 
@@ -136,14 +137,13 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken routing", () => 
       },
       {
         accountRequest: expect.objectContaining({
-          directRequestReason: undefined,
-          protectionBypassExecution: expect.objectContaining({
-            feature: "model_list",
-            trigger: "ui_lifecycle",
-            surface: "options",
-          }),
+          siteType: SITE_TYPES.SUB2API,
           allowAccountCredentialRecovery: true,
-          sub2apiAuthSession: expect.any(Object),
+          sub2apiAuthSession: expect.objectContaining({
+            getLatestAuth: expect.any(Function),
+            persistAuthUpdate: expect.any(Function),
+          }),
+          protectionBypassExecution: modelListExecution,
           baseUrl: "https://sub2api.example.invalid",
           accountId: "account-1",
           auth: expect.objectContaining({

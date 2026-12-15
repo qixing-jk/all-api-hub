@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
+import {
+  ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS,
+  ACCOUNT_LOGIN_PROVIDERS,
+} from "~/constants/accountLogin"
+import { BROWSER_LOGIN_STATUS } from "~/constants/browserLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createProviderJsonRequests } from "~/services/apiService/common/providerRequest"
 import { createAccessToken } from "~/services/apiService/newApiFamily/default/accountBootstrap"
+import { defaultModelPricingImplementation } from "~/services/apiService/newApiFamily/default/modelPricing"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
@@ -12,7 +17,9 @@ import {
   type ApiTransportRequest,
   type FetchApiOptions,
 } from "~/services/apiTransport/type"
+import { createAccountModelPricingRequest } from "~/services/modelCatalog/accountRequest"
 import { AuthTypeEnum } from "~/types"
+import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 
 const deps = vi.hoisted(() => ({
   data: vi.fn(),
@@ -31,7 +38,72 @@ vi.mock("~/services/accounts/accountStorage/accountConfigStore", () => ({
 vi.mock("~/services/accountLogin", () => ({ loginAccount: deps.login }))
 
 describe("AnyRouter account request recovery", () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    deps.login.mockResolvedValue({
+      status: BROWSER_LOGIN_STATUS.Authenticated,
+      identity: "17",
+      credential: { cookie: "session=new" },
+    })
+  })
+
+  it.each([true, false, undefined])(
+    "recovers pricing once only when the saved account opts in (automaticRecovery=%s)",
+    async (automaticRecovery) => {
+      const account = {
+        id: "saved",
+        siteType: SITE_TYPES.ANYROUTER,
+        baseUrl: "https://anyrouter.top",
+        authType: AuthTypeEnum.Cookie,
+        userId: "17",
+        token: "",
+        cookieAuthSessionCookie: "session=old",
+      }
+      const stored = {
+        id: account.id,
+        site_type: account.siteType,
+        site_url: account.baseUrl,
+        authType: account.authType,
+        account_info: { id: account.userId },
+        cookieAuth: { sessionCookie: account.cookieAuthSessionCookie },
+        login: {
+          methodId: ACCOUNT_LOGIN_PROVIDERS.Github,
+          ...(automaticRecovery !== undefined ? { automaticRecovery } : {}),
+        },
+      }
+      deps.read.mockResolvedValue({ accounts: [stored] })
+      deps.mutate.mockImplementation(
+        async (_id, mutation) => mutation(stored).result,
+      )
+      deps.data.mockResolvedValue({ id: 17, username: "member" })
+      const error = new ApiError(
+        "expired",
+        401,
+        "/api/pricing",
+        API_ERROR_CODES.HTTP_401,
+      )
+      const pricing = { success: true, data: [] }
+      deps.api.mockRejectedValueOnce(error).mockResolvedValueOnce(pricing)
+      const result = defaultModelPricingImplementation.fetchModelPricing(
+        createAccountModelPricingRequest(account),
+      )
+      if (!automaticRecovery) {
+        await expect(result).rejects.toBe(error)
+        expect(deps.login).not.toHaveBeenCalled()
+        expect(deps.mutate).not.toHaveBeenCalled()
+        expect(deps.api).toHaveBeenCalledOnce()
+        return
+      }
+      await expect(result).resolves.toEqual(pricing)
+      expect(deps.login).toHaveBeenCalledOnce()
+      expect(deps.mutate).toHaveBeenCalledOnce()
+      expect(deps.api).toHaveBeenCalledTimes(2)
+      expect(deps.api.mock.calls[1]?.[0]).toMatchObject({
+        auth: { cookie: "session=new" },
+        protectionBypassExecution: modelListExecution,
+      })
+    },
+  )
 
   it.each(["data", "envelope", "payload"] as const)(
     "%s does not admit a declared GET mutation to credential recovery even with the read hint",
@@ -104,10 +176,10 @@ describe("AnyRouter account request recovery", () => {
   })
 
   it.each([
-    { name: "passive discovery", siteType: "anyrouter" as const },
+    { name: "passive discovery", siteType: SITE_TYPES.ANYROUTER },
     {
       name: "a mutating request",
-      siteType: "anyrouter" as const,
+      siteType: SITE_TYPES.ANYROUTER,
       allowAccountCredentialRecovery: true,
       method: "POST",
     },
@@ -172,23 +244,21 @@ describe("AnyRouter account request recovery", () => {
     async ({ requests, mode }) => {
       let account = {
         id: "saved",
-        site_type: "anyrouter",
+        site_type: SITE_TYPES.ANYROUTER,
         site_url: "https://anyrouter.top",
         account_info: { id: "17" },
         authType: AuthTypeEnum.Cookie,
         cookieAuth: { sessionCookie: "session=old" },
-        login: { methodId: "github", automaticRecovery: true },
+        login: {
+          methodId: ACCOUNT_LOGIN_PROVIDERS.Github,
+          automaticRecovery: true,
+        },
       }
       deps.read.mockImplementation(async () => ({ accounts: [account] }))
       deps.mutate.mockImplementation(async (_id, mutation) => {
         const out = mutation(account)
         account = out.nextAccount
         return out.result
-      })
-      deps.login.mockResolvedValue({
-        status: "authenticated",
-        identity: "17",
-        credential: { cookie: "session=new" },
       })
       const output =
         mode === "envelope" ? { success: true, data: [{ id: 8 }] } : [{ id: 8 }]
@@ -223,7 +293,7 @@ describe("AnyRouter account request recovery", () => {
             directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
             baseUrl: account.site_url,
             accountId: account.id,
-            siteType: "anyrouter",
+            siteType: SITE_TYPES.ANYROUTER,
             auth: {
               authType: AuthTypeEnum.Cookie,
               userId: "17",

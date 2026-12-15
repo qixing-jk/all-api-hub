@@ -1,5 +1,4 @@
 import type { TempContextPreferenceMode } from "~/constants/tempContextMode"
-import { isSub2ApiKeyReadTarget } from "~/services/apiService/sub2api/keyReadTarget"
 
 import {
   getTempContextTaskMetadata,
@@ -144,21 +143,18 @@ export function isAutomaticProtectionBypassEnabled(
   return policy.automaticMasterEnabled && policy.automaticFeatureBypass[feature]
 }
 
-/** Only Sub2API key inventory and detail reads need a forced page after session recovery. */
-function isModelListRead(task: TempContextTask) {
+const MODEL_LIST_FETCH_METHOD = "GET"
+
+/** Model List can read a session and retry a GET, but cannot replay other methods. */
+function isModelListFetchDisallowed(task: TempContextTask): boolean {
   if (
     task.kind !== TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch &&
     task.kind !== TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch
   )
-    return task.kind === TEMP_CONTEXT_TASK_KINDS.SessionRead
-  if (
-    (task.params.fetchOptions?.method ?? "GET").trim().toUpperCase() !== "GET"
-  )
     return false
-  return (
-    task.kind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch ||
-    isSub2ApiKeyReadTarget(task.params)
-  )
+
+  const method = task.params.fetchOptions?.method ?? MODEL_LIST_FETCH_METHOD
+  return method.trim().toUpperCase() !== MODEL_LIST_FETCH_METHOD
 }
 
 /** Evaluates resolved invocation intent against policy and capability facts. */
@@ -183,12 +179,10 @@ export function evaluateProtectionBypassPolicy({
     cause: metadata.cause,
     surface: execution.surface,
   }
-  if (!isProtectionBypassTaskPermitted(execution.feature, task.kind)) {
-    return denied(PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted, context)
-  }
   if (
-    execution.feature === PROTECTION_BYPASS_FEATURES.ModelList &&
-    !isModelListRead(task)
+    !isProtectionBypassTaskPermitted(execution.feature, task.kind) ||
+    (execution.feature === PROTECTION_BYPASS_FEATURES.ModelList &&
+      isModelListFetchDisallowed(task))
   ) {
     return denied(PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted, context)
   }

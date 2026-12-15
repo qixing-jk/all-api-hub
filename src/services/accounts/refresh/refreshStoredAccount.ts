@@ -3,7 +3,7 @@ import type {
   ApiServiceAccountRequest,
   RefreshAccountResult,
 } from "~/services/accounts/accountDataModel"
-import { withAccountAuthSession } from "~/services/accounts/accountSiteProfile/authSession"
+import { bindSavedAccountRequest } from "~/services/accounts/accountSiteProfile/authSession"
 import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accountSiteProfile/supplementalAuth"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
@@ -11,7 +11,6 @@ import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/acco
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
-import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
@@ -303,32 +302,26 @@ function createAccountRefreshRequest(
     refreshToken: account.sub2apiAuth?.refreshToken,
     tokenExpiresAt: account.sub2apiAuth?.tokenExpiresAt,
   }
-  return withAccountAuthSession(
-    account.site_type,
-    bindApiTransportRequest(
-      {
-        baseUrl,
-        accountId: account.id,
-        allowAccountCredentialRecovery: true,
-        checkIn: account.checkIn,
-        siteType: account.site_type,
-        exchangeRate: account.exchange_rate,
-        auth,
-        includeTodayCashflow,
-        // Background refresh carries the second static credential too, so billing
-        // reads do not depend on an open console tab.
-        ...(account.aimlApiAuth?.apiKey
-          ? { aimlApiKey: account.aimlApiAuth.apiKey }
-          : {}),
-        ...(options?.tempWindowRequestSource
-          ? { tempWindowRequestSource: options.tempWindowRequestSource }
-          : {}),
-        ...(options?.protectionBypassExecution
-          ? { protectionBypassExecution: options.protectionBypassExecution }
-          : {}),
-      },
+  return bindSavedAccountRequest(
+    {
+      baseUrl,
+      accountId: account.id,
+      checkIn: account.checkIn,
+      siteType: account.site_type,
+      exchangeRate: account.exchange_rate,
+      auth,
+      includeTodayCashflow,
+      // Background refresh carries the second static credential too, so billing
+      // reads do not depend on an open console tab.
+      ...(account.aimlApiAuth?.apiKey
+        ? { aimlApiKey: account.aimlApiAuth.apiKey }
+        : {}),
+      ...(options?.tempWindowRequestSource
+        ? { tempWindowRequestSource: options.tempWindowRequestSource }
+        : {}),
+    },
+    options?.protectionBypassExecution ??
       API_DIRECT_REQUEST_REASONS.CallerManaged,
-    ),
   )
 }
 

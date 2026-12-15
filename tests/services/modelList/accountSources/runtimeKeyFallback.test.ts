@@ -26,6 +26,7 @@ import {
 } from "~/services/modelList/pricingModel"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import { AuthTypeEnum } from "~/types"
+import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -319,6 +320,9 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
         resourceRef: expect.objectContaining({ resourceId: String(TOKEN.id) }),
       }),
+      expect.objectContaining({
+        protectionBypassExecution: modelListExecution,
+      }),
     )
     expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -437,10 +441,9 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       SITE_TYPES.AIHUBMIX,
     )
     expect(fetchPricingMock).toHaveBeenCalledWith({
-      protectionBypassExecution: expect.objectContaining({
-        feature: "model_list",
-      }),
+      allowAccountCredentialRecovery: true,
       siteType: SITE_TYPES.AIHUBMIX,
+      protectionBypassExecution: modelListExecution,
       baseUrl: "https://aihubmix.com",
       accountId: "account-1",
       auth: {
@@ -542,11 +545,9 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
         resourceRef: expect.objectContaining({ resourceId: String(TOKEN.id) }),
       }),
-      {
-        protectionBypassExecution: expect.objectContaining({
-          feature: "model_list",
-        }),
-      },
+      expect.objectContaining({
+        protectionBypassExecution: modelListExecution,
+      }),
     )
     expect(getSiteTypeCapabilitiesMock).toHaveBeenCalledWith(SITE_TYPES.SUB2API)
     expect(fetchSub2ApiRuntimeModelsMock).toHaveBeenCalledWith(
@@ -779,7 +780,10 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         secret: TOKEN.key,
         resourceRef: expect.objectContaining({ resourceId: String(TOKEN.id) }),
       }),
-      { abortSignal: abortController.signal },
+      {
+        abortSignal: abortController.signal,
+        protectionBypassExecution: modelListExecution,
+      },
     )
     expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: abortController.signal }),
@@ -819,9 +823,7 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       }),
       {
         abortSignal: abortController.signal,
-        protectionBypassExecution: expect.objectContaining({
-          feature: "model_list",
-        }),
+        protectionBypassExecution: modelListExecution,
       },
     )
     expect(fetchSub2ApiRuntimeModelsMock).toHaveBeenCalledWith(

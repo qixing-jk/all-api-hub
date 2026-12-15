@@ -12,8 +12,10 @@ import {
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useModelData } from "~/features/ModelList/catalog/useModelData"
+import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
@@ -39,6 +41,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
+import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
@@ -56,11 +59,9 @@ const { mockTrackProductAnalyticsActionCompleted } = vi.hoisted(() => ({
 
 const {
   mockFetchDisplayAccountRuntimeKeys,
-  mockFetchDisplayAccountTokens,
   mockLoadAccountRuntimeKeyFallbackPricingResponse,
 } = vi.hoisted(() => ({
   mockFetchDisplayAccountRuntimeKeys: vi.fn(),
-  mockFetchDisplayAccountTokens: vi.fn(),
   mockLoadAccountRuntimeKeyFallbackPricingResponse: vi.fn(),
 }))
 
@@ -95,32 +96,42 @@ vi.mock(
       >()
     const { buildNewApiRuntimeKey } =
       await import("~~/tests/test-utils/accountKeyFixtures")
-    const { buildServiceCredentialRuntimeKey } =
+    const { buildAccountRuntimeKeyAccount, buildServiceCredentialRuntimeKey } =
       await import("~/services/accounts/keys/accountRuntimeKeys")
 
     return {
       ...actual,
-      fetchDisplayAccountRuntimeKeys: async (...args: unknown[]) => {
-        const [account] = args as [DisplaySiteData]
-        const runtimeKeys = await mockFetchDisplayAccountRuntimeKeys(...args)
-        return runtimeKeys.map((runtimeKey: any) =>
-          runtimeKey?.source && runtimeKey?.accountId
+      fetchDisplayAccountRuntimeKeys: async (
+        ...args: Parameters<typeof actual.fetchDisplayAccountRuntimeKeys>
+      ) => {
+        const [account] = args
+        const runtimeKeys: (AccountRuntimeKey | NewApiToken)[] =
+          await mockFetchDisplayAccountRuntimeKeys(...args)
+        return runtimeKeys.map((runtimeKey) =>
+          "source" in runtimeKey
             ? runtimeKey
             : account.siteType === SITE_TYPES.SHAREDCHAT
-              ? buildServiceCredentialRuntimeKey(account, {
-                  kind: "singleton_service_key",
-                  service: "codex",
-                  label: runtimeKey.name,
-                  key: runtimeKey.key,
-                  baseUrl: account.baseUrl,
-                  isAuthenticated: true,
-                })
+              ? buildServiceCredentialRuntimeKey(
+                  buildAccountRuntimeKeyAccount(account),
+                  {
+                    kind: "singleton_service_key",
+                    service: "codex",
+                    label: runtimeKey.name,
+                    key: runtimeKey.key,
+                    baseUrl: account.baseUrl,
+                    isAuthenticated: true,
+                  },
+                )
               : buildNewApiRuntimeKey(account, runtimeKey),
         )
       },
     }
   },
 )
+
+const modelListKeyRead = expect.objectContaining({
+  protectionBypassExecution: modelListExecution,
+})
 
 const mockFetchApiCredentialModelIds = vi.fn()
 
@@ -386,10 +397,6 @@ describe("useModelData all-accounts loading", () => {
   beforeEach(() => {
     mockFetchApiCredentialModelIds.mockReset()
     mockFetchDisplayAccountRuntimeKeys.mockReset()
-    mockFetchDisplayAccountRuntimeKeys.mockImplementation((...args) =>
-      mockFetchDisplayAccountTokens(...args),
-    )
-    mockFetchDisplayAccountTokens.mockReset()
     mockLoadAccountRuntimeKeyFallbackPricingResponse.mockReset()
     mockTrackProductAnalyticsActionCompleted.mockReset()
     vi.mocked(getSiteTypeCapabilities).mockReset()
@@ -2370,6 +2377,7 @@ describe("useModelData all-accounts loading", () => {
       siteType: SITE_TYPES.SUB2API,
       userId: "sub2api-user",
     })
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([])
 
     const { result } = renderHook(
       () =>
@@ -2382,15 +2390,12 @@ describe("useModelData all-accounts loading", () => {
 
     await waitFor(() => {
       expect(result.current.accountFallback?.isAvailable).toBe(true)
-      expect(mockFetchDisplayAccountTokens).toHaveBeenCalledOnce()
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledOnce()
     })
-    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(account, {
-      protectionBypassExecution: expect.objectContaining({
-        kind: "automatic",
-        feature: "model_list",
-        trigger: "ui_lifecycle",
-      }),
-    })
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
+      account,
+      modelListKeyRead,
+    )
     expect(
       mockLoadAccountRuntimeKeyFallbackPricingResponse,
     ).not.toHaveBeenCalled()
@@ -2434,7 +2439,7 @@ describe("useModelData all-accounts loading", () => {
     )
     expect(result.current.loadErrorMessage).toBeNull()
     expect(fetchPricing).not.toHaveBeenCalled()
-    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
   })
 
   it("marks VoAPI v2 model lists as unsupported even when account keys are listable", async () => {
@@ -2456,7 +2461,7 @@ describe("useModelData all-accounts loading", () => {
       siteType: SITE_TYPES.VO_API_V2,
       userId: "unsupported-voapi-v2-user",
     })
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([])
 
     const { result } = renderHook(
       () =>
@@ -2514,7 +2519,7 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(() => {
       expect(result.current.accountQueryStates).toHaveLength(2)
     })
-    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
     expect(
       mockLoadAccountRuntimeKeyFallbackPricingResponse,
     ).not.toHaveBeenCalled()
@@ -2750,7 +2755,7 @@ describe("useModelData all-accounts loading", () => {
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
     )
-    mockFetchDisplayAccountTokens.mockResolvedValue([])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
 
     const account = createDisplayAccount({
       id: "retained-direct-pricing",
@@ -3278,7 +3283,7 @@ describe("useModelData all-accounts loading", () => {
       used_quota: 0,
     }
 
-    mockFetchDisplayAccountTokens.mockResolvedValue([fallbackToken])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([fallbackToken])
     mockLoadAccountRuntimeKeyFallbackPricingResponse
       .mockResolvedValueOnce({
         data: [
@@ -3656,7 +3661,7 @@ describe("useModelData all-accounts loading", () => {
       })
       expect(result.current.loadErrorMessage).toBeNull()
       expect(fetchPricing).not.toHaveBeenCalled()
-      expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+      expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
       expect(result.current.pricingData).toBeNull()
     } finally {
       await modelPricingCache.invalidate(cacheKey)
@@ -3753,8 +3758,10 @@ describe("useModelData all-accounts loading", () => {
       expect(result.current.pricingContexts).toHaveLength(1)
     })
 
-    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(account)
-    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
+      account,
+      modelListKeyRead,
+    )
     expect(
       mockLoadAccountRuntimeKeyFallbackPricingResponse,
     ).toHaveBeenCalledWith(
@@ -3792,7 +3799,7 @@ describe("useModelData all-accounts loading", () => {
         },
       },
     } as any)
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
       {
         id: -1,
         name: "Codex",
@@ -3846,9 +3853,9 @@ describe("useModelData all-accounts loading", () => {
       "service_credential:sharedchat-runtime-fallback-account:codex",
     )
     expect(fetchPricing).not.toHaveBeenCalled()
-    expect(mockFetchDisplayAccountTokens).toHaveBeenCalledWith(
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
       account,
-      undefined,
+      modelListKeyRead,
     )
   })
 
@@ -3868,7 +3875,7 @@ describe("useModelData all-accounts loading", () => {
       baseUrl: "https://new-api-direct-failure.example.invalid",
       userId: "new-api-user",
     })
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([])
 
     const { result } = renderHook(
       () =>
@@ -3891,9 +3898,9 @@ describe("useModelData all-accounts loading", () => {
       expect(result.current.accountFallback?.statusScope).toBe("account")
     })
     expect(fetchPricing).toHaveBeenCalled()
-    expect(mockFetchDisplayAccountTokens).toHaveBeenCalledWith(
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
       account,
-      undefined,
+      modelListKeyRead,
     )
   })
 
@@ -3933,7 +3940,7 @@ describe("useModelData all-accounts loading", () => {
     expect(result.current.loadErrorMessage).toBe(
       "modelList:status.authenticationExpired",
     )
-    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
   })
 
   it("marks all-account queries as loading before each account returns data", async () => {
@@ -4243,7 +4250,7 @@ describe("useModelData all-accounts loading", () => {
       },
     ]
 
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce(fallbackTokens)
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce(fallbackTokens)
     mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce({
       data: [
         {
@@ -4285,7 +4292,7 @@ describe("useModelData all-accounts loading", () => {
     )
 
     await waitFor(() => {
-      expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
     })
 
     await waitFor(() => {
@@ -4409,7 +4416,7 @@ describe("useModelData all-accounts loading", () => {
       used_quota: 0,
     }
 
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([fallbackToken])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([fallbackToken])
     const createFallbackPricing = (modelName: string) => ({
       data: [
         {
@@ -4456,7 +4463,7 @@ describe("useModelData all-accounts loading", () => {
     )
     await waitFor(
       () => {
-        expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       },
       { timeout: 3000 },
     )
@@ -4516,7 +4523,9 @@ describe("useModelData all-accounts loading", () => {
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
     )
-    mockFetchDisplayAccountTokens.mockReturnValueOnce(deferredTokens.promise)
+    mockFetchDisplayAccountRuntimeKeys.mockReturnValueOnce(
+      deferredTokens.promise,
+    )
 
     const firstAccount = createDisplayAccount({
       id: "first-account",
@@ -4551,7 +4560,7 @@ describe("useModelData all-accounts loading", () => {
 
     await waitFor(
       () => {
-        expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       },
       { timeout: 3000 },
     )
@@ -4608,7 +4617,7 @@ describe("useModelData all-accounts loading", () => {
         baseUrl: "https://switching-keys.example.com",
         userId: "31",
       })
-      mockFetchDisplayAccountTokens.mockResolvedValueOnce([
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
         buildNewApiToken({ id: 1, name: "First", key: "sk-first" }),
         buildNewApiToken({ id: 2, name: "Second", key: "sk-second" }),
       ])
@@ -4700,7 +4709,7 @@ describe("useModelData all-accounts loading", () => {
       used_quota: 0,
     }
     let receivedSignal: AbortSignal | undefined
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([fallbackToken])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([fallbackToken])
     mockLoadAccountRuntimeKeyFallbackPricingResponse.mockImplementationOnce(
       ({ abortSignal }: { abortSignal?: AbortSignal }) => {
         receivedSignal = abortSignal
@@ -4753,7 +4762,7 @@ describe("useModelData all-accounts loading", () => {
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
     )
-    mockFetchDisplayAccountTokens.mockRejectedValueOnce(
+    mockFetchDisplayAccountRuntimeKeys.mockRejectedValueOnce(
       new AccountKeyResourceError({ code: "unexpected" }),
     )
 
@@ -4774,7 +4783,7 @@ describe("useModelData all-accounts loading", () => {
 
     await waitFor(
       () => {
-        expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       },
       { timeout: 3000 },
     )
@@ -4800,7 +4809,7 @@ describe("useModelData all-accounts loading", () => {
       expect(result.current.accountFallback?.runtimeKeyLoadErrorMessage).toBe(
         testI18n.t("modelList:status.fallback.loadKeysFailedFallback"),
       )
-      expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       expect(toastErrorMock).toHaveBeenCalledTimes(notifications)
     } finally {
       await act(async () => {
@@ -4833,7 +4842,7 @@ describe("useModelData all-accounts loading", () => {
       used_quota: 0,
     }
 
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([fallbackToken])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([fallbackToken])
     mockLoadAccountRuntimeKeyFallbackPricingResponse.mockRejectedValueOnce(
       new Error(""),
     )
@@ -4855,7 +4864,7 @@ describe("useModelData all-accounts loading", () => {
 
     await waitFor(
       () => {
-        expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       },
       { timeout: 3000 },
     )
@@ -4936,7 +4945,7 @@ describe("useModelData all-accounts loading", () => {
       used_quota: 0,
     }
 
-    mockFetchDisplayAccountTokens.mockResolvedValueOnce([fallbackToken])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([fallbackToken])
     mockLoadAccountRuntimeKeyFallbackPricingResponse.mockRejectedValueOnce(
       new Error("sanitized fallback failure", {
         cause: new ApiError(
@@ -4965,7 +4974,7 @@ describe("useModelData all-accounts loading", () => {
 
     await waitFor(
       () => {
-        expect(mockFetchDisplayAccountTokens).toHaveBeenCalledTimes(1)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
       },
       { timeout: 3000 },
     )
@@ -5111,7 +5120,7 @@ describe("useModelData all-accounts loading", () => {
       { timeout: 3000 },
     )
     expect(toastErrorMock).not.toHaveBeenCalled()
-    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
   })
 
   it("retranslates profile load failures without repeating notifications or requests", async () => {

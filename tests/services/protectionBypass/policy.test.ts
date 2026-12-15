@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import {
   TEMP_CONTEXT_MODES,
   TEMP_CONTEXT_PREFERENCE_MODES,
@@ -24,6 +25,7 @@ import {
   type ProtectionBypassAutomaticFeature,
   type ProtectionBypassAutomaticTrigger,
   type ProtectionBypassCause,
+  type ProtectionBypassDeniedReason,
   type ProtectionBypassFeature,
   type ProtectionBypassOperation,
   type ProtectionBypassSurface,
@@ -42,6 +44,8 @@ import {
   readProtectionBypassPolicy,
 } from "~/services/protectionBypass/preferencePolicy"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+
+import { modelListExecution } from "./fixtures"
 
 const fetchParams = {
   originUrl: "https://example.invalid",
@@ -248,108 +252,72 @@ describe("normalizeProtectionBypassPreferences", () => {
 })
 
 describe("evaluateProtectionBypassPolicy", () => {
-  it.each([
-    ["sub2api", "/api/v1/keys?page=1", "GET", true, "allowed"],
-    ["sub2api", "/api/v1/keys/3", "GET", true, "allowed"],
-    ["sub2api", "/other/api/v1/keys", "GET", true, "denied"],
-    ["sub2api", "/api/v1/keys/3/secret", "GET", true, "denied"],
-    ["sub2api", "/api/v1/keys/3", "GET", false, "denied"],
-    ["sub2api", "/api/v1/keys", "POST", true, "denied"],
-    ["sub2api", "/api/v1/auth/me", "GET", true, "denied"],
-    ["sub2api", "https://other.invalid/api/v1/keys", "GET", true, "denied"],
-    ["new-api", "/api/v1/keys", "GET", true, "denied"],
-  ] as const)(
-    "limits Model List page reads to enabled Sub2API key recovery (%s %s %s enabled=%s)",
-    (siteType, path, method, enabled, expected) => {
-      const policy = buildPolicy()
-      const decision = evaluateProtectionBypassPolicy({
-        execution: automaticExecution(
-          PROTECTION_BYPASS_FEATURES.ModelList,
-          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
-          PROTECTION_BYPASS_SURFACES.Options,
-        ),
-        task: {
-          kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
-          params: {
-            ...fetchParams,
-            siteType,
-            fetchUrl: new URL(path, fetchParams.originUrl).href,
-            fetchOptions: { method },
-          },
-        },
-        policy: {
-          ...policy,
-          automaticFeatureBypass: {
-            ...policy.automaticFeatureBypass,
-            model_list: enabled,
-          },
-        },
-        capability: availableCapability,
-      })
-      expect(decision.kind).toBe(expected)
-      if (!enabled)
-        expect(decision).toMatchObject({ reason: "feature_disabled" })
-    },
-  )
+  const expectedDecision = (reason?: ProtectionBypassDeniedReason) =>
+    reason
+      ? { kind: PROTECTION_BYPASS_DECISION_RESULTS.Denied, reason }
+      : { kind: PROTECTION_BYPASS_DECISION_RESULTS.Allowed }
 
-  it.each([
-    ["GET", true, "allowed", undefined],
-    ["GET", false, "denied", "feature_disabled"],
-    ["POST", true, "denied", "task_not_permitted"],
-  ] as const)(
-    "evaluates Model List %s with automatic recovery %s",
-    (method, enabled, kind, reason) => {
-      const policy = buildPolicy()
-      const decision = evaluateProtectionBypassPolicy({
-        execution: automaticExecution(
-          PROTECTION_BYPASS_FEATURES.ModelList,
-          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
-          PROTECTION_BYPASS_SURFACES.Options,
-        ),
-        task: {
-          kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+  const evaluateModelListTask = (
+    task: TempContextTask,
+    enabled: boolean,
+    automaticMasterEnabled = true,
+  ) => {
+    const policy = buildPolicy({ automaticMasterEnabled })
+    policy.automaticFeatureBypass[PROTECTION_BYPASS_FEATURES.ModelList] =
+      enabled
+    return evaluateProtectionBypassPolicy({
+      execution: modelListExecution,
+      task,
+      policy,
+      capability: availableCapability,
+    })
+  }
+
+  describe.each([
+    TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+    TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+  ])("Model List %s", (kind) => {
+    it.each([
+      ["GET", true, undefined],
+      [undefined, true, undefined],
+      [" get ", true, undefined],
+      ["GET", false, PROTECTION_BYPASS_DENIED_REASONS.FeatureDisabled],
+      ["POST", true, PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted],
+      ["HEAD", true, PROTECTION_BYPASS_DENIED_REASONS.TaskNotPermitted],
+    ] as const)(
+      "checks method %s with automatic recovery %s",
+      (method, enabled, reason) => {
+        const task = {
+          kind,
           params: { ...fetchParams, fetchOptions: { method } },
-        },
-        policy: {
-          ...policy,
-          automaticFeatureBypass: {
-            ...policy.automaticFeatureBypass,
-            model_list: enabled,
-          },
-        },
-        capability: availableCapability,
-      })
-      expect(decision.kind).toBe(kind)
-      if (decision.kind === "denied") expect(decision.reason).toBe(reason)
-    },
-  )
+        }
+        expect(evaluateModelListTask(task, enabled)).toMatchObject(
+          expectedDecision(reason),
+        )
+      },
+    )
+  })
 
-  it("allows Model List to read a matching browser session for authenticated catalog recovery", () => {
-    const decision = evaluateProtectionBypassPolicy({
-      execution: automaticExecution(
-        PROTECTION_BYPASS_FEATURES.ModelList,
-        PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
-        PROTECTION_BYPASS_SURFACES.Options,
-      ),
-      task: {
+  it.each([
+    [true, true, undefined],
+    [true, false, PROTECTION_BYPASS_DENIED_REASONS.FeatureDisabled],
+    [false, true, PROTECTION_BYPASS_DENIED_REASONS.AutomaticDisabled],
+  ] as const)(
+    "gates Model List session reads on master %s and feature %s",
+    (automaticMasterEnabled, enabled, reason) => {
+      const task = {
         kind: TEMP_CONTEXT_TASK_KINDS.SessionRead,
         params: {
           url: fetchParams.originUrl,
-          requestId: "model-list-session-read",
-          siteType: "sub2api",
+          requestId: "catalog",
+          siteType: SITE_TYPES.SUB2API,
         },
-      },
-      policy: buildPolicy(),
-      capability: availableCapability,
-    })
-
-    expect(decision).toMatchObject({
-      kind: "allowed",
-      feature: "model_list",
-      operation: "session_read",
-      cause: "session_required",
-    })
-  })
+      } as const
+      expect(
+        evaluateModelListTask(task, enabled, automaticMasterEnabled),
+      ).toMatchObject(expectedDecision(reason))
+    },
+  )
 
   const newApiSessionReadTask: TempContextTask = {
     kind: TEMP_CONTEXT_TASK_KINDS.NewApiSessionRead,
@@ -674,14 +642,6 @@ describe("evaluateProtectionBypassPolicy", () => {
     const taskForKind = (kind: TempContextTask["kind"]): TempContextTask => {
       switch (kind) {
         case "explicit_page_fetch":
-          return {
-            kind,
-            params: {
-              ...fetchParams,
-              siteType: "sub2api",
-              fetchUrl: fetchParams.originUrl + "/api/v1/keys",
-            },
-          }
         case "api_fallback_fetch":
         case "profile_isolated_fetch":
         case "octopus_api_fetch":
