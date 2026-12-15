@@ -61,6 +61,7 @@ export interface ControlPanelProps {
   showEndpointTypes: boolean
   setShowEndpointTypes: (show: boolean) => void
   totalModels: number
+  missingPriceCount?: number
   filteredModels: any[]
   getFilteredResultCount?: (filters: {
     searchTerm?: string
@@ -72,4 +73,5 @@ export interface ControlPanelProps {
   }) => number
   onJumpToResults?: () => void
   onBatchVerifyModels?: () => void
+  showInlinePriceComparisonAction?: boolean
 }

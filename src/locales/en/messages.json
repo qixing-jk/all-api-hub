@@ -79,7 +79,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "The site verification could not finish in the background. Retry; if it still fails, report this site for compatibility investigation.",
       "browserLoginCleanupUnconfirmed": "The extension could not confirm cleanup of the new login session. Check active sessions on the site before retrying.",
-      "browserProofLoginRequired": "This credential belongs to a website session. Sign in to the same account on the website and retry. You can also configure account login to obtain an independent session.",
+      "browserProofLoginRequired": "The extension could not sign this request with the current website session. Sign in on the site before retrying, or configure account login.",
       "browserProofRejected": "The site rejected the request signature. Retry; if it still fails, report this site for compatibility investigation.",
       "browserProofSecondFactorRequired": "This account requires a second verification step that this site does not yet support in extension login.",
       "invalidResponseFormat": "Invalid response format",

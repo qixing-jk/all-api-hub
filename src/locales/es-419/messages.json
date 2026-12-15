@@ -81,7 +81,7 @@
     "api": {
       "browserBackgroundVerificationFailed": "No se pudo completar la verificación del sitio en segundo plano. Reintenta; si vuelve a fallar, reporta un problema de compatibilidad de este sitio.",
       "browserLoginCleanupUnconfirmed": "No se pudo confirmar la eliminación de la nueva sesión. Revisa las sesiones activas del sitio antes de reintentar.",
-      "browserProofLoginRequired": "Esta credencial pertenece a una sesión del sitio web. Inicia sesión con la misma cuenta en el sitio y vuelve a intentarlo. También puedes configurar el inicio de sesión de la cuenta para obtener una sesión independiente.",
+      "browserProofLoginRequired": "La extensión no pudo firmar esta solicitud con la sesión actual del sitio. Inicia sesión en el sitio antes de volver a intentarlo o configura el inicio de sesión de la cuenta.",
       "browserProofRejected": "El sitio rechazó la firma de la solicitud. Vuelve a intentarlo; si sigue fallando, informa del problema de compatibilidad con este sitio.",
       "browserProofSecondFactorRequired": "Esta cuenta requiere una segunda verificación que la extensión aún no admite para este sitio.",
       "invalidResponseFormat": "Formato de respuesta no válido",

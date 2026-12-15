@@ -29,12 +29,14 @@ export function ModelSourceUrlActions({
   sourceBadge,
   showOpenLabel = false,
   segmented = false,
+  iconOnlyActions = false,
 }: {
   source: ModelManagementItemSource
   accountFilter?: { label: string; active: boolean; onToggle: () => void }
   sourceBadge?: { label: string; title?: string }
   showOpenLabel?: boolean
   segmented?: boolean
+  iconOnlyActions?: boolean
 }) {
   const { t } = useTranslation(["modelList", "common"])
   const isAccount = source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
@@ -316,7 +318,8 @@ export function ModelSourceUrlActions({
     <div className="inline-flex min-w-0 items-center gap-0.5">
       <IconButton
         variant="ghost"
-        size={showOpenLabel ? "sm" : "xs"}
+        size={iconOnlyActions ? "none" : showOpenLabel ? "sm" : "xs"}
+        className={iconOnlyActions ? "size-8" : undefined}
         title={t("actions.copySiteUrl")}
         aria-label={t("actions.copySiteUrl")}
         onClick={copy}
@@ -325,7 +328,7 @@ export function ModelSourceUrlActions({
         <Copy className="size-3.5 text-muted-foreground" />
       </IconButton>
       {canOpen &&
-        (showOpenLabel ? (
+        (showOpenLabel && !iconOnlyActions ? (
           <Button
             type="button"
             variant="outline"
@@ -340,7 +343,8 @@ export function ModelSourceUrlActions({
         ) : (
           <IconButton
             variant="ghost"
-            size="xs"
+            size={iconOnlyActions ? "none" : "xs"}
+            className={iconOnlyActions ? "size-8" : undefined}
             title={t("actions.openSite")}
             aria-label={t("actions.openSite")}
             onClick={open}

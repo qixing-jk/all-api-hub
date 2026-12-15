@@ -56,6 +56,115 @@ function render(ui: ReactElement) {
 describe("StatusIndicator", () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it.each([false, true])(
+    "anchors retained data to its successful load time (proof: %s)",
+    (isBrowserProofError) => {
+      const props = {
+        selectedSource: ACCOUNT_SOURCE,
+        currentAccount: ACCOUNT,
+        isLoading: false,
+        dataFormatError: false,
+        loadErrorMessage: "Refresh failed",
+        isBrowserProofError,
+        loadPricingData: vi.fn(),
+        accountFallback: null,
+        unsupportedSource: false,
+        retainedData: true,
+        dataUpdatedAt: Date.UTC(2026, 11, 4, 9, 30),
+      }
+      const { rerender } = render(<StatusIndicator {...props} />)
+      expect(screen.getByRole("time")).toHaveAttribute(
+        "datetime",
+        "2026-12-04T09:30:00.000Z",
+      )
+      expect(screen.getByRole("time")).toHaveTextContent("2026")
+      rerender(<StatusIndicator {...props} isLoading />)
+      expect(screen.getByRole("time")).toHaveAttribute(
+        "datetime",
+        "2026-12-04T09:30:00.000Z",
+      )
+    },
+  )
+
+  it("keeps proof recovery focused on login configuration, retry and text feedback", async () => {
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        currentAccount={ACCOUNT}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="Proof rejected"
+        isBrowserProofError
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+      />,
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.browserProofOpenSite",
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:status.browserProofConfigureLogin",
+      }),
+    ).toBeVisible()
+    const feedback = screen.getByRole("button", {
+      name: "modelList:status.browserProofFeedback",
+    })
+    expect(feedback).toHaveAttribute("data-variant", "link")
+    await userEvent.setup().click(feedback)
+    expect(openSiteSupportRequestPageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ errorType: "model_list_proof_rejected" }),
+    )
+  })
+
+  it("keeps the initial catalog loading status visible", () => {
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        isLoading={true}
+        dataFormatError={false}
+        loadErrorMessage={null}
+        currentAccount={ACCOUNT}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+      />,
+    )
+
+    expect(screen.getByText("modelList:status.loading")).toBeVisible()
+  })
+
+  it("explains that a failed refresh leaves previously loaded data visible", () => {
+    render(
+      <StatusIndicator
+        selectedSource={ACCOUNT_SOURCE}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="modelList:status.failureReasons.network"
+        currentAccount={ACCOUNT}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource={false}
+        retainedData
+      />,
+    )
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent(
+      "modelList:status.refreshFailedRetainedTitle",
+    )
+    expect(alert).toHaveTextContent("modelList:status.failureReasons.network")
+    expect(alert).toHaveTextContent(
+      "modelList:status.refreshFailedRetainedDescription",
+    )
+    expect(
+      screen.getByRole("button", { name: "modelList:status.retryLoad" }),
+    ).toBeVisible()
+  })
+
   it("opens the known account pricing page when the returned format is incompatible", async () => {
     const user = userEvent.setup()
     const open = vi.spyOn(window, "open").mockReturnValue(null)

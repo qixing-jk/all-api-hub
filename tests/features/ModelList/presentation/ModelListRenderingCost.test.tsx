@@ -86,6 +86,7 @@ it("only updates the account summary that received new catalog data", async () =
     currencyDisplay: "original",
     setCurrencyDisplay: vi.fn(),
     searchTerm: "",
+    totalModels: 0,
     pricingData: null,
     pricingContexts: [],
     isFallbackCatalogActive: false,

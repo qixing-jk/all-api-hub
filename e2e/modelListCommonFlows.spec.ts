@@ -2757,6 +2757,9 @@ test("keeps both native cache lifetimes visible when hiding Kimi currency conver
   const rates = display.locator('[data-slot="model-rate-value"]')
   const native = ["¥6.00/M", "¥20.00/M", "¥8.00/M", "¥12.00/M"]
   await expect(rates).toHaveText(native)
+  await expect(
+    page.getByText("1 model has no price data", { exact: true }),
+  ).toHaveCount(0)
   await expect(display).toContainText("5 min")
   await expect(display).toContainText("1-hour cache write")
   const toggle = page.getByRole("switch", { name: "Conversion reference" })

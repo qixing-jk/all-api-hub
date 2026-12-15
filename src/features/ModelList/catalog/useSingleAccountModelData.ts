@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next"
 
 import {
   getModelDataErrorCategory,
+  getModelDataFailureReason,
   getPersonalizedCatalogFallbackMessage,
   getPricingModelCount,
+  isAccountVisiblePlazaProofError,
   trackModelDataLoadCompletion,
 } from "~/features/ModelList/catalog/modelDataDiagnostics"
 import {
@@ -23,6 +25,7 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAccountCatalogFallback } from "~/features/ModelList/catalog/useAccountCatalogFallback"
 import toast from "~/lib/notify"
+import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
@@ -72,6 +75,13 @@ export function useSingleAccountModelData(params: {
         : undefined,
     [safeDisplayData, selectedSource],
   )
+  const isAccountVisiblePlaza =
+    currentAccount !== undefined &&
+    isAccountVisiblePlazaModelList(currentAccount.siteType)
+  const onFallbackCatalogLoaded = useCallback(() => {
+    setLoadFailed(false)
+    setDataFormatError(false)
+  }, [])
   const currentReadiness = useMemo(
     () =>
       currentAccount
@@ -122,22 +132,29 @@ export function useSingleAccountModelData(params: {
     },
   })
 
+  const errorCode = (query.error as { code?: string } | null)?.code
   const authenticationExpired =
+    !isAccountVisiblePlaza &&
     query.isError &&
-    (query.error as { code?: string } | null)?.code === API_ERROR_CODES.HTTP_401
+    errorCode === API_ERROR_CODES.HTTP_401
+  const isBrowserProofError = Boolean(
+    isAccountVisiblePlaza &&
+    query.error &&
+    isAccountVisiblePlazaProofError(query.error),
+  )
   const loadErrorMessage = authenticationExpired
     ? t("status.authenticationExpired")
-    : loadFailed
-      ? t("status.loadFailed")
+    : loadFailed || (query.isFetching && isBrowserProofError)
+      ? query.error
+        ? getModelDataFailureReason(query.error, t, isAccountVisiblePlaza)
+        : t("status.loadFailed")
       : null
+
   const directPricingData = query.data?.contexts[0]?.pricing
 
-  const onFallbackCatalogLoaded = useCallback(() => {
-    setLoadFailed(false)
-    setDataFormatError(false)
-  }, [])
   const {
     catalogContext: scopedFallbackCatalogContext,
+    dataUpdatedAt: scopedFallbackCatalogDataUpdatedAt,
     pricingData: scopedFallbackPricingData,
     selectedRuntimeKey: selectedFallbackRuntimeKey,
     isLoadingCatalog: scopedIsLoadingFallbackCatalog,
@@ -152,6 +169,12 @@ export function useSingleAccountModelData(params: {
     currentAccount,
     selectedSource,
     query,
+    // Only initial plaza failures with an actionable key picker need an inventory read.
+    shouldLoadFallbackKeys: isAccountVisiblePlaza
+      ? !query.data && !isBrowserProofError
+      : !authenticationExpired &&
+        errorCode !== MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT,
+    currentReadiness,
     onCatalogLoaded: onFallbackCatalogLoaded,
   })
 
@@ -177,7 +200,8 @@ export function useSingleAccountModelData(params: {
       const trackingKey = `${currentAccountScopeKey}:success:${query.dataUpdatedAt}`
       if (trackedDirectLoadKeyRef.current !== trackingKey) {
         trackedDirectLoadKeyRef.current = trackingKey
-        toast.success(i18n.t("modelList:status.dataLoaded"))
+        if (!isAccountVisiblePlaza)
+          toast.success(i18n.t("modelList:status.dataLoaded"))
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Success,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAccount,
@@ -194,16 +218,12 @@ export function useSingleAccountModelData(params: {
     }
 
     if (query.isError) {
-      const typedError = (query.error ?? undefined) as
-        { code?: string } | undefined
-
-      if (typedError?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) {
+      if (errorCode === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) {
         setDataFormatError(true)
         setLoadFailed(false)
         const trackingKey = `${currentAccountScopeKey}:invalid-format:${query.errorUpdatedAt}`
         if (trackedDirectLoadKeyRef.current !== trackingKey) {
           trackedDirectLoadKeyRef.current = trackingKey
-          toast.error(i18n.t("modelList:status.formatNotStandard"))
           trackModelDataLoadCompletion({
             result: PRODUCT_ANALYTICS_RESULTS.Failure,
             sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAccount,
@@ -241,7 +261,6 @@ export function useSingleAccountModelData(params: {
       const trackingKey = `${currentAccountScopeKey}:failure:${query.errorUpdatedAt}`
       if (trackedDirectLoadKeyRef.current !== trackingKey) {
         trackedDirectLoadKeyRef.current = trackingKey
-        toast.error(i18n.t("modelList:status.loadFailed"))
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Failure,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAccount,
@@ -260,9 +279,11 @@ export function useSingleAccountModelData(params: {
     query.isFetching,
     query.isSuccess,
     query.error,
+    errorCode,
     query.dataUpdatedAt,
     query.errorUpdatedAt,
     currentAccount,
+    isAccountVisiblePlaza,
     currentReadiness,
     currentAccountScopeKey,
     fallbackAvailable,
@@ -271,12 +292,8 @@ export function useSingleAccountModelData(params: {
     resetFallbackState,
   ])
 
-  const loadPricingData = useCallback(async () => {
+  const retryPrimary = useCallback(async () => {
     if (!currentAccount) return
-    if (scopedFallbackPricingData && selectedFallbackRuntimeKey) {
-      await loadFallbackCatalog()
-      return
-    }
 
     const readiness = resolveModelListAccountSourceReadiness(currentAccount)
     if (
@@ -296,16 +313,24 @@ export function useSingleAccountModelData(params: {
       )
     }
     await query.refetch()
+  }, [currentAccount, query, queryClient])
+
+  const loadPricingData = useCallback(async () => {
+    if (scopedFallbackPricingData && selectedFallbackRuntimeKey) {
+      await loadFallbackCatalog()
+      return
+    }
+    await retryPrimary()
   }, [
-    currentAccount,
-    loadFallbackCatalog,
-    query,
-    queryClient,
     scopedFallbackPricingData,
     selectedFallbackRuntimeKey,
+    loadFallbackCatalog,
+    retryPrimary,
   ])
 
-  const pricingData = directPricingData ?? scopedFallbackPricingData ?? null
+  const pricingData = isFallbackCatalogActive
+    ? scopedFallbackPricingData
+    : (directPricingData ?? null)
   const hasAuthoritativePricingData =
     (query.isSuccess && !query.isFetching && Boolean(query.data)) ||
     (isFallbackCatalogActive &&
@@ -353,6 +378,9 @@ export function useSingleAccountModelData(params: {
     }, [loadPricingData, pricingData, t])
 
   return {
+    dataUpdatedAt: isFallbackCatalogActive
+      ? scopedFallbackCatalogDataUpdatedAt
+      : query.dataUpdatedAt,
     pricingData,
     pricingContexts,
     isLoading: query.isFetching || scopedIsLoadingFallbackCatalog,
@@ -363,7 +391,10 @@ export function useSingleAccountModelData(params: {
     loadPricingData,
     loadErrorMessage,
     authenticationExpired,
-    accountFallback,
+    isBrowserProofError,
+    accountFallback: accountFallback
+      ? { ...accountFallback, retryPrimary }
+      : null,
     personalizedCatalogFallback,
   }
 }

@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
@@ -50,29 +52,9 @@ const runtimeKeys = [
     unlimited_quota: true,
     used_quota: 0,
   },
-  {
-    id: 43,
-    user_id: 17,
-    key: "sk-sub2api-vip-key",
-    status: 1,
-    name: "VIP runtime key",
-    group_id: 2,
-    group: { name: "VIP" },
-    created_time: 0,
-    accessed_time: 0,
-    expired_time: -1,
-    remain_quota: 0,
-    unlimited_quota: true,
-    used_quota: 0,
-  },
 ]
 
-test("shows estimated Sub2API prices for resolved and unknown key groups", async ({
-  context,
-  extensionDir,
-  extensionId,
-  page,
-}) => {
+test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
@@ -82,6 +64,7 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
       site_name: "Sub2API Pricing Fixture",
       site_url: SUB2API_BASE_URL,
       site_type: SITE_TYPES.SUB2API,
+      exchange_rate: 7,
       authType: AuthTypeEnum.AccessToken,
       account_info: {
         id: "17",
@@ -90,70 +73,128 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
       },
     }),
   ])
+})
 
+async function openModels(page: Page, extensionId: string) {
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=sub2api-model-pricing#models`,
+  )
+  await waitForExtensionRoot(page)
+}
+
+function cardFor(page: Page, name: string) {
+  return page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name, exact: true }),
+  })
+}
+
+async function captureCard(
+  page: Page,
+  extensionDir: string,
+  card: Locator,
+  id: string,
+) {
+  await expect(
+    page.getByText("Model data loaded successfully", { exact: true }),
+  ).toBeHidden()
+  await captureVisualViews({
+    page,
+    ready: card,
+    captureTarget: card,
+    id,
+    extensionDir,
+    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
+  })
+}
+
+test("shows published Sub2API group quotes and converts their currency without a runtime key", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  const tokenModel = {
+    name: MODEL_NAME,
+    pricing: {
+      billing_mode: "token",
+      input_price: 0.000001,
+      output_price: 0.000002,
+    },
+  }
+  const keyRequests: string[] = []
   await context.route(`${SUB2API_BASE_URL}/**`, async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    const authorization = request.headers().authorization
-    if (url.pathname === "/v1/models") {
-      if (authorization === `Bearer ${ACCOUNT_ACCESS_TOKEN}`) {
-        await route.fulfill({ status: 401, json: { message: "invalid key" } })
-      } else {
-        const data = [{ id: MODEL_NAME }]
-        if (authorization === `Bearer ${runtimeKeys[2]!.key}`)
-          data.push({ id: "image-size" }, { id: "partial-image" })
-        await route.fulfill({ json: { data } })
-      }
-      return
+    const { pathname } = new URL(route.request().url())
+    if (pathname !== "/api/v1/model-plaza") {
+      if (pathname.startsWith("/api/v1/keys") || pathname === "/v1/models")
+        keyRequests.push(pathname)
+      return route.fulfill({ status: 404 })
     }
-
-    if (url.pathname === "/api/v1/keys") {
-      await route.fulfill({
-        json: {
-          code: 0,
-          message: "ok",
-          data: {
-            items: runtimeKeys,
-            page: 1,
-            pages: 1,
-            total: runtimeKeys.length,
-          },
-        },
-      })
-      return
-    }
-
-    const keyDetail = url.pathname.match(/^\/api\/v1\/keys\/(\d+)$/u)
-    if (keyDetail) {
-      const key = runtimeKeys.find((item) => item.id === Number(keyDetail[1]))
-      await route.fulfill({
-        json: { code: 0, message: "ok", data: key ?? null },
-      })
-      return
-    }
-
-    if (url.pathname === "/api/v1/groups/available") {
-      await route.fulfill({
-        json: {
-          code: 0,
-          message: "ok",
-          data: [
-            { id: 1, name: "Standard", rate_multiplier: 1.5 },
-            { id: 2, name: "VIP", rate_multiplier: 0.5 },
+    await route.fulfill({
+      json: {
+        code: 0,
+        message: "ok",
+        data: {
+          groups: [
+            {
+              id: 1,
+              name: "Standard",
+              rate_multiplier: 1.5,
+              models: [tokenModel],
+            },
+            {
+              id: 2,
+              name: "VIP",
+              rate_multiplier: 1,
+              user_rate_multiplier: 0.5,
+              models: [tokenModel],
+            },
           ],
         },
-      })
-      return
-    }
+      },
+    })
+  })
+  await openModels(page, extensionId)
+  const modelCard = cardFor(page, MODEL_NAME)
+  await modelCard.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  const quotes = modelCard.getByRole("listitem")
+  const standard = quotes.filter({ hasText: "Standard" })
+  const vip = quotes.filter({ hasText: "VIP" })
+  await expect(standard).toContainText("$1.50/M")
+  await expect(standard).toContainText("$3.00/M")
+  await expect(vip).toContainText("$0.5000/M")
+  await expect(vip).toContainText("$1.00/M")
+  await expect(modelCard).not.toContainText("Estimated")
+  await captureCard(page, extensionDir, modelCard, "sub2api-plaza-group-prices")
 
-    if (url.pathname === "/api/v1/groups/rates") {
-      await route.fulfill({
-        json: { code: 0, message: "ok", data: { "1": 1.5, "2": 0.5 } },
-      })
-      return
-    }
+  const currency = page.getByRole("combobox", { name: "Price currency" })
+  await expect(currency).toHaveText("Original")
+  await page.getByRole("switch", { name: "Conversion reference" }).uncheck()
+  await expect(modelCard).not.toContainText("¥")
+  await currency.click()
+  await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await expect(currency).toHaveText("CNY (¥)")
+  await expect(standard).toContainText("¥10.50/M")
+  await expect(standard).toContainText("¥21.00/M")
+  await expect(vip).toContainText("¥3.50/M")
+  await expect(vip).toContainText("¥7.00/M")
+  await captureCard(
+    page,
+    extensionDir,
+    modelCard,
+    "sub2api-plaza-group-prices-cny",
+  )
+  expect(keyRequests).toEqual([])
+})
 
-    if (url.pathname === "/api/v1/model-plaza") {
+test("applies independent image rates to Sub2API plaza quotes and avoids complete prices for unsupported tiers", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await context.route(
+    `${SUB2API_BASE_URL}/api/v1/model-plaza`,
+    async (route) => {
       await route.fulfill({
         json: {
           code: 0,
@@ -162,6 +203,8 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
             groups: [
               {
                 id: 2,
+                name: "VIP",
+                rate_multiplier: 0.5,
                 image_rate_independent: true,
                 image_rate_multiplier: 0.8,
                 models: ["image-size", "partial-image"].map((name) => ({
@@ -196,127 +239,16 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
           },
         },
       })
-      return
-    }
-    if (url.pathname === "/api/v1/channels/available") {
-      await route.fulfill({ json: { code: 0, message: "ok", data: [] } })
-      return
-    }
-
-    await route.fulfill({
-      status: 404,
-      json: { code: 404, message: "not found" },
-    })
-  })
-  await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
-    route.fulfill({
-      json: {
-        [MODEL_NAME]: {
-          input_cost_per_token: 0.000001,
-          output_cost_per_token: 0.000002,
-        },
-      },
-    }),
+    },
   )
-
-  await page.goto(
-    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=sub2api-model-pricing#models`,
-  )
-  await waitForExtensionRoot(page)
-  await expect(
-    page.getByRole("heading", { name: "Fetch models through a key" }),
-  ).toBeVisible()
-  const fallbackKeySelect = page.getByRole("combobox", {
-    name: "Key for fallback loading",
-  })
-  const loadWithKey = page.getByRole("button", {
-    name: "Load with selected key",
-  })
-
-  await fallbackKeySelect.click()
-  await page.getByRole("option", { name: /Standard runtime key/u }).click()
-  await loadWithKey.click()
-  const modelCard = page.locator('[data-slot="card"]').filter({
-    has: page.getByRole("heading", { name: MODEL_NAME, exact: true }),
-  })
-  await expect(modelCard).toContainText("$1.50/M")
-  await expect(modelCard).toContainText("$3.00/M")
-  await expect(modelCard).toContainText("Estimated")
-  await expect(
-    page.getByText("Model data loaded successfully", { exact: true }),
-  ).toBeHidden()
-  await captureVisualViews({
-    page,
-    ready: modelCard,
-    captureTarget: modelCard,
-    id: "sub2api-standard-key-estimated-price",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
-
-  await page.reload()
-  await expect(
-    page.getByRole("heading", { name: "Fetch models through a key" }),
-  ).toBeVisible()
-  await fallbackKeySelect.click()
-  await page.getByRole("option", { name: /Unmapped runtime key/u }).click()
-  await loadWithKey.click()
-  await expect(modelCard).toContainText("Unmapped runtime key")
-  await expect(modelCard).not.toContainText("$1.50/M")
-  await expect(
-    page.getByText("Model data loaded successfully", { exact: true }),
-  ).toBeHidden()
-  await expect(
-    modelCard.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
-  ).toHaveCount(0)
-  await expect(
-    modelCard.locator('[data-testid="model-list-model-details"]'),
-  ).toHaveCount(0)
-  await captureVisualViews({
-    page,
-    ready: modelCard,
-    captureTarget: modelCard,
-    id: "sub2api-unknown-key-group-no-drawer",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
-  await captureVisualViews({
-    page,
-    ready: modelCard,
-    captureTarget: modelCard,
-    id: "sub2api-unknown-key-group",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
-
-  await page.reload()
-  await expect(
-    page.getByRole("heading", { name: "Fetch models through a key" }),
-  ).toBeVisible()
-  await fallbackKeySelect.click()
-  await page.getByRole("option", { name: /VIP runtime key/u }).click()
-  await loadWithKey.click()
-  await expect(modelCard).toContainText("$0.5000/M")
-  await expect(modelCard).toContainText("$1.00/M")
-  await expect(modelCard).toContainText("VIP runtime key")
-  await expect(
-    page.getByText("Model data loaded successfully", { exact: true }),
-  ).toBeHidden()
-  await captureVisualViews({
-    page,
-    ready: modelCard,
-    captureTarget: modelCard,
-    id: "sub2api-vip-key-estimated-price",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
-  const image = page.locator('[data-slot="card"]').filter({
-    has: page.getByRole("heading", { name: "image-size", exact: true }),
-  })
+  await openModels(page, extensionId)
+  const image = cardFor(page, "image-size")
   await image.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
-  await expect(image).toContainText("Key-bound group: VIP")
-  await expect(image).toContainText("0.8×")
-  await expect(image).not.toContainText(/0\.5[x×]|Base rates/)
+  // The plaza labels the candidate group. The actual tier amounts must
+  // use the independent 0.8 image rate, not the group's 0.5 token rate.
+  await expect(image).toContainText("VIP")
+  await expect(image).toContainText("Image · From")
+  await expect(image).not.toContainText("Base rates")
   await expect(image.getByRole("combobox")).toHaveCount(0)
   await expect(
     image.getByRole("group", { name: "Image size: 1K", exact: true }),
@@ -324,14 +256,7 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
   await expect(
     image.getByRole("group", { name: "Image size: 2K", exact: true }),
   ).toContainText("$0.1600")
-  await captureVisualViews({
-    page,
-    ready: image,
-    captureTarget: image,
-    id: "sub2api-vip-independent-image",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
+  await captureCard(page, extensionDir, image, "sub2api-vip-independent-image")
   // The expanded image rates and conversion references can push the final
   // model outside the virtual list's rendered range.
   await page
@@ -340,29 +265,186 @@ test("shows estimated Sub2API prices for resolved and unknown key groups", async
     .evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
-  const partial = page.locator('[data-slot="card"]').filter({
-    has: page.getByRole("heading", { name: "partial-image", exact: true }),
-  })
-  await partial.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
-  await captureVisualViews({
-    page,
-    ready: partial,
-    captureTarget: partial,
-    id: "sub2api-vip-partial-image",
-    extensionDir,
-    views: [{ id: "desktop", width: 1280, height: 900, theme: "light" }],
-  })
-  await expect(partial).toContainText("Image · Reference")
-  await expect(partial).toContainText("Key-bound group: VIP")
-  await expect(partial).toContainText("0.8×")
-  await expect(partial).not.toContainText(/0\.5[x×]|Base rates|Image · From|8K/)
-  await expect(partial.getByRole("combobox")).toHaveCount(0)
-  for (const [tier, amount] of [
-    ["1K", "$0.0800"],
-    ["2K", "$0.1600"],
-  ] as const) {
-    await expect(
-      partial.getByRole("group", { name: "Image size: " + tier, exact: true }),
-    ).toContainText(amount)
-  }
+  const partial = cardFor(page, "partial-image")
+  // A plaza offer needs a complete plan. The unsupported 8K tier makes
+  // this model discoverable without publishing a misleading starting price.
+  await expect(partial).toContainText("VIP")
+  await expect(partial).toContainText(
+    "Pricing data has not been retrieved yet.",
+  )
+  await expect(partial).not.toContainText(/Image · From|8K|\$|¥/)
+  await expect(
+    partial.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+  ).toHaveCount(0)
+  await captureCard(page, extensionDir, partial, "sub2api-vip-partial-image")
 })
+
+for (const selected of runtimeKeys) {
+  test(`shows key-scoped pricing availability for ${selected.name} after plaza failure`, async ({
+    context,
+    extensionDir,
+    extensionId,
+    page,
+  }, testInfo) => {
+    let plazaReads = 0
+    const authorizations: string[] = []
+    await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
+      route.fulfill({
+        json: {
+          [MODEL_NAME]: {
+            input_cost_per_token: 0.000001,
+            output_cost_per_token: 0.000002,
+          },
+        },
+      }),
+    )
+    await context.route(`${SUB2API_BASE_URL}/**`, async (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.pathname === "/api/v1/model-plaza") {
+        plazaReads++
+        return route.fulfill({ json: { code: 503, message: "Unavailable" } })
+      }
+      if (url.pathname === "/v1/models") {
+        authorizations.push(request.headers().authorization ?? "")
+        return route.fulfill({ json: { data: [{ id: MODEL_NAME }] } })
+      }
+      if (url.pathname === "/api/v1/channels/available") {
+        return route.fulfill({ json: { code: 0, message: "ok", data: [] } })
+      }
+      if (url.pathname === "/api/v1/groups/available") {
+        return route.fulfill({
+          json: {
+            code: 0,
+            message: "ok",
+            data: [
+              { id: 1, name: "Standard", rate_multiplier: 2 },
+              { id: 2, name: "VIP", rate_multiplier: 0.5 },
+            ],
+          },
+        })
+      }
+      if (url.pathname === "/api/v1/groups/rates") {
+        return route.fulfill({
+          json: { code: 0, message: "ok", data: { "1": 1.5 } },
+        })
+      }
+      if (url.pathname === "/api/v1/keys") {
+        await route.fulfill({
+          json: {
+            code: 0,
+            message: "ok",
+            data: {
+              items: runtimeKeys,
+              page: 1,
+              pages: 1,
+              total: runtimeKeys.length,
+            },
+          },
+        })
+        return
+      }
+
+      const keyDetail = url.pathname.match(/^\/api\/v1\/keys\/(\d+)$/u)
+      if (keyDetail) {
+        const key = runtimeKeys.find((item) => item.id === Number(keyDetail[1]))
+        await route.fulfill({
+          json: { code: 0, message: "ok", data: key ?? null },
+        })
+        return
+      }
+
+      await route.fulfill({ status: 404 })
+    })
+    await openModels(page, extensionId)
+    const loadWithKey = page.getByRole("button", {
+      name: "Load with selected key",
+    })
+
+    await expect(loadWithKey).toBeDisabled()
+    const keyCard = page.getByRole("button", {
+      name: new RegExp(selected.name),
+    })
+    await expect(keyCard).toContainText("Group " + selected.group_id)
+    await expect(keyCard).not.toContainText(selected.key)
+    await page.screenshot({
+      path: testInfo.outputPath("key-choice.png"),
+      animations: "disabled",
+    })
+    await expect(
+      page.getByText(/without pricing|No pricing|Key group pricing included/i),
+    ).toHaveCount(0)
+    await keyCard.click()
+    await expect(keyCard).toHaveAttribute("aria-pressed", "true")
+    const toggle = page.getByRole("button", { name: /Key fallback/ })
+    await toggle.click()
+    await expect(loadWithKey).toHaveCount(0)
+    await toggle.click()
+    await expect(keyCard).toHaveAttribute("aria-pressed", "true")
+    const beforeRecovery = plazaReads
+    expect(beforeRecovery).toBeGreaterThan(0)
+    expect(authorizations).toEqual([])
+    await loadWithKey.click()
+    const modelCard = cardFor(page, MODEL_NAME)
+    const checkPricing = async (key: typeof selected) => {
+      await expect(modelCard).toContainText(key.name)
+      await expect(
+        modelCard.getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
+      ).toBeEnabled()
+      expect(plazaReads).toBe(beforeRecovery)
+      const currency = page.getByRole("combobox", { name: "Price currency" })
+      if (key.group_id === 1) {
+        await expect(
+          page.getByText("Key group pricing included", { exact: true }),
+        ).toBeVisible()
+        await expect(modelCard).toContainText("$1.50/M")
+        await expect(modelCard).toContainText("$3.00/M")
+        await expect(modelCard).toContainText("Estimated")
+        await expect(modelCard).not.toContainText("VIP")
+        await expect(currency).toBeVisible()
+      } else {
+        await expect(
+          page.getByText("Discovery and verification only · No pricing", {
+            exact: true,
+          }),
+        ).toBeVisible()
+        await expect(modelCard).not.toContainText(/Estimated|\$|¥/)
+        await expect(currency).toHaveCount(0)
+        await expect(
+          modelCard.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+        ).toHaveCount(0)
+        await expect(
+          modelCard.getByTestId("model-list-model-details"),
+        ).toHaveCount(0)
+      }
+    }
+    await expect(modelCard).toContainText(selected.name)
+    await page.screenshot({
+      path: testInfo.outputPath("key-catalog.png"),
+      animations: "disabled",
+    })
+    await checkPricing(selected)
+    expect(authorizations).toEqual([`Bearer ${selected.key}`])
+    await captureCard(
+      page,
+      extensionDir,
+      modelCard,
+      `sub2api-fallback-key-${selected.id}`,
+    )
+    const other = runtimeKeys.find((key) => key.id !== selected.id)!
+    await page.getByRole("combobox", { name: "Switch key" }).click()
+    await page.getByRole("option", { name: new RegExp(other.name) }).click()
+    await checkPricing(other)
+    expect(authorizations).toEqual([
+      `Bearer ${selected.key}`,
+      `Bearer ${other.key}`,
+    ])
+    expect(plazaReads).toBe(beforeRecovery)
+    await page.getByRole("button", { name: /Model plaza.*Retry/ }).click()
+    await expect.poll(() => plazaReads).toBeGreaterThan(beforeRecovery)
+    await expect(
+      page.getByRole("button", { name: /Model plaza.*Retry/ }),
+    ).toBeEnabled()
+    await expect(modelCard).toContainText(other.name)
+  })
+}

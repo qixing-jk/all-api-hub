@@ -17,6 +17,7 @@ export type EmptyStateAction = {
   loading?: boolean
   testId?: string
   analyticsAction?: React.ComponentProps<typeof Button>["analyticsAction"]
+  className?: string
 }
 
 export interface EmptyStateProps {
@@ -42,8 +43,9 @@ function EmptyStateActionButton({ action }: { action: EmptyStateAction }) {
       loading={action.loading}
       data-testid={action.testId}
       analyticsAction={action.analyticsAction}
+      className={action.className}
     >
-      {action.loading ? action.loadingLabel ?? action.label : action.label}
+      {action.loading ? (action.loadingLabel ?? action.label) : action.label}
     </Button>
   )
 }
@@ -70,7 +72,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
       <div
         ref={ref}
         className={cn(
-          "py-density-12 flex flex-col items-center text-center",
+          "flex flex-col items-center py-density-12 text-center",
           className,
         )}
         role={isDestructive ? "alert" : "status"}
@@ -78,7 +80,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
       >
         <div
           className={cn(
-            "text-disabled-foreground mb-density-4 flex h-12 w-12 items-center justify-center",
+            "mb-density-4 flex h-12 w-12 items-center justify-center text-disabled-foreground",
             isDestructive && "text-destructive-indicator",
           )}
         >
@@ -86,8 +88,8 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
         </div>
         <p
           className={cn(
-            "text-secondary-foreground mb-density-4 text-sm font-medium",
-            isDestructive && "text-foreground font-semibold",
+            "mb-density-4 text-sm font-medium text-secondary-foreground",
+            isDestructive && "font-semibold text-foreground",
           )}
         >
           {title}
@@ -95,7 +97,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
         {description && (
           <p
             className={cn(
-              "dark:text-muted-foreground text-faint-foreground mb-density-4 text-sm",
+              "mb-density-4 text-sm text-faint-foreground dark:text-muted-foreground",
               isDestructive && "leading-6",
               descriptionClassName,
             )}
@@ -106,7 +108,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
         {resolvedActions.length === 1 && singleResolvedAction ? (
           <EmptyStateActionButton action={singleResolvedAction} />
         ) : resolvedActions.length > 1 ? (
-          <div className="gap-y-density-2 flex flex-col items-center gap-x-2 sm:flex-row sm:justify-center">
+          <div className="flex flex-col items-center gap-x-2 gap-y-density-2 sm:flex-row sm:justify-center">
             {resolvedActions.map((resolvedAction, index) => (
               <EmptyStateActionButton
                 key={`${resolvedAction.label}-${index}`}

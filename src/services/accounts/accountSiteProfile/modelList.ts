@@ -1,6 +1,9 @@
 import type { AccountSiteType } from "~/constants/siteType"
 
-import type { AccountSiteModelListProfile } from "./contracts"
+import {
+  ACCOUNT_SITE_MODEL_LIST_PRESENTATIONS,
+  type AccountSiteModelListProfile,
+} from "./contracts"
 import { getAccountSiteProductProfile } from "./registry"
 
 /**
@@ -10,4 +13,14 @@ export function getAccountSiteModelListProfile(
   siteType: AccountSiteType,
 ): AccountSiteModelListProfile {
   return { ...getAccountSiteProductProfile(siteType).modelList }
+}
+
+/** Identifies accounts whose model list is the account-visible plaza. */
+export function isAccountVisiblePlazaModelList(
+  siteType: AccountSiteType,
+): boolean {
+  return (
+    getAccountSiteModelListProfile(siteType).presentation ===
+    ACCOUNT_SITE_MODEL_LIST_PRESENTATIONS.ACCOUNT_VISIBLE_PLAZA
+  )
 }

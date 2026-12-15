@@ -14,10 +14,6 @@ import {
   canEnableModelPriceComparison,
   enableModelPriceComparison,
 } from "~/features/ModelList/pricing/priceComparisonActivation"
-import {
-  canCreateAccountKeyResources,
-  canListAccountRuntimeKeys,
-} from "~/services/accounts/keys/keyProductCapabilities"
 import { trackProductAnalyticsActionStarted } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -32,7 +28,6 @@ type SourcePresentationInput = Pick<
   | "accounts"
   | "profiles"
   | "selectedSource"
-  | "currentAccount"
   | "sourceCapabilities"
   | "setSelectedSourceValue"
   | "setSelectedGroups"
@@ -44,11 +39,11 @@ type SourcePresentationInput = Pick<
   | "setShowFreeModelsOnly"
   | "selectedGroups"
   | "searchTerm"
+  | "totalModels"
   | "pricingData"
   | "pricingContexts"
   | "isLoading"
   | "loadErrorMessage"
-  | "isFallbackCatalogActive"
   | "accountQueryStates"
   | "accountSummaryCountsByAccountId"
   | "allAccountsFilterAccountIds"
@@ -60,7 +55,6 @@ export function useModelListSourcePresentation({
   accounts,
   profiles,
   selectedSource,
-  currentAccount,
   sourceCapabilities,
   setSelectedSourceValue,
   setSelectedGroups,
@@ -72,11 +66,11 @@ export function useModelListSourcePresentation({
   setShowFreeModelsOnly,
   selectedGroups,
   searchTerm,
+  totalModels,
   pricingData,
   pricingContexts,
   isLoading,
   loadErrorMessage,
-  isFallbackCatalogActive,
   accountQueryStates,
   accountSummaryCountsByAccountId,
   allAccountsFilterAccountIds,
@@ -180,17 +174,6 @@ export function useModelListSourcePresentation({
     [setAllAccountsFilterAccountIds],
   )
 
-  const totalModels = useMemo(() => {
-    if (selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS) {
-      return pricingContexts.reduce((count, context) => {
-        const models = context.pricing?.data
-        return count + (Array.isArray(models) ? models.length : 0)
-      }, 0)
-    }
-
-    return Array.isArray(pricingData?.data) ? pricingData.data.length : 0
-  }, [pricingContexts, pricingData, selectedSource?.kind])
-
   const hasModelData = isAllAccountsScope
     ? pricingContexts.length > 0 &&
       (totalModels > 0 || (!isLoading && !loadErrorMessage))
@@ -198,19 +181,12 @@ export function useModelListSourcePresentation({
   const shouldShowRefreshAction = Boolean(selectedSource && hasModelData)
   const shouldShowHeaderActions =
     shouldShowRefreshAction || shouldShowPriceComparisonAction
-  const isRuntimeKeyOnlyFallbackCatalog =
-    isFallbackCatalogActive &&
-    !!currentAccount &&
-    canListAccountRuntimeKeys(currentAccount) &&
-    !canCreateAccountKeyResources(currentAccount)
   const hasInferenceRouteFallback = Boolean(
     pricingData?.model_list_source?.inferenceRouteFallback ||
     pricingContexts.some(
       ({ pricing }) => pricing.model_list_source?.inferenceRouteFallback,
     ),
   )
-  const showCatalogOnlyNotice =
-    isFallbackCatalogActive && !sourceCapabilities.supportsPricing
   const shouldShowSourceSetupEmptyState = !hasAnySources
   const shouldShowSourceSelectionEmptyState =
     !shouldShowSourceSetupEmptyState && !selectedSource
@@ -279,13 +255,10 @@ export function useModelListSourcePresentation({
     hasModelData,
     shouldShowRefreshAction,
     shouldShowHeaderActions,
-    isRuntimeKeyOnlyFallbackCatalog,
     hasInferenceRouteFallback,
-    showCatalogOnlyNotice,
     shouldShowSourceSetupEmptyState,
     shouldShowSourceSelectionEmptyState,
     providerCatalogFallbackAccounts,
     accountSummaryItems,
-    totalModels,
   }
 }

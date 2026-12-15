@@ -182,7 +182,12 @@ vi.mock("~/features/ModelList/catalog/ProviderTabs", async () => {
 })
 
 vi.mock("~/features/ModelList/presentation/StatusIndicator", () => ({
-  StatusIndicator: () => <div data-testid="status-indicator" />,
+  StatusIndicator: ({ accountFallback }: { accountFallback: unknown }) => (
+    <div
+      data-testid="status-indicator"
+      data-has-account-fallback={accountFallback ? "true" : "false"}
+    />
+  ),
 }))
 
 vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
@@ -197,6 +202,7 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       modelGroupOverrides,
       handleGroupClick,
       duplicateAccountNames,
+      emptyState,
     }: {
       models?: Array<{ model: { model_name: string } }>
       hasHiddenUnavailableModels?: boolean
@@ -207,6 +213,11 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       modelGroupOverrides?: Record<string, string>
       handleGroupClick: (group: string) => void
       duplicateAccountNames?: ReadonlySet<string>
+      emptyState?: {
+        hasSourceModels: boolean
+        onReload: () => void
+        onClearFilters: () => void
+      }
     }) => {
       modelDisplayRenderSpy()
       const navigation = usePricingScenarioNavigation()
@@ -216,6 +227,19 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
             <button onClick={onShowUnavailableModels}>reveal models</button>
           )}
           <button onClick={onResetFilters}>reset model filters</button>
+          {emptyState && (
+            <button
+              onClick={
+                emptyState.hasSourceModels
+                  ? emptyState.onClearFilters
+                  : emptyState.onReload
+              }
+            >
+              {emptyState.hasSourceModels
+                ? "clear-source-filters"
+                : "reload-empty-source"}
+            </button>
+          )}
           <output data-testid="duplicate-account-names">
             {[...(duplicateAccountNames ?? [])].join(",")}
           </output>
@@ -403,12 +427,20 @@ function createModelListData() {
     setSelectedGroups: vi.fn(),
     selectedVerificationResults: ["pass", "fail", "unverified"],
     setSelectedVerificationResults: vi.fn(),
+    selectedModelCapabilities: [],
+    setSelectedModelCapabilities: vi.fn(),
     allAccountsExcludedGroupsByAccountId: {},
     setAllAccountsExcludedGroupsByAccountId: vi.fn(),
     currencyDisplay: "original",
     setCurrencyDisplay: vi.fn(),
+    showFreeModelsOnly: false,
+    setShowFreeModelsOnly: vi.fn(),
+    showUnavailableModels: false,
+    setShowUnavailableModels: vi.fn(),
     showEndpointTypes: false,
     setShowEndpointTypes: vi.fn(),
+    totalModels: 1,
+    missingPriceCount: 0,
     pricingData: {
       data: [
         {
@@ -453,6 +485,62 @@ function createModelListData() {
 }
 
 describe("ModelList", () => {
+  it("offers account-key recovery after a plaza load failure", () => {
+    const fixture = createModelListData()
+    const plazaAccount = { ...ACCOUNT, siteType: "sub2api" }
+    Object.assign(fixture, {
+      currentAccount: plazaAccount,
+      selectedSource: { ...ACCOUNT_SOURCE, account: plazaAccount },
+      loadErrorMessage: "modelList:status.loadFailed",
+      pricingData: null,
+      totalModels: 0,
+      accountFallback: { isAvailable: true },
+    })
+    mockUseModelListData.mockReturnValue(fixture)
+
+    render(<ModelList />)
+
+    expect(screen.getByTestId("status-indicator")).toHaveAttribute(
+      "data-has-account-fallback",
+      "true",
+    )
+  })
+
+  it("offers cross-account comparison when every local model lacks price data", async () => {
+    const fixture = createModelListData()
+    const model = atIndex(fixture.pricingData.data, 0)
+    Object.assign(model, {
+      price_metadata: { precision: "unavailable" },
+    })
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      missingPriceCount: 1,
+      filteredModels: [
+        withKnownGroupContexts({ model, source: ACCOUNT_SOURCE }),
+      ],
+    })
+    render(<ModelList />)
+    const button = screen.getByTestId(
+      MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
+    )
+    expect(button).toBeVisible()
+    await userEvent.setup().click(button)
+    expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
+      ALL_ACCOUNTS_SOURCE_VALUE,
+    )
+  })
+
+  it("offers clear-filters recovery for a non-plaza source with filtered-out models", async () => {
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue(fixture)
+    render(<ModelList />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "clear-source-filters" }))
+    expect(fixture.setSearchTerm).toHaveBeenCalledWith("")
+    expect(fixture.setSelectedGroups).toHaveBeenCalledWith([])
+    expect(fixture.setAllAccountsFilterAccountIds).toHaveBeenCalledWith([])
+  })
   it("reveals the results region and identifies duplicate account names", async () => {
     const user = userEvent.setup()
     mockUseModelListData.mockReturnValue({
@@ -577,6 +665,7 @@ describe("ModelList", () => {
         },
         currentAccount: null,
         pricingData: null,
+        totalModels: 0,
         pricingContexts: [
           { account: ACCOUNT, pricing: { ...data.pricingData, data: [] } },
         ],
@@ -647,6 +736,15 @@ describe("ModelList", () => {
     ).toHaveAttribute("aria-expanded", "true")
   })
 
+  const activeFallback = {
+    isActive: true,
+    statusScope: "account",
+    activeRuntimeKeyName: "Recovery key",
+    runtimeKeys: [],
+    retryPrimary: vi.fn(),
+    loadCatalog: vi.fn(),
+  }
+
   it.each([true, false])(
     "shows one notice for local route fallback with catalog-only status %s",
     (catalogOnly) => {
@@ -654,6 +752,7 @@ describe("ModelList", () => {
       mockUseModelListData.mockReturnValue({
         ...fixture,
         isFallbackCatalogActive: catalogOnly,
+        accountFallback: catalogOnly ? activeFallback : null,
         sourceCapabilities: { ...CAPABILITIES, supportsPricing: !catalogOnly },
         pricingData: {
           ...fixture.pricingData,
@@ -672,14 +771,13 @@ describe("ModelList", () => {
       expect(screen.getAllByRole("alert")).toHaveLength(1)
       if (catalogOnly) {
         expect(
-          screen.getByText(
-            testI18n.t("modelList:fallbackSourceNotice.description"),
-          ),
+          screen.getByText(testI18n.t("modelList:status.fallback.discovery")),
         ).toBeVisible()
       }
       mockUseModelListData.mockReturnValue({
         ...fixture,
         isFallbackCatalogActive: catalogOnly,
+        accountFallback: catalogOnly ? activeFallback : null,
         sourceCapabilities: { ...CAPABILITIES, supportsPricing: !catalogOnly },
       })
       view.rerender(<ModelList />)
@@ -688,7 +786,7 @@ describe("ModelList", () => {
           testI18n.t("modelList:inferenceRouteFallbackNotice.description"),
         ),
       ).not.toBeInTheDocument()
-      expect(screen.queryAllByRole("alert")).toHaveLength(catalogOnly ? 1 : 0)
+      expect(screen.queryAllByRole("alert")).toHaveLength(0)
     },
   )
 
@@ -743,22 +841,25 @@ describe("ModelList", () => {
     ).toBeInTheDocument()
   })
 
-  it("does not label a priced runtime catalog as discovery-only", () => {
+  it("offers a separate primary retry for a priced key catalog", async () => {
+    const user = userEvent.setup()
     mockUseModelListData.mockReturnValue({
       ...createModelListData(),
       isFallbackCatalogActive: true,
+      accountFallback: activeFallback,
     })
     render(<ModelList />)
     expect(
-      screen.queryByText(
-        testI18n.t("modelList:fallbackSourceNotice.description"),
-      ),
-    ).not.toBeInTheDocument()
+      await screen.findByText(testI18n.t("modelList:status.fallback.priced")),
+    ).toBeVisible()
     expect(
-      screen.queryByText(
-        testI18n.t("modelList:runtimeKeyFallbackSourceNotice.description"),
-      ),
-    ).not.toBeInTheDocument()
+      screen.queryByText(testI18n.t("modelList:status.fallback.discovery")),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: /status.fallback.account/ }),
+    )
+    expect(activeFallback.retryPrimary).toHaveBeenCalledOnce()
+    expect(activeFallback.loadCatalog).not.toHaveBeenCalled()
   })
 
   it("renders the personalized catalog fallback notice with model data", () => {
@@ -849,6 +950,7 @@ describe("ModelList", () => {
       currentAccount: null,
       pricingContexts: [],
       pricingData: null,
+      totalModels: 0,
     })
 
     render(<ModelList />)

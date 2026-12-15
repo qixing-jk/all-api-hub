@@ -32,6 +32,7 @@ import {
 } from "~/components/ui/select"
 import { CURRENCY_DISPLAY_MODES, isSupportedCurrency } from "~/constants/money"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
+import { hasOnlyUnpricedModels } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
   MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
@@ -100,9 +101,11 @@ import {
  * @param props.showEndpointTypes Whether to show endpoint types.
  * @param props.setShowEndpointTypes Setter for endpoint type toggle.
  * @param props.totalModels Total models available.
+ * @param props.missingPriceCount Number of displayed models without usable prices.
  * @param props.filteredModels Currently filtered model list.
  * @param props.getFilteredResultCount Optional estimator for pending filter state.
  * @param props.onBatchVerifyModels Optional handler for batch API verification.
+ * @param props.showInlinePriceComparisonAction Whether to repeat the header comparison action here.
  * @returns Card with filters, toggles, and actions.
  */
 export function ControlPanel({
@@ -146,12 +149,17 @@ export function ControlPanel({
   showEndpointTypes,
   setShowEndpointTypes,
   totalModels,
+  missingPriceCount = 0,
   filteredModels,
   getFilteredResultCount,
   onJumpToResults,
   onBatchVerifyModels,
+  showInlinePriceComparisonAction = true,
 }: ControlPanelProps) {
   const { t } = useTranslation(["modelList", "ui", "settings"])
+  const hasNoPriceData = hasOnlyUnpricedModels(totalModels, missingPriceCount)
+  const showCurrencyControls =
+    !hasNoPriceData && supportsModelCurrencyPricing(sourceCapabilities)
   const {
     isProfileSource,
     isAllAccountsSource,
@@ -199,6 +207,13 @@ export function ControlPanel({
     filteredModels,
     getFilteredResultCount,
   })
+  // Keep the translated selection while other accounts are still loading.
+  const availableSortOptions = hasNoPriceData
+    ? sortOptions.filter(
+        (option) =>
+          option.value === sortMode || !isModelListPriceSortMode(option.value),
+      )
+    : sortOptions
 
   const resultCount = t(
     expandGroups && isAllAccountsSource ? "showingGroupQuotes" : "showing",
@@ -242,7 +257,7 @@ export function ControlPanel({
               {supportsSortControls && (
                 <FormField label={t("sortBy")}>
                   <SearchableSelect
-                    options={sortOptions}
+                    options={availableSortOptions}
                     value={sortMode}
                     onChange={handleSortModeChange}
                     placeholder={t("sortBy")}
@@ -250,11 +265,21 @@ export function ControlPanel({
                 </FormField>
               )}
 
-              <div className="flex min-h-(--density-control) items-center gap-x-3 gap-y-density-3 self-end text-xs [@container(min-width:32rem)]:col-span-2 [@container(min-width:32rem)]:justify-end [@container(min-width:48rem)]:col-span-1">
+              <div className="flex min-h-(--density-control) flex-wrap items-center gap-x-3 gap-y-density-3 self-end text-xs [@container(min-width:32rem)]:col-span-2 [@container(min-width:32rem)]:justify-end [@container(min-width:48rem)]:col-span-1">
                 <span className="flex items-center gap-x-1.5 gap-y-density-1-5 text-muted-foreground dark:text-secondary-foreground">
                   <Cpu className="h-4 w-4" />
                   {t("totalModels", { count: totalModels })}
                 </span>
+                {missingPriceCount > 0 && (
+                  <>
+                    <span className="h-3 w-px bg-surface-strong dark:bg-secondary" />
+                    <span className="text-muted-foreground dark:text-secondary-foreground">
+                      {t("status.missingPriceCount", {
+                        count: missingPriceCount,
+                      })}
+                    </span>
+                  </>
+                )}
                 <span className="h-3 w-px bg-surface-strong dark:bg-secondary" />
                 {onJumpToResults &&
                 searchTerm.trim() &&
@@ -293,7 +318,7 @@ export function ControlPanel({
             </h3>
 
             <div className="grid grid-cols-1 items-end gap-x-4 gap-y-density-4 [@container(min-width:32rem)]:grid-cols-2 [@container(min-width:48rem)]:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
-              {sourceCapabilities.supportsPricing && (
+              {sourceCapabilities.supportsPricing && !hasNoPriceData && (
                 <FormField
                   label={t("billingMode")}
                   wrapLabelAction
@@ -396,6 +421,7 @@ export function ControlPanel({
             </div>
 
             {sourceCapabilities.supportsPricing &&
+              !hasNoPriceData &&
               isModelListPriceSortMode(sortMode) &&
               (pricingScenarioSettings && setPricingScenarioSettings ? (
                 <PricingScenarioControls
@@ -476,7 +502,7 @@ export function ControlPanel({
                       </label>
                     </Tooltip>
                   )}
-                {supportsModelCurrencyPricing(sourceCapabilities) && (
+                {showCurrencyControls && (
                   <>
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">
@@ -538,7 +564,7 @@ export function ControlPanel({
                   </label>
                 </Tooltip>
               </div>
-              {supportsModelCurrencyPricing(sourceCapabilities) &&
+              {showCurrencyControls &&
                 (isModelListPriceSortMode(sortMode) ||
                   (isAllAccountsSource &&
                     currencyDisplay === CURRENCY_DISPLAY_MODES.Original &&
@@ -588,23 +614,25 @@ export function ControlPanel({
                   </Button>
                 ) : null}
 
-                {shouldShowPriceComparisonPrompt && (
-                  <Tooltip
-                    content={t("comparison.tooltip")}
-                    wrapperClassName="contents"
-                  >
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="sm"
-                      title={t("comparison.tooltip")}
-                      leftIcon={<TrendingDown className="h-4 w-4" />}
-                      onClick={handleEnablePriceComparison}
+                {!hasNoPriceData &&
+                  showInlinePriceComparisonAction &&
+                  shouldShowPriceComparisonPrompt && (
+                    <Tooltip
+                      content={t("comparison.tooltip")}
+                      wrapperClassName="contents"
                     >
-                      {t("comparison.cta")}
-                    </Button>
-                  </Tooltip>
-                )}
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        title={t("comparison.tooltip")}
+                        leftIcon={<TrendingDown className="h-4 w-4" />}
+                        onClick={handleEnablePriceComparison}
+                      >
+                        {t("comparison.cta")}
+                      </Button>
+                    </Tooltip>
+                  )}
               </div>
             </fieldset>
           </div>

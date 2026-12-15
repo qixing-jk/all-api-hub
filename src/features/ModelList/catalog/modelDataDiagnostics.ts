@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next"
 
+import { isSub2ApiPanelProofRejection } from "~/constants/sub2api"
+import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import {
@@ -130,6 +132,47 @@ export function getModelDataDisplayErrorReason(
   }
 
   return getErrorMessage(error) || t("accountSummary.failureReasons.unknown")
+}
+
+/** Maps model-list failures to actionable, localized categories without exposing raw diagnostics. */
+export function getModelDataFailureReason(
+  error: unknown,
+  t: TFunction<"modelList">,
+  includeBrowserProof = false,
+) {
+  if (includeBrowserProof && isAccountVisiblePlazaProofError(error)) {
+    return t("status.browserProofDescription")
+  }
+  switch (getModelDataErrorCategory(error)) {
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Auth:
+      return t("status.failureReasons.auth")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Permission:
+      return t("status.failureReasons.permission")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Network:
+      return t("status.failureReasons.network")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Timeout:
+      return t("status.failureReasons.timeout")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.RateLimit:
+      return t("status.failureReasons.rateLimit")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Validation:
+      return t("status.failureReasons.validation")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unsupported:
+      return t("status.failureReasons.unavailable")
+    case PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown:
+      return t("status.failureReasons.unknown")
+  }
+}
+
+/** Identifies failures produced by Sub2API's browser-proof handshake. */
+export function isAccountVisiblePlazaProofError(error: unknown): boolean {
+  const upstreamCode =
+    error && typeof error === "object"
+      ? (error as { upstreamCode?: unknown }).upstreamCode
+      : undefined
+  return (
+    getModelDataErrorCode(error) === API_ERROR_CODES.REQUEST_PROOF_INVALID ||
+    isSub2ApiPanelProofRejection(upstreamCode)
+  )
 }
 
 /** Selects the first useful display reason from a set of load failures. */

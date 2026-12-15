@@ -64,10 +64,15 @@ const analyticsResultByCreateResult: Record<
 /**
  * Builds a compact label that disambiguates same-named keys across groups.
  */
-function getCompatibleRuntimeKeyLabel(runtimeKey: AccountRuntimeKey) {
+function getCompatibleRuntimeKeyLabel(
+  runtimeKey: AccountRuntimeKey,
+  groupDisplayNames?: Readonly<Record<string, string>>,
+) {
   const groups = runtimeKey.modelAccess.groups
   return groups?.length
-    ? `${runtimeKey.label} · ${groups.join(", ")}`
+    ? `${runtimeKey.label} · ${groups
+        .map((group) => resolveGroupDisplayName(group, groupDisplayNames))
+        .join(", ")}`
     : runtimeKey.label
 }
 
@@ -499,7 +504,10 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                     <SelectContent>
                       {compatibleRuntimeKeys.map((runtimeKey) => (
                         <SelectItem key={runtimeKey.id} value={runtimeKey.id}>
-                          {getCompatibleRuntimeKeyLabel(runtimeKey)}
+                          {getCompatibleRuntimeKeyLabel(
+                            runtimeKey,
+                            groupDisplayNames,
+                          )}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -7,6 +7,7 @@ import {
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { MODEL_PRICING_RUNTIME_KEY_FALLBACKS } from "~/services/apiAdapters/contracts/modelPricing"
 import { sub2ApiModelCatalog } from "~/services/apiAdapters/sub2api/models/modelCatalog"
+import { sub2ApiPlazaPricing } from "~/services/apiAdapters/sub2api/models/plazaCatalog"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
@@ -163,6 +164,7 @@ const createSub2ApiModelCatalogAdapter = (
   family: "sub2api" as const,
   account: {
     keyResourceManagement: {},
+    modelPricing: sub2ApiPlazaPricing,
     modelCatalog: {
       ...sub2ApiModelCatalog,
       fetchModels,
@@ -860,24 +862,30 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
     fetchSub2ApiKeysMock.mockResolvedValueOnce([
       { ...TOKEN, key: "sk-station", group_name: "vip", group_id: 9 },
     ])
+    loadModelPriceTableMock.mockResolvedValueOnce({
+      source: "synthetic-test",
+      models: { "station-model": { input: 1, output: 2 } },
+    })
     fetchSub2ApiPricingCatalogsMock.mockResolvedValueOnce({
-      plaza: {
-        groups: [
-          {
-            id: 9,
-            models: [
-              {
-                name: "station-model",
-                pricing: {
-                  billing_mode: "token",
-                  input_price: 0.000003,
-                  output_price: 0.000015,
+      channels: [
+        {
+          platforms: [
+            {
+              groups: [{ id: 9 }],
+              supported_models: [
+                {
+                  name: "station-model",
+                  pricing: {
+                    billing_mode: "token",
+                    input_price: 0.000003,
+                    output_price: 0.000015,
+                  },
                 },
-              },
-            ],
-          },
-        ],
-      },
+              ],
+            },
+          ],
+        },
+      ],
     })
     const result = await loadAccountRuntimeKeyFallbackPricingResponseFromToken({
       account: { ...ACCOUNT, siteType: SITE_TYPES.SUB2API },
@@ -972,6 +980,28 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
             MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
         },
       }),
+    ])
+  })
+
+  it("keeps a known group's models without advertising pricing when the price table fails", async () => {
+    fetchSub2ApiRuntimeModelsMock.mockResolvedValueOnce([{ id: "unpriced" }])
+    fetchSub2ApiAvailableGroupsMock.mockResolvedValueOnce([
+      { id: 9, name: "vip" },
+    ])
+    fetchSub2ApiKeysMock.mockResolvedValueOnce([
+      { ...TOKEN, group_id: 9, group_name: "vip" },
+    ])
+    loadModelPriceTableMock.mockRejectedValueOnce(
+      new Error("price table offline"),
+    )
+
+    const result = await loadAccountRuntimeKeyFallbackPricingResponseFromToken({
+      account: { ...ACCOUNT, siteType: SITE_TYPES.SUB2API },
+      token: TOKEN,
+    })
+    expect(result.model_list_source?.supportsPricing).toBe(false)
+    expect(result.data).toMatchObject([
+      { model_name: "unpriced", enable_groups: ["9"] },
     ])
   })
 

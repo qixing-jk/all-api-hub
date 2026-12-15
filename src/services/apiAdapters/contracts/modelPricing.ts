@@ -5,6 +5,7 @@ export type ModelPricingRequest = ApiServiceRequest
 
 export const MODEL_PRICING_RUNTIME_KEY_FALLBACKS = {
   ACCOUNT_PRICING: "account-pricing",
+  MODEL_CATALOG: "model-catalog",
 } as const
 
 export type ModelPricingCapability = {
@@ -24,6 +25,6 @@ export type ModelPricingCapability = {
   ): Promise<void>
   /** Invalidates provider-owned shared snapshots before a manual refresh. */
   invalidateCache?(): void
-  /** Uses account pricing for fallback when runtime key secrets cannot be revealed. */
+  /** Opt into account pricing or the adapter's key catalog instead of generic key discovery. */
   runtimeKeyFallback?: (typeof MODEL_PRICING_RUNTIME_KEY_FALLBACKS)[keyof typeof MODEL_PRICING_RUNTIME_KEY_FALLBACKS]
 }

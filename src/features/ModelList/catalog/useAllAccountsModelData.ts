@@ -25,6 +25,7 @@ import type {
   PersonalizedCatalogFallbackControls,
   UseModelDataReturn,
 } from "~/features/ModelList/catalog/modelDataTypes"
+import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
@@ -82,8 +83,8 @@ export function useAllAccountsModelData(
       staleTime:
         target.readiness.route ===
         MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
-          ? target.readiness.providerModelCatalog.personalized?.cacheTtlMs ??
-            target.readiness.providerModelCatalog.source.cacheTtlMs
+          ? (target.readiness.providerModelCatalog.personalized?.cacheTtlMs ??
+            target.readiness.providerModelCatalog.source.cacheTtlMs)
           : MODEL_PRICING_CACHE_TTL_MS,
       refetchOnWindowFocus: false,
       retry: shouldRetryModelPricingQuery,
@@ -92,7 +93,9 @@ export function useAllAccountsModelData(
           account: target.account,
           loadScope: queryClient,
           abortSignal: signal,
-          includeRuntimeKeyCatalogs: true,
+          includeRuntimeKeyCatalogs: !isAccountVisiblePlazaModelList(
+            target.account.siteType,
+          ),
         })
       },
     })),
@@ -373,7 +376,15 @@ export function useAllAccountsModelData(
       t,
     ])
 
+  const dataUpdatedAt = queries.reduce((oldestLoadTime, query) => {
+    if (!query.data || query.dataUpdatedAt <= 0) return oldestLoadTime
+    return oldestLoadTime === 0
+      ? query.dataUpdatedAt
+      : Math.min(oldestLoadTime, query.dataUpdatedAt)
+  }, 0)
+
   return {
+    dataUpdatedAt,
     pricingData: null,
     pricingContexts,
     isLoading,

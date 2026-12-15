@@ -152,16 +152,15 @@ export async function loadAccountRuntimeKeyFallbackPricingResponse(
       resolvedRuntimeKey,
     ])
 
-    if (
-      readiness.route ===
-      MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog
-    ) {
+    const keyCatalog =
+      "modelCatalog" in readiness ? readiness.modelCatalog : undefined
+    if (keyCatalog) {
       const accountRequest = createAccountModelPricingRequest(
         params.account,
         params.abortSignal,
         MODEL_CATALOG_REQUEST_PURPOSES.RuntimeCatalog,
       )
-      const catalogResult = await readiness.modelCatalog.fetchModels(
+      const catalogResult = await keyCatalog.fetchModels(
         createRuntimeCatalogRequest(
           params.account,
           resolvedRuntimeKey,
@@ -175,8 +174,8 @@ export async function loadAccountRuntimeKeyFallbackPricingResponse(
         ? catalogResult
         : catalogResult.models
 
-      const snapshot = readiness.modelCatalog.enrichPricing
-        ? await readiness.modelCatalog.enrichPricing({
+      const snapshot = keyCatalog.enrichPricing
+        ? await keyCatalog.enrichPricing({
             accountRequest,
             runtimeKey: resolvedRuntimeKey,
             models: runtimeModels,

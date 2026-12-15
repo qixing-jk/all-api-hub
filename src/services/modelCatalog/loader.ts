@@ -30,7 +30,7 @@ import type { DisplaySiteData } from "~/types"
 
 import { createAccountModelPricingRequest } from "./accountRequest"
 import { hasValidCatalogFacts } from "./admission"
-import { MODEL_LIST_DATA_ERROR_CODES } from "./errors"
+import { createInvalidFormatError, MODEL_LIST_DATA_ERROR_CODES } from "./errors"
 import type { ModelCatalogSnapshot } from "./snapshot"
 import {
   createAccountModelListSourceIdentity,
@@ -77,14 +77,6 @@ interface AccountPricingQueryResult {
 interface SettledContextResult {
   context?: AccountPricingContext
   error?: unknown
-}
-
-/** Creates the normalized invalid-format error used by pricing loaders. */
-function createInvalidFormatError() {
-  const error = new Error(MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT)
-  ;(error as { code?: string }).code =
-    MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
-  return error
 }
 
 const MODEL_PRICING_UNSUPPORTED_ERROR = "model_pricing_unsupported"

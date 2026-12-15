@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { openAccountLoginSettings } from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
 import {
   createAccountSource,
   createProfileSource,
@@ -9,10 +10,22 @@ import {
 import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
+import { openKeysPage } from "~/utils/navigation"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { render, screen } from "~~/tests/test-utils/render"
+
+vi.mock("~/utils/navigation", () => ({
+  openKeysPage: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock(
+  "~/features/AccountManagement/credentialRecovery/accountLoginSettings",
+  () => ({
+    openAccountLoginSettings: vi.fn().mockResolvedValue(undefined),
+  }),
+)
 
 const ACCOUNT = {
   id: "acc-1",
@@ -58,19 +71,217 @@ describe("StatusIndicator", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("shows Sub2API key-scoped model loading as an expected info state", async () => {
-    const sub2apiAccount = {
+  it.each([
+    { dataFormatError: false, runtimeKeyLoadErrorMessage: null },
+    {
+      dataFormatError: false,
+      runtimeKeyLoadErrorMessage: "Unable to load runtime keys",
+    },
+    { dataFormatError: true, runtimeKeyLoadErrorMessage: null },
+  ])(
+    "offers key management when plaza fallback keys are unavailable ($dataFormatError, $runtimeKeyLoadErrorMessage)",
+    async ({ dataFormatError, runtimeKeyLoadErrorMessage }) => {
+      const user = userEvent.setup()
+      const plazaAccount = { ...ACCOUNT, siteType: SITE_TYPES.SUB2API }
+      vi.mocked(openKeysPage).mockClear()
+
+      render(
+        <StatusIndicator
+          selectedSource={createAccountSource(plazaAccount as any)}
+          isLoading={false}
+          dataFormatError={dataFormatError}
+          loadErrorMessage={dataFormatError ? null : "Plaza unavailable"}
+          currentAccount={plazaAccount as any}
+          loadPricingData={vi.fn()}
+          unsupportedSource={false}
+          accountFallback={{
+            isAvailable: true,
+            isActive: false,
+            statusScope: "account",
+            runtimeKeys: [],
+            selectedRuntimeKeyId: null,
+            setSelectedRuntimeKeyId: vi.fn(),
+            isLoadingRuntimeKeys: false,
+            hasLoadedRuntimeKeys: runtimeKeyLoadErrorMessage === null,
+            runtimeKeyLoadErrorMessage,
+            catalogLoadErrorMessage: null,
+            isLoadingCatalog: false,
+            activeRuntimeKeyName: null,
+            loadRuntimeKeys: vi.fn(),
+            loadCatalog: vi.fn(),
+          }}
+        />,
+      )
+
+      const manageKeys = await screen.findByRole("button", {
+        name: "modelList:actions.openSelectedAccountKeys",
+      })
+      const pricingLink = screen.queryByRole("link", {
+        name: "modelList:status.goToSitePricing",
+      })
+      if (dataFormatError) {
+        expect(
+          screen.getByText("modelList:status.incompatibleFormat"),
+        ).toBeVisible()
+        expect(pricingLink).toHaveAttribute(
+          "href",
+          "https://example.com/model-plaza",
+        )
+      } else {
+        expect(pricingLink).not.toBeInTheDocument()
+      }
+      expect(manageKeys).toBeEnabled()
+      await user.click(manageKeys)
+      expect(openKeysPage).toHaveBeenCalledExactlyOnceWith(ACCOUNT.id)
+    },
+  )
+
+  it("keeps proof-specific recovery without adding key-catalog actions", async () => {
+    const user = userEvent.setup()
+    const loadPricingData = vi.fn()
+    const plazaAccount = {
       ...ACCOUNT,
       siteType: SITE_TYPES.SUB2API,
     }
 
     render(
       <StatusIndicator
-        selectedSource={createAccountSource(sub2apiAccount as any)}
+        selectedSource={createAccountSource(plazaAccount as any)}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="status.browserProofDescription"
+        isBrowserProofError
+        currentAccount={plazaAccount as any}
+        loadPricingData={loadPricingData}
+        unsupportedSource={false}
+        accountFallback={{
+          isAvailable: true,
+          isActive: false,
+          statusScope: "runtime-key",
+          runtimeKeys: [],
+          selectedRuntimeKeyId: null,
+          setSelectedRuntimeKeyId: vi.fn(),
+          isLoadingRuntimeKeys: false,
+          hasLoadedRuntimeKeys: true,
+          runtimeKeyLoadErrorMessage: null,
+          catalogLoadErrorMessage: null,
+          isLoadingCatalog: false,
+          activeRuntimeKeyName: null,
+          loadRuntimeKeys: vi.fn(),
+          loadCatalog: vi.fn(),
+        }}
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:status.browserProofTitle"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:status.runtimeKeyScopedCatalogTitle"),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.browserProofRetry",
+      }),
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.fallback.reloadKeys",
+      }),
+    ).not.toBeInTheDocument()
+
+    expect(loadPricingData).toHaveBeenCalledOnce()
+  })
+
+  it("offers login-settings and explicit retry actions for proof failures", async () => {
+    const user = userEvent.setup()
+    const loadPricingData = vi.fn()
+
+    render(
+      <StatusIndicator
+        selectedSource={createAccountSource(ACCOUNT as any)}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="status.browserProofDescription"
+        isBrowserProofError
+        currentAccount={ACCOUNT as any}
+        loadPricingData={loadPricingData}
+        unsupportedSource={false}
+        accountFallback={null}
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:status.browserProofTitle"),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText("status.browserProofDescription"),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.browserProofConfigureLogin",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.browserProofRetry",
+      }),
+    )
+
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.browserProofOpenSite",
+      }),
+    ).not.toBeInTheDocument()
+    expect(openAccountLoginSettings).toHaveBeenCalledWith(ACCOUNT.id)
+    expect(loadPricingData).toHaveBeenCalledOnce()
+  })
+
+  it("keeps proof recovery available beside retained model data", async () => {
+    render(
+      <StatusIndicator
+        selectedSource={createAccountSource(ACCOUNT as any)}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="status.browserProofDescription"
+        isBrowserProofError
+        currentAccount={ACCOUNT as any}
+        loadPricingData={vi.fn()}
+        unsupportedSource={false}
+        accountFallback={null}
+        retainedData
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:status.browserProofTitle"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /status\.browserProofDescription.*status\.browserProofRetainedDescription/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.browserProofOpenSite",
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows key-scoped model loading as an expected info state", async () => {
+    const keyScopedAccount = {
+      ...ACCOUNT,
+      siteType: SITE_TYPES.NEW_API,
+    }
+
+    render(
+      <StatusIndicator
+        selectedSource={createAccountSource(keyScopedAccount as any)}
         isLoading={false}
         dataFormatError={false}
         loadErrorMessage={null}
-        currentAccount={sub2apiAccount as any}
+        currentAccount={keyScopedAccount as any}
         loadPricingData={vi.fn()}
         unsupportedSource={false}
         accountFallback={{
@@ -98,14 +309,12 @@ describe("StatusIndicator", () => {
     expect(
       screen.getByText("modelList:status.runtimeKeyScopedCatalogDescription"),
     ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { expanded: true })).toBeNull()
     expect(
-      screen.getByText("modelList:status.runtimeKeyScopedCatalogFallbackTitle"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "modelList:status.runtimeKeyScopedCatalogFallbackDescription",
-      ),
-    ).toBeInTheDocument()
+      screen.getByRole("button", {
+        name: "modelList:actions.openSelectedAccountKeys",
+      }),
+    ).toBeEnabled()
     expect(
       screen.queryByText("modelList:status.genericLoadFailedTitle"),
     ).not.toBeInTheDocument()
@@ -273,7 +482,7 @@ describe("StatusIndicator", () => {
     expect(loadRuntimeKeys).toHaveBeenCalledOnce()
   })
 
-  it("keeps the fallback key select interactive when exactly one key is available", async () => {
+  it("preselects a single masked key and preserves it when the drawer reopens", async () => {
     render(
       <StatusIndicator
         selectedSource={createAccountSource(ACCOUNT as any)}
@@ -320,11 +529,81 @@ describe("StatusIndicator", () => {
       />,
     )
 
-    const selectTrigger = await screen.findByRole("combobox", {
-      name: "modelList:status.fallback.selectLabel",
-    })
+    const user = userEvent.setup()
+    await screen.findByText("Only key")
+    const onlyKey = () => screen.getByRole("button", { name: /Only key/ })
+    expect(onlyKey()).toHaveAttribute("aria-pressed", "true")
+    expect(onlyKey()).toBeEnabled()
+    expect(onlyKey()).not.toHaveTextContent("sk-only")
+    const drawer = screen.getByRole("button", { expanded: true })
+    await user.click(drawer)
+    expect(screen.queryByText("Only key")).toBeNull()
+    await user.click(drawer)
+    expect(onlyKey()).toHaveAttribute("aria-pressed", "true")
+  })
 
-    expect(selectTrigger).toBeEnabled()
+  it("switches from four cards to searchable masked options at five keys", async () => {
+    const user = userEvent.setup()
+    const keys = Array.from({ length: 5 }, (_, index) =>
+      buildNewApiRuntimeKey(
+        ACCOUNT as any,
+        {
+          id: index + 1,
+          name: "Key " + index,
+          key: "sk-test-secret-000" + index,
+          status: 1,
+          group: "Group" + index,
+        } as any,
+      ),
+    )
+    const select = vi.fn()
+    const show = (count: number) => (
+      <StatusIndicator
+        selectedSource={createAccountSource(ACCOUNT as any)}
+        currentAccount={ACCOUNT as any}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage="Failed"
+        loadPricingData={vi.fn()}
+        unsupportedSource={false}
+        accountFallback={{
+          isAvailable: true,
+          isActive: false,
+          statusScope: "account",
+          hasLoadedRuntimeKeys: true,
+          isLoadingRuntimeKeys: false,
+          isLoadingCatalog: false,
+          runtimeKeyLoadErrorMessage: null,
+          catalogLoadErrorMessage: null,
+          runtimeKeys: keys.slice(0, count),
+          selectedRuntimeKeyId: null,
+          activeRuntimeKeyName: null,
+          loadRuntimeKeys: vi.fn(),
+          setSelectedRuntimeKeyId: select,
+          loadCatalog: vi.fn(),
+        }}
+      />
+    )
+    const { rerender } = render(show(4))
+    expect(
+      await screen.findAllByRole("button", { name: /Key [0-3]/ }),
+    ).toHaveLength(4)
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:status.fallback.loadWithKey",
+      }),
+    ).toBeDisabled()
+    rerender(show(5))
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "modelList:status.fallback.selectLabel",
+      }),
+    )
+    const last = await screen.findByRole("option", { name: /Key 4/ })
+    expect(last).toHaveTextContent("0004")
+    expect(last).not.toHaveTextContent("secret")
+    await user.click(last)
+    expect(select).toHaveBeenCalledWith(atIndex(keys, 4).id)
   })
 
   it("updates catalog and runtime-key recovery actions across pending states", async () => {

@@ -18,7 +18,10 @@ import {
   ACCOUNT_SITE_TOKEN_FORM_NETWORK_LIMIT_POLICIES,
 } from "~/services/accounts/accountSiteProfile/contracts"
 import { resolveAccountSiteUserIdentity } from "~/services/accounts/accountSiteProfile/identity"
-import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
+import {
+  getAccountSiteModelListProfile,
+  isAccountVisiblePlazaModelList,
+} from "~/services/accounts/accountSiteProfile/modelList"
 import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accountSiteProfile/supplementalAuth"
 import {
   findAccountSiteProfileForHostname,
@@ -230,7 +233,7 @@ describe("accountSiteProfile", () => {
     })
     expect(profile).not.toHaveProperty("supplementalAuth")
     expect(profile.modelList.statusScope).toBe(
-      ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+      ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
     )
     expect(profile.modelList.groupSemantics).toBe(
       ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
@@ -273,8 +276,10 @@ describe("accountSiteProfile", () => {
 
   it("resolves Model List presentation policy", () => {
     expect(getAccountSiteModelListProfile(SITE_TYPES.SUB2API)).toMatchObject({
-      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Token,
+      statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
     })
+    expect(isAccountVisiblePlazaModelList(SITE_TYPES.SUB2API)).toBe(true)
+    expect(isAccountVisiblePlazaModelList(SITE_TYPES.SHAREDCHAT)).toBe(false)
   })
 
   it("resolves AIHubMix identity, URL, key, token-form, and model-list rules", () => {
