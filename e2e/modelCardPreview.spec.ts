@@ -1,9 +1,12 @@
+import type { Page } from "@playwright/test"
+
 import {
   modelCardScenarios,
   type ModelCardSample,
+  type ModelCardScenario,
 } from "~/features/DevPanel/modelCardScenarios"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
-import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
   stubLlmMetadataIndex,
@@ -88,15 +91,13 @@ const expectedModels = {
 const hasLayout = (id: ModelCardSample): id is LayoutSample =>
   id in modelCardCases
 
-test.use({ isolatedProfile: true })
-
-test("previews model cards across site types without saved accounts", async ({
-  page,
-  context,
-  extensionId,
-  extensionDir,
-}) => {
-  test.setTimeout(120_000)
+/** Each phase opens its own extension profile and checks the same isolation guarantees. */
+async function createPreviewSession(
+  page: Page,
+  extensionId: string,
+  extensionDir: string,
+) {
+  const context = page.context()
   await forceExtensionLanguage(page, "en")
   // Let the two options-shell fixtures registered below handle their exact URLs.
   // Block and count all other HTTP traffic, including calls from newly opened tabs.
@@ -122,7 +123,34 @@ test("previews model cards across site types without saved accounts", async ({
   const cards = preview.locator('[data-slot="card"]')
   await expect(open).toBeVisible()
   const pages = context.pages().length
-  for (const { label: name, samples, id } of modelCardScenarios) {
+
+  const shape = preview.getByRole("combobox", { name: "Mock card shape" })
+  const sample = (id: ModelCardSample) =>
+    preview.locator(`[data-sample="${id}"]`)
+  const assertUnsupported = async () => {
+    const unresolved = sample("unresolved")
+    await expect(unresolved).toContainText(
+      "Some billing rules cannot currently be calculated",
+    )
+    await expect(unresolved).not.toContainText(
+      /not been retrieved|free|\$0(?:\.0+)?(?:\D|$)|Item prices|Base rates/i,
+    )
+    await expect(
+      unresolved.getByText("View pricing source", { exact: true }),
+    ).toHaveAttribute("aria-disabled", "true")
+  }
+
+  const site = preview.getByRole("combobox", { name: "Mock site" })
+  const captureSample = (id: string, target: ReturnType<typeof sample>) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: target,
+      captureTarget: target,
+      id: "model-preview-" + id,
+    })
+
+  const openScenario = async ({ label: name, id }: ModelCardScenario) => {
     await open.click()
     const action = panel.getByRole("button", {
       name: `MOCK · ${name}`,
@@ -144,6 +172,14 @@ test("previews model cards across site types without saved accounts", async ({
     await expect(
       preview.getByText("MOCK · Simulated responses in production cards"),
     ).toBeVisible()
+    if (id === "mixed") {
+      const count = preview.getByRole("status")
+      await expect(count).toContainText(
+        "61/61 scenarios loaded · 74 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
+      )
+    }
+  }
+  const checkInventory = async (samples: readonly ModelCardSample[]) => {
     const expected = samples.flatMap((id) => expectedModels[id])
     await expect(cards).toHaveCount(expected.length)
     await expect(preview.getByRole("article")).toHaveCount(expected.length)
@@ -161,6 +197,56 @@ test("previews model cards across site types without saved accounts", async ({
         ).toBeDisabled()
       }
     }
+  }
+  const openMixed = async () => {
+    const mixed = modelCardScenarios.find(
+      (scenario) => scenario.id === "mixed",
+    )!
+    await openScenario(mixed)
+    return mixed.samples
+  }
+  const assertIsolation = () => {
+    expect(context.pages()).toHaveLength(pages)
+    expect(calls).toEqual([])
+  }
+  return {
+    preview,
+    cards,
+    list,
+    shape,
+    site,
+    sample,
+    assertUnsupported,
+    captureSample,
+    openScenario,
+    openMixed,
+    checkInventory,
+    assertIsolation,
+  }
+}
+
+const test = base.extend<{
+  previewSession: Awaited<ReturnType<typeof createPreviewSession>>
+}>({
+  previewSession: async ({ page, extensionId, extensionDir }, run) => {
+    const session = await createPreviewSession(page, extensionId, extensionDir)
+    await run(session)
+    session.assertIsolation()
+  },
+})
+test.use({ isolatedProfile: true })
+test.describe.configure({ timeout: 120_000 })
+
+test("previews model cards across site types without saved accounts", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, cards, openScenario, checkInventory } = previewSession
+  for (const scenario of modelCardScenarios) {
+    const { label: name, samples, id } = scenario
+    await openScenario(scenario)
+    if (id !== "mixed") await checkInventory(samples)
     if (id === "mixed") {
       await page.setViewportSize({ width: 1536, height: 7500 })
       await captureVisualViews({
@@ -170,6 +256,7 @@ test("previews model cards across site types without saved accounts", async ({
         captureTarget: preview,
         id: "model-preview-collapsed",
       })
+      await page.setViewportSize({ width: 1536, height: 1550 })
     }
     for (const sample of samples) {
       if (!hasLayout(sample)) continue
@@ -265,10 +352,6 @@ test("previews model cards across site types without saved accounts", async ({
       expect((await cards.nth(1).boundingBox())!.x).toBeGreaterThan(
         (await cards.first().boundingBox())!.x,
       )
-      const count = preview.getByRole("status")
-      await expect(count).toContainText(
-        "61/61 scenarios loaded · 74 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
-      )
       await expect(preview.locator('[data-sample="empty"]')).toContainText(
         "Expected empty catalog",
       )
@@ -305,6 +388,23 @@ test("previews model cards across site types without saved accounts", async ({
       id: `model-preview-${name.split(" ")[0]!.toLowerCase()}`,
     })
   }
+})
+
+test("verifies the mixed preview inventory and expanded layouts at 390px", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const {
+    preview,
+    cards,
+    openMixed,
+    checkInventory,
+    shape,
+    assertUnsupported,
+  } = previewSession
+  await checkInventory(await openMixed())
+  await preview.getByRole("button", { name: "Expand all" }).click()
   // Chromium can repeat the first scanlines after a 16K screenshot boundary.
   // Keep every expanded packet and the footer in independent 390px captures.
   await page.setViewportSize({ width: 390, height: 3000 })
@@ -342,21 +442,6 @@ test("previews model cards across site types without saved accounts", async ({
     "the published reference rate is shown",
   )
   await expect(footer).toContainText("Management only")
-  const shape = preview.getByRole("combobox", { name: "Mock card shape" })
-  const sample = (id: ModelCardSample) =>
-    preview.locator(`[data-sample="${id}"]`)
-  const assertUnsupported = async () => {
-    const unresolved = sample("unresolved")
-    await expect(unresolved).toContainText(
-      "Some billing rules cannot currently be calculated",
-    )
-    await expect(unresolved).not.toContainText(
-      /not been retrieved|free|\$0(?:\.0+)?(?:\D|$)|Item prices|Base rates/i,
-    )
-    await expect(
-      unresolved.getByText("View pricing source", { exact: true }),
-    ).toHaveAttribute("aria-disabled", "true")
-  }
   await assertUnsupported()
   const segments = [
     { id: "intro", target: preview.getByRole("alert") },
@@ -405,16 +490,22 @@ test("previews model cards across site types without saved accounts", async ({
       id: `model-preview-${sample}-narrow`,
     })
   }
-  await page.setViewportSize({ width: 1536, height: 1550 })
-  const site = preview.getByRole("combobox", { name: "Mock site" })
-  const captureSample = (id: string, target: ReturnType<typeof sample>) =>
-    captureVisualViews({
-      page,
-      extensionDir,
-      ready: target,
-      captureTarget: target,
-      id: "model-preview-" + id,
-    })
+})
+
+test("checks candidate groups and restores automatic route prices in the preview", async ({
+  page,
+  previewSession,
+}) => {
+  const {
+    preview,
+    cards,
+    openMixed,
+    shape,
+    sample,
+    captureSample,
+    assertUnsupported,
+  } = previewSession
+  await openMixed()
   await shape.selectOption("03")
   await expect(cards).toHaveCount(7)
   await expect(preview.getByRole("status")).toContainText(
@@ -674,6 +765,24 @@ test("previews model cards across site types without saved accounts", async ({
   await expect(fox).toContainText("No price found")
   await expect(fox).not.toContainText(/Endpoint Type|openai|anthropic/i)
   await captureSample("missing-multiplier", fox)
+})
+
+test("checks pricing shapes and isolates mock management actions", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const {
+    preview,
+    cards,
+    list,
+    openMixed,
+    shape,
+    sample,
+    site,
+    captureSample,
+  } = previewSession
+  await openMixed()
   for (const [id, count] of [
     ["02", 7],
     ["05", 9],
@@ -985,8 +1094,6 @@ test("previews model cards across site types without saved accounts", async ({
   await expect(cards.first()).toContainText("Official routing group: standard")
   await expect(cards.first()).toContainText("$1.00")
   expect(await storage()).toEqual(before)
-  expect(context.pages()).toHaveLength(pages)
-  expect(calls).toEqual([])
   await site.selectOption("")
   await expect(cards).toHaveCount(3)
   await preview.getByRole("button", { name: "Exit preview" }).click()
