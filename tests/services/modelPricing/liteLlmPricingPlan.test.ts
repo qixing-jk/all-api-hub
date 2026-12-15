@@ -2,9 +2,12 @@ import { expect, it } from "vitest"
 
 import { buildLiteLlmPricingPlan } from "~/services/modelPricing/liteLlmPricingPlan"
 import {
+  PRICING_ISSUE_CODES,
+  PRICING_METERS,
   PRICING_PURPOSES,
   PRICING_SERVICE_TIERS,
 } from "~/services/modelPricing/pricingConstants"
+import type { PricingScenario } from "~/services/modelPricing/pricingPlan"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 
 const base = { input_cost_per_token: 0.000002, output_cost_per_token: 0.000006 }
@@ -167,6 +170,78 @@ it.each([
   )
   expect(quote.amount).toBe(expected)
 })
+
+it("preserves free generic and 1h writes when only the 12h batch price is explicit", () => {
+  const plan = buildLiteLlmPricingPlan(
+    {
+      ...base,
+      cache_creation_input_token_cost: 0,
+      cache_creation_input_token_cost_above_12hr_batches: 0.000005,
+    },
+    source,
+  )!
+  const quote = quoteModelPrice(
+    plan,
+    {
+      purpose: PRICING_PURPOSES.TOKEN_INDEX,
+      serviceTier: PRICING_SERVICE_TIERS.BATCH,
+      usage: { cacheWrite: 1, cacheWrite1h: 1 },
+    },
+    { groupMultiplier: 1 },
+  )
+  expect(quote).toMatchObject({ status: "complete", amount: 0 })
+})
+
+it("keeps standard input available when an invalid 12h price is the only batch field", () => {
+  const plan = buildLiteLlmPricingPlan(
+    { ...base, cache_creation_input_token_cost_above_12hr_batches: -1 },
+    source,
+  )!
+  expect(
+    quoteModelPrice(
+      plan,
+      { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: { input: 1 } },
+      { groupMultiplier: 1 },
+    ).amount,
+  ).toBe(2)
+  expect(plan.serviceTiers ?? []).not.toContain(PRICING_SERVICE_TIERS.BATCH)
+})
+
+it.each([-1, "invalid", " ", Infinity])(
+  "isolates an invalid 12h batch price %s from valid quotes",
+  (price) => {
+    const plan = buildLiteLlmPricingPlan(
+      {
+        ...base,
+        input_cost_per_token_batches: 0.000001,
+        cache_creation_input_token_cost_above_12hr: 0.000012,
+        cache_creation_input_token_cost_above_12hr_batches: price,
+      },
+      source,
+    )!
+    const quote = (
+      usage: PricingScenario["usage"],
+      serviceTier?: PricingScenario["serviceTier"],
+    ) =>
+      quoteModelPrice(
+        plan,
+        { purpose: PRICING_PURPOSES.TOKEN_INDEX, serviceTier, usage },
+        { groupMultiplier: 1 },
+      )
+    expect(quote({ input: 1 }).amount).toBe(2)
+    expect(quote({ cacheWrite12h: 1 }).amount).toBe(12)
+    expect(quote({ input: 1 }, PRICING_SERVICE_TIERS.BATCH).amount).toBe(1)
+    expect(
+      quote({ cacheWrite12h: 1 }, PRICING_SERVICE_TIERS.BATCH).amount,
+    ).toBeNull()
+    expect(plan.issues).toContainEqual(
+      expect.objectContaining({
+        code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
+        meters: [PRICING_METERS.CACHE_WRITE12H],
+      }),
+    )
+  },
+)
 
 it("halves standard prompt and cache prices when only batch output is explicit", () => {
   const plan = buildLiteLlmPricingPlan(

@@ -18,6 +18,21 @@ import { isRecord } from "~/utils/core/object"
 
 const CACHE_WRITE_1H_FIELD = "cache_creation_input_token_cost_above_1hr"
 
+/** Parse a published token rate without treating blank strings as free. */
+function readTokenRate(raw: unknown) {
+  const amount =
+    typeof raw === "number" || (typeof raw === "string" && raw.trim())
+      ? Number(raw)
+      : NaN
+  if (!Number.isFinite(amount) || amount < 0) return undefined
+  return {
+    amount,
+    currency: CURRENCIES.USD,
+    unit: PRICE_RATE_UNITS.TOKEN,
+    per: 1,
+  }
+}
+
 /** A LiteLLM column has the same meaning in the flat price table and the plan. */
 export const LITELLM_TOKEN_FIELDS = [
   {
@@ -76,7 +91,8 @@ export function buildLiteLlmPricingPlan(
     ),
   )
   const hasBatchInput = entry.input_cost_per_token_batches != null
-  const batch12h = entry.cache_creation_input_token_cost_above_12hr_batches
+  const rawBatch12h = entry.cache_creation_input_token_cost_above_12hr_batches
+  const batch12h = readTokenRate(rawBatch12h)
   const hasBatch =
     hasBatchInput ||
     entry.output_cost_per_token_batches != null ||
@@ -86,7 +102,14 @@ export function buildLiteLlmPricingPlan(
     source,
     available.length > 0 || hasBatch,
   )
-  if (!base || (!available.length && !hasBatch)) return base
+  if (!base) return base
+  if (rawBatch12h != null && !batch12h)
+    base.issues.push({
+      code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
+      meters: [PRICING_METERS.CACHE_WRITE12H],
+      serviceTier: PRICING_SERVICE_TIERS.BATCH,
+    })
+  if (!available.length && !hasBatch) return base
   base.serviceTiers = [PRICING_SERVICE_TIERS.STANDARD, ...available]
   base.rules = base.rules.map((rule) => ({
     ...rule,
@@ -164,16 +187,13 @@ export function buildLiteLlmPricingPlan(
             per: 1,
           }
     const input = batchRate(entry.input_cost_per_token_batches, rates.input)
-    const cacheWrite = batchRate(
-      undefined,
-      rates.cacheWrite?.amount ? rates.cacheWrite : rates.input,
-    )
+    const cacheWrite = batchRate(undefined, rates.cacheWrite ?? rates.input)
     // The batch entry drops _above_ keys, including the standard 12h column.
     // Override that meter only when the source publishes a 12h price.
     const standard12h = base.rates.cacheWrite12h
     const cacheWrite12h =
-      batch12h != null
-        ? batchRate(batch12h, undefined)
+      rawBatch12h != null
+        ? batch12h
         : standard12h &&
           (hasBatchInput ? input : batchRate(undefined, standard12h))
     const batchWrite = hasBatchInput ? input : cacheWrite
@@ -247,25 +267,15 @@ function buildStandardPlan(
     for (const { field, meter } of LITELLM_TOKEN_FIELDS) {
       const raw = sourceEntry[field + suffix]
       if (raw === undefined || raw === null) continue
-      const amount =
-        typeof raw === "number"
-          ? raw
-          : typeof raw === "string" && raw.trim()
-            ? Number(raw)
-            : NaN
-      if (!Number.isFinite(amount) || amount < 0) {
+      const rate = readTokenRate(raw)
+      if (!rate) {
         plan.issues.push({
           code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
           meters: [meter],
         })
         continue
       }
-      rates[meter] = {
-        amount,
-        currency: CURRENCIES.USD,
-        unit: PRICE_RATE_UNITS.TOKEN,
-        per: 1,
-      }
+      rates[meter] = rate
     }
     return rates
   }

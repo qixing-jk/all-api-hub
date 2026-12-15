@@ -494,6 +494,14 @@ export function quoteModelPrice(
   scenario: PricingScenario,
   cost: PricingCostContext = {},
 ): QuoteResult {
+  const tier = scenario.serviceTier ?? PRICING_SERVICE_TIERS.STANDARD
+  if (plan.issues.some((issue) => issue.serviceTier))
+    plan = {
+      ...plan,
+      issues: plan.issues.filter(
+        (issue) => !issue.serviceTier || issue.serviceTier === tier,
+      ),
+    }
   const quote = calculateQuote(plan, scenario, cost)
   quote.purpose = scenario.purpose
   const details = getQuoteRequirementDetails(plan, scenario, quote)

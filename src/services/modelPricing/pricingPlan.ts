@@ -306,6 +306,8 @@ export const pricingPlanSchema = z.strictObject({
       ]),
       reason: z.enum(PRICING_ISSUE_REASONS).optional(),
       meters: z.array(z.enum(PRICE_METERS)).optional(),
+      /** A malformed tier override need not invalidate other service tiers. */
+      serviceTier: serviceTierSchema.optional(),
     }),
   ),
 })
